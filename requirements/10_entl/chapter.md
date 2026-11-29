@@ -222,12 +222,12 @@ _Tested by:_
         - one contract refused or moved makes the exit code 6, after the others were written
         - the command runs the preview without --apply and the write with it, and sets the exit code
         - --contract repeats, and --output json prints the results as they are
-- `packages/nest/tests/a-contract-written-in-a-trial-records-the-plan-booked.test.js`
-    - a full re-freeze during the trial
-        - a price edited into the version in place is still refused, and nothing written
 - `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
     - a successor that copies its lines as they stand
         - gives rise to no charge of its own, in its first period or after
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - a full re-freeze during the trial
+        - a price edited into the version in place is still refused, and nothing written
 - `packages/nest/tests/an-operator-carries-a-vocabulary-into-running-contracts.test.js`
     - carrying the features over
         - the preview shows the change and writes nothing

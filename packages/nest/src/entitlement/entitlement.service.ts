@@ -65,6 +65,7 @@ import {
     type ReplacedByIndex,
 } from './feature-aliases.js';
 import { LimitExceededError } from './limit-exceeded-error.js';
+import { arrangementPlanOf } from './arrangement-plan.js';
 import { resolveEntitlementPlan, type EntitlementResolutionConfig } from './plan-resolution.js';
 import {
     ENTITLEMENT_RESOLUTION_CONFIG_TOKEN,
@@ -110,7 +111,7 @@ interface AnswerOptions {
      * Answers what a contract frozen now records: the add-ons whose
      * cancellation is declared left out, the contract in force not read — a
      * successor is measured without the agreement it replaces — and the plan
-     * booked rather than a trial's (`resolveEntitlementPlan`'s `forContract`).
+     * booked rather than an arrangement's (`resolveEntitlementPlan`'s `forContract`).
      */
     freezing?: boolean;
     /** Answers without the subscription's bookings: none of them is the answer's to grant. */
@@ -281,10 +282,10 @@ export class EntitlementService {
     /**
      * What a contract frozen at `now` records as its entitlements: what
      * `computeLimits` would grant with no contract in force, less the add-ons
-     * whose cancellation is declared, and measured by the plan booked where a
-     * trial grants another (`SC-SPEC-011`) — the plan the contract's plan line
-     * prices. The contract in force is not read, so a successor can be composed
-     * — and shown — before the one it replaces ends.
+     * whose cancellation is declared, and measured by the plan booked where an
+     * arrangement grants another (`SC-SPEC-011`, `SC-SPEC-012`) — the plan the
+     * contract's plan line prices. The contract in force is not read, so a
+     * successor can be composed — and shown — before the one it replaces ends.
      *
      * Those are granted until their effective date by the booking rather than
      * by the contract (`mergeSubscriptionBundlesIntoLimits`), so their end
@@ -509,9 +510,14 @@ export class EntitlementService {
             counted.map((booking) => booking.canceledEffectiveAt),
         );
 
-        const contract = options.freezing
-            ? null
-            : await this.findActiveContract(sub.tenantId, now, tx);
+        // A trial, a pilot or a wait on sales is a grant while it holds, not part
+        // of the agreement: the plan named for it is granted over the contract
+        // in force until it ends (`SC-SPEC-013`).
+        const config = this.resolutionConfig ?? {};
+        const contract =
+            options.freezing || arrangementPlanOf(sub, config) !== null
+                ? null
+                : await this.findActiveContract(sub.tenantId, now, tx);
         if (contract) {
             // Bundles booked after the contract was signed take effect
             // immediately — otherwise the purchase stays without consequence
@@ -532,7 +538,7 @@ export class EntitlementService {
             return { limits, nextBookingEnd, leftOutBundleVersionIds: [] };
         }
 
-        const effectivePlan = resolveEntitlementPlan(sub, this.resolutionConfig ?? {}, now, {
+        const effectivePlan = resolveEntitlementPlan(sub, config, now, {
             forContract: options.freezing === true,
         });
         const planVersion =

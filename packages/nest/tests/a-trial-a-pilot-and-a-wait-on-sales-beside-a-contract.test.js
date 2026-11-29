@@ -1,11 +1,14 @@
-// A contract records what was booked, also where it is written during a trial.
-// The trial is a grant while it runs, not part of what the tenant agreed to.
+// A trial, a pilot and a wait on sales are grants while they hold, not part of
+// what the tenant agreed to. While one holds, the plan named for it is granted
+// over the contract in force; a contract written meanwhile records the plan
+// booked; once it ends, the contract applies.
 //
-// The tenant books plan B (5 users, 100 vehicles, 100 GB) and starts a trial
-// whose entitlement plan is A (3 users, 50 vehicles, 25 GB); the application
-// concludes the contract at sign-up, priced and measured as B. Every case runs
-// through the real add-on route, refresh, freeze, contract and entitlement
-// services over in-memory stores, against the clock the routes read.
+// The tenant books plan B (5 users, 100 vehicles, 100 GB). Its trial grants A
+// (3 users, 50 vehicles, 25 GB), a pilot C (10 users, 200 vehicles, 500 GB), and
+// a wait on sales A again. The application concludes the contract at sign-up,
+// priced and measured as B. Every case runs through the real add-on route,
+// refresh, freeze, contract and entitlement services over in-memory stores,
+// against the clock the routes read.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,12 +38,32 @@ const TRIAL_ENDS = new Date(Date.now() + 20 * DAY);
 const REQ = { user: { tenantId: 't1' } };
 const OPERATOR = { userId: 'user-ops', email: 'ops@example.com', source: 'cli', context: 'host' };
 
-/** The trial's entitlement plan. */
+/** What the trial and the wait on sales grant. */
 const A = plan('A', 29, { users: 3, vehicles: 50, storageGb: 25 }, ['CORE']);
 /** The plan booked. */
 const B = plan('B', 99, { users: 5, vehicles: 100, storageGb: 100 }, ['CORE', 'REPORTS']);
-/** The plan the tenant may move to while the trial runs. */
+/** What the pilot grants, and the plan the tenant may move to while the trial runs. */
 const C = plan('C', 199, { users: 10, vehicles: 200, storageGb: 500 }, ['CORE', 'REPORTS', 'API']);
+
+/**
+ * The three arrangements: the subscription's fields while one holds, the plan
+ * the installation names for it, and the fields once it has ended.
+ */
+const IN_A_TRIAL = {
+    holds: { status: 'TRIAL', trialEntitlementPlan: 'A' },
+    config: null,
+    ended: { status: 'ACTIVE' },
+};
+const IN_A_PILOT = {
+    holds: { status: 'ACTIVE', isPilot: true },
+    config: { pilotEntitlementPlan: 'C' },
+    ended: { isPilot: false },
+};
+const WAITING_ON_SALES = {
+    holds: { status: 'PENDING_SALES' },
+    config: { pendingSalesEntitlementPlan: 'A' },
+    ended: { status: 'ACTIVE' },
+};
 
 /** Two more users. */
 const TEAM = { bundleKey: 'TEAM', features: ['TEAM'], quotas: { users: 2 } };
@@ -60,15 +83,19 @@ function plan(id, monthlyNet, quotas, features) {
 
 /** What a contract measured as B records, written out rather than computed. */
 const AS_BOOKED = { plan: 'B', quotas: { users: 5, vehicles: 100, storageGb: 100 } };
+/** The same with the add-on's two users. */
+const BOOKED_WITH_TEAM = { plan: 'B', quotas: { users: 7, vehicles: 100, storageGb: 100 } };
+const A_GRANTED = { plan: 'A', quotas: { users: 3, vehicles: 50, storageGb: 25 } };
+const C_GRANTED = { plan: 'C', quotas: { users: 10, vehicles: 200, storageGb: 500 } };
 
 /**
- * The tenant in its trial on B, with the contract the application concluded at
- * sign-up: composed the way a plan change composes one, and recording what the
- * tenant booked, as an offer concluded at sign-up records it. `concluded:
- * false` leaves it out, as the platform does, which freezes a trial's contract
- * when it converts.
+ * The tenant on B under `arrangement`, a trial unless named, with the contract
+ * the application concluded at sign-up: composed the way a plan change composes
+ * one, and recording what the tenant booked, as an offer concluded at sign-up
+ * records it. `concluded: false` leaves it out, as the platform does, which
+ * freezes a trial's contract when it converts.
  */
-async function signedUpInATrial({ concluded = true } = {}) {
+async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
     // Copies, so that an edit a case makes in place stays in that case.
     const plans = Object.fromEntries(
         [A, B, C].map((each) => [
@@ -89,9 +116,8 @@ async function signedUpInATrial({ concluded = true } = {}) {
         id: 'sub-1',
         tenantId: 't1',
         plan: 'B',
-        status: 'TRIAL',
         isPilot: false,
-        trialEntitlementPlan: 'A',
+        trialEntitlementPlan: null,
         pendingPlan: null,
         pendingEffectiveAt: null,
         customLimits: null,
@@ -99,6 +125,7 @@ async function signedUpInATrial({ concluded = true } = {}) {
         planVersion: { planId: 'B', quotas: plans.B.quotas, features: plans.B.features },
         canceledAt: null,
         canceledEffectiveAt: null,
+        ...arrangement.holds,
     };
     const subscriptions = new FakeSubscriptionRepository();
     subscriptions.set(subscription);
@@ -119,7 +146,7 @@ async function signedUpInATrial({ concluded = true } = {}) {
         subscriptions,
         planVersions,
         new FakeTransactionRunner(),
-        null,
+        arrangement.config,
         {
             listActiveBySubscription: async (_subscriptionId, asOf) =>
                 bookings.filter(
@@ -159,11 +186,14 @@ async function signedUpInATrial({ concluded = true } = {}) {
             plan: subscription.plan,
             billingCycle: 'MONTHLY',
             status: subscription.status,
+            isPilot: subscription.isPilot,
             trialEndsAt: TRIAL_ENDS,
             startedAt: SIGNED_UP,
             currentPeriodStart: null,
             planVersion: { id: subscription.planVersionId, planId: subscription.plan },
         });
+    /** The contracts the routes asked the party about; `null` where a change writes none. */
+    const askedAbout = [];
     const Routes = buildTenantSubscriptionBundlesController();
     const routes = new Routes(
         {
@@ -179,11 +209,23 @@ async function signedUpInATrial({ concluded = true } = {}) {
                 bookings[0].canceledEffectiveAt = TRIAL_ENDS;
                 return { id: input.subscriptionBundleId, canceledAt: new Date() };
             },
+            reactivateBundle: async (input) => {
+                bookings[0].canceledEffectiveAt = null;
+                return { id: input.subscriptionBundleId, canceledAt: null };
+            },
         },
         {},
         { findForTenant: async () => usage() },
         (req) => req.user?.tenantId ?? null,
-        freeze,
+        // The real freeze, recording what the routes ask the party about.
+        {
+            assertPartyFor: (tenantId, intended) => {
+                askedAbout.push(intended);
+                return freeze.assertPartyFor(tenantId, intended);
+            },
+            hasContractInForce: (tenantId, at) => freeze.hasContractInForce(tenantId, at),
+            freezeOnPlanChange: (...args) => freeze.freezeOnPlanChange(...args),
+        },
         null,
         { of: async () => [] },
     );
@@ -211,9 +253,9 @@ async function signedUpInATrial({ concluded = true } = {}) {
         repo,
         refresh,
         signUpContract,
-        /** The application converts the trial, as it decides to. */
-        convert() {
-            subscription.status = 'ACTIVE';
+        /** The arrangement ends: the trial converted, the pilot withdrawn, the sale concluded. */
+        end() {
+            Object.assign(subscription, arrangement.ended);
         },
         /** An immediate plan change in the trial, as the write port leaves it: no contract. */
         moveTo(planId) {
@@ -225,7 +267,15 @@ async function signedUpInATrial({ concluded = true } = {}) {
             });
         },
         bookAddOn: () => routes.add(REQ, { bundleVersionId: 'bv-team' }),
-        cancelAddOn: () => routes.cancel(REQ, 'sb-team', {}),
+        async cancelAddOn() {
+            await aMillisecondLater();
+            return routes.cancel(REQ, 'sb-team', {});
+        },
+        async reinstateAddOn() {
+            await aMillisecondLater();
+            return routes.reactivate(REQ, 'sb-team');
+        },
+        askedAbout,
         contractInForce: () => repo.findActiveByTenantId('t1', new Date()),
         /** What the tenant is granted at `at`, uncached. */
         grants(at = new Date()) {
@@ -233,6 +283,17 @@ async function signedUpInATrial({ concluded = true } = {}) {
             return entitlements.computeLimits('t1', at);
         },
     };
+}
+
+/**
+ * Resolves once the clock has left the millisecond it was called in. A
+ * successor cannot begin in the millisecond the contract it replaces began, so
+ * a change made right after another waits for the clock, as a second request
+ * does.
+ */
+async function aMillisecondLater() {
+    const calledAt = Date.now();
+    while (Date.now() === calledAt) await new Promise((resolve) => setImmediate(resolve));
 }
 
 /** The part of a contract's snapshot that says what it measures. */
@@ -244,20 +305,17 @@ function measuredAs(contract) {
 // @requirement SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
 describe('an add-on booked during the trial', () => {
     test('re-freezes the contract with the booked plan’s quotas and the add-on’s', async () => {
-        const t = await signedUpInATrial();
+        const t = await tenantOnB();
 
         await t.bookAddOn();
 
         const successor = await t.contractInForce();
         assert.notEqual(successor.id, t.signUpContract.id, 'the booking wrote a successor');
-        assert.deepEqual(measuredAs(successor), {
-            plan: 'B',
-            quotas: { users: 7, vehicles: 100, storageGb: 100 },
-        });
+        assert.deepEqual(measuredAs(successor), BOOKED_WITH_TEAM);
     });
 
     test('after a plan change in the trial, re-freezes it with the plan moved to', async () => {
-        const t = await signedUpInATrial();
+        const t = await tenantOnB();
         t.moveTo('C');
 
         await t.bookAddOn();
@@ -272,7 +330,7 @@ describe('an add-on booked during the trial', () => {
 // @requirement SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
 describe('an add-on cancelled during the trial', () => {
     test('re-freezes the contract with the booked plan’s quotas, the add-on left out', async () => {
-        const t = await signedUpInATrial();
+        const t = await tenantOnB();
         await t.bookAddOn();
 
         await t.cancelAddOn();
@@ -286,7 +344,7 @@ describe('an add-on cancelled during the trial', () => {
 describe('a full re-freeze during the trial', () => {
     // @requirement SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
     test('proposes no change to what the contract measures', async () => {
-        const t = await signedUpInATrial();
+        const t = await tenantOnB();
 
         const [preview] = await t.refresh.preview({}, 'full', new Date());
 
@@ -296,7 +354,7 @@ describe('a full re-freeze during the trial', () => {
 
     // @requirement SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
     test('applied, leaves the contract as it was concluded', async () => {
-        const t = await signedUpInATrial();
+        const t = await tenantOnB();
 
         const [outcome] = await t.refresh.apply({}, 'full', OPERATOR, new Date());
 
@@ -306,7 +364,7 @@ describe('a full re-freeze during the trial', () => {
 
     // @requirement SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
     test('applied where a feature was added to the version, the successor is measured as booked', async () => {
-        const t = await signedUpInATrial();
+        const t = await tenantOnB();
         t.plans.B.features.push('EXPORT');
 
         const [outcome] = await t.refresh.apply({}, 'full', OPERATOR, new Date());
@@ -319,7 +377,7 @@ describe('a full re-freeze during the trial', () => {
 
     // @requirement SC-ENTL-023 — An operator carries a changed vocabulary into running contracts, seeing it first
     test('a price edited into the version in place is still refused, and nothing written', async () => {
-        const t = await signedUpInATrial();
+        const t = await tenantOnB();
         t.plans.B.monthlyNet = 109;
 
         const [outcome] = await t.refresh.apply({}, 'full', OPERATOR, new Date());
@@ -332,9 +390,9 @@ describe('a full re-freeze during the trial', () => {
 // @requirement SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
 describe('the end of the trial', () => {
     test('a contract written in the trial is the one a re-freeze after it composes', async () => {
-        const t = await signedUpInATrial();
+        const t = await tenantOnB();
         await t.bookAddOn();
-        t.convert();
+        t.end();
 
         const [preview] = await t.refresh.preview({}, 'full', new Date());
 
@@ -343,9 +401,9 @@ describe('the end of the trial', () => {
     });
 
     test('after it, the tenant is granted what its contract prices', async () => {
-        const t = await signedUpInATrial();
+        const t = await tenantOnB();
         await t.bookAddOn();
-        t.convert();
+        t.end();
 
         const granted = await t.grants();
 
@@ -353,14 +411,149 @@ describe('the end of the trial', () => {
     });
 });
 
+/** The plan granted and its quotas. */
+function grantedAs(limits) {
+    return { plan: limits.plan, quotas: limits.quotas };
+}
+
+describe('while an arrangement holds, the plan named for it is granted over the contract', () => {
+    // @requirement SC-SPEC-005 — A trial grants the trial's entitlements, not the booked plan's
+    test('a trial grants its plan', async () => {
+        const t = await tenantOnB(IN_A_TRIAL);
+
+        assert.deepEqual(grantedAs(await t.grants()), A_GRANTED);
+    });
+
+    // @requirement SC-SPEC-006 — A pilot arrangement outranks every other way of resolving what a tenant may do
+    test('a pilot grants its plan', async () => {
+        const t = await tenantOnB(IN_A_PILOT);
+
+        assert.deepEqual(grantedAs(await t.grants()), C_GRANTED);
+    });
+
+    // @requirement SC-SPEC-009 — A subscription waiting on a negotiated contract falls back to a named interim plan
+    test('a wait on sales grants the interim plan', async () => {
+        const t = await tenantOnB(WAITING_ON_SALES);
+
+        assert.deepEqual(grantedAs(await t.grants()), A_GRANTED);
+    });
+});
+
+describe('with no contract in force, an arrangement grants the plan named for it', () => {
+    // @requirement SC-SPEC-005 — A trial grants the trial's entitlements, not the booked plan's
+    test('a trial grants its plan', async () => {
+        const t = await tenantOnB(IN_A_TRIAL, { concluded: false });
+
+        assert.deepEqual(grantedAs(await t.grants()), A_GRANTED);
+    });
+
+    // @requirement SC-SPEC-006 — A pilot arrangement outranks every other way of resolving what a tenant may do
+    test('a pilot grants its plan', async () => {
+        const t = await tenantOnB(IN_A_PILOT, { concluded: false });
+
+        assert.deepEqual(grantedAs(await t.grants()), C_GRANTED);
+    });
+
+    // @requirement SC-SPEC-009 — A subscription waiting on a negotiated contract falls back to a named interim plan
+    test('a wait on sales grants the interim plan', async () => {
+        const t = await tenantOnB(WAITING_ON_SALES, { concluded: false });
+
+        assert.deepEqual(grantedAs(await t.grants()), A_GRANTED);
+    });
+});
+
+// @requirement SC-SPEC-013 — A contract in force applies once the trial, the pilot or the wait on sales ends
+describe('once an arrangement ends, the contract is granted', () => {
+    test('a trial: its plan up to its last moment, the contract from the first after it', async () => {
+        const t = await tenantOnB(IN_A_TRIAL);
+        const lastMoment = grantedAs(await t.grants());
+
+        t.end();
+
+        assert.deepEqual(lastMoment, A_GRANTED);
+        assert.deepEqual(grantedAs(await t.grants()), AS_BOOKED);
+    });
+
+    test('a pilot withdrawn', async () => {
+        const t = await tenantOnB(IN_A_PILOT);
+        const whileItHolds = grantedAs(await t.grants());
+
+        t.end();
+
+        assert.deepEqual(whileItHolds, C_GRANTED);
+        assert.deepEqual(grantedAs(await t.grants()), AS_BOOKED);
+    });
+
+    test('a sale concluded', async () => {
+        const t = await tenantOnB(WAITING_ON_SALES);
+        const whileItHolds = grantedAs(await t.grants());
+
+        t.end();
+
+        assert.deepEqual(whileItHolds, A_GRANTED);
+        assert.deepEqual(grantedAs(await t.grants()), AS_BOOKED);
+    });
+
+    test('a pilot the installation names no plan for is granted its contract throughout', async () => {
+        const t = await tenantOnB({ ...IN_A_PILOT, config: {} });
+        // Edited in place after the contract was concluded, so that the plan
+        // version read today and the contract give different answers.
+        t.plans.B.quotas.users = 6;
+
+        assert.deepEqual(grantedAs(await t.grants()), AS_BOOKED);
+    });
+});
+
+// @requirement SC-SPEC-012 — A contract written during a pilot or while waiting on sales records the plan booked
+describe('a contract written during a pilot or a wait on sales', () => {
+    test('an add-on booked during a pilot re-freezes it with the plan booked', async () => {
+        const t = await tenantOnB(IN_A_PILOT);
+
+        await t.bookAddOn();
+
+        assert.deepEqual(measuredAs(await t.contractInForce()), BOOKED_WITH_TEAM);
+    });
+
+    test('an add-on booked while waiting on sales re-freezes it with the plan booked', async () => {
+        const t = await tenantOnB(WAITING_ON_SALES);
+
+        await t.bookAddOn();
+
+        assert.deepEqual(measuredAs(await t.contractInForce()), BOOKED_WITH_TEAM);
+    });
+});
+
 // @requirement SC-SPEC-005 — A trial grants the trial's entitlements, not the booked plan's
 describe('a trial with no contract in force', () => {
-    test('grants the trial plan’s entitlements', async () => {
-        const t = await signedUpInATrial({ concluded: false });
+    test('an add-on booked in it writes none, and is granted on the trial plan', async () => {
+        const t = await tenantOnB(IN_A_TRIAL, { concluded: false });
 
-        const granted = await t.grants();
+        await t.bookAddOn();
 
-        assert.equal(granted.plan, 'A');
-        assert.deepEqual(granted.quotas, { users: 3, vehicles: 50, storageGb: 25 });
+        assert.equal(await t.contractInForce(), null);
+        assert.deepEqual(grantedAs(await t.grants()), {
+            plan: 'A',
+            quotas: { users: 5, vehicles: 50, storageGb: 25 },
+        });
+    });
+
+    test('an add-on cancelled in it writes none either', async () => {
+        const t = await tenantOnB(IN_A_TRIAL, { concluded: false });
+        await t.bookAddOn();
+
+        await t.cancelAddOn();
+
+        assert.equal(await t.contractInForce(), null);
+    });
+
+    test('booking and reinstating an add-on ask for the party alone, and write none', async () => {
+        const t = await tenantOnB(IN_A_TRIAL, { concluded: false });
+        await t.bookAddOn();
+        await t.cancelAddOn();
+
+        await t.reinstateAddOn();
+
+        assert.deepEqual(t.askedAbout, [null, null]);
+        assert.equal(await t.contractInForce(), null);
     });
 });

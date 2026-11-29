@@ -169,6 +169,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         return version?.planId === target.plan ? version : null;
     }
 
+    async hasContractInForce(tenantId: string, at: Date): Promise<boolean> {
+        return (await this.contracts.findActiveByTenantId(tenantId, at)) !== null;
+    }
+
     async endOnCancellation(tenantId: string, effectiveAt: Date): Promise<void> {
         // The contract ends when the subscription does, and nothing replaces
         // it. `findActiveByTenantId` is asked as of the effective date rather
@@ -386,11 +390,11 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertNoNegativeDiscount({ priceSnapshot });
 
         // What the tenant would get without the freeze, measured by the plan the
-        // plan line prices rather than a trial's, less the add-ons whose
-        // cancellation is declared: those keep their line until their effective
-        // date, and are granted by the booking until then rather than by a
-        // snapshot that would outlive it. The snapshot names them, which is how
-        // a reader tells them from the add-ons it does contain.
+        // plan line prices rather than a trial's, a pilot's or an interim one,
+        // less the add-ons whose cancellation is declared: those keep their line
+        // until their effective date, and are granted by the booking until then
+        // rather than by a snapshot that would outlive it. The snapshot names
+        // them, which is how a reader tells them from the add-ons it does contain.
         const { limits, leftOutBundleVersionIds } = await this.entitlements.computeContractLimits(
             tenantId,
             effectiveFrom,

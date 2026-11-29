@@ -56,10 +56,12 @@ Checkout creates a frozen offer from the selected plan, bundles, billing
 cycle and price. Purchase turns that offer into an immutable subscription
 contract.
 
-The contract is the source of truth for billing and entitlements. When a
-customer changes plans, SaaSiCat creates a new contract and keeps the old one
-as history. Catalog edits never silently rewrite a running subscription — the
-names of its features included; what to do when those change is
+The contract is the source of truth for billing and entitlements. The plan an
+installation names for a trial, a pilot or a wait on sales is granted over it
+while that holds, and is never recorded in it. When a customer changes plans,
+SaaSiCat creates a new contract and keeps the old one as history. Catalog edits
+never silently rewrite a running subscription — the names of its features
+included; what to do when those change is
 [Change the feature vocabulary](../guides/change-the-feature-vocabulary.md).
 
 ## 5. Enforcement: apply the contract in the application

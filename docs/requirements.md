@@ -114,7 +114,7 @@ properties it has while doing it.
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 50      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 27      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 34      |
-| 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 11      |
+| 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 105     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 26      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 735 entries: 🟢 641 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+Of 737 entries: 🟢 643 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
 🔵 65 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -232,7 +232,7 @@ Of 735 entries: 🟢 641 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 735 requirements. Do not edit by hand:
+Generated from `requirements/` — 737 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -9529,9 +9529,15 @@ _Source:_ release 1.0.0-rc.6
 
 _Tested by:_
 
-- `packages/nest/tests/a-contract-written-in-a-trial-records-the-plan-booked.test.js`
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - while an arrangement holds, the plan named for it is granted over the contract
+        - a trial grants its plan
+    - with no contract in force, an arrangement grants the plan named for it
+        - a trial grants its plan
     - a trial with no contract in force
-        - grants the trial plan’s entitlements
+        - an add-on booked in it writes none, and is granted on the trial plan
+        - an add-on cancelled in it writes none either
+        - booking and reinstating an add-on ask for the party alone, and write none
 - `packages/nest/tests/entitlement-plan-resolution.test.js`
     - resolveEntitlementPlan — Trial / Pilot / Pending
         - Default: no override → subscription.plan
@@ -9562,7 +9568,7 @@ _Source:_ #537
 
 _Tested by:_
 
-- `packages/nest/tests/a-contract-written-in-a-trial-records-the-plan-booked.test.js`
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
     - an add-on booked during the trial
         - re-freezes the contract with the booked plan’s quotas and the add-on’s
         - after a plan change in the trial, re-freezes it with the plan moved to
@@ -9582,6 +9588,53 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-SPEC-012 — A contract written during a pilot or while waiting on sales records the plan booked
+
+🟢 💰 As during a trial (`SC-SPEC-011`): the pilot's plan and the interim plan are granted while
+they hold (`SC-SPEC-013`), not part of what the tenant agreed to. A contract written meanwhile
+records the quotas and features of the plan its plan line prices, so that once the arrangement ends
+the tenant is granted what it pays for.
+
+_Source:_ #537
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - a contract written during a pilot or a wait on sales
+        - an add-on booked during a pilot re-freezes it with the plan booked
+        - an add-on booked while waiting on sales re-freezes it with the plan booked
+- `packages/nest/tests/entitlement-plan-resolution.test.js`
+    - resolveEntitlementPlan — the plan a contract records
+        - Pilot: the plan booked, not the pilot plan
+        - PENDING_SALES: the plan booked, not the interim plan
+
+<!-- END proof -->
+
+### SC-SPEC-013 — A contract in force applies once the trial, the pilot or the wait on sales ends
+
+🟢 Until then the plan named for the arrangement is granted over it (`SC-SPEC-005`, `SC-SPEC-006`,
+`SC-SPEC-009`); from the moment it ends — the trial converted, the pilot withdrawn, the sale
+concluded — the contract is. Where the installation names no plan for the arrangement — no trial
+plan, no `pilotEntitlementPlan`, no `pendingSalesEntitlementPlan` — nothing is granted over the
+contract, and it applies throughout.
+
+_Source:_ #537
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - once an arrangement ends, the contract is granted
+        - a trial: its plan up to its last moment, the contract from the first after it
+        - a pilot withdrawn
+        - a sale concluded
+        - a pilot the installation names no plan for is granted its contract throughout
+
+<!-- END proof -->
+
 ### SC-SPEC-006 — A pilot arrangement outranks every other way of resolving what a tenant may do
 
 🟢 Ahead of trial, ahead of a pending negotiation, ahead of a scheduled change.
@@ -9592,6 +9645,11 @@ _Source:_ release 1.0.0-rc.6
 
 _Tested by:_
 
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - while an arrangement holds, the plan named for it is granted over the contract
+        - a pilot grants its plan
+    - with no contract in force, an arrangement grants the plan named for it
+        - a pilot grants its plan
 - `packages/nest/tests/entitlement-plan-resolution.test.js`
     - resolveEntitlementPlan — Trial / Pilot / Pending
         - Default: no override → subscription.plan
@@ -9730,6 +9788,11 @@ _Source:_ release 1.0.0-rc.6
 
 _Tested by:_
 
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - while an arrangement holds, the plan named for it is granted over the contract
+        - a wait on sales grants the interim plan
+    - with no contract in force, an arrangement grants the plan named for it
+        - a wait on sales grants the interim plan
 - `packages/nest/tests/entitlement-plan-resolution.test.js`
     - resolveEntitlementPlan — Trial / Pilot / Pending
         - Default: no override → subscription.plan
@@ -14583,12 +14646,12 @@ _Tested by:_
         - one contract refused or moved makes the exit code 6, after the others were written
         - the command runs the preview without --apply and the write with it, and sets the exit code
         - --contract repeats, and --output json prints the results as they are
-- `packages/nest/tests/a-contract-written-in-a-trial-records-the-plan-booked.test.js`
-    - a full re-freeze during the trial
-        - a price edited into the version in place is still refused, and nothing written
 - `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
     - a successor that copies its lines as they stand
         - gives rise to no charge of its own, in its first period or after
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - a full re-freeze during the trial
+        - a price edited into the version in place is still refused, and nothing written
 - `packages/nest/tests/an-operator-carries-a-vocabulary-into-running-contracts.test.js`
     - carrying the features over
         - the preview shows the change and writes nothing

@@ -5876,6 +5876,37 @@ tenant is shown and what it is refused with:
 - **No codemod step**: the currency your pages write in, your own conclusion and your stores are
   your application's, and none of them is a rename.
 
+### A trial, a pilot or a wait on sales is granted over the contract in force
+
+A trial, a pilot and a wait on sales are grants while they hold, not part of what the tenant booked.
+While one holds, the plan your installation names for it — the subscription's
+`trialEntitlementPlan` or `defaultTrialEntitlementPlan`, `pilotEntitlementPlan`,
+`pendingSalesEntitlementPlan` — is granted over a contract in force, and once it ends the contract
+is (`SC-SPEC-013`). A contract written meanwhile records the plan booked, not the arrangement's
+(`SC-SPEC-011`, `SC-SPEC-012`). An add-on booked, cancelled or reinstated in a trial with no
+contract in force writes none, as a plan change in a trial writes none: the platform freezes a
+trial's contract when it converts (`SC-SPEC-005`).
+
+| before                                                                                                    | after                                                                   |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| a contract in force during a trial, a pilot or a wait on sales is granted over the plan named for it      | that plan is granted until the arrangement ends, the contract from then |
+| a contract written during one records that plan's quotas and features beside the price of the plan booked | records the quotas and features of the plan booked                      |
+| an add-on changed in a trial with no contract in force writes the first contract                          | writes none, and asks for the party alone                               |
+| `ContractFreezePort`                                                                                      | also `hasContractInForce(tenantId, at)`                                 |
+
+1. **Where your application concludes a contract during a trial**, at sign-up or from an offer, the
+   tenant is granted the trial's plan until your application ends the trial, and the contract from
+   then. Where the trial is to grant what was booked, name no plan for it.
+2. **Where a contract was written during a trial, a pilot or a wait on sales**, it may record the
+   arrangement's quotas. `<app> contracts refresh --all --full` shows each one, and writes its
+   successor when asked a second time.
+3. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
+   implement `hasContractInForce`: whether a contract of the tenant is in force at `at`.
+   `SubscriptionContractFreezeService` implements it.
+
+- **No codemod step**: what your installation names for an arrangement is your configuration, and a
+  port of your own is your code; the compiler names the method it lacks.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.
