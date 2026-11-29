@@ -647,8 +647,9 @@ again with `<app> admin mfa-setup --force`.
 `resolutionConfig` answers which plan's entitlements apply when the
 subscription's own plan is not the whole story: during a trial, during a pilot,
 while an enterprise deal waits on sales — and after a cancellation has taken
-effect. The first three are granted over a contract in force while they hold,
-and a contract written meanwhile records the plan booked. The last grants nothing
+effect. The first three are granted in place of the plan a contract in force
+records while they hold — the add-ons it records stay as agreed — and a contract
+written meanwhile records the plan booked. The last grants nothing
 by default, which is what ending a contract means. Name a plan to keep a floor
 instead:
 

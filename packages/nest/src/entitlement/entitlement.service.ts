@@ -66,6 +66,7 @@ import {
 } from './feature-aliases.js';
 import { LimitExceededError } from './limit-exceeded-error.js';
 import { arrangementPlanOf } from './arrangement-plan.js';
+import { addOnsTheContractRecords } from './recorded-add-ons.js';
 import { resolveEntitlementPlan, type EntitlementResolutionConfig } from './plan-resolution.js';
 import {
     ENTITLEMENT_RESOLUTION_CONFIG_TOKEN,
@@ -510,15 +511,12 @@ export class EntitlementService {
             counted.map((booking) => booking.canceledEffectiveAt),
         );
 
-        // A trial, a pilot or a wait on sales is a grant while it holds, not part
-        // of the agreement: the plan named for it is granted over the contract
-        // in force until it ends (`SC-SPEC-013`).
         const config = this.resolutionConfig ?? {};
-        const contract =
-            options.freezing || arrangementPlanOf(sub, config) !== null
-                ? null
-                : await this.findActiveContract(sub.tenantId, now, tx);
-        if (contract) {
+        const arranged = !options.freezing && arrangementPlanOf(sub, config) !== null;
+        const contract = options.freezing
+            ? null
+            : await this.findActiveContract(sub.tenantId, now, tx);
+        if (contract && !arranged) {
             // Bundles booked after the contract was signed take effect
             // immediately — otherwise the purchase stays without consequence
             // until something re-freezes the contract.
@@ -546,13 +544,24 @@ export class EntitlementService {
                 ? sub.planVersion
                 : await this.findPlanVersionOnSale(effectivePlan, now, tx);
 
+        // A trial, a pilot or a wait on sales is a grant while it holds, not part
+        // of the agreement: the plan named for it takes the place of the plan the
+        // contract in force records until it ends (`SC-SPEC-013`), and nothing
+        // else the contract records. Its add-ons stay as agreed (`SC-ENTL-026`);
+        // a booking it does not record counts at its version as that reads
+        // today, as it does beside any contract.
+        const recorded = contract ? addOnsTheContractRecords(contract) : [];
+        const recordedIds = new Set(recorded.map((addOn) => addOn.bundleVersionId));
         const limits = this.asGrantable(
             catalog,
             aggregateLimits(
                 {
                     plan: effectivePlan,
                     planVersion,
-                    subscriptionBundles: counted,
+                    subscriptionBundles: [
+                        ...recorded,
+                        ...counted.filter((booking) => !recordedIds.has(booking.bundleVersionId)),
+                    ],
                     customLimits: sub.customLimits ?? null,
                 },
                 catalog,

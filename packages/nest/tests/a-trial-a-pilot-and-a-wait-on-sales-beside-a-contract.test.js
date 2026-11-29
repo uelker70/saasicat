@@ -111,6 +111,9 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
         plans: Object.values(plans),
     };
     const catalogs = givenPlanCatalogSource(catalog);
+    const team = { ...TEAM, features: [...TEAM.features], quotas: { ...TEAM.quotas } };
+    /** Whether a booking's line names its version, as the source port asks. */
+    const lines = { nameTheVersion: true };
     const bookings = [];
     const subscription = {
         id: 'sub-1',
@@ -153,7 +156,7 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
                     (b) => b.canceledEffectiveAt === null || b.canceledEffectiveAt > asOf,
                 ),
         },
-        { findVersionById: async (id) => (id === 'bv-team' ? TEAM : null) },
+        { findVersionById: async (id) => (id === 'bv-team' ? team : null) },
         repo,
     );
     const freeze = new SubscriptionContractFreezeService(catalogs, entitlements, contracts, {
@@ -164,7 +167,7 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
             lineItems: bookings.map((b) => ({
                 kind: 'bundle',
                 sourceKey: 'TEAM',
-                sourceVersionId: b.bundleVersionId,
+                sourceVersionId: lines.nameTheVersion ? b.bundleVersionId : null,
                 titleSnapshot: 'Team',
                 descriptionSnapshot: null,
                 quantity: 1,
@@ -172,8 +175,9 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
                 priceNet: 10,
                 billingCycle: 'monthly',
                 minimumTermUntil: null,
-                featuresSnapshot: TEAM.features,
-                quotaEffectsSnapshot: TEAM.quotas,
+                // Copied, as a store reads them: a contract keeps what it recorded.
+                featuresSnapshot: [...team.features],
+                quotaEffectsSnapshot: { ...team.quotas },
                 metadata: null,
             })),
             bundleVersionIds: bookings.map((b) => b.bundleVersionId),
@@ -266,7 +270,17 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
                 planVersion: { planId, quotas: target.quotas, features: target.features },
             });
         },
+        /** The add-on's version as the catalogue holds it, for a case to edit in place. */
+        team,
         bookAddOn: () => routes.add(REQ, { bundleVersionId: 'bv-team' }),
+        /** From here on, a booking's line names no version, as a source of an application's own may write it. */
+        writeLinesNamingNoVersion() {
+            lines.nameTheVersion = false;
+        },
+        /** A booking no contract records: written by an application's own path, frozen by nothing. */
+        bookWithoutAContract() {
+            bookings.push({ id: 'sb-team', bundleVersionId: 'bv-team', canceledEffectiveAt: null });
+        },
         async cancelAddOn() {
             await aMillisecondLater();
             return routes.cancel(REQ, 'sb-team', {});
@@ -459,6 +473,72 @@ describe('with no contract in force, an arrangement grants the plan named for it
         const t = await tenantOnB(WAITING_ON_SALES, { concluded: false });
 
         assert.deepEqual(grantedAs(await t.grants()), A_GRANTED);
+    });
+});
+
+/** `granted` with the two users the add-on recorded on top. */
+function withTheTeamRecorded({ plan: planId, quotas }) {
+    return { plan: planId, quotas: { ...quotas, users: quotas.users + 2 } };
+}
+
+/** The plan granted, its quotas and its features, sorted. */
+function grantedInFull(limits) {
+    return { ...grantedAs(limits), features: [...limits.features].sort() };
+}
+
+// @requirement SC-ENTL-026 — What was sold stays sold, except a feature losing its code or withdrawn
+describe('while an arrangement holds, the add-ons its contract records are granted as recorded', () => {
+    for (const [name, arrangement, granted] of [
+        ['a trial', IN_A_TRIAL, A_GRANTED],
+        ['a pilot', IN_A_PILOT, C_GRANTED],
+        ['a wait on sales', WAITING_ON_SALES, A_GRANTED],
+    ]) {
+        test(`${name}: an add-on edited in the catalogue afterwards grants what the contract recorded`, async () => {
+            const t = await tenantOnB(arrangement);
+            await t.bookAddOn();
+            t.team.quotas.users = 4;
+            t.team.features.push('AUDIT');
+
+            assert.deepEqual(grantedInFull(await t.grants()), {
+                ...withTheTeamRecorded(granted),
+                features: [...t.plans[granted.plan].features, 'TEAM'].sort(),
+            });
+        });
+    }
+
+    test('a recorded line that names no version is left to its booking, counted once', async () => {
+        const t = await tenantOnB(IN_A_TRIAL);
+        t.writeLinesNamingNoVersion();
+        await t.bookAddOn();
+        t.team.quotas.users = 4;
+
+        assert.deepEqual(grantedAs(await t.grants()), {
+            plan: 'A',
+            quotas: { users: 7, vehicles: 50, storageGb: 25 },
+        });
+    });
+
+    test('an add-on no contract records is granted as its version reads today', async () => {
+        const t = await tenantOnB(IN_A_TRIAL);
+        t.bookWithoutAContract();
+        t.team.quotas.users = 4;
+
+        assert.deepEqual(grantedAs(await t.grants()), {
+            plan: 'A',
+            quotas: { users: 7, vehicles: 50, storageGb: 25 },
+        });
+    });
+
+    test('an add-on whose cancellation the contract records is granted by its booking until its date', async () => {
+        const t = await tenantOnB(IN_A_TRIAL);
+        await t.bookAddOn();
+        await t.cancelAddOn();
+
+        const untilItsDate = grantedAs(await t.grants());
+        const afterIt = grantedAs(await t.grants(new Date(TRIAL_ENDS.getTime() + DAY)));
+
+        assert.deepEqual(untilItsDate, withTheTeamRecorded(A_GRANTED));
+        assert.deepEqual(afterIt, A_GRANTED);
     });
 });
 

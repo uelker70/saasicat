@@ -14619,6 +14619,12 @@ _Source:_ `docs/explanation/capability-to-contract.md` · `README.md` · #357
 
 _Tested by:_
 
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - while an arrangement holds, the add-ons its contract records are granted as recorded
+        - ${name}: an add-on edited in the catalogue afterwards grants what the contract recorded
+        - a recorded line that names no version is left to its booking, counted once
+        - an add-on no contract records is granted as its version reads today
+        - an add-on whose cancellation the contract records is granted by its booking until its date
 - `packages/nest/tests/entitlement-aggregation.test.js`
     - toEffectiveLimitsSnapshot
         - set becomes sorted array (deterministic)
