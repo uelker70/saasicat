@@ -59,7 +59,8 @@ export class ContractsRefreshCommand extends OperatorCommand<RefreshFlags> {
     }
     @Option({
         flags: '--full',
-        description: 're-freeze as a plan change would; refuses where the money would change',
+        description:
+            're-freeze as a plan change would, where anything would change; refuses where the money would',
     })
     parseFull(): boolean {
         return true;

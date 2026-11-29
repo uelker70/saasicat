@@ -34,7 +34,7 @@ import type {
 import { appendImplicitDiscountLineItem } from '../checkout-offer/discount-line-items.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
-import { roundToCents, sumToCents } from '@saasicat/core';
+import { assertBillingCycle, roundToCents, sumToCents } from '@saasicat/core';
 import {
     type PricedContractLineItem,
     recordContractLinesMoney,
@@ -141,6 +141,7 @@ export interface SuccessorOptions {
  */
 export interface IntendedContract {
     effectiveFrom: Date;
+    /** Spelled as `BILLING_CYCLES` spells it; any other value is refused before anything is read. */
     cycle: BillingCycle;
     /** When the subscription ends, or null while it runs on. */
     endsAt: Date | null;
@@ -333,6 +334,7 @@ export class SubscriptionContractService implements OnModuleInit {
         intended: IntendedContract | null,
         tx?: TransactionContext,
     ): Promise<void> {
+        if (intended) assertBillingCycle(intended.cycle, `The contract for tenant ${tenantId}`);
         await this.subscribers.requireForTenant(tenantId, tx);
         // A subscriber whose invoice address is incomplete (`SC-PRIC-032`), or
         // whom the tax adapter cannot treat (`SC-PRIC-039`), gets no new

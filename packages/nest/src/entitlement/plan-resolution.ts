@@ -12,6 +12,8 @@
 
 import type { PlanId } from '@saasicat/core';
 
+import { arrangementPlanOf } from './arrangement-plan.js';
+
 /** Input shape: only the fields relevant to resolution. */
 export interface EntitlementResolutionInput {
     plan: PlanId;
@@ -63,21 +65,26 @@ export interface EntitlementResolutionConfig {
  *      (if set).
  *   4. `pendingPlan` with `pendingEffectiveAt <= now` → `pendingPlan`.
  *   5. Default → `subscription.plan`.
+ *
+ * The first three are arrangements, granted while they hold (`SC-SPEC-013`). A
+ * trial with no plan named for it grants `subscription.plan`, and a pending
+ * plan change waits until it is over.
+ *
+ * `forContract` asks for the plan a contract frozen at `now` records rather
+ * than the one granted at `now`. An arrangement is not part of what was booked,
+ * so it is passed over and the rules after it answer — in `TRIAL`,
+ * `subscription.plan`, the plan the contract's plan line prices (`SC-SPEC-011`,
+ * `SC-SPEC-012`).
  */
 export function resolveEntitlementPlan(
     input: EntitlementResolutionInput,
     config: EntitlementResolutionConfig,
     now: Date,
+    { forContract = false }: { forContract?: boolean } = {},
 ): PlanId {
-    if (input.isPilot && config.pilotEntitlementPlan !== undefined) {
-        return config.pilotEntitlementPlan;
-    }
-    if (input.status === 'TRIAL') {
-        return input.trialEntitlementPlan ?? config.defaultTrialEntitlementPlan ?? input.plan;
-    }
-    if (input.status === 'PENDING_SALES' && config.pendingSalesEntitlementPlan !== undefined) {
-        return config.pendingSalesEntitlementPlan;
-    }
+    const arranged = forContract ? null : arrangementPlanOf(input, config);
+    if (arranged !== null) return arranged;
+    if (input.status === 'TRIAL') return input.plan;
     if (input.pendingPlan && input.pendingEffectiveAt && input.pendingEffectiveAt <= now) {
         return input.pendingPlan;
     }

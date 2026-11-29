@@ -11,13 +11,13 @@ import {
     MaxLength,
     Min,
 } from 'class-validator';
+import { BILLING_CYCLES } from '@saasicat/core';
 
 import { IsStorableAmount } from './storable-amount.validator.js';
 
 const VALUE_TYPES = ['PERCENT', 'ABSOLUTE'] as const;
 const DURATION_TYPES = ['ONCE', 'MONTHS', 'BILLING_CYCLES'] as const;
 const STATUSES = ['ACTIVE', 'PAUSED'] as const;
-const BILLING_CYCLES = ['MONTHLY', 'YEARLY'] as const;
 
 /**
  * What the canonical columns hold for a discount and a minimum amount:

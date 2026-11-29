@@ -1882,12 +1882,22 @@ application that concludes no contracts may still leave it out.
 
 A contract concluded while the file named no issuer keeps naming none, and like one whose parties
 the subscriber migration copied it is not invoiced: nothing says who its parties were the day it was
-concluded, so its charges stay held with `SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED`, and no step
-confirms them later. Every successor frozen afresh — such as after a change of plan or of its
-billing rhythm, an add-on booked or ended, a move to another version, or
-`<app> contracts refresh --full` — copies both parties as they stand that day, and that one is
-invoiced, whether the subscriber or the operator made the change. A refresh of its features and a
+concluded, so its charges stay held with `SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED`. No step
+confirms them later, because a copy made afterwards cannot count as what was agreed. Every successor
+frozen afresh — such as after a change of plan or of its billing rhythm, an add-on booked or ended,
+a move to another version, or `<app> contracts refresh --full` — copies both parties as they stand
+that day, and the periods that begin under it are invoiced, whether the subscriber or the operator
+made the change. The period running when it is written belongs to the contract in force when that
+period began, and stays held with it, as do the periods before. A refresh of its features and a
 withdrawn feature carry the contract forward and keep its copy.
+
+`contracts refresh --full` is no way to confirm the parties. It writes a successor only for a
+contract whose content would change — its features, its quotas, its plan, or the add-ons it leaves
+out — and refuses one whose money would change; a contract that comes out the same keeps its copy,
+and its charges stay held. Such contracts exist only where the subscriber migration ran over
+contracts concluded before it; an installation that starts on this release concludes every contract
+with both parties and holds none. A test installation that holds them and is to issue invoices needs
+new contracts, such as new test tenants.
 
 `contractPartiesOf` in `@saasicat/core` takes the issuer as required and always copies one.
 
@@ -5875,6 +5885,40 @@ tenant is shown and what it is refused with:
   `SC-ADM-055` by `SC-ADM-060`.
 - **No codemod step**: the currency your pages write in, your own conclusion and your stores are
   your application's, and none of them is a rename.
+
+### A trial, a pilot or a wait on sales is granted over the contract in force
+
+A trial, a pilot and a wait on sales are grants while they hold, not part of what the tenant booked.
+While one holds, the plan your installation names for it — the subscription's
+`trialEntitlementPlan` or `defaultTrialEntitlementPlan`, `pilotEntitlementPlan`,
+`pendingSalesEntitlementPlan` — is granted in place of the plan a contract in force records, where
+it is another, beside the add-ons the contract records as they were agreed (`SC-ENTL-026`), and once
+it ends the contract is (`SC-SPEC-013`). One that names the plan the contract records grants the
+contract as agreed. A contract written meanwhile records the plan booked, not the arrangement's
+(`SC-SPEC-011`, `SC-SPEC-012`). An add-on booked, cancelled or reinstated in a trial with no
+contract in force writes none, as a plan change in a trial writes none: the platform freezes a
+trial's contract when it converts (`SC-SPEC-005`).
+
+| before                                                                                                    | after                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| a contract in force during a trial, a pilot or a wait on sales is granted over the plan named for it      | that plan, where it is another, in place of the contract's until the arrangement ends, the add-ons the contract records throughout |
+| a contract written during one records that plan's quotas and features beside the price of the plan booked | records the quotas and features of the plan booked                                                                                 |
+| an add-on changed in a trial with no contract in force writes the first contract                          | writes none, and asks for the party alone                                                                                          |
+| `ContractFreezePort`                                                                                      | also `hasContractInForce(tenantId, at)`                                                                                            |
+
+1. **Where your application concludes a contract during a trial**, at sign-up or from an offer, the
+   tenant is granted the trial's plan in place of the contract's until your application ends the
+   trial, beside the add-ons the contract records, and the whole contract from then. Where the trial
+   is to grant what was booked, name no plan for it, or the plan booked.
+2. **Where a contract was written during a trial, a pilot or a wait on sales**, it may record the
+   arrangement's quotas. `<app> contracts refresh --all --full` shows each one, and writes its
+   successor when asked a second time.
+3. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
+   implement `hasContractInForce`: whether a contract of the tenant is in force at `at`.
+   `SubscriptionContractFreezeService` implements it.
+
+- **No codemod step**: what your installation names for an arrangement is your configuration, and a
+  port of your own is your code; the compiler names the method it lacks.
 
 ## What the codemod leaves to you
 

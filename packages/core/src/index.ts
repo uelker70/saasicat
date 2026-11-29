@@ -120,6 +120,7 @@ export * from './ports/feature-withdrawal-ports.types.js';
 export * from './ports/installation-mark-ports.types.js';
 export * from './ports/tenant-deletion-ports.types.js';
 export * from './promo-code.types.js';
+export * from './billing-cycle.js';
 export * from './error-codes.js';
 export * from './errors.js';
 export * from './optional-canonical-models.js';

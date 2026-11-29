@@ -42,6 +42,7 @@ import type {
 import {
     BILLING_ERROR_CODES,
     CATALOG_ERROR_CODES,
+    assertBillingCycle,
     buildFeatureRequiresIndex,
     collectUnsatisfiedRequires,
     installationZoneOf,
@@ -252,6 +253,13 @@ export class SubscriptionBundlePreviewService {
         },
         now = new Date(),
     ): Promise<SubscriptionBundleAddPreviewDto> {
+        assertBillingCycle(ctx.billingCycle, `The subscription ${ctx.subscriptionId}`);
+        if (input.billingCycle !== undefined) {
+            assertBillingCycle(
+                input.billingCycle,
+                `An add-on booking for subscription ${ctx.subscriptionId}`,
+            );
+        }
         const bundleVersion = await this.bundles.findVersionById(input.bundleVersionId);
         if (!bundleVersion) {
             throw new NotFoundException({
@@ -413,6 +421,7 @@ export class SubscriptionBundlePreviewService {
         },
         now = new Date(),
     ): Promise<SubscriptionBundleCancelPreviewDto> {
+        assertBillingCycle(ctx.billingCycle, `The subscription ${ctx.subscriptionId}`);
         const existing = await this.subscriptionBundles.findById(input.subscriptionBundleId);
         if (!existing || existing.subscriptionId !== ctx.subscriptionId) {
             throw new NotFoundException({

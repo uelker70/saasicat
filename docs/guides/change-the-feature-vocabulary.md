@@ -104,6 +104,11 @@ replaces it from the moment you ran the command. The audit log records each succ
 contract it replaced. A successor that copies its lines is charged nothing of its own: the account
 goes on as before.
 
+Neither writes a successor for a contract none of whose content would change: the parties alone are
+not a change. A contract whose parties the migration to subscribers copied keeps that copy, and a
+successor written for it is invoiced from the periods that begin under it on — see
+[a contract is not concluded without an issuer](upgrade-to-1.0.md#a-contract-is-not-concluded-without-an-issuer).
+
 ## Which to use
 
 | Situation                                         | Do                                     |

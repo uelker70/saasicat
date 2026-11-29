@@ -303,9 +303,14 @@ export function buildTenantSubscriptionBundlesController(
         async add(@Req() req: RequestLike, @Body() dto: AddSubscriptionBundleDto) {
             const tenantId = this.requireTenantId(req);
             const sub = await this.requireRunningSubscription(tenantId);
+            const refreezes = await this.refreezesContract(tenantId, sub);
             // The booking re-freezes the contract, after it is written. Without
-            // the party that contract is between, it is refused before.
-            await this.contractFreeze?.assertPartyFor(tenantId, refrozenContractOf(sub));
+            // the party that contract is between, it is refused before; a
+            // booking that writes none asks for the party alone.
+            await this.contractFreeze?.assertPartyFor(
+                tenantId,
+                refreezes ? refrozenContractOf(sub) : null,
+            );
             const result = await this.service.addBundleToSubscription({
                 subscriptionId: this.requireSubscriptionPk(sub),
                 bundleVersionId: dto.bundleVersionId,
@@ -325,7 +330,7 @@ export function buildTenantSubscriptionBundlesController(
                 billingCycle: dto.billingCycle as BillingCycle | undefined,
                 plansAhead: await this.plansAheadOf(sub),
             });
-            await this.refreezeContract(tenantId, sub);
+            if (refreezes) await this.refreezeContract(tenantId, sub);
             await recordChargesAfter(this.charges, tenantId, 'an add-on booking', this.logger);
             return withDays(result, SUBSCRIPTION_BUNDLE_MOMENTS, this.zone());
         }
@@ -424,7 +429,9 @@ export function buildTenantSubscriptionBundlesController(
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 currentPeriodEnd: sub.currentPeriodEnd ?? undefined,
             });
-            await this.refreezeContract(tenantId, sub);
+            if (await this.refreezesContract(tenantId, sub)) {
+                await this.refreezeContract(tenantId, sub);
+            }
             return withDays(result, SUBSCRIPTION_BUNDLE_MOMENTS, this.zone());
         }
 
@@ -528,7 +535,11 @@ export function buildTenantSubscriptionBundlesController(
             const tenantId = this.requireTenantId(req);
             // Reactivating is buying again, so it closes with the till.
             const sub = await this.requireRunningSubscription(tenantId);
-            await this.contractFreeze?.assertPartyFor(tenantId, refrozenContractOf(sub));
+            const refreezes = await this.refreezesContract(tenantId, sub);
+            await this.contractFreeze?.assertPartyFor(
+                tenantId,
+                refreezes ? refrozenContractOf(sub) : null,
+            );
             // A booking cancelled out of an add-on retirement stays cancelled:
             // nothing would move it off the version retired (`SC-BUN-048`).
             const refusal = await this.bundleRetirements?.refusalToReinstate(
@@ -545,7 +556,7 @@ export function buildTenantSubscriptionBundlesController(
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 plansAhead: await this.plansAheadOf(sub),
             });
-            await this.refreezeContract(tenantId, sub);
+            if (refreezes) await this.refreezeContract(tenantId, sub);
             return withDays(result, SUBSCRIPTION_BUNDLE_MOMENTS, this.zone());
         }
 
@@ -666,6 +677,22 @@ export function buildTenantSubscriptionBundlesController(
                 });
             }
             return sub;
+        }
+
+        /**
+         * Whether a change to the add-ons re-freezes the contract. Not in a
+         * trial with no contract in force: the platform freezes a trial's
+         * contract when it converts, as a plan change in one freezes none
+         * (`contractUnlessTrialOf`). A contract the application concluded
+         * during the trial is followed by its successor, so that it goes on
+         * naming what is booked.
+         */
+        private async refreezesContract(
+            tenantId: string,
+            sub: SubscriptionUsageRecord,
+        ): Promise<boolean> {
+            if (!this.contractFreeze || sub.status !== 'TRIAL') return true;
+            return this.contractFreeze.hasContractInForce(tenantId, new Date());
         }
 
         /**

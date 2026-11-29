@@ -10,6 +10,7 @@ import type {
     SubscriptionUsagePort,
     TenantSubscriptionWritePort,
 } from '@saasicat/core';
+import { assertBillingCycle } from '@saasicat/core';
 
 import { PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
@@ -139,6 +140,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         target: ContractTarget,
         intended: IntendedContract,
     ): Promise<CreateSubscriptionContractData | null> {
+        assertBillingCycle(intended.cycle, `The contract for tenant ${tenantId}`);
         const version = await this.versionToBind(tenantId, target);
         if (!version) return null;
         return this.compose(
@@ -167,6 +169,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ? await this.source.findBoundPlanVersion(tenantId)
                 : ((await this.plans?.findVersionById?.(target.planVersionId)) ?? null);
         return version?.planId === target.plan ? version : null;
+    }
+
+    async hasContractInForce(tenantId: string, at: Date): Promise<boolean> {
+        return (await this.contracts.findActiveByTenantId(tenantId, at)) !== null;
     }
 
     async endOnCancellation(tenantId: string, effectiveAt: Date): Promise<void> {
@@ -236,6 +242,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         endsAt: Date | null = null,
         terms?: ContractChangeTerms,
     ): Promise<CreateSubscriptionContractData> {
+        assertBillingCycle(billingCycle, `The contract for tenant ${tenantId}`);
         // What the plan line records — id, price, features, quotas — is the
         // version the subscription is bound to, from one row. After a plan
         // change the write has bound the version it sold; on a re-freeze after
@@ -385,11 +392,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertOnePlanLine(lineItems);
         assertNoNegativeDiscount({ priceSnapshot });
 
-        // What the tenant would get without the freeze, less the add-ons whose
-        // cancellation is declared: those keep their line until their effective
-        // date, and are granted by the booking until then rather than by a
-        // snapshot that would outlive it. The snapshot names them, which is how
-        // a reader tells them from the add-ons it does contain.
+        // What the tenant would get without the freeze, measured by the plan the
+        // plan line prices rather than a trial's, a pilot's or an interim one,
+        // less the add-ons whose cancellation is declared: those keep their line
+        // until their effective date, and are granted by the booking until then
+        // rather than by a snapshot that would outlive it. The snapshot names
+        // them, which is how a reader tells them from the add-ons it does contain.
         const { limits, leftOutBundleVersionIds } = await this.entitlements.computeContractLimits(
             tenantId,
             effectiveFrom,

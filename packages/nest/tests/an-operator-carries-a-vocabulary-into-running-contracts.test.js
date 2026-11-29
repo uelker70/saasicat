@@ -220,6 +220,25 @@ function installation({ replaces = null, taxes = null } = {}) {
     return installed;
 }
 
+/**
+ * The contract in force as the migration to subscribers left it: its parties
+ * copied, no issuer, and marked as a copy the migration made.
+ */
+async function migratedCopyOf(t, frozen) {
+    await t.repo.terminate(frozen.id, {
+        tenantId: frozen.tenantId,
+        effectiveUntil: FROZEN,
+        status: 'superseded',
+    });
+    return t.repo.create({
+        ...t.contracts.dataOf(frozen),
+        status: 'active',
+        effectiveFrom: new Date(FROZEN.getTime() + 1),
+        parties: partiesNamed('Tenant One GmbH', { issuer: null }),
+        partiesMigrated: true,
+    });
+}
+
 /** An installation whose contract was frozen before the vocabulary was renamed. */
 async function frozenBeforeTheRename(options) {
     const t = installation(options);
@@ -372,21 +391,7 @@ describe('carrying the features over', () => {
     // @requirement SC-AUD-020 — A contract is concluded with both parties, and carries them as they were that day
     test('the parties are the ones agreed, not a correction made since — and a migrated copy stays marked', async () => {
         const t = installation();
-        const frozen = await t.freeze();
-        // The contract as the migration left it: parties copied, and said so.
-        await t.repo.terminate(frozen.id, {
-            tenantId: frozen.tenantId,
-            effectiveUntil: FROZEN,
-            status: 'superseded',
-        });
-        const migrated = await t.repo.create({
-            ...t.contracts.dataOf(frozen),
-            status: 'active',
-            effectiveFrom: new Date(FROZEN.getTime() + 1),
-            // The migration copies the subscriber and no issuer.
-            parties: partiesNamed('Tenant One GmbH', { issuer: null }),
-            partiesMigrated: true,
-        });
+        const migrated = await migratedCopyOf(t, await t.freeze());
         t.rename();
         t.parties.current = partiesNamed('Tenant One AG');
 
@@ -556,6 +561,41 @@ describe('re-freezing in full', () => {
         assert.equal(outcome.refusal, null);
         assert.ok(outcome.successorId);
         assert.ok((await t.grants()).features.has('ATLAS_AES'));
+    });
+
+    // @requirement SC-AUD-020 — A contract is concluded with both parties, and carries them as they were that day
+    test('writes no successor where the content holds, so a migrated copy stays as it is', async () => {
+        const t = installation();
+        const migrated = await migratedCopyOf(t, await t.freeze());
+        t.parties.current = partiesNamed('Tenant One AG');
+
+        const [outcome] = await t.refresh.apply({}, 'full', OPERATOR, NOW);
+
+        assert.equal(outcome.changes, false);
+        assert.equal(outcome.successorId, null);
+        const inForce = await t.repo.findActiveByTenantId('t1', NOW);
+        assert.equal(inForce.id, migrated.id);
+        assert.equal(
+            inForce.partiesMigrated,
+            true,
+            'a migrated copy was replaced for its parties alone',
+        );
+    });
+
+    // @requirement SC-AUD-020 — A contract is concluded with both parties, and carries them as they were that day
+    test('where the content changes, the successor copies the parties as they stand today', async () => {
+        const t = installation();
+        await migratedCopyOf(t, await t.freeze());
+        t.rename();
+        t.parties.current = partiesNamed('Tenant One AG');
+
+        const [outcome] = await t.refresh.apply({}, 'full', OPERATOR, NOW);
+
+        const successor = await t.repo.findActiveByTenantId('t1', NOW);
+        assert.equal(successor.id, outcome.successorId);
+        assert.equal(successor.partiesMigrated, false);
+        assert.equal(successor.subscriber.legalName, 'Tenant One AG');
+        assert.notEqual(successor.issuer, null);
     });
 });
 

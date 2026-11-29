@@ -121,3 +121,49 @@ describe('resolveEntitlementPlan — Trial / Pilot / Pending', () => {
         assert.equal(plan, 'PROFESSIONAL');
     });
 });
+
+describe('resolveEntitlementPlan — the plan a contract records', () => {
+    // @requirement SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
+    test('TRIAL: the plan booked, not the subscription’s trial plan', () => {
+        const plan = resolveEntitlementPlan(
+            { plan: 'BASIC', status: 'TRIAL', trialEntitlementPlan: 'PROFESSIONAL' },
+            { defaultTrialEntitlementPlan: 'STANDARD' },
+            NOW,
+            { forContract: true },
+        );
+        assert.equal(plan, 'BASIC');
+    });
+
+    // @requirement SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
+    test('TRIAL: the plan booked, not the default trial plan', () => {
+        const plan = resolveEntitlementPlan(
+            { plan: 'BASIC', status: 'TRIAL', trialEntitlementPlan: null },
+            { defaultTrialEntitlementPlan: 'PROFESSIONAL' },
+            NOW,
+            { forContract: true },
+        );
+        assert.equal(plan, 'BASIC');
+    });
+
+    // @requirement SC-SPEC-012 — A contract written during a pilot or while waiting on sales records the plan booked
+    test('Pilot: the plan booked, not the pilot plan', () => {
+        const plan = resolveEntitlementPlan(
+            { plan: 'STANDARD', status: 'ACTIVE', isPilot: true },
+            { pilotEntitlementPlan: 'BUSINESS' },
+            NOW,
+            { forContract: true },
+        );
+        assert.equal(plan, 'STANDARD');
+    });
+
+    // @requirement SC-SPEC-012 — A contract written during a pilot or while waiting on sales records the plan booked
+    test('PENDING_SALES: the plan booked, not the interim plan', () => {
+        const plan = resolveEntitlementPlan(
+            { plan: 'ENTERPRISE', status: 'PENDING_SALES' },
+            { pendingSalesEntitlementPlan: 'PROFESSIONAL' },
+            NOW,
+            { forContract: true },
+        );
+        assert.equal(plan, 'ENTERPRISE');
+    });
+});

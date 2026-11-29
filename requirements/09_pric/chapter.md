@@ -344,6 +344,63 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-PRIC-106 — A contract is priced only in `MONTHLY` or `YEARLY`, spelled exactly so
+
+🟢 💰 A contract the freeze is asked to write or compose in any other rhythm — `yearly` from a
+column of the application's own, an empty one, `WEEKLY` — is refused before anything is read or
+priced, rather than priced as a month: a yearly subscription would otherwise be recorded at its
+monthly price. The platform's routes refuse such a value at their validation; this holds the same
+for what an application hands the contract freeze itself, and for a rhythm the platform reads back
+from a subscription when it freezes that subscription's contract.
+
+_Source:_ release 1.0.0-rc.34
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-billing-rhythm-is-read-as-it-is-spelled.test.js`
+    - a billing rhythm is read only as it is spelled
+        - MONTHLY and YEARLY are the rhythms there are, and each is read
+        - a rhythm ${label} is refused, naming what it was asked for in
+- `packages/nest/tests/subscription-contract-freeze-service.test.js`
+    - a contract is composed only in a rhythm BillingCycle names
+        - a freeze in a lower-case rhythm writes no contract at the monthly price
+        - a full re-freeze shows no contract in an empty rhythm
+        - the contract a change will write is not composed in an unknown rhythm
+        - a change is not let through by a contract in a misspelt rhythm
+        - the party is not asked of a contract in a rhythm it does not know
+        - YEARLY is priced as a year and MONTHLY as a month
+
+<!-- END proof -->
+
+### SC-PRIC-107 — A preview quotes a price only in `MONTHLY` or `YEARLY`, spelled exactly so
+
+🟢 💰 As a contract is priced (`SC-PRIC-106`). The preview of a plan change and the check made
+before one, the blockers of starting an ended subscription again, and the preview of booking or
+cancelling an add-on refuse any other rhythm — the one asked for, or the one the subscription holds
+— before anything is priced, rather than quoting a month for a year: the tenant would be shown a
+price the change would not charge.
+
+_Source:_ release 1.0.0-rc.34
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-preview-quotes-only-a-rhythm-it-knows.test.js`
+    - a plan change is previewed only in a rhythm BillingCycle names
+        - a change asked for in a lower-case rhythm is not quoted as a month
+        - the check before a change refuses an empty rhythm as the preview does
+        - a subscription that holds a misspelt rhythm is quoted no change
+        - starting again is told no blockers in an unknown rhythm
+    - an add-on is previewed only in a rhythm BillingCycle names
+        - a booking beside a plan in a lower-case rhythm is not quoted
+        - a booking asked for in an empty rhythm is not quoted
+        - a cancellation beside a plan in an unknown rhythm is not quoted
+
+<!-- END proof -->
+
 ### SC-PRIC-013 — Amounts of money cross the wire exactly, not as approximations
 
 🟢 💰 So that nothing is lost between the system that computed a figure and the one that shows it.

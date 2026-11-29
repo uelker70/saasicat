@@ -84,6 +84,14 @@ export interface ContractFreezePort {
     ): Promise<CreateSubscriptionContractData | null>;
 
     /**
+     * Whether a contract of the tenant is in force at `at`. A change to the
+     * add-ons in a trial re-freezes only that one: the platform freezes a
+     * trial's contract when it converts, and a contract the application
+     * concluded during the trial is followed by its successor.
+     */
+    hasContractInForce(tenantId: string, at: Date): Promise<boolean>;
+
+    /**
      * Freezes the agreed service at `effectiveFrom` as the new active
      * `SubscriptionContract` (supersedes the previous one). Runs after the
      * change it records is written; a caller that moves the plan takes the
@@ -92,6 +100,11 @@ export interface ContractFreezePort {
     freezeOnPlanChange(
         tenantId: string,
         newPlan: string,
+        /**
+         * Spelled as `BILLING_CYCLES` spells it — a column of the application's
+         * own holding `yearly` is refused, before anything is read, rather than
+         * priced as a month.
+         */
         billingCycle: BillingCycle,
         effectiveFrom: Date,
         /**

@@ -138,6 +138,16 @@ _Source:_ `docs/explanation/capability-to-contract.md` · `README.md` · #357
 
 _Tested by:_
 
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - while an arrangement holds, the add-ons its contract records are granted as recorded
+        - ${name}: an add-on edited in the catalogue afterwards grants what the contract recorded
+        - a recorded line that names no version is left to its booking, counted once
+        - an add-on no contract records is granted as its version reads today
+        - an add-on whose cancellation the contract records is granted by its booking until its date
+    - an arrangement naming the plan its contract records grants the contract
+        - ${name}: the plan’s version edited in place afterwards grants what the contract recorded
+        - the operator’s own limits set afterwards are not granted over it
+        - one naming the plan the tenant moved to in the trial grants that plan, not the contract
 - `packages/nest/tests/entitlement-aggregation.test.js`
     - toEffectiveLimitsSnapshot
         - set becomes sorted array (deterministic)
@@ -225,6 +235,9 @@ _Tested by:_
 - `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
     - a successor that copies its lines as they stand
         - gives rise to no charge of its own, in its first period or after
+- `packages/nest/tests/a-trial-a-pilot-and-a-wait-on-sales-beside-a-contract.test.js`
+    - a full re-freeze during the trial
+        - a price edited into the version in place is still refused, and nothing written
 - `packages/nest/tests/an-operator-carries-a-vocabulary-into-running-contracts.test.js`
     - carrying the features over
         - the preview shows the change and writes nothing
@@ -243,6 +256,8 @@ _Tested by:_
         - a currency changed in the configuration is refused
         - keeps the terms, the offer and each line’s minimum term the contract agreed
         - with the money unchanged, it carries the renamed feature too
+        - writes no successor where the content holds, so a migrated copy stays as it is
+        - where the content changes, the successor copies the parties as they stand today
     - what the refresh is asked about
         - a contract named that is not in force is refused, and so is one that does not exist
         - a contract that moves between the read and the write is left alone, and said so
