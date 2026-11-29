@@ -12845,6 +12845,11 @@ _Source:_ #276 · #337 (decided 2026-11-09) · #498 · #338 (decided 2026-11-16)
 
 _Tested by:_
 
+- `packages/adapter-prisma/tests/integration/rls-bypass.integration.test.js`
+    - under a forced tenant policy the overdue run holds a tenant back, and its payment lets it go
+        - the run records a reason on each tenant whose invoice is overdue
+        - the payment that settles an invoice lifts its reason at once, and only that one
+        - the next run lifts the reason of an invoice paid since
 - `packages/core/tests/an-invoice-unpaid-on-its-due-date-holds-its-tenant-back.test.js`
     - an open invoice holds its tenant back
         - ${holds ? 'holds' : 'does not hold'} it ${why}
