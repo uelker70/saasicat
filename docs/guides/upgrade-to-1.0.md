@@ -1882,12 +1882,22 @@ application that concludes no contracts may still leave it out.
 
 A contract concluded while the file named no issuer keeps naming none, and like one whose parties
 the subscriber migration copied it is not invoiced: nothing says who its parties were the day it was
-concluded, so its charges stay held with `SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED`, and no step
-confirms them later. Every successor frozen afresh — such as after a change of plan or of its
-billing rhythm, an add-on booked or ended, a move to another version, or
-`<app> contracts refresh --full` — copies both parties as they stand that day, and that one is
-invoiced, whether the subscriber or the operator made the change. A refresh of its features and a
+concluded, so its charges stay held with `SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED`. No step
+confirms them later, because a copy made afterwards cannot count as what was agreed. Every successor
+frozen afresh — such as after a change of plan or of its billing rhythm, an add-on booked or ended,
+a move to another version, or `<app> contracts refresh --full` — copies both parties as they stand
+that day, and the periods that begin under it are invoiced, whether the subscriber or the operator
+made the change. The period running when it is written belongs to the contract in force when that
+period began, and stays held with it, as do the periods before. A refresh of its features and a
 withdrawn feature carry the contract forward and keep its copy.
+
+`contracts refresh --full` is no way to confirm the parties. It writes a successor only for a
+contract whose content would change — its features, its quotas, its plan, or the add-ons it leaves
+out — and refuses one whose money would change; a contract that comes out the same keeps its copy,
+and its charges stay held. Such contracts exist only where the subscriber migration ran over
+contracts concluded before it; an installation that starts on this release concludes every contract
+with both parties and holds none. A test installation that holds them and is to issue invoices needs
+new contracts, such as new test tenants.
 
 `contractPartiesOf` in `@saasicat/core` takes the issuer as required and always copies one.
 

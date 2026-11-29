@@ -246,6 +246,8 @@ _Tested by:_
         - a currency changed in the configuration is refused
         - keeps the terms, the offer and each line’s minimum term the contract agreed
         - with the money unchanged, it carries the renamed feature too
+        - writes no successor where the content holds, so a migrated copy stays as it is
+        - where the content changes, the successor copies the parties as they stand today
     - what the refresh is asked about
         - a contract named that is not in force is refused, and so is one that does not exist
         - a contract that moves between the read and the write is left alone, and said so

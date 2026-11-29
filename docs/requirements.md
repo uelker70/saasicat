@@ -14727,6 +14727,8 @@ _Tested by:_
         - a currency changed in the configuration is refused
         - keeps the terms, the offer and each line’s minimum term the contract agreed
         - with the money unchanged, it carries the renamed feature too
+        - writes no successor where the content holds, so a migrated copy stays as it is
+        - where the content changes, the successor copies the parties as they stand today
     - what the refresh is asked about
         - a contract named that is not in force is refused, and so is one that does not exist
         - a contract that moves between the read and the write is left alone, and said so
@@ -27742,6 +27744,9 @@ _Tested by:_
     - carrying the features over
         - the parties are the ones agreed, not a correction made since — and a migrated copy stays
           marked
+    - re-freezing in full
+        - writes no successor where the content holds, so a migrated copy stays as it is
+        - where the content changes, the successor copies the parties as they stand today
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - every contract names the subscriber it is concluded with
         - each contract names its tenant's subscriber, with a copy that says the migration made it

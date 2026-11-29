@@ -9,8 +9,9 @@
 // Without `--apply` it writes nothing and says so: the preview is the command,
 // and the write is the second one. `--full` re-freezes the contracts the way a
 // plan change does, and refuses every contract whose price, tax rate or
-// currency would change. Both write a successor and keep the contract they
-// replace, superseded.
+// currency would change. Both write a successor only for a contract whose
+// content would change — the parties alone are not a change — and keep the
+// contract they replace, superseded.
 
 import { Inject, Injectable } from '@nestjs/common';
 import type { AdminActor } from '@saasicat/core';

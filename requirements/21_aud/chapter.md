@@ -333,6 +333,9 @@ _Tested by:_
     - carrying the features over
         - the parties are the ones agreed, not a correction made since — and a migrated copy stays
           marked
+    - re-freezing in full
+        - writes no successor where the content holds, so a migrated copy stays as it is
+        - where the content changes, the successor copies the parties as they stand today
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - every contract names the subscriber it is concluded with
         - each contract names its tenant's subscriber, with a copy that says the migration made it
