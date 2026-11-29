@@ -12,9 +12,11 @@ recorded the quotas and features of the trial's plan, so after the trial the
 tenant was granted less than it paid for. A contract now records the plan its
 plan line prices, during a trial, a pilot and a wait on sales alike
 (`SC-SPEC-011`, `SC-SPEC-012`). While one of them holds, the plan your
-installation names for it is granted in place of the plan the contract in force
-records, beside the add-ons it records as they were agreed, and the contract
-applies in full from the moment it ends (`SC-SPEC-013`). See "A trial, a pilot
+installation names for it, where it is another than the contract in force
+records, is granted in place of that plan, beside the add-ons the contract
+records as they were agreed, and the contract applies in full from the moment it
+ends (`SC-SPEC-013`); one naming the plan the contract records grants the
+contract as agreed. See "A trial, a pilot
 or a wait on sales is granted over the contract in force" in
 `docs/guides/upgrade-to-1.0.md`.
 

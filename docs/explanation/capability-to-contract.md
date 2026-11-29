@@ -57,9 +57,10 @@ cycle and price. Purchase turns that offer into an immutable subscription
 contract.
 
 The contract is the source of truth for billing and entitlements. The plan an
-installation names for a trial, a pilot or a wait on sales is granted in place
-of the plan it records while that holds, beside the add-ons it records as they
-were agreed, and is never recorded in it. When a customer changes plans,
+installation names for a trial, a pilot or a wait on sales, where it is another
+than the contract records, is granted in place of that plan while it holds,
+beside the add-ons the contract records as they were agreed, and is never
+recorded in it. When a customer changes plans,
 SaaSiCat creates a new contract and keeps the old one as history. Catalog edits
 never silently rewrite a running subscription — the names of its features
 included; what to do when those change is

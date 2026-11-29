@@ -65,6 +65,11 @@ const WAITING_ON_SALES = {
     ended: { status: 'ACTIVE' },
 };
 
+/** The same three, each naming the plan booked. */
+const A_TRIAL_ON_B = { ...IN_A_TRIAL, holds: { status: 'TRIAL', trialEntitlementPlan: 'B' } };
+const A_PILOT_ON_B = { ...IN_A_PILOT, config: { pilotEntitlementPlan: 'B' } };
+const WAITING_ON_SALES_ON_B = { ...WAITING_ON_SALES, config: { pendingSalesEntitlementPlan: 'B' } };
+
 /** Two more users. */
 const TEAM = { bundleKey: 'TEAM', features: ['TEAM'], quotas: { users: 2 } };
 
@@ -539,6 +544,39 @@ describe('while an arrangement holds, the add-ons its contract records are grant
 
         assert.deepEqual(untilItsDate, withTheTeamRecorded(A_GRANTED));
         assert.deepEqual(afterIt, A_GRANTED);
+    });
+});
+
+// @requirement SC-ENTL-026 — What was sold stays sold, except a feature losing its code or withdrawn
+describe('an arrangement naming the plan its contract records grants the contract', () => {
+    for (const [name, arrangement] of [
+        ['a trial', A_TRIAL_ON_B],
+        ['a pilot', A_PILOT_ON_B],
+        ['a wait on sales', WAITING_ON_SALES_ON_B],
+    ]) {
+        test(`${name}: the plan’s version edited in place afterwards grants what the contract recorded`, async () => {
+            const t = await tenantOnB(arrangement);
+            t.plans.B.quotas.users = 6;
+
+            assert.deepEqual(grantedAs(await t.grants()), AS_BOOKED);
+        });
+    }
+
+    test('the operator’s own limits set afterwards are not granted over it', async () => {
+        const t = await tenantOnB(A_TRIAL_ON_B);
+        t.subscription.customLimits = { quotas: { users: 9 } };
+
+        assert.deepEqual(grantedAs(await t.grants()), AS_BOOKED);
+    });
+
+    test('one naming the plan the tenant moved to in the trial grants that plan, not the contract', async () => {
+        const t = await tenantOnB({
+            ...IN_A_TRIAL,
+            holds: { status: 'TRIAL', trialEntitlementPlan: 'C' },
+        });
+        t.moveTo('C');
+
+        assert.deepEqual(grantedAs(await t.grants()), C_GRANTED);
     });
 });
 

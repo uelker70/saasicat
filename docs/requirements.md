@@ -14625,6 +14625,10 @@ _Tested by:_
         - a recorded line that names no version is left to its booking, counted once
         - an add-on no contract records is granted as its version reads today
         - an add-on whose cancellation the contract records is granted by its booking until its date
+    - an arrangement naming the plan its contract records grants the contract
+        - ${name}: the plan’s version edited in place afterwards grants what the contract recorded
+        - the operator’s own limits set afterwards are not granted over it
+        - one naming the plan the tenant moved to in the trial grants that plan, not the contract
 - `packages/nest/tests/entitlement-aggregation.test.js`
     - toEffectiveLimitsSnapshot
         - set becomes sorted array (deterministic)

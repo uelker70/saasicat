@@ -5891,24 +5891,25 @@ tenant is shown and what it is refused with:
 A trial, a pilot and a wait on sales are grants while they hold, not part of what the tenant booked.
 While one holds, the plan your installation names for it — the subscription's
 `trialEntitlementPlan` or `defaultTrialEntitlementPlan`, `pilotEntitlementPlan`,
-`pendingSalesEntitlementPlan` — is granted in place of the plan a contract in force records, beside
-the add-ons it records as they were agreed (`SC-ENTL-026`), and once it ends the contract is
-(`SC-SPEC-013`). A contract written meanwhile records the plan booked, not the arrangement's
+`pendingSalesEntitlementPlan` — is granted in place of the plan a contract in force records, where
+it is another, beside the add-ons the contract records as they were agreed (`SC-ENTL-026`), and once
+it ends the contract is (`SC-SPEC-013`). One that names the plan the contract records grants the
+contract as agreed. A contract written meanwhile records the plan booked, not the arrangement's
 (`SC-SPEC-011`, `SC-SPEC-012`). An add-on booked, cancelled or reinstated in a trial with no
 contract in force writes none, as a plan change in a trial writes none: the platform freezes a
 trial's contract when it converts (`SC-SPEC-005`).
 
-| before                                                                                                    | after                                                                                                        |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| a contract in force during a trial, a pilot or a wait on sales is granted over the plan named for it      | that plan in place of the contract's until the arrangement ends, the add-ons the contract records throughout |
-| a contract written during one records that plan's quotas and features beside the price of the plan booked | records the quotas and features of the plan booked                                                           |
-| an add-on changed in a trial with no contract in force writes the first contract                          | writes none, and asks for the party alone                                                                    |
-| `ContractFreezePort`                                                                                      | also `hasContractInForce(tenantId, at)`                                                                      |
+| before                                                                                                    | after                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| a contract in force during a trial, a pilot or a wait on sales is granted over the plan named for it      | that plan, where it is another, in place of the contract's until the arrangement ends, the add-ons the contract records throughout |
+| a contract written during one records that plan's quotas and features beside the price of the plan booked | records the quotas and features of the plan booked                                                                                 |
+| an add-on changed in a trial with no contract in force writes the first contract                          | writes none, and asks for the party alone                                                                                          |
+| `ContractFreezePort`                                                                                      | also `hasContractInForce(tenantId, at)`                                                                                            |
 
 1. **Where your application concludes a contract during a trial**, at sign-up or from an offer, the
    tenant is granted the trial's plan in place of the contract's until your application ends the
    trial, beside the add-ons the contract records, and the whole contract from then. Where the trial
-   is to grant what was booked, name no plan for it.
+   is to grant what was booked, name no plan for it, or the plan booked.
 2. **Where a contract was written during a trial, a pilot or a wait on sales**, it may record the
    arrangement's quotas. `<app> contracts refresh --all --full` shows each one, and writes its
    successor when asked a second time.
