@@ -19,7 +19,7 @@ import type {
     SubscriptionUsageRecord,
     UsageSnapshotPort,
 } from '@saasicat/core';
-import { BILLING_ERROR_CODES, installationZoneOf } from '@saasicat/core';
+import { BILLING_ERROR_CODES, assertBillingCycle, installationZoneOf } from '@saasicat/core';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
@@ -296,10 +296,12 @@ export class PlanChangePreviewService {
         now = new Date(),
         options: PlanChangeAsked = {},
     ): Promise<PlanChangePreviewDto> {
+        assertBillingCycle(targetCycle, `A change of tenant ${tenantId} to ${targetPlan}`);
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub) {
             throw subscriptionNotFound(tenantId);
         }
+        assertBillingCycle(sub.billingCycle, `The subscription of tenant ${tenantId}`);
 
         // One read for the whole preview: the target's existence, both prices
         // and the ranking that decides between upgrade and downgrade all come
@@ -490,17 +492,13 @@ export class PlanChangePreviewService {
             });
         }
 
-        // SAFETY: the routes declare the rhythm as MONTHLY or YEARLY; one an
-        // application let through unvalidated is compared with YEARLY alone,
-        // and so read as the monthly rhythm.
-        const askedCycle = targetCycle as BillingCycle;
         // A change that keeps the version is sold in the rhythm that version
         // carries, whatever the catalogue offers new customers.
         blockers.push(
             ...this.targetBlockers(
                 keptDef ?? quotedDef,
                 { key: targetPlan, name: targetSnap.name },
-                askedCycle,
+                targetCycle,
                 Object.entries(limitsCheck).map(([quotaKey, { used, targetMax }]) => ({
                     quotaKey,
                     used,
@@ -569,7 +567,7 @@ export class PlanChangePreviewService {
         // then, so asking about today would refuse the very move the message
         // told them to make.
         const changeLandsAt = options.appliedAt ?? effectiveAt ?? now;
-        const target = { planKey: targetPlan, billingCycle: targetCycle as BillingCycle };
+        const target = { planKey: targetPlan, billingCycle: targetCycle };
         for (const held of await this.bookingsTheTargetCannotCarry(
             sub,
             target,
@@ -637,6 +635,7 @@ export class PlanChangePreviewService {
         targetCycle: BillingCycle,
         now: Date,
     ): Promise<PlanChangePreviewIssue[]> {
+        assertBillingCycle(targetCycle, `A return of tenant ${tenantId} to ${targetPlan}`);
         const catalog = await this.catalogs.current();
         const targetPlanDef = findPlan(catalog, targetPlan);
         if (!targetPlanDef) throw planNotInCatalog(targetPlan);

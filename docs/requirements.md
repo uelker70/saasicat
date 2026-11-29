@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 27      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 34      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 106     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 107     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 26      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 738 entries: 🟢 644 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+Of 739 entries: 🟢 645 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
 🔵 65 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -232,7 +232,7 @@ Of 738 entries: 🟢 644 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 738 requirements. Do not edit by hand:
+Generated from `requirements/` — 739 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -10184,6 +10184,33 @@ _Tested by:_
         - a change is not let through by a contract in a misspelt rhythm
         - the party is not asked of a contract in a rhythm it does not know
         - YEARLY is priced as a year and MONTHLY as a month
+
+<!-- END proof -->
+
+### SC-PRIC-107 — A preview quotes a price only in `MONTHLY` or `YEARLY`, spelled exactly so
+
+🟢 💰 As a contract is priced (`SC-PRIC-106`). The preview of a plan change and the check made
+before one, the blockers of starting an ended subscription again, and the preview of booking or
+cancelling an add-on refuse any other rhythm — the one asked for, or the one the subscription holds
+— before anything is priced, rather than quoting a month for a year: the tenant would be shown a
+price the change would not charge.
+
+_Source:_ release 1.0.0-rc.34
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-preview-quotes-only-a-rhythm-it-knows.test.js`
+    - a plan change is previewed only in a rhythm BillingCycle names
+        - a change asked for in a lower-case rhythm is not quoted as a month
+        - the check before a change refuses an empty rhythm as the preview does
+        - a subscription that holds a misspelt rhythm is quoted no change
+        - starting again is told no blockers in an unknown rhythm
+    - an add-on is previewed only in a rhythm BillingCycle names
+        - a booking beside a plan in a lower-case rhythm is not quoted
+        - a booking asked for in an empty rhythm is not quoted
+        - a cancellation beside a plan in an unknown rhythm is not quoted
 
 <!-- END proof -->
 
