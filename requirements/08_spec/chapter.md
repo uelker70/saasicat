@@ -96,6 +96,9 @@ _Source:_ release 1.0.0-rc.6
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-written-in-a-trial-records-the-plan-booked.test.js`
+    - a trial with no contract in force
+        - grants the trial plan’s entitlements
 - `packages/nest/tests/entitlement-plan-resolution.test.js`
     - resolveEntitlementPlan — Trial / Pilot / Pending
         - Default: no override → subscription.plan
@@ -109,6 +112,40 @@ _Tested by:_
         - Pending plan change: does NOT take effect while pendingEffectiveAt is in the future
         - Pilot beats pending plan change: Pilot dominates
         - TRIAL beats pending plan change: Trial dominates
+
+<!-- END proof -->
+
+### SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
+
+🟢 💰 The trial is a grant while it runs (`SC-SPEC-005`), not part of what the tenant agreed to. A
+contract written while it runs — re-frozen when an add-on is booked or cancelled, or by a full
+re-freeze (`SC-ENTL-023`) — records the quotas and features of the plan its plan line prices. After
+the trial the tenant is granted what it pays for, and a full re-freeze of a contract concluded at
+sign-up proposes no change.
+
+_Source:_ #537
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-contract-written-in-a-trial-records-the-plan-booked.test.js`
+    - an add-on booked during the trial
+        - re-freezes the contract with the booked plan’s quotas and the add-on’s
+        - after a plan change in the trial, re-freezes it with the plan moved to
+    - an add-on cancelled during the trial
+        - re-freezes the contract with the booked plan’s quotas, the add-on left out
+    - a full re-freeze during the trial
+        - proposes no change to what the contract measures
+        - applied, leaves the contract as it was concluded
+        - applied where a feature was added to the version, the successor is measured as booked
+    - the end of the trial
+        - a contract written in the trial is the one a re-freeze after it composes
+        - after it, the tenant is granted what its contract prices
+- `packages/nest/tests/entitlement-plan-resolution.test.js`
+    - resolveEntitlementPlan — the plan a contract records
+        - TRIAL: the plan booked, not the subscription’s trial plan
+        - TRIAL: the plan booked, not the default trial plan
 
 <!-- END proof -->
 

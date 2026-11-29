@@ -82,7 +82,7 @@ properties it has while doing it.
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 50      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 27      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 34      |
-| 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 10      |
+| 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 11      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 105     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 26      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
@@ -100,7 +100,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 734 entries: 🟢 640 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+Of 735 entries: 🟢 641 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
 🔵 65 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),

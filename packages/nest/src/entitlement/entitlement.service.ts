@@ -108,8 +108,9 @@ export interface ContractLimits {
 interface AnswerOptions {
     /**
      * Answers what a contract frozen now records: the add-ons whose
-     * cancellation is declared left out, and the contract in force not read —
-     * a successor is measured without the agreement it replaces.
+     * cancellation is declared left out, the contract in force not read — a
+     * successor is measured without the agreement it replaces — and the plan
+     * booked rather than a trial's (`resolveEntitlementPlan`'s `forContract`).
      */
     freezing?: boolean;
     /** Answers without the subscription's bookings: none of them is the answer's to grant. */
@@ -280,8 +281,10 @@ export class EntitlementService {
     /**
      * What a contract frozen at `now` records as its entitlements: what
      * `computeLimits` would grant with no contract in force, less the add-ons
-     * whose cancellation is declared. The contract in force is not read, so a
-     * successor can be composed — and shown — before the one it replaces ends.
+     * whose cancellation is declared, and measured by the plan booked where a
+     * trial grants another (`SC-SPEC-011`) — the plan the contract's plan line
+     * prices. The contract in force is not read, so a successor can be composed
+     * — and shown — before the one it replaces ends.
      *
      * Those are granted until their effective date by the booking rather than
      * by the contract (`mergeSubscriptionBundlesIntoLimits`), so their end
@@ -529,7 +532,9 @@ export class EntitlementService {
             return { limits, nextBookingEnd, leftOutBundleVersionIds: [] };
         }
 
-        const effectivePlan = resolveEntitlementPlan(sub, this.resolutionConfig ?? {}, now);
+        const effectivePlan = resolveEntitlementPlan(sub, this.resolutionConfig ?? {}, now, {
+            forContract: options.freezing === true,
+        });
         const planVersion =
             effectivePlan === sub.plan
                 ? sub.planVersion

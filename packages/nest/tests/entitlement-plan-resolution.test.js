@@ -121,3 +121,26 @@ describe('resolveEntitlementPlan — Trial / Pilot / Pending', () => {
         assert.equal(plan, 'PROFESSIONAL');
     });
 });
+
+// @requirement SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
+describe('resolveEntitlementPlan — the plan a contract records', () => {
+    test('TRIAL: the plan booked, not the subscription’s trial plan', () => {
+        const plan = resolveEntitlementPlan(
+            { plan: 'BASIC', status: 'TRIAL', trialEntitlementPlan: 'PROFESSIONAL' },
+            { defaultTrialEntitlementPlan: 'STANDARD' },
+            NOW,
+            { forContract: true },
+        );
+        assert.equal(plan, 'BASIC');
+    });
+
+    test('TRIAL: the plan booked, not the default trial plan', () => {
+        const plan = resolveEntitlementPlan(
+            { plan: 'BASIC', status: 'TRIAL', trialEntitlementPlan: null },
+            { defaultTrialEntitlementPlan: 'PROFESSIONAL' },
+            NOW,
+            { forContract: true },
+        );
+        assert.equal(plan, 'BASIC');
+    });
+});

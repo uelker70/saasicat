@@ -114,7 +114,7 @@ properties it has while doing it.
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 50      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 27      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 34      |
-| 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 10      |
+| 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 11      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 105     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 26      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 734 entries: 🟢 640 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+Of 735 entries: 🟢 641 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
 🔵 65 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -232,7 +232,7 @@ Of 734 entries: 🟢 640 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 734 requirements. Do not edit by hand:
+Generated from `requirements/` — 735 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -9529,6 +9529,9 @@ _Source:_ release 1.0.0-rc.6
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-written-in-a-trial-records-the-plan-booked.test.js`
+    - a trial with no contract in force
+        - grants the trial plan’s entitlements
 - `packages/nest/tests/entitlement-plan-resolution.test.js`
     - resolveEntitlementPlan — Trial / Pilot / Pending
         - Default: no override → subscription.plan
@@ -9542,6 +9545,40 @@ _Tested by:_
         - Pending plan change: does NOT take effect while pendingEffectiveAt is in the future
         - Pilot beats pending plan change: Pilot dominates
         - TRIAL beats pending plan change: Trial dominates
+
+<!-- END proof -->
+
+### SC-SPEC-011 — A contract written during a trial records the plan booked, not the trial's
+
+🟢 💰 The trial is a grant while it runs (`SC-SPEC-005`), not part of what the tenant agreed to. A
+contract written while it runs — re-frozen when an add-on is booked or cancelled, or by a full
+re-freeze (`SC-ENTL-023`) — records the quotas and features of the plan its plan line prices. After
+the trial the tenant is granted what it pays for, and a full re-freeze of a contract concluded at
+sign-up proposes no change.
+
+_Source:_ #537
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-contract-written-in-a-trial-records-the-plan-booked.test.js`
+    - an add-on booked during the trial
+        - re-freezes the contract with the booked plan’s quotas and the add-on’s
+        - after a plan change in the trial, re-freezes it with the plan moved to
+    - an add-on cancelled during the trial
+        - re-freezes the contract with the booked plan’s quotas, the add-on left out
+    - a full re-freeze during the trial
+        - proposes no change to what the contract measures
+        - applied, leaves the contract as it was concluded
+        - applied where a feature was added to the version, the successor is measured as booked
+    - the end of the trial
+        - a contract written in the trial is the one a re-freeze after it composes
+        - after it, the tenant is granted what its contract prices
+- `packages/nest/tests/entitlement-plan-resolution.test.js`
+    - resolveEntitlementPlan — the plan a contract records
+        - TRIAL: the plan booked, not the subscription’s trial plan
+        - TRIAL: the plan booked, not the default trial plan
 
 <!-- END proof -->
 
@@ -14546,6 +14583,9 @@ _Tested by:_
         - one contract refused or moved makes the exit code 6, after the others were written
         - the command runs the preview without --apply and the write with it, and sets the exit code
         - --contract repeats, and --output json prints the results as they are
+- `packages/nest/tests/a-contract-written-in-a-trial-records-the-plan-booked.test.js`
+    - a full re-freeze during the trial
+        - a price edited into the version in place is still refused, and nothing written
 - `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
     - a successor that copies its lines as they stand
         - gives rise to no charge of its own, in its first period or after

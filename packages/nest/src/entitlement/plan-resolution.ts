@@ -63,16 +63,23 @@ export interface EntitlementResolutionConfig {
  *      (if set).
  *   4. `pendingPlan` with `pendingEffectiveAt <= now` → `pendingPlan`.
  *   5. Default → `subscription.plan`.
+ *
+ * `forContract` asks for the plan a contract frozen at `now` records rather
+ * than the one granted at `now`. A trial is a grant while it runs, not part of
+ * what was booked, so in `TRIAL` that is `subscription.plan` — the plan the
+ * contract's plan line prices (`SC-SPEC-011`).
  */
 export function resolveEntitlementPlan(
     input: EntitlementResolutionInput,
     config: EntitlementResolutionConfig,
     now: Date,
+    { forContract = false }: { forContract?: boolean } = {},
 ): PlanId {
     if (input.isPilot && config.pilotEntitlementPlan !== undefined) {
         return config.pilotEntitlementPlan;
     }
     if (input.status === 'TRIAL') {
+        if (forContract) return input.plan;
         return input.trialEntitlementPlan ?? config.defaultTrialEntitlementPlan ?? input.plan;
     }
     if (input.status === 'PENDING_SALES' && config.pendingSalesEntitlementPlan !== undefined) {

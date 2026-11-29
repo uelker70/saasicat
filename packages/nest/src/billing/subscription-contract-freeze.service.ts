@@ -385,7 +385,8 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertOnePlanLine(lineItems);
         assertNoNegativeDiscount({ priceSnapshot });
 
-        // What the tenant would get without the freeze, less the add-ons whose
+        // What the tenant would get without the freeze, measured by the plan the
+        // plan line prices rather than a trial's, less the add-ons whose
         // cancellation is declared: those keep their line until their effective
         // date, and are granted by the booking until then rather than by a
         // snapshot that would outlive it. The snapshot names them, which is how
