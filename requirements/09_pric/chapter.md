@@ -344,6 +344,36 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-PRIC-106 — A contract is priced only in `MONTHLY` or `YEARLY`, spelled exactly so
+
+🟢 💰 A contract the freeze is asked to write or compose in any other rhythm — `yearly` from a
+column of the application's own, an empty one, `WEEKLY` — is refused before anything is read or
+priced, rather than priced as a month: a yearly subscription would otherwise be recorded at its
+monthly price. The platform's routes refuse such a value at their validation; this holds the same
+for what an application hands the contract freeze itself, and for a rhythm the platform reads back
+from a subscription when it freezes that subscription's contract.
+
+_Source:_ release 1.0.0-rc.34
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-billing-rhythm-is-read-as-it-is-spelled.test.js`
+    - a billing rhythm is read only as it is spelled
+        - MONTHLY and YEARLY are the rhythms there are, and each is read
+        - a rhythm ${label} is refused, naming what it was asked for in
+- `packages/nest/tests/subscription-contract-freeze-service.test.js`
+    - a contract is composed only in a rhythm BillingCycle names
+        - a freeze in a lower-case rhythm writes no contract at the monthly price
+        - a full re-freeze shows no contract in an empty rhythm
+        - the contract a change will write is not composed in an unknown rhythm
+        - a change is not let through by a contract in a misspelt rhythm
+        - the party is not asked of a contract in a rhythm it does not know
+        - YEARLY is priced as a year and MONTHLY as a month
+
+<!-- END proof -->
+
 ### SC-PRIC-013 — Amounts of money cross the wire exactly, not as approximations
 
 🟢 💰 So that nothing is lost between the system that computed a figure and the one that shows it.

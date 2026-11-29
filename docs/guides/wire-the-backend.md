@@ -1410,7 +1410,10 @@ such an activation, or a flow of your own that binds a version without freezing 
 journal charges no plan period. It writes the contract for the version bound itself the next time
 it brings the account up to date, and charges from then on (`SC-PRIC-105`). A flow of yours that
 binds a version freezes its contract through `ContractFreezePort.freezeOnPlanChange` as it does so;
-otherwise its plan periods wait until the journal has written one.
+otherwise its plan periods wait until the journal has written one. Every method of the port that
+takes a rhythm takes it as `BILLING_CYCLES` from `@saasicat/core` spells it, `MONTHLY` or `YEARLY`:
+any other value, such as `yearly` from a column of your own, is refused with a `RangeError` before
+anything is read or priced (`SC-PRIC-106`).
 
 An immediate upgrade is charged as its preview quoted it (`SC-PRIC-059`). In the same rhythm that
 is the difference for the rest of the period, beside the period's own charge. Into a longer rhythm

@@ -1,7 +1,10 @@
 import { IsIn, IsISO8601, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
-import { CALENDAR_DAY_PATTERN, type BillingCycle, type CalendarDay } from '@saasicat/core';
-
-import { BILLING_CYCLES } from './billing-cycles.js';
+import {
+    BILLING_CYCLES,
+    CALENDAR_DAY_PATTERN,
+    type BillingCycle,
+    type CalendarDay,
+} from '@saasicat/core';
 
 // DTOs for tenant self-service mutations. Plan IDs are validated as strings
 // (no hard enum), because the allowed values come from the consumer's

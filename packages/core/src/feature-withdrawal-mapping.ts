@@ -1,20 +1,19 @@
 // Canonical row -> record mapping for feature withdrawals. Pure, and shared by
 // both adapters for the reason `subscription-contract-mapping.ts` gives.
 
+import { BILLING_CYCLES } from './billing-cycle.js';
 import { oneOf } from './closed-value.js';
 import type {
     FeatureWithdrawalLineKind,
     FeatureWithdrawalRecord,
     FeatureWithdrawalReduction,
 } from './feature-withdrawal.types.js';
-import type { BillingCycle } from './promo-code.types.js';
 
 const TABLE = 'feature_withdrawals';
 
-// Keyed rather than listed, so that a value added to either type fails to
+// Keyed rather than listed, so that a value added to the type fails to
 // compile here until it is read as well.
 const KINDS: Record<FeatureWithdrawalLineKind, true> = { plan: true, bundle: true };
-const CYCLES: Record<BillingCycle, true> = { MONTHLY: true, YEARLY: true };
 
 /**
  * A `feature_withdrawals` row as either adapter reads it back. `reductions` is
@@ -87,7 +86,7 @@ function reductionsOf(row: CanonicalFeatureWithdrawalRow): FeatureWithdrawalRedu
                 column: `${column}.kind`,
             }),
             key,
-            billingCycle: oneOf(Object.keys(CYCLES) as BillingCycle[], billingCycle, {
+            billingCycle: oneOf(BILLING_CYCLES, billingCycle, {
                 ...source,
                 column: `${column}.billingCycle`,
             }),

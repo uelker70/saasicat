@@ -351,6 +351,140 @@ test('the same plan is recorded in the rhythm it carries a price for', async () 
     assert.equal(calls.created[0].lineItems[0].priceNet, 49);
 });
 
+// @requirement SC-PRIC-106 — A contract is priced only in `MONTHLY` or `YEARLY`, spelled exactly so
+describe('a contract is composed only in a rhythm BillingCycle names', () => {
+    const AT = new Date('2026-06-09T00:00:00.000Z');
+
+    /** A service that counts what it reads, beside what `makeService` records of its writes. */
+    function watched() {
+        const reads = { catalog: 0, boundVersion: 0 };
+        const { calls, service } = makeService({
+            previousContract: { id: 'old-1' },
+            catalogs: {
+                origin: 'given',
+                current: async () => {
+                    reads.catalog += 1;
+                    return CATALOG;
+                },
+            },
+            boundFor: () => {
+                reads.boundVersion += 1;
+                return boundPlanVersion(CATALOG.plans[0], 'pv-standard-3');
+            },
+        });
+        return { reads, calls, service };
+    }
+
+    function refusalNaming(shown) {
+        return (error) => {
+            assert.ok(error instanceof RangeError, String(error));
+            assert.equal(
+                error.message,
+                `The contract for tenant t1 names the billing rhythm ${shown}, which is none of MONTHLY, YEARLY.`,
+            );
+            return true;
+        };
+    }
+
+    const NOTHING_READ = { catalog: 0, boundVersion: 0 };
+
+    test('a freeze in a lower-case rhythm writes no contract at the monthly price', async () => {
+        const { reads, calls, service } = watched();
+
+        await assert.rejects(
+            () => service.freezeOnPlanChange('t1', 'STANDARD', 'yearly', AT),
+            refusalNaming("'yearly'"),
+        );
+
+        assert.deepEqual(calls.created, [], 'a contract was written');
+        assert.deepEqual(calls.terminated, [], 'the contract in force was closed');
+        assert.deepEqual(reads, NOTHING_READ, 'it read before it refused');
+    });
+
+    test('a full re-freeze shows no contract in an empty rhythm', async () => {
+        const { reads, service } = watched();
+
+        await assert.rejects(
+            () => service.composeOnPlanChange('t1', 'STANDARD', '', AT),
+            refusalNaming("''"),
+        );
+
+        assert.deepEqual(reads, NOTHING_READ, 'it read before it refused');
+    });
+
+    test('the contract a change will write is not composed in an unknown rhythm', async () => {
+        const { reads, service } = watched();
+
+        await assert.rejects(
+            () =>
+                service.composeFor(
+                    't1',
+                    { plan: 'STANDARD', planVersionId: null },
+                    { effectiveFrom: AT, cycle: 'WEEKLY', endsAt: null },
+                ),
+            refusalNaming("'WEEKLY'"),
+        );
+
+        assert.deepEqual(reads, NOTHING_READ, 'it read before it refused');
+    });
+
+    test('a change is not let through by a contract in a misspelt rhythm', async () => {
+        const { reads, service } = watched();
+
+        await assert.rejects(
+            () =>
+                service.assertContractFor(
+                    't1',
+                    { plan: 'STANDARD', planVersionId: null },
+                    { effectiveFrom: AT, cycle: 'Monthly', endsAt: null },
+                ),
+            refusalNaming("'Monthly'"),
+        );
+
+        assert.deepEqual(reads, NOTHING_READ, 'it read before it refused');
+    });
+
+    test('the party is not asked of a contract in a rhythm it does not know', async () => {
+        let asked = 0;
+        const subscribers = {
+            async requireForTenant() {
+                asked += 1;
+            },
+        };
+        const contracts = new SubscriptionContractService({}, subscribers);
+        const service = new SubscriptionContractFreezeService(
+            givenPlanCatalogSource(CATALOG),
+            {},
+            contracts,
+            {},
+        );
+
+        await assert.rejects(
+            () => service.assertPartyFor('t1', { effectiveFrom: AT, cycle: 'month', endsAt: null }),
+            refusalNaming("'month'"),
+        );
+
+        assert.equal(asked, 0, 'the subscriber was looked up before the rhythm was read');
+        await service.assertPartyFor('t1', null);
+        assert.equal(asked, 1, 'a change that ends in no contract still asks for the party');
+    });
+
+    test('YEARLY is priced as a year and MONTHLY as a month', async () => {
+        for (const [cycle, priceNet, rhythm] of [
+            ['YEARLY', 490, 'yearly'],
+            ['MONTHLY', 49, 'monthly'],
+        ]) {
+            const { calls, service } = watched();
+
+            await service.freezeOnPlanChange('t1', 'STANDARD', cycle, AT);
+
+            const [contract] = calls.created;
+            assert.equal(contract.priceSnapshot.billingCycle, rhythm, cycle);
+            assert.equal(contract.lineItems[0].priceNet, priceNet, cycle);
+        }
+    });
+});
+
 test('an end that is not after the start is refused before the previous contract is closed', async () => {
     const { calls, service } = makeService({ previousContract: { id: 'old-1' } });
     const effectiveFrom = new Date('2026-06-09T00:00:00.000Z');

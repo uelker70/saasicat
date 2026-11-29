@@ -1,12 +1,10 @@
 // Canonical row -> record mapping for bundle bookings. Pure, and shared by both
 // adapters for the reason `subscription-contract-mapping.ts` gives.
 
+import { BILLING_CYCLES } from './billing-cycle.js';
 import { oneOf } from './closed-value.js';
 import { toContractAgreement } from './contract-agreement-mapping.js';
-import type { BillingCycle } from './promo-code.types.js';
 import type { SubscriptionBundleRecord } from './subscription.types.js';
-
-const BILLING_CYCLES: readonly BillingCycle[] = ['MONTHLY', 'YEARLY'];
 
 /**
  * A `subscription_bundles` row as either adapter reads it back.

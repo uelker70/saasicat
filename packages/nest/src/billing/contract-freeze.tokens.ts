@@ -100,6 +100,11 @@ export interface ContractFreezePort {
     freezeOnPlanChange(
         tenantId: string,
         newPlan: string,
+        /**
+         * Spelled as `BILLING_CYCLES` spells it — a column of the application's
+         * own holding `yearly` is refused, before anything is read, rather than
+         * priced as a month.
+         */
         billingCycle: BillingCycle,
         effectiveFrom: Date,
         /**

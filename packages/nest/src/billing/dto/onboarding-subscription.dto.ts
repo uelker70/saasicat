@@ -7,9 +7,7 @@ import {
     IsUUID,
     Matches,
 } from 'class-validator';
-import type { BillingCycle } from '@saasicat/core';
-
-import { BILLING_CYCLES } from './billing-cycles.js';
+import { BILLING_CYCLES, type BillingCycle } from '@saasicat/core';
 
 // CompleteOnboardingSubscriptionDto — selection from the onboarding
 // configurator that the tenant submits when completing the step-3 configuration.
