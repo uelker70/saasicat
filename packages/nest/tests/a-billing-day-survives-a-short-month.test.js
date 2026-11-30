@@ -26,12 +26,15 @@ import {
 
 const iso = (d) => d.toISOString().slice(0, 10);
 
+/** The calendar of a window counted in UTC, on `anchorDay` or on none. */
+const utc = (anchorDay = null) => ({ timeZone: 'UTC', anchorDay });
+
 /** Walks `steps` periods from `from`, the way a renewal cron does. */
 function walk(from, cycle, steps, anchorDay) {
     const seen = [];
     let at = new Date(from);
     for (let i = 0; i < steps; i += 1) {
-        at = advanceOneCycle(at, cycle, anchorDay);
+        at = advanceOneCycle(at, cycle, utc(anchorDay));
         seen.push(iso(at));
     }
     return seen;
@@ -91,6 +94,7 @@ describe('iterating to the next boundary', () => {
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-04-15T00:00:00.000Z'),
+            utc(),
         );
 
         assert.equal(iso(end), '2026-04-30');
@@ -101,6 +105,7 @@ describe('iterating to the next boundary', () => {
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-05-01T00:00:00.000Z'),
+            utc(),
         );
 
         assert.equal(iso(end), '2026-05-31');
@@ -113,7 +118,7 @@ describe('iterating to the next boundary', () => {
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-03-05T00:00:00.000Z'),
-            15,
+            utc(15),
         );
 
         assert.equal(iso(end), '2026-03-15');
@@ -294,12 +299,13 @@ describe('an impossible anchor handed to the iteration', () => {
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-03-05T00:00:00.000Z'),
-            0,
+            utc(0),
         );
         const withNone = periodEndAfter(
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-03-05T00:00:00.000Z'),
+            utc(),
         );
 
         assert.equal(iso(withZero), iso(withNone));

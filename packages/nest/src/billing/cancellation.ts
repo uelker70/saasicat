@@ -1,6 +1,10 @@
-import type { BillingCycle, CancellationNoticePeriods } from '@saasicat/core';
+import {
+    dayOfMonthInZone,
+    type BillingCycle,
+    type CancellationNoticePeriods,
+} from '@saasicat/core';
 
-import { advanceOneCycle, billingAnchorDay } from './billing-period.js';
+import { advanceOneCycle, billingCalendarOf, type BillingCalendar } from './billing-period.js';
 
 // When a cancellation lands.
 //
@@ -32,17 +36,18 @@ export interface CancellationInput {
     /** Days before the term end after which a cancellation is too late. */
     noticePeriodDays: number;
     /**
-     * The day of the month the subscription is billed on.
+     * The calendar the subscription is billed in: its zone and the day of the
+     * month (`billingCalendarOf`).
      *
      * Only the hard cut reads it, and only then does it matter — but there it
      * matters in money. A declaration made after the notice window lands one
      * period past the term end, and computing that step from the term end alone
      * takes its day from a date that may already have been clamped: an
-     * anchor-31 subscription whose term ends 28 February was cut to 28 March
-     * rather than 31 March, three days short of the period the customer had
-     * just been charged for.
+     * anchor-31 subscription whose term ends 28 February would be cut to
+     * 28 March rather than 31 March, three days short of the period the
+     * customer had just been charged for.
      */
-    billingAnchorDay?: number | null;
+    calendar: BillingCalendar;
 }
 
 export interface CancellationDecision {
@@ -65,7 +70,6 @@ export interface CancellationDecision {
  */
 export function decideCancellation(input: CancellationInput): CancellationDecision {
     const { now, currentPeriodEnd, minimumTermUntil, billingCycle, noticePeriodDays } = input;
-    const anchorDay = input.billingAnchorDay ?? undefined;
 
     // The commitment outranks the period: they coincide unless a notice period
     // has already pushed one term past the other.
@@ -116,13 +120,18 @@ export function decideCancellation(input: CancellationInput): CancellationDecisi
     // asked for. With the anchor kept it is 28 February, 31 March, and it
     // stops.
     //
-    // Reading the fallback from `termEndsAt` inherits whatever clamp that date
-    // already carries — a port that omits `billingAnchorDay` cannot be rescued
-    // here. What this removes is the compounding, not the original loss.
-    const steppingAnchor = anchorDay ?? billingAnchorDay(termEndsAt);
-    let effectiveAt = advanceOneCycle(termEndsAt, billingCycle, steppingAnchor);
+    // Reading the fallback from `termEndsAt`, in the calendar's zone, inherits
+    // whatever clamp that date already carries — a port that omits
+    // `billingAnchorDay` cannot be rescued here. What this removes is the
+    // compounding, not the original loss.
+    const { calendar } = input;
+    const stepping: BillingCalendar = {
+        timeZone: calendar.timeZone,
+        anchorDay: calendar.anchorDay ?? dayOfMonthInZone(termEndsAt, calendar.timeZone),
+    };
+    let effectiveAt = advanceOneCycle(termEndsAt, billingCycle, stepping);
     while (effectiveAt.getTime() - now.getTime() < noticePeriodDays * DAY_MS) {
-        effectiveAt = advanceOneCycle(effectiveAt, billingCycle, steppingAnchor);
+        effectiveAt = advanceOneCycle(effectiveAt, billingCycle, stepping);
     }
     return { effectiveAt, termEndsAt, afterNoticeDeadline: true, noticeDeadline };
 }
@@ -165,8 +174,10 @@ export interface CancellableSubscription {
     currentPeriodEnd: Date | null;
     minimumTermUntil: Date | null;
     trialEndsAt: Date | null;
-    /** See `CancellationInput.billingAnchorDay`. */
+    /** With `billingTimeZone`, the calendar of `CancellationInput.calendar`. */
     billingAnchorDay?: number | null;
+    /** The zone the window counts its periods in, or null for UTC (`billingCalendarOf`). */
+    billingTimeZone: string | null;
 }
 
 /**
@@ -206,6 +217,6 @@ export function decideCancellationFor(
         minimumTermUntil: isTrial ? null : sub.minimumTermUntil,
         billingCycle: sub.billingCycle,
         noticePeriodDays: isTrial ? 0 : noticePeriodDays,
-        billingAnchorDay: sub.billingAnchorDay,
+        calendar: billingCalendarOf(sub),
     });
 }

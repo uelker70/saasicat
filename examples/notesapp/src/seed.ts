@@ -507,6 +507,7 @@ async function seedSubscriptions(prisma: PrismaClient): Promise<SeededSubscripti
             currentPeriodStart: row.currentPeriodStart,
             currentPeriodEnd: row.currentPeriodEnd,
             billingAnchorDay: row.billingAnchorDay,
+            billingTimeZone: row.billingTimeZone,
             canceledAt: row.canceledAt,
             canceledEffectiveAt: row.canceledEffectiveAt,
             addOns: await addOnsNotYetBooked(prisma, row.id, spec.addOns),

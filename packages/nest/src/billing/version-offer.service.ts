@@ -153,6 +153,7 @@ export class VersionOfferService {
                           minimumTermUntil: sub.minimumTermUntil ?? null,
                           startedAt: sub.startedAt,
                           currentBillingCycle: sub.billingCycle,
+                          billingTimeZone: sub.billingTimeZone,
                       },
                       now,
                   )

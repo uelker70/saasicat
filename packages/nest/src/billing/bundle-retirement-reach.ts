@@ -15,6 +15,7 @@
 
 import {
     calendarMonthsAfterInZone,
+    dayOfMonthInZone,
     type BillingCycle,
     type BundleRetirementSkipReason,
     type CalendarDay,
@@ -23,7 +24,7 @@ import {
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import type { PlanAhead, PlanBeside } from './add-on-fits-plan.js';
-import { advanceOneCycle } from './billing-period.js';
+import { advanceOneCycle, billingCalendarOf } from './billing-period.js';
 import {
     RETIREMENT_LEAD_MONTHS,
     effectiveDate,
@@ -162,12 +163,16 @@ export function bookingPeriodEndOf(
 ): Date | null {
     const rhythm = booking.billingCycle as BillingCycle | null;
     if (!rhythm || !booking.currentPeriodEnd) return effectiveDate(sub, earliest)?.at ?? null;
-    const day =
-        sub.billingAnchorDay ??
-        sub.currentPeriodStart?.getUTCDate() ??
-        booking.currentPeriodEnd.getUTCDate();
+    // In the calendar of the plan's window, which the booking's periods share.
+    const { timeZone, anchorDay } = billingCalendarOf(sub);
+    const calendar = {
+        timeZone,
+        anchorDay:
+            anchorDay ??
+            dayOfMonthInZone(sub.currentPeriodStart ?? booking.currentPeriodEnd, timeZone),
+    };
     let boundary = new Date(booking.currentPeriodEnd);
-    while (boundary < earliest) boundary = advanceOneCycle(boundary, rhythm, day);
+    while (boundary < earliest) boundary = advanceOneCycle(boundary, rhythm, calendar);
     return boundary;
 }
 

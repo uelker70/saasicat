@@ -61,7 +61,7 @@ const book = async (key, billingCycle) => {
         parentEndsAt: null,
         planCycle: 'YEARLY',
         planPeriodEnd: PLAN_PERIOD_END,
-        planAnchorDay: PLAN_ANCHOR_DAY,
+        planCalendar: { timeZone: 'UTC', anchorDay: PLAN_ANCHOR_DAY },
         billingCycle,
         plansAhead: [],
     });
@@ -152,7 +152,7 @@ describe('a commitment an operator did configure', () => {
             parentEndsAt: PLAN_PERIOD_END,
             planCycle: 'YEARLY',
             planPeriodEnd: PLAN_PERIOD_END,
-            planAnchorDay: PLAN_ANCHOR_DAY,
+            planCalendar: { timeZone: 'UTC', anchorDay: PLAN_ANCHOR_DAY },
             billingCycle: 'MONTHLY',
             plansAhead: [],
         });

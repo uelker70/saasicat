@@ -6,7 +6,7 @@
 // invalidate) — the platform provides the decision defined here.
 
 import type { BillingCycle } from '@saasicat/core';
-import { periodEndAfter } from './billing-period.js';
+import { billingCalendarOf, periodEndAfter } from './billing-period.js';
 
 /** Input shape for `computeNextPeriod`. */
 export interface PeriodRollInput {
@@ -17,6 +17,12 @@ export interface PeriodRollInput {
      * gets the correct date and one that does not keeps today's behaviour.
      */
     billingAnchorDay?: number | null;
+    /**
+     * The zone the window counts its periods in, or null for UTC
+     * (`billingCalendarOf`). Required: a window walked on in another calendar
+     * than the one that counted it stops meeting its own boundaries.
+     */
+    billingTimeZone: string | null;
     /** Subscription.currentPeriodEnd. NULL → no period active → SKIP. */
     currentPeriodEnd: Date | null;
     billingCycle: BillingCycle;
@@ -90,12 +96,7 @@ export function computeNextPeriod(sub: PeriodRollInput, now: Date): NextPeriodWi
     // end, and that has already been through a clamp. Reading the day from it
     // is how a subscription billed on the 31st ended up billed on the 28th for
     // the rest of its life after one February.
-    const newEnd = periodEndAfter(
-        newStart,
-        sub.billingCycle,
-        now,
-        sub.billingAnchorDay ?? undefined,
-    );
+    const newEnd = periodEndAfter(newStart, sub.billingCycle, now, billingCalendarOf(sub));
     return {
         currentPeriodStart: newStart,
         currentPeriodEnd: newEnd,

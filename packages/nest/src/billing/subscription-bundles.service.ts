@@ -35,6 +35,7 @@ import type {
     SubscriptionBundleView,
 } from '@saasicat/core';
 
+import type { BillingCalendar } from './billing-period.js';
 import { bundleFirstPeriodEnd, DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS } from './bundle-period.js';
 import { addOnAlreadyBooked, runningBundleVersions } from './add-on-already-booked.js';
 import {
@@ -117,7 +118,8 @@ export interface AddBundleToSubscriptionInput {
      */
     planCycle: BillingCycle;
     planPeriodEnd: Date | null;
-    planAnchorDay: number | null;
+    /** The calendar of the plan's window, its day resolved (`resolvePlanCalendar`). */
+    planCalendar: BillingCalendar;
     /** The bundle's own rhythm. Defaults to the plan's. */
     billingCycle?: BillingCycle;
     /**
@@ -348,7 +350,7 @@ export class SubscriptionBundlesService {
             startedAt,
             cycle: billingCycle,
             planPeriodEnd: input.planPeriodEnd,
-            planAnchorDay: input.planAnchorDay,
+            planCalendar: input.planCalendar,
         });
         const minimumTermMonths = input.minimumTermMonths ?? this.defaultMinTermMonths;
         // Clamped to the parent's end rather than refused there. A customer who

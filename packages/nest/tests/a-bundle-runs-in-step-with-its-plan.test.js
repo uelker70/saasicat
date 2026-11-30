@@ -8,7 +8,7 @@ import {
     bundleFirstPeriodStart,
     bundleNextPeriodEnd,
     computeNextBundlePeriod,
-    resolvePlanAnchorDay,
+    resolvePlanCalendar,
     retreatOneCycle,
 } from '../dist/billing/index.js';
 
@@ -27,13 +27,15 @@ import {
 
 const at = (s) => new Date(`${s}T00:00:00.000Z`);
 const iso = (d) => (d === null ? null : d.toISOString().slice(0, 10));
+/** The calendar of a plan window counted in UTC, on `anchorDay` or on none. */
+const utc = (anchorDay = null) => ({ timeZone: 'UTC', anchorDay });
 
 /** Walks the bundle's periods the way a billing job would. */
 function walk(firstEnd, cycle, anchor, steps) {
     const seen = [iso(firstEnd)];
     let end = firstEnd;
     for (let i = 0; i < steps; i += 1) {
-        end = bundleNextPeriodEnd(end, cycle, anchor);
+        end = bundleNextPeriodEnd(end, cycle, utc(anchor));
         seen.push(iso(end));
     }
     return seen;
@@ -46,7 +48,7 @@ describe('a monthly bundle on a yearly plan ending on the 31st', () => {
         startedAt: at('2026-02-21'),
         cycle: 'MONTHLY',
         planPeriodEnd: at('2026-07-31'),
-        planAnchorDay: 31,
+        planCalendar: utc(31),
     });
 
     test('bills the first, short period to the end of February', () => {
@@ -73,7 +75,7 @@ describe('a monthly bundle on a yearly plan ending on the 17th', () => {
         startedAt: at('2026-02-21'),
         cycle: 'MONTHLY',
         planPeriodEnd: at('2026-07-17'),
-        planAnchorDay: 17,
+        planCalendar: utc(17),
     });
 
     test('runs its first period past the month end, to the plan day', () => {
@@ -102,7 +104,7 @@ describe('a bundle booked on the plan day itself', () => {
             startedAt: at('2026-02-17'),
             cycle: 'MONTHLY',
             planPeriodEnd: at('2026-07-17'),
-            planAnchorDay: 17,
+            planCalendar: utc(17),
         });
 
         assert.equal(iso(first), '2026-03-17');
@@ -113,7 +115,7 @@ describe('a bundle booked on the plan day itself', () => {
             startedAt: at('2026-02-16'),
             cycle: 'MONTHLY',
             planPeriodEnd: at('2026-07-17'),
-            planAnchorDay: 17,
+            planCalendar: utc(17),
         });
 
         assert.equal(iso(first), '2026-02-17');
@@ -130,7 +132,7 @@ describe('booked anywhere inside a plan period', () => {
             startedAt: at(day),
             cycle: 'MONTHLY',
             planPeriodEnd: at('2026-03-21'),
-            planAnchorDay: 21,
+            planCalendar: utc(21),
         });
 
     test('on the first day it runs the whole way to the plan’s next day', () => {
@@ -164,7 +166,7 @@ describe('a plan whose periods do not end at midnight', () => {
             startedAt: atTime(startedAt),
             cycle: 'MONTHLY',
             planPeriodEnd: atTime(planPeriodEnd),
-            planAnchorDay: 15,
+            planCalendar: utc(15),
         });
 
     test('a booking earlier that day still meets the boundary that day', () => {
@@ -180,14 +182,14 @@ describe('a plan whose periods do not end at midnight', () => {
     test('and every period after it keeps that time', () => {
         const end = first('2026-02-15T10:00:00.000', '2026-02-15T14:00:00.000');
         assert.equal(
-            bundleNextPeriodEnd(end, 'MONTHLY', 15).toISOString(),
+            bundleNextPeriodEnd(end, 'MONTHLY', utc(15)).toISOString(),
             '2026-03-15T14:00:00.000Z',
         );
     });
 
     test('the pro-rata denominator keeps it too, so a cycle is a whole cycle', () => {
         const end = first('2026-02-15T10:00:00.000', '2026-02-15T14:00:00.000');
-        const start = bundleFirstPeriodStart(end, 'MONTHLY', 15);
+        const start = bundleFirstPeriodStart(end, 'MONTHLY', utc(15));
         assert.equal(start.toISOString(), '2026-01-15T14:00:00.000Z');
         assert.equal(end.getTime() - start.getTime(), 31 * 86_400_000);
     });
@@ -202,7 +204,7 @@ describe('a yearly bundle', () => {
             startedAt: at('2026-02-21'),
             cycle: 'YEARLY',
             planPeriodEnd: at('2026-07-17'),
-            planAnchorDay: 17,
+            planCalendar: utc(17),
         });
 
         assert.equal(iso(first), '2026-07-17');
@@ -213,7 +215,7 @@ describe('a yearly bundle', () => {
             startedAt: at('2026-08-01'),
             cycle: 'YEARLY',
             planPeriodEnd: at('2026-07-17'),
-            planAnchorDay: 17,
+            planCalendar: utc(17),
         });
 
         assert.equal(iso(first), '2027-07-17');
@@ -230,7 +232,7 @@ describe('a plan with no period at all', () => {
             startedAt: at('2026-02-21'),
             cycle: 'MONTHLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: utc(null),
         });
 
         assert.equal(first, null);
@@ -246,7 +248,7 @@ describe('a plan whose anchor is not stored', () => {
             startedAt: at('2026-02-21'),
             cycle: 'MONTHLY',
             planPeriodEnd: at('2026-07-17'),
-            planAnchorDay: null,
+            planCalendar: utc(null),
         });
 
         assert.equal(iso(first), '2026-03-17');
@@ -329,7 +331,7 @@ describe('booking one, through the service that writes it', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: at('2026-07-31'),
-            planAnchorDay: 31,
+            planCalendar: utc(31),
             plansAhead: [],
             ...overrides,
         });
@@ -359,7 +361,7 @@ describe('booking one, through the service that writes it', () => {
         const { svc, added } = service();
 
         await assert.rejects(
-            book(svc, { billingCycle: 'YEARLY', planCycle: 'MONTHLY', planAnchorDay: 15 }),
+            book(svc, { billingCycle: 'YEARLY', planCycle: 'MONTHLY', planCalendar: utc(15) }),
             (err) => err.getResponse?.().code === 'BUNDLE_CYCLE_EXCEEDS_PLAN',
         );
         assert.equal(added.length, 0);
@@ -374,7 +376,7 @@ describe('booking one, through the service that writes it', () => {
             billingCycle: 'MONTHLY',
             planCycle: 'MONTHLY',
             planPeriodEnd: at('2026-03-15'),
-            planAnchorDay: 15,
+            planCalendar: utc(15),
         });
 
         assert.equal(added.length, 1);
@@ -427,7 +429,7 @@ describe('a bundle nobody can be charged for is not booked', () => {
             parentEndsAt: null,
             planCycle: 'MONTHLY',
             planPeriodEnd: at('2026-03-21'),
-            planAnchorDay: 21,
+            planCalendar: utc(21),
             plansAhead: [],
             ...overrides,
         });
@@ -438,7 +440,7 @@ describe('a bundle nobody can be charged for is not booked', () => {
                 book(serviceFor(priced), {
                     planCycle: 'YEARLY',
                     planPeriodEnd: at('2027-01-01'),
-                    planAnchorDay: 1,
+                    planCalendar: utc(1),
                     billingCycle: 'YEARLY',
                 }),
             (err) => err.getResponse?.().code === 'BUNDLE_NOT_PRICED_FOR_THIS_PLAN',
@@ -497,10 +499,10 @@ describe('what the short first period costs', () => {
             startedAt: at('2026-02-21'),
             cycle: 'MONTHLY',
             planPeriodEnd: at('2026-07-31'),
-            planAnchorDay: 31,
+            planCalendar: utc(31),
         });
         assert.equal(iso(first), '2026-02-28');
-        assert.equal(iso(bundleFirstPeriodStart(first, 'MONTHLY', 31)), '2026-01-31');
+        assert.equal(iso(bundleFirstPeriodStart(first, 'MONTHLY', utc(31))), '2026-01-31');
     });
 
     test('a yearly bundle is charged against a year, not a month', () => {
@@ -508,10 +510,10 @@ describe('what the short first period costs', () => {
             startedAt: at('2026-02-21'),
             cycle: 'YEARLY',
             planPeriodEnd: at('2026-07-31'),
-            planAnchorDay: 31,
+            planCalendar: utc(31),
         });
         assert.equal(iso(first), '2026-07-31');
-        assert.equal(iso(bundleFirstPeriodStart(first, 'YEARLY', 31)), '2025-07-31');
+        assert.equal(iso(bundleFirstPeriodStart(first, 'YEARLY', utc(31))), '2025-07-31');
     });
 
     test('the anchor survives being walked backwards, the same as forwards', () => {
@@ -519,21 +521,21 @@ describe('what the short first period costs', () => {
         // A consumed anchor going backwards would understate every cycle after
         // a short month, the mirror of the drift going forwards.
         const march = at('2026-03-31');
-        const february = retreatOneCycle(march, 'MONTHLY', 31);
+        const february = retreatOneCycle(march, 'MONTHLY', utc(31));
         assert.equal(iso(february), '2026-02-28');
-        assert.equal(iso(retreatOneCycle(february, 'MONTHLY', 31)), '2026-01-31');
+        assert.equal(iso(retreatOneCycle(february, 'MONTHLY', utc(31))), '2026-01-31');
     });
 
     test('stepping back from January lands in December of the year before', () => {
-        assert.equal(iso(retreatOneCycle(at('2026-01-15'), 'MONTHLY', 15)), '2025-12-15');
+        assert.equal(iso(retreatOneCycle(at('2026-01-15'), 'MONTHLY', utc(15))), '2025-12-15');
     });
 
     test('a leap day retreats to the 28th, and forwards again to the 29th', () => {
         // 29.02.2028 back one year is 28.02.2027 — 2027 has no 29th. The anchor
         // is 29, so the step forward gives it back where the month allows.
-        const back = retreatOneCycle(at('2028-02-29'), 'YEARLY', 29);
+        const back = retreatOneCycle(at('2028-02-29'), 'YEARLY', utc(29));
         assert.equal(iso(back), '2027-02-28');
-        assert.equal(iso(bundleNextPeriodEnd(back, 'YEARLY', 29)), '2028-02-29');
+        assert.equal(iso(bundleNextPeriodEnd(back, 'YEARLY', utc(29))), '2028-02-29');
     });
 
     test('the start it gives back is the boundary that leads to that end', () => {
@@ -551,9 +553,9 @@ describe('what the short first period costs', () => {
             for (let month = 0; month < 12; month += 1) {
                 const daysInMonth = new Date(Date.UTC(2026, month + 1, 0)).getUTCDate();
                 const end = new Date(Date.UTC(2026, month, Math.min(anchor, daysInMonth)));
-                const start = retreatOneCycle(end, 'MONTHLY', anchor);
+                const start = retreatOneCycle(end, 'MONTHLY', utc(anchor));
                 assert.equal(
-                    iso(bundleNextPeriodEnd(start, 'MONTHLY', anchor)),
+                    iso(bundleNextPeriodEnd(start, 'MONTHLY', utc(anchor))),
                     iso(end),
                     `anchor ${anchor}, month ${month + 1}`,
                 );
@@ -989,35 +991,35 @@ describe('one answer for the plan’s billing day', () => {
 
     test('a stored anchor is the answer', () => {
         assert.equal(
-            resolvePlanAnchorDay({
+            resolvePlanCalendar({
                 billingAnchorDay: 31,
                 currentPeriodStart: at('2026-01-31'),
                 startedAt: at('2025-06-08'),
-            }),
+            }).anchorDay,
             31,
         );
     });
 
     test('without one, the day that opened the window — never the day that closed it', () => {
         assert.equal(
-            resolvePlanAnchorDay({
+            resolvePlanCalendar({
                 billingAnchorDay: null,
                 currentPeriodStart: at('2026-01-31'),
                 startedAt: at('2025-06-08'),
-            }),
+            }).anchorDay,
             31,
         );
     });
 
     test('without a window either, the day the subscription started', () => {
         assert.equal(
-            resolvePlanAnchorDay({ billingAnchorDay: null, startedAt: at('2025-06-08') }),
+            resolvePlanCalendar({ billingAnchorDay: null, startedAt: at('2025-06-08') }).anchorDay,
             8,
         );
     });
 
     test('with nothing at all it says so, rather than inventing a day', () => {
-        assert.equal(resolvePlanAnchorDay({}), null);
+        assert.equal(resolvePlanCalendar({}).anchorDay, null);
     });
 
     test('a value that cannot be a day of a month is treated as absent', () => {
@@ -1026,10 +1028,10 @@ describe('one answer for the plan’s billing day', () => {
         // moves backwards.
         for (const stored of [0, -1, 32, 1.5, Number.NaN]) {
             assert.equal(
-                resolvePlanAnchorDay({
+                resolvePlanCalendar({
                     billingAnchorDay: stored,
                     currentPeriodStart: at('2026-01-31'),
-                }),
+                }).anchorDay,
                 31,
                 `stored ${stored}`,
             );
@@ -1044,7 +1046,7 @@ describe('one answer for the plan’s billing day', () => {
             currentPeriodEnd: at('2026-02-28'),
             startedAt: at('2025-12-31'),
         };
-        const anchor = resolvePlanAnchorDay(sub);
+        const anchor = resolvePlanCalendar(sub).anchorDay;
         assert.equal(anchor, 31);
         assert.equal(
             iso(
@@ -1052,13 +1054,16 @@ describe('one answer for the plan’s billing day', () => {
                     startedAt: at('2026-02-17'),
                     cycle: 'MONTHLY',
                     planPeriodEnd: sub.currentPeriodEnd,
-                    planAnchorDay: anchor,
+                    planCalendar: utc(anchor),
                 }),
             ),
             '2026-02-28',
         );
         // …and the period after it lands on the 31st, which is the half a
         // clamped anchor would have lost.
-        assert.equal(iso(bundleNextPeriodEnd(at('2026-02-28'), 'MONTHLY', anchor)), '2026-03-31');
+        assert.equal(
+            iso(bundleNextPeriodEnd(at('2026-02-28'), 'MONTHLY', utc(anchor))),
+            '2026-03-31',
+        );
     });
 });

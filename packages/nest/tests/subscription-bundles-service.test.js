@@ -78,7 +78,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         assert.equal(row.subscriptionId, SUB_A);
@@ -100,7 +100,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         assert.equal(row.minimumTermEndsAt?.toISOString(), '2027-03-15T00:00:00.000Z');
@@ -125,7 +125,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             parentEndsAt: null,
             planCycle: 'MONTHLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         assert.equal(row.minimumTermEndsAt?.toISOString(), '2026-02-27T23:30:00.000Z');
@@ -142,7 +142,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         assert.equal(row.minimumTermEndsAt, null);
@@ -159,7 +159,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
                     planPeriodEnd: null,
-                    planAnchorDay: null,
+                    planCalendar: { timeZone: 'UTC', anchorDay: null },
                     plansAhead: [],
                 }),
             (err) => {
@@ -179,7 +179,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         assert.equal(row.bundleVersionId, bv.id);
@@ -194,7 +194,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         await assert.rejects(
@@ -206,7 +206,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
                     planPeriodEnd: null,
-                    planAnchorDay: null,
+                    planCalendar: { timeZone: 'UTC', anchorDay: null },
                     plansAhead: [],
                 }),
             (err) => {
@@ -237,7 +237,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
                     planPeriodEnd: null,
-                    planAnchorDay: null,
+                    planCalendar: { timeZone: 'UTC', anchorDay: null },
                     plansAhead: [],
                 }),
             (err) => {
@@ -261,7 +261,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         assert.equal(row.minimumTermEndsAt?.toISOString(), '2028-03-15T00:00:00.000Z');
@@ -288,7 +288,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         // Minimum term ended on 2025-07-01; now cancel with periodEnd 2026-04-30
@@ -314,7 +314,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         const periodEnd = new Date('2026-04-30T00:00:00Z');
@@ -337,7 +337,7 @@ describe('SubscriptionBundlesService — cancelBundleFromSubscription', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         await service.cancelBundleFromSubscription({
@@ -399,7 +399,7 @@ describe('SubscriptionBundlesService — Self-Service-Policy (#37)', () => {
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
                     planPeriodEnd: null,
-                    planAnchorDay: null,
+                    planCalendar: { timeZone: 'UTC', anchorDay: null },
                     plansAhead: [],
                 }),
             (err) => {
@@ -419,7 +419,7 @@ describe('SubscriptionBundlesService — Self-Service-Policy (#37)', () => {
             parentEndsAt: null,
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
         assert.equal(row.canceledAt, null);

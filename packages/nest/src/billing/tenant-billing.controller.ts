@@ -96,7 +96,7 @@ import {
     type AuditContextResolver,
     type UserEmailResolver,
 } from './tenant-billing.tokens.js';
-import { resolvePlanAnchorDay } from './bundle-period.js';
+import { resolvePlanCalendar } from './bundle-period.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { assertNamesTheVersionShown } from './version-shown.js';
 import {
@@ -1121,7 +1121,8 @@ export class TenantBillingController {
                         // The window onboarding just opened decides, not any
                         // anchor stored from the subscription's previous life —
                         // the plan change reset the rhythm.
-                        planAnchorDay: resolvePlanAnchorDay({
+                        planCalendar: resolvePlanCalendar({
+                            billingTimeZone: null,
                             currentPeriodStart: period?.start ?? null,
                         }),
                         // The plan this onboarding just set is the one it runs

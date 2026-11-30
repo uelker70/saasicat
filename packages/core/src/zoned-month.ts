@@ -79,8 +79,17 @@ export function monthsAfterInZone(at: Date, months: number, day: number, timeZon
  * not 28 May. Refuses what `monthsAfterInZone` refuses.
  */
 export function calendarMonthsAfterInZone(at: Date, months: number, timeZone: string): Date {
-    const day = Number(localMomentInZone(at, timeZone).slice(DAY_START, TIME_START));
-    return monthsAfterInZone(at, months, day, timeZone);
+    return monthsAfterInZone(at, months, dayOfMonthInZone(at, timeZone), timeZone);
+}
+
+/**
+ * The day of the month, 1 to 31, that a clock in `timeZone` shows at `at`:
+ * half past midnight on 1 March in Berlin is the 1st there and the 28th or
+ * 29th in UTC. Throws a `RangeError` for no zone and for one the runtime does
+ * not know.
+ */
+export function dayOfMonthInZone(at: Date, timeZone: string): number {
+    return Number(localMomentInZone(at, timeZone).slice(DAY_START, TIME_START));
 }
 
 /** Day `day` of `month` (0 for January) in `year`, or its last day, as `YYYY-MM-DD`. */

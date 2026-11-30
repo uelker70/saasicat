@@ -512,6 +512,7 @@ export class SubscriptionCancellationService {
                 minimumTermUntil: retirement ? null : (sub.minimumTermUntil ?? null),
                 trialEndsAt: sub.trialEndsAt ?? null,
                 billingAnchorDay: sub.billingAnchorDay ?? null,
+                billingTimeZone: sub.billingTimeZone,
             },
             now,
             // None while a retirement is on its way: it is left without notice.

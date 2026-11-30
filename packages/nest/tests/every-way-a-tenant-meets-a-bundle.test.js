@@ -320,7 +320,7 @@ describe('a tenant books a bundle', () => {
             parentEndsAt: null,
             planCycle: 'MONTHLY',
             planPeriodEnd: at('2026-03-21'),
-            planAnchorDay: 21,
+            planCalendar: { timeZone: 'UTC', anchorDay: 21 },
             plansAhead: [],
             ...overrides,
         });
@@ -337,7 +337,10 @@ describe('a tenant books a bundle', () => {
         // gets the features — and the renewal job opens its first window once
         // the plan has a paid period.
         const { svc, written } = service(version());
-        await book(svc, { planPeriodEnd: null, planAnchorDay: null });
+        await book(svc, {
+            planPeriodEnd: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
+        });
         assert.equal(written[0].currentPeriodEnd, null);
         assert.equal(written[0].currentPeriodStart, null);
         // The rhythm is still recorded — it is what tells a waiting booking

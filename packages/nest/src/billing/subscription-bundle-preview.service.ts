@@ -67,9 +67,10 @@ import {
 import {
     bundleFirstPeriodEnd,
     bundleFirstPeriodStart,
-    resolvePlanAnchorDay,
+    resolvePlanCalendar,
     DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS,
 } from './bundle-period.js';
+import type { BillingCalendar } from './billing-period.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { computeProration, type ProrationDto } from './proration.js';
 import {
@@ -120,14 +121,15 @@ export interface SubscriptionBundlePreviewContext {
      */
     parentEndsAt: Date | null;
     /**
-     * The day of the month the plan is billed on, where it is known.
+     * The calendar the plan is billed in: its window's zone, and the day of the
+     * month where it is known (`resolvePlanCalendar`).
      *
      * The bundle's periods land on this day, so the preview needs the same
      * value the booking uses. Reading it from the plan's period end instead
      * would hand on a date a short month has already clamped, and the quoted
      * first period would then differ from the one written.
      */
-    planAnchorDay?: number | null;
+    planCalendar: BillingCalendar;
     /**
      * The plans the subscription is already set to move to, each from when it
      * moves — what the booking is handed, so the preview refuses what the
@@ -350,8 +352,9 @@ export class SubscriptionBundlePreviewService {
         const priceNet = resolveBundlePriceNet(bundleVersion, ctx.currentPlanKey, billingCycle);
         // Resolved by the one function the booking route uses, so the two cannot
         // reach different days and quote a period the booking would not store.
-        const planAnchorDay = resolvePlanAnchorDay({
-            billingAnchorDay: ctx.planAnchorDay,
+        const planCalendar = resolvePlanCalendar({
+            billingAnchorDay: ctx.planCalendar.anchorDay,
+            billingTimeZone: ctx.planCalendar.timeZone,
             currentPeriodStart: ctx.currentPeriodStart,
             startedAt: ctx.startedAt,
         });
@@ -371,7 +374,7 @@ export class SubscriptionBundlePreviewService {
             startedAt: now,
             cycle: billingCycle,
             planPeriodEnd,
-            planAnchorDay,
+            planCalendar,
         });
         const proration =
             ctx.status !== 'TRIAL' && priceNet !== null && firstPeriodEnd !== null
@@ -379,7 +382,7 @@ export class SubscriptionBundlePreviewService {
                       periodStart: bundleFirstPeriodStart(
                           firstPeriodEnd,
                           billingCycle,
-                          planAnchorDay,
+                          planCalendar,
                       ),
                       periodEnd: firstPeriodEnd,
                       now,

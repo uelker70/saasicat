@@ -108,7 +108,7 @@ import {
 } from './tenant-billing.tokens.js';
 import type { PlanAhead } from './add-on-fits-plan.js';
 import type { PlansAhead } from './plans-ahead.js';
-import { resolvePlanAnchorDay } from './bundle-period.js';
+import { resolvePlanCalendar } from './bundle-period.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { Leaves, WritesNothing } from '../tenant-access/tenant-access-marks.js';
@@ -326,7 +326,7 @@ export function buildTenantSubscriptionBundlesController(
                 // the arithmetic read the period END, which a short month has
                 // already clamped — and the preview, which resolves, would then
                 // quote a different day from the one booked.
-                planAnchorDay: resolvePlanAnchorDay(sub),
+                planCalendar: resolvePlanCalendar(sub),
                 billingCycle: dto.billingCycle as BillingCycle | undefined,
                 plansAhead: await this.plansAheadOf(sub),
             });
@@ -371,7 +371,7 @@ export function buildTenantSubscriptionBundlesController(
                 // booking caps that at the parent's end. Both, or the two
                 // describe different contracts.
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                planAnchorDay: resolvePlanAnchorDay(sub),
+                planCalendar: resolvePlanCalendar(sub),
                 // Asked only about a purchase: a cancellation has no plan to fit.
                 plansAhead: hasAdd ? await this.plansAheadOf(sub) : [],
             };

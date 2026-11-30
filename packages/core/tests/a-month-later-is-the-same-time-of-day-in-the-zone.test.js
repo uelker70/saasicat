@@ -8,7 +8,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { calendarMonthsAfterInZone, monthsAfterInZone } from '../dist/index.js';
+import { calendarMonthsAfterInZone, dayOfMonthInZone, monthsAfterInZone } from '../dist/index.js';
 
 const BERLIN = 'Europe/Berlin';
 const step = (iso, months, day, zone) =>
@@ -331,5 +331,33 @@ describe('calendar months on the day of the month the zone shows', () => {
             name: 'RangeError',
             message: 'Months are counted in whole months.',
         });
+    });
+});
+
+describe('the day of the month a clock in the zone shows', () => {
+    test('is read in the zone, not in UTC', () => {
+        // Half past midnight on 1 March in Berlin is still 28 February in UTC.
+        const at = new Date('2026-02-28T23:30:00.000Z');
+        assert.equal(dayOfMonthInZone(at, BERLIN), 1);
+        assert.equal(dayOfMonthInZone(at, 'UTC'), 28);
+    });
+
+    test('is the last day of a month as well as the first', () => {
+        assert.equal(dayOfMonthInZone(new Date('2026-01-30T23:30:00.000Z'), BERLIN), 31);
+        assert.equal(dayOfMonthInZone(new Date('2026-07-31T21:59:59.999Z'), BERLIN), 31);
+        assert.equal(dayOfMonthInZone(new Date('2026-07-31T22:00:00.000Z'), BERLIN), 1);
+    });
+
+    test('in UTC is the UTC day', () => {
+        for (const iso of ['2024-02-29T00:00:00.000Z', '2026-12-31T23:59:59.999Z']) {
+            const at = new Date(iso);
+            assert.equal(dayOfMonthInZone(at, 'UTC'), at.getUTCDate());
+        }
+    });
+
+    test('is refused without a zone, and in one the runtime does not know', () => {
+        const at = new Date('2026-01-15T11:00:00.000Z');
+        assert.throws(() => dayOfMonthInZone(at, ''), RangeError);
+        assert.throws(() => dayOfMonthInZone(at, 'Mars/Olympus'), RangeError);
     });
 });

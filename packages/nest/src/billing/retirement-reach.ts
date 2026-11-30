@@ -14,6 +14,7 @@ import {
     addDaysToDay,
     calendarMonthsAfterInZone,
     dayInZone,
+    dayOfMonthInZone,
     type BillingCycle,
     type CalendarDay,
     type RetirementSkipReason,
@@ -21,7 +22,7 @@ import {
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
-import { advanceOneCycle, periodEndAfter } from './billing-period.js';
+import { advanceOneCycle, billingCalendarOf, periodEndAfter } from './billing-period.js';
 import { rhythmTheChangeLandsIn } from './scheduled-change.js';
 
 /** Calendar months between a notice reaching the subscriber and the earliest effective date. */
@@ -62,6 +63,7 @@ export type RetiringSubscription = Pick<
     | 'currentPeriodStart'
     | 'currentPeriodEnd'
     | 'billingAnchorDay'
+    | 'billingTimeZone'
     | 'canceledAt'
     | 'canceledEffectiveAt'
     | 'pendingPlan'
@@ -159,19 +161,22 @@ export function effectiveDate(
 ): { at: Date; billingCycle: BillingCycle } | null {
     const cycle = sub.billingCycle as BillingCycle;
     const inTrial = sub.status === 'TRIAL' && sub.trialEndsAt !== null;
+    // The terms are counted in the calendar of the subscription's window.
+    const calendar = billingCalendarOf(sub);
+    const { timeZone } = calendar;
     // Where the terms are counted from, and the day of the month they fall on:
     // the end of the trial, which opens the first paid period; otherwise the
     // end of the period running now, on the day the subscription is billed.
     const first = inTrial
         ? sub.trialEndsAt
         : (sub.currentPeriodEnd ??
-          (sub.startedAt
-              ? periodEndAfter(sub.startedAt, cycle, earliest, sub.billingAnchorDay ?? undefined)
-              : null));
+          (sub.startedAt ? periodEndAfter(sub.startedAt, cycle, earliest, calendar) : null));
     if (!first) return null;
+    const dayOf = (at: Date) => dayOfMonthInZone(at, timeZone);
     const anchor = inTrial
-        ? first.getUTCDate()
-        : (sub.billingAnchorDay ?? sub.currentPeriodStart?.getUTCDate() ?? first.getUTCDate());
+        ? dayOf(first)
+        : (calendar.anchorDay ??
+          (sub.currentPeriodStart ? dayOf(sub.currentPeriodStart) : dayOf(first)));
     const change = scheduledRhythm(sub);
     let rhythm = cycle;
     let day = anchor;
@@ -182,10 +187,10 @@ export function effectiveDate(
         if (change && rhythm !== change.cycle && boundary >= change.at) {
             boundary = new Date(change.at);
             rhythm = change.cycle;
-            day = change.at.getUTCDate();
+            day = dayOf(change.at);
             if (boundary >= earliest) break;
         }
-        boundary = advanceOneCycle(boundary, rhythm, day);
+        boundary = advanceOneCycle(boundary, rhythm, { timeZone, anchorDay: day });
     }
     return { at: boundary, billingCycle: rhythmAt(sub, boundary) };
 }
