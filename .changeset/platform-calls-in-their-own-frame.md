@@ -22,3 +22,6 @@ cancelled where queries beside a transaction are refused
   `SubscriberRepository.listCorrections` take an optional `tx`; a repository
   of your own reads on it where it is given. The persistence contract holds
   both.
+- `SubscriptionInvoiceService.issuerFor` is removed. `issuerNaming()` returns
+  the function that names an issue's issuer, read once before a transaction
+  opens; code of your own that called `issuerFor` calls it instead.
