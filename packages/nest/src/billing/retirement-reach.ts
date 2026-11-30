@@ -12,6 +12,7 @@
 
 import {
     addDaysToDay,
+    calendarMonthsAfterInZone,
     dayInZone,
     type BillingCycle,
     type CalendarDay,
@@ -70,19 +71,6 @@ export type RetiringSubscription = Pick<
 > & { readonly planVersion?: { readonly id: string } | null };
 
 /**
- * `months` calendar months after `from`: the same day of the month where that
- * month has it, otherwise its last day, at the same time of day.
- */
-export function calendarMonthsAfter(from: Date, months: number): Date {
-    const year = from.getUTCFullYear();
-    const month = from.getUTCMonth() + months;
-    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-    const out = new Date(from);
-    out.setUTCFullYear(year, month, Math.min(from.getUTCDate(), lastDay));
-    return out;
-}
-
-/**
  * Whether a retirement whose notice reaches `sub` at `toldAt` reaches it, and
  * when it takes effect: the announcement for the notice sent with it, the
  * moment of sending for one sent later. Its last day to cancel is a day in
@@ -94,7 +82,10 @@ export function retirementReach(
     timeZone: string,
 ): RetirementReach {
     if (sub.status === 'CANCELED') return { reached: false, reason: 'ended' };
-    const effective = effectiveDate(sub, calendarMonthsAfter(toldAt, RETIREMENT_LEAD_MONTHS));
+    const effective = effectiveDate(
+        sub,
+        calendarMonthsAfterInZone(toldAt, RETIREMENT_LEAD_MONTHS, timeZone),
+    );
     if (!effective) return { reached: false, reason: 'no-term' };
     const effectiveAt = effective.at;
     const landsAt = cancellationLandsAt(sub);

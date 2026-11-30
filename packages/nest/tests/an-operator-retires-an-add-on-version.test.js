@@ -176,6 +176,25 @@ describe('the date an add-on retirement reaches a booking on', () => {
         );
     });
 
+    test('counts its three months in the installation’s zone', () => {
+        // Told at 11:00 on 15 October in Berlin, summer time: the earliest is
+        // 11:00 on 15 January there, winter time, 10:00 UTC — after the period
+        // ending at 09:30 UTC that day, which UTC would still take.
+        const anchoredOn15 = subscriptionOf('t1', { billingAnchorDay: 15 }).subscription;
+        const booking = bookingOf('t1', {
+            currentPeriodStart: new Date('2026-10-15T09:30:00.000Z'),
+            currentPeriodEnd: new Date('2026-11-15T09:30:00.000Z'),
+        });
+        assert.equal(
+            reach(booking, anchoredOn15, 'Europe/Berlin').effectiveAt.toISOString(),
+            '2027-02-15T09:30:00.000Z',
+        );
+        assert.equal(
+            reach(booking, anchoredOn15).effectiveAt.toISOString(),
+            '2027-01-15T09:30:00.000Z',
+        );
+    });
+
     test('and of its own yearly period for a yearly booking', () => {
         const result = reach(
             bookingOf('t1', {
@@ -673,6 +692,64 @@ describe('twelve months between two retirements of one subscription', () => {
         const yearOn = new Date('2027-10-16T09:00:00.000Z');
         await service.sendUndelivered(yearOn);
         assert.ok(await service.pendingForBooking('sub-t1', 'sb-t1', yearOn));
+    });
+
+    // On 25 October 2026 Berlin's clocks have gone back, on 25 October 2025
+    // they had not: 13:00 there is 12:00 UTC now and was 11:00 UTC a year before.
+    const CLOCKS_BACK = new Date('2026-10-25T12:00:00.000Z');
+    const AN_HOUR_APART = new Date('2025-10-25T11:30:00.000Z');
+
+    test('are counted in the installation’s zone', async () => {
+        for (const [timeZone, codes] of [
+            ['Europe/Berlin', ['RETIREMENT_WITHIN_TWELVE_MONTHS']],
+            ['UTC', []],
+        ]) {
+            const { service } = retiring({
+                notices: await toldOf('version-retired', AN_HOUR_APART),
+                timeZone,
+            });
+            const preview = await service.preview(RETIRED.id, REPLACEMENT.id, CLOCKS_BACK);
+            assert.deepEqual(codesOf(preview), codes, timeZone);
+        }
+    });
+
+    test('a waiting notice counts them in the installation’s zone too', async () => {
+        for (const [timeZone, sent] of [
+            ['Europe/Berlin', false],
+            ['UTC', true],
+        ]) {
+            let answer = { recipients: [], channel: 'email' };
+            const notices = noticeRecord();
+            const { service } = retiring({ notices, port: sendingPort(() => answer), timeZone });
+            await service.announce(RETIRED.id, REPLACEMENT.id, ['sb-t1', 'sb-t2'], ACTOR, NOW);
+            await notices.record(
+                [
+                    {
+                        tenantId: 't1',
+                        subscriptionId: 'sub-t1',
+                        kind: 'version-retired',
+                        subject: 'pv-other',
+                        content: {},
+                    },
+                ],
+                AN_HOUR_APART,
+            );
+            Object.assign(
+                [...notices.rows.values()].find((row) => row.subject === 'pv-other'),
+                {
+                    deliveredAt: AN_HOUR_APART,
+                    delivery: { recipients: ['admin@example.com'], channel: 'email' },
+                },
+            );
+            answer = { recipients: ['admin@example.com'], channel: 'email' };
+
+            await service.sendUndelivered(CLOCKS_BACK);
+            assert.equal(
+                Boolean(await service.pendingForBooking('sub-t1', 'sb-t1', CLOCKS_BACK)),
+                sent,
+                timeZone,
+            );
+        }
     });
 
     test('and not once it reached somebody a moment over twelve months ago', async () => {

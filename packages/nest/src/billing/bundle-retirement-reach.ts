@@ -13,11 +13,12 @@
 // subscription is already set to move to after it, since the booking meets
 // each of those on the version it continues on.
 
-import type {
-    BillingCycle,
-    BundleRetirementSkipReason,
-    CalendarDay,
-    SubscriptionBundleRecord,
+import {
+    calendarMonthsAfterInZone,
+    type BillingCycle,
+    type BundleRetirementSkipReason,
+    type CalendarDay,
+    type SubscriptionBundleRecord,
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
@@ -25,7 +26,6 @@ import type { PlanAhead, PlanBeside } from './add-on-fits-plan.js';
 import { advanceOneCycle } from './billing-period.js';
 import {
     RETIREMENT_LEAD_MONTHS,
-    calendarMonthsAfter,
     effectiveDate,
     lastDayBefore,
     rhythmAt,
@@ -81,7 +81,7 @@ export function bundleRetirementReach(
     if (sub.status === 'CANCELED' || bookingEndsBy(booking, toldAt)) {
         return { reached: false, reason: 'ended' };
     }
-    const earliest = calendarMonthsAfter(toldAt, RETIREMENT_LEAD_MONTHS);
+    const earliest = calendarMonthsAfterInZone(toldAt, RETIREMENT_LEAD_MONTHS, timeZone);
     const at = bookingPeriodEndOf(booking, sub, earliest);
     if (!at) return { reached: false, reason: 'no-term' };
     // A booking ends with the subscription that pays for it, and with its own

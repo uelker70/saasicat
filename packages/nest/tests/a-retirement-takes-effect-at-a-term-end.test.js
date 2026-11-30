@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { calendarMonthsAfter, retirementReach } from '../dist/billing/index.js';
+import { retirementReach } from '../dist/billing/index.js';
 
 // When a retirement takes effect for a subscription: the first end of one of its
 // terms at least three calendar months after the announcement. The three
@@ -310,30 +310,20 @@ describe('a subscription a retirement does not reach', () => {
 });
 
 // @requirement SC-SUB-046 — A retirement's last day to cancel without notice is the installation's day
-describe('three calendar months', () => {
-    test('keep the day of the month and the time of day', () => {
+describe('the lead before a retirement takes effect', () => {
+    test('counts three months from the day the notice arrived in the installation’s zone', () => {
+        // Told at 00:30 on 1 March 2026 in Berlin, 28 February in UTC: the
+        // earliest is 1 June there, after the term ending on 30 May.
+        const sub = subscription({
+            billingAnchorDay: 30,
+            currentPeriodStart: at('2026-02-28T10:00:00Z'),
+            currentPeriodEnd: at('2026-03-30T10:00:00Z'),
+        });
+        const told = at('2026-02-28T23:30:00Z');
         assert.equal(
-            calendarMonthsAfter(at('2026-03-15T10:30:00Z'), 3).toISOString(),
-            '2026-06-15T10:30:00.000Z',
+            effective(sub, told, 'Europe/Berlin').effectiveAt.toISOString(),
+            '2026-06-30T10:00:00.000Z',
         );
-    });
-
-    test('end on the last day of a month that has no such day', () => {
-        assert.equal(
-            calendarMonthsAfter(at('2026-11-30T00:00:00Z'), 3).toISOString(),
-            '2027-02-28T00:00:00.000Z',
-        );
-        assert.equal(
-            calendarMonthsAfter(at('2027-11-30T00:00:00Z'), 3).toISOString(),
-            '2028-02-29T00:00:00.000Z',
-            'a leap year',
-        );
-    });
-
-    test('cross into the next year', () => {
-        assert.equal(
-            calendarMonthsAfter(at('2026-12-31T00:00:00Z'), 3).toISOString(),
-            '2027-03-31T00:00:00.000Z',
-        );
+        assert.equal(effective(sub, told).effectiveAt.toISOString(), '2026-05-30T10:00:00.000Z');
     });
 });

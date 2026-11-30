@@ -48,7 +48,12 @@ import { resolveBundlePriceNet } from './bundle-price.js';
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
-import { BILLING_ERROR_CODES, CATALOG_ERROR_CODES, installationZoneOf } from '@saasicat/core';
+import {
+    BILLING_ERROR_CODES,
+    CATALOG_ERROR_CODES,
+    calendarMonthsAfterInZone,
+    installationZoneOf,
+} from '@saasicat/core';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
     type SelfServiceBlockedBundles,
@@ -192,8 +197,8 @@ export class SubscriptionBundlesService {
         @Inject(SELF_SERVICE_BLOCKED_BUNDLES_TOKEN)
         private readonly blockedBundles: SelfServiceBlockedBundles | null = null,
         // What a booking records as agreed, for a contract written for it
-        // later, and the zone a refusal's days are read in. Optional only so a
-        // test can build the service directly.
+        // later, and the zone a refusal's days and a minimum term's end are
+        // read in. Optional only so a test can build the service directly.
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings:
@@ -351,8 +356,17 @@ export class SubscriptionBundlesService {
         // this month, and the bundle price is per period rather than per term —
         // so a shorter commitment cannot overcharge them, it only stops binding
         // them beyond what they can use.
+        //
+        // A minimum term ends on the day of the month it began on in the
+        // installation's zone, or on the last day of a month too short for it.
         const minimumTermEndsAt = clampToParent(
-            minimumTermMonths > 0 ? addMonths(startedAt, minimumTermMonths) : null,
+            minimumTermMonths > 0
+                ? calendarMonthsAfterInZone(
+                      startedAt,
+                      minimumTermMonths,
+                      installationZoneOf(this.settings),
+                  )
+                : null,
             input.parentEndsAt,
         );
 
@@ -523,17 +537,6 @@ export function resolveBundleCancelEffectiveAt(input: {
     // that had not happened yet.
     if (input.parentEndsAt === null) return later;
     return later.getTime() <= input.parentEndsAt.getTime() ? later : input.parentEndsAt;
-}
-
-/**
- * Adds `months` to `date` and keeps the UTC day. Edge case
- * 31.01 + 1 month → 28/29.02 (JS Date does this automatically by
- * setMonth normalizing the day).
- */
-export function addMonths(date: Date, months: number): Date {
-    const out = new Date(date.getTime());
-    out.setUTCMonth(out.getUTCMonth() + months);
-    return out;
 }
 
 /**

@@ -18,6 +18,7 @@ const LAST_DAY_OF_THE_LONGEST_MONTH = 31;
 const YEAR_END = 4;
 const MONTH_START = 5;
 const MONTH_END = 7;
+const DAY_START = 8;
 const TIME_START = 10;
 
 /**
@@ -65,6 +66,21 @@ export function monthsAfterInZone(at: Date, months: number, day: number, timeZon
     const moment = firstMomentInZone(target, timeZone);
     if (localMomentInZone(moment, timeZone) !== target) return moment;
     return new Date(moment.getTime() + millisecondsOf(at));
+}
+
+/**
+ * The moment `months` calendar months after `at` — before it where `months`
+ * is negative — on the day of the month `at` falls on in `timeZone`, or on the
+ * last day of a month too short for it, at the same time of day there: three
+ * months after 30 November is 28 February, or 29 February in a leap year.
+ *
+ * The day is read in the zone, not in UTC: half past midnight on 1 March in
+ * Berlin is 28 February in UTC, and three months on from it is 1 June there,
+ * not 28 May. Refuses what `monthsAfterInZone` refuses.
+ */
+export function calendarMonthsAfterInZone(at: Date, months: number, timeZone: string): Date {
+    const day = Number(localMomentInZone(at, timeZone).slice(DAY_START, TIME_START));
+    return monthsAfterInZone(at, months, day, timeZone);
 }
 
 /** Day `day` of `month` (0 for January) in `year`, or its last day, as `YYYY-MM-DD`. */

@@ -779,6 +779,65 @@ describe('a subscription is reached at most once in twelve months', () => {
         assert.equal(toldOfThis('sub-t1'), true);
     });
 
+    // On 25 October 2026 Berlin's clocks have gone back, on 25 October 2025
+    // they had not: 13:00 there is 12:00 UTC now and was 11:00 UTC a year before.
+    const CLOCKS_BACK = new Date('2026-10-25T12:00:00.000Z');
+    const AN_HOUR_APART = new Date('2025-10-25T11:30:00.000Z');
+
+    test('counted in the installation’s zone', async () => {
+        for (const [timeZone, codes] of [
+            ['Europe/Berlin', ['RETIREMENT_WITHIN_TWELVE_MONTHS']],
+            ['UTC', []],
+        ]) {
+            const notices = noticeRecord();
+            await reachedAt(notices, AN_HOUR_APART);
+            const { service } = retiring({ notices, timeZone });
+            const preview = await service.preview(RETIRED.id, REPLACEMENT.id, CLOCKS_BACK);
+            assert.deepEqual(codesOf(preview), codes, timeZone);
+        }
+    });
+
+    test('a waiting notice counts them in the installation’s zone too', async () => {
+        for (const [timeZone, sent] of [
+            ['Europe/Berlin', false],
+            ['UTC', true],
+        ]) {
+            let answer = { recipients: [], channel: 'email' };
+            const notices = noticeRecord();
+            const { service } = retiring({ notices, port: sendingPort(() => answer), timeZone });
+            await service.announce(RETIRED.id, REPLACEMENT.id, ['sub-t1', 'sub-t2'], ACTOR, NOW);
+            await notices.record(
+                [
+                    {
+                        tenantId: 't1',
+                        subscriptionId: 'sub-t1',
+                        kind: 'bundle-version-retired',
+                        subject: 'bv-other',
+                        content: { kind: 'bundle-version-retired' },
+                    },
+                ],
+                AN_HOUR_APART,
+            );
+            Object.assign(
+                [...notices.rows.values()].find((row) => row.subject === 'bv-other'),
+                {
+                    deliveredAt: AN_HOUR_APART,
+                    delivery: { recipients: ['admin@example.com'], channel: 'email' },
+                },
+            );
+            answer = { recipients: ['admin@example.com'], channel: 'email' };
+
+            await service.sendUndelivered(CLOCKS_BACK);
+            const told = [...notices.rows.values()].some(
+                (row) =>
+                    row.subscriptionId === 'sub-t1' &&
+                    row.kind === 'version-retired' &&
+                    row.deliveredAt !== null,
+            );
+            assert.equal(told, sent, timeZone);
+        }
+    });
+
     test('a notice of another kind does not count', async () => {
         const notices = noticeRecord();
         await notices.record(

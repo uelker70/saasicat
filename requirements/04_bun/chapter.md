@@ -350,6 +350,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -591,6 +592,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -685,6 +687,7 @@ _Tested by:_
         - TRIAL: no proration (no paid period yet)
         - the preview quotes no commitment, because a booking makes none
         - the preview quotes a commitment an operator configured
+        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey
         - requires (#35): uncovered dependency → missingRequires + blocker
@@ -835,6 +838,7 @@ _Tested by:_
         - TRIAL: no proration (no paid period yet)
         - the preview quotes no commitment, because a booking makes none
         - the preview quotes a commitment an operator configured
+        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey
         - requires (#35): uncovered dependency → missingRequires + blocker
@@ -864,6 +868,7 @@ _Tested by:_
         - TRIAL: no proration (no paid period yet)
         - the preview quotes no commitment, because a booking makes none
         - the preview quotes a commitment an operator configured
+        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey
         - requires (#35): uncovered dependency → missingRequires + blocker
@@ -1020,6 +1025,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -1049,6 +1055,7 @@ _Tested by:_
         - TRIAL: no proration (no paid period yet)
         - the preview quotes no commitment, because a booking makes none
         - the preview quotes a commitment an operator configured
+        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey
         - requires (#35): uncovered dependency → missingRequires + blocker
@@ -1131,6 +1138,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -1435,6 +1443,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -1628,6 +1637,7 @@ _Tested by:_
     - the date an add-on retirement reaches a booking on
         - is the first end of its own monthly period three calendar months after the notice
         - names its last day to cancel in the installation’s zone
+        - counts its three months in the installation’s zone
         - and of its own yearly period for a yearly booking
         - a booking billed with the plan ends with the plan’s terms
         - a booking cancelled to end by the date is not reached, one ending a day later is
@@ -1673,6 +1683,8 @@ _Tested by:_
         - a retirement that reached somebody counts from then, though recorded long before
         - a notice still waiting for somebody to tell holds nothing back
         - a waiting notice goes out only twelve months after the subscription was told of another
+        - are counted in the installation’s zone
+        - a waiting notice counts them in the installation’s zone too
         - and not once it reached somebody a moment over twelve months ago
 
 <!-- END proof -->

@@ -44,6 +44,7 @@ import {
     CATALOG_ERROR_CODES,
     assertBillingCycle,
     buildFeatureRequiresIndex,
+    calendarMonthsAfterInZone,
     collectUnsatisfiedRequires,
     installationZoneOf,
 } from '@saasicat/core';
@@ -76,7 +77,6 @@ import {
     type SelfServiceBlockedBundles,
 } from './self-service-policy.js';
 import {
-    addMonths,
     clampToParent,
     resolveBundleCancelEffectiveAt,
     type SubscriptionBundleConfig,
@@ -233,8 +233,8 @@ export class SubscriptionBundlePreviewService {
         @Optional()
         @Inject(SUBSCRIPTION_BUNDLE_CONFIG_TOKEN)
         config: SubscriptionBundleConfig = {},
-        // The zone a refusal's days are read in; UTC where the file names none,
-        // or where a test builds the service without it.
+        // The zone a refusal's days and a minimum term's end are read in; UTC
+        // where the file names none, or where a test builds the service without it.
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
@@ -400,7 +400,13 @@ export class SubscriptionBundlePreviewService {
             // The same cap the mutation applies, for the same reason and by the
             // same rule: a zero-month term stays uncommitted.
             minimumTermEndsAt: clampToParent(
-                minimumTermMonths > 0 ? addMonths(now, minimumTermMonths) : null,
+                minimumTermMonths > 0
+                    ? calendarMonthsAfterInZone(
+                          now,
+                          minimumTermMonths,
+                          installationZoneOf(this.settings),
+                      )
+                    : null,
                 ctx.parentEndsAt,
             ),
             firstPeriodEnd,

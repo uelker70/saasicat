@@ -2,12 +2,13 @@
 // lands on, clamped to shorter months; the time of day a clock in the zone
 // shows, across both changes of daylight saving time, the hour that does not
 // exist and the hour that exists twice; the milliseconds; and in UTC the very
-// moments the arithmetic on UTC fields gives.
+// moments the arithmetic on UTC fields gives. Then the same step on the day of
+// the month the starting moment falls on in the zone.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { monthsAfterInZone } from '../dist/index.js';
+import { calendarMonthsAfterInZone, monthsAfterInZone } from '../dist/index.js';
 
 const BERLIN = 'Europe/Berlin';
 const step = (iso, months, day, zone) =>
@@ -256,5 +257,79 @@ describe('a step of months is refused', () => {
     test('on day 1 and day 31 it is not', () => {
         assert.equal(step('2026-01-15T11:00:00.000Z', 1, 1, BERLIN), '2026-02-01T11:00:00.000Z');
         assert.equal(step('2026-01-15T11:00:00.000Z', 2, 31, BERLIN), '2026-03-31T10:00:00.000Z');
+    });
+});
+
+// @requirement SC-SUB-046 — A retirement's last day to cancel without notice is the installation's day
+describe('calendar months on the day of the month the zone shows', () => {
+    const months = (iso, count, zone) =>
+        calendarMonthsAfterInZone(new Date(iso), count, zone).toISOString();
+
+    test('half past midnight on 1 March in Berlin is three months on 1 June, not 28 May', () => {
+        // 00:30 on 1 March 2026 in Berlin is 28 February in UTC.
+        assert.equal(months('2026-02-28T23:30:00.000Z', 3, BERLIN), '2026-05-31T22:30:00.000Z');
+    });
+
+    test('end on the last day of a month that has no such day', () => {
+        assert.equal(months('2026-11-30T11:00:00.000Z', 3, BERLIN), '2027-02-28T11:00:00.000Z');
+        assert.equal(months('2027-11-30T11:00:00.000Z', 3, BERLIN), '2028-02-29T11:00:00.000Z');
+    });
+
+    test('keep the time of day across both changes of daylight saving time', () => {
+        assert.equal(months('2026-03-15T09:00:00.000Z', 3, BERLIN), '2026-06-15T08:00:00.000Z');
+        assert.equal(months('2026-10-15T08:00:00.000Z', 3, BERLIN), '2027-01-15T09:00:00.000Z');
+    });
+
+    test('twelve months back land on the same day, or the last day of February', () => {
+        assert.equal(months('2026-02-28T23:30:00.000Z', -12, BERLIN), '2025-02-28T23:30:00.000Z');
+        assert.equal(months('2028-02-29T11:00:00.000Z', -12, BERLIN), '2027-02-28T11:00:00.000Z');
+    });
+
+    test('twelve months back keep the time of day in a year whose clocks changed a day later', () => {
+        // 13:00 on 25 October 2026 in Berlin is winter time, 13:00 on
+        // 25 October 2025 was still summer time.
+        assert.equal(months('2026-10-25T12:00:00.000Z', -12, BERLIN), '2025-10-25T11:00:00.000Z');
+    });
+
+    test('in UTC are the moments the arithmetic on UTC fields gives, to the millisecond', () => {
+        // The arithmetic calendar months were counted with in UTC: the day of
+        // the month clamped to the target month, `setUTCFullYear` for the rest.
+        const reference = (from, count) => {
+            const year = from.getUTCFullYear();
+            const month = from.getUTCMonth() + count;
+            const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+            const out = new Date(from);
+            out.setUTCFullYear(year, month, Math.min(from.getUTCDate(), lastDay));
+            return out;
+        };
+        const differing = [];
+        let compared = 0;
+        for (const year of [2027, 2028]) {
+            for (let month = 0; month < 12; month += 1) {
+                for (const date of [1, 15, 28, 29, 30, 31]) {
+                    const from = new Date(Date.UTC(year, month, date, 11, 22, 33, 456));
+                    if (from.getUTCDate() !== date) continue;
+                    for (const count of [-13, -12, -1, 0, 1, 3, 12, 13]) {
+                        compared += 1;
+                        const expected = reference(from, count).toISOString();
+                        const actual = calendarMonthsAfterInZone(from, count, 'UTC').toISOString();
+                        if (actual !== expected)
+                            differing.push(`${from.toISOString()} ${count}: ${actual}`);
+                    }
+                }
+            }
+        }
+        assert.deepEqual(differing, []);
+        assert.ok(compared > 1000, 'the comparison runs over the starts it names');
+    });
+
+    test('are refused without a zone, and for part of a month', () => {
+        const at = new Date('2026-01-15T11:00:00.000Z');
+        assert.throws(() => calendarMonthsAfterInZone(at, 3, ''), RangeError);
+        assert.throws(() => calendarMonthsAfterInZone(at, 3, 'Mars/Olympus'), RangeError);
+        assert.throws(() => calendarMonthsAfterInZone(at, 1.5, BERLIN), {
+            name: 'RangeError',
+            message: 'Months are counted in whole months.',
+        });
     });
 });

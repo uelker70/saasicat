@@ -5,16 +5,17 @@
 // from a notice that reached somebody (`SC-SUB-038`): one recorded and not yet
 // delivered sets no date, moves nothing and charges nothing differently.
 
-import type {
-    BundleVersionRetiredNotice,
-    SubscriptionNoticeKind,
-    SubscriptionNoticeRecord,
-    SubscriptionNoticeRepository,
-    VersionRetiredNotice,
+import {
+    calendarMonthsAfterInZone,
+    type BundleVersionRetiredNotice,
+    type SubscriptionNoticeKind,
+    type SubscriptionNoticeRecord,
+    type SubscriptionNoticeRepository,
+    type VersionRetiredNotice,
 } from '@saasicat/core';
 
 import type { RetiredBundleVersion, RetiredPlanVersion } from './charges/charge-derivation.js';
-import { RETIREMENT_REPEAT_MONTHS, calendarMonthsAfter } from './retirement-reach.js';
+import { RETIREMENT_REPEAT_MONTHS } from './retirement-reach.js';
 
 const KIND = 'version-retired';
 const BUNDLE_KIND = 'bundle-version-retired';
@@ -241,7 +242,8 @@ export async function subscriptionsReachedSince(
 
 /**
  * Whether the subscription was told of a retirement other than the one about
- * `subject` within the twelve months before `at`. A waiting notice is not sent
+ * `subject` within the twelve months before `at`, counted in `timeZone`, the
+ * installation's. A waiting notice is not sent
  * while it was: the subscriber hears of one retirement in twelve months, and
  * this one waits until those are over, its date counting from when it goes out.
  */
@@ -250,8 +252,9 @@ export async function toldOfAnotherRetirementWithinAYear(
     subscriptionId: string,
     subject: string,
     at: Date,
+    timeZone: string,
 ): Promise<boolean> {
-    const since = calendarMonthsAfter(at, -RETIREMENT_REPEAT_MONTHS);
+    const since = calendarMonthsAfterInZone(at, -RETIREMENT_REPEAT_MONTHS, timeZone);
     return (await notices.listForSubscription(subscriptionId)).some(
         (record) => record.subject !== subject && toldSince(record, since),
     );

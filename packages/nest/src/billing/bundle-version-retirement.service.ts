@@ -27,6 +27,7 @@ import {
     BILLING_ERROR_CODES,
     CATALOG_ERROR_CODES,
     addDaysToDay,
+    calendarMonthsAfterInZone,
     daysAround,
     installationZoneOf,
     startOfDayInZone,
@@ -107,7 +108,7 @@ import {
     type NoticeReadiness,
     type ReachedState,
 } from './retirement-progress.js';
-import { RETIREMENT_REPEAT_MONTHS, calendarMonthsAfter } from './retirement-reach.js';
+import { RETIREMENT_REPEAT_MONTHS } from './retirement-reach.js';
 import { onceEach } from './versions-read-once.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -654,6 +655,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 stored.subscriptionId,
                 stored.retired.bundleVersionId,
                 at,
+                this.zone(),
             )
         ) {
             return { waits: 'twelveMonths' };
@@ -867,7 +869,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         }
         const recently = await subscriptionsReachedSince(
             this.notices,
-            calendarMonthsAfter(now, -RETIREMENT_REPEAT_MONTHS),
+            calendarMonthsAfterInZone(now, -RETIREMENT_REPEAT_MONTHS, this.zone()),
         );
         // Told of this version's retirement already, by an earlier announcement:
         // that one stands, and its notice is the one the booking keeps.

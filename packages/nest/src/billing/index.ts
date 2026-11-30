@@ -18,7 +18,6 @@ export * from './billing-period.js';
 export {
     RETIREMENT_LEAD_MONTHS,
     RETIREMENT_REPEAT_MONTHS,
-    calendarMonthsAfter,
     leavesTheVersionBy,
     retirementReach,
     rhythmAt,

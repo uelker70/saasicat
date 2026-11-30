@@ -1027,6 +1027,8 @@ _Tested by:_
         - an add-on retirement it was told of counts as well
         - a notice still waiting for somebody to tell holds nothing back
         - a waiting notice goes out only twelve months after the subscription was told of another
+        - counted in the installation’s zone
+        - a waiting notice counts them in the installation’s zone too
         - a notice of another kind does not count
 
 <!-- END proof -->
@@ -1331,6 +1333,15 @@ _Source:_ #336
 
 _Tested by:_
 
+- `packages/core/tests/a-month-later-is-the-same-time-of-day-in-the-zone.test.js`
+    - calendar months on the day of the month the zone shows
+        - half past midnight on 1 March in Berlin is three months on 1 June, not 28 May
+        - end on the last day of a month that has no such day
+        - keep the time of day across both changes of daylight saving time
+        - twelve months back land on the same day, or the last day of February
+        - twelve months back keep the time of day in a year whose clocks changed a day later
+        - in UTC are the moments the arithmetic on UTC fields gives, to the millisecond
+        - are refused without a zone, and for part of a month
 - `packages/nest/tests/a-retirement-takes-effect-at-a-term-end.test.js`
     - the effective date of a retirement
         - monthly, periods starting on the 1st: the first period end from 15 June on — 1 July
@@ -1351,10 +1362,8 @@ _Tested by:_
         - counts its terms in the new rhythm from the day it lands, never inside the yearly term
         - keeps the old rhythm where the change lands after the effective date
         - is billed in the new rhythm where the change lands on the effective date
-    - three calendar months
-        - keep the day of the month and the time of day
-        - end on the last day of a month that has no such day
-        - cross into the next year
+    - the lead before a retirement takes effect
+        - counts three months from the day the notice arrived in the installation’s zone
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the preview of a retirement
         - names the last day to cancel in the installation’s zone

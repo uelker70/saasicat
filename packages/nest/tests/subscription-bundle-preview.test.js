@@ -181,6 +181,27 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
         assert.equal(dto.minimumTermEndsAt.toISOString(), '2027-05-17T00:00:00.000Z');
     });
 
+    test('the preview quotes a commitment ending on its day in the installation’s zone', async () => {
+        // At 00:30 on 31 May in Berlin, 30 May in UTC: one month ends at
+        // 00:30 on 30 June there.
+        const bv = await createPublishedBundle({ key: 'B1z' });
+        const inBerlin = new SubscriptionBundlePreviewService(
+            subBundleRepo,
+            bundleRepo,
+            planRepo,
+            null,
+            null,
+            { defaultMinimumTermMonths: 1 },
+            { timeZone: 'Europe/Berlin' },
+        );
+        const dto = await inBerlin.previewAdd(
+            CTX,
+            { bundleVersionId: bv.id },
+            new Date('2026-05-30T22:30:00Z'),
+        );
+        assert.equal(dto.minimumTermEndsAt.toISOString(), '2026-06-29T22:30:00.000Z');
+    });
+
     test('redundancy (AK-13): feature already in plan → hint + warning', async () => {
         const bv = await createPublishedBundle({ key: 'B1', features: ['WHATSAPP', 'NEU'] });
         const dto = await buildService().previewAdd(CTX, { bundleVersionId: bv.id }, NOW);

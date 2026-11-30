@@ -24,6 +24,7 @@ import {
 import {
     BILLING_ERROR_CODES,
     CATALOG_ERROR_CODES,
+    calendarMonthsAfterInZone,
     installationZoneOf,
     pickedDayOf,
     type AdminActor,
@@ -98,7 +99,6 @@ import {
 import { onceEach } from './versions-read-once.js';
 import {
     RETIREMENT_REPEAT_MONTHS,
-    calendarMonthsAfter,
     retirementReach,
     type RetirementReach,
 } from './retirement-reach.js';
@@ -740,6 +740,7 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
                 stored.subscriptionId,
                 stored.retired.planVersionId,
                 at,
+                this.zone(),
             )
         ) {
             return { waits: 'twelveMonths' };
@@ -802,7 +803,7 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         const bound = await this.subscriptions.listBoundToVersion!(planVersionId);
         const recently = await subscriptionsReachedSince(
             this.notices,
-            calendarMonthsAfter(now, -RETIREMENT_REPEAT_MONTHS),
+            calendarMonthsAfterInZone(now, -RETIREMENT_REPEAT_MONTHS, this.zone()),
         );
         // Told of this version's retirement already, by an earlier announcement:
         // that one stands, and its notice is the one the subscription keeps. At
