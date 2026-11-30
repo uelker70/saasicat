@@ -335,6 +335,23 @@ describe('an add-on booked beside a plan counted in Berlin', () => {
         assert.equal(isoOf(first), '2026-03-27T23:30:00.000Z');
     });
 
+    test('with a stored anchor that cannot be a day, takes the day the plan’s window opened in Berlin', () => {
+        // 31 January at half past midnight in Berlin is 30 January in UTC.
+        for (const billingAnchorDay of [0, 32]) {
+            const first = bundleFirstPeriodEnd({
+                startedAt: at('2026-03-10T09:00:00Z'),
+                cycle: 'MONTHLY',
+                planPeriodEnd: at(BOUNDARY.feb28),
+                planCalendar: resolvePlanCalendar({
+                    billingAnchorDay,
+                    billingTimeZone: BERLIN,
+                    currentPeriodStart: at(BOUNDARY.jan31),
+                }),
+            });
+            assert.equal(isoOf(first), BOUNDARY.mar31, `anchor ${billingAnchorDay}`);
+        }
+    });
+
     test('is rolled on to the plan’s next boundary in Berlin', () => {
         const next = computeNextBundlePeriod(
             {
@@ -386,6 +403,25 @@ describe('a cancellation that misses the notice window of a window counted in Be
         );
         assert.equal(isoOf(decision.effectiveAt), BOUNDARY.mar31);
     });
+
+    test('with a stored anchor that cannot be a day, keeps the day its term end shows over every step', () => {
+        for (const billingAnchorDay of [0, 32]) {
+            const decision = decideCancellationFor(
+                {
+                    status: 'ACTIVE',
+                    billingCycle: 'MONTHLY',
+                    currentPeriodEnd: at(BOUNDARY.jan31),
+                    minimumTermUntil: null,
+                    trialEndsAt: null,
+                    billingAnchorDay,
+                    billingTimeZone: BERLIN,
+                },
+                at('2026-01-25T00:00:00Z'),
+                40,
+            );
+            assert.equal(isoOf(decision.effectiveAt), BOUNDARY.mar31, `anchor ${billingAnchorDay}`);
+        }
+    });
 });
 
 /** A monthly subscription counted in Berlin since 31 January, in its second period. */
@@ -429,6 +465,31 @@ describe('a retirement told to a subscription counted in Berlin', () => {
         assert.equal(isoOf(reach.effectiveAt), BOUNDARY.may31);
     });
 
+    test('with a stored anchor that cannot be a day, on the day the window opened in Berlin', () => {
+        for (const billingAnchorDay of [0, 32]) {
+            const reach = retirementReach(
+                retiringSubscription({ billingAnchorDay }),
+                toldAt,
+                BERLIN,
+            );
+            assert.equal(isoOf(reach.effectiveAt), BOUNDARY.may31, `anchor ${billingAnchorDay}`);
+        }
+    });
+
+    test('after a change into the yearly rhythm, a year on from the day it landed in Berlin', () => {
+        // Lands at half past midnight on 31 March in Berlin, the 30th in UTC.
+        const reach = retirementReach(
+            retiringSubscription({
+                pendingPlan: 'STANDARD',
+                pendingBillingCycle: 'YEARLY',
+                pendingEffectiveAt: at(BOUNDARY.mar31),
+            }),
+            toldAt,
+            BERLIN,
+        );
+        assert.equal(isoOf(reach.effectiveAt), '2027-03-30T22:30:00.000Z');
+    });
+
     test('takes effect for an add-on at the end of its own period, in the plan’s calendar', () => {
         const booking = {
             billingCycle: 'MONTHLY',
@@ -437,7 +498,8 @@ describe('a retirement told to a subscription counted in Berlin', () => {
             canceledEffectiveAt: null,
             pendingVersionEffectiveAt: null,
         };
-        for (const billingAnchorDay of [31, null]) {
+        // An anchor that cannot be a day is none: the day the window opened.
+        for (const billingAnchorDay of [31, null, 0, 32]) {
             const reach = bundleRetirementReach(
                 booking,
                 retiringSubscription({ billingAnchorDay }),

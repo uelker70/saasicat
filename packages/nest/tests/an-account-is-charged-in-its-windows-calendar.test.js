@@ -179,3 +179,147 @@ describe('an add-on booked in a period the clocks change in', () => {
         );
     });
 });
+
+/** Archive, granting `EXPORT`, booked on 31 January for the plan's first period. */
+async function withArchiveBooked(archive) {
+    const account = accountOn(IN_BERLIN, BERLIN);
+    await account.contract({ effectiveFrom: at(IN_BERLIN[0]), lineItems: [STANDARD(), archive] });
+    const booking = account.book({
+        startedAt: at(IN_BERLIN[0]),
+        currentPeriodStart: at(IN_BERLIN[0]),
+        currentPeriodEnd: at(IN_BERLIN[1]),
+        createdAt: at(IN_BERLIN[0]),
+        updatedAt: at(IN_BERLIN[0]),
+        pendingBundleVersionId: null,
+        pendingVersionEffectiveAt: null,
+    });
+    await account.charge(new Date(at(IN_BERLIN[0]).getTime() + 3_600_000));
+    return { account, booking };
+}
+
+const ARCHIVE_V1 = () =>
+    line('bundle', 'ARCHIVE', 10, { sourceVersionId: 'bv-archive', featuresSnapshot: ['EXPORT'] });
+
+// Half past midnight on 14 February in Berlin: 14 days before 28 February.
+const MID_FEBRUARY = '2026-02-13T23:30:00.000Z';
+
+const entriesOf = (account, source) =>
+    account.ledger.rows
+        .filter((row) => row.source === source)
+        .map((row) => [row.periodStart.toISOString(), row.origin, row.amountNet]);
+
+describe('an add-on period counted in Berlin, from 31 January to 28 February', () => {
+    // 28 days from half past midnight to half past midnight in Berlin; counted
+    // back from the same end in UTC it would be 27.
+
+    test('a switch to a dearer version is charged the difference for its days of 28', async () => {
+        const { account, booking } = await withArchiveBooked(ARCHIVE_V1());
+        booking.bundleVersionId = 'bv-archive-2';
+        await account.supersede(at(MID_FEBRUARY));
+        await account.contract({
+            effectiveFrom: at(MID_FEBRUARY),
+            lineItems: [
+                STANDARD(),
+                line('bundle', 'ARCHIVE', 12, {
+                    sourceVersionId: 'bv-archive-2',
+                    metadata: {
+                        addOnSwitch: {
+                            subscriptionBundleId: booking.id,
+                            fromBundleVersionId: 'bv-archive',
+                            effectiveAt: MID_FEBRUARY,
+                        },
+                    },
+                }),
+            ],
+        });
+        await account.charge(at(MID_FEBRUARY));
+
+        // 2 a month more, for 14 of 28 days.
+        assert.deepEqual(entriesOf(account, 'bundle'), [
+            [IN_BERLIN[0], 'bundleBooking', 10],
+            [MID_FEBRUARY, 'bundleChange', 1],
+        ]);
+    });
+
+    test('a feature withdrawn from it is credited for its days of 28', async () => {
+        const { account, booking } = await withArchiveBooked(ARCHIVE_V1());
+        account.toldOfWithdrawal({
+            id: 'fw-1',
+            featureKey: 'EXPORT',
+            effectiveFrom: at(MID_FEBRUARY),
+            liftedFrom: null,
+        });
+        const announcedAt = at('2026-02-10T12:00:00.000Z');
+        await account.supersede(announcedAt);
+        await account.contract({
+            effectiveFrom: announcedAt,
+            lineItems: [
+                STANDARD(),
+                ARCHIVE_V1(),
+                line('discount', `feature-withdrawal:fw-1:${booking.id}`, -4, {
+                    metadata: {
+                        generated: true,
+                        source: 'feature-withdrawal',
+                        reduction: {
+                            withdrawalId: 'fw-1',
+                            line: 'bundle',
+                            key: 'ARCHIVE',
+                            subscriptionBundleId: booking.id,
+                            amountNet: 4,
+                        },
+                    },
+                }),
+            ],
+        });
+        await account.charge(at(MID_FEBRUARY));
+
+        // 4 a month off, for 14 of 28 days.
+        assert.deepEqual(entriesOf(account, 'discount'), [[MID_FEBRUARY, 'credit', -2]]);
+    });
+});
+
+describe('a yearly discount on a window counted in Berlin, once it is billed monthly', () => {
+    test('takes what is left off the first month, its year counted from the day it began there', async () => {
+        // 31 January 2027 at half past midnight in Berlin; 28 February after it.
+        const yearOn = '2027-01-30T23:30:00.000Z';
+        const account = anAccount({
+            subscription: {
+                billingCycle: 'YEARLY',
+                startedAt: at(IN_BERLIN[0]),
+                currentPeriodStart: at(IN_BERLIN[0]),
+                currentPeriodEnd: at(yearOn),
+                billingAnchorDay: 31,
+                billingTimeZone: BERLIN,
+            },
+        });
+        await account.contract({
+            effectiveFrom: at(IN_BERLIN[0]),
+            offer: 'offer-yearly',
+            lineItems: [
+                line('plan', 'PRO', 990, { billingCycle: 'yearly' }),
+                {
+                    ...discountLine(99, {
+                        promoCode: { ...code('BILLING_CYCLES', 2), resolvedAmountNet: 99 },
+                    }),
+                    billingCycle: 'yearly',
+                },
+            ],
+        });
+        await account.charge(new Date(at(IN_BERLIN[0]).getTime() + 3_600_000));
+
+        account.subscription.billingCycle = 'MONTHLY';
+        await account.supersede(at(yearOn));
+        await account.contract({ effectiveFrom: at(yearOn), lineItems: [STANDARD()] });
+        account.roll(at(yearOn), at('2027-02-27T23:30:00.000Z'));
+        await account.charge(new Date(at(yearOn).getTime() + 3_600_000));
+
+        // One yearly share of 99 was left; the first month costs 49.
+        assert.deepEqual(
+            entriesOf(account, 'discount').map(([start, , amount]) => [start, amount]),
+            [
+                [IN_BERLIN[0], -99],
+                [yearOn, -49],
+            ],
+        );
+    });
+});
