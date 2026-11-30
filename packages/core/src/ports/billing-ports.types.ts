@@ -1586,6 +1586,17 @@ export interface SubscriptionUsageRecord {
      */
     billingAnchorDay?: number | null;
     /**
+     * The IANA time zone in whose calendar the billing day is a day and the
+     * periods of the current window are counted, stored with the billing day
+     * when the window was opened (`subscriptions.billingTimeZone`). `null`
+     * where no zone is on record: such a window is counted in UTC.
+     *
+     * Required, unlike the billing day: an adapter that left it out would have
+     * every window counted in UTC without a word, and a window opened in
+     * another zone would step past the period ends it stored.
+     */
+    billingTimeZone: string | null;
+    /**
      * When a cancellation was declared, and when it lands.
      *
      * Required for the reason the same pair is required on

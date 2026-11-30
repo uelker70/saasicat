@@ -84,6 +84,7 @@ CREATE TABLE "subscriptions" (
     "currentPeriodEnd" TIMESTAMP(3),
     "minimumTermUntil" TIMESTAMP(3),
     "billingAnchorDay" INTEGER,
+    "billingTimeZone" TEXT,
     "planVersionId" TEXT NOT NULL,
     "trialEntitlementPlan" TEXT,
     "postTrialPlan" TEXT,

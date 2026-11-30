@@ -1912,6 +1912,7 @@ export function createMemoryHarness() {
                 isPilot: input.isPilot ?? false,
                 pilotEndsAt: input.pilotEndsAt ?? null,
                 customMonthlyNet: input.customMonthlyNet ?? null,
+                billingTimeZone: input.billingTimeZone ?? null,
             };
             state.subscriptions.push(row);
             return { subscriptionId: row.id };
@@ -2584,6 +2585,7 @@ export function createMemoryHarness() {
             pendingBillingCycle: row.pendingBillingCycle ?? null,
             pendingEffectiveAt: row.pendingEffectiveAt ?? null,
             pendingChangeVersionId: row.pendingChangeVersionId ?? null,
+            billingTimeZone: row.billingTimeZone ?? null,
             pendingAgreement: toContractAgreement(
                 {
                     termsVersion: row.pendingTermsVersion,

@@ -687,6 +687,10 @@ const CONTRACT_GAPS: Record<
         reason: 'adapter provides no VersionRetirementRepository',
         present: ({ adapter }) => Boolean(adapter.versionRetirements),
     },
+    subscriptionUsage: {
+        reason: 'adapter provides no SubscriptionUsagePort',
+        present: ({ adapter }) => Boolean(adapter.subscriptionUsage),
+    },
     boundSubscriptions: {
         reason: 'adapter provides no SubscriptionUsagePort that lists a version',
         present: ({ adapter }) =>
@@ -18297,6 +18301,59 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     'each read with the version it is on',
                 );
                 assert.deepEqual(await usage.listByIds([]), []);
+            });
+        });
+
+        describe('the calendar a subscription is billed in', () => {
+            test('is read back as the time zone stored with the billing day, and as null where none is', async (t) => {
+                const usage = harness.adapter.subscriptionUsage;
+                if (!usage) {
+                    missing(t, 'subscriptionUsage');
+                    return;
+                }
+                const { seed } = harness;
+                const { planVersionId } = await seed.createPlanVersion({
+                    planKey: 'IN_A_ZONE',
+                    version: 1,
+                    quotas: {},
+                    features: [],
+                    published: true,
+                });
+                await seed.createSubscription({
+                    tenantId: 'tenant-billed-in-berlin',
+                    plan: 'IN_A_ZONE',
+                    planVersionId,
+                    billingTimeZone: 'Europe/Berlin',
+                });
+                await seed.createSubscription({
+                    tenantId: 'tenant-billed-in-no-zone',
+                    plan: 'IN_A_ZONE',
+                    planVersionId,
+                });
+
+                // `null`, not left out: the port requires the field, so that an
+                // adapter which never reads the column cannot pass for one that
+                // found it empty.
+                assert.deepEqual(
+                    [
+                        (await usage.findForTenant('tenant-billed-in-berlin'))?.billingTimeZone,
+                        (await usage.findForTenant('tenant-billed-in-no-zone'))?.billingTimeZone,
+                    ],
+                    ['Europe/Berlin', null],
+                );
+                if (usage.listBoundToVersion) {
+                    const listed = await usage.listBoundToVersion(planVersionId);
+                    assert.deepEqual(
+                        listed
+                            .sort((a, b) => a.tenantId.localeCompare(b.tenantId))
+                            .map((row) => [row.tenantId, row.subscription.billingTimeZone]),
+                        [
+                            ['tenant-billed-in-berlin', 'Europe/Berlin'],
+                            ['tenant-billed-in-no-zone', null],
+                        ],
+                        'and the same in a list of the version',
+                    );
+                }
             });
         });
 
