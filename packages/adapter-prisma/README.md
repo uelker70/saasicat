@@ -384,8 +384,9 @@ generates a client from the composed fragments and executes the
 `@saasicat/persistence-testing` contract — CI does the same against a
 postgres service. **The database is disposable: the harness drops and
 recreates its `public` schema.** The RLS suite beside it creates the database
-`<name>_rls` and the role `saasicat_rls_probe`, puts the policy above on a
-table and runs the bundle as that role.
+`<name>_rls` and the role `saasicat_rls_probe`, puts the policy above on the
+tables it reads and writes, and runs the bundle as that role — on its own, and
+under the platform's overdue-invoice run.
 
 ## Next
 

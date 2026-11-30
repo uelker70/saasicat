@@ -467,30 +467,29 @@ export function aCollectingInstallation({
     // Corrects an issued invoice: the journal as the ledger reads it, and the
     // platform's transaction, which the invoices in memory need none of.
     let counterEntries = 0;
+    const ledger = {
+        listBySubscription: async (subscriptionId) =>
+            structuredClone(
+                installation.journal.filter((charge) => charge.subscriptionId === subscriptionId),
+            ),
+        // Where a cancellation writes its counter-entries, held to what a store refuses.
+        recordCharges: async (charges) => {
+            heldToTheStoresRules(charges, installation.journal);
+            return charges.map((charge) => {
+                counterEntries += 1;
+                const written = {
+                    ...structuredClone(charge),
+                    id: `counter-entry-${counterEntries}`,
+                    createdAt: charge.bookedAt,
+                };
+                installation.journal.push(written);
+                return structuredClone(written);
+            });
+        },
+    };
     const cancellation = new InvoiceCancellationService(
         installation.store,
-        {
-            listBySubscription: async (subscriptionId) =>
-                structuredClone(
-                    installation.journal.filter(
-                        (charge) => charge.subscriptionId === subscriptionId,
-                    ),
-                ),
-            // Where a cancellation writes its counter-entries, held to what a store refuses.
-            recordCharges: async (charges) => {
-                heldToTheStoresRules(charges, installation.journal);
-                return charges.map((charge) => {
-                    counterEntries += 1;
-                    const written = {
-                        ...structuredClone(charge),
-                        id: `counter-entry-${counterEntries}`,
-                        createdAt: charge.bookedAt,
-                    };
-                    installation.journal.push(written);
-                    return structuredClone(written);
-                });
-            },
-        },
+        ledger,
         installation.subscribers,
         installation.service,
         installation.taxes,
@@ -507,6 +506,8 @@ export function aCollectingInstallation({
         ...installation,
         paymentMethods,
         payments,
+        /** The journal as the cancellation reads and writes it. */
+        ledger,
         cancellation,
         eventLog,
         callbacks,

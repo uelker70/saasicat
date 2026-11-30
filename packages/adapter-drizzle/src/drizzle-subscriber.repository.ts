@@ -214,8 +214,11 @@ export class DrizzleSubscriberRepository implements SubscriberRepository {
         });
     }
 
-    async listCorrections(subscriberId: string): Promise<SubscriberCorrectionRecord[]> {
-        const rows = await this.db
+    async listCorrections(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberCorrectionRecord[]> {
+        const rows = await resolveDb(this.db, tx)
             .select()
             .from(subscriberCorrections)
             .where(eq(subscriberCorrections.subscriberId, subscriberId))

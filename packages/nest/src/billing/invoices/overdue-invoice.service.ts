@@ -19,7 +19,9 @@
 // hold back once the tenant is gone. What the subscriber owes stays in its
 // ledger.
 //
-// Platform-wide: the invoices are read across tenants, through `RlsBypassPort`.
+// Platform-wide: the run and the lift a payment makes read the invoices, and
+// read and write the reasons, across tenants, each inside one frame of
+// `RlsBypassPort`.
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -109,42 +111,49 @@ export class OverdueInvoiceService {
     async holdBackDue(at: Date): Promise<OverdueInvoiceRun> {
         const holds = this.holds;
         if (!holds) return { held: 0, lifted: 0 };
-        const overdue = await this.overdueOn(at);
-        // The reasons of every tenant the comparison touches, the deletion's
-        // own among them: those held already, and those an invoice would hold.
-        const tenants = new Set(await holds.listTenantIdsHeldBy(['overdue']));
-        for (const invoice of overdue) tenants.add(invoice.tenantId);
-        const open = tenants.size > 0 ? await holds.listOpenFor([...tenants]) : [];
-        const changes = overdueHoldChanges(overdue, open);
-        // Another instance running at the same moment may record or lift a
-        // reason first; the store answers null then, and it is not counted.
-        let held = 0;
-        for (const invoice of changes.record) {
-            const recorded = await holds.record({
-                tenantId: invoice.tenantId,
-                kind: 'overdue',
-                reference: invoice.invoiceId,
-                note: null,
-                since: at,
-                recordedBy: OVERDUE_RUN,
-            });
-            if (!recorded) continue;
-            // A payment that settled the invoice after it was read as unpaid
-            // found no reason to lift, so the reason is held against the
-            // invoice as it stands now. Asked after recording: a payment
-            // recorded later finds the reason itself, so none of the two
-            // orders leaves it standing.
-            if (await this.isSettled(invoice.invoiceId)) {
-                await holds.lift(recorded.id, at, OVERDUE_RUN);
-                continue;
+        // The reasons are every tenant's, like the invoices: under a tenant
+        // policy, outside the frame the run reads none and recording one
+        // fails the policy's check.
+        return readAcrossTenants(this.rlsBypass, async () => {
+            const overdue = await this.overdueOn(at);
+            // The reasons of every tenant the comparison touches, the
+            // deletion's own among them: those held already, and those an
+            // invoice would hold.
+            const tenants = new Set(await holds.listTenantIdsHeldBy(['overdue']));
+            for (const invoice of overdue) tenants.add(invoice.tenantId);
+            const open = tenants.size > 0 ? await holds.listOpenFor([...tenants]) : [];
+            const changes = overdueHoldChanges(overdue, open);
+            // Another instance running at the same moment may record or lift
+            // a reason first; the store answers null then, and it is not
+            // counted.
+            let held = 0;
+            for (const invoice of changes.record) {
+                const recorded = await holds.record({
+                    tenantId: invoice.tenantId,
+                    kind: 'overdue',
+                    reference: invoice.invoiceId,
+                    note: null,
+                    since: at,
+                    recordedBy: OVERDUE_RUN,
+                });
+                if (!recorded) continue;
+                // A payment that settled the invoice after it was read as
+                // unpaid found no reason to lift, so the reason is held
+                // against the invoice as it stands now. Asked after recording:
+                // a payment recorded later finds the reason itself, so none of
+                // the two orders leaves it standing.
+                if (await this.isSettled(invoice.invoiceId)) {
+                    await holds.lift(recorded.id, at, OVERDUE_RUN);
+                    continue;
+                }
+                held += 1;
             }
-            held += 1;
-        }
-        let lifted = 0;
-        for (const hold of changes.lift) {
-            if (await holds.lift(hold.id, at, OVERDUE_RUN)) lifted += 1;
-        }
-        return { held, lifted };
+            let lifted = 0;
+            for (const hold of changes.lift) {
+                if (await holds.lift(hold.id, at, OVERDUE_RUN)) lifted += 1;
+            }
+            return { held, lifted };
+        });
     }
 
     /**
@@ -156,12 +165,17 @@ export class OverdueInvoiceService {
     async liftSettled(invoiceId: string, at: Date, liftedBy: string): Promise<number> {
         const holds = this.holds;
         if (!holds) return 0;
-        if (!(await this.isSettled(invoiceId))) return 0;
-        const lifted: TenantAccessHold[] = [];
-        for (const hold of await this.reasonsOf(holds, invoiceId)) {
-            const done = await holds.lift(hold.id, at, liftedBy);
-            if (done) lifted.push(done);
-        }
+        // A payment is reported without a tenant's frame, and the tenant's
+        // policy would hide its reasons from the lift as from the run.
+        const lifted = await readAcrossTenants(this.rlsBypass, async () => {
+            if (!(await this.isSettled(invoiceId))) return [];
+            const done: TenantAccessHold[] = [];
+            for (const hold of await this.reasonsOf(holds, invoiceId)) {
+                const liftedHold = await holds.lift(hold.id, at, liftedBy);
+                if (liftedHold) done.push(liftedHold);
+            }
+            return done;
+        });
         if (lifted.length > 0) {
             this.logger.log(
                 `Invoice ${invoiceId} is settled, and holds its tenant back no longer.`,
@@ -172,10 +186,8 @@ export class OverdueInvoiceService {
 
     /** Whether `invoiceId` owes nothing any more, as its settlements read now. */
     private async isSettled(invoiceId: string): Promise<boolean> {
-        return readAcrossTenants(this.rlsBypass, async () => {
-            const owed = await this.payments.owedBy(invoiceId);
-            return owed !== null && owed <= 0;
-        });
+        const owed = await this.payments.owedBy(invoiceId);
+        return owed !== null && owed <= 0;
     }
 
     /** Every invoice that holds its tenant back on `at`, with that tenant. */
@@ -184,23 +196,20 @@ export class OverdueInvoiceService {
         // Every open invoice, the ones not due yet included: one that replaced
         // an invoice refused once it was due holds its tenant back before its
         // own due date, and the rule decides that rather than the store.
-        return readAcrossTenants(this.rlsBypass, async () => {
-            const invoiceIds: string[] = [];
-            let after: string | undefined;
-            for (;;) {
-                const page = await this.payments.listOpenInvoices(
-                    after === undefined
-                        ? { limit: OVERDUE_PAGE_SIZE }
-                        : { limit: OVERDUE_PAGE_SIZE, after },
-                );
-                invoiceIds.push(...page.invoices.map(({ invoiceId }) => invoiceId));
-                const last = page.invoices.at(-1);
-                if (!page.hasMore || !last) break;
-                after = last.invoiceId;
-            }
-            const unpaid = await this.unpaidOf(invoiceIds, today);
-            return this.liveTenantsOf(unpaid);
-        });
+        const invoiceIds: string[] = [];
+        let after: string | undefined;
+        for (;;) {
+            const page = await this.payments.listOpenInvoices(
+                after === undefined
+                    ? { limit: OVERDUE_PAGE_SIZE }
+                    : { limit: OVERDUE_PAGE_SIZE, after },
+            );
+            invoiceIds.push(...page.invoices.map(({ invoiceId }) => invoiceId));
+            const last = page.invoices.at(-1);
+            if (!page.hasMore || !last) break;
+            after = last.invoiceId;
+        }
+        return this.liveTenantsOf(await this.unpaidOf(invoiceIds, today));
     }
 
     /**
@@ -316,12 +325,10 @@ export class OverdueInvoiceService {
         holds: TenantAccessHoldPort,
         invoiceId: string,
     ): Promise<TenantAccessHold[]> {
-        const { held, chain } = await readAcrossTenants(this.rlsBypass, async () => {
-            const [tenant] = await this.liveTenantsOf(await this.invoices.findByIds([invoiceId]));
-            const { chainOf } = await this.chainsOf([invoiceId]);
-            return { held: tenant, chain: chainOf.get(invoiceId) ?? [invoiceId] };
-        });
+        const [held] = await this.liveTenantsOf(await this.invoices.findByIds([invoiceId]));
         if (!held) return [];
+        const { chainOf } = await this.chainsOf([invoiceId]);
+        const chain = chainOf.get(invoiceId) ?? [invoiceId];
         const open = await holds.listOpen(held.tenantId);
         if (tenantsBeingDeleted(open).has(held.tenantId)) return [];
         return open.filter(

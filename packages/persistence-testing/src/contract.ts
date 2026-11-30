@@ -5034,6 +5034,36 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await contracts.findByOriginalOfferId('offer-nobody-concluded'), null);
         });
 
+        test('a contract is read on the transaction that wrote it, with its lines', async (t) => {
+            // Cancelling an invoice reads the contracts its discounts came from
+            // on the cancellation's transaction. A read beside it runs on
+            // another connection, where nothing the transaction wrote is seen,
+            // and an installation whose row policy is set on the transaction's
+            // connection sees no tenant there either.
+            const { adapter, seed } = harness;
+            const contracts = adapter.subscriptionContractRepository;
+            if (!contracts || !seed.createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            if (!adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const { subscriberId } = await seed.createSubscriber({ legalName: 'Lesezeit GmbH' });
+            const parties = partiesWith(subscriberId, 'Lesezeit GmbH');
+
+            const { written, read } = await adapter.transactionRunner.run(async (tx) => {
+                const concluded = await contracts.create(
+                    contractFromOffer('offer-read-on-its-transaction', parties),
+                    tx,
+                );
+                return { written: concluded, read: await contracts.findById(concluded.id, tx) };
+            });
+            assert.equal(read?.id, written.id, 'the read did not see what its transaction wrote');
+            assert.equal(read?.lineItems.length, 1, 'with its lines');
+        });
+
         test("a contract is neither superseded nor ended under another tenant's id", async (t) => {
             // The tenant is in the statement as well as the id, so an id that
             // reaches the write by mistake cannot end another tenant's contract
@@ -5865,6 +5895,44 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.ok(
                 listed[0]!.correctedAt.getTime() >= listed[1]!.correctedAt.getTime(),
                 'the later write is dated before the earlier one',
+            );
+        });
+
+        test('a correction is read on the transaction that wrote it', async (t) => {
+            // Cancelling an invoice reads the corrections of its subscriber on
+            // the cancellation's transaction; a read beside it runs on another
+            // connection, where nothing the transaction wrote is seen.
+            const { adapter } = harness;
+            const subscribers = adapter.subscriberRepository;
+            if (!subscribers) {
+                missing(t, 'subscribers');
+                return;
+            }
+            if (!adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const created = await subscribers.createForTenant(
+                subscriberFor('tenant-correction-read-on-its-transaction', 'Vorher GmbH'),
+            );
+            assert.ok(created);
+
+            const read = await adapter.transactionRunner.run(async (tx) => {
+                await subscribers.correctIdentity(
+                    created.id,
+                    {
+                        corrected: { legalName: 'Nachher GmbH' },
+                        reason: 'read on its transaction',
+                        correctedBy: 'operator:anna',
+                    },
+                    tx,
+                );
+                return subscribers.listCorrections(created.id, tx);
+            });
+            assert.deepEqual(
+                read.map((correction) => [correction.previous.legalName, correction.reason]),
+                [['Vorher GmbH', 'read on its transaction']],
+                'the read did not see what its transaction wrote',
             );
         });
 

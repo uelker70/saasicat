@@ -112,7 +112,7 @@ import {
     INVOICE_COLLECTION_REPOSITORY_TOKEN,
     SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN,
 } from './invoice-collection.tokens.js';
-import { SubscriptionInvoiceService } from './subscription-invoice.service.js';
+import { type IssuerNaming, SubscriptionInvoiceService } from './subscription-invoice.service.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
 
 /** What cancelling an invoice writes, as the preview shows it and the cancellation writes it. */
@@ -270,9 +270,10 @@ export class InvoiceCancellationService implements OnModuleInit {
         request: InvoiceCancellationRequest,
         now: Date = new Date(),
     ): Promise<InvoiceCancellationPlan> {
-        return readAcrossTenants(this.rlsBypass, () =>
-            this.runner().run((tx) => this.planIn(invoiceId, request, now, tx)),
-        );
+        return readAcrossTenants(this.rlsBypass, async () => {
+            const issuerOf = await this.issuing.issuerNaming();
+            return this.runner().run((tx) => this.planIn(invoiceId, request, now, issuerOf, tx));
+        });
     }
 
     /**
@@ -359,14 +360,15 @@ export class InvoiceCancellationService implements OnModuleInit {
         );
     }
 
-    private cancelIn(
+    private async cancelIn(
         invoiceId: string,
         request: InvoiceCancellationRequest,
         cancelledBy: string,
         now: Date,
     ): Promise<CancelledInvoice> {
+        const issuerOf = await this.issuing.issuerNaming();
         return this.runner().run(async (tx) => {
-            const plan = await this.planIn(invoiceId, request, now, tx);
+            const plan = await this.planIn(invoiceId, request, now, issuerOf, tx);
             refuseChangedSincePreview(plan, request.previewDigest);
             const counterEntries = await this.writtenCounterEntries(plan, tx);
             const issued = await answeringRefusals(
@@ -452,11 +454,16 @@ export class InvoiceCancellationService implements OnModuleInit {
         });
     }
 
-    /** The steps both take, in the turn of the invoice's chain on `tx`. */
+    /**
+     * The steps both take, in the turn of the invoice's chain on `tx`, every
+     * read on it: a read beside it would see neither what the cancellation
+     * wrote nor the tenant an installation's row-level security set on it.
+     */
     private async planIn(
         invoiceId: string,
         request: InvoiceCancellationRequest,
         now: Date,
+        issuerOf: IssuerNaming,
         tx: TransactionContext,
     ): Promise<InvoiceCancellationPlan> {
         const chain = await this.invoices.holdChain(invoiceId, tx);
@@ -467,14 +474,14 @@ export class InvoiceCancellationService implements OnModuleInit {
             );
         }
         const given = settledRequestOf(request, cancelled.number);
-        await this.refuseUncancellable(cancelled, chain.cancellations, given.deliverTo);
+        await this.refuseUncancellable(cancelled, chain.cancellations, given.deliverTo, tx);
         const journal = await this.ledger.listBySubscription(cancelled.subscriptionId, tx);
         const corrections = lineCorrectionsOf(
             cancelled,
             settledLinesOf(request.lines ?? [], cancelled, journal),
             {
                 journal,
-                reduces: await this.discountReductions(cancelled, journal),
+                reduces: await this.discountReductions(cancelled, journal, tx),
                 reason: given.reason,
                 bookedAt: now,
             },
@@ -482,17 +489,17 @@ export class InvoiceCancellationService implements OnModuleInit {
         const subscriber = correctedSubscriberOf(
             subscriberCorrectedSince(
                 cancelled.subscriber,
-                await this.subscribers.listCorrections(cancelled.subscriberId),
+                await this.subscribers.listCorrections(cancelled.subscriberId, tx),
                 cancelled.issuedAt,
             ),
             given.corrections,
         );
         const configured = contractPartiesOf(
-            await this.subscribers.getById(cancelled.subscriberId),
+            await this.subscribers.requireById(cancelled.subscriberId, tx),
             this.subscribers.issuerNamed(),
         ).issuer;
-        const issuer = await this.issuing.issuerFor(cancelled.issuer, configured);
-        const method = (await this.paymentMethods?.findActive(cancelled.subscriberId)) ?? null;
+        const issuer = issuerOf(cancelled.issuer, configured);
+        const method = (await this.paymentMethods?.findActive(cancelled.subscriberId, tx)) ?? null;
         const shares: InvoicePaymentShare[] = this.payments
             ? await this.payments.sharesOf(invoiceId, tx)
             : [];
@@ -551,6 +558,7 @@ export class InvoiceCancellationService implements OnModuleInit {
         invoice: SubscriptionInvoiceRecord,
         cancellations: readonly SubscriptionInvoiceCancellationRecord[],
         deliverTo: string | null,
+        tx: TransactionContext,
     ): Promise<void> {
         const params = { number: invoice.number };
         if (invoice.correction?.kind === 'cancellation') {
@@ -569,13 +577,13 @@ export class InvoiceCancellationService implements OnModuleInit {
                 codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_STATES_A_CREDIT, params),
             );
         }
-        const document = await this.invoices.findDocument(invoice.id);
+        const document = await this.invoices.findDocument(invoice.id, tx);
         if (!document?.archivedAt) {
             throw new ConflictException(
                 codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_NOT_YET_ARCHIVED, params),
             );
         }
-        const record = await this.subscribers.getById(invoice.subscriberId);
+        const record = await this.subscribers.requireById(invoice.subscriberId, tx);
         if (!record.invoiceEmail && deliverTo === null) {
             throw new UnprocessableEntityException(
                 codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_NO_DELIVERY_ADDRESS, {
@@ -660,6 +668,7 @@ export class InvoiceCancellationService implements OnModuleInit {
     private async discountReductions(
         invoice: SubscriptionInvoiceRecord,
         journal: readonly SubscriberChargeRecord[],
+        tx: TransactionContext,
     ): Promise<(discount: SubscriberChargeRecord) => DiscountReduces> {
         const onInvoice = new Set(invoice.lines.map((line) => line.chargeId));
         const discounts = journal.filter(
@@ -669,7 +678,10 @@ export class InvoiceCancellationService implements OnModuleInit {
             await Promise.all(
                 [...new Set(discounts.map((charge) => charge.contractId))].map(
                     async (contractId) =>
-                        [contractId, await this.contractRepository().findById(contractId)] as const,
+                        [
+                            contractId,
+                            await this.contractRepository().findById(contractId, tx),
+                        ] as const,
                 ),
             ),
         );

@@ -108,6 +108,17 @@ class Held extends Error {
     }
 }
 
+/**
+ * The issuer an invoice names for a party copied as `copy` — a contract's, or
+ * the invoice a replacement replaces —: `configured`, the issuer the running
+ * configuration names, where a correction declared since connects the copy to
+ * it, otherwise the copy (`SC-PRIC-092`).
+ */
+export type IssuerNaming = (
+    copy: ContractIssuerParty,
+    configured: ContractIssuerParty | null,
+) => SubscriptionInvoiceIssuer;
+
 @Injectable()
 export class SubscriptionInvoiceService implements OnModuleInit {
     private readonly logger = new Logger(SubscriptionInvoiceService.name);
@@ -334,16 +345,14 @@ export class SubscriptionInvoiceService implements OnModuleInit {
     }
 
     /**
-     * The issuer an invoice names for a party copied as `copy` — a contract's,
-     * or the invoice a replacement replaces —: `configured`, the issuer the
-     * running configuration names, where a correction declared since connects
-     * the copy to it, otherwise the copy (`SC-PRIC-092`).
+     * How an invoice issued now names its issuer, from the settings changes
+     * as recorded now. A cancellation asks before its transaction opens: it
+     * records no settings change, and so reads nothing beside the transaction
+     * once it is open.
      */
-    async issuerFor(
-        copy: ContractIssuerParty,
-        configured: ContractIssuerParty | null,
-    ): Promise<SubscriptionInvoiceIssuer> {
-        return invoiceIssuerOf(copy, configured, await this.issuerHistory());
+    async issuerNaming(): Promise<IssuerNaming> {
+        const history = await this.issuerHistory();
+        return (copy, configured) => invoiceIssuerOf(copy, configured, history);
     }
 
     /** Whether the installation's mark says it is a test operation; a database nobody marked is live. */

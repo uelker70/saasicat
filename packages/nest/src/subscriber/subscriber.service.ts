@@ -551,9 +551,12 @@ export class SubscriberService {
         };
     }
 
-    /** Every correction of the subscriber's legal identity, the latest first. */
-    listCorrections(subscriberId: string): Promise<SubscriberCorrectionRecord[]> {
-        return this.repo.listCorrections(subscriberId);
+    /** Every correction of the subscriber's legal identity, the latest first; on `tx` where given. */
+    listCorrections(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberCorrectionRecord[]> {
+        return this.repo.listCorrections(subscriberId, tx);
     }
 
     /**

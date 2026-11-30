@@ -466,7 +466,11 @@ export interface EndTrialInput {
  */
 export interface SubscriptionContractRepository {
     list(filter: SubscriptionContractFilter): Promise<SubscriptionContractRecord[]>;
-    findById(contractId: string): Promise<SubscriptionContractRecord | null>;
+    /** The contract `contractId` with its lines; on `tx` where the caller holds one. */
+    findById(
+        contractId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord | null>;
     /**
      * `tx` is set when the call happens inside `enforceLimit`'s interactive
      * transaction — adapters should then query on the transaction connection
@@ -658,8 +662,11 @@ export interface SubscriberRepository {
         data: SubscriberCorrectionData,
         tx?: TransactionContext,
     ): Promise<SubscriberCorrectionResult | null>;
-    /** Every correction of this subscriber, the latest written first. */
-    listCorrections(subscriberId: string): Promise<SubscriberCorrectionRecord[]>;
+    /** Every correction of this subscriber, the latest written first; on `tx` where the caller holds one. */
+    listCorrections(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberCorrectionRecord[]>;
     /**
      * Writes whether the subscriber is a business and records the change of
      * its tax origin, in one step and under the same lock as a correction,

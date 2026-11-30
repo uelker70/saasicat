@@ -1,28 +1,42 @@
-// The bundle's RLS bypass against a real, forced row policy.
+// The bundle's RLS bypass against a real, forced row policy, and a run of the
+// platform through it.
 //
 // A policy is only tested by a role it applies to: a superuser skips every
 // policy, FORCE or not. So this suite builds its tables in a database of its
-// own, puts a tenant policy on two of them — the one the policy docs in the
+// own, puts a tenant policy on some of them — the one the policy docs in the
 // README describe — and runs the bundle as a role without BYPASSRLS. Every
 // kind of statement the platform issues inside the bypass has to see across
 // tenants: a read, a write through a shipped repository, a raw statement, and
 // a transaction the platform's runner opens. And nothing outside the bypass
-// may.
+// may. A run of the platform's own is the other half: what it reads and writes
+// is every tenant's, and a part of it outside the bypass reads nothing.
 //
 // Requires SAASICAT_TEST_DATABASE_URL, as the contract suite does. It creates
 // the database `<name>_rls` and the role `saasicat_rls_probe` beside it.
 
-// @requirement SC-COMP-019 — Under row-level security, the Prisma bundle lifts it for cross-tenant work
-
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+
+import { OverdueInvoiceService } from '@saasicat/nest/billing';
 
 import { PrismaRlsBypass, prismaPersistence } from '../../dist/index.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 const PROBE_ROLE = 'saasicat_rls_probe';
 const PROBE_PASSWORD = 'rls-probe';
-const TENANT_TABLE = 'promo_code_redemptions';
+/**
+ * The tables under the tenant policy: the redemptions the bundle's own cases
+ * read and write, and every table with a tenant that the overdue run reads or
+ * writes.
+ */
+const TENANT_TABLES = [
+    'promo_code_redemptions',
+    'tenant_access_holds',
+    'subscription_invoices',
+    'subscriber_payments',
+    'subscriber_tenants',
+];
 
 const adminUrl = new URL(testDatabaseUrl());
 const databaseName = `${adminUrl.pathname.slice(1)}_rls`;
@@ -73,8 +87,9 @@ async function prepareDatabase() {
         await owner.$executeRawUnsafe(
             `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${PROBE_ROLE}`,
         );
-        for (const statement of tenantPolicy(TENANT_TABLE))
+        for (const statement of TENANT_TABLES.flatMap(tenantPolicy)) {
             await owner.$executeRawUnsafe(statement);
+        }
         await seedTwoTenants(owner);
     } finally {
         await owner.$disconnect();
@@ -121,6 +136,7 @@ async function seedTwoTenants(owner) {
 
 await prepareDatabase();
 
+// @requirement SC-COMP-019 — Under row-level security, the Prisma bundle lifts it for cross-tenant work
 describe('the bundle lifts a forced tenant policy inside the bypass, and only there', () => {
     const probe = new PrismaClient({ datasourceUrl: probeUrl.toString() });
     const rls = new PrismaRlsBypass();
@@ -307,5 +323,199 @@ describe('the bundle lifts a forced tenant policy inside the bypass, and only th
             lifted.promoCodeRedemption.count({ where: { status: 'ACTIVE' } }),
         );
         assert.equal(active, 0);
+    });
+});
+
+// An invoice of February, due on 1 March, and the moments the run and the
+// payments come at.
+const ISSUED = new Date('2026-02-15T09:00:00.000Z');
+const PERIOD_FROM = new Date('2026-02-01T00:00:00.000Z');
+const PERIOD_UNTIL = new Date('2026-02-28T00:00:00.000Z');
+const DUE_DAY = new Date('2026-03-01T00:00:00.000Z');
+const RUN = new Date('2026-03-02T09:00:00.000Z');
+const PAID = new Date('2026-03-03T09:00:00.000Z');
+const NEXT_RUN = new Date('2026-03-03T09:15:00.000Z');
+const GROSS = '11.90';
+
+/** The actor a payment lifts a reason as. */
+const PAYMENT_TAG = 'job:platform:subscription-invoices';
+
+/** A party as an invoice names it, with the fields it reads back. */
+const partyNamed = (legalName) => ({
+    legalName,
+    vatId: null,
+    taxNumber: null,
+    addressLine1: 'Hauptstraße 1',
+    addressLine2: null,
+    postalCode: '10115',
+    city: 'Berlin',
+    country: 'DE',
+});
+
+/** The German standard rate, as the tax adapter decided it. */
+const STANDARD_RATE = {
+    kind: 'standard',
+    rate: 19,
+    note: null,
+    adapter: { name: '@saasicat/tax-de', version: '1.0.0' },
+};
+
+/**
+ * For each tenant, a subscriber live for it and its February invoice, unpaid:
+ * by tenant, the invoice's id.
+ */
+async function seedUnpaidInvoices(owner) {
+    const invoices = new Map();
+    for (const [index, tenantId] of TENANTS.entries()) {
+        const subscriber = await owner.subscriber.create({
+            data: { legalName: `Subscriber of ${tenantId}` },
+        });
+        await owner.subscriberTenant.create({ data: { subscriberId: subscriber.id, tenantId } });
+        const subscription = await owner.subscription.findUniqueOrThrow({ where: { tenantId } });
+        const contract = await owner.subscriptionContract.create({
+            data: {
+                tenantId,
+                subscriberId: subscriber.id,
+                subscriberSnapshot: {},
+                cancellationNoticeDays: 0,
+                agreedAt: LONG_AGO,
+                effectiveFrom: LONG_AGO,
+                priceSnapshot: {},
+            },
+        });
+        const id = randomUUID();
+        await owner.subscriptionInvoice.create({
+            data: {
+                id,
+                number: `RE-2026-${index + 1}`,
+                numberPrefix: 'RE-',
+                numberYear: 2026,
+                numberSequence: index + 1,
+                tenantId,
+                subscriberId: subscriber.id,
+                subscriptionId: subscription.id,
+                contractId: contract.id,
+                chainId: id,
+                issuedAt: ISSUED,
+                issueDate: ISSUED,
+                dueDate: DUE_DAY,
+                servicePeriodFrom: PERIOD_FROM,
+                servicePeriodUntil: PERIOD_UNTIL,
+                currency: 'EUR',
+                issuerParty: partyNamed('Example Software GmbH'),
+                subscriberParty: {
+                    ...partyNamed(`Subscriber of ${tenantId}`),
+                    customerNumber: `K-${index + 1}`,
+                },
+                taxTreatment: STANDARD_RATE,
+                taxes: [{ rate: 19, net: 10, tax: 1.9 }],
+                totalNet: '10.00',
+                totalTax: '1.90',
+                totalGross: GROSS,
+            },
+        });
+        invoices.set(tenantId, id);
+    }
+    return invoices;
+}
+
+// @requirement SC-PRIC-104 — An invoice unpaid on its due date makes the tenant read-only until it is paid
+describe('under a forced tenant policy the overdue run holds a tenant back, and its payment lets it go', () => {
+    const owner = new PrismaClient({ datasourceUrl: ownerUrl.toString() });
+    const probe = new PrismaClient({ datasourceUrl: probeUrl.toString() });
+    const bundle = prismaPersistence({ client: probe, rlsIntegration: true });
+    const { entitlement } = bundle;
+    const overdue = new OverdueInvoiceService(
+        entitlement.subscriberPaymentRepository,
+        entitlement.subscriptionInvoiceRepository,
+        entitlement.subscriberRepository,
+        entitlement.invoiceCollectionRepository,
+        { timeZone: 'Europe/Berlin' },
+        bundle.core.rlsBypass,
+        bundle.core.tenantAccessHolds,
+    );
+    let invoices;
+
+    /** The open reasons, as the database holds them, whatever the policy shows. */
+    const openReasons = async () =>
+        (
+            await owner.tenantAccessHold.findMany({
+                where: { liftedAt: null },
+                orderBy: { tenantId: 'asc' },
+            })
+        ).map((hold) => [hold.tenantId, hold.kind, hold.reference]);
+
+    /** The gateway's report of `tenantId`'s invoice collected, recorded as the platform records it. */
+    async function payTheInvoiceOf(tenantId, at) {
+        const invoiceId = invoices.get(tenantId);
+        const collection = await owner.subscriptionInvoiceCollection.create({
+            data: {
+                invoiceId,
+                attempt: 1,
+                attemptKey: `${invoiceId}:1`,
+                gatewayAccount: 'main',
+                paymentMethodId: `pm-${tenantId}`,
+                paymentMethodType: 'card',
+                customerRef: `cus-${tenantId}`,
+                paymentMethodRef: `pm_card_${tenantId}`,
+                invoiceNumber: invoiceId,
+                amount: GROSS,
+                currency: 'EUR',
+                status: 'SUCCEEDED',
+                submittedAt: at,
+                resolvedAt: at,
+            },
+        });
+        await bundle.core.rlsBypass.runWithBypass(() =>
+            entitlement.subscriberPaymentRepository.recordPayment({
+                invoiceId,
+                collectionId: collection.id,
+                gatewayAccount: 'main',
+                provider: 'test',
+                gatewayRef: `pi_${tenantId}`,
+                amount: Number(GROSS),
+                currency: 'EUR',
+                at,
+            }),
+        );
+    }
+
+    before(async () => {
+        invoices = await seedUnpaidInvoices(owner);
+    });
+    after(async () => {
+        await owner.$disconnect();
+        await probe.$disconnect();
+    });
+
+    test('the run records a reason on each tenant whose invoice is overdue', async () => {
+        const run = await overdue.holdBackDue(RUN);
+
+        assert.deepEqual(run, { held: 2, lifted: 0 });
+        assert.deepEqual(
+            await openReasons(),
+            TENANTS.map((tenantId) => [tenantId, 'overdue', invoices.get(tenantId)]),
+        );
+        assert.equal(
+            await probe.tenantAccessHold.count(),
+            0,
+            'the premise: outside the bypass the probe reads none of them',
+        );
+    });
+
+    test('the payment that settles an invoice lifts its reason at once, and only that one', async () => {
+        await payTheInvoiceOf('tenant-a', PAID);
+
+        assert.equal(await overdue.liftSettled(invoices.get('tenant-a'), PAID, PAYMENT_TAG), 1);
+        assert.deepEqual(await openReasons(), [['tenant-b', 'overdue', invoices.get('tenant-b')]]);
+    });
+
+    test('the next run lifts the reason of an invoice paid since', async () => {
+        await payTheInvoiceOf('tenant-b', PAID);
+
+        const run = await overdue.holdBackDue(NEXT_RUN);
+
+        assert.deepEqual(run, { held: 0, lifted: 1 });
+        assert.deepEqual(await openReasons(), []);
     });
 });
