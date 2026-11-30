@@ -84,6 +84,7 @@ export * from './subscription-end-mapping.js';
 export * from './maintenance-window-views.js';
 export * from './zoned-instant.js';
 export * from './zoned-day.js';
+export * from './zoned-month.js';
 export * from './days-beside-moments.js';
 export * from './day-params.js';
 export * from './usage-days.js';
