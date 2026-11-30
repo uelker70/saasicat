@@ -11012,6 +11012,10 @@ _Tested by:_
         - paid in part, announces the debit of what is left alone
     - a replacement that lowers a line
         - names, beside the counter-entry, the line it corrects, in the file and on the page
+- `packages/nest/tests/a-cancellation-reads-on-its-own-transaction.test.js`
+    - an invoice cancelled where a query beside its transaction is refused
+        - is previewed with every read on the preview's transaction
+        - is cancelled with every read and write on its transaction
 - `packages/nest/tests/a-corrected-vat-id-is-checked-and-recorded.test.js`
     - the tax origin of a party an invoice names
         - counts its number as validated where the record holds that same number with a valid check

@@ -151,13 +151,15 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
         };
     }
 
-    async findById(contractId: string): Promise<SubscriptionContractRecord | null> {
-        const rows = await this.db
-            .select()
-            .from(subscriptionContracts)
-            .where(eq(subscriptionContracts.id, contractId))
-            .limit(1);
-        return (await this.withLineItems(this.db, rows))[0] ?? null;
+    async findById(
+        contractId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord | null> {
+        return this.firstWithLines(
+            resolveDb(this.db, tx),
+            eq(subscriptionContracts.id, contractId),
+            [asc(subscriptionContracts.id)],
+        );
     }
 
     async findActiveByTenantId(
@@ -193,14 +195,11 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
         offerId: string,
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null> {
-        const db = resolveDb(this.db, tx);
-        const rows = await db
-            .select()
-            .from(subscriptionContracts)
-            .where(eq(subscriptionContracts.originalOfferId, offerId))
-            .orderBy(asc(subscriptionContracts.createdAt), asc(subscriptionContracts.id))
-            .limit(1);
-        return (await this.withLineItems(db, rows))[0] ?? null;
+        return this.firstWithLines(
+            resolveDb(this.db, tx),
+            eq(subscriptionContracts.originalOfferId, offerId),
+            [asc(subscriptionContracts.createdAt), asc(subscriptionContracts.id)],
+        );
     }
 
     async create(
@@ -348,6 +347,21 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
             .returning();
         if (!rows[0]) return null;
         return (await this.withLineItems(db, rows))[0];
+    }
+
+    /** The first contract `where` selects on `db` in `order`, with its lines; null where there is none. */
+    private async firstWithLines(
+        db: DrizzleClient,
+        where: SQL,
+        order: readonly SQL[],
+    ): Promise<SubscriptionContractRecord | null> {
+        const rows = await db
+            .select()
+            .from(subscriptionContracts)
+            .where(where)
+            .orderBy(...order)
+            .limit(1);
+        return (await this.withLineItems(db, rows))[0] ?? null;
     }
 
     /**

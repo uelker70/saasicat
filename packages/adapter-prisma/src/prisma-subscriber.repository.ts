@@ -231,8 +231,11 @@ export class PrismaSubscriberRepository implements SubscriberRepository {
         });
     }
 
-    async listCorrections(subscriberId: string): Promise<SubscriberCorrectionRecord[]> {
-        const rows = await this.db().subscriberCorrection.findMany({
+    async listCorrections(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberCorrectionRecord[]> {
+        const rows = await this.db(tx).subscriberCorrection.findMany({
             where: { subscriberId },
             orderBy: [{ seq: 'desc' }],
         });

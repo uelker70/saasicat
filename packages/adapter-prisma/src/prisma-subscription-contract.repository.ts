@@ -209,8 +209,11 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
         };
     }
 
-    async findById(contractId: string): Promise<SubscriptionContractRecord | null> {
-        const row = await this.db().subscriptionContract.findUnique({
+    async findById(
+        contractId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord | null> {
+        const row = await this.db(tx).subscriptionContract.findUnique({
             where: { id: contractId },
             include: { lineItems: true },
         });
