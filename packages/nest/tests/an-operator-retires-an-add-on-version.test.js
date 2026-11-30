@@ -176,6 +176,7 @@ describe('the date an add-on retirement reaches a booking on', () => {
         );
     });
 
+    // @requirement SC-SUB-053 — Calendar months are counted in the installation's time zone
     test('counts its three months in the installation’s zone', () => {
         // Told at 11:00 on 15 October in Berlin, summer time: the earliest is
         // 11:00 on 15 January there, winter time, 10:00 UTC — after the period
@@ -699,6 +700,7 @@ describe('twelve months between two retirements of one subscription', () => {
     const CLOCKS_BACK = new Date('2026-10-25T12:00:00.000Z');
     const AN_HOUR_APART = new Date('2025-10-25T11:30:00.000Z');
 
+    // @requirement SC-SUB-053 — Calendar months are counted in the installation's time zone
     test('are counted in the installation’s zone', async () => {
         for (const [timeZone, codes] of [
             ['Europe/Berlin', ['RETIREMENT_WITHIN_TWELVE_MONTHS']],
@@ -713,6 +715,7 @@ describe('twelve months between two retirements of one subscription', () => {
         }
     });
 
+    // @requirement SC-SUB-053 — Calendar months are counted in the installation's time zone
     test('a waiting notice counts them in the installation’s zone too', async () => {
         for (const [timeZone, sent] of [
             ['Europe/Berlin', false],

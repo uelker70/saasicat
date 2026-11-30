@@ -94,6 +94,7 @@ async function caughtUpOverBothChanges(boundaries, billingTimeZone, discount) {
     return { plan: startsOf('plan'), discounts: startsOf('discount') };
 }
 
+// @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 describe('a window counted in Berlin, caught up over both changes of the clocks', () => {
     test('is charged every period once, none missing, and its discount for its first cycles', async () => {
         const charged = await caughtUpOverBothChanges(
@@ -115,6 +116,7 @@ describe('a window counted in Berlin, caught up over both changes of the clocks'
     });
 });
 
+// @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
 describe('a window whose row records no zone, caught up over the same changes', () => {
     test('meets its UTC-stable boundaries: every period once, its discount for its first cycles', async () => {
         const charged = await caughtUpOverBothChanges(

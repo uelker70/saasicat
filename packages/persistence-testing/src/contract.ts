@@ -17647,6 +17647,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             });
 
+            // @requirement SC-SUB-051
             test('records the day its window opens on in the zone it is opened in, and the zone', async (t) => {
                 const writer = writerOr(t);
                 if (!writer) return;
@@ -18368,6 +18369,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
+        // @requirement SC-SUB-052
         describe('the calendar a subscription is billed in', () => {
             test('is read back as the time zone stored with the billing day, and as null where none is', async (t) => {
                 const usage = harness.adapter.subscriptionUsage;
@@ -18516,6 +18518,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 };
             };
 
+            // @requirement SC-SUB-051
             test('by a plan change is billed on the day it opens in that zone, and records the zone', async (t) => {
                 const tenantId = 'tenant-opened-by-a-change';
                 const given = await subscribed(t, tenantId);
@@ -18533,6 +18536,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
+            // @requirement SC-SUB-051
             test('by an activation the store makes whole', async (t) => {
                 const tenantId = 'tenant-opened-by-an-activation';
                 const given = await subscribed(t, tenantId);
@@ -18562,6 +18566,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
+            // @requirement SC-SUB-052
             test('is left as it is by a write that opens none, whatever zone it names', async (t) => {
                 const tenantId = 'tenant-window-left-as-it-is';
                 const given = await subscribed(t, tenantId);
@@ -18583,6 +18588,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
+            // @requirement SC-SUB-052
             test('is taken back with the change, to a row that recorded no zone', async (t) => {
                 const tenantId = 'tenant-window-taken-back';
                 const given = await subscribed(t, tenantId);

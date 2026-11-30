@@ -182,6 +182,7 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
         assert.equal(dto.minimumTermEndsAt.toISOString(), '2027-05-17T00:00:00.000Z');
     });
 
+    // @requirement SC-SUB-053 — Calendar months are counted in the installation's time zone
     test('the preview quotes a commitment ending on its day in the installation’s zone', async () => {
         // At 00:30 on 31 May in Berlin, 30 May in UTC: one month ends at
         // 00:30 on 30 June there.

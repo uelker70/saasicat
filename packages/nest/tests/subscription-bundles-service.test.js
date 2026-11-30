@@ -106,6 +106,7 @@ describe('SubscriptionBundlesService — addBundleToSubscription', () => {
         assert.equal(row.minimumTermEndsAt?.toISOString(), '2027-03-15T00:00:00.000Z');
     });
 
+    // @requirement SC-SUB-053 — Calendar months are counted in the installation's time zone
     test('a commitment ends on its day of the month in the installation’s zone', async () => {
         // Booked at 00:30 on 31 January in Berlin, 30 January in UTC: one
         // month ends at 00:30 on 28 February there.

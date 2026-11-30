@@ -150,6 +150,7 @@ function routesIn(timeZone, writes, ports = {}) {
 const REQUEST = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
 const STANDARD_MONTHLY = { plan: 'STANDARD', billingCycle: 'MONTHLY' };
 
+// @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 describe('a window opened in an installation in Berlin', () => {
     test('by a change today is billed on the 31st there, and records Berlin', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: at(NIGHT).getTime() });
@@ -262,6 +263,7 @@ function materializationIn(settings) {
     return { service, written };
 }
 
+// @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 describe('a window opened in an installation that names no zone', () => {
     test('is counted in UTC, and records it', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: at(NIGHT).getTime() });
@@ -281,6 +283,7 @@ describe('a window opened in an installation that names no zone', () => {
     });
 });
 
+// @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
 describe('an installation that changes its zone', () => {
     test('opens the next window in the zone it names now', async () => {
         const { service, written } = materializationIn({ timeZone: NEW_YORK });
@@ -326,6 +329,7 @@ describe('an installation that changes its zone', () => {
     });
 });
 
+// @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 describe('a window opened at half past midnight in Berlin, from end to end', () => {
     test('is rolled on and charged along the boundaries it stored', async () => {
         const window = initialPeriodWindow(at(NIGHT), 'MONTHLY', BERLIN);

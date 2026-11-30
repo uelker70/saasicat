@@ -1,5 +1,6 @@
-// Tests for @saasicat/nest/billing — period boundary calculation.
-// UTC-stable, DST-immune.
+// Tests for @saasicat/nest/billing — period boundary calculation. A change of
+// clocks moves no boundary off its day: a window is counted in the calendar of
+// the zone it was opened in.
 
 // @requirement SC-SUB-006 — Billing dates do not move when the clock does
 
@@ -31,12 +32,22 @@ test('initialPeriodWindow YEARLY — exactly 1 year', () => {
     assert.equal(w.end.toISOString(), '2027-01-15T12:00:00.000Z');
 });
 
-test('initialPeriodWindow DST transition — UTC-stable', () => {
-    // 2026-10-27 is the DST switch in Europe. UTC methods must keep the day
-    // unchanged and set it to 11-27.
-    const start = new Date('2026-10-27T00:00:00Z');
+test('initialPeriodWindow in UTC — the day the clocks change in Europe moves no boundary', () => {
+    // The clocks in Europe go back on 25 October 2026; a window counted in UTC
+    // ends on the same UTC day a month on.
+    const start = new Date('2026-10-25T00:00:00Z');
     const w = initialPeriodWindow(start, 'MONTHLY', 'UTC');
-    assert.equal(w.end.toISOString(), '2026-11-27T00:00:00.000Z');
+    assert.equal(w.end.toISOString(), '2026-11-25T00:00:00.000Z');
+});
+
+test('initialPeriodWindow in Berlin — a change of clocks inside the period moves no boundary off its day', () => {
+    // Opened at half past midnight on 1 October in Berlin (30 September in
+    // UTC); the clocks go back on 25 October. The period ends at half past
+    // midnight on 1 November there. Counted in UTC it would end on 30 October
+    // there, a day early.
+    const start = new Date('2026-09-30T22:30:00Z');
+    const w = initialPeriodWindow(start, 'MONTHLY', 'Europe/Berlin');
+    assert.equal(w.end.toISOString(), '2026-10-31T23:30:00.000Z');
 });
 
 // ──────────────────────────────────────────────────────────────────

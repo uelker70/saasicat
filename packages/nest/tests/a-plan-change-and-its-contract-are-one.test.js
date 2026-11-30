@@ -255,6 +255,7 @@ describe('a plan change made at once, whose contract cannot be written after it'
         assert.ok(!calls.audited.includes('CHANGE_PLAN'), 'no change recorded that did not happen');
     });
 
+    // @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
     test('one that opened a period of its own gets the old window and billing day back', async () => {
         const read = starter();
         const { calls, change } = theRoute(read, { freeze: storeDown });

@@ -14,6 +14,7 @@ const BERLIN = 'Europe/Berlin';
 const step = (iso, months, day, zone) =>
     monthsAfterInZone(new Date(iso), months, day, zone).toISOString();
 
+// @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 describe('a step of months lands on its day, or on the last day of a shorter month', () => {
     // Noon in Berlin: 11:00 UTC in winter, 10:00 UTC from 29 March 2026 and from 26 March 2028.
     for (const [from, months, day, to] of [
@@ -66,6 +67,7 @@ describe('a step of months lands on its day, or on the last day of a shorter mon
     });
 });
 
+// @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 describe('a step of months keeps the time of day a clock in the zone shows', () => {
     const HOUR = 3_600_000;
     const DAY = 24 * HOUR;
@@ -261,6 +263,7 @@ describe('a step of months is refused', () => {
 });
 
 // @requirement SC-SUB-046 — A retirement's last day to cancel without notice is the installation's day
+// @requirement SC-SUB-053 — Calendar months are counted in the installation's time zone
 describe('calendar months on the day of the month the zone shows', () => {
     const months = (iso, count, zone) =>
         calendarMonthsAfterInZone(new Date(iso), count, zone).toISOString();

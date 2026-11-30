@@ -12,6 +12,7 @@ const BERLIN = 'Europe/Berlin';
 const NIGHT = new Date('2026-01-30T23:30:00.000Z');
 const ONE_MONTH_ON = new Date('2026-02-27T23:30:00.000Z');
 
+// @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 describe('a window opened', () => {
     test('in Berlin at half past midnight is billed on the day it is there, and records Berlin', () => {
         assert.deepEqual(columnsOfPeriodOpened(NIGHT, ONE_MONTH_ON, BERLIN), {
@@ -33,6 +34,7 @@ describe('a window opened', () => {
     });
 });
 
+// @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
 describe('a write that opens no window', () => {
     test('records nothing, and the period, the day and the zone stay as they are', () => {
         assert.equal(columnsOfPeriodOpened(null, null, BERLIN), null);

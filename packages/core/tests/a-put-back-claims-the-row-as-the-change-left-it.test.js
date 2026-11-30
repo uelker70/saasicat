@@ -91,6 +91,7 @@ describe('the subscription as a plan change leaves it', () => {
         );
     });
 
+    // @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
     test('records the zone of the window it opened, and the day it opened on there', () => {
         // Half past midnight on 31 January in Berlin, still the 30th in UTC.
         const after = subscriptionAsChanged(BEFORE, {
@@ -102,6 +103,7 @@ describe('the subscription as a plan change leaves it', () => {
         assert.deepEqual([after.billingAnchorDay, after.billingTimeZone], [31, BERLIN]);
     });
 
+    // @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
     test('keeps the zone it found where it opened none, whatever the installation names now', () => {
         const inBerlin = { ...BEFORE, billingTimeZone: BERLIN };
 
@@ -177,6 +179,7 @@ describe('the columns a put-back claims the row by', () => {
     });
 });
 
+// @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
 describe('the columns a put-back writes', () => {
     test('are the zone and the day as they were read, no zone included', () => {
         const asChanged = subscriptionAsChanged(BEFORE, {

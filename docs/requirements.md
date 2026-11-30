@@ -111,7 +111,7 @@ properties it has while doing it.
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 29      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 67      |
-| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 50      |
+| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 53      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 27      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 34      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 739 entries: 🟢 645 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+Of 742 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
 🔵 65 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -232,7 +232,7 @@ Of 739 entries: 🟢 645 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 739 requirements. Do not edit by hand:
+Generated from `requirements/` — 742 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -5294,7 +5294,9 @@ _Tested by:_
 - `packages/nest/tests/billing-period.test.js`
     - initialPeriodWindow MONTHLY — exactly 1 month
     - initialPeriodWindow YEARLY — exactly 1 year
-    - initialPeriodWindow DST transition — UTC-stable
+    - initialPeriodWindow in UTC — the day the clocks change in Europe moves no boundary
+    - initialPeriodWindow in Berlin — a change of clocks inside the period moves no boundary off its
+      day
     - periodEndAfter MONTHLY — next period after now
     - periodEndAfter YEARLY — skips multiple years
     - periodEndAfter with null startedAt — iterate from now
@@ -5302,6 +5304,177 @@ _Tested by:_
     - periodEndWithMinLead MONTHLY with &lt;42d lead — skips period
     - periodEndWithMinLead — minLeadDays configurable (14d, accepts exactly 14d)
     - periodEndWithMinLead — minLeadDays 15d on same date jumps to next period
+
+<!-- END proof -->
+
+### SC-SUB-051 — A billing window is opened and billed in the installation's time zone
+
+🟢 💰 A billing window is opened in the installation's time zone: the day a subscription is billed
+on is the day its window opens there, and every period of that window begins on that day — or on
+the last day of a shorter month — at the time of day the window opened there, summer and winter. A
+subscription concluded at half past midnight on 31 January in Berlin is billed on the 31st, then on
+28 February and on 31 March, each at half past midnight in Berlin; counted in UTC it would be billed
+on the 30th, and an hour off the clock once the clocks change. Where the clocks skip that time of
+day on the billing day, the period begins at the moment they jump to, and later periods keep that
+time: the time of day is read from the boundary before, not stored.
+
+_Source:_ #543
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-month-later-is-the-same-time-of-day-in-the-zone.test.js`
+    - a step of months lands on its day, or on the last day of a shorter month
+        - ${months} months from ${from} on day ${day} in Berlin is ${to}
+        - ${months} months from ${from} on day ${day} in Berlin is ${to}
+        - a leap day a year on is the last day of February, and comes back in the next leap year
+        - a step crosses the turn of the year in either direction
+    - a step of months keeps the time of day a clock in the zone shows
+        - ten in the morning stays ten across the change to summer time, an hour less apart
+        - ten in the morning stays ten across the change to winter time, an hour more apart
+        - half past midnight on the 31st is billed on the 31st, or the last day, at half past
+          midnight
+        - half past two on the day the clocks skip it is three, and a step from there stays at three
+        - half past two on the day the clocks show it twice is the first of the two
+        - a zone half an hour off the hour reads its own day
+        - a zone in the south keeps its time as its summer ends in April and begins in October
+        - a zone fourteen hours ahead of UTC reads its own day
+- `packages/core/tests/a-window-records-its-calendar-when-it-opens.test.js`
+    - a window opened
+        - in Berlin at half past midnight is billed on the day it is there, and records Berlin
+        - in UTC at the same moment is billed on the day it is in UTC
+        - without a zone is refused rather than counted in UTC
+- `packages/nest/tests/a-billing-window-counts-in-its-own-calendar.test.js`
+    - a window counted in Berlin
+        - is billed on the 31st, or the last day of a shorter month, at half past midnight there
+        - keeps the time of day across the change to summer time, forwards and backwards
+        - keeps the time of day across the change back to winter time, forwards and backwards
+        - steps backwards as the mirror of forwards, also after a clamped month
+        - yearly from a leap day, on the 28th in ordinary years and the 29th when one comes round
+        - a step into the hour the clocks skip lands at three, and the window runs on at three
+        - a step onto the hour the clocks repeat takes its first occurrence
+        - without an anchor, reads the day the boundary shows in Berlin, not in UTC
+        - finds the next boundary after a moment, and the first one a lead of days away
+        - the end of a term with no period end recorded is counted in the row’s zone
+        - a renewal rolls the window on to the next boundary in Berlin
+    - a cancellation that misses the notice window of a window counted in Berlin
+        - lands one period past the term end, on the anchor, at half past midnight there
+        - without a stored anchor, keeps the day its term end shows in Berlin over every step
+        - with a stored anchor that cannot be a day, keeps the day its term end shows over every
+          step
+    - a retirement told to a subscription counted in Berlin
+        - takes effect at a term end on the anchor, at half past midnight there
+        - without a stored anchor, on the day the window opened in Berlin
+- `packages/nest/tests/a-window-opens-in-the-installations-zone.test.js`
+    - a window opened in an installation in Berlin
+        - by a change today is billed on the 31st there, and records Berlin
+        - by an activation the store makes whole
+        - by an activation, which books its add-ons in the calendar of that window
+        - by an activation made step by step
+        - by a scheduled change coming due
+        - by a tenant coming back before its deletion day
+    - a window opened in an installation that names no zone
+        - is counted in UTC, and records it
+        - and so is one a scheduled change opens
+    - a window opened at half past midnight in Berlin, from end to end
+        - is rolled on and charged along the boundaries it stored
+- `packages/nest/tests/an-account-is-charged-in-its-windows-calendar.test.js`
+    - a window counted in Berlin, caught up over both changes of the clocks
+        - is charged every period once, none missing, and its discount for its first cycles
+        - and a discount for three months in the months that start before three months are up
+
+<!-- END proof -->
+
+### SC-SUB-052 — A billing window keeps the calendar it was opened in
+
+🟢 💰 The time zone a window is opened in is recorded beside its billing day, and its periods are
+counted in that zone until a new window is opened, whatever the installation's `timeZone` says by
+then. The period ends a subscription has stored are what its charges and invoices stand on: counted
+on in another calendar they are no longer met after the next change of clocks, a discount counted
+in periods loses its place, and a boundary in the night hour at a month's end skips a month. A
+window that records no zone is counted in UTC.
+
+_Source:_ #543
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-put-back-claims-the-row-as-the-change-left-it.test.js`
+    - the subscription as a plan change leaves it
+        - records the zone of the window it opened, and the day it opened on there
+        - keeps the zone it found where it opened none, whatever the installation names now
+    - the columns a put-back writes
+        - are the zone and the day as they were read, no zone included
+- `packages/core/tests/a-window-records-its-calendar-when-it-opens.test.js`
+    - a write that opens no window
+        - records nothing, and the period, the day and the zone stay as they are
+- `packages/nest/tests/a-billing-window-counts-in-its-own-calendar.test.js`
+    - the calendar a row names
+        - is UTC where the row records no zone
+    - a window whose row records no zone
+        - is counted to the millisecond as on UTC fields, on every anchor, in both rhythms
+        - meets the UTC-stable boundaries it stored over both changes of the clocks
+    - a retirement told to a subscription counted in Berlin
+        - and one whose row records no zone keeps its UTC-stable term ends
+- `packages/nest/tests/a-plan-change-and-its-contract-are-one.test.js`
+    - a plan change made at once, whose contract cannot be written after it
+        - one that opened a period of its own gets the old window and billing day back
+- `packages/nest/tests/a-window-opens-in-the-installations-zone.test.js`
+    - an installation that changes its zone
+        - opens the next window in the zone it names now
+        - counts a window opened in Berlin on in Berlin
+- `packages/nest/tests/an-account-is-charged-in-its-windows-calendar.test.js`
+    - a window whose row records no zone, caught up over the same changes
+        - meets its UTC-stable boundaries: every period once, its discount for its first cycles
+        - and a discount for three months in its first three
+
+<!-- END proof -->
+
+### SC-SUB-053 — Calendar months are counted in the installation's time zone
+
+🟢 The three calendar months before a retirement takes effect, the twelve months that lie between
+two retirements a customer is told of, and the months of an add-on's minimum term are months of the
+installation's calendar: the same day of the month there, or the last day of a shorter month, at
+the same time of day. The three months counted from a notice that arrives at half past midnight on
+1 March in Berlin end on 1 June, not on 28 May, and a minimum term of one month booked on
+31 January ends on 28 February.
+
+_Source:_ #543
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-month-later-is-the-same-time-of-day-in-the-zone.test.js`
+    - calendar months on the day of the month the zone shows
+        - half past midnight on 1 March in Berlin is three months on 1 June, not 28 May
+        - end on the last day of a month that has no such day
+        - keep the time of day across both changes of daylight saving time
+        - twelve months back land on the same day, or the last day of February
+        - twelve months back keep the time of day in a year whose clocks changed a day later
+        - in UTC are the moments the arithmetic on UTC fields gives, to the millisecond
+        - are refused without a zone, and for part of a month
+- `packages/nest/tests/a-retirement-takes-effect-at-a-term-end.test.js`
+    - the lead before a retirement takes effect
+        - counts three months from the day the notice arrived in the installation’s zone
+- `packages/nest/tests/an-operator-announces-a-retirement.test.js`
+    - a subscription is reached at most once in twelve months
+        - counted in the installation’s zone
+        - a waiting notice counts them in the installation’s zone too
+- `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
+    - the date an add-on retirement reaches a booking on
+        - counts its three months in the installation’s zone
+    - twelve months between two retirements of one subscription
+        - are counted in the installation’s zone
+        - a waiting notice counts them in the installation’s zone too
+- `packages/nest/tests/subscription-bundle-preview.test.js`
+    - SubscriptionBundlePreviewService — previewAdd
+        - the preview quotes a commitment ending on its day in the installation’s zone
+- `packages/nest/tests/subscription-bundles-service.test.js`
+    - SubscriptionBundlesService — addBundleToSubscription
+        - a commitment ends on its day of the month in the installation’s zone
 
 <!-- END proof -->
 

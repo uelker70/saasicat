@@ -311,6 +311,7 @@ describe('a subscription a retirement does not reach', () => {
 
 // @requirement SC-SUB-046 — A retirement's last day to cancel without notice is the installation's day
 describe('the lead before a retirement takes effect', () => {
+    // @requirement SC-SUB-053 — Calendar months are counted in the installation's time zone
     test('counts three months from the day the notice arrived in the installation’s zone', () => {
         // Told at 00:30 on 1 March 2026 in Berlin, 28 February in UTC: the
         // earliest is 1 June there, after the term ending on 30 May.

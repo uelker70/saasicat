@@ -61,6 +61,7 @@ function walk(from, cycle, steps, calendar) {
     return seen;
 }
 
+// @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 describe('a window counted in Berlin', () => {
     test('is billed on the 31st, or the last day of a shorter month, at half past midnight there', () => {
         assert.deepEqual(walk(BOUNDARY.jan31, 'MONTHLY', 4, berlin(31)), [
@@ -206,6 +207,7 @@ describe('the calendar a row names', () => {
         });
     });
 
+    // @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
     test('is UTC where the row records no zone', () => {
         assert.deepEqual(billingCalendarOf({ billingTimeZone: null, billingAnchorDay: 31 }), {
             timeZone: 'UTC',
@@ -250,6 +252,7 @@ const RHYTHMS = [
     { cycle: 'YEARLY', months: 12 },
 ];
 
+// @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
 describe('a window whose row records no zone', () => {
     test('is counted to the millisecond as on UTC fields, on every anchor, in both rhythms', () => {
         const anchors = [null, ...Array.from({ length: 31 }, (_, index) => index + 1)];
@@ -372,6 +375,7 @@ describe('an add-on booked beside a plan counted in Berlin', () => {
     });
 });
 
+// @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
 describe('a cancellation that misses the notice window of a window counted in Berlin', () => {
     test('lands one period past the term end, on the anchor, at half past midnight there', () => {
         const decision = decideCancellation({
@@ -450,12 +454,14 @@ describe('a retirement told to a subscription counted in Berlin', () => {
     // after it is 31 May at half past midnight in Berlin.
     const toldAt = at('2026-02-10T12:00:00Z');
 
+    // @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
     test('takes effect at a term end on the anchor, at half past midnight there', () => {
         const reach = retirementReach(retiringSubscription(), toldAt, BERLIN);
         assert.equal(isoOf(reach.effectiveAt), BOUNDARY.may31);
         assert.equal(reach.lastDayToCancel, '2026-05-30');
     });
 
+    // @requirement SC-SUB-051 — A billing window is opened and billed in the installation's time zone
     test('without a stored anchor, on the day the window opened in Berlin', () => {
         const reach = retirementReach(
             retiringSubscription({ billingAnchorDay: null }),
@@ -510,6 +516,7 @@ describe('a retirement told to a subscription counted in Berlin', () => {
         }
     });
 
+    // @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
     test('and one whose row records no zone keeps its UTC-stable term ends', () => {
         const reach = retirementReach(
             retiringSubscription({
