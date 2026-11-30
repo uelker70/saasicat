@@ -321,6 +321,7 @@ export function buildTenantSubscriptionBundlesController(
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 // And it runs in the plan's rhythm, on the plan's day.
                 planCycle: planCycleOf(sub),
+                planPeriodStart: sub.currentPeriodStart ?? null,
                 planPeriodEnd: sub.currentPeriodEnd ?? null,
                 // Resolved rather than passed through: a null here would let
                 // the arithmetic read the period END, which a short month has

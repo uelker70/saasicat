@@ -81,6 +81,7 @@ describe("the seed's activation of a subscription", () => {
                     startedAt: PERIOD_START,
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
+                    planPeriodStart: PERIOD_START,
                     planPeriodEnd: PERIOD_END,
                     planCalendar: { timeZone: 'Europe/Berlin', anchorDay: 15 },
                     plansAhead: [],

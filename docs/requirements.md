@@ -2556,6 +2556,13 @@ _Tested by:_
         - with nothing at all it says so, rather than inventing a day
         - a value that cannot be a day of a month is treated as absent
         - the preview and the booking reach the same day for the same subscription
+- `packages/nest/tests/an-add-on-meets-the-boundary-its-plan-has.test.js`
+    - an add-on counted from where its plan’s period began
+        - ${name}, with the period’s start and without it
+        - a period ending at two in the afternoon is met at two in the afternoon
+        - a booking a minute before the plan’s period began ends where that period begins
+        - however the plan’s day is stored, never past the end of the plan’s period
+        - a booking after the plan’s period ended takes the next month
 
 <!-- END proof -->
 
@@ -5379,10 +5386,37 @@ _Tested by:_
         - and so is one a scheduled change opens
     - a window opened at half past midnight in Berlin, from end to end
         - is rolled on and charged along the boundaries it stored
+- `packages/nest/tests/a-window-yet-to-open-is-counted-in-the-installations-zone.test.js`
+    - a retirement in Berlin counted past the window running now
+        - after a change of rhythm scheduled on a row with no zone, in Berlin from the day it lands
+        - after the same change on a row that records another zone
+        - after a trial, from the day the first paid window opens in Berlin
+        - for an add-on billed with the plan, at the plan’s term end in Berlin
+        - for an add-on billed with the plan, after a change to another plan in the same rhythm
+        - for an add-on in its own rhythm, at its period end in Berlin once the plan’s new window
+          runs
+    - a cancellation in Berlin declared after its notice window closed
+        - after a change of rhythm scheduled for its term end, at a month end in Berlin
+        - and the account says so, in an installation in Berlin
+        - with no change scheduled, a year on in the row’s own calendar
+        - in a trial, at its end, whatever the notice
 - `packages/nest/tests/an-account-is-charged-in-its-windows-calendar.test.js`
     - a window counted in Berlin, caught up over both changes of the clocks
         - is charged every period once, none missing, and its discount for its first cycles
         - and a discount for three months in the months that start before three months are up
+- `packages/nest/tests/an-add-on-meets-the-boundary-its-plan-has.test.js`
+    - an add-on booked inside a plan period whose end the clocks moved to three
+        - a quarter to three on 28 February runs to the end of the plan’s period
+        - booked the moment the plan’s period began, it runs the whole period
+        - booked a minute after it began, it runs to the same end
+        - is quoted the whole period, at the whole price
+        - is booked with the window the preview quoted
+        - a booking made before the plan had a period joins it for the whole period
+        - a whole cycle measured back from that end holds as many days as the real one
+    - a monthly add-on on a yearly plan whose end the clocks moved to three
+        - booked in its last month, runs to the end of the plan’s period
+        - booked in summer, ends on the plan’s day at the time the plan’s period began
+        - a yearly add-on runs to the end of the plan’s period
 
 <!-- END proof -->
 
@@ -5425,6 +5459,14 @@ _Tested by:_
     - an installation that changes its zone
         - opens the next window in the zone it names now
         - counts a window opened in Berlin on in Berlin
+- `packages/nest/tests/a-window-yet-to-open-is-counted-in-the-installations-zone.test.js`
+    - a retirement in Berlin counted inside the window running now
+        - with no change scheduled, on the row’s own calendar
+        - with a change scheduled after the date, on the row’s own calendar up to it
+        - for an add-on in its own rhythm with no change scheduled, on the row’s calendar
+        - a row counted in Berlin in an installation in UTC stays in Berlin
+    - a cancellation in Berlin declared after its notice window closed
+        - with no change scheduled, a year on in the row’s own calendar
 - `packages/nest/tests/an-account-is-charged-in-its-windows-calendar.test.js`
     - a window whose row records no zone, caught up over the same changes
         - meets its UTC-stable boundaries: every period once, its discount for its first cycles
@@ -6674,6 +6716,15 @@ _Tested by:_
         - is billed in the new rhythm where the change lands on the effective date
     - the lead before a retirement takes effect
         - counts three months from the day the notice arrived in the installation’s zone
+- `packages/nest/tests/a-window-yet-to-open-is-counted-in-the-installations-zone.test.js`
+    - a retirement in Berlin counted past the window running now
+        - after a change of rhythm scheduled on a row with no zone, in Berlin from the day it lands
+        - after the same change on a row that records another zone
+        - after a trial, from the day the first paid window opens in Berlin
+        - for an add-on billed with the plan, at the plan’s term end in Berlin
+        - for an add-on billed with the plan, after a change to another plan in the same rhythm
+        - for an add-on in its own rhythm, at its period end in Berlin once the plan’s new window
+          runs
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the preview of a retirement
         - names the last day to cancel in the installation’s zone
@@ -8412,6 +8463,12 @@ _Tested by:_
         - the deadline is a real date, reachable by declaring earlier
         - no notice at all ends with the period, whenever it is declared
         - a term already over ends now, not at a date in the past
+- `packages/nest/tests/a-window-yet-to-open-is-counted-in-the-installations-zone.test.js`
+    - a cancellation in Berlin declared after its notice window closed
+        - after a change of rhythm scheduled for its term end, at a month end in Berlin
+        - and the account says so, in an installation in Berlin
+        - with no change scheduled, a year on in the row’s own calendar
+        - in a trial, at its end, whatever the notice
 
 <!-- END proof -->
 

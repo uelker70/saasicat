@@ -339,6 +339,12 @@ _Tested by:_
         - the deadline is a real date, reachable by declaring earlier
         - no notice at all ends with the period, whenever it is declared
         - a term already over ends now, not at a date in the past
+- `packages/nest/tests/a-window-yet-to-open-is-counted-in-the-installations-zone.test.js`
+    - a cancellation in Berlin declared after its notice window closed
+        - after a change of rhythm scheduled for its term end, at a month end in Berlin
+        - and the account says so, in an installation in Berlin
+        - with no change scheduled, a year on in the row’s own calendar
+        - in a trial, at its end, whatever the notice
 
 <!-- END proof -->
 

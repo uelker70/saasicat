@@ -117,6 +117,8 @@ export interface AddBundleToSubscriptionInput {
      * in a shorter rhythm, never a longer one.
      */
     planCycle: BillingCycle;
+    /** When the plan's current period began, if it has one. */
+    planPeriodStart: Date | null;
     planPeriodEnd: Date | null;
     /** The calendar of the plan's window, its day resolved (`resolvePlanCalendar`). */
     planCalendar: BillingCalendar;
@@ -349,6 +351,7 @@ export class SubscriptionBundlesService {
         const currentPeriodEnd = bundleFirstPeriodEnd({
             startedAt,
             cycle: billingCycle,
+            planPeriodStart: input.planPeriodStart,
             planPeriodEnd: input.planPeriodEnd,
             planCalendar: input.planCalendar,
         });

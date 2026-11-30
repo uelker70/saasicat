@@ -85,6 +85,7 @@ export async function activateSeededSubscriptions(
                 startedAt: periodStart,
                 parentEndsAt: endsAt,
                 planCycle: subscription.billingCycle,
+                planPeriodStart: periodStart,
                 planPeriodEnd: subscription.currentPeriodEnd,
                 planCalendar: billingCalendarOf(subscription),
                 plansAhead: [],

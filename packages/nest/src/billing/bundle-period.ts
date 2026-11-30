@@ -116,6 +116,11 @@ export interface BundleFirstPeriodInput {
     startedAt: Date;
     /** The bundle's own cycle — never longer than the plan's. */
     cycle: BillingCycle;
+    /**
+     * When the plan's current period began, if it has one. A booking inside
+     * that period counts the plan's days on from here.
+     */
+    planPeriodStart: Date | null;
     /** When the plan's current period ends, if it has one. */
     planPeriodEnd: Date | null;
     /** The calendar the plan is billed in, its day where that is known (`resolvePlanCalendar`). */
@@ -128,9 +133,18 @@ export interface BundleFirstPeriodInput {
  * Null where the plan has no period to align to — a trial, or a subscription
  * still waiting for sales. A bundle booked there has no period of its own
  * either, rather than one invented from the booking date.
+ *
+ * Booked inside the plan's current period, it ends on the first of the plan's
+ * days after the booking, counted on from the start of that period, and at the
+ * latest where the period ends. Counted on, because a boundary takes its time
+ * of day from the boundary before it: the end of a period whose day falls in
+ * the hour the clocks skip shows the hour they jumped to, which no earlier day
+ * of that period had — half past two to three o'clock in Berlin, read back
+ * onto the plan's day a month before, is a boundary a quarter of an hour into
+ * a period that began at half past two.
  */
 export function bundleFirstPeriodEnd(input: BundleFirstPeriodInput): Date | null {
-    const { startedAt, cycle, planPeriodEnd, planCalendar } = input;
+    const { startedAt, cycle, planPeriodStart, planPeriodEnd, planCalendar } = input;
     // `== null`, so a caller that omits the field says the same thing as one
     // that passes null. The type asks for `Date | null`, but this is reached
     // from JavaScript too, and "no period" is one statement however it arrives.
@@ -151,10 +165,18 @@ export function bundleFirstPeriodEnd(input: BundleFirstPeriodInput): Date | null
     // plan's anchor rather than from its period end, because the period end may
     // itself have been clamped by a short month and would then hand on the
     // wrong day — the drift the anchor exists to stop.
-    const { timeZone, anchorDay: anchor } = withAnchorFrom(planCalendar, planPeriodEnd);
-    const thisMonth = onDayOfMonth(startedAt, anchor, planPeriodEnd, timeZone);
+    const calendar = withAnchorFrom(planCalendar, planPeriodEnd);
+    // `!= null` for the reason the period end's check above gives.
+    if (planPeriodStart != null && planPeriodStart <= startedAt && startedAt < planPeriodEnd) {
+        const next = periodEndAfter(planPeriodStart, 'MONTHLY', startedAt, calendar);
+        return next < planPeriodEnd ? next : planPeriodEnd;
+    }
+    // Booked outside the period the plan is in, or without its start: the
+    // plan's day in the month of the booking, at the time of day its period
+    // ends.
+    const thisMonth = onDayOfMonth(startedAt, calendar.anchorDay, planPeriodEnd, calendar.timeZone);
     if (thisMonth > startedAt) return thisMonth;
-    return advanceOneCycle(thisMonth, 'MONTHLY', { timeZone, anchorDay: anchor });
+    return advanceOneCycle(thisMonth, 'MONTHLY', calendar);
 }
 
 /**
@@ -354,6 +376,7 @@ function openFirstWindow(
     const firstEnd = bundleFirstPeriodEnd({
         startedAt: currentPeriodStart,
         cycle: booking.billingCycle,
+        planPeriodStart: plan.currentPeriodStart ?? null,
         planPeriodEnd,
         planCalendar: billingCalendarOf(plan),
     });

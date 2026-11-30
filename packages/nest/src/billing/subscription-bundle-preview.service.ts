@@ -373,6 +373,7 @@ export class SubscriptionBundlePreviewService {
         const firstPeriodEnd = bundleFirstPeriodEnd({
             startedAt: now,
             cycle: billingCycle,
+            planPeriodStart: ctx.currentPeriodStart,
             planPeriodEnd,
             planCalendar,
         });

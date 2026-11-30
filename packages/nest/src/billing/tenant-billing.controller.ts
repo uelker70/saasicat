@@ -1122,6 +1122,7 @@ export class TenantBillingController {
                         // The bundle runs in step with the plan it is booked
                         // beside — the plan whose window onboarding just opened.
                         planCycle: dto.billingCycle,
+                        planPeriodStart: period?.start ?? null,
                         planPeriodEnd: period?.end ?? null,
                         // The window onboarding just opened decides, in the zone
                         // it opened it in, not any anchor stored from the

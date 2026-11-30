@@ -5953,21 +5953,24 @@ between two retirements a subscriber is told of, and the months of an add-on's m
 months of the installation's calendar as well (`SC-SUB-053`): a minimum term of one month booked on
 31 January ends on 28 February, where it ran to 3 March before.
 
-| before                                                                               | after                                                                             |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `initialPeriodWindow(startedAt, cycle)`                                              | `initialPeriodWindow(startedAt, cycle, timeZone)`                                 |
-| `billingAnchorDay(windowStart)`, the UTC day                                         | `billingAnchorDay(windowStart, timeZone)`, the day in the zone                    |
-| `columnsOfPeriodOpened(start, end)`                                                  | `columnsOfPeriodOpened(start, end, timeZone)`, which writes `billingTimeZone` too |
-| `advanceOneCycle(d, cycle, anchorDay?)`, `retreatOneCycle`                           | `advanceOneCycle(d, cycle, calendar)`, `retreatOneCycle` the same                 |
-| `periodEndAfter(startedAt, cycle, after, anchorDay?)`                                | `periodEndAfter(startedAt, cycle, after, calendar)`                               |
-| `periodEndWithMinLead(startedAt, cycle, now, minLeadDays?, anchorDay?)`              | `periodEndWithMinLead(startedAt, cycle, now, calendar, minLeadDays?)`             |
-| `resolvePlanAnchorDay(source)`, `PlanAnchorSource`                                   | `resolvePlanCalendar(source)`, `PlanCalendarSource`                               |
-| `planAnchorDay` on `BundleFirstPeriodInput`, `AddBundleToSubscriptionInput`          | `planCalendar`                                                                    |
-| `SubscriptionBundlePreviewContext.planAnchorDay`                                     | `planCalendar`, required                                                          |
-| `bundleFirstPeriodStart`, `bundleNextPeriodEnd`: the anchor day third                | the plan's calendar third                                                         |
-| `CancellationInput.billingAnchorDay`                                                 | `CancellationInput.calendar`                                                      |
-| `contractTaxPeriod(contract)`                                                        | `contractTaxPeriod(contract, timeZone)`                                           |
-| `calendarMonthsAfter(from, months)`, `addMonths(date, months)` from `@saasicat/nest` | `calendarMonthsAfterInZone(at, months, timeZone)` from `@saasicat/core`           |
+| before                                                                               | after                                                                                  |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `initialPeriodWindow(startedAt, cycle)`                                              | `initialPeriodWindow(startedAt, cycle, timeZone)`                                      |
+| `billingAnchorDay(windowStart)`, the UTC day                                         | `billingAnchorDay(windowStart, timeZone)`, the day in the zone                         |
+| `columnsOfPeriodOpened(start, end)`                                                  | `columnsOfPeriodOpened(start, end, timeZone)`, which writes `billingTimeZone` too      |
+| `advanceOneCycle(d, cycle, anchorDay?)`, `retreatOneCycle`                           | `advanceOneCycle(d, cycle, calendar)`, `retreatOneCycle` the same                      |
+| `periodEndAfter(startedAt, cycle, after, anchorDay?)`                                | `periodEndAfter(startedAt, cycle, after, calendar)`                                    |
+| `periodEndWithMinLead(startedAt, cycle, now, minLeadDays?, anchorDay?)`              | `periodEndWithMinLead(startedAt, cycle, now, calendar, minLeadDays?)`                  |
+| `resolvePlanAnchorDay(source)`, `PlanAnchorSource`                                   | `resolvePlanCalendar(source)`, `PlanCalendarSource`                                    |
+| `planAnchorDay` on `BundleFirstPeriodInput`, `AddBundleToSubscriptionInput`          | `planCalendar`                                                                         |
+| `SubscriptionBundlePreviewContext.planAnchorDay`                                     | `planCalendar`, required                                                               |
+| `bundleFirstPeriodStart`, `bundleNextPeriodEnd`: the anchor day third                | the plan's calendar third                                                              |
+| `CancellationInput.billingAnchorDay`                                                 | `CancellationInput.calendar`                                                           |
+| `CancellationInput`                                                                  | `+ windowAChangeOpens`, the window a scheduled change opens, or null                   |
+| `decideCancellationFor(sub, now, noticePeriodDays)`                                  | `decideCancellationFor(sub, now, noticePeriodDays, timeZone)`, the installation's zone |
+| `BundleFirstPeriodInput`, `AddBundleToSubscriptionInput`                             | `+ planPeriodStart`, when the plan's current period began, or null                     |
+| `contractTaxPeriod(contract)`                                                        | `contractTaxPeriod(contract, timeZone)`                                                |
+| `calendarMonthsAfter(from, months)`, `addMonths(date, months)` from `@saasicat/nest` | `calendarMonthsAfterInZone(at, months, timeZone)` from `@saasicat/core`                |
 
 A `calendar` is a `BillingCalendar`, `{ timeZone, anchorDay }`, and `billingCalendarOf(row)` from
 `@saasicat/nest` reads it off a subscription row: its `billingTimeZone`, UTC where that is empty,
@@ -5980,6 +5983,20 @@ once. Every input read from a subscription row now requires `billingTimeZone` be
 `RetiringSubscription` (`retirementReach`, `bundleRetirementReach`), `PlanCalendarSource` and
 `PlanChangeContext`. Each is required rather than optional so that a call that forgets it stops
 compiling instead of counting in UTC without a word.
+
+A window still to be opened is counted in the installation's zone, not in the row's: the first paid
+window at the end of a trial, and the window a scheduled change opens when it lands. The date a
+retirement takes effect and the date a cancellation declared after its notice window lands count
+the periods past that moment there, in the rhythm the change lands in (`SC-SUB-051`). A yearly
+subscription moving to monthly, cancelled after its notice window, ends at a month end of the new
+window rather than a year after its term end. `decideCancellationFor` takes the installation's zone
+for that, and `CancellableSubscription` requires `pendingPlan`, `pendingBillingCycle` and
+`pendingEffectiveAt`, the columns as stored. An add-on booked inside the plan's current period ends
+its first period on the first of the plan's days after the booking, counted on from the start of
+that period and never past its end, so `BundleFirstPeriodInput` and `AddBundleToSubscriptionInput`
+require `planPeriodStart`, the subscription's `currentPeriodStart`. Counted back from the period's
+end, a period end the clocks moved from half past two to three put a boundary into the middle of a
+period that began at half past two.
 
 1. **Adopt the changed `prisma-fragments/01-subscription.prisma`** — `billingTimeZone String?`
    beside `billingAnchorDay` — and run the migration once, before `db push` where you use one. It

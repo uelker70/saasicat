@@ -89,6 +89,13 @@ _Tested by:_
         - with nothing at all it says so, rather than inventing a day
         - a value that cannot be a day of a month is treated as absent
         - the preview and the booking reach the same day for the same subscription
+- `packages/nest/tests/an-add-on-meets-the-boundary-its-plan-has.test.js`
+    - an add-on counted from where its plan’s period began
+        - ${name}, with the period’s start and without it
+        - a period ending at two in the afternoon is met at two in the afternoon
+        - a booking a minute before the plan’s period began ends where that period begins
+        - however the plan’s day is stored, never past the end of the plan’s period
+        - a booking after the plan’s period ended takes the next month
 
 <!-- END proof -->
 

@@ -6,6 +6,7 @@ import {
     withAnchorFrom,
     type BillingCalendar,
 } from './billing-period.js';
+import { windowOpenedBy, type WindowAChangeOpens } from './scheduled-change.js';
 
 // When a cancellation lands.
 //
@@ -49,6 +50,18 @@ export interface CancellationInput {
      * customer had just been charged for.
      */
     calendar: BillingCalendar;
+    /**
+     * The window a change scheduled on the subscription opens when it lands,
+     * or null where none is scheduled (`decideCancellationFor` reads it off
+     * the subscription).
+     *
+     * The hard cut counts on past the term end, and from where the change
+     * lands the periods are the new window's: in the rhythm it lands in, and
+     * in the calendar it is opened in, the installation's. Counted on in the
+     * window running now, a yearly subscription moving to monthly would be
+     * held a year past its term end where the next month would do.
+     */
+    windowAChangeOpens: WindowAChangeOpens | null;
 }
 
 export interface CancellationDecision {
@@ -127,11 +140,21 @@ export function decideCancellation(input: CancellationInput): CancellationDecisi
     // date already carries — a port that omits `billingAnchorDay` cannot be
     // rescued here. What this removes is the compounding, not the original
     // loss.
-    const stepping = withAnchorFrom(input.calendar, termEndsAt);
-    let effectiveAt = advanceOneCycle(termEndsAt, billingCycle, stepping);
-    while (effectiveAt.getTime() - now.getTime() < noticePeriodDays * DAY_MS) {
-        effectiveAt = advanceOneCycle(effectiveAt, billingCycle, stepping);
-    }
+    let rhythm = billingCycle;
+    let stepping: BillingCalendar = withAnchorFrom(input.calendar, termEndsAt);
+    // `?? null`: reached from JavaScript too, where an omitted field says
+    // nothing is scheduled.
+    const opens = input.windowAChangeOpens ?? null;
+    let opened = false;
+    let effectiveAt = termEndsAt;
+    do {
+        if (opens && !opened && effectiveAt >= opens.at) {
+            rhythm = opens.cycle;
+            stepping = opens.calendar;
+            opened = true;
+        }
+        effectiveAt = advanceOneCycle(effectiveAt, rhythm, stepping);
+    } while (effectiveAt.getTime() - now.getTime() < noticePeriodDays * DAY_MS);
     return { effectiveAt, termEndsAt, afterNoticeDeadline: true, noticeDeadline };
 }
 
@@ -177,6 +200,10 @@ export interface CancellableSubscription {
     billingAnchorDay?: number | null;
     /** The zone the window counts its periods in, or null for UTC (`billingCalendarOf`). */
     billingTimeZone: string | null;
+    /** A change scheduled on the subscription: the plan, the rhythm and when it lands. */
+    pendingPlan: string | null;
+    pendingBillingCycle: string | null;
+    pendingEffectiveAt: Date | null;
 }
 
 /**
@@ -201,11 +228,15 @@ export interface CancellableSubscription {
  * billed for the remainder and the customer keeps what they were given. Ending
  * it on the spot would take the trial away as the price of saying they do not
  * want to convert.
+ *
+ * `timeZone` is the installation's: a change scheduled on the subscription
+ * opens its window there (`CancellationInput.windowAChangeOpens`).
  */
 export function decideCancellationFor(
     sub: CancellableSubscription,
     now: Date,
     noticePeriodDays: number,
+    timeZone: string,
 ): CancellationDecision {
     const isTrial = sub.status === 'TRIAL';
     return decideCancellation({
@@ -217,5 +248,6 @@ export function decideCancellationFor(
         billingCycle: sub.billingCycle,
         noticePeriodDays: isTrial ? 0 : noticePeriodDays,
         calendar: billingCalendarOf(sub),
+        windowAChangeOpens: windowOpenedBy(sub, timeZone),
     });
 }

@@ -49,6 +49,10 @@ term are counted in the installation's zone as well (`SC-SUB-053`).
   months of a retirement's lead and of the twelve months between two
   retirements were counted in UTC, so a notice arriving at half past midnight
   on 1 March in Berlin counted from 28 February.
+- Fixed: a cancellation declared after its notice deadline, on a subscription
+  with a change of rhythm scheduled, was held one period of the old rhythm
+  past the term end: a year for a yearly plan moving to monthly. It lands at
+  the end of the next period of the window the change opens.
 
 The upgrade guide lists every changed signature, in "A billing window is
 counted in the installation's calendar".

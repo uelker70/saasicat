@@ -240,7 +240,7 @@ export class BundleVersionOfferService {
         now: Date,
     ): Date | null {
         if (!this.scheduledSwitches?.canRun()) return null;
-        const at = bookingTermEndOf(booking, sub, now);
+        const at = bookingTermEndOf(booking, sub, now, installationZoneOf(this.settings));
         if (!at || bookingOverBy(booking, cancellationLandsAt(sub), at)) return null;
         return bundleVersionNotOnSale(offered, bundle, at) ? null : at;
     }
@@ -250,14 +250,16 @@ export class BundleVersionOfferService {
  * The end of the booking's running term at `now`: the later of the end of the
  * period it is in and its minimum term, never after the subscription ends —
  * the moment a cancellation declared now would take effect. Null where the
- * booking carries no period an end can be counted from.
+ * booking carries no period an end can be counted from. `timeZone` is the
+ * installation's (`bookingPeriodEndOf`).
  */
 export function bookingTermEndOf(
     booking: SubscriptionBundleRecord,
     sub: SubscriptionUsageRecord,
     now: Date,
+    timeZone: string,
 ): Date | null {
-    const periodEnd = bookingPeriodEndOf(booking, sub, now);
+    const periodEnd = bookingPeriodEndOf(booking, sub, now, timeZone);
     if (!periodEnd) return null;
     return resolveBundleCancelEffectiveAt({
         canceledAt: now,

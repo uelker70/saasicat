@@ -7,14 +7,21 @@
 // could not be then (`SC-SUB-046`) — never inside a term, where the customer has
 // paid for the version they are on. A term is the period of the
 // subscription's rhythm; a subscription still in its trial counts its terms
-// from the end of the trial, and one with a change of rhythm scheduled counts
-// them in the new rhythm from the day it lands.
+// from the end of the trial, and one with a change scheduled counts them in
+// the rhythm it lands in from the day it lands.
+//
+// The terms of the window running now are counted in the calendar its row
+// records (`billingCalendarOf`). A window still to be opened — the first paid
+// one at the end of a trial, the one a scheduled change opens — is opened in
+// the installation's zone and billed on the day it opens there, so its terms
+// are counted in that calendar: counted on in the row's, they would name a day
+// inside a period already paid for wherever the two zones read the day or the
+// time apart.
 
 import {
     addDaysToDay,
     calendarMonthsAfterInZone,
     dayInZone,
-    dayOfMonthInZone,
     type BillingCycle,
     type CalendarDay,
     type RetirementSkipReason,
@@ -22,8 +29,14 @@ import {
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
-import { advanceOneCycle, billingCalendarOf, periodEndAfter } from './billing-period.js';
-import { rhythmTheChangeLandsIn } from './scheduled-change.js';
+import {
+    advanceOneCycle,
+    billingCalendarOf,
+    periodEndAfter,
+    withAnchorFrom,
+    type BillingCalendar,
+} from './billing-period.js';
+import { calendarOpenedAt, rhythmTheChangeLandsIn, windowOpenedBy } from './scheduled-change.js';
 
 /** Calendar months between a notice reaching the subscriber and the earliest effective date. */
 export const RETIREMENT_LEAD_MONTHS = 3;
@@ -87,6 +100,7 @@ export function retirementReach(
     const effective = effectiveDate(
         sub,
         calendarMonthsAfterInZone(toldAt, RETIREMENT_LEAD_MONTHS, timeZone),
+        timeZone,
     );
     if (!effective) return { reached: false, reason: 'no-term' };
     const effectiveAt = effective.at;
@@ -151,46 +165,59 @@ function scheduledRhythm(sub: RhythmOf): { at: Date; cycle: BillingCycle } | nul
 
 /**
  * The first term end at or after `earliest`, counted the way the subscription
- * is billed — in its new rhythm from the day a scheduled change of rhythm
- * lands — and the rhythm it is billed in from then. An add-on billed with the
- * plan ends with these terms too (`bundleRetirementReach`).
+ * is billed — in the rhythm a scheduled change lands in from the day it lands,
+ * and in `timeZone`, the installation's, for every window still to be opened —
+ * and the rhythm it is billed in from then. An add-on billed with the plan
+ * ends with these terms too (`bundleRetirementReach`).
  */
 export function effectiveDate(
     sub: RetiringSubscription,
     earliest: Date,
+    timeZone: string,
 ): { at: Date; billingCycle: BillingCycle } | null {
     const cycle = sub.billingCycle as BillingCycle;
-    const inTrial = sub.status === 'TRIAL' && sub.trialEndsAt !== null;
-    // The terms are counted in the calendar of the subscription's window.
-    const calendar = billingCalendarOf(sub);
-    const { timeZone } = calendar;
-    // Where the terms are counted from, and the day of the month they fall on:
-    // the end of the trial, which opens the first paid period; otherwise the
-    // end of the period running now, on the day the subscription is billed.
-    const first = inTrial
-        ? sub.trialEndsAt
-        : (sub.currentPeriodEnd ??
-          (sub.startedAt ? periodEndAfter(sub.startedAt, cycle, earliest, calendar) : null));
-    if (!first) return null;
-    const dayOf = (at: Date) => dayOfMonthInZone(at, timeZone);
-    const anchor = inTrial
-        ? dayOf(first)
-        : (calendar.anchorDay ??
-          (sub.currentPeriodStart ? dayOf(sub.currentPeriodStart) : dayOf(first)));
-    const change = scheduledRhythm(sub);
+    // Where the terms are counted from, and in which calendar: the end of the
+    // trial, which opens the first paid window; otherwise the end of the
+    // period running now, in the calendar of its window.
+    const start =
+        sub.status === 'TRIAL' && sub.trialEndsAt !== null
+            ? { first: sub.trialEndsAt, calendar: calendarOpenedAt(sub.trialEndsAt, timeZone) }
+            : runningTerms(sub, cycle, earliest);
+    if (!start) return null;
+    const opens = windowOpenedBy(sub, timeZone);
+    let { calendar } = start;
     let rhythm = cycle;
-    let day = anchor;
-    let boundary = new Date(first);
+    let opened = false;
+    let boundary = new Date(start.first);
     while (boundary < earliest) {
-        // A change of rhythm lands at the end of a term, and the terms after it
-        // run in the new rhythm, counted from that day.
-        if (change && rhythm !== change.cycle && boundary >= change.at) {
-            boundary = new Date(change.at);
-            rhythm = change.cycle;
-            day = dayOf(change.at);
+        // A scheduled change lands at the end of a term and opens a window
+        // there, whose terms run in the rhythm it lands in, counted from that
+        // day.
+        if (opens && !opened && boundary >= opens.at) {
+            boundary = new Date(opens.at);
+            rhythm = opens.cycle;
+            calendar = opens.calendar;
+            opened = true;
             if (boundary >= earliest) break;
         }
-        boundary = advanceOneCycle(boundary, rhythm, { timeZone, anchorDay: day });
+        boundary = advanceOneCycle(boundary, rhythm, calendar);
     }
     return { at: boundary, billingCycle: rhythmAt(sub, boundary) };
+}
+
+/**
+ * The end of the period running now and the calendar of its window, its day
+ * the stored anchor, else the day the window opened, else the day of that end.
+ */
+function runningTerms(
+    sub: RetiringSubscription,
+    cycle: BillingCycle,
+    earliest: Date,
+): { first: Date; calendar: BillingCalendar } | null {
+    const calendar = billingCalendarOf(sub);
+    const first =
+        sub.currentPeriodEnd ??
+        (sub.startedAt ? periodEndAfter(sub.startedAt, cycle, earliest, calendar) : null);
+    if (!first) return null;
+    return { first, calendar: withAnchorFrom(calendar, sub.currentPeriodStart ?? first) };
 }
