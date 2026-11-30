@@ -20,14 +20,14 @@ const UTC = { timeZone: 'UTC', anchorDay: null };
 
 test('initialPeriodWindow MONTHLY — exactly 1 month', () => {
     const start = new Date('2026-01-15T12:00:00Z');
-    const w = initialPeriodWindow(start, 'MONTHLY');
+    const w = initialPeriodWindow(start, 'MONTHLY', 'UTC');
     assert.equal(w.start.toISOString(), '2026-01-15T12:00:00.000Z');
     assert.equal(w.end.toISOString(), '2026-02-15T12:00:00.000Z');
 });
 
 test('initialPeriodWindow YEARLY — exactly 1 year', () => {
     const start = new Date('2026-01-15T12:00:00Z');
-    const w = initialPeriodWindow(start, 'YEARLY');
+    const w = initialPeriodWindow(start, 'YEARLY', 'UTC');
     assert.equal(w.end.toISOString(), '2027-01-15T12:00:00.000Z');
 });
 
@@ -35,7 +35,7 @@ test('initialPeriodWindow DST transition — UTC-stable', () => {
     // 2026-10-27 is the DST switch in Europe. UTC methods must keep the day
     // unchanged and set it to 11-27.
     const start = new Date('2026-10-27T00:00:00Z');
-    const w = initialPeriodWindow(start, 'MONTHLY');
+    const w = initialPeriodWindow(start, 'MONTHLY', 'UTC');
     assert.equal(w.end.toISOString(), '2026-11-27T00:00:00.000Z');
 });
 

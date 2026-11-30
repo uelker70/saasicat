@@ -119,6 +119,13 @@ const NO_SUCH_VERSION = '00000000-0000-4000-8000-000000000000';
 /** An id no booking carries. */
 const NO_SUCH_BOOKING = '00000000-0000-4000-8000-000000000001';
 
+/**
+ * The installation's zone a write is made in, where a scenario is not about
+ * zones: a window it opens is billed on the UTC day of its start, which the
+ * scenarios name.
+ */
+const UTC_INSTALLATION = 'UTC';
+
 /** When the subscriber agreed to a contract's terms, where a scenario does not ask. */
 const AGREED_AT = new Date('2026-01-01T00:00:00.000Z');
 
@@ -1053,6 +1060,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     cycle: 'YEARLY',
                     periodStart: null,
                     periodEnd: null,
+                    timeZone: UTC_INSTALLATION,
                     nextStatus: null,
                     // The row has no cancellation, so this claims it.
                     expectedCanceledAt: null,
@@ -1131,6 +1139,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     cycle: 'MONTHLY',
                     periodStart,
                     periodEnd: new Date(periodStart.getTime() + 30 * 24 * 60 * 60 * 1000),
+                    timeZone: UTC_INSTALLATION,
                     nextStatus: null,
                     expectedCanceledAt: null,
                     keepsBoundVersion: false,
@@ -1158,6 +1167,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'MONTHLY',
                         periodStart: null,
                         periodEnd: null,
+                        timeZone: UTC_INSTALLATION,
                         nextStatus: null,
                         expectedCanceledAt: null,
                         keepsBoundVersion: false,
@@ -1207,6 +1217,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'MONTHLY',
                         periodStart: new Date('2026-05-01T00:00:00.000Z'),
                         periodEnd: new Date('2026-06-01T00:00:00.000Z'),
+                        timeZone: UTC_INSTALLATION,
                         nextStatus: null,
                         expectedCanceledAt: null,
                         keepsBoundVersion: false,
@@ -1275,6 +1286,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 cycle: 'YEARLY',
                 periodStart: new Date('2026-05-01T00:00:00.000Z'),
                 periodEnd: new Date('2027-05-01T00:00:00.000Z'),
+                timeZone: UTC_INSTALLATION,
                 nextStatus: null,
                 expectedCanceledAt: null,
                 keepsBoundVersion,
@@ -1374,6 +1386,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     ...toYearly(false),
                     periodStart: null,
                     periodEnd: null,
+                    timeZone: UTC_INSTALLATION,
                     quotedPlanVersionId: tenant.live,
                 });
 
@@ -1436,6 +1449,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     ...toYearly(false),
                     periodStart: null,
                     periodEnd: null,
+                    timeZone: UTC_INSTALLATION,
                     quotedPlanVersionId: tenant.live,
                     expectedPlanVersionId: tenant.live,
                 });
@@ -1466,6 +1480,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     ...toYearly(false),
                     periodStart: null,
                     periodEnd: null,
+                    timeZone: UTC_INSTALLATION,
                     quotedPlanVersionId: tenant.live,
                     quotedVersionOnly: true,
                     expectedPlanVersionId: tenant.bound,
@@ -1559,6 +1574,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'MONTHLY',
                         periodStart: null,
                         periodEnd: null,
+                        timeZone: UTC_INSTALLATION,
                         nextStatus: null,
                         expectedCanceledAt: null,
                         expectedPlanVersionId: tenant.bound,
@@ -1584,6 +1600,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     cycle: 'MONTHLY',
                     periodStart: null,
                     periodEnd: null,
+                    timeZone: UTC_INSTALLATION,
                     nextStatus: null,
                     expectedCanceledAt: null,
                     expectedPlanVersionId: successor,
@@ -1707,6 +1724,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'MONTHLY',
                         periodStart: new Date('2026-01-31T00:00:00.000Z'),
                         periodEnd: new Date('2026-02-28T00:00:00.000Z'),
+                        timeZone: UTC_INSTALLATION,
                         nextStatus: 'PAST_DUE',
                         expectedCanceledAt: null,
                         keepsBoundVersion: true,
@@ -1717,6 +1735,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'MONTHLY',
                         periodStart: null,
                         periodEnd: null,
+                        timeZone: UTC_INSTALLATION,
                         nextStatus: null,
                         expectedCanceledAt: null,
                         keepsBoundVersion: true,
@@ -1726,6 +1745,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             currentPeriodStart: new Date('2026-02-28T00:00:00.000Z'),
                             currentPeriodEnd: new Date('2026-03-31T00:00:00.000Z'),
                             billingAnchorDay: 31,
+                            billingTimeZone: UTC_INSTALLATION,
                             scheduledChange: NO_SCHEDULED_CHANGE,
                             asChanged: {
                                 plan: 'LOYAL',
@@ -1734,6 +1754,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                                 currentPeriodStart: new Date('2026-01-31T00:00:00.000Z'),
                                 currentPeriodEnd: new Date('2026-02-28T00:00:00.000Z'),
                                 billingAnchorDay: 31,
+                                billingTimeZone: UTC_INSTALLATION,
                                 scheduledChange: NO_SCHEDULED_CHANGE,
                             },
                         },
@@ -1759,6 +1780,9 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'YEARLY',
                         periodStart: new Date('2026-03-10T00:00:00.000Z'),
                         periodEnd: new Date('2027-03-10T00:00:00.000Z'),
+                        // An installation in Berlin since the window it puts
+                        // back was opened in UTC: both go back.
+                        timeZone: 'Europe/Berlin',
                         nextStatus: 'ACTIVE',
                         expectedCanceledAt: null,
                         expectedPlanVersionId: tenant.bound,
@@ -1773,9 +1797,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         [
                             afterChange?.status,
                             afterChange?.billingAnchorDay,
+                            afterChange?.billingTimeZone,
                             afterChange?.pendingPlan,
                         ],
-                        ['ACTIVE', 10, null],
+                        ['ACTIVE', 10, 'Europe/Berlin', null],
                         'the change moved what is put back',
                     );
 
@@ -1786,6 +1811,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         currentPeriodStart: read.currentPeriodStart,
                         currentPeriodEnd: read.currentPeriodEnd,
                         billingAnchorDay: read.billingAnchorDay ?? null,
+                        billingTimeZone: read.billingTimeZone,
                         scheduledChange: {
                             pendingPlan: read.pendingPlan,
                             pendingBillingCycle: read.pendingBillingCycle,
@@ -1799,6 +1825,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: read.billingCycle,
                         periodStart: null,
                         periodEnd: null,
+                        timeZone: UTC_INSTALLATION,
                         nextStatus: null,
                         expectedCanceledAt: null,
                         expectedPlanVersionId: successor.planVersionId,
@@ -1811,6 +1838,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             currentPeriodStart: before.currentPeriodStart,
                             currentPeriodEnd: before.currentPeriodEnd,
                             billingAnchorDay: before.billingAnchorDay ?? null,
+                            billingTimeZone: before.billingTimeZone,
                             scheduledChange: before.scheduledChange,
                             asChanged: subscriptionAsChanged(before, change),
                         },
@@ -1827,6 +1855,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     currentPeriodStart: row?.currentPeriodStart?.toISOString(),
                     currentPeriodEnd: row?.currentPeriodEnd?.toISOString(),
                     billingAnchorDay: row?.billingAnchorDay,
+                    billingTimeZone: row?.billingTimeZone,
                     pendingPlan: row?.pendingPlan,
                     pendingBillingCycle: row?.pendingBillingCycle,
                     pendingEffectiveAt: row?.pendingEffectiveAt?.toISOString(),
@@ -1881,6 +1910,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                                     cycle: 'YEARLY',
                                     periodStart: null,
                                     periodEnd: null,
+                                    timeZone: UTC_INSTALLATION,
                                     nextStatus: 'PAST_DUE',
                                     expectedCanceledAt: null,
                                     keepsBoundVersion: true,
@@ -1928,6 +1958,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     ...toYearly(false),
                     periodStart: null,
                     periodEnd: null,
+                    timeZone: UTC_INSTALLATION,
                     quotedPlanVersionId: tenant.live,
                 });
 
@@ -2140,6 +2171,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     cycle: 'MONTHLY',
                     periodStart: null,
                     periodEnd: null,
+                    timeZone: UTC_INSTALLATION,
                     nextStatus: null,
                     expectedCanceledAt: null,
                 },
@@ -2205,6 +2237,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         cycle: 'MONTHLY',
                         periodStart: null,
                         periodEnd: null,
+                        timeZone: UTC_INSTALLATION,
                         nextStatus: null,
                         expectedCanceledAt: null,
                     },
@@ -17537,6 +17570,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 cycle: 'MONTHLY',
                 periodStart: CAME_BACK,
                 periodEnd: NEXT_PERIOD,
+                timeZone: UTC_INSTALLATION,
                 expectedCanceledEffectiveAt: LANDED,
                 planVersionId,
             });
@@ -17611,6 +17645,36 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     trialEndsAt: TRIAL_ENDED.toISOString(),
                     customLimits: null,
                 });
+            });
+
+            test('records the day its window opens on in the zone it is opened in, and the zone', async (t) => {
+                const writer = writerOr(t);
+                if (!writer) return;
+                const { onSale } = await ended('tenant-back-in-berlin');
+                // Half past midnight on 20 October in Berlin, still the 19th in
+                // UTC; a month on is half past midnight on 20 November there.
+                const cameBack = new Date('2026-10-19T22:30:00.000Z');
+                const monthOn = new Date('2026-11-19T23:30:00.000Z');
+
+                const started = await writer.startAgain('tenant-back-in-berlin', {
+                    ...input('tenant-back-in-berlin', onSale),
+                    periodStart: cameBack,
+                    periodEnd: monthOn,
+                    timeZone: 'Europe/Berlin',
+                });
+
+                assert.equal(started.claimed, true);
+                const read =
+                    await harness.adapter.subscriptionUsage?.findForTenant('tenant-back-in-berlin');
+                assert.deepEqual(
+                    [
+                        read?.currentPeriodStart?.toISOString(),
+                        read?.currentPeriodEnd?.toISOString(),
+                        read?.billingAnchorDay,
+                        read?.billingTimeZone,
+                    ],
+                    [cameBack.toISOString(), monthOn.toISOString(), 20, 'Europe/Berlin'],
+                );
             });
 
             test('carries none of the special terms it ended into its next return', async (t) => {
@@ -18354,6 +18418,221 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         'and the same in a list of the version',
                     );
                 }
+            });
+        });
+
+        describe('the calendar a window is opened in', () => {
+            /** Half past midnight on 31 January in Berlin, still 30 January in UTC. */
+            const NIGHT = new Date('2027-01-30T23:30:00.000Z');
+            /** Half past midnight on 28 February in Berlin: a month on there. */
+            const MONTH_ON = new Date('2027-02-27T23:30:00.000Z');
+            const BERLIN = 'Europe/Berlin';
+
+            /** A subscription to `IN_A_WINDOW` with no window and no zone, and the ports that write and read it. */
+            async function subscribed(t: TestContext, tenantId: string) {
+                const writer = harness.adapter.tenantSubscriptionWrite;
+                const usage = harness.adapter.subscriptionUsage;
+                if (!writer) {
+                    missing(t, 'atomicPlanBinding');
+                    return null;
+                }
+                if (!usage) {
+                    missing(t, 'subscriptionUsage');
+                    return null;
+                }
+                const { planVersionId } = await harness.seed.createPlanVersion({
+                    planKey: `IN_A_WINDOW_${tenantId}`,
+                    version: 1,
+                    quotas: {},
+                    features: [],
+                    published: true,
+                });
+                await harness.seed.createSubscription({
+                    tenantId,
+                    plan: `IN_A_WINDOW_${tenantId}`,
+                    planVersionId,
+                    billingCycle: 'MONTHLY',
+                });
+                return { writer, usage, plan: `IN_A_WINDOW_${tenantId}` };
+            }
+
+            /** The plan change that keeps the plan and its version, opening `window` in `timeZone`. */
+            const keepingThePlan = (
+                plan: string,
+                timeZone: string,
+                window: { start: Date; end: Date } | null,
+            ): ImmediatePlanChangeInput => ({
+                planId: plan,
+                cycle: 'MONTHLY',
+                periodStart: window?.start ?? null,
+                periodEnd: window?.end ?? null,
+                timeZone,
+                nextStatus: null,
+                expectedCanceledAt: null,
+                keepsBoundVersion: true,
+                quotedPlanVersionId: null,
+            });
+
+            /** The window and the calendar the row records, as a reader is told them. */
+            const calendarOf = (row: SubscriptionUsageRecord | null) => [
+                row?.currentPeriodStart?.toISOString() ?? null,
+                row?.currentPeriodEnd?.toISOString() ?? null,
+                row?.billingAnchorDay ?? null,
+                row?.billingTimeZone ?? null,
+            ];
+
+            const OPENED_IN_BERLIN = [NIGHT.toISOString(), MONTH_ON.toISOString(), 31, BERLIN];
+
+            /**
+             * The take-back of `change` over a row read as `read`, which had no
+             * window: its period, day and zone written back as read, claimed
+             * only while the row is as `change` left it.
+             */
+            const takingBack = (
+                read: SubscriptionUsageRecord,
+                change: ImmediatePlanChangeInput,
+            ): ImmediatePlanChangeInput => {
+                const before: PlanChangeColumns = {
+                    plan: read.plan,
+                    billingCycle: read.billingCycle,
+                    status: read.status,
+                    currentPeriodStart: read.currentPeriodStart,
+                    currentPeriodEnd: read.currentPeriodEnd,
+                    billingAnchorDay: read.billingAnchorDay ?? null,
+                    billingTimeZone: read.billingTimeZone,
+                    scheduledChange: NO_SCHEDULED_CHANGE,
+                };
+                return {
+                    ...keepingThePlan(read.plan, BERLIN, null),
+                    putsBack: {
+                        status: before.status,
+                        currentPeriodStart: before.currentPeriodStart,
+                        currentPeriodEnd: before.currentPeriodEnd,
+                        billingAnchorDay: before.billingAnchorDay ?? null,
+                        billingTimeZone: before.billingTimeZone,
+                        scheduledChange: NO_SCHEDULED_CHANGE,
+                        asChanged: subscriptionAsChanged(before, change),
+                    },
+                };
+            };
+
+            test('by a plan change is billed on the day it opens in that zone, and records the zone', async (t) => {
+                const tenantId = 'tenant-opened-by-a-change';
+                const given = await subscribed(t, tenantId);
+                if (!given) return;
+
+                const change = await given.writer.changePlanImmediate(
+                    tenantId,
+                    keepingThePlan(given.plan, BERLIN, { start: NIGHT, end: MONTH_ON }),
+                );
+
+                assert.equal(change.claimed, true);
+                assert.deepEqual(
+                    calendarOf(await given.usage.findForTenant(tenantId)),
+                    OPENED_IN_BERLIN,
+                );
+            });
+
+            test('by an activation the store makes whole', async (t) => {
+                const tenantId = 'tenant-opened-by-an-activation';
+                const given = await subscribed(t, tenantId);
+                if (!given) return;
+                if (!given.writer.applyOnboardingSelection) {
+                    missing(t, 'atomicOnboarding');
+                    return;
+                }
+
+                await given.writer.applyOnboardingSelection(
+                    tenantId,
+                    {
+                        planId: given.plan,
+                        cycle: 'MONTHLY',
+                        periodStart: NIGHT,
+                        periodEnd: MONTH_ON,
+                        timeZone: BERLIN,
+                        nextStatus: 'ACTIVE',
+                        expectedCanceledAt: null,
+                    },
+                    null,
+                );
+
+                assert.deepEqual(
+                    calendarOf(await given.usage.findForTenant(tenantId)),
+                    OPENED_IN_BERLIN,
+                );
+            });
+
+            test('is left as it is by a write that opens none, whatever zone it names', async (t) => {
+                const tenantId = 'tenant-window-left-as-it-is';
+                const given = await subscribed(t, tenantId);
+                if (!given) return;
+                await given.writer.changePlanImmediate(
+                    tenantId,
+                    keepingThePlan(given.plan, BERLIN, { start: NIGHT, end: MONTH_ON }),
+                );
+
+                const change = await given.writer.changePlanImmediate(
+                    tenantId,
+                    keepingThePlan(given.plan, 'America/New_York', null),
+                );
+
+                assert.equal(change.claimed, true);
+                assert.deepEqual(
+                    calendarOf(await given.usage.findForTenant(tenantId)),
+                    OPENED_IN_BERLIN,
+                );
+            });
+
+            test('is taken back with the change, to a row that recorded no zone', async (t) => {
+                const tenantId = 'tenant-window-taken-back';
+                const given = await subscribed(t, tenantId);
+                if (!given) return;
+                const read = await given.usage.findForTenant(tenantId);
+                assert.ok(read);
+                const change = keepingThePlan(given.plan, BERLIN, { start: NIGHT, end: MONTH_ON });
+                await given.writer.changePlanImmediate(tenantId, change);
+
+                const takenBack = await given.writer.changePlanImmediate(
+                    tenantId,
+                    takingBack(read, change),
+                );
+
+                assert.equal(takenBack.claimed, true);
+                assert.deepEqual(calendarOf(await given.usage.findForTenant(tenantId)), [
+                    null,
+                    null,
+                    null,
+                    null,
+                ]);
+            });
+
+            test('is not taken back over the same window opened since in another zone', async (t) => {
+                const tenantId = 'tenant-window-opened-again';
+                const given = await subscribed(t, tenantId);
+                if (!given) return;
+                const read = await given.usage.findForTenant(tenantId);
+                assert.ok(read);
+                const change = keepingThePlan(given.plan, BERLIN, { start: NIGHT, end: MONTH_ON });
+                await given.writer.changePlanImmediate(tenantId, change);
+                // Half past midnight on 31 January in Paris too: the same
+                // period and the same day, only the zone differs.
+                await given.writer.changePlanImmediate(
+                    tenantId,
+                    keepingThePlan(given.plan, 'Europe/Paris', { start: NIGHT, end: MONTH_ON }),
+                );
+
+                const takenBack = await given.writer.changePlanImmediate(
+                    tenantId,
+                    takingBack(read, change),
+                );
+
+                assert.equal(takenBack.claimed, false);
+                assert.deepEqual(calendarOf(await given.usage.findForTenant(tenantId)), [
+                    NIGHT.toISOString(),
+                    MONTH_ON.toISOString(),
+                    31,
+                    'Europe/Paris',
+                ]);
             });
         });
 

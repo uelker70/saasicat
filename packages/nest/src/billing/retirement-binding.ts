@@ -21,16 +21,19 @@ type Version = Pick<RetiredVersionRef, 'planVersionId' | 'planKey'>;
  * keeping its period and its term. Claimed only while it is still bound to the
  * version retired with the cancellation as read, and binding the replacement
  * or nothing: one that no longer takes bookings is not bound.
- * `keepsPendingChange` keeps a change the subscriber scheduled.
+ * `keepsPendingChange` keeps a change the subscriber scheduled; `timeZone` is
+ * the installation's (`ImmediatePlanChangeInput.timeZone`).
  */
 export function bindReplacement(
     writes: TenantSubscriptionWritePort,
     tenantId: string,
     sub: Subscription,
     notice: Retirement,
+    timeZone: string,
     keepsPendingChange: boolean,
 ): Promise<{ claimed: boolean }> {
     return rebind(writes, tenantId, sub, notice.retired, notice.replacement, {
+        timeZone,
         keepsPendingChange,
         restoresQuotedVersion: false,
     });
@@ -52,6 +55,7 @@ export async function bindRetiredAgain(
     tenantId: string,
     sub: Subscription,
     notice: Retirement,
+    timeZone: string,
     logger: Pick<Logger, 'error'>,
 ): Promise<boolean> {
     let why: string;
@@ -63,6 +67,7 @@ export async function bindRetiredAgain(
             notice.replacement,
             notice.retired,
             {
+                timeZone,
                 keepsPendingChange: true,
                 restoresQuotedVersion: true,
             },
@@ -86,14 +91,16 @@ function rebind(
     from: Version,
     to: Version,
     options: Required<
-        Pick<ImmediatePlanChangeInput, 'keepsPendingChange' | 'restoresQuotedVersion'>
+        Pick<ImmediatePlanChangeInput, 'timeZone' | 'keepsPendingChange' | 'restoresQuotedVersion'>
     >,
 ): Promise<{ claimed: boolean }> {
     return writes.changePlanImmediate(tenantId, {
         planId: to.planKey,
         cycle: sub.billingCycle,
+        // The period and the term stay as they are: no window opens.
         periodStart: null,
         periodEnd: null,
+        timeZone: options.timeZone,
         nextStatus: null,
         expectedCanceledAt: sub.canceledAt ?? null,
         expectedPlanVersionId: from.planVersionId,

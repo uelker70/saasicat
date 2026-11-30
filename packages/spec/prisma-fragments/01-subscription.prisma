@@ -76,7 +76,8 @@ model Subscription {
     // field. Readers treat null as "the period end is the answer".
     minimumTermUntil DateTime?
 
-    // The day of the month this subscription is billed on, 1–31.
+    // The day of the month this subscription is billed on, 1–31, as a clock in
+    // `billingTimeZone` reads it.
     //
     // Written when a period window is opened — at activation, and again at a
     // plan change that resets the window — and never rewritten by a renewal.

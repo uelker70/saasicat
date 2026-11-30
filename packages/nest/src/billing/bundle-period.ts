@@ -5,6 +5,7 @@ import {
     billingCalendarOf,
     periodEndAfter,
     retreatOneCycle,
+    withAnchorFrom,
     type BillingCalendar,
 } from './billing-period.js';
 
@@ -150,8 +151,7 @@ export function bundleFirstPeriodEnd(input: BundleFirstPeriodInput): Date | null
     // plan's anchor rather than from its period end, because the period end may
     // itself have been clamped by a short month and would then hand on the
     // wrong day — the drift the anchor exists to stop.
-    const { timeZone } = planCalendar;
-    const anchor = planCalendar.anchorDay ?? dayOfMonthInZone(planPeriodEnd, timeZone);
+    const { timeZone, anchorDay: anchor } = withAnchorFrom(planCalendar, planPeriodEnd);
     const thisMonth = onDayOfMonth(startedAt, anchor, planPeriodEnd, timeZone);
     if (thisMonth > startedAt) return thisMonth;
     return advanceOneCycle(thisMonth, 'MONTHLY', { timeZone, anchorDay: anchor });

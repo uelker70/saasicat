@@ -12,8 +12,9 @@ import {
  * back because the contract it has to come with could not be written
  * (`ImmediatePlanChangeInput.putsBack`, `SC-CHG-025`).
  *
- * A plan change may open a period, set the day the subscription is billed on,
- * make it active and clear the change it had scheduled. Its own input cannot
+ * A plan change may open a period, set the day the subscription is billed on
+ * and the zone that day is a day in, make it active and clear the change it
+ * had scheduled. Its own input cannot
  * undo any of that — a `null` there means "leave as it is" — so the state read
  * before the change is handed back whole, and written as given.
  */
@@ -27,6 +28,8 @@ export interface SubscriptionPutBack {
      * read it.
      */
     readonly billingAnchorDay: number | null;
+    /** `null` where the window records no zone, and is counted in UTC. */
+    readonly billingTimeZone: string | null;
     readonly scheduledChange: ScheduledChangeColumns;
     /**
      * The subscription as the change being put back left it
@@ -52,6 +55,8 @@ export interface PlanChangeColumns {
      * set it: nothing then says what the row holds, and it is not claimed.
      */
     readonly billingAnchorDay: number | null | undefined;
+    /** The zone the window counts its periods in, `null` for none recorded. */
+    readonly billingTimeZone: string | null;
     readonly scheduledChange: ScheduledChangeColumns;
 }
 
@@ -62,6 +67,7 @@ export interface PlanChangeWrite {
     readonly nextStatus: string | null;
     readonly periodStart: Date | null;
     readonly periodEnd: Date | null;
+    readonly timeZone: string;
     readonly keepsPendingChange?: boolean;
 }
 
@@ -74,7 +80,7 @@ export function subscriptionAsChanged(
     before: PlanChangeColumns,
     change: PlanChangeWrite,
 ): PlanChangeColumns {
-    const opened = columnsOfPeriodOpened(change.periodStart, change.periodEnd);
+    const opened = columnsOfPeriodOpened(change.periodStart, change.periodEnd, change.timeZone);
     return {
         plan: change.planId,
         billingCycle: change.cycle,
@@ -82,6 +88,7 @@ export function subscriptionAsChanged(
         currentPeriodStart: opened ? opened.currentPeriodStart : before.currentPeriodStart,
         currentPeriodEnd: opened ? opened.currentPeriodEnd : before.currentPeriodEnd,
         billingAnchorDay: opened ? opened.billingAnchorDay : before.billingAnchorDay,
+        billingTimeZone: opened ? opened.billingTimeZone : before.billingTimeZone,
         scheduledChange: {
             ...before.scheduledChange,
             ...scheduledChangeAfterWrite({ plan: before.plan, ...before.scheduledChange }, change),
@@ -98,6 +105,7 @@ export function columnsPutBack(
         currentPeriodStart: putBack.currentPeriodStart,
         currentPeriodEnd: putBack.currentPeriodEnd,
         billingAnchorDay: putBack.billingAnchorDay,
+        billingTimeZone: putBack.billingTimeZone,
         ...putBack.scheduledChange,
     };
 }

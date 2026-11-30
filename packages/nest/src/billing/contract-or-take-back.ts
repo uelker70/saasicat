@@ -160,6 +160,9 @@ async function takeBack(
             cycle: read.billingCycle,
             periodStart: null,
             periodEnd: null,
+            // Opens no window: the put-back writes the period, the day and the
+            // zone as they were read.
+            timeZone: change.wrote.timeZone,
             nextStatus: null,
             expectedCanceledAt: read.canceledAt ?? null,
             expectedPlanVersionId: change.boundAfter ?? undefined,
@@ -189,6 +192,7 @@ function putBackOf(read: SubscriptionUsageRecord, wrote: PlanChangeWrite): Subsc
         currentPeriodStart: read.currentPeriodStart,
         currentPeriodEnd: read.currentPeriodEnd,
         billingAnchorDay: read.billingAnchorDay,
+        billingTimeZone: read.billingTimeZone,
         scheduledChange: {
             pendingPlan: read.pendingPlan,
             pendingBillingCycle: read.pendingBillingCycle,
@@ -202,6 +206,7 @@ function putBackOf(read: SubscriptionUsageRecord, wrote: PlanChangeWrite): Subsc
         currentPeriodStart: before.currentPeriodStart,
         currentPeriodEnd: before.currentPeriodEnd,
         billingAnchorDay: before.billingAnchorDay ?? null,
+        billingTimeZone: before.billingTimeZone,
         scheduledChange: before.scheduledChange,
         asChanged: subscriptionAsChanged(before, wrote),
     };

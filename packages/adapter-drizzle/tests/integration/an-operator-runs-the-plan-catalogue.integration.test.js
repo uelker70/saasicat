@@ -349,6 +349,7 @@ describe("a tenant's own writes", () => {
             cycle: 'MONTHLY',
             periodStart: new Date('2026-02-15T00:00:00.000Z'),
             periodEnd: new Date('2026-03-15T00:00:00.000Z'),
+            timeZone: 'UTC',
             nextStatus: null,
             expectedCanceledAt: null,
         });
@@ -372,6 +373,7 @@ describe("a tenant's own writes", () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            timeZone: 'UTC',
             nextStatus: null,
             expectedCanceledAt: null,
         });
@@ -397,6 +399,7 @@ describe("a tenant's own writes", () => {
             cycle: 'YEARLY',
             periodStart: new Date('2026-06-01T00:00:00.000Z'),
             periodEnd: new Date('2027-06-01T00:00:00.000Z'),
+            timeZone: 'UTC',
             nextStatus: null,
             expectedCanceledAt: null,
             keepsBoundVersion,
@@ -473,6 +476,7 @@ describe("a tenant's own writes", () => {
                 cycle: 'MONTHLY',
                 periodStart: null,
                 periodEnd: null,
+                timeZone: 'UTC',
                 nextStatus: null,
                 expectedCanceledAt: null,
             }),
@@ -508,6 +512,7 @@ describe("a tenant's own writes", () => {
                 cycle: 'MONTHLY',
                 periodStart: null,
                 periodEnd: null,
+                timeZone: 'UTC',
                 nextStatus: null,
                 expectedCanceledAt: null,
             });
@@ -654,6 +659,7 @@ describe('the statements a tenant write sends', () => {
                 cycle: 'MONTHLY',
                 periodStart: null,
                 periodEnd: null,
+                timeZone: 'UTC',
                 nextStatus: null,
                 expectedCanceledAt: null,
             }),

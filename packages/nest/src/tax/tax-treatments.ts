@@ -1,5 +1,6 @@
 import { HttpException, UnprocessableEntityException } from '@nestjs/common';
 import {
+    installationZoneOf,
     TAX_ERROR_CODES,
     type BillingCycle,
     type InvoiceContentDraft,
@@ -63,24 +64,33 @@ function billingCycleOf(rhythm: TaxRhythm): BillingCycle {
     return rhythm === 'yearly' || rhythm === 'YEARLY' ? 'YEARLY' : 'MONTHLY';
 }
 
-/** The first period of `cycle` from `asOf`: what a price shown at `asOf` would first charge. */
-export function shownTaxPeriod(asOf: Date, cycle: TaxRhythm): TaxPeriod {
-    const { start, end } = initialPeriodWindow(asOf, billingCycleOf(cycle));
+/**
+ * The first period of `cycle` from `asOf`: what a price shown at `asOf` would
+ * first charge, counted in `timeZone` — the installation's, which a window
+ * opened then would be counted in (`initialPeriodWindow`).
+ */
+export function shownTaxPeriod(asOf: Date, cycle: TaxRhythm, timeZone: string): TaxPeriod {
+    const { start, end } = initialPeriodWindow(asOf, billingCycleOf(cycle), timeZone);
     return { from: start, until: end };
 }
 
 /**
  * The first period of a contract: one billing rhythm from `effectiveFrom`,
- * ending earlier where the contract itself ends earlier.
+ * counted in `timeZone` — the installation's, which the window it bills is
+ * opened in — and ending earlier where the contract itself ends earlier.
  */
-export function contractTaxPeriod(contract: {
-    effectiveFrom: Date;
-    effectiveUntil?: Date | null;
-    billingCycle: TaxRhythm;
-}): TaxPeriod {
+export function contractTaxPeriod(
+    contract: {
+        effectiveFrom: Date;
+        effectiveUntil?: Date | null;
+        billingCycle: TaxRhythm;
+    },
+    timeZone: string,
+): TaxPeriod {
     const { start, end } = initialPeriodWindow(
         contract.effectiveFrom,
         billingCycleOf(contract.billingCycle),
+        timeZone,
     );
     const until = contract.effectiveUntil;
     const endsEarlier = until != null && until.getTime() > start.getTime() && until < end;
@@ -97,6 +107,14 @@ export class TaxTreatments {
         private readonly settings: PlanCatalogSettings,
         private readonly bound: TaxAdapter | null,
     ) {}
+
+    /**
+     * The zone the installation reads its days in (`installationZoneOf`), which
+     * the period a rate is decided over is counted in (`contractTaxPeriod`).
+     */
+    get timeZone(): string {
+        return installationZoneOf(this.settings);
+    }
 
     /**
      * The country a shown rate applies to: the issuer's where an adapter
@@ -117,7 +135,10 @@ export class TaxTreatments {
      */
     shown(asOf: Date, cycle: TaxRhythm): AppliedTax {
         if (!this.bound) return rateOfTheFile(this.settings);
-        return this.decide(domesticOrigin(taxIssuerOf(this.settings)), shownTaxPeriod(asOf, cycle));
+        return this.decide(
+            domesticOrigin(taxIssuerOf(this.settings)),
+            shownTaxPeriod(asOf, cycle, this.timeZone),
+        );
     }
 
     /**

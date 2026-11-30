@@ -153,6 +153,8 @@ describe('the move at the date', () => {
                     cycle: 'MONTHLY',
                     periodStart: null,
                     periodEnd: null,
+                    // No window opens; the installation names no zone.
+                    timeZone: 'UTC',
                     nextStatus: null,
                     expectedCanceledAt: null,
                     expectedPlanVersionId: 'pv-1',
@@ -693,6 +695,8 @@ describe('the free switch before the date', () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            // No window opens; the installation names no zone.
+            timeZone: 'UTC',
             nextStatus: null,
             expectedCanceledAt: null,
             expectedPlanVersionId: 'pv-1',

@@ -7446,9 +7446,12 @@ _Tested by:_
         - holds the status the change set, or the one it found
         - holds the window the change opened, billed on the day it opened
         - holds the window and the billing day it found where it opened none
+        - records the zone of the window it opened, and the day it opened on there
+        - keeps the zone it found where it opened none, whatever the installation names now
         - has no change scheduled, unless it kept the one it found
     - the columns a put-back claims the row by
         - are every column it writes, each as the change left it
+        - claim the zone of a window the change opened
         - leave out a billing day nothing says, where the read did not carry it
 - `packages/nest/tests/a-cancellation-is-a-boundary.test.js`
     - a cancellation arriving while a plan change is being decided

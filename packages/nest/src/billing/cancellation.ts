@@ -1,10 +1,11 @@
-import {
-    dayOfMonthInZone,
-    type BillingCycle,
-    type CancellationNoticePeriods,
-} from '@saasicat/core';
+import { type BillingCycle, type CancellationNoticePeriods } from '@saasicat/core';
 
-import { advanceOneCycle, billingCalendarOf, type BillingCalendar } from './billing-period.js';
+import {
+    advanceOneCycle,
+    billingCalendarOf,
+    withAnchorFrom,
+    type BillingCalendar,
+} from './billing-period.js';
 
 // When a cancellation lands.
 //
@@ -120,15 +121,13 @@ export function decideCancellation(input: CancellationInput): CancellationDecisi
     // asked for. With the anchor kept it is 28 February, 31 March, and it
     // stops.
     //
-    // Reading the fallback from `termEndsAt`, in the calendar's zone, inherits
-    // whatever clamp that date already carries — a port that omits
-    // `billingAnchorDay` cannot be rescued here. What this removes is the
-    // compounding, not the original loss.
-    const { calendar } = input;
-    const stepping: BillingCalendar = {
-        timeZone: calendar.timeZone,
-        anchorDay: calendar.anchorDay ?? dayOfMonthInZone(termEndsAt, calendar.timeZone),
-    };
+    // A calendar without an anchor — or with one that cannot be a day of a
+    // month, as a caller building it by hand may give — reads it from
+    // `termEndsAt`, in the calendar's zone. That inherits whatever clamp the
+    // date already carries — a port that omits `billingAnchorDay` cannot be
+    // rescued here. What this removes is the compounding, not the original
+    // loss.
+    const stepping = withAnchorFrom(input.calendar, termEndsAt);
     let effectiveAt = advanceOneCycle(termEndsAt, billingCycle, stepping);
     while (effectiveAt.getTime() - now.getTime() < noticePeriodDays * DAY_MS) {
         effectiveAt = advanceOneCycle(effectiveAt, billingCycle, stepping);

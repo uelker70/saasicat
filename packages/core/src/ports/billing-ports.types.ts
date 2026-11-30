@@ -411,6 +411,12 @@ export interface StartAgainInput {
     readonly periodStart: Date;
     readonly periodEnd: Date;
     /**
+     * The zone of the installation the return is made in (`installationZoneOf`):
+     * the new window is counted in it, and the row records it with the day the
+     * window is billed on (`columnsOfPeriodOpened`).
+     */
+    readonly timeZone: string;
+    /**
      * The effective date of the landed cancellation the caller decided from:
      * the write takes the row only while that cancellation stands.
      */
@@ -1752,6 +1758,15 @@ export interface ImmediatePlanChangeInput {
     /** Reset the period window (pro-rata change). NULL for TRIAL. */
     periodStart: Date | null;
     periodEnd: Date | null;
+    /**
+     * The zone of the installation the write is made in (`installationZoneOf`).
+     * A window `periodStart` opens is counted in it, and the row records it
+     * with the day the window is billed on (`columnsOfPeriodOpened`); a write
+     * that opens none leaves both as they are. Required rather than optional:
+     * an adapter that opened a window without it would count that window in
+     * UTC, and nothing would say so.
+     */
+    timeZone: string;
     /** Target status — for TRIAL the status is not overwritten. */
     nextStatus: string | null;
     /**
@@ -1843,10 +1858,10 @@ export interface ImmediatePlanChangeInput {
     restoresQuotedVersion?: boolean;
     /**
      * The subscription as it stood before a plan change this write takes back:
-     * its status, its period and the day it is billed on, and the change it had
-     * scheduled are written as given, nulls included, instead of what
-     * `nextStatus`, `periodStart`/`periodEnd` and `keepsPendingChange` would
-     * write. The platform passes it, with `restoresQuotedVersion`, where the
+     * its status, its period, the day it is billed on and the zone of that day,
+     * and the change it had scheduled are written as given, nulls included,
+     * instead of what `nextStatus`, `periodStart`/`periodEnd` and
+     * `keepsPendingChange` would write. The platform passes it, with `restoresQuotedVersion`, where the
      * contract a plan change has to come with could not be written: the plan
      * does not change without it (`SC-CHG-025`). Left out, nothing is put back.
      */
@@ -1904,6 +1919,8 @@ export interface ApplyOnboardingSelectionInput {
     /** For TRIAL → null, otherwise period start from `initialPeriodWindow`. */
     periodStart: Date | null;
     periodEnd: Date | null;
+    /** See `ImmediatePlanChangeInput.timeZone`. */
+    timeZone: string;
     /** For TRIAL → null, otherwise typically `'ACTIVE'`. */
     nextStatus: string | null;
 }

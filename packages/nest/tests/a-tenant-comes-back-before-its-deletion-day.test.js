@@ -47,8 +47,12 @@ import { RUN, contracted } from './helpers/tenant-deletion.js';
 /** STANDARD, monthly, at the version its preview showed. */
 const STANDARD_MONTHLY = { plan: 'STANDARD', billingCycle: 'MONTHLY', planVersionId: V3.id };
 
-/** One month on from the return: the first period of the new subscription. */
-const FIRST_PERIOD_ENDS = new Date('2026-11-20T08:00:00.000Z');
+/**
+ * One month on from the return, at the time of day it came back in Berlin:
+ * ten o'clock on 20 October in summer time, ten o'clock on 20 November in
+ * winter time. The first period of the new subscription.
+ */
+const FIRST_PERIOD_ENDS = new Date('2026-11-20T09:00:00.000Z');
 
 /** A quarter of an hour after the end: the run that records it. */
 const RECORDED = new Date('2026-09-30T22:15:00.000Z');

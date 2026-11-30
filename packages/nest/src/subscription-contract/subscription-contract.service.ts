@@ -34,7 +34,7 @@ import type {
 import { appendImplicitDiscountLineItem } from '../checkout-offer/discount-line-items.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
-import { assertBillingCycle, roundToCents, sumToCents } from '@saasicat/core';
+import { assertBillingCycle, installationZoneOf, roundToCents, sumToCents } from '@saasicat/core';
 import {
     type PricedContractLineItem,
     recordContractLinesMoney,
@@ -167,7 +167,7 @@ export class SubscriptionContractService implements OnModuleInit {
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<
             PlanCatalogSettings,
-            'tenantBilling' | 'terms'
+            'tenantBilling' | 'terms' | 'timeZone'
         > | null = null,
         // The start's archive of the terms, which `TermsModule` provides:
         // a contract records the version, and the subscriber is owed its file.
@@ -345,13 +345,25 @@ export class SubscriptionContractService implements OnModuleInit {
             const origin = await this.subscribers.taxOriginOfComplete({ tenantId }, tx);
             this.taxes.decide(
                 origin,
-                contractTaxPeriod({
-                    effectiveFrom: intended.effectiveFrom,
-                    effectiveUntil: intended.endsAt,
-                    billingCycle: intended.cycle,
-                }),
+                contractTaxPeriod(
+                    {
+                        effectiveFrom: intended.effectiveFrom,
+                        effectiveUntil: intended.endsAt,
+                        billingCycle: intended.cycle,
+                    },
+                    this.installationZone,
+                ),
             );
         }
+    }
+
+    /**
+     * The zone the installation reads its days in (`installationZoneOf`), which
+     * the first period of a contract is counted in when its tax is decided
+     * (`contractTaxPeriod`).
+     */
+    get installationZone(): string {
+        return installationZoneOf(this.settings);
     }
 
     /** Whether a tax adapter decides the rate of every contract, rather than the file's `vatRate`. */
@@ -401,7 +413,7 @@ export class SubscriptionContractService implements OnModuleInit {
         data: CreateSubscriptionContractData,
         origin: SubscriberTaxOrigin,
     ): AppliedTax {
-        const decided = taxes.decide(origin, contractTaxPeriodOf(data));
+        const decided = taxes.decide(origin, contractTaxPeriodOf(data, taxes.timeZone));
         const stated: Array<[string, number]> = [
             ['priceSnapshot.vatRate', data.priceSnapshot.vatRate],
             ...data.lineItems.map((item, index): [string, number] => [
@@ -624,11 +636,14 @@ export class SubscriptionContractService implements OnModuleInit {
     ): Promise<SubscriptionContractRecord> {
         const rate = await this.contractTaxRateFor(
             { tenantId: options.tenantId },
-            contractTaxPeriod({
-                effectiveFrom: options.effectiveFrom,
-                effectiveUntil: options.effectiveUntil ?? null,
-                billingCycle: offer.billingCycle,
-            }),
+            contractTaxPeriod(
+                {
+                    effectiveFrom: options.effectiveFrom,
+                    effectiveUntil: options.effectiveUntil ?? null,
+                    billingCycle: offer.billingCycle,
+                },
+                this.installationZone,
+            ),
         );
         return this.create(this.createDataFromOffer(offer, options, rate));
     }
@@ -895,13 +910,16 @@ function priceSnapshotOf(
     };
 }
 
-/** The first period a contract's data covers, for the tax adapter to decide over. */
-function contractTaxPeriodOf(data: CreateSubscriptionContractData): TaxPeriod {
-    return contractTaxPeriod({
-        effectiveFrom: data.effectiveFrom,
-        effectiveUntil: data.effectiveUntil ?? null,
-        billingCycle: data.priceSnapshot.billingCycle,
-    });
+/** The first period a contract's data covers, in `timeZone`, for the tax adapter to decide over. */
+function contractTaxPeriodOf(data: CreateSubscriptionContractData, timeZone: string): TaxPeriod {
+    return contractTaxPeriod(
+        {
+            effectiveFrom: data.effectiveFrom,
+            effectiveUntil: data.effectiveUntil ?? null,
+            billingCycle: data.priceSnapshot.billingCycle,
+        },
+        timeZone,
+    );
 }
 
 /** The treatment a decided tax records with the contract; nothing where none was decided. */

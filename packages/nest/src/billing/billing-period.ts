@@ -11,12 +11,13 @@ import { dayOfMonthInZone, monthsAfterInZone, type BillingCycle } from '@saasica
 // same window would be billed on the 30th, and an hour earlier or later on
 // the clock whenever the clocks change.
 //
-// The calendar is the window's own, recorded on its row, and never the one
-// the installation reads its days in now: boundaries already stored are
-// facts that charges and invoices stand on, and the chain of periods is
-// recomputed from them and compared to the millisecond. A window counted in
-// one zone and walked on in another stops meeting its own boundaries at the
-// next change of clocks.
+// The calendar is the window's own — the installation's zone at the moment the
+// window was opened, recorded on its row with the day it is billed on — and
+// never the one the installation reads its days in now: boundaries already
+// stored are facts that charges and invoices stand on, and the chain of
+// periods is recomputed from them and compared to the millisecond. A window
+// counted in one zone and walked on in another stops meeting its own
+// boundaries at the next change of clocks.
 //
 // Where a step lands in the hour the clocks skip, it lands at the moment the
 // clock jumps to — three o'clock for half past two — and the window runs on at
@@ -116,15 +117,18 @@ function stepCycles(d: Date, months: number, calendar: BillingCalendar): Date {
 }
 
 /**
- * The day of the month a subscription is billed on.
+ * The day of the month a subscription is billed on, in the zone its window is
+ * counted in.
  *
  * Read from whichever date opened the current run of periods — the start of the
  * window, not the end of the last one, because the end has already been through
- * a clamp. Read in UTC, the calendar of a window that records no zone, which is
- * every window `initialPeriodWindow` opens.
+ * a clamp. Read as a clock in `timeZone` shows it: a window opened at half past
+ * midnight on 31 January in Berlin is billed on the 31st, which in UTC is still
+ * the 30th. An application that opens a window on its own path writes this day
+ * and `timeZone` together (`columnsOfPeriodOpened`).
  */
-export function billingAnchorDay(windowStart: Date): number {
-    return windowStart.getUTCDate();
+export function billingAnchorDay(windowStart: Date, timeZone: string): number {
+    return dayOfMonthInZone(windowStart, timeZone);
 }
 
 /**
@@ -171,8 +175,16 @@ export function periodEndAfter(
     return candidate;
 }
 
-/** `calendar` with its anchor, or with the day `opened` shows in its zone. */
-function withAnchorFrom(calendar: BillingCalendar, opened: Date): BillingCalendar {
+/**
+ * `calendar` with its anchor, or with the day `opened` shows in its zone where
+ * it has none — an anchor that cannot be a day of a month counting as none
+ * (`usableAnchor`). For a caller that steps more than once and has to resolve
+ * the day once, before the first step, rather than let each step read its own.
+ */
+export function withAnchorFrom(
+    calendar: BillingCalendar,
+    opened: Date,
+): BillingCalendar & { readonly anchorDay: number } {
     return {
         timeZone: calendar.timeZone,
         anchorDay: usableAnchor(calendar.anchorDay) ?? dayOfMonthInZone(opened, calendar.timeZone),
@@ -181,20 +193,21 @@ function withAnchorFrom(calendar: BillingCalendar, opened: Date): BillingCalenda
 
 /**
  * Returns the initial period window for a subscription
- * (`currentPeriodStart`/`currentPeriodEnd`). `start` is `startedAt`,
- * `end = start + 1 cycle`. We deliberately do not iterate — on a
- * plan change / renewal cron run the value is actively reset.
+ * (`currentPeriodStart`/`currentPeriodEnd`), counted in `timeZone` — the
+ * installation's zone at the moment the window opens (`installationZoneOf`),
+ * which the row then records. `start` is `startedAt`, `end = start + 1 cycle`
+ * on the day and at the time of day `startedAt` shows in that zone. We
+ * deliberately do not iterate — on a plan change / renewal cron run the value
+ * is actively reset.
  */
 export function initialPeriodWindow(
     startedAt: Date,
     cycle: BillingCycle,
+    timeZone: string,
 ): { start: Date; end: Date } {
     return {
         start: startedAt,
-        end: advanceOneCycle(startedAt, cycle, {
-            timeZone: ZONE_OF_A_WINDOW_THAT_RECORDS_NONE,
-            anchorDay: null,
-        }),
+        end: advanceOneCycle(startedAt, cycle, { timeZone, anchorDay: null }),
     };
 }
 
