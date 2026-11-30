@@ -348,6 +348,8 @@ export interface ContractSeed {
         pilotEndsAt?: Date;
         /** The operator's own monthly price, net; defaults to null. */
         customMonthlyNet?: number;
+        /** The time zone stored with the billing day; defaults to null. */
+        billingTimeZone?: string;
     }): Promise<{ subscriptionId: string }>;
     /**
      * A published BundleVersion to book against.
@@ -502,6 +504,7 @@ export type ContractGap =
     | 'uncountedNoticeSeed'
     | 'tenantDeletions'
     | 'versionRetirements'
+    | 'subscriptionUsage'
     | 'boundSubscriptions'
     | 'bundleVersionRetirements'
     | 'bookingsOfVersion'

@@ -17,7 +17,10 @@ import { activateSeededSubscriptions, seedActivationPlatformOf } from '../dist/s
 const PERIOD_START = new Date('2026-11-15T10:00:00.000Z');
 const PERIOD_END = new Date('2027-11-15T10:00:00.000Z');
 
-/** acme's seeded subscription as its row stands, with EXPORT_PRO v1 still to book. */
+/**
+ * acme's seeded subscription as its row stands, with EXPORT_PRO v1 still to
+ * book: its window opened in the installation's zone, which the row records.
+ */
 const ACME = {
     id: 'sub-acme',
     tenantId: 'acme',
@@ -26,6 +29,7 @@ const ACME = {
     currentPeriodStart: PERIOD_START,
     currentPeriodEnd: PERIOD_END,
     billingAnchorDay: 15,
+    billingTimeZone: 'Europe/Berlin',
     canceledAt: null,
     canceledEffectiveAt: null,
     addOns: ['bv-export-1'],
@@ -77,8 +81,9 @@ describe("the seed's activation of a subscription", () => {
                     startedAt: PERIOD_START,
                     parentEndsAt: null,
                     planCycle: 'YEARLY',
+                    planPeriodStart: PERIOD_START,
                     planPeriodEnd: PERIOD_END,
-                    planAnchorDay: 15,
+                    planCalendar: { timeZone: 'Europe/Berlin', anchorDay: 15 },
                     plansAhead: [],
                 },
             ],

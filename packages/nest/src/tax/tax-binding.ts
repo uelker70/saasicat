@@ -3,7 +3,12 @@
 // misconfiguration is a refusal to start rather than a refusal at a customer's
 // first contract.
 
-import type { PlanCatalogSettings, TaxAdapter, TaxAdapterFactory } from '@saasicat/core';
+import {
+    installationZoneOf,
+    type PlanCatalogSettings,
+    type TaxAdapter,
+    type TaxAdapterFactory,
+} from '@saasicat/core';
 
 import { domesticOrigin, shownTaxPeriod, taxIssuerOf } from './tax-treatments.js';
 import { knowsTimeZone } from './time-zone.js';
@@ -22,7 +27,7 @@ function sampleProblem(
         const decision = adapter.decide({
             issuer: taxIssuerOf(settings),
             origin: domesticOrigin(taxIssuerOf(settings)),
-            period: shownTaxPeriod(now, 'MONTHLY'),
+            period: shownTaxPeriod(now, 'MONTHLY', installationZoneOf(settings)),
             timeZone: settings.timeZone as string,
         });
         if (decision.supported) return null;

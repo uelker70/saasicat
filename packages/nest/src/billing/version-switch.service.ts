@@ -156,6 +156,7 @@ export class VersionSwitchService {
             // The term and the period stay as they are: nothing restarts.
             periodStart: null,
             periodEnd: null,
+            timeZone: installationZoneOf(this.settings),
             nextStatus: null,
             expectedCanceledAt: sub.canceledAt ?? null,
             expectedPlanVersionId: offer.bound.planVersionId,

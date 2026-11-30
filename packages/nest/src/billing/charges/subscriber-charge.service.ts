@@ -21,7 +21,7 @@ import { toCents } from '@saasicat/core';
 import { SUBSCRIBER_REPOSITORY_TOKEN } from '../../subscriber/subscriber.tokens.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../../subscription-contract/subscription-contract.tokens.js';
 import { cancellationHasLanded } from '../../entitlement/landed-cancellation.js';
-import { resolvePlanAnchorDay } from '../bundle-period.js';
+import { resolvePlanCalendar } from '../bundle-period.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from '../contract-freeze.tokens.js';
 import { freezeHealedByTheJournal } from '../freeze-contract-after.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../subscription-bundles.tokens.js';
@@ -196,7 +196,7 @@ export class SubscriberChargeService {
                 billingCycle: planCycleOf(subscription),
                 currentPeriodStart: subscription.currentPeriodStart,
                 currentPeriodEnd: subscription.currentPeriodEnd,
-                anchorDay: resolvePlanAnchorDay(subscription),
+                calendar: resolvePlanCalendar(subscription),
                 startedAt: subscription.startedAt,
                 endsAt: endedHere(null) ? end!.at : endOf(subscription),
                 planVersionId: subscription.planVersion?.id ?? null,

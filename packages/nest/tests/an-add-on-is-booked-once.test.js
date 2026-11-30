@@ -85,7 +85,7 @@ async function subscriptionHolding(holding) {
             parentEndsAt: null,
             planCycle: 'MONTHLY',
             planPeriodEnd: at('2026-06-01'),
-            planAnchorDay: 1,
+            planCalendar: { timeZone: 'UTC', anchorDay: 1 },
             plansAhead: [],
         });
     const preview = (bundleVersionId) =>
@@ -99,7 +99,7 @@ async function subscriptionHolding(holding) {
                 currentPeriodStart: at('2026-05-01'),
                 currentPeriodEnd: at('2026-06-01'),
                 parentEndsAt: null,
-                planAnchorDay: 1,
+                planCalendar: { timeZone: 'UTC', anchorDay: 1 },
                 plansAhead: [],
             },
             { bundleVersionId },

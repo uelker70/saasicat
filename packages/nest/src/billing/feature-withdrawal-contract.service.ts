@@ -162,11 +162,14 @@ export class FeatureWithdrawalContractService {
         const taxRate =
             (await this.contracts.contractTaxRateFor(
                 { tenantId: inForce.tenantId },
-                contractTaxPeriod({
-                    effectiveFrom: now,
-                    effectiveUntil: inForce.effectiveUntil,
-                    billingCycle: cycle,
-                }),
+                contractTaxPeriod(
+                    {
+                        effectiveFrom: now,
+                        effectiveUntil: inForce.effectiveUntil,
+                        billingCycle: cycle,
+                    },
+                    this.contracts.installationZone,
+                ),
             )) ?? inForce.priceSnapshot.vatRate;
         const lineItems = recordContractLinesMoney(
             [...inForce.lineItems.map(withoutMoney), ...added],

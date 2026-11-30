@@ -277,6 +277,10 @@ model Subscription {
 ALTER TABLE "subscriptions" ADD COLUMN "billingAnchorDay" INTEGER;
 ```
 
+A fourth, `billingTimeZone`, records the zone the billing day is a day in. It arrives with its own
+migration file, and what to do about it is in
+[A billing window is counted in the installation's calendar](#a-billing-window-is-counted-in-the-installations-calendar).
+
 `saasicat schema check --prisma-schema=path/to/schema.prisma` compares your schema against the
 shipped fragments and names what is missing; run it before the deploy rather than after.
 
@@ -322,7 +326,8 @@ already been clamped to fit a shorter month. A subscription starting on the 31st
 once, silently, with every later date measured from the wrong one: the renewal window, the notice
 deadline, and the contract end a customer is told about.
 
-`billingAnchorDay` holds the day, is written when a period window opens, and is never rewritten by
+`billingAnchorDay` holds the day, is written when a period window opens — as a clock shows it in the
+zone the window is opened in, which `billingTimeZone` records beside it — and is never rewritten by
 a renewal — reading its own previous result is precisely the drift it exists to stop. The anchor is
 a **day number**, clamped down where the month is too short and not consumed by that clamp: an
 anchor of 31 gives 28 February and then **31** March; an anchor of 30 gives **30** October, not the
@@ -340,7 +345,10 @@ UPDATE "subscriptions"
    AND "currentPeriodStart" IS NOT NULL;
 ```
 
-Leaving it null and letting the next plan change set it is the safer default.
+Leaving it null and letting the next plan change set it is the safer default. The backfill reads the
+UTC day of the stored `TIMESTAMP(3)`, which is the calendar a row is counted in while its
+`billingTimeZone` is empty; leave that column empty on these rows
+([why](#a-billing-window-is-counted-in-the-installations-calendar)).
 
 ### A cancellation that has taken effect now ends the entitlements
 
@@ -503,6 +511,7 @@ const next = computeNextBundlePeriod(
     {
         billingCycle: sub.billingCycle,
         billingAnchorDay: sub.billingAnchorDay,
+        billingTimeZone: sub.billingTimeZone,
         currentPeriodStart: sub.currentPeriodStart,
         currentPeriodEnd: sub.currentPeriodEnd,
         endsAt: sub.canceledEffectiveAt ?? sub.canceledAt,
@@ -1035,8 +1044,10 @@ two agree:
   receives no window, so the subscription keeps its `currentPeriodStart`, `currentPeriodEnd` and
   billing day, and the preview's `proration.prorataDeltaNet` is the difference for what is left.
 - **Into a longer rhythm** — monthly to yearly — the new period starts today and the billing day
-  becomes today, as before. What changes is the price the preview names: the new period in full,
-  less the unused rest of the running one at the price paid for it, floored at zero.
+  becomes today, as before — today in the installation's zone, which the row records beside it
+  ([A billing window is counted in the installation's calendar](#a-billing-window-is-counted-in-the-installations-calendar)).
+  What changes is the price the preview names: the new period in full, less the unused rest of the
+  running one at the price paid for it, floored at zero.
   `proration.basis` says which of the two applies, and `proration.remainderNet` is the rest.
 - **A subscription with no period yet** still gets its first one on an immediate upgrade, and the
   preview now says so: `basis` is `newPeriod`, with no rest to take off.
@@ -2961,7 +2972,9 @@ and ending at once. A refusal that names a day names it in the installation's zo
   without notice is accepted until the retirement takes effect, and a notice already sent keeps the
   day it named. If you call `retirementReach` or `bundleRetirementReach` from `@saasicat/nest`
   yourself, pass the installation's zone: `retirementReach(sub, toldAt, timeZone)`,
-  `bundleRetirementReach(booking, sub, toldAt, timeZone, ahead)`.
+  `bundleRetirementReach(booking, sub, toldAt, timeZone, ahead)`. `sub` carries the
+  `billingTimeZone` its row records, which its terms are counted in
+  ([A billing window is counted in the installation's calendar](#a-billing-window-is-counted-in-the-installations-calendar)).
 - **Your `formatDate` is handed noon of the named day in the viewer's zone**, so a formatter that
   reads an instant in the viewer's zone — `toLocaleDateString` without a `timeZone` — writes the
   named day wherever the viewer is. A formatter that names a zone of its own can write the day
@@ -3968,7 +3981,8 @@ What every installation has to do, whether or not it uses it:
   canonical `audit_logs.userId` is nullable for exactly this; a filter of your own on `actorTag`
   sees the `job:` prefix beside `web:` and `cli:`.
 - **A persistence contract harness** gains the `versionRetirements` and `subscriptionUsage` members;
-  a harness without them declares `gaps: ['versionRetirements', 'boundSubscriptions']`.
+  a harness without them declares
+  `gaps: ['versionRetirements', 'subscriptionUsage', 'boundSubscriptions']`.
 - **`@saasicat/ui-vue`** registers a `versionRetirements` resource, whose `list` answers each
   announcement with its `progress`, and the tenant usage (`UsageSnapshotShape`) carries
   `retirement`, null where none is pending, and `retirementSwitch`, null where the subscription
@@ -5841,7 +5855,8 @@ tenant is shown and what it is refused with:
   `endsAt`.
   `TenantSubscriptionWritePort.startAgain(tenantId, input, tx?)` starts the subscription again
   where its cancellation landed at `input.expectedCanceledEffectiveAt` and is still the one stored:
-  plan, rhythm, first period, the day it is billed on and the version are written, the status
+  plan, rhythm, first period, the day it is billed on with the zone it is counted in
+  (`input.timeZone`) and the version are written, the status
   becomes `ACTIVE`, both cancellation dates and any change scheduled are emptied, and a pilot,
   `customLimits` and `customMonthlyNet` end. With `quotedVersionOnly: true` it binds the version
   named only while it takes bookings on `periodStart`. It answers `claimed: false` where it wrote
@@ -5919,6 +5934,146 @@ trial's contract when it converts (`SC-SPEC-005`).
 
 - **No codemod step**: what your installation names for an arrangement is your configuration, and a
   port of your own is your code; the compiler names the method it lacks.
+
+### A billing window is counted in the installation's calendar
+
+A subscription's periods were counted in UTC. One concluded at half past midnight on 31 January in
+Berlin was billed on the 30th, and its periods began at half past midnight in winter and at half
+past one in summer. A billing window is now opened in the installation's zone
+(`config/saas.yaml#timeZone`, UTC where the file names none): it is billed on the day it opens
+there, and every period begins on that day — or on the last day of a shorter month — at the time of
+day it opened, summer and winter (`SC-SUB-051`). The row records the zone beside the billing day,
+in the new column `subscriptions.billingTimeZone`, and the window is counted in that zone until a
+new one is opened, whatever `timeZone` says by then (`SC-SUB-052`): the period ends a subscription
+has stored are what its charges and invoices stand on, and counted on in another calendar they are
+no longer met after the next change of clocks. Where the clocks skip the time of day on a billing
+day, that period begins at the moment they jump to — three o'clock for half past two — and the
+window runs on at three. The three months before a retirement takes effect, the twelve months
+between two retirements a subscriber is told of, and the months of an add-on's minimum term are
+months of the installation's calendar as well (`SC-SUB-053`): a minimum term of one month booked on
+31 January ends on 28 February, where it ran to 3 March before.
+
+| before                                                                               | after                                                                                  |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `initialPeriodWindow(startedAt, cycle)`                                              | `initialPeriodWindow(startedAt, cycle, timeZone)`                                      |
+| `billingAnchorDay(windowStart)`, the UTC day                                         | `billingAnchorDay(windowStart, timeZone)`, the day in the zone                         |
+| `columnsOfPeriodOpened(start, end)`                                                  | `columnsOfPeriodOpened(start, end, timeZone)`, which writes `billingTimeZone` too      |
+| `advanceOneCycle(d, cycle, anchorDay?)`, `retreatOneCycle`                           | `advanceOneCycle(d, cycle, calendar)`, `retreatOneCycle` the same                      |
+| `periodEndAfter(startedAt, cycle, after, anchorDay?)`                                | `periodEndAfter(startedAt, cycle, after, calendar)`                                    |
+| `periodEndWithMinLead(startedAt, cycle, now, minLeadDays?, anchorDay?)`              | `periodEndWithMinLead(startedAt, cycle, now, calendar, minLeadDays?)`                  |
+| `resolvePlanAnchorDay(source)`, `PlanAnchorSource`                                   | `resolvePlanCalendar(source)`, `PlanCalendarSource`                                    |
+| `planAnchorDay` on `BundleFirstPeriodInput`, `AddBundleToSubscriptionInput`          | `planCalendar`                                                                         |
+| `SubscriptionBundlePreviewContext.planAnchorDay`                                     | `planCalendar`, required                                                               |
+| `bundleFirstPeriodStart`, `bundleNextPeriodEnd`: the anchor day third                | the plan's calendar third                                                              |
+| `CancellationInput.billingAnchorDay`                                                 | `CancellationInput.calendar`                                                           |
+| `CancellationInput`                                                                  | `+ windowAChangeOpens`, the window a scheduled change opens, or null                   |
+| `decideCancellationFor(sub, now, noticePeriodDays)`                                  | `decideCancellationFor(sub, now, noticePeriodDays, timeZone)`, the installation's zone |
+| `BundleFirstPeriodInput`, `AddBundleToSubscriptionInput`                             | `+ planPeriodStart`, when the plan's current period began, or null                     |
+| `contractTaxPeriod(contract)`                                                        | `contractTaxPeriod(contract, timeZone)`                                                |
+| `calendarMonthsAfter(from, months)`, `addMonths(date, months)` from `@saasicat/nest` | `calendarMonthsAfterInZone(at, months, timeZone)` from `@saasicat/core`                |
+
+A `calendar` is a `BillingCalendar`, `{ timeZone, anchorDay }`, and `billingCalendarOf(row)` from
+`@saasicat/nest` reads it off a subscription row: its `billingTimeZone`, UTC where that is empty,
+and its `billingAnchorDay` where that can be a day of a month. `withAnchorFrom(calendar, opened)`
+gives a calendar without a day the day `opened` shows in its zone, for code that steps more than
+once. Every input read from a subscription row now requires `billingTimeZone` beside
+`billingAnchorDay`: `SubscriptionUsageRecord`,
+`PeriodRollInput` (`computeNextPeriod`), `BundlePlanContext` (`computeNextBundlePeriod`),
+`CancellableSubscription` (`decideCancellationFor`), `TermEndInput` (`termEndOf`),
+`RetiringSubscription` (`retirementReach`, `bundleRetirementReach`), `PlanCalendarSource` and
+`PlanChangeContext`. Each is required rather than optional so that a call that forgets it stops
+compiling instead of counting in UTC without a word.
+
+A window still to be opened is counted in the installation's zone, not in the row's: the first paid
+window at the end of a trial, and the window a scheduled change opens when it lands. The date a
+retirement takes effect and the date a cancellation declared after its notice window lands count
+the periods past that moment there, in the rhythm the change lands in (`SC-SUB-051`). A yearly
+subscription moving to monthly, cancelled after its notice window, ends at a month end of the new
+window rather than a year after its term end. `decideCancellationFor` takes the installation's zone
+for that, and `CancellableSubscription` requires `pendingPlan`, `pendingBillingCycle` and
+`pendingEffectiveAt`, the columns as stored. An add-on booked inside the plan's current period ends
+its first period on the first of the plan's days after the booking, counted on from the start of
+that period and never past its end, so `BundleFirstPeriodInput` and `AddBundleToSubscriptionInput`
+require `planPeriodStart`, the subscription's `currentPeriodStart`. Counted back from the period's
+end, a period end the clocks moved from half past two to three put a boundary into the middle of a
+period that began at half past two.
+
+1. **Adopt the changed `prisma-fragments/01-subscription.prisma`** — `billingTimeZone String?`
+   beside `billingAnchorDay` — and run the migration once, before `db push` where you use one. It
+   only adds the column, and is safe to run twice:
+
+    ```bash
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-a-billing-window-keeps-its-time-zone.postgres.sql
+    ```
+
+    **Do not fill in `billingTimeZone` on the rows you have.** A running window's stored period
+    ends were counted in UTC, and it keeps meeting them only in UTC. Counted on in Berlin it misses
+    them at the next change of clocks: its charges stop at the first period end it cannot find, a
+    discount counted in periods loses its place, and an end in the night hour at a month's end skips
+    a month. Left empty, the row is counted in UTC as before, and it records the installation's zone
+    when a window is next opened for it — a plan change that starts a new period, an activation, a
+    return.
+
+2. **Where your application opens a window itself** — writes a subscription's
+   `currentPeriodStart` and `currentPeriodEnd` on a path of its own — count it in the
+   installation's zone and write the billing day and the zone together:
+
+    ```ts
+    import { columnsOfPeriodOpened, installationZoneOf } from '@saasicat/core';
+    import { initialPeriodWindow } from '@saasicat/nest';
+
+    // `settings` is what PLAN_CATALOG_SETTINGS_TOKEN provides.
+    const timeZone = installationZoneOf(settings);
+    const { start, end } = initialPeriodWindow(startedAt, cycle, timeZone);
+    await tx.subscription.update({
+        where: { id },
+        // currentPeriodStart, currentPeriodEnd, billingAnchorDay and billingTimeZone
+        data: { ...columnsOfPeriodOpened(start, end, timeZone) },
+    });
+    ```
+
+    A path that writes `billingAnchorDay: billingAnchorDay(start)` alone leaves the zone empty, and
+    the window is then counted in UTC from a day read in another zone.
+
+3. **Where your application counts a window's periods itself** — a renewal job, a term end, a
+   date of your own — select `billingTimeZone` with the row and hand the row's calendar on. The
+   inputs above take the column as it is stored; a call of your own takes
+   `billingCalendarOf(row)`:
+
+    ```ts
+    import { billingCalendarOf, computeNextPeriod, periodEndAfter } from '@saasicat/nest';
+
+    const next = computeNextPeriod(sub, now); // sub carries billingAnchorDay and billingTimeZone
+    const periodEnd = periodEndAfter(sub.startedAt, sub.billingCycle, now, billingCalendarOf(sub));
+    ```
+
+    Never pass the installation's zone for a window that is running: that is the zone the next
+    window opens in, not the one this window counts in. The months of a commitment or a lead of
+    your own are the installation's: `calendarMonthsAfterInZone(at, months, timeZone)`.
+
+- **`timeZone` set or changed in `config/saas.yaml` later moves no running window.** Each keeps
+  the zone its row records, or UTC where it records none; the next window opened for a subscription
+  is opened in the zone named then. An installation that names no zone opens its windows in UTC and
+  records `UTC`.
+- **A `SubscriptionUsagePort` of your own** returns `billingTimeZone`, the column as stored and
+  `null` where it is empty.
+- **A `TenantSubscriptionWritePort` of your own** is handed `timeZone` on `changePlanImmediate`,
+  `applyOnboardingSelection` and `startAgain`, the installation's zone at the write. Where the write
+  opens a window it writes `columnsOfPeriodOpened(input.periodStart, input.periodEnd,
+input.timeZone)`; where it opens none it leaves the billing day and the zone as they are. A plan
+  change taken back puts the zone back with the day: `columnsPutBack` writes `billingTimeZone` as
+  it was read, and `columnsClaimedByPutBack` claims the row by the zone the change left.
+- **A persistence contract harness of your own** seeds `billingTimeZone` through
+  `createSubscription`; a harness without a `subscriptionUsage` member declares the gap
+  `subscriptionUsage`.
+- **`PendingPlanMaterializationService` and `RetirementMoveService`** take the settings as their
+  last constructor argument. Nest injects them; only a test that builds either by hand passes them,
+  and without them the window is opened in UTC.
+- **Requirement identifiers** you wrote down: `SC-SUB-051`, `SC-SUB-052` and `SC-SUB-053` are new.
+  `SC-SUB-006` stands.
+- **No codemod step**: which zone your own paths read and which rows they write is your
+  application's, and no part of it is a rename. The compiler names every call and every record
+  that lacks the zone.
 
 ## What the codemod leaves to you
 

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 
 import {
     advanceOneCycle,
+    bundleFirstPeriodEnd,
     computeNextPeriod,
+    decideCancellation,
     decideCancellationFor,
     initialPeriodWindow,
     periodEndAfter,
@@ -26,12 +28,15 @@ import {
 
 const iso = (d) => d.toISOString().slice(0, 10);
 
+/** The calendar of a window counted in UTC, on `anchorDay` or on none. */
+const utc = (anchorDay = null) => ({ timeZone: 'UTC', anchorDay });
+
 /** Walks `steps` periods from `from`, the way a renewal cron does. */
 function walk(from, cycle, steps, anchorDay) {
     const seen = [];
     let at = new Date(from);
     for (let i = 0; i < steps; i += 1) {
-        at = advanceOneCycle(at, cycle, anchorDay);
+        at = advanceOneCycle(at, cycle, utc(anchorDay));
         seen.push(iso(at));
     }
     return seen;
@@ -91,6 +96,7 @@ describe('iterating to the next boundary', () => {
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-04-15T00:00:00.000Z'),
+            utc(),
         );
 
         assert.equal(iso(end), '2026-04-30');
@@ -101,6 +107,7 @@ describe('iterating to the next boundary', () => {
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-05-01T00:00:00.000Z'),
+            utc(),
         );
 
         assert.equal(iso(end), '2026-05-31');
@@ -113,7 +120,7 @@ describe('iterating to the next boundary', () => {
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-03-05T00:00:00.000Z'),
-            15,
+            utc(15),
         );
 
         assert.equal(iso(end), '2026-03-15');
@@ -189,7 +196,7 @@ describe('a window opened by a change', () => {
         // A window opened on the 5th makes the 5th the billing day. The window that
         // opens is the anchor — which is why the platform derives it from
         // `periodStart` rather than carrying a second field that could differ.
-        const window = initialPeriodWindow(new Date('2026-03-05T00:00:00.000Z'), 'MONTHLY');
+        const window = initialPeriodWindow(new Date('2026-03-05T00:00:00.000Z'), 'MONTHLY', 'UTC');
 
         assert.equal(iso(window.start), '2026-03-05');
         assert.equal(iso(window.end), '2026-04-05');
@@ -222,6 +229,37 @@ describe('an anchor that cannot be a day of a month', () => {
 
         assert.equal(next, '2026-04-03');
     });
+});
+
+describe('a calendar built by hand with an anchor that cannot be a day of a month', () => {
+    // The same rule as a calendar read from a row: no anchor, so the day is
+    // read once from the date the caller resolves it from, and kept.
+    for (const impossible of [0, 32]) {
+        test(`${impossible}: a late cancellation keeps the day of the term end over every step`, () => {
+            // Two steps: 28 February is 28 days from the declaration, short of 40.
+            const decision = decideCancellation({
+                now: new Date('2026-01-25T00:00:00.000Z'),
+                currentPeriodEnd: new Date('2026-01-31T00:00:00.000Z'),
+                minimumTermUntil: null,
+                billingCycle: 'MONTHLY',
+                noticePeriodDays: 40,
+                calendar: utc(impossible),
+            });
+
+            assert.equal(iso(decision.effectiveAt), '2026-03-31');
+        });
+
+        test(`${impossible}: an add-on's first period ends on the day of the plan's period end`, () => {
+            const end = bundleFirstPeriodEnd({
+                startedAt: new Date('2026-02-10T09:00:00.000Z'),
+                cycle: 'MONTHLY',
+                planPeriodEnd: new Date('2026-01-31T00:00:00.000Z'),
+                planCalendar: utc(impossible),
+            });
+
+            assert.equal(iso(end), '2026-02-28');
+        });
+    }
 });
 
 // @requirement SC-CANC-009 — A missed notice deadline moves the cancellation to the end of the next period
@@ -294,12 +332,13 @@ describe('an impossible anchor handed to the iteration', () => {
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-03-05T00:00:00.000Z'),
-            0,
+            utc(0),
         );
         const withNone = periodEndAfter(
             new Date('2026-01-31T00:00:00.000Z'),
             'MONTHLY',
             new Date('2026-03-05T00:00:00.000Z'),
+            utc(),
         );
 
         assert.equal(iso(withZero), iso(withNone));

@@ -26,7 +26,7 @@ export function readinessOf(
     return { ready: missing.length === 0 && taxRefusal === null, missing, taxRefusal };
 }
 
-/** A month from `asOf`: the period a subscriber's standing is asked over. */
-export function standingPeriod(asOf: Date): TaxPeriod {
-    return contractTaxPeriod({ effectiveFrom: asOf, billingCycle: 'MONTHLY' });
+/** A month from `asOf` in `timeZone`: the period a subscriber's standing is asked over. */
+export function standingPeriod(asOf: Date, timeZone: string): TaxPeriod {
+    return contractTaxPeriod({ effectiveFrom: asOf, billingCycle: 'MONTHLY' }, timeZone);
 }

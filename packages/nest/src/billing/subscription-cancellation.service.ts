@@ -512,10 +512,15 @@ export class SubscriptionCancellationService {
                 minimumTermUntil: retirement ? null : (sub.minimumTermUntil ?? null),
                 trialEndsAt: sub.trialEndsAt ?? null,
                 billingAnchorDay: sub.billingAnchorDay ?? null,
+                billingTimeZone: sub.billingTimeZone,
+                pendingPlan: sub.pendingPlan,
+                pendingBillingCycle: sub.pendingBillingCycle,
+                pendingEffectiveAt: sub.pendingEffectiveAt,
             },
             now,
             // None while a retirement is on its way: it is left without notice.
             retirement ? 0 : await this.noticeDaysOf(tenantId, sub, now),
+            installationZoneOf(this.settings),
         );
     }
 

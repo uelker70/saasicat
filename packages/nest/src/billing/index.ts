@@ -18,7 +18,6 @@ export * from './billing-period.js';
 export {
     RETIREMENT_LEAD_MONTHS,
     RETIREMENT_REPEAT_MONTHS,
-    calendarMonthsAfter,
     leavesTheVersionBy,
     retirementReach,
     rhythmAt,
@@ -31,6 +30,7 @@ export {
     type RetiringBooking,
 } from './bundle-retirement-reach.js';
 export * from './bundle-period.js';
+export type { WindowAChangeOpens } from './scheduled-change.js';
 export * from './bundle-price.js';
 export * from './cancellation.js';
 export * from './version-diff.js';

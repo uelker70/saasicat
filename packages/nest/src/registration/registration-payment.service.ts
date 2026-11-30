@@ -19,6 +19,7 @@ import type {
     VatIdCheck,
 } from '@saasicat/core';
 import {
+    installationZoneOf,
     PAYMENT_ERROR_CODES,
     PENDING_CHECKOUT_TTL_DAYS,
     subscriberFromRegistration,
@@ -165,10 +166,11 @@ export class RegistrationPaymentService implements OnModuleInit, OnApplicationBo
         const { vatIdCheck } = await assessNewSubscriber(
             this.taxes,
             subscriberFromRegistration({ ...pending, ...billing, vatIdCheck: null }),
-            contractTaxPeriod({
-                effectiveFrom: startedAt,
-                billingCycle: pending.billingCycle ?? 'MONTHLY',
-            }),
+            // Without tax treatments nothing is decided, and the zone is the default.
+            contractTaxPeriod(
+                { effectiveFrom: startedAt, billingCycle: pending.billingCycle ?? 'MONTHLY' },
+                installationZoneOf(this.taxes),
+            ),
         );
         const session = await openGatewayForm(
             account,

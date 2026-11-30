@@ -3,12 +3,14 @@ import { NestFactory } from '@nestjs/core';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaSubscriberRepository } from '@saasicat/adapter-prisma';
 import {
+    columnsOfPeriodOpened,
+    installationZoneOf,
     SUBSCRIBER_INVOICE_ADDRESS_FIELDS,
     type BundlePricingOverride,
     type SubscriberInvoiceAddressField,
     type SubscriberRecord,
 } from '@saasicat/core';
-import { loadPlanCatalogFromFile } from '@saasicat/nest/billing';
+import { initialPeriodWindow, loadPlanCatalogFromFile } from '@saasicat/nest/billing';
 import { aesGcmSecretSealer } from '@saasicat/nest/platform';
 import { SubscriberService } from '@saasicat/nest/subscriber';
 
@@ -159,9 +161,6 @@ const SUBSCRIPTIONS: SubscriptionSeed[] = [
     { tenantId: 'acme', planKey: 'PRO', addOns: ['EXPORT_PRO'] },
     { tenantId: 'globex', planKey: 'PRO', addOns: [] },
 ];
-
-/** Days a seeded subscription's current billing period runs for (YEARLY). */
-const SUBSCRIPTION_PERIOD_DAYS = 365;
 
 /**
  * Onboarding-checkout promo codes for the SuperAdmin promo-codes page. `code`
@@ -471,7 +470,10 @@ async function seedMarketing(prisma: PrismaClient): Promise<void> {
  */
 async function seedSubscriptions(prisma: PrismaClient): Promise<SeededSubscription[]> {
     const now = new Date();
-    const periodEnd = new Date(now.getTime() + SUBSCRIPTION_PERIOD_DAYS * 24 * 60 * 60 * 1000);
+    // A yearly window from now, opened as the platform opens one: in the
+    // installation's zone, which the row records with the day it is billed on.
+    const timeZone = installationZoneOf(loadPlanCatalogFromFile({ path: 'config/saas.yaml' }));
+    const window = initialPeriodWindow(now, 'YEARLY', timeZone);
     const seeded: SeededSubscription[] = [];
     for (const spec of SUBSCRIPTIONS) {
         const planVersion = await prisma.planVersion.findUnique({
@@ -491,11 +493,7 @@ async function seedSubscriptions(prisma: PrismaClient): Promise<SeededSubscripti
                 status: 'ACTIVE',
                 planVersionId: planVersion.id,
                 startedAt: now,
-                currentPeriodStart: now,
-                currentPeriodEnd: periodEnd,
-                // The day the window opened, as the platform writes it when it
-                // opens one.
-                billingAnchorDay: now.getUTCDate(),
+                ...columnsOfPeriodOpened(window.start, window.end, timeZone),
             },
             update: {},
         });
@@ -507,6 +505,7 @@ async function seedSubscriptions(prisma: PrismaClient): Promise<SeededSubscripti
             currentPeriodStart: row.currentPeriodStart,
             currentPeriodEnd: row.currentPeriodEnd,
             billingAnchorDay: row.billingAnchorDay,
+            billingTimeZone: row.billingTimeZone,
             canceledAt: row.canceledAt,
             canceledEffectiveAt: row.canceledEffectiveAt,
             addOns: await addOnsNotYetBooked(prisma, row.id, spec.addOns),

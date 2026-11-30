@@ -26,6 +26,7 @@ const CTX = {
     currentPeriodEnd: new Date('2026-06-01T00:00:00Z'),
     // Nothing ends this plan, so nothing caps a bundle booked on it.
     parentEndsAt: null,
+    planCalendar: { timeZone: 'UTC', anchorDay: null },
     plansAhead: [],
 };
 
@@ -179,6 +180,28 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
         );
         assert.equal(dto.minimumTermMonths, 12);
         assert.equal(dto.minimumTermEndsAt.toISOString(), '2027-05-17T00:00:00.000Z');
+    });
+
+    // @requirement SC-SUB-053 — Calendar months are counted in the installation's time zone
+    test('the preview quotes a commitment ending on its day in the installation’s zone', async () => {
+        // At 00:30 on 31 May in Berlin, 30 May in UTC: one month ends at
+        // 00:30 on 30 June there.
+        const bv = await createPublishedBundle({ key: 'B1z' });
+        const inBerlin = new SubscriptionBundlePreviewService(
+            subBundleRepo,
+            bundleRepo,
+            planRepo,
+            null,
+            null,
+            { defaultMinimumTermMonths: 1 },
+            { timeZone: 'Europe/Berlin' },
+        );
+        const dto = await inBerlin.previewAdd(
+            CTX,
+            { bundleVersionId: bv.id },
+            new Date('2026-05-30T22:30:00Z'),
+        );
+        assert.equal(dto.minimumTermEndsAt.toISOString(), '2026-06-29T22:30:00.000Z');
     });
 
     test('redundancy (AK-13): feature already in plan → hint + warning', async () => {
@@ -405,7 +428,7 @@ describe('a bundle billed in its own rhythm', () => {
         billingCycle: 'YEARLY',
         currentPeriodStart: new Date('2026-01-01T00:00:00Z'),
         currentPeriodEnd: new Date('2027-01-01T00:00:00Z'),
-        planAnchorDay: 1,
+        planCalendar: { timeZone: 'UTC', anchorDay: 1 },
     };
 
     test('a monthly bundle on a yearly plan is quoted monthly, over its own month', async () => {
@@ -515,7 +538,7 @@ describe('where the plan’s billing day is read from', () => {
                 // 31st and February shortened its last boundary.
                 currentPeriodStart: new Date('2026-04-30T00:00:00Z'),
                 currentPeriodEnd: new Date('2026-05-31T00:00:00Z'),
-                planAnchorDay: 31,
+                planCalendar: { timeZone: 'UTC', anchorDay: 31 },
             },
             { bundleVersionId: bv.id },
             NOW,
@@ -537,7 +560,7 @@ describe('where the plan’s billing day is read from', () => {
                 ...CTX,
                 currentPeriodStart: new Date('2026-01-31T00:00:00Z'),
                 currentPeriodEnd: new Date('2026-02-28T00:00:00Z'),
-                planAnchorDay: null,
+                planCalendar: { timeZone: 'UTC', anchorDay: null },
             },
             { bundleVersionId: bv.id },
             new Date('2026-02-17T00:00:00Z'),
@@ -560,7 +583,7 @@ describe('where the plan’s billing day is read from', () => {
                 startedAt: new Date('2026-01-09T00:00:00Z'),
                 currentPeriodStart: null,
                 currentPeriodEnd: null,
-                planAnchorDay: null,
+                planCalendar: { timeZone: 'UTC', anchorDay: null },
             },
             { bundleVersionId: bv.id },
             NOW,
@@ -585,7 +608,7 @@ describe('what a cancellation preview quotes', () => {
         billingCycle: 'YEARLY',
         currentPeriodStart: new Date('2026-01-01T00:00:00Z'),
         currentPeriodEnd: new Date('2027-01-01T00:00:00Z'),
-        planAnchorDay: 1,
+        planCalendar: { timeZone: 'UTC', anchorDay: 1 },
     };
 
     test('a monthly booking is quoted its own month end', async () => {

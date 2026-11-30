@@ -259,7 +259,7 @@ describe('what a bundle may commit to', () => {
             // window and lets the term rule speak for itself.
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
 
@@ -297,7 +297,7 @@ describe('what a bundle may commit to', () => {
             parentEndsAt: new Date('2026-02-01'),
             planCycle: 'YEARLY',
             planPeriodEnd: null,
-            planAnchorDay: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         });
 
@@ -361,6 +361,7 @@ describe('what the dialog promises before the booking', () => {
                 currentPeriodStart: now,
                 currentPeriodEnd: new Date('2026-02-01'),
                 parentEndsAt,
+                planCalendar: { timeZone: 'UTC', anchorDay: null },
                 plansAhead: [],
             },
             { bundleVersionId: 'bv-1' },

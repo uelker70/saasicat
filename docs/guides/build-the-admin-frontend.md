@@ -670,10 +670,15 @@ The route creates the pilot's subscriber with that address. Ask
 ([the tax adapter](wire-the-backend.md#the-tax-adapter)):
 
 ```ts
+import { installationZoneOf } from '@saasicat/core';
 import { contractTaxPeriod } from '@saasicat/nest/billing';
 
-// The first period of the contract the pilot's subscriber will have.
-const period = contractTaxPeriod({ effectiveFrom: new Date(), billingCycle: 'MONTHLY' });
+// The first period of the contract the pilot's subscriber will have, counted in
+// the installation's zone (`settings` is what PLAN_CATALOG_SETTINGS_TOKEN provides).
+const period = contractTaxPeriod(
+    { effectiveFrom: new Date(), billingCycle: 'MONTHLY' },
+    installationZoneOf(settings),
+);
 const details = { legalName: body.tenant.name, vatId: body.tenant.vatId, ...body.subscriber };
 const assessed = await subscribers.assessNewSubscriber(details, period);
 await subscribers.createForTenant(tenantId, assessed, tx);

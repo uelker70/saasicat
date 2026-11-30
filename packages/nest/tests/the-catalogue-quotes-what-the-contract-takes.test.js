@@ -229,6 +229,7 @@ function bookingFor(bundle, planKey, rhythm) {
             currentPeriodStart: new Date('2026-05-01T00:00:00Z'),
             currentPeriodEnd: new Date('2026-07-01T00:00:00Z'),
             parentEndsAt: null,
+            planCalendar: { timeZone: 'UTC', anchorDay: null },
             plansAhead: [],
         },
         { bundleVersionId: bundle.bundleVersionId },

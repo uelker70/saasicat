@@ -63,7 +63,12 @@ export class SubscriberStandingService {
                 migrated: subscriber.migrated,
             },
             readiness: this.taxes?.adapter
-                ? readinessOf(subscriber, check, this.taxes, standingPeriod(asOf))
+                ? readinessOf(
+                      subscriber,
+                      check,
+                      this.taxes,
+                      standingPeriod(asOf, this.taxes.timeZone),
+                  )
                 : null,
         };
     }
@@ -99,7 +104,7 @@ export class SubscriberStandingService {
     ): Promise<AdminSubscriberAttention[]> {
         const taxes = this.taxes;
         if (!taxes?.adapter || tenantIds.length === 0) return [];
-        const period = standingPeriod(asOf);
+        const period = standingPeriod(asOf, taxes.timeZone);
         const found = await this.repo.listForTenants(tenantIds);
         return found.flatMap(({ subscriber, currentVatIdCheck }) => {
             if (subscriber.tenantId === null) return [];

@@ -191,8 +191,8 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
             plan: input.planId,
             billingCycle: input.cycle,
             ...(input.nextStatus ? { status: input.nextStatus } : {}),
-            // Opening a window sets the day the subscription is billed on.
-            ...columnsOfPeriodOpened(input.periodStart, input.periodEnd),
+            // Opening a window sets the day the subscription is billed on, and its zone.
+            ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
             // #17: the platform changePlan path computes the carried-over
             // trial end and passes it through; null/undefined leaves the
             // existing trialEndsAt untouched.
@@ -349,7 +349,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
                 billingCycle: input.cycle,
                 ...NO_SCHEDULED_CHANGE,
                 ...(input.nextStatus ? { status: input.nextStatus } : {}),
-                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd),
+                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
             };
             if (this.schema.tenantSubscription.synchronizePlanVersion) {
                 const storagePlanId = await this.planBinding.toStoragePlanId(tx, input.planId);
@@ -504,7 +504,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
             plan: input.planId,
             billingCycle: input.cycle,
             status: 'ACTIVE',
-            ...columnsOfPeriodOpened(input.periodStart, input.periodEnd),
+            ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
             canceledAt: null,
             canceledEffectiveAt: null,
             ...NO_SCHEDULED_CHANGE,

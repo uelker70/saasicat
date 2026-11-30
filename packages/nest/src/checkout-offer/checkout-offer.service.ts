@@ -433,11 +433,14 @@ export class CheckoutOfferService {
         // it, and a case the tax adapter does not support is refused here.
         const rate = await contracts.contractTaxRateFor(
             subscriber ? { newSubscriber: subscriber } : { tenantId },
-            contractTaxPeriod({
-                effectiveFrom: contractOptions.effectiveFrom,
-                effectiveUntil: contractOptions.effectiveUntil ?? null,
-                billingCycle: existing.billingCycle,
-            }),
+            contractTaxPeriod(
+                {
+                    effectiveFrom: contractOptions.effectiveFrom,
+                    effectiveUntil: contractOptions.effectiveUntil ?? null,
+                    billingCycle: existing.billingCycle,
+                },
+                contracts.installationZone,
+            ),
         );
         const checked = contracts.prepareFromOffer(existing, contractOptions, rate);
         let consumeFailed = false;

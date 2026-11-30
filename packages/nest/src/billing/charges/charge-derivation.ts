@@ -7,17 +7,18 @@
 // bookings say which add-ons run — so a charge that was missed, or whose write
 // failed, is found again by the next derivation. Nothing here remembers.
 
-import type {
-    BillingCycle,
-    ContractLineItemRecord,
-    NewSubscriberCharge,
-    SubscriberChargeRecord,
-    SubscriptionBundleRecord,
-    SubscriptionContractRecord,
+import {
+    dayOfMonthInZone,
+    type BillingCycle,
+    type ContractLineItemRecord,
+    type NewSubscriberCharge,
+    type SubscriberChargeRecord,
+    type SubscriptionBundleRecord,
+    type SubscriptionContractRecord,
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../../entitlement/landed-cancellation.js';
-import { advanceOneCycle, retreatOneCycle } from '../billing-period.js';
+import { advanceOneCycle, retreatOneCycle, type BillingCalendar } from '../billing-period.js';
 import { bundleFirstPeriodStart } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
 import { computeNewPeriodCharge, computeProration } from '../proration.js';
@@ -48,8 +49,12 @@ export interface ChargedSubscription {
     billingCycle: BillingCycle;
     currentPeriodStart: Date | null;
     currentPeriodEnd: Date | null;
-    /** The day of the month the plan is billed on, where it is known. */
-    anchorDay: number | null;
+    /**
+     * The calendar the plan is billed in: its window's zone, and the day of the
+     * month where it is known (`resolvePlanCalendar`). Add-ons count their
+     * periods in it too.
+     */
+    calendar: BillingCalendar;
     /** When the subscription started, where the application records it. */
     startedAt: Date | null;
     /** When a declared cancellation takes effect; no period starting then or later is charged. */
@@ -258,7 +263,7 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
         window,
         from: lastPeriodEnd(input.written, 'plan', subscription.id) ?? window.start,
         cycle: subscription.billingCycle,
-        anchorDay: subscription.anchorDay,
+        calendar: subscription.calendar,
         input,
         endsAt: subscription.endsAt,
     }).flatMap((period) => {
@@ -448,7 +453,7 @@ function deriveBundleCharges(
 ): NewSubscriberCharge[] {
     if (!accountBegins) return [];
     const { subscription } = input;
-    const anchorDay = subscription.anchorDay;
+    const calendar = subscription.calendar;
     const charges: NewSubscriberCharge[] = [];
     const holds = discountsWhereAgreed(input.contracts).flatMap(({ contract, line }) => {
         const hold = addOnHoldOf(line);
@@ -465,14 +470,14 @@ function deriveBundleCharges(
         // runs from the first period the plan is charged for.
         const chainStart = laterOf(booking.startedAt, accountBegins);
         const periods = lastEnd
-            ? periodsToCharge({ window, from: lastEnd, cycle, anchorDay, input, endsAt })
+            ? periodsToCharge({ window, from: lastEnd, cycle, calendar, input, endsAt })
             : [
-                  ...firstBundlePeriod(window, chainStart, cycle, anchorDay),
+                  ...firstBundlePeriod(window, chainStart, cycle, calendar),
                   ...periodsToCharge({
                       window,
-                      from: firstBoundaryAfter(window, chainStart, cycle, anchorDay),
+                      from: firstBoundaryAfter(window, chainStart, cycle, calendar),
                       cycle,
-                      anchorDay,
+                      calendar,
                       input,
                       endsAt,
                   }),
@@ -529,7 +534,7 @@ function deriveBundleCharges(
                 // one — the same arithmetic the preview quoted
                 // (`SC-BUN-003`, `SC-PRIC-002`).
                 amountNet: computeProration({
-                    periodStart: bundleFirstPeriodStart(period.end, cycle, anchorDay),
+                    periodStart: bundleFirstPeriodStart(period.end, cycle, calendar),
                     periodEnd: period.end,
                     now: period.start,
                     currentPriceNet: 0,
@@ -569,7 +574,7 @@ function deriveBundleCharges(
             ...switchDifferences(input, booking, {
                 periods: [...wholeBundlePeriods(input.written, booking.id), ...pricedPeriods],
                 cycle,
-                anchorDay,
+                calendar,
                 endsAt,
             }),
         );
@@ -652,7 +657,7 @@ function switchDifferences(
         /** The booking's whole periods, written and due. */
         periods: readonly ChargePeriod[];
         cycle: BillingCycle;
-        anchorDay: number | null;
+        calendar: BillingCalendar;
         endsAt: Date | null;
     },
 ): NewSubscriberCharge[] {
@@ -680,7 +685,7 @@ function switchDifferences(
             );
             if (!before || before.billingCycle !== line.billingCycle) continue;
             const difference = computeProration({
-                periodStart: bundleFirstPeriodStart(period.end, chain.cycle, chain.anchorDay),
+                periodStart: bundleFirstPeriodStart(period.end, chain.cycle, chain.calendar),
                 periodEnd: period.end,
                 now: at,
                 currentPriceNet: before.priceNet,
@@ -799,10 +804,11 @@ function deriveDiscountCharges(
         // the discount with it.
         const first = firstPeriodConcludedFor(contract, periods);
         if (!first) continue;
-        const anchorDay =
+        const { timeZone } = subscription.calendar;
+        const calendar: BillingCalendar =
             rhythm === rhythmOf(subscription.billingCycle)
-                ? subscription.anchorDay
-                : first.getUTCDate();
+                ? subscription.calendar
+                : { timeZone, anchorDay: dayOfMonthInZone(first, timeZone) };
         // The first change of rhythm after it was agreed ends it: what was
         // left moves to that period, once, and a later return to its rhythm
         // does not bring it back. Where the first period it applies to is
@@ -824,12 +830,12 @@ function deriveDiscountCharges(
                 endedAt && planCharge.periodStart > endedAt
                     ? 0
                     : period.rhythm === rhythm
-                      ? discountInPeriod(line, first, planCharge.periodStart, cycle, anchorDay)
+                      ? discountInPeriod(line, first, planCharge.periodStart, cycle, calendar)
                       : sameInstant(planCharge.periodStart, endedAt)
                         ? // What is left of the discount is taken off the new
                           // period, and no more than it costs.
                           Math.min(
-                              discountLeftAt(line, first, planCharge.periodStart, cycle, anchorDay),
+                              discountLeftAt(line, first, planCharge.periodStart, cycle, calendar),
                               planCharge.amountNet,
                           )
                         : 0;
@@ -855,10 +861,10 @@ function discountInPeriod(
     first: Date,
     periodStart: Date,
     cycle: BillingCycle,
-    anchorDay: number | null,
+    calendar: BillingCalendar,
 ): number {
-    const index = cyclesBetween(first, periodStart, cycle, anchorDay);
-    return index === null ? 0 : discountFor(line, index, first, periodStart, anchorDay);
+    const index = cyclesBetween(first, periodStart, cycle, calendar);
+    return index === null ? 0 : discountFor(line, index, first, periodStart, calendar);
 }
 
 /**
@@ -871,17 +877,17 @@ function discountLeftAt(
     first: Date,
     at: Date,
     cycle: BillingCycle,
-    anchorDay: number | null,
+    calendar: BillingCalendar,
 ): number {
     let cents = 0;
     let periodStart = first;
     for (let index = 0; index < MAX_CYCLES; index++) {
-        const amount = discountFor(line, index, first, periodStart, anchorDay);
+        const amount = discountFor(line, index, first, periodStart, calendar);
         // Every part of a discount only ever stops applying, so the first
         // period it takes nothing off is the end of it.
         if (amount === 0) break;
         if (periodStart >= at) cents += toCents(amount);
-        periodStart = advanceOneCycle(periodStart, cycle, anchorDay ?? undefined);
+        periodStart = advanceOneCycle(periodStart, cycle, calendar);
     }
     return cents / CENTS;
 }
@@ -909,14 +915,14 @@ function discountFor(
     index: number,
     first: Date,
     periodStart: Date,
-    anchorDay: number | null,
+    calendar: BillingCalendar,
 ): number {
     const snapshots = discountSnapshotsOf(line);
     if (!snapshots) {
         // A discount line with nothing saying how long it runs: once.
         return index === 0 ? -line.priceNet : 0;
     }
-    const withinMonths = (months: number) => periodStart < monthsAfter(first, months, anchorDay);
+    const withinMonths = (months: number) => periodStart < monthsAfter(first, months, calendar);
     let cents = 0;
     for (const promotion of snapshots.promotions) {
         const months = promotionMonths(promotion.value);
@@ -1019,15 +1025,15 @@ function periodsToCharge(args: {
     window: ChargePeriod;
     from: Date;
     cycle: BillingCycle;
-    anchorDay: number | null;
+    calendar: BillingCalendar;
     input: ChargeDerivationInput;
     endsAt: Date | null;
 }): ChargePeriod[] {
-    const { window, from, cycle, anchorDay, input, endsAt } = args;
+    const { window, from, cycle, calendar, input, endsAt } = args;
     const periods: ChargePeriod[] = [];
     let start = from;
     for (let step = 0; step < MAX_CYCLES && start < window.start; step++) {
-        const end = advanceOneCycle(start, cycle, anchorDay ?? undefined);
+        const end = advanceOneCycle(start, cycle, calendar);
         if (end > window.start) break;
         periods.push({ start, end });
         start = end;
@@ -1051,12 +1057,12 @@ function firstBoundaryAfter(
     window: ChargePeriod,
     start: Date,
     cycle: BillingCycle,
-    anchorDay: number | null,
+    calendar: BillingCalendar,
 ): Date {
     if (window.start <= start) return window.end;
     let boundary = window.start;
     for (let step = 0; step < MAX_CYCLES; step++) {
-        const before = retreatOneCycle(boundary, cycle, anchorDay ?? undefined);
+        const before = retreatOneCycle(boundary, cycle, calendar);
         if (before <= start) break;
         boundary = before;
     }
@@ -1068,9 +1074,9 @@ function firstBundlePeriod(
     window: ChargePeriod,
     start: Date,
     cycle: BillingCycle,
-    anchorDay: number | null,
+    calendar: BillingCalendar,
 ): ChargePeriod[] {
-    return [{ start, end: firstBoundaryAfter(window, start, cycle, anchorDay) }];
+    return [{ start, end: firstBoundaryAfter(window, start, cycle, calendar) }];
 }
 
 /** The end of the latest whole period charged for one source. */
@@ -1128,21 +1134,26 @@ function cyclesBetween(
     from: Date,
     to: Date,
     cycle: BillingCycle,
-    anchorDay: number | null,
+    calendar: BillingCalendar,
 ): number | null {
     let at = from;
     for (let step = 0; step < MAX_CYCLES; step++) {
         if (at.getTime() === to.getTime()) return step;
         if (at > to) return null;
-        at = advanceOneCycle(at, cycle, anchorDay ?? undefined);
+        at = advanceOneCycle(at, cycle, calendar);
     }
     return null;
 }
 
-function monthsAfter(from: Date, months: number, anchorDay: number | null): Date {
+function monthsAfter(from: Date, months: number, calendar: BillingCalendar): Date {
+    const { timeZone } = calendar;
+    const stepping = {
+        timeZone,
+        anchorDay: calendar.anchorDay ?? dayOfMonthInZone(from, timeZone),
+    };
     let at = from;
     for (let step = 0; step < months; step++) {
-        at = advanceOneCycle(at, 'MONTHLY', anchorDay ?? from.getUTCDate());
+        at = advanceOneCycle(at, 'MONTHLY', stepping);
     }
     return at;
 }

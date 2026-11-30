@@ -545,6 +545,10 @@ model Subscription {
     // period window opens; never by a renewal.
     billingAnchorDay Int?
 
+    // The IANA time zone whose calendar that day and this window's periods are
+    // counted in. Written with the day; null means UTC.
+    billingTimeZone String?
+
     // Plan versioning — binds to a published PlanVersion, and keeps it across
     // renewals: a newer version reaches the subscription as an offer, and a
     // switch to it is a change like any other (`pendingPlan` below).

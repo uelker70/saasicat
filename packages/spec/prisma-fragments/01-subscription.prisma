@@ -76,7 +76,8 @@ model Subscription {
     // field. Readers treat null as "the period end is the answer".
     minimumTermUntil DateTime?
 
-    // The day of the month this subscription is billed on, 1–31.
+    // The day of the month this subscription is billed on, 1–31, as a clock in
+    // `billingTimeZone` reads it.
     //
     // Written when a period window is opened — at activation, and again at a
     // plan change that resets the window — and never rewritten by a renewal.
@@ -88,6 +89,16 @@ model Subscription {
     // all. Readers fall back to the day of whichever date opened the window,
     // which is the old behaviour for one step and correct for that step.
     billingAnchorDay Int?
+
+    // The IANA time zone in whose calendar the billing day is a day, and in
+    // which the periods of this window are counted.
+    //
+    // Written with the billing day, when a period window is opened, from the
+    // installation's zone at that moment, and kept for the window's life: a
+    // later change of the installation's zone leaves a running window counted
+    // as it began. Null where no zone is on record: such a window is counted
+    // in UTC.
+    billingTimeZone String?
 
     // Plan versioning — binds to a published PlanVersion, and keeps it across
     // renewals: a newer version reaches the subscription as an offer, and a

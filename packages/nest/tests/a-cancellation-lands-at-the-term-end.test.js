@@ -22,12 +22,16 @@ import {
 
 const YEAR_END = new Date('2027-01-01T00:00:00.000Z');
 
+/** The calendar of a window counted in UTC, with no anchor recorded. */
+const UTC = { timeZone: 'UTC', anchorDay: null };
+
 const base = (overrides = {}) => ({
     now: new Date('2026-06-01T00:00:00.000Z'),
     currentPeriodEnd: YEAR_END,
     minimumTermUntil: YEAR_END,
     billingCycle: 'YEARLY',
     noticePeriodDays: 0,
+    calendar: UTC,
     ...overrides,
 });
 
@@ -84,6 +88,7 @@ describe('with a notice period configured', () => {
             minimumTermUntil: monthEnd,
             billingCycle: 'MONTHLY',
             noticePeriodDays: 14,
+            calendar: UTC,
         });
         assert.equal(decision.afterNoticeDeadline, true);
         assert.deepEqual(decision.effectiveAt, new Date('2026-08-01T00:00:00.000Z'));
@@ -138,7 +143,7 @@ describe('a period boundary on a month end stays on a month end', () => {
     // contract ends, and "3 March" for a contract that started on 31 January
     // is the kind of date somebody disputes.
     const advance = (iso, cycle) =>
-        advanceOneCycle(new Date(iso), cycle).toISOString().slice(0, 10);
+        advanceOneCycle(new Date(iso), cycle, UTC).toISOString().slice(0, 10);
 
     test('31 January plus a month is the end of February', () => {
         assert.equal(advance('2026-01-31T00:00:00.000Z', 'MONTHLY'), '2026-02-28');
@@ -207,7 +212,7 @@ describe('a trial has an end, not a term', () => {
     test('and a paid term five days out still does', () => {
         // The premise: the exemption is the trial, not the arithmetic.
         const decision = decideCancellationFor(trial({ status: 'ACTIVE' }), now, 14);
-        assert.deepEqual(decision.effectiveAt, advanceOneCycle(trialEnds, 'YEARLY'));
+        assert.deepEqual(decision.effectiveAt, advanceOneCycle(trialEnds, 'YEARLY', UTC));
         assert.equal(decision.afterNoticeDeadline, true);
     });
 

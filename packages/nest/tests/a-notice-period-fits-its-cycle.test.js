@@ -26,7 +26,7 @@ const decide = (declaredOn, noticePeriodDays, overrides = {}) =>
         minimumTermUntil: null,
         billingCycle: 'MONTHLY',
         noticePeriodDays,
-        billingAnchorDay: 31,
+        calendar: { timeZone: 'UTC', anchorDay: 31 },
         ...overrides,
     });
 
@@ -57,7 +57,7 @@ describe('a notice longer than the period is served, not approximated', () => {
         // cut the customer short of a period they were charged for.
         const decision = decide('2026-01-30', 60, {
             currentPeriodEnd: at('2026-01-31'),
-            billingAnchorDay: 31,
+            calendar: { timeZone: 'UTC', anchorDay: 31 },
         });
         assert.equal(decision.effectiveAt.toISOString().slice(0, 10), '2026-03-31');
     });
@@ -78,7 +78,7 @@ describe('a port that does not store the billing day', () => {
             minimumTermUntil: null,
             billingCycle: 'MONTHLY',
             noticePeriodDays,
-            // omitted on purpose
+            calendar: { timeZone: 'UTC', anchorDay: null },
         });
 
     test('the fallback day is read once, not at every step', () => {
@@ -104,7 +104,7 @@ describe('a port that does not store the billing day', () => {
             noticePeriodDays: 60,
             // The subscription is billed on the 31st; the period end was
             // clamped by February, and the stored anchor is what says so.
-            billingAnchorDay: 31,
+            calendar: { timeZone: 'UTC', anchorDay: 31 },
         });
         assert.equal(decision.effectiveAt.toISOString().slice(0, 10), '2026-03-31');
     });
@@ -158,7 +158,7 @@ describe('a year of notice on a yearly contract', () => {
             minimumTermUntil: null,
             billingCycle: 'YEARLY',
             noticePeriodDays: 90,
-            billingAnchorDay: 31,
+            calendar: { timeZone: 'UTC', anchorDay: 31 },
         });
         assert.equal(decision.effectiveAt.toISOString().slice(0, 10), '2027-12-31');
         assert.ok(daysBetween('2026-11-01', decision.effectiveAt) >= 90);

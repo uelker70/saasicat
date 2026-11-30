@@ -1,0 +1,25 @@
+-- =============================================================================
+-- SaaSiCat 1.0 — a billing window keeps its time zone.
+-- =============================================================================
+--
+-- `subscriptions` gains "billingTimeZone", nullable: the IANA time zone in whose
+-- calendar the subscription's billing day is a day and the periods of its
+-- window are counted. It is written with "billingAnchorDay" whenever a period
+-- window is opened, from the installation's zone at that moment.
+--
+-- Nothing is backfilled. A row without a zone is counted in UTC, as every
+-- window was until this column existed, so a running window keeps the period
+-- ends it has stored and the charges derived from them; it takes a zone when a
+-- window is next opened for it.
+--
+-- Run it the same way as the other files in this directory, before `db push`
+-- where you use one:
+--
+--   psql "$DATABASE_URL" -f 1.0-a-billing-window-keeps-its-time-zone.postgres.sql
+--
+-- Safe to run again, and on a database without a subscriptions table: the
+-- column is added only where the table exists and the column does not. On a
+-- database created from `reference-schema.postgres.sql` the whole file does
+-- nothing at all.
+
+ALTER TABLE IF EXISTS "subscriptions" ADD COLUMN IF NOT EXISTS "billingTimeZone" TEXT;

@@ -35,6 +35,7 @@ function standardDowngrading(overrides = {}) {
         currentPeriodStart: new Date('2025-06-09T00:00:00.000Z'),
         currentPeriodEnd: NOW,
         billingAnchorDay: 9,
+        billingTimeZone: null,
         pendingPlan: 'STARTER',
         pendingBillingCycle: 'MONTHLY',
         pendingEffectiveAt: NOW,
@@ -311,6 +312,7 @@ describe('a scheduled change whose contract cannot be written after it', () => {
             currentPeriodStart: read.currentPeriodStart,
             currentPeriodEnd: read.currentPeriodEnd,
             billingAnchorDay: 9,
+            billingTimeZone: null,
             scheduledChange: {
                 pendingPlan: 'STARTER',
                 pendingBillingCycle: 'MONTHLY',
@@ -328,6 +330,8 @@ describe('a scheduled change whose contract cannot be written after it', () => {
                 currentPeriodStart: made.periodStart,
                 currentPeriodEnd: made.periodEnd,
                 billingAnchorDay: 9,
+                // Opened by the run of an installation that names no zone.
+                billingTimeZone: 'UTC',
                 scheduledChange: NO_SCHEDULED_CHANGE,
             },
         });

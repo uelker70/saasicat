@@ -128,7 +128,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
                 planVersionId,
                 // The row is locked, so a change kept is the one read.
                 ...scheduledChangeAfterWrite(current, input),
-                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd),
+                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
             };
             if (input.nextStatus) written.status = input.nextStatus;
             // Null and undefined both mean "leave the trial as it is" — the
@@ -312,7 +312,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
                     billingCycle: input.cycle,
                     status: 'ACTIVE',
                     planVersionId,
-                    ...columnsOfPeriodOpened(input.periodStart, input.periodEnd),
+                    ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
                     canceledAt: null,
                     canceledEffectiveAt: null,
                     ...NO_SCHEDULED_CHANGE,
@@ -383,7 +383,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
                 planVersionId,
                 ...NO_SCHEDULED_CHANGE,
                 ...(input.nextStatus ? { status: input.nextStatus } : {}),
-                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd),
+                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
             });
             const updated = await this.requireSubscription(db, tenantId);
             if (claimed === 0) {
@@ -510,6 +510,7 @@ function asChangedIs(putBack: SubscriptionPutBack): SQL[] {
         ...(claimed.billingAnchorDay === undefined
             ? []
             : [columnIs(subscriptions.billingAnchorDay, claimed.billingAnchorDay)]),
+        columnIs(subscriptions.billingTimeZone, claimed.billingTimeZone),
         columnIs(subscriptions.pendingPlan, claimed.pendingPlan),
         columnIs(subscriptions.pendingBillingCycle, claimed.pendingBillingCycle),
         columnIs(subscriptions.pendingEffectiveAt, claimed.pendingEffectiveAt),

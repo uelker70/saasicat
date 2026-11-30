@@ -179,6 +179,19 @@ it —, and a cancellation of it is judged by that rather than by what the file 
 [the settings section of the upgrade guide](upgrade-to-1.0.md#the-settings-that-cost-money-live-in-configsaasyaml)
 and [Retiring a Version for Running Subscriptions](#retiring-a-version-for-running-subscriptions).
 
+`timeZone` names the installation's calendar, an IANA name such as `Europe/Berlin`, UTC where the
+file names none. The days of an invoice and the days the administration and a tenant are shown are
+read in it, and a subscription's billing window is opened in it: the window is billed on the day it
+opens there, every period begins on that day at the time of day it opened, and its row records the
+zone in `billingTimeZone` beside the billing day (`SC-SUB-051`). The window keeps that zone for its
+life, so setting `timeZone` later, or changing it, moves no running window; the next window opened
+for a subscription is opened in the zone named then (`SC-SUB-052`). The months of a retirement's
+lead and of an add-on's minimum term are counted in it too (`SC-SUB-053`). Where your application
+opens a window on a path of its own, it writes the day and the zone together with
+`columnsOfPeriodOpened(start, end, timeZone)` from `@saasicat/core`; the column arrives with
+`sql/1.0-a-billing-window-keeps-its-time-zone.postgres.sql`
+([upgrade guide](upgrade-to-1.0.md#a-billing-window-is-counted-in-the-installations-calendar)).
+
 > `features:` and `plans:` are still allowed as optional blocks in the schema —
 > only for static setups without an admin UI (tests, smoke environments).
 > In production they are deliberately NOT maintained in the YAML.
@@ -1187,10 +1200,15 @@ application creates a subscriber itself — an onboarding of its own, an operato
 before the transaction that creates it:
 
 ```ts
+import { installationZoneOf } from '@saasicat/core';
 import { contractTaxPeriod } from '@saasicat/nest/billing';
 
-// The first period of the contract the subscriber will have.
-const period = contractTaxPeriod({ effectiveFrom: new Date(), billingCycle: 'MONTHLY' });
+// The first period of the contract the subscriber will have, counted in the
+// installation's zone (`settings` is what PLAN_CATALOG_SETTINGS_TOKEN provides).
+const period = contractTaxPeriod(
+    { effectiveFrom: new Date(), billingCycle: 'MONTHLY' },
+    installationZoneOf(settings),
+);
 const assessed = await subscribers.assessNewSubscriber(details, period);
 await subscribers.createForTenant(tenantId, assessed, tx);
 ```

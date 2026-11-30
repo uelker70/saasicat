@@ -379,7 +379,10 @@ export function createMemoryHarness() {
             row.billingCycle = input.cycle;
             row.planVersionId = target.id;
             if (input.nextStatus) row.status = input.nextStatus;
-            Object.assign(row, columnsOfPeriodOpened(input.periodStart, input.periodEnd));
+            Object.assign(
+                row,
+                columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
+            );
             if (input.putsBack) Object.assign(row, columnsPutBack(input.putsBack));
             return { plan: row.plan, billingCycle: input.cycle, claimed: true };
         },
@@ -503,7 +506,7 @@ export function createMemoryHarness() {
                 billingCycle: input.cycle,
                 status: 'ACTIVE',
                 planVersionId: input.planVersionId,
-                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd),
+                ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
                 canceledAt: null,
                 canceledEffectiveAt: null,
                 ...NO_SCHEDULED_CHANGE,
@@ -1912,6 +1915,7 @@ export function createMemoryHarness() {
                 isPilot: input.isPilot ?? false,
                 pilotEndsAt: input.pilotEndsAt ?? null,
                 customMonthlyNet: input.customMonthlyNet ?? null,
+                billingTimeZone: input.billingTimeZone ?? null,
             };
             state.subscriptions.push(row);
             return { subscriptionId: row.id };
@@ -2584,6 +2588,7 @@ export function createMemoryHarness() {
             pendingBillingCycle: row.pendingBillingCycle ?? null,
             pendingEffectiveAt: row.pendingEffectiveAt ?? null,
             pendingChangeVersionId: row.pendingChangeVersionId ?? null,
+            billingTimeZone: row.billingTimeZone ?? null,
             pendingAgreement: toContractAgreement(
                 {
                     termsVersion: row.pendingTermsVersion,

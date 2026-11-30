@@ -5,7 +5,10 @@
 // inside a period the customer has paid for — the lead and the notice are the
 // plan retirement's (`retirementReach`). A booking's periods end on the plan's
 // billing day in the booking's own rhythm; one without a rhythm or a period of
-// its own is billed with the plan, so it ends with the plan's terms.
+// its own is billed with the plan, so it ends with the plan's terms. Both are
+// counted in the calendar of the plan's window, and from the day a scheduled
+// change opens the plan a new one, in the calendar that window opens in, the
+// installation's (`effectiveDate`).
 //
 // What the replacement has to run beside is the plan as it stands on that
 // date — a change scheduled to land by then, and a retirement of the plan's
@@ -13,25 +16,30 @@
 // subscription is already set to move to after it, since the booking meets
 // each of those on the version it continues on.
 
-import type {
-    BillingCycle,
-    BundleRetirementSkipReason,
-    CalendarDay,
-    SubscriptionBundleRecord,
+import {
+    calendarMonthsAfterInZone,
+    type BillingCycle,
+    type BundleRetirementSkipReason,
+    type CalendarDay,
+    type SubscriptionBundleRecord,
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import type { PlanAhead, PlanBeside } from './add-on-fits-plan.js';
-import { advanceOneCycle } from './billing-period.js';
+import {
+    advanceOneCycle,
+    billingCalendarOf,
+    withAnchorFrom,
+    type BillingCalendar,
+} from './billing-period.js';
 import {
     RETIREMENT_LEAD_MONTHS,
-    calendarMonthsAfter,
     effectiveDate,
     lastDayBefore,
     rhythmAt,
     type RetiringSubscription,
 } from './retirement-reach.js';
-import { rhythmTheChangeLandsIn } from './scheduled-change.js';
+import { rhythmTheChangeLandsIn, windowOpenedBy } from './scheduled-change.js';
 
 /** What an add-on retirement means for one booking, or why it does not reach it. */
 export type BundleRetirementReach =
@@ -81,8 +89,8 @@ export function bundleRetirementReach(
     if (sub.status === 'CANCELED' || bookingEndsBy(booking, toldAt)) {
         return { reached: false, reason: 'ended' };
     }
-    const earliest = calendarMonthsAfter(toldAt, RETIREMENT_LEAD_MONTHS);
-    const at = bookingPeriodEndOf(booking, sub, earliest);
+    const earliest = calendarMonthsAfterInZone(toldAt, RETIREMENT_LEAD_MONTHS, timeZone);
+    const at = bookingPeriodEndOf(booking, sub, earliest, timeZone);
     if (!at) return { reached: false, reason: 'no-term' };
     // A booking ends with the subscription that pays for it, and with its own
     // cancellation: either by the date, and nothing is left to move.
@@ -153,21 +161,37 @@ export function bookingOverBy(
  * run in its own rhythm and end on the plan's billing day; where it has no
  * rhythm or no period of its own, it is billed with the plan and ends with the
  * plan's terms. Walked from the window the booking holds, so a window the
- * application has not rolled on yet still counts its ends.
+ * application has not rolled on yet still counts its ends. `timeZone` is the
+ * installation's, the one a window the plan has still to open is opened in.
  */
 export function bookingPeriodEndOf(
     booking: RetiringBooking,
     sub: RetiringSubscription,
     earliest: Date,
+    timeZone: string,
 ): Date | null {
     const rhythm = booking.billingCycle as BillingCycle | null;
-    if (!rhythm || !booking.currentPeriodEnd) return effectiveDate(sub, earliest)?.at ?? null;
-    const day =
-        sub.billingAnchorDay ??
-        sub.currentPeriodStart?.getUTCDate() ??
-        booking.currentPeriodEnd.getUTCDate();
+    if (!rhythm || !booking.currentPeriodEnd) {
+        return effectiveDate(sub, earliest, timeZone)?.at ?? null;
+    }
+    // In the calendar of the plan's window, which the booking's periods share.
+    let calendar: BillingCalendar = withAnchorFrom(
+        billingCalendarOf(sub),
+        sub.currentPeriodStart ?? booking.currentPeriodEnd,
+    );
+    // From its first end at or after the day a scheduled change opens the plan
+    // a new window, in that window's calendar: the booking is rolled on with
+    // the plan's row, which the change rewrites.
+    const opens = windowOpenedBy(sub, timeZone);
+    let opened = false;
     let boundary = new Date(booking.currentPeriodEnd);
-    while (boundary < earliest) boundary = advanceOneCycle(boundary, rhythm, day);
+    while (boundary < earliest) {
+        if (opens && !opened && boundary >= opens.at) {
+            calendar = opens.calendar;
+            opened = true;
+        }
+        boundary = advanceOneCycle(boundary, rhythm, calendar);
+    }
     return boundary;
 }
 

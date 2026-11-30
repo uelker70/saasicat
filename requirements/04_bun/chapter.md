@@ -89,6 +89,13 @@ _Tested by:_
         - with nothing at all it says so, rather than inventing a day
         - a value that cannot be a day of a month is treated as absent
         - the preview and the booking reach the same day for the same subscription
+- `packages/nest/tests/an-add-on-meets-the-boundary-its-plan-has.test.js`
+    - an add-on counted from where its plan’s period began
+        - ${name}, with the period’s start and without it
+        - a period ending at two in the afternoon is met at two in the afternoon
+        - a booking a minute before the plan’s period began ends where that period begins
+        - however the plan’s day is stored, never past the end of the plan’s period
+        - a booking after the plan’s period ended takes the next month
 
 <!-- END proof -->
 
@@ -350,6 +357,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -591,6 +599,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -685,6 +694,7 @@ _Tested by:_
         - TRIAL: no proration (no paid period yet)
         - the preview quotes no commitment, because a booking makes none
         - the preview quotes a commitment an operator configured
+        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey
         - requires (#35): uncovered dependency → missingRequires + blocker
@@ -835,6 +845,7 @@ _Tested by:_
         - TRIAL: no proration (no paid period yet)
         - the preview quotes no commitment, because a booking makes none
         - the preview quotes a commitment an operator configured
+        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey
         - requires (#35): uncovered dependency → missingRequires + blocker
@@ -864,6 +875,7 @@ _Tested by:_
         - TRIAL: no proration (no paid period yet)
         - the preview quotes no commitment, because a booking makes none
         - the preview quotes a commitment an operator configured
+        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey
         - requires (#35): uncovered dependency → missingRequires + blocker
@@ -1020,6 +1032,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -1049,6 +1062,7 @@ _Tested by:_
         - TRIAL: no proration (no paid period yet)
         - the preview quotes no commitment, because a booking makes none
         - the preview quotes a commitment an operator configured
+        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey
         - requires (#35): uncovered dependency → missingRequires + blocker
@@ -1131,6 +1145,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -1435,6 +1450,7 @@ _Tested by:_
     - SubscriptionBundlesService — addBundleToSubscription
         - a booking commits the tenant to nothing unless somebody says so
         - an operator who wants a commitment still gets one
+        - a commitment ends on its day of the month in the installation’s zone
         - minimumTermMonths=0 → null (no minimum term)
         - plan compatibility check: 422 BUNDLE_INCOMPATIBLE_WITH_PLAN on the wrong plan
         - plan compatibility: empty planIds array = all plans allowed
@@ -1628,6 +1644,7 @@ _Tested by:_
     - the date an add-on retirement reaches a booking on
         - is the first end of its own monthly period three calendar months after the notice
         - names its last day to cancel in the installation’s zone
+        - counts its three months in the installation’s zone
         - and of its own yearly period for a yearly booking
         - a booking billed with the plan ends with the plan’s terms
         - a booking cancelled to end by the date is not reached, one ending a day later is
@@ -1673,6 +1690,8 @@ _Tested by:_
         - a retirement that reached somebody counts from then, though recorded long before
         - a notice still waiting for somebody to tell holds nothing back
         - a waiting notice goes out only twelve months after the subscription was told of another
+        - are counted in the installation’s zone
+        - a waiting notice counts them in the installation’s zone too
         - and not once it reached somebody a moment over twelve months ago
 
 <!-- END proof -->

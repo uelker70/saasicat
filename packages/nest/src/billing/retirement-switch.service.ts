@@ -188,7 +188,15 @@ export class RetirementSwitchService {
         // A subscription gone since the checks above is refused by the store
         // with the code those checks give.
         const result = await answeringRefusals(
-            () => bindReplacement(this.writes, tenantId, sub, notice, false),
+            () =>
+                bindReplacement(
+                    this.writes,
+                    tenantId,
+                    sub,
+                    notice,
+                    installationZoneOf(this.settings),
+                    false,
+                ),
             {},
             installationZoneOf(this.settings),
         );
@@ -243,7 +251,14 @@ export class RetirementSwitchService {
         sub: SubscriptionUsageRecord,
         notice: VersionRetiredNotice,
     ): Promise<void> {
-        await bindRetiredAgain(this.writes, tenantId, sub, notice, this.logger);
+        await bindRetiredAgain(
+            this.writes,
+            tenantId,
+            sub,
+            notice,
+            installationZoneOf(this.settings),
+            this.logger,
+        );
         this.entitlements.invalidateTenant(tenantId);
     }
 

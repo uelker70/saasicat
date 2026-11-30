@@ -59,7 +59,7 @@ export interface PlanCatalog {
         };
     };
     /**
-     * The installation's time zone, an IANA name such as `Europe/Berlin`: the calendar in which the days of a period count for its tax (SC-PRIC-045). Required with `tax`; the start refuses a name the runtime does not know.
+     * The installation's time zone, an IANA name such as `Europe/Berlin`: the calendar in which the days of a period count for its tax (SC-PRIC-045), and the one a subscription's billing window is opened in — billed on the day it opens there, each period beginning on that day at the time of day it opened (SC-SUB-051). A window keeps the zone it was opened in, so setting or changing this moves no running window; the next one opened takes it (SC-SUB-052). UTC where the file names none. Required with `tax`; the start refuses a name the runtime does not know.
      */
     timeZone?: string;
     /**

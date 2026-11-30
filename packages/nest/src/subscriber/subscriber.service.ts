@@ -333,7 +333,12 @@ export class SubscriberService {
         if (!this.taxes?.adapter) return null;
         const subscriber = await this.requireOf(subject, tx);
         const check = await this.repo.findCurrentVatIdCheck(subscriber.id, tx);
-        return readinessOf(subscriber, check, this.taxes, standingPeriod(asOf));
+        return readinessOf(
+            subscriber,
+            check,
+            this.taxes,
+            standingPeriod(asOf, this.taxes.timeZone),
+        );
     }
 
     /** The subscriber, refused with `SUBSCRIBER_NOT_FOUND` where there is none. */

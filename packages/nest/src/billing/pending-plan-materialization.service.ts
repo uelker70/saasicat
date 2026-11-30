@@ -1,10 +1,12 @@
 import { HttpException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import type {
-    ImmediatePlanChangeInput,
-    RlsBypassPort,
-    SubscriptionUsagePort,
-    SubscriptionUsageRecord,
-    TenantSubscriptionWritePort,
+import {
+    installationZoneOf,
+    type ImmediatePlanChangeInput,
+    type PlanCatalogSettings,
+    type RlsBypassPort,
+    type SubscriptionUsagePort,
+    type SubscriptionUsageRecord,
+    type TenantSubscriptionWritePort,
 } from '@saasicat/core';
 import { AdminAuditService, platformJobActor } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
@@ -23,6 +25,7 @@ import {
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { freezeOrPutBack, type PlanChangeTerms } from './contract-or-take-back.js';
 import { rhythmTheChangeLandsIn } from './scheduled-change.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
 // PendingPlanMaterializationService (#19) — materializes scheduled plan changes
 // at the effective date. A scheduled change (downgrade/cycle) only sets
@@ -90,6 +93,11 @@ export class PendingPlanMaterializationService {
         @Optional()
         @Inject(AdminAuditService)
         private readonly audit: Pick<AdminAuditService, 'log'> | null = null,
+        // The zone the window a change opens is counted in. Optional only so a
+        // test can build the service directly; the platform always binds it.
+        @Optional()
+        @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
+        private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
     ) {}
 
     /**
@@ -151,7 +159,9 @@ export class PendingPlanMaterializationService {
         now: Date,
     ): Promise<'applied' | 'declined' | 'left-due'> {
         const cycle = rhythmTheChangeLandsIn(change);
-        const period = initialPeriodWindow(now, cycle);
+        // Opened in the installation's zone, which the row records with it.
+        const timeZone = installationZoneOf(this.settings);
+        const period = initialPeriodWindow(now, cycle, timeZone);
         // Read before the write that clears the change: what the subscriber
         // agreed to when they scheduled it, and the row a contract that cannot
         // be written puts back.
@@ -190,6 +200,7 @@ export class PendingPlanMaterializationService {
             cycle,
             periodStart: period.start,
             periodEnd: period.end,
+            timeZone,
             // Status stays (ACTIVE/PAST_DUE etc.) — only the plan is materialized.
             nextStatus: null,
             expectedCanceledAt: change.canceledAt,

@@ -404,7 +404,7 @@ function bookingPeriods(
             charge: entry,
             due: dueSet.has(entry),
             cycleDays: daysBetween(
-                bundleFirstPeriodStart(entry.periodEnd, cycle, input.subscription.anchorDay),
+                bundleFirstPeriodStart(entry.periodEnd, cycle, input.subscription.calendar),
                 entry.periodEnd,
             ),
         }))

@@ -209,6 +209,8 @@ export interface PlanChangeContext {
     currentPlan: string;
     /** Subscription start, if present (for the periodEndAfter fallback). */
     startedAt: Date | null;
+    /** The zone the window counts its periods in, or null for UTC (`billingCalendarOf`). */
+    billingTimeZone: string | null;
 }
 
 /**
@@ -321,6 +323,7 @@ export class PlanChangePreviewService {
             currentBillingCycle: sub.billingCycle,
             currentPlan: sub.plan,
             startedAt: sub.startedAt,
+            billingTimeZone: sub.billingTimeZone,
         };
 
         // The tenant's current entitlements come from the entitlement cache, up

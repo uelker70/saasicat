@@ -159,6 +159,7 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            timeZone: 'UTC',
             nextStatus: null,
         });
 
@@ -200,6 +201,7 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            timeZone: 'UTC',
             nextStatus: null,
             expectedCanceledAt: null,
         };
@@ -238,6 +240,7 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            timeZone: 'UTC',
             nextStatus: null,
         });
 
@@ -247,7 +250,7 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
         assert.equal('planVersionId' in planWrite(prisma), false);
     });
 
-    test('opening a window records the day the subscription is billed on', () => {
+    test('opening a window records the day the subscription is billed on, and its zone', () => {
         // Derived from the window rather than passed: the billing day IS the
         // day the window opens, and a field carrying it separately would be one
         // more place for the two to disagree.
@@ -260,11 +263,13 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
                 cycle: 'MONTHLY',
                 periodStart: new Date('2026-01-31T00:00:00.000Z'),
                 periodEnd: new Date('2026-02-28T00:00:00.000Z'),
+                timeZone: 'UTC',
                 nextStatus: null,
                 expectedCanceledAt: null,
             })
             .then(() => {
                 assert.equal(planWrite(prisma).billingAnchorDay, 31);
+                assert.equal(planWrite(prisma).billingTimeZone, 'UTC');
             });
     });
 
@@ -281,11 +286,13 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
                 cycle: 'MONTHLY',
                 periodStart: null,
                 periodEnd: null,
+                timeZone: 'UTC',
                 nextStatus: null,
                 expectedCanceledAt: null,
             })
             .then(() => {
                 assert.equal('billingAnchorDay' in planWrite(prisma), false);
+                assert.equal('billingTimeZone' in planWrite(prisma), false);
             });
     });
 
@@ -309,6 +316,7 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
             cycle: 'YEARLY',
             periodStart: new Date('2026-07-24T00:00:00.000Z'),
             periodEnd: new Date('2027-07-24T00:00:00.000Z'),
+            timeZone: 'UTC',
             nextStatus: 'ACTIVE',
         });
 
@@ -337,6 +345,7 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            timeZone: 'UTC',
             nextStatus: null,
             expectedCanceledAt: null,
             keepsBoundVersion,
@@ -432,6 +441,7 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
                 cycle: 'MONTHLY',
                 periodStart: null,
                 periodEnd: null,
+                timeZone: 'UTC',
                 nextStatus: null,
                 expectedCanceledAt: null,
                 keepsBoundVersion: true,
@@ -466,6 +476,7 @@ describe('PrismaTenantSubscriptionWriteAdapter', () => {
                     cycle: 'MONTHLY',
                     periodStart: null,
                     periodEnd: null,
+                    timeZone: 'UTC',
                     nextStatus: null,
                 },
                 async (tx, subscriptionId) => {
@@ -516,6 +527,7 @@ describe("a write never reaches another tenant's row", () => {
                     cycle: 'MONTHLY',
                     periodStart: null,
                     periodEnd: null,
+                    timeZone: 'UTC',
                     nextStatus: null,
                 }),
             refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_NOT_FOUND, { tenantId: 'tenant-2' }),
@@ -556,6 +568,7 @@ describe("a write never reaches another tenant's row", () => {
             cycle: 'MONTHLY',
             periodStart: null,
             periodEnd: null,
+            timeZone: 'UTC',
             nextStatus: null,
         });
 

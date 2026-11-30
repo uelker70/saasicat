@@ -259,6 +259,7 @@ function createHarness() {
                         input.customMonthlyNet === undefined
                             ? null
                             : String(input.customMonthlyNet),
+                    billingTimeZone: input.billingTimeZone ?? null,
                     updatedAt: new Date(),
                 });
                 return { subscriptionId: id };

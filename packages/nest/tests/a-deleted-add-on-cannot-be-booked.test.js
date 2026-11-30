@@ -73,7 +73,7 @@ async function catalogue(change = async () => {}) {
             parentEndsAt: null,
             planCycle: 'MONTHLY',
             planPeriodEnd: at('2026-06-01'),
-            planAnchorDay: 1,
+            planCalendar: { timeZone: 'UTC', anchorDay: 1 },
             plansAhead: [],
         });
     const preview = () =>
@@ -87,7 +87,7 @@ async function catalogue(change = async () => {}) {
                 currentPeriodStart: at('2026-05-01'),
                 currentPeriodEnd: at('2026-06-01'),
                 parentEndsAt: null,
-                planAnchorDay: 1,
+                planCalendar: { timeZone: 'UTC', anchorDay: 1 },
                 plansAhead: [],
             },
             { bundleVersionId: REPORTS_V1.id },

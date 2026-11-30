@@ -68,6 +68,9 @@ export const subscriptions = pgTable('subscriptions', {
     currentPeriodEnd: ts('currentPeriodEnd'),
     minimumTermUntil: ts('minimumTermUntil'),
     billingAnchorDay: integer('billingAnchorDay'),
+    // The IANA time zone whose calendar that day and the window's periods are
+    // counted in, written with the day. Null means UTC.
+    billingTimeZone: text('billingTimeZone'),
     postTrialPlan: text('postTrialPlan'),
     pendingBillingCycle: text('pendingBillingCycle'),
     pendingChangeVersionId: text('pendingChangeVersionId'),

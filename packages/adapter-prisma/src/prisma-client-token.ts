@@ -73,6 +73,8 @@ export interface SubscriptionRowLike {
     minimumTermUntil?: Date | null;
     /** The day of the month this subscription is billed on, 1–31. */
     billingAnchorDay?: number | null;
+    /** The IANA time zone that day and the window's periods are counted in. Null means UTC. */
+    billingTimeZone?: string | null;
     /** When a cancellation was declared, and when it lands. */
     canceledAt?: Date | null;
     canceledEffectiveAt?: Date | null;

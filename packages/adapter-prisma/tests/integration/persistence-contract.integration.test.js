@@ -226,6 +226,7 @@ function createHarness() {
                         isPilot: input.isPilot ?? false,
                         pilotEndsAt: input.pilotEndsAt ?? null,
                         customMonthlyNet: input.customMonthlyNet ?? null,
+                        billingTimeZone: input.billingTimeZone ?? null,
                     },
                 });
                 return { subscriptionId: row.id };

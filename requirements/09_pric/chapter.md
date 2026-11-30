@@ -41,6 +41,7 @@ _Tested by:_
         - TRIAL: no proration (no paid period yet)
         - the preview quotes no commitment, because a booking makes none
         - the preview quotes a commitment an operator configured
+        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey
         - requires (#35): uncovered dependency → missingRequires + blocker

@@ -49,7 +49,10 @@ const CATALOG = {
 
 const AGREED_AT = new Date('2026-09-01T10:00:00.000Z');
 
-/** A STARTER subscription inside a running month, past due, with a change of rhythm scheduled. */
+/**
+ * A STARTER subscription inside a running month opened in Berlin, past due,
+ * with a change of rhythm scheduled.
+ */
 function starter(overrides = {}) {
     const now = Date.now();
     return usageRecord({
@@ -59,6 +62,7 @@ function starter(overrides = {}) {
         currentPeriodStart: new Date(now - 15 * DAY_MS),
         currentPeriodEnd: new Date(now + 16 * DAY_MS),
         billingAnchorDay: 31,
+        billingTimeZone: 'Europe/Berlin',
         pendingPlan: 'STARTER',
         pendingBillingCycle: 'YEARLY',
         pendingEffectiveAt: new Date(now + 16 * DAY_MS),
@@ -77,6 +81,7 @@ function takenBackFrom(read) {
         currentPeriodStart: read.currentPeriodStart,
         currentPeriodEnd: read.currentPeriodEnd,
         billingAnchorDay: read.billingAnchorDay,
+        billingTimeZone: read.billingTimeZone,
         pendingPlan: read.pendingPlan,
         pendingBillingCycle: read.pendingBillingCycle,
         pendingEffectiveAt: read.pendingEffectiveAt,
@@ -94,6 +99,7 @@ function asWritten(input) {
         currentPeriodStart: input.putsBack?.currentPeriodStart,
         currentPeriodEnd: input.putsBack?.currentPeriodEnd,
         billingAnchorDay: input.putsBack?.billingAnchorDay,
+        billingTimeZone: input.putsBack?.billingTimeZone,
         pendingPlan: input.putsBack?.scheduledChange.pendingPlan,
         pendingBillingCycle: input.putsBack?.scheduledChange.pendingBillingCycle,
         pendingEffectiveAt: input.putsBack?.scheduledChange.pendingEffectiveAt,
@@ -249,6 +255,7 @@ describe('a plan change made at once, whose contract cannot be written after it'
         assert.ok(!calls.audited.includes('CHANGE_PLAN'), 'no change recorded that did not happen');
     });
 
+    // @requirement SC-SUB-052 — A billing window keeps the calendar it was opened in
     test('one that opened a period of its own gets the old window and billing day back', async () => {
         const read = starter();
         const { calls, change } = theRoute(read, { freeze: storeDown });
@@ -275,6 +282,8 @@ describe('a plan change made at once, whose contract cannot be written after it'
             currentPeriodStart: made.periodStart,
             currentPeriodEnd: made.periodEnd,
             billingAnchorDay: made.periodStart.getUTCDate(),
+            // Opened in an installation that names no zone.
+            billingTimeZone: 'UTC',
             scheduledChange: NO_SCHEDULED_CHANGE,
         });
     });
@@ -401,7 +410,7 @@ describe('a switch to a newer version made at once', () => {
     });
 
     test('whose contract cannot be written is put back on the version it left, and refused', async () => {
-        const read = subscription({ billingAnchorDay: 1 });
+        const read = subscription({ billingAnchorDay: 1, billingTimeZone: null });
         const { calls, take } = aSwitch({ sub: read, freeze: storeDown });
 
         await assert.rejects(take(), refusedWith('PLAN_CHANGE_CONTRACT_NOT_WRITTEN'));
@@ -423,6 +432,7 @@ describe('a switch to a newer version made at once', () => {
                 currentPeriodStart: read.currentPeriodStart,
                 currentPeriodEnd: read.currentPeriodEnd,
                 billingAnchorDay: 1,
+                billingTimeZone: null,
                 scheduledChange: NO_SCHEDULED_CHANGE,
             },
             'the switch moved the version alone, and cleared what it had scheduled',

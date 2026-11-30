@@ -18,15 +18,17 @@
 // and the next run makes both.
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import type {
-    BillingCycle,
-    RetirementMoveRun,
-    RlsBypassPort,
-    SubscriptionNoticeRepository,
-    SubscriptionUsagePort,
-    SubscriptionUsageRecord,
-    TenantSubscriptionWritePort,
-    VersionRetiredNotice,
+import {
+    installationZoneOf,
+    type BillingCycle,
+    type PlanCatalogSettings,
+    type RetirementMoveRun,
+    type RlsBypassPort,
+    type SubscriptionNoticeRepository,
+    type SubscriptionUsagePort,
+    type SubscriptionUsageRecord,
+    type TenantSubscriptionWritePort,
+    type VersionRetiredNotice,
 } from '@saasicat/core';
 
 import { AdminAuditService, platformJobActor } from '../admin/admin-audit.service.js';
@@ -39,6 +41,7 @@ import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { contractUnlessTrialOf } from './freeze-contract-after.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { bindReplacement, bindRetiredAgain } from './retirement-binding.js';
 import { leavesTheVersionBy } from './retirement-reach.js';
 import { groupByRetiredVersion, retirementNoticesDue } from './retirement-notices.js';
@@ -87,6 +90,11 @@ export class RetirementMoveService {
         @Optional()
         @Inject(AdminAuditService)
         private readonly audit: AdminAuditService | null = null,
+        // The installation's zone, which a plan change names. Optional only so
+        // a test can build the service directly; the platform always binds it.
+        @Optional()
+        @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
+        private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
     ) {}
 
     /** Moves every subscription whose retirement has taken effect by `now`. */
@@ -137,7 +145,14 @@ export class RetirementMoveService {
             const { reason, extra } = partyRefusalOf(error);
             return this.failed(notice, reason, extra);
         }
-        const result = await bindReplacement(this.writes, tenantId, sub, notice, true);
+        const result = await bindReplacement(
+            this.writes,
+            tenantId,
+            sub,
+            notice,
+            installationZoneOf(this.settings),
+            true,
+        );
         if (!result.claimed) {
             // Either the subscription changed between the read and the write —
             // the next run decides afresh — or, where it is still as read, the
@@ -179,6 +194,7 @@ export class RetirementMoveService {
             notice.tenantId,
             sub,
             notice,
+            installationZoneOf(this.settings),
             this.logger,
         );
         this.entitlements.invalidateTenant(notice.tenantId);

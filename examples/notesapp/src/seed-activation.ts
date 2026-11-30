@@ -1,6 +1,7 @@
 import type { INestApplicationContext } from '@nestjs/common';
 import type { BillingCycle } from '@saasicat/core';
 import {
+    billingCalendarOf,
     CONTRACT_FREEZE_PORT_TOKEN,
     type ContractFreezePort,
     SubscriberChargeService,
@@ -25,6 +26,7 @@ export interface SeededSubscription {
     currentPeriodStart: Date | null;
     currentPeriodEnd: Date | null;
     billingAnchorDay: number | null;
+    billingTimeZone: string | null;
     canceledAt: Date | null;
     canceledEffectiveAt: Date | null;
     /** The add-on versions to book with it, each one it has no booking of yet. */
@@ -83,8 +85,9 @@ export async function activateSeededSubscriptions(
                 startedAt: periodStart,
                 parentEndsAt: endsAt,
                 planCycle: subscription.billingCycle,
+                planPeriodStart: periodStart,
                 planPeriodEnd: subscription.currentPeriodEnd,
-                planAnchorDay: subscription.billingAnchorDay,
+                planCalendar: billingCalendarOf(subscription),
                 plansAhead: [],
             });
         }

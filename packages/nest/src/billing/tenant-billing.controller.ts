@@ -96,7 +96,7 @@ import {
     type AuditContextResolver,
     type UserEmailResolver,
 } from './tenant-billing.tokens.js';
-import { resolvePlanAnchorDay } from './bundle-period.js';
+import { resolvePlanCalendar } from './bundle-period.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { assertNamesTheVersionShown } from './version-shown.js';
 import {
@@ -723,7 +723,7 @@ export class TenantBillingController {
             const period =
                 wasTrial || cancellationOutstanding || !opensPeriod
                     ? null
-                    : initialPeriodWindow(new Date(), dto.billingCycle);
+                    : initialPeriodWindow(new Date(), dto.billingCycle, this.zone());
             // #17: in trial, carry the remaining time over to the target package
             // (via the existing TrialProjectionPort — the same one that feeds the
             // wizard preview). `null` → target without trial: trial end stays unchanged.
@@ -742,6 +742,7 @@ export class TenantBillingController {
                 cycle: dto.billingCycle,
                 periodStart: period?.start ?? null,
                 periodEnd: period?.end ?? null,
+                timeZone: this.zone(),
                 nextStatus: wasTrial ? null : 'ACTIVE',
                 trialEndsAt,
                 expectedCanceledAt: sub.canceledAt ?? null,
@@ -923,7 +924,9 @@ export class TenantBillingController {
         }
 
         const wasTrial = sub.status === 'TRIAL';
-        const period = wasTrial ? null : initialPeriodWindow(new Date(), dto.billingCycle);
+        // Opened in the installation's zone, which the row records with it.
+        const zone = this.zone();
+        const period = wasTrial ? null : initialPeriodWindow(new Date(), dto.billingCycle, zone);
 
         // Outside a trial the activation ends in a contract: asked whole here,
         // while nothing has moved, at the version on sale it binds, as the plan
@@ -976,6 +979,7 @@ export class TenantBillingController {
                         cycle: dto.billingCycle,
                         periodStart: period?.start ?? null,
                         periodEnd: period?.end ?? null,
+                        timeZone: zone,
                         nextStatus: wasTrial ? null : 'ACTIVE',
                         expectedCanceledAt: sub.canceledAt ?? null,
                     },
@@ -1033,6 +1037,7 @@ export class TenantBillingController {
                         cycle: dto.billingCycle,
                         periodStart: period?.start ?? null,
                         periodEnd: period?.end ?? null,
+                        timeZone: zone,
                         nextStatus: wasTrial ? null : 'ACTIVE',
                         // What this route read, so a cancellation declared since then
                         // takes the row instead of being written over. A landed one was
@@ -1117,11 +1122,14 @@ export class TenantBillingController {
                         // The bundle runs in step with the plan it is booked
                         // beside — the plan whose window onboarding just opened.
                         planCycle: dto.billingCycle,
+                        planPeriodStart: period?.start ?? null,
                         planPeriodEnd: period?.end ?? null,
-                        // The window onboarding just opened decides, not any
-                        // anchor stored from the subscription's previous life —
-                        // the plan change reset the rhythm.
-                        planAnchorDay: resolvePlanAnchorDay({
+                        // The window onboarding just opened decides, in the zone
+                        // it opened it in, not any anchor stored from the
+                        // subscription's previous life — the plan change reset
+                        // the rhythm.
+                        planCalendar: resolvePlanCalendar({
+                            billingTimeZone: zone,
                             currentPeriodStart: period?.start ?? null,
                         }),
                         // The plan this onboarding just set is the one it runs

@@ -44,6 +44,7 @@ import {
     CATALOG_ERROR_CODES,
     assertBillingCycle,
     buildFeatureRequiresIndex,
+    calendarMonthsAfterInZone,
     collectUnsatisfiedRequires,
     installationZoneOf,
 } from '@saasicat/core';
@@ -66,9 +67,10 @@ import {
 import {
     bundleFirstPeriodEnd,
     bundleFirstPeriodStart,
-    resolvePlanAnchorDay,
+    resolvePlanCalendar,
     DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS,
 } from './bundle-period.js';
+import type { BillingCalendar } from './billing-period.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { computeProration, type ProrationDto } from './proration.js';
 import {
@@ -76,7 +78,6 @@ import {
     type SelfServiceBlockedBundles,
 } from './self-service-policy.js';
 import {
-    addMonths,
     clampToParent,
     resolveBundleCancelEffectiveAt,
     type SubscriptionBundleConfig,
@@ -120,14 +121,15 @@ export interface SubscriptionBundlePreviewContext {
      */
     parentEndsAt: Date | null;
     /**
-     * The day of the month the plan is billed on, where it is known.
+     * The calendar the plan is billed in: its window's zone, and the day of the
+     * month where it is known (`resolvePlanCalendar`).
      *
      * The bundle's periods land on this day, so the preview needs the same
      * value the booking uses. Reading it from the plan's period end instead
      * would hand on a date a short month has already clamped, and the quoted
      * first period would then differ from the one written.
      */
-    planAnchorDay?: number | null;
+    planCalendar: BillingCalendar;
     /**
      * The plans the subscription is already set to move to, each from when it
      * moves — what the booking is handed, so the preview refuses what the
@@ -233,8 +235,8 @@ export class SubscriptionBundlePreviewService {
         @Optional()
         @Inject(SUBSCRIPTION_BUNDLE_CONFIG_TOKEN)
         config: SubscriptionBundleConfig = {},
-        // The zone a refusal's days are read in; UTC where the file names none,
-        // or where a test builds the service without it.
+        // The zone a refusal's days and a minimum term's end are read in; UTC
+        // where the file names none, or where a test builds the service without it.
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
@@ -350,8 +352,9 @@ export class SubscriptionBundlePreviewService {
         const priceNet = resolveBundlePriceNet(bundleVersion, ctx.currentPlanKey, billingCycle);
         // Resolved by the one function the booking route uses, so the two cannot
         // reach different days and quote a period the booking would not store.
-        const planAnchorDay = resolvePlanAnchorDay({
-            billingAnchorDay: ctx.planAnchorDay,
+        const planCalendar = resolvePlanCalendar({
+            billingAnchorDay: ctx.planCalendar.anchorDay,
+            billingTimeZone: ctx.planCalendar.timeZone,
             currentPeriodStart: ctx.currentPeriodStart,
             startedAt: ctx.startedAt,
         });
@@ -370,8 +373,9 @@ export class SubscriptionBundlePreviewService {
         const firstPeriodEnd = bundleFirstPeriodEnd({
             startedAt: now,
             cycle: billingCycle,
+            planPeriodStart: ctx.currentPeriodStart,
             planPeriodEnd,
-            planAnchorDay,
+            planCalendar,
         });
         const proration =
             ctx.status !== 'TRIAL' && priceNet !== null && firstPeriodEnd !== null
@@ -379,7 +383,7 @@ export class SubscriptionBundlePreviewService {
                       periodStart: bundleFirstPeriodStart(
                           firstPeriodEnd,
                           billingCycle,
-                          planAnchorDay,
+                          planCalendar,
                       ),
                       periodEnd: firstPeriodEnd,
                       now,
@@ -400,7 +404,13 @@ export class SubscriptionBundlePreviewService {
             // The same cap the mutation applies, for the same reason and by the
             // same rule: a zero-month term stays uncommitted.
             minimumTermEndsAt: clampToParent(
-                minimumTermMonths > 0 ? addMonths(now, minimumTermMonths) : null,
+                minimumTermMonths > 0
+                    ? calendarMonthsAfterInZone(
+                          now,
+                          minimumTermMonths,
+                          installationZoneOf(this.settings),
+                      )
+                    : null,
                 ctx.parentEndsAt,
             ),
             firstPeriodEnd,

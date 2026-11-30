@@ -463,6 +463,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
                     cycle: returned.billingCycle,
                     periodStart: returned.periodStart,
                     periodEnd: returned.periodEnd,
+                    timeZone: installationZoneOf(this.settings),
                     expectedCanceledEffectiveAt: endsAt,
                     planVersionId: returned.planVersionId,
                     // The version checked above, and no other: one that stops
@@ -646,7 +647,8 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             );
         }
         if (!findPlan(await this.catalogs.current(), plan)) throw planNotInCatalog(plan);
-        const period = initialPeriodWindow(now, billingCycle);
+        // Opened in the installation's zone, which the row records with it.
+        const period = initialPeriodWindow(now, billingCycle, installationZoneOf(this.settings));
         return {
             plan,
             billingCycle,

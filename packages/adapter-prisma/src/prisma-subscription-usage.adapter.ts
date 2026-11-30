@@ -182,6 +182,7 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
             canceledAt: subscription.canceledAt ?? null,
             canceledEffectiveAt: subscription.canceledEffectiveAt ?? null,
             billingAnchorDay: subscription.billingAnchorDay ?? null,
+            billingTimeZone: subscription.billingTimeZone ?? null,
             pendingPlan: subscription.pendingPlan,
             pendingBillingCycle: subscription.pendingBillingCycle ?? null,
             pendingEffectiveAt: subscription.pendingEffectiveAt,

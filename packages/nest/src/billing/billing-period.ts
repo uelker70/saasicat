@@ -1,13 +1,73 @@
-import type { BillingCycle } from '@saasicat/core';
+import { dayOfMonthInZone, monthsAfterInZone, type BillingCycle } from '@saasicat/core';
 
 // Period-boundary calculations for subscriptions.
 //
-// UTC methods chosen deliberately: with locally-relative setMonth/setFullYear,
-// DST transitions cause an off-by-one-day in the UTC output. Period boundaries
-// are UTC-stable — we want "1 month later, same UTC day".
+// A billing window counts its periods in a calendar: a time zone and the day
+// of the month it is billed on. Each step reads the day and the time of day a
+// clock in that zone shows, moves the month there, and finds the moment again
+// (`monthsAfterInZone`), so a subscription that opened at half past midnight
+// on 31 January in Berlin is billed at half past midnight in Berlin on
+// 28 February and on 31 March, summer and winter alike. Counted in UTC the
+// same window would be billed on the 30th, and an hour earlier or later on
+// the clock whenever the clocks change.
+//
+// The calendar is the window's own — the installation's zone at the moment the
+// window was opened, recorded on its row with the day it is billed on — and
+// never the one the installation reads its days in now: boundaries already
+// stored are facts that charges and invoices stand on, and the chain of
+// periods is recomputed from them and compared to the millisecond. A window
+// counted in one zone and walked on in another stops meeting its own
+// boundaries at the next change of clocks.
+//
+// Where a step lands in the hour the clocks skip, it lands at the moment the
+// clock jumps to — three o'clock for half past two — and the window runs on at
+// three o'clock from there: the time of day is not stored, only read from the
+// boundary before. In UTC every step is the arithmetic on UTC fields, to the
+// millisecond.
 
 /**
- * One period onwards, on `anchorDay` where the month has one.
+ * The calendar a billing window counts its periods in.
+ *
+ * Zone and day belong together: the day of the month a subscription is billed
+ * on is a day in one zone, and the same moment can be the 31st in one and the
+ * 30th in another.
+ */
+export interface BillingCalendar {
+    /** The IANA zone its days and times of day are read in. */
+    readonly timeZone: string;
+    /** The day of the month it is billed on, or null where none is recorded. */
+    readonly anchorDay: number | null;
+}
+
+/**
+ * The zone a window is counted in when its row records none: the boundaries
+ * such a row stores were counted in UTC, and a window keeps meeting its
+ * stored boundaries only in the calendar they were counted in.
+ */
+const ZONE_OF_A_WINDOW_THAT_RECORDS_NONE = 'UTC';
+
+const MONTHS_PER_YEAR = 12;
+
+/** The columns of a subscription row that name the calendar of its window. */
+export interface BillingCalendarColumns {
+    readonly billingTimeZone: string | null;
+    readonly billingAnchorDay?: number | null;
+}
+
+/**
+ * The calendar the window of `row` counts its periods in: the zone it
+ * records, or UTC where it records none, and its anchor where that can be a
+ * day of a month (`usableAnchor`).
+ */
+export function billingCalendarOf(row: BillingCalendarColumns): BillingCalendar {
+    return {
+        timeZone: row.billingTimeZone || ZONE_OF_A_WINDOW_THAT_RECORDS_NONE,
+        anchorDay: usableAnchor(row.billingAnchorDay),
+    };
+}
+
+/**
+ * One period onwards, on the calendar's anchor day where the month has one.
  *
  * The anchor is the day the subscription is billed on, and it survives months
  * that are too short for it. Without one, this function has to read the day
@@ -23,22 +83,16 @@ import type { BillingCycle } from '@saasicat/core';
  * October, not the 31st. The anchor is a day number, not "the end of the
  * month".
  *
- * Omitting it keeps the old reading — the day of `d` — which is right wherever
- * a caller has only one step to take and `d` is itself the anchor.
+ * A calendar without an anchor reads the day `d` shows in its zone, which is
+ * right wherever a caller has only one step to take and `d` is itself the
+ * anchor. The time of day is the one `d` shows in the zone.
  */
-export function advanceOneCycle(d: Date, cycle: BillingCycle, anchorDay?: number): Date {
-    // `setUTCMonth` does not clamp, it overflows: 31 January plus one month is
-    // 3 March, and 29 February plus one year is 1 March.
-    const year = d.getUTCFullYear() + (cycle === 'YEARLY' ? 1 : 0);
-    const month = d.getUTCMonth() + (cycle === 'YEARLY' ? 0 : 1);
-    const day = Math.min(usableAnchor(anchorDay) ?? d.getUTCDate(), daysInMonth(year, month));
-    const out = new Date(d);
-    out.setUTCFullYear(year, month, day);
-    return out;
+export function advanceOneCycle(d: Date, cycle: BillingCycle, calendar: BillingCalendar): Date {
+    return stepCycles(d, cycle === 'YEARLY' ? MONTHS_PER_YEAR : 1, calendar);
 }
 
 /**
- * One period backwards, on `anchorDay` where the month has one.
+ * One period backwards, on the calendar's anchor day where the month has one.
  *
  * The mirror of `advanceOneCycle`, and it exists for one question: how long is
  * the full period that ends here? A short first period is charged pro rata
@@ -52,31 +106,29 @@ export function advanceOneCycle(d: Date, cycle: BillingCycle, anchorDay?: number
  * March backwards on anchor 31 is 28 February, and from there backwards again
  * is 31 January, not 28 January. The anchor is never consumed.
  */
-export function retreatOneCycle(d: Date, cycle: BillingCycle, anchorDay?: number): Date {
-    const year = d.getUTCFullYear() - (cycle === 'YEARLY' ? 1 : 0);
-    const month = d.getUTCMonth() - (cycle === 'YEARLY' ? 0 : 1);
-    // `setUTCFullYear` normalises month -1 to December of the previous year, so
-    // a January date needs no special case here.
-    const normalisedYear = year + Math.floor(month / 12);
-    const normalisedMonth = ((month % 12) + 12) % 12;
-    const day = Math.min(
-        usableAnchor(anchorDay) ?? d.getUTCDate(),
-        daysInMonth(normalisedYear, normalisedMonth),
-    );
-    const out = new Date(d);
-    out.setUTCFullYear(normalisedYear, normalisedMonth, day);
-    return out;
+export function retreatOneCycle(d: Date, cycle: BillingCycle, calendar: BillingCalendar): Date {
+    return stepCycles(d, cycle === 'YEARLY' ? -MONTHS_PER_YEAR : -1, calendar);
+}
+
+/** `months` calendar months from `d`, on the anchor or the day `d` shows. */
+function stepCycles(d: Date, months: number, calendar: BillingCalendar): Date {
+    const day = usableAnchor(calendar.anchorDay) ?? dayOfMonthInZone(d, calendar.timeZone);
+    return monthsAfterInZone(d, months, day, calendar.timeZone);
 }
 
 /**
- * The day of the month a subscription is billed on.
+ * The day of the month a subscription is billed on, in the zone its window is
+ * counted in.
  *
  * Read from whichever date opened the current run of periods — the start of the
  * window, not the end of the last one, because the end has already been through
- * a clamp.
+ * a clamp. Read as a clock in `timeZone` shows it: a window opened at half past
+ * midnight on 31 January in Berlin is billed on the 31st, which in UTC is still
+ * the 30th. An application that opens a window on its own path writes this day
+ * and `timeZone` together (`columnsOfPeriodOpened`).
  */
-export function billingAnchorDay(windowStart: Date): number {
-    return windowStart.getUTCDate();
+export function billingAnchorDay(windowStart: Date, timeZone: string): number {
+    return dayOfMonthInZone(windowStart, timeZone);
 }
 
 /**
@@ -86,66 +138,77 @@ export function billingAnchorDay(windowStart: Date): number {
  * because a number that cannot be a day is not a day and guessing which one it
  * meant would be inventing a billing date. The column is a plain nullable
  * integer that a consumer's own backfill fills, and zero is what an `EXTRACT`
- * over a missing date can leave behind.
- *
- * Left unguarded this was not a rounding error: `Math.min(0, 31)` is 0, and day
- * 0 of a month is the last day of the month BEFORE it — so an anchor of zero
- * moved the period boundary backwards, and a subscription's next period ended
- * before its current one did.
+ * over a missing date can leave behind; handed on, it would make every step
+ * of the window refuse to count.
  */
-function usableAnchor(anchorDay: number | undefined): number | undefined {
-    if (anchorDay === undefined) return undefined;
-    if (!Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31) return undefined;
+function usableAnchor(anchorDay: number | null | undefined): number | null {
+    if (anchorDay === null || anchorDay === undefined) return null;
+    if (!Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31) return null;
     return anchorDay;
-}
-
-/** Day 0 of the next month is the last day of this one. Handles month 12. */
-function daysInMonth(year: number, month: number): number {
-    return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 }
 
 /**
  * Finds the next period boundary that lies strictly **after** `after`.
  * Iterates from `startedAt` (fallback: `after`) by +1 cycle each time, until
- * the result is greater than `after`.
+ * the result is greater than `after`, in `calendar`.
  */
 export function periodEndAfter(
     startedAt: Date | null,
     cycle: BillingCycle,
     after: Date,
-    anchorDay?: number,
+    calendar: BillingCalendar,
 ): Date {
     const start = new Date(startedAt ?? after);
-    // Every step measures from the anchor rather than from the step before it.
-    // Iterating without one loses the anchor at the first short month and then
-    // carries the loss forward — which is the whole of the drift this function
-    // used to produce.
-    // Normalised once, here, rather than inside every step. `??` keeps a zero,
-    // and a zero handed down would be rejected by each step individually — each
-    // then falling back to ITS OWN candidate's day, which is the drift this
-    // whole change removes. An anchor that cannot be a day is absent, and
-    // absent means "the day the window opened".
-    const anchor = usableAnchor(anchorDay) ?? billingAnchorDay(start);
+    // Every step measures from the anchor rather than from the step before it:
+    // a step without one reads the day of the boundary before, which a short
+    // month has already clamped, and every later boundary carries the loss.
+    // Resolved once, here, rather than inside every step, where each would fall
+    // back to its own candidate's day. An anchor that cannot be a day is
+    // absent, and absent means the day the window opened, read in its zone.
+    const anchored = withAnchorFrom(calendar, start);
     let candidate = start;
     // If `startedAt > after` (subscription starts in the future), the first
     // period boundary is startedAt itself — after that we iterate upward.
     while (candidate <= after) {
-        candidate = advanceOneCycle(candidate, cycle, anchor);
+        candidate = advanceOneCycle(candidate, cycle, anchored);
     }
     return candidate;
 }
 
 /**
+ * `calendar` with its anchor, or with the day `opened` shows in its zone where
+ * it has none — an anchor that cannot be a day of a month counting as none
+ * (`usableAnchor`). For a caller that steps more than once and has to resolve
+ * the day once, before the first step, rather than let each step read its own.
+ */
+export function withAnchorFrom(
+    calendar: BillingCalendar,
+    opened: Date,
+): BillingCalendar & { readonly anchorDay: number } {
+    return {
+        timeZone: calendar.timeZone,
+        anchorDay: usableAnchor(calendar.anchorDay) ?? dayOfMonthInZone(opened, calendar.timeZone),
+    };
+}
+
+/**
  * Returns the initial period window for a subscription
- * (`currentPeriodStart`/`currentPeriodEnd`). `start` is `startedAt`,
- * `end = start + 1 cycle`. We deliberately do not iterate — on a
- * plan change / renewal cron run the value is actively reset.
+ * (`currentPeriodStart`/`currentPeriodEnd`), counted in `timeZone` — the
+ * installation's zone at the moment the window opens (`installationZoneOf`),
+ * which the row then records. `start` is `startedAt`, `end = start + 1 cycle`
+ * on the day and at the time of day `startedAt` shows in that zone. We
+ * deliberately do not iterate — on a plan change / renewal cron run the value
+ * is actively reset.
  */
 export function initialPeriodWindow(
     startedAt: Date,
     cycle: BillingCycle,
+    timeZone: string,
 ): { start: Date; end: Date } {
-    return { start: startedAt, end: advanceOneCycle(startedAt, cycle) };
+    return {
+        start: startedAt,
+        end: advanceOneCycle(startedAt, cycle, { timeZone, anchorDay: null }),
+    };
 }
 
 /**
@@ -164,14 +227,14 @@ export function periodEndWithMinLead(
     startedAt: Date | null,
     cycle: BillingCycle,
     now: Date,
+    calendar: BillingCalendar,
     minLeadDays = 42,
-    anchorDay?: number,
 ): Date {
     const minLeadMs = minLeadDays * 86_400_000;
-    const anchor = usableAnchor(anchorDay) ?? billingAnchorDay(new Date(startedAt ?? now));
-    let candidate = periodEndAfter(startedAt, cycle, now, anchor);
+    const anchored = withAnchorFrom(calendar, new Date(startedAt ?? now));
+    let candidate = periodEndAfter(startedAt, cycle, now, anchored);
     while (candidate.getTime() - now.getTime() < minLeadMs) {
-        candidate = advanceOneCycle(candidate, cycle, anchor);
+        candidate = advanceOneCycle(candidate, cycle, anchored);
     }
     return candidate;
 }
@@ -184,6 +247,8 @@ export interface TermEndInput {
     minimumTermUntil: Date | null;
     startedAt: Date | null;
     currentBillingCycle: string;
+    /** The zone the window counts its periods in, or null for UTC (`billingCalendarOf`). */
+    billingTimeZone: string | null;
 }
 
 /**
@@ -196,7 +261,15 @@ export function termEndOf(input: TermEndInput, now: Date): Date {
     if (input.status === 'TRIAL' && input.trialEndsAt) return input.trialEndsAt;
     const periodEnd =
         input.currentPeriodEnd ??
-        periodEndAfter(input.startedAt, input.currentBillingCycle as BillingCycle, now);
+        periodEndAfter(
+            input.startedAt,
+            // SAFETY: the usage port types the rhythm as a string, but the
+            // column behind it is the `BillingCycle` enum in the canonical
+            // schema, so the database holds it to the two values.
+            input.currentBillingCycle as BillingCycle,
+            now,
+            billingCalendarOf({ billingTimeZone: input.billingTimeZone, billingAnchorDay: null }),
+        );
     if (input.minimumTermUntil && input.minimumTermUntil > periodEnd) return input.minimumTermUntil;
     return periodEnd;
 }

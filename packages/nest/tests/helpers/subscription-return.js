@@ -7,7 +7,7 @@
 // subscriber and its payment method.
 
 import { Reflector } from '@nestjs/core';
-import { specialTermsOf } from '@saasicat/core';
+import { columnsOfPeriodOpened, specialTermsOf } from '@saasicat/core';
 
 import {
     PlanChangePreviewService,
@@ -172,6 +172,7 @@ export class SubscriptionRow {
             currentPeriodStart: new Date('2026-08-31T22:00:00.000Z'),
             currentPeriodEnd: ENDED,
             billingAnchorDay: 1,
+            billingTimeZone: 'Europe/Berlin',
             minimumTermUntil: null,
             canceledAt: new Date('2026-08-20T09:00:00.000Z'),
             canceledEffectiveAt: ENDED,
@@ -217,8 +218,7 @@ export class SubscriptionRow {
             plan: input.planId,
             billingCycle: input.cycle,
             status: 'ACTIVE',
-            currentPeriodStart: input.periodStart,
-            currentPeriodEnd: input.periodEnd,
+            ...columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
             canceledAt: null,
             canceledEffectiveAt: null,
             pendingPlan: null,

@@ -178,6 +178,7 @@ function toRecord(
         canceledAt: subscription.canceledAt,
         canceledEffectiveAt: subscription.canceledEffectiveAt,
         billingAnchorDay: subscription.billingAnchorDay,
+        billingTimeZone: subscription.billingTimeZone,
         pendingPlan: subscription.pendingPlan,
         pendingBillingCycle: subscription.pendingBillingCycle,
         pendingEffectiveAt: subscription.pendingEffectiveAt,

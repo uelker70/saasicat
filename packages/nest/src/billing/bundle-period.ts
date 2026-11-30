@@ -1,6 +1,13 @@
-import type { BillingCycle } from '@saasicat/core';
+import { dayInZone, dayOfMonthInZone, monthsAfterInZone, type BillingCycle } from '@saasicat/core';
 
-import { advanceOneCycle, periodEndAfter, retreatOneCycle } from './billing-period.js';
+import {
+    advanceOneCycle,
+    billingCalendarOf,
+    periodEndAfter,
+    retreatOneCycle,
+    withAnchorFrom,
+    type BillingCalendar,
+} from './billing-period.js';
 
 // When a bundle's periods begin and end.
 //
@@ -25,42 +32,50 @@ import { advanceOneCycle, periodEndAfter, retreatOneCycle } from './billing-peri
 // it has to land on the plan's own boundary, month and day together. That also
 // makes a yearly bundle on a monthly plan impossible rather than merely
 // discouraged: there is no yearly boundary to meet.
+//
+// Days and times of day are those of the plan window's calendar
+// (`BillingCalendar`): a bundle that counted in another would meet the plan's
+// boundaries only until the clocks change.
 
-/** The last day of a month, for clamping an anchor that the month is too short for. */
-function daysInMonth(year: number, month: number): number {
-    return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-}
+const MONTHS_PER_YEAR = 12;
+/** Where a calendar day, `YYYY-MM-DD`, keeps its year and its month. */
+const YEAR_END = 4;
+const MONTH_START = 5;
+const MONTH_END = 7;
 
 /**
- * `day` in the month of `reference`, at the plan's time of day, clamped where
- * that month is shorter.
+ * `day` in the month `reference` falls in, at the time of day `timeOfDay`
+ * shows, clamped where that month is shorter — all in the calendar's zone.
  *
  * The time comes from `timeOfDay` — the plan's own boundary — and not from
- * midnight. A plan whose periods end at 14:00 was being read as ending at 00:00,
- * so a bundle booked at 10:00 on the boundary day saw a boundary that had
- * "already passed", took the next month instead, and was then paid through a
- * date after its plan had stopped granting it. Midnight is only the right
- * answer where the plan's boundaries are at midnight, and nothing guarantees
- * that.
+ * midnight. A plan whose periods end at 14:00 has to be read as ending at
+ * 14:00: read as midnight, a bundle booked at 10:00 on the boundary day sees a
+ * boundary that has already passed, takes the next month instead, and is paid
+ * through a date after its plan has stopped granting it. Midnight is only the
+ * right answer where the plan's boundaries are at midnight, and nothing
+ * guarantees that.
  */
-function onDayOfMonth(reference: Date, day: number, timeOfDay: Date): Date {
-    const year = reference.getUTCFullYear();
-    const month = reference.getUTCMonth();
-    const out = new Date(reference);
-    out.setUTCFullYear(year, month, Math.min(day, daysInMonth(year, month)));
-    out.setUTCHours(
-        timeOfDay.getUTCHours(),
-        timeOfDay.getUTCMinutes(),
-        timeOfDay.getUTCSeconds(),
-        timeOfDay.getUTCMilliseconds(),
+function onDayOfMonth(reference: Date, day: number, timeOfDay: Date, timeZone: string): Date {
+    const months = monthIndexInZone(reference, timeZone) - monthIndexInZone(timeOfDay, timeZone);
+    return monthsAfterInZone(timeOfDay, months, day, timeZone);
+}
+
+/** Months since the year 0 to the month `at` falls in, in `timeZone`. */
+function monthIndexInZone(at: Date, timeZone: string): number {
+    const day = dayInZone(at, timeZone);
+    return (
+        Number(day.slice(0, YEAR_END)) * MONTHS_PER_YEAR +
+        Number(day.slice(MONTH_START, MONTH_END)) -
+        1
     );
-    return out;
 }
 
 /** What a caller knows about the plan's billing rhythm, before resolving it. */
-export interface PlanAnchorSource {
+export interface PlanCalendarSource {
     /** The stored anchor, where the subscription has one. */
     billingAnchorDay?: number | null;
+    /** The zone the plan's window counts its periods in, or null for UTC. */
+    billingTimeZone: string | null;
     /** The date that opened the current run of periods. */
     currentPeriodStart?: Date | null;
     /** What opened it before the first window was written. */
@@ -68,30 +83,32 @@ export interface PlanAnchorSource {
 }
 
 /**
- * The day of the month the plan is billed on, resolved once for everybody.
+ * The calendar the plan is billed in, its day of the month resolved once for
+ * everybody.
  *
  * Every caller that quotes a bundle and every caller that books one has to
  * reach the same answer, or the preview describes a different contract from the
- * one written — and this is the field that decides the difference. It happened:
- * the preview derived the day from the window start while the booking left the
- * value null and let the arithmetic read the window END, so for a 31 January to
- * 28 February window the preview quoted a period ending on the 31st and the
- * booking stored the 28th, after which the two renewed on different days
- * forever.
+ * one written — and the day is the field that decides the difference: a
+ * preview that reads the day from the window start beside a booking that reads
+ * the window END quotes a period ending on the 31st for a 31 January to
+ * 28 February window while the booking stores the 28th, and the two then renew
+ * on different days forever.
  *
  * The order is authority, not convenience. The stored anchor is the answer
- * where it exists. Failing that, the day that OPENED the current window —
- * never the day that closed it, because a closing day has already been through
- * a clamp and reading it is how a subscription billed on the 31st ends up
- * billed on the 28th for the rest of its life.
+ * where it exists. Failing that, the day that OPENED the current window, in
+ * the window's zone — never the day that closed it, because a closing day has
+ * already been through a clamp and reading it is how a subscription billed on
+ * the 31st ends up billed on the 28th for the rest of its life. Null where
+ * neither is known.
  */
-export function resolvePlanAnchorDay(source: PlanAnchorSource): number | null {
-    const stored = source.billingAnchorDay;
-    if (stored != null && Number.isInteger(stored) && stored >= 1 && stored <= 31) {
-        return stored;
-    }
+export function resolvePlanCalendar(source: PlanCalendarSource): BillingCalendar {
+    const calendar = billingCalendarOf(source);
+    if (calendar.anchorDay !== null) return calendar;
     const windowStart = source.currentPeriodStart ?? source.startedAt;
-    return windowStart ? windowStart.getUTCDate() : null;
+    return {
+        timeZone: calendar.timeZone,
+        anchorDay: windowStart ? dayOfMonthInZone(windowStart, calendar.timeZone) : null,
+    };
 }
 
 export interface BundleFirstPeriodInput {
@@ -99,10 +116,15 @@ export interface BundleFirstPeriodInput {
     startedAt: Date;
     /** The bundle's own cycle — never longer than the plan's. */
     cycle: BillingCycle;
+    /**
+     * When the plan's current period began, if it has one. A booking inside
+     * that period counts the plan's days on from here.
+     */
+    planPeriodStart: Date | null;
     /** When the plan's current period ends, if it has one. */
     planPeriodEnd: Date | null;
-    /** The day of the month the plan is billed on, if it is known. */
-    planAnchorDay: number | null;
+    /** The calendar the plan is billed in, its day where that is known (`resolvePlanCalendar`). */
+    planCalendar: BillingCalendar;
 }
 
 /**
@@ -111,9 +133,18 @@ export interface BundleFirstPeriodInput {
  * Null where the plan has no period to align to — a trial, or a subscription
  * still waiting for sales. A bundle booked there has no period of its own
  * either, rather than one invented from the booking date.
+ *
+ * Booked inside the plan's current period, it ends on the first of the plan's
+ * days after the booking, counted on from the start of that period, and at the
+ * latest where the period ends. Counted on, because a boundary takes its time
+ * of day from the boundary before it: the end of a period whose day falls in
+ * the hour the clocks skip shows the hour they jumped to, which no earlier day
+ * of that period had — half past two to three o'clock in Berlin, read back
+ * onto the plan's day a month before, is a boundary a quarter of an hour into
+ * a period that began at half past two.
  */
 export function bundleFirstPeriodEnd(input: BundleFirstPeriodInput): Date | null {
-    const { startedAt, cycle, planPeriodEnd, planAnchorDay } = input;
+    const { startedAt, cycle, planPeriodStart, planPeriodEnd, planCalendar } = input;
     // `== null`, so a caller that omits the field says the same thing as one
     // that passes null. The type asks for `Date | null`, but this is reached
     // from JavaScript too, and "no period" is one statement however it arrives.
@@ -122,17 +153,30 @@ export function bundleFirstPeriodEnd(input: BundleFirstPeriodInput): Date | null
     // A yearly bundle has to meet the plan's own boundary, month and day
     // together — a day of the month says nothing about which month.
     if (cycle === 'YEARLY') {
-        return planPeriodEnd > startedAt ? planPeriodEnd : advanceOneCycle(planPeriodEnd, 'YEARLY');
+        return planPeriodEnd > startedAt
+            ? planPeriodEnd
+            : advanceOneCycle(planPeriodEnd, 'YEARLY', {
+                  timeZone: planCalendar.timeZone,
+                  anchorDay: null,
+              });
     }
 
     // Monthly: the next occurrence of the plan's billing day. Taken from the
     // plan's anchor rather than from its period end, because the period end may
     // itself have been clamped by a short month and would then hand on the
     // wrong day — the drift the anchor exists to stop.
-    const anchor = planAnchorDay ?? planPeriodEnd.getUTCDate();
-    const thisMonth = onDayOfMonth(startedAt, anchor, planPeriodEnd);
+    const calendar = withAnchorFrom(planCalendar, planPeriodEnd);
+    // `!= null` for the reason the period end's check above gives.
+    if (planPeriodStart != null && planPeriodStart <= startedAt && startedAt < planPeriodEnd) {
+        const next = periodEndAfter(planPeriodStart, 'MONTHLY', startedAt, calendar);
+        return next < planPeriodEnd ? next : planPeriodEnd;
+    }
+    // Booked outside the period the plan is in, or without its start: the
+    // plan's day in the month of the booking, at the time of day its period
+    // ends.
+    const thisMonth = onDayOfMonth(startedAt, calendar.anchorDay, planPeriodEnd, calendar.timeZone);
     if (thisMonth > startedAt) return thisMonth;
-    return advanceOneCycle(thisMonth, 'MONTHLY', anchor);
+    return advanceOneCycle(thisMonth, 'MONTHLY', calendar);
 }
 
 /**
@@ -153,9 +197,9 @@ export function bundleFirstPeriodEnd(input: BundleFirstPeriodInput): Date | null
 export function bundleFirstPeriodStart(
     firstPeriodEnd: Date,
     cycle: BillingCycle,
-    planAnchorDay: number | null,
+    planCalendar: BillingCalendar,
 ): Date {
-    return retreatOneCycle(firstPeriodEnd, cycle, planAnchorDay ?? undefined);
+    return retreatOneCycle(firstPeriodEnd, cycle, planCalendar);
 }
 
 /**
@@ -165,9 +209,9 @@ export function bundleFirstPeriodStart(
 export function bundleNextPeriodEnd(
     currentPeriodEnd: Date,
     cycle: BillingCycle,
-    planAnchorDay: number | null,
+    planCalendar: BillingCalendar,
 ): Date {
-    return advanceOneCycle(currentPeriodEnd, cycle, planAnchorDay ?? undefined);
+    return advanceOneCycle(currentPeriodEnd, cycle, planCalendar);
 }
 
 /**
@@ -227,6 +271,8 @@ export interface BundlePeriodRollInput {
 export interface BundlePlanContext {
     billingCycle: BillingCycle;
     billingAnchorDay: number | null;
+    /** The zone the plan's window counts its periods in, or null for UTC (`billingCalendarOf`). */
+    billingTimeZone: string | null;
     /** When the plan ends, or null while it runs on. */
     endsAt: Date | null;
     /**
@@ -330,8 +376,9 @@ function openFirstWindow(
     const firstEnd = bundleFirstPeriodEnd({
         startedAt: currentPeriodStart,
         cycle: booking.billingCycle,
+        planPeriodStart: plan.currentPeriodStart ?? null,
         planPeriodEnd,
-        planAnchorDay: plan.billingAnchorDay,
+        planCalendar: billingCalendarOf(plan),
     });
     if (firstEnd === null) return null;
     // To a boundary AFTER now, exactly as the roll does. The plan's window may
@@ -343,12 +390,7 @@ function openFirstWindow(
     const currentPeriodEnd =
         firstEnd > now
             ? firstEnd
-            : periodEndAfter(
-                  firstEnd,
-                  booking.billingCycle,
-                  now,
-                  plan.billingAnchorDay ?? undefined,
-              );
+            : periodEndAfter(firstEnd, booking.billingCycle, now, billingCalendarOf(plan));
     return { currentPeriodStart, currentPeriodEnd };
 }
 
@@ -373,11 +415,6 @@ function rollNextWindow(
     const cycle = booking.billingCycle ?? plan.billingCycle;
     return {
         currentPeriodStart,
-        currentPeriodEnd: periodEndAfter(
-            currentPeriodStart,
-            cycle,
-            now,
-            plan.billingAnchorDay ?? undefined,
-        ),
+        currentPeriodEnd: periodEndAfter(currentPeriodStart, cycle, now, billingCalendarOf(plan)),
     };
 }

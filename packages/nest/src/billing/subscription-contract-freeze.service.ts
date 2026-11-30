@@ -303,11 +303,16 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         });
         // Where a tax adapter decides, the rate is the one decided for the
         // subscriber's origin as it stands, over the contract's first period.
+        // SAFETY: `contractTaxRateFor` answers undefined only where no tax
+        // adapter decides, and there `fileRate` is set and wins above.
         const vatRate =
             fileRate ??
             ((await this.contracts.contractTaxRateFor(
                 { tenantId },
-                contractTaxPeriod({ effectiveFrom, effectiveUntil: endsAt, billingCycle }),
+                contractTaxPeriod(
+                    { effectiveFrom, effectiveUntil: endsAt, billingCycle },
+                    this.contracts.installationZone,
+                ),
             )) as number);
 
         const bundles = startsAgain

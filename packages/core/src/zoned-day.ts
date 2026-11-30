@@ -32,6 +32,40 @@ const MS_PER_DAY = 86_400_000;
 const EARLIEST_START_MS = 15 * MS_PER_HOUR;
 const LATEST_START_MS = 13 * MS_PER_HOUR;
 
+const DAY_FIELDS: Intl.DateTimeFormatOptions = {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+};
+const MOMENT_FIELDS: Intl.DateTimeFormatOptions = {
+    ...DAY_FIELDS,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+};
+/**
+ * The formatters a zone is read with, one per zone and set of fields, built
+ * on first use. Building one costs several times what reading a moment with
+ * it does, and a run of billing periods reads the same zone thousands of
+ * times. A zone the runtime does not know throws while its formatter is
+ * built, so it is never kept.
+ */
+const DAY_READERS = new Map<string, Intl.DateTimeFormat>();
+const MOMENT_READERS = new Map<string, Intl.DateTimeFormat>();
+
+function readerOf(
+    readers: Map<string, Intl.DateTimeFormat>,
+    fields: Intl.DateTimeFormatOptions,
+    timeZone: string,
+): Intl.DateTimeFormat {
+    const kept = readers.get(timeZone);
+    if (kept !== undefined) return kept;
+    const reader = new Intl.DateTimeFormat('en-US', { ...fields, timeZone });
+    readers.set(timeZone, reader);
+    return reader;
+}
+
 /**
  * The day `at` falls on in `timeZone`. Throws a `RangeError` for a zone the
  * runtime does not know, and for no zone at all — without one `Intl` would
@@ -41,12 +75,7 @@ export function dayInZone(at: Date, timeZone: string): CalendarDay {
     if (typeof timeZone !== 'string' || timeZone === '') {
         throw new RangeError('A day is read in a named time zone.');
     }
-    const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).formatToParts(at);
+    const parts = readerOf(DAY_READERS, DAY_FIELDS, timeZone).formatToParts(at);
     const part = (type: string) => parts.find((candidate) => candidate.type === type)?.value;
     // `Intl` writes a year below 1000 with fewer digits, which would sort a
     // day of it after one of the year 1000.
@@ -140,16 +169,7 @@ export function localMomentInZone(at: Date, timeZone: string): LocalMoment {
     if (typeof timeZone !== 'string' || timeZone === '') {
         throw new RangeError('A moment is read in a named time zone.');
     }
-    const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23',
-    }).formatToParts(at);
+    const parts = readerOf(MOMENT_READERS, MOMENT_FIELDS, timeZone).formatToParts(at);
     const part = (type: string) => parts.find((candidate) => candidate.type === type)?.value;
     const day = `${(part('year') ?? '').padStart(4, '0')}-${part('month')}-${part('day')}`;
     return `${day}T${part('hour')}:${part('minute')}:${part('second')}`;

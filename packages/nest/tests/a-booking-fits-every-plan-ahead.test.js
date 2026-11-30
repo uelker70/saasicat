@@ -104,7 +104,7 @@ function bookingOn({ plansAhead = [MOVE_TO_BASIC], parentEndsAt = null, settings
             parentEndsAt,
             planCycle: 'YEARLY',
             planPeriodEnd: MOVE,
-            planAnchorDay: 1,
+            planCalendar: { timeZone: 'UTC', anchorDay: 1 },
             billingCycle,
             plansAhead,
         });
@@ -299,7 +299,7 @@ function previewOn(
             currentPeriodStart: at('2026-05-01'),
             currentPeriodEnd: at('2026-06-01'),
             parentEndsAt: null,
-            planAnchorDay: 1,
+            planCalendar: { timeZone: 'UTC', anchorDay: 1 },
             plansAhead,
         },
         { bundleVersionId, billingCycle },
