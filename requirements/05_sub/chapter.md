@@ -1475,7 +1475,8 @@ _Tested by:_
     - whether staying put costs a subscription something
         - ${what}
     - when the reminder is due
-        - 14 days before the date, at its time of day
+        - at the start of the day 14 calendar days before the day of the date
+        - in the installation's zone, ${what}
         - from that moment until the date, and not a millisecond either side
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where retiring is wired, it also takes effect
@@ -1498,6 +1499,9 @@ _Tested by:_
           maintenance
         - a step of the quarter-hour run that fails holds up none of the others
         - the operator sees how many were reminded: reminders that reached somebody
+    - the day of the reminder
+        - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
+          the date
 - `packages/ui-vue/tests/an-operator-retires-a-version.test.js`
     - how a preview reads
         - how far a retirement has come says how many were reminded, last and beside the states

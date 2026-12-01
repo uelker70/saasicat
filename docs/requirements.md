@@ -4733,6 +4733,9 @@ _Tested by:_
         - the operator sees how many were reminded: reminders that reached somebody
     - the quarter-hour run and the add-on reminders
         - reminds add-on bookings after the plans and before any move
+    - the day of an add-on reminder
+        - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
+          the date
 
 <!-- END proof -->
 
@@ -6619,7 +6622,8 @@ _Tested by:_
     - whether staying put costs a subscription something
         - ${what}
     - when the reminder is due
-        - 14 days before the date, at its time of day
+        - at the start of the day 14 calendar days before the day of the date
+        - in the installation's zone, ${what}
         - from that moment until the date, and not a millisecond either side
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where retiring is wired, it also takes effect
@@ -6642,6 +6646,9 @@ _Tested by:_
           maintenance
         - a step of the quarter-hour run that fails holds up none of the others
         - the operator sees how many were reminded: reminders that reached somebody
+    - the day of the reminder
+        - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
+          the date
 - `packages/ui-vue/tests/an-operator-retires-a-version.test.js`
     - how a preview reads
         - how far a retirement has come says how many were reminded, last and beside the states
@@ -8449,8 +8456,8 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - before the window closes, nothing changes
-        - on the deadline itself, still in time
-        - one second later, a whole period later
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
 - `packages/nest/tests/a-cancellation-writes-what-it-decided.test.js`
     - a declaration made after the notice window closed
@@ -8469,6 +8476,16 @@ _Tested by:_
         - and the account says so, in an installation in Berlin
         - with no change scheduled, a year on in the row’s own calendar
         - in a trial, at its end, whatever the notice
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel is in time at any hour
+        - a term ending at 14:00: the whole of 2 October, and not 3 October
+        - a term ending at midnight across the autumn change: the whole of 1 October, and not 2
+          October
+        - a term ending at midnight across the spring change: the whole of 1 March, and not 2 March
+        - a day of notice: the day before the term’s last day
+        - a yearly term into the year before, and a year later when missed
+        - a minimum term past the period: the days count back from the commitment
+        - no notice: in time until the term ends, with no deadline
 
 <!-- END proof -->
 
@@ -8488,8 +8505,8 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - before the window closes, nothing changes
-        - on the deadline itself, still in time
-        - one second later, a whole period later
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
 - `packages/nest/tests/a-notice-period-fits-its-cycle.test.js`
     - a notice longer than the period is served, not approximated
@@ -8500,6 +8517,10 @@ _Tested by:_
         - the fallback day is read once, not at every step
         - and a single step is unaffected, which is why this hid so long
         - a stored anchor still wins over the fallback
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - a missed day asks the same question of the next end
+        - each end is served exactly when its own last day has not passed
+        - after a change of rhythm scheduled for the term end, in the window it opens
 
 <!-- END proof -->
 
@@ -23321,6 +23342,13 @@ _Tested by:_
     - a plan with no version on sale
         - is refused naming the installation’s day, as a day
         - in UTC where the settings name none
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the days are the installation’s
+        - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
+        - an installation that names no zone counts in UTC
+        - a page is named the last day in the zone the file names, UTC where it names none
+    - the day a page names is the day the decision applies
+        - ${what}, ${days} days of notice
 - `packages/ui-vue-tenant/tests/component/a-day-is-written-as-that-day-in-every-zone.test.ts`
     - a day handed to the application’s formatter
         - is that day for a viewer in ${zone}

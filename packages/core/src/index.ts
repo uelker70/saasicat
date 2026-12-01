@@ -88,6 +88,7 @@ export * from './zoned-month.js';
 export * from './days-beside-moments.js';
 export * from './day-params.js';
 export * from './usage-days.js';
+export * from './notice-deadline.js';
 export {
     CATALOGUE_KEYS,
     canonicalJson,

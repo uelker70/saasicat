@@ -402,3 +402,40 @@ describe('the quarter-hour run and the add-on reminders', () => {
         ]);
     });
 });
+
+// @requirement SC-BUN-056 — Where staying put costs something, a booking is reminded once
+describe('the day of an add-on reminder', () => {
+    test('is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of the date', async () => {
+        // The date is 01:00 on 1 February in Berlin, so the reminder is due
+        // from midnight on 18 January there, 23:00 on 17 January in UTC.
+        const dueInBerlin = new Date('2027-01-17T23:00:00.000Z');
+        const inBerlin = (world) => {
+            const plans = { of: async () => [] };
+            return new BundleRetirementReminderService(
+                world.notices,
+                world.port,
+                world.bookingRepository,
+                world.usage,
+                world.catalogue,
+                plans,
+                new BundleRetirementSwitchService(
+                    world.service,
+                    world.catalogue,
+                    world.bookingRepository,
+                    world.usage,
+                    plans,
+                    { invalidateTenant() {} },
+                ),
+                null,
+                { timeZone: 'Europe/Berlin' },
+            );
+        };
+
+        const before = await inBerlin(await announced()).remindDue(
+            new Date(dueInBerlin.getTime() - 1),
+        );
+        const onTheDay = await inBerlin(await announced()).remindDue(dueInBerlin);
+
+        assert.deepEqual([before.told, onTheDay.told], [0, 2]);
+    });
+});
