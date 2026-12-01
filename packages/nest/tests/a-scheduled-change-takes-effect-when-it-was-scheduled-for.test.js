@@ -277,6 +277,70 @@ describe('a scheduled change, whenever the run comes', () => {
         assert.equal(state.errors.length, 1);
         assert.match(state.errors[0], /pendingEffectiveAt/);
     });
+
+    /** A query that hands over every scheduled change, due or not. */
+    const unfiltered = (run) => [dueOf(run.row)];
+    const oneMsFrom = (iso, ms) => new Date(at(iso).getTime() + ms);
+
+    const boundary = [
+        {
+            when: 'a millisecond before the moment it was scheduled for',
+            now: oneMsFrom(AGREED, -1),
+            applied: 0,
+        },
+        { when: 'at the moment it was scheduled for', now: at(AGREED), applied: 1 },
+        { when: 'a millisecond after it', now: oneMsFrom(AGREED, 1), applied: 1 },
+    ];
+    for (const { when, now, applied: expected } of boundary) {
+        test(`is made only once it is due, whatever the query hands over — run ${when}`, async () => {
+            const { state, service } = theRun({ query: unfiltered });
+
+            const { applied } = await service.materializeDuePlanChanges(now);
+
+            assert.equal(applied, expected);
+            assert.equal(state.written.length, expected);
+        });
+    }
+
+    test('stays due when the query hands it over early, and the first run at its moment makes it', async () => {
+        const { state, service } = theRun({ query: unfiltered });
+
+        await service.materializeDuePlanChanges(oneMsFrom(AGREED, -1));
+        assert.equal(state.row.pendingPlan, 'STARTER');
+        assert.equal(isoOf(state.row.pendingEffectiveAt), AGREED);
+
+        const { applied } = await service.materializeDuePlanChanges(at(AGREED));
+
+        assert.equal(applied, 1);
+        assert.deepEqual(windowOf(state.row), OPENED_AT_THE_AGREED_MOMENT);
+    });
+
+    test('is refused when the query hands it over before it is due, stays due, and the others are made', async () => {
+        const run = '2026-01-31T22:00:00.000Z';
+        const { state, service } = theRun({
+            query: (current) => [
+                { ...dueOf(current.row), tenantId: 't-early' },
+                // Another tenant's change, due at the run.
+                { ...dueOf(current.row), tenantId: 't2', pendingEffectiveAt: at(run) },
+            ],
+        });
+
+        const { applied } = await service.materializeDuePlanChanges(at(run));
+
+        assert.equal(applied, 1);
+        assert.deepEqual(
+            state.written.map((write) => isoOf(write.periodStart)),
+            [run],
+        );
+        assert.equal(state.errors.length, 1);
+        assert.equal(
+            state.errors[0],
+            'Pending plan materialisation failed (tenant t-early): Error: The scheduled change ' +
+                `of tenant t-early is scheduled for ${AGREED}, after this run at ${run}: ` +
+                '`PendingPlanQueryPort.findDuePendingPlanChanges` returns only changes that are ' +
+                'due, scheduled for the moment of the run or before it.',
+        );
+    });
 });
 
 // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made

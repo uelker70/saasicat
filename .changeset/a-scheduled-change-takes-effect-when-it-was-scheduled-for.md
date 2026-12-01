@@ -27,8 +27,8 @@ counts in the same days.
 
 - Breaking for a `PendingPlanQueryPort` of your own: each
   `DuePendingPlanChange` carries `pendingEffectiveAt`, the moment the change
-  was scheduled for. A change that arrives without it is not made and stays
-  due.
+  was scheduled for. A change that arrives without it, or scheduled for a
+  moment after the run, is not made and stays as it was.
 - Breaking where you call `decideCancellation` yourself: `CancellationInput`
   requires `timeZone`, the installation's zone. `noticeDeadline` is now the
   first moment too late, the start of the day after the last day to cancel;

@@ -6126,7 +6126,10 @@ of the answer to `POST billing/cancel` and of a `CANCELLATION_TERMS_CHANGED` ref
 1. **Return `pendingEffectiveAt` from your `PendingPlanQueryPort`.** Every installation that makes
    scheduled changes implements the port, so yours stops compiling until it does. Select the
    column beside the ones you select already, and narrow it where you narrow `pendingPlan`: the
-   column is nullable, and the query's `pendingEffectiveAt <= now` never returns an empty one.
+   column is nullable, and the query's `pendingEffectiveAt <= now` never returns an empty one. The
+   filter matters more than it did: a change handed over before its moment used to be made at the
+   run; it is now refused and left as it was, with a line in the log, so that a wrong comparison
+   cannot switch a plan ahead of the moment the subscriber agreed to.
 
     ```ts
     select: {

@@ -278,8 +278,21 @@ export class PendingPlanMaterializationService {
                     '`pendingEffectiveAt` on every change, and the window opens there.',
             );
         }
-        if (!this.contractFreeze) return scheduledFor;
         const { tenantId } = change;
+        // Only the application's query keeps a change that is not yet due out of
+        // the run. Made anyway, it would switch the plan at once, ahead of the
+        // moment the subscriber agreed to, and open a window that begins in the
+        // future. Refused before anything is written, so the change stays as it
+        // was and the first run at or after its moment makes it.
+        if (scheduledFor.getTime() > now.getTime()) {
+            throw new Error(
+                `The scheduled change of tenant ${tenantId} is scheduled for ` +
+                    `${scheduledFor.toISOString()}, after this run at ${now.toISOString()}: ` +
+                    '`PendingPlanQueryPort.findDuePendingPlanChanges` returns only changes ' +
+                    'that are due, scheduled for the moment of the run or before it.',
+            );
+        }
+        if (!this.contractFreeze) return scheduledFor;
         if (await this.contractFreeze.hasContractInForce(tenantId, momentBefore(scheduledFor))) {
             return scheduledFor;
         }
