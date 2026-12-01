@@ -178,6 +178,9 @@ async function tenantOnPro(running = []) {
                 NOW,
             );
         },
+        /** What the tenant's store is told of the versions `ids`, beside Pro holding `planFeatures`. */
+        toldOf: (ids, planFeatures = PRO_FEATURES) =>
+            service.resolvePricesFor({ planKey: 'PRO', features: planFeatures }, SUB, ids),
         reinstate: (subscriptionBundleId, given = {}) =>
             service.reactivateBundle({
                 subscriptionId: SUB,
@@ -287,6 +290,94 @@ describe('an add-on that overlaps the tenant’s in part', () => {
         const tenant = await tenantOnPro();
         await tenant.book(SEATS.id);
         assert.deepEqual(await tenant.booked(), [SEATS.id]);
+    });
+});
+
+describe('what the store is told of an add-on', () => {
+    /** What `tenant`'s store is told of `version`: how much of it is held already. */
+    const standingOf = async (tenant, version, planFeatures) =>
+        (await tenant.toldOf([version], planFeatures))[version].standing;
+
+    test('covered by the plan, it names the plan', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await standingOf(tenant, PREMIUM.id), {
+            state: 'covered',
+            coveredBy: 'PRO',
+        });
+    });
+
+    test('covered by another add-on running, it names that add-on', async () => {
+        const tenant = await tenantOnPro([ARCHIVE.id]);
+        assert.deepEqual(await standingOf(tenant, ARCHIVE_LITE.id), {
+            state: 'covered',
+            coveredBy: 'Archive',
+        });
+    });
+
+    test('covered by the two together, it names both, the plan first', async () => {
+        const tenant = await tenantOnPro([ARCHIVE.id]);
+        assert.deepEqual(await standingOf(tenant, DMS_ARCHIVE.id), {
+            state: 'covered',
+            coveredBy: 'PRO, Archive',
+        });
+    });
+
+    test('overlapping in part, it is sold, and the features paid for twice are named', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await standingOf(tenant, MOSTLY.id), {
+            state: 'overlaps',
+            coveredBy: 'PRO',
+            features: ['DMS', 'CALENDAR'],
+        });
+    });
+
+    test('with nothing held, it is bookable', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await standingOf(tenant, ARCHIVE.id), { state: 'bookable' });
+    });
+
+    test('of quotas alone, it is bookable', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await standingOf(tenant, SEATS.id), { state: 'bookable' });
+    });
+
+    test('an add-on cancelled and still running covers it; one that has ended does not', async () => {
+        const running = await tenantOnPro([{ id: ARCHIVE.id, endsAt: at('2099-01-01') }]);
+        const ended = await tenantOnPro([{ id: ARCHIVE.id, endsAt: at('2026-03-01') }]);
+        assert.equal((await standingOf(running, ARCHIVE_LITE.id)).state, 'covered');
+        assert.deepEqual(await standingOf(ended, ARCHIVE_LITE.id), { state: 'bookable' });
+    });
+
+    test('a version of the same add-on running does not cover the next one', async () => {
+        const tenant = await tenantOnPro([PREMIUM.id]);
+        assert.deepEqual(await standingOf(tenant, PREMIUM_V2.id, ['CORE']), {
+            state: 'bookable',
+        });
+    });
+
+    test('asked about nothing, it says nothing', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await tenant.toldOf([]), {});
+    });
+
+    test('is covered exactly where the booking is refused as covered, naming the same', async () => {
+        for (const [running, version] of [
+            [[], PREMIUM],
+            [[ARCHIVE.id], ARCHIVE_LITE],
+            [[ARCHIVE.id], DMS_ARCHIVE],
+            [[], MOSTLY],
+            [[], ARCHIVE],
+            [[], SEATS],
+        ]) {
+            const tenant = await tenantOnPro(running);
+            const standing = await standingOf(tenant, version.id);
+            const refusal = await tenant.book(version.id).then(
+                () => null,
+                (error) => error.getResponse(),
+            );
+            assert.equal(standing.state === 'covered', refusal !== null, version.label);
+            if (refusal) assert.equal(refusal.params.coveredBy, standing.coveredBy, version.label);
+        }
     });
 });
 

@@ -185,6 +185,31 @@ export interface BundleCoverage<B> {
 }
 
 /**
+ * What a tenant's add-on store is told about one add-on: how much of it the
+ * plan the subscription is bound to and the add-ons running beside it hold
+ * already. The server judges, by the rule a booking is refused by, so that a
+ * store shows that answer rather than reaching its own.
+ *
+ * - `bookable` — nothing of it is held.
+ * - `overlaps` — some of its features are held. It can be booked; `features`
+ *   names those the tenant would pay for twice, in the add-on's order.
+ * - `covered` — every feature is held, and a booking is refused with
+ *   `BUNDLE_ALREADY_COVERED`.
+ *
+ * `coveredBy` names what holds them as that refusal does: the plan's key where
+ * the plan holds any of them, then the name of each add-on holding the rest,
+ * joined by commas.
+ */
+export type BundleStanding =
+    | { readonly state: 'bookable' }
+    | {
+          readonly state: 'overlaps';
+          readonly coveredBy: string;
+          readonly features: readonly string[];
+      }
+    | { readonly state: 'covered'; readonly coveredBy: string };
+
+/**
  * Whether a bundle is covered by a plan and other bundles, and by what — the
  * sentence a refusal names ("already included in BUSINESS and Premium") comes
  * from `byPlan` and `byBundles`. `otherBundles` must not contain the bundle

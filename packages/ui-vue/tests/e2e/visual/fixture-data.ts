@@ -844,7 +844,7 @@ const TENANT_CATALOG_BUNDLES = [
 ];
 
 const TENANT_RESOLVED_BUNDLE_PRICES = {
-    'bv-1': { monthlyNet: 19, yearlyNet: 190 },
+    'bv-1': { monthlyNet: 19, yearlyNet: 190, standing: { state: 'bookable' } },
 };
 
 /**

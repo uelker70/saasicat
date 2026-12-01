@@ -29,6 +29,7 @@ import {
 import type {
     BillingCycle,
     BundleRepository,
+    BundleStanding,
     BundleVersionRow,
     PlanCatalogSettings,
     SelectableBundleShape,
@@ -40,7 +41,7 @@ import type {
 import type { BillingCalendar } from './billing-period.js';
 import { bundleFirstPeriodEnd, DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS } from './bundle-period.js';
 import { addOnAlreadyBooked, runningBundleVersions } from './add-on-already-booked.js';
-import { addOnCovered, coveredRefusal } from './add-on-covered.js';
+import { addOnCovered, addOnStanding, coveredRefusal } from './add-on-covered.js';
 import {
     addOnMisfits,
     misfitRefusal,
@@ -202,6 +203,18 @@ export interface ReactivateBundleInput {
     plansAhead: readonly PlanAhead[];
 }
 
+/**
+ * An add-on as a tenant's store shows it beside the subscription's plan: its
+ * list price in both rhythms, resolved for that plan — `null` where none is
+ * maintained, which the booking refuses with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`
+ * — and how much of it the plan and the add-ons running hold already.
+ */
+export interface BundleOnThePlan {
+    monthlyNet: number | null;
+    yearlyNet: number | null;
+    standing: BundleStanding;
+}
+
 @Injectable()
 export class SubscriptionBundlesService {
     private readonly defaultMinTermMonths: number;
@@ -272,19 +285,26 @@ export class SubscriptionBundlesService {
     }
 
     /**
-     * List prices for the given bundle versions, in both rhythms, resolved for
-     * one plan.
+     * The given bundle versions as the store of the subscription
+     * `subscriptionId`, on `plan`, shows them: prices in both rhythms resolved
+     * for the plan, and what the plan's bound version and the add-ons running
+     * hold of each.
      *
      * The public catalogue cannot answer this: it has no tenant and therefore
      * no plan, so it serves the base prices and a bundle priced only through an
      * override reads as having no price at all. A tenant UI that treated those
      * fields as final hid such a bundle behind "not available in this rhythm"
-     * while the booking would have gone through.
+     * while the booking would have gone through. Nor can a browser judge what
+     * is covered: it knows what the tenant is granted, which a trial, a pilot
+     * or a wait on sales sets apart from the plan booked, and a booking is
+     * judged against the plan booked.
      */
     async resolvePricesFor(
-        planKey: string,
+        plan: Pick<PlanBeside, 'planKey' | 'features'>,
+        subscriptionId: string,
         bundleVersionIds: string[],
-    ): Promise<Record<string, { monthlyNet: number | null; yearlyNet: number | null }>> {
+    ): Promise<Record<string, BundleOnThePlan>> {
+        const running = await runningBundleVersions(this.repo, this.bundles, subscriptionId);
         const entries = await Promise.all(
             bundleVersionIds.map(async (id) => {
                 const bv = await this.bundles.findVersionById(id);
@@ -296,13 +316,12 @@ export class SubscriptionBundlesService {
                 if (!bv) return null;
                 const bundle = await this.bundles.findById(bv.bundleId);
                 if (bundleVersionNotOnSale(bv, bundle, new Date()) !== null) return null;
-                return [
-                    id,
-                    {
-                        monthlyNet: resolveBundlePriceNet(bv, planKey, 'MONTHLY'),
-                        yearlyNet: resolveBundlePriceNet(bv, planKey, 'YEARLY'),
-                    },
-                ] as const;
+                const entry: BundleOnThePlan = {
+                    monthlyNet: resolveBundlePriceNet(bv, plan.planKey, 'MONTHLY'),
+                    yearlyNet: resolveBundlePriceNet(bv, plan.planKey, 'YEARLY'),
+                    standing: addOnStanding(bv, plan, running),
+                };
+                return [id, entry] as const;
             }),
         );
         return Object.fromEntries(entries.filter((entry) => entry !== null));

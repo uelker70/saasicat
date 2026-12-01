@@ -99,6 +99,9 @@ function routesFor({ bound, onSale, status = 'ACTIVE' }) {
     );
     return {
         preview: () => routes.preview(REQ, { bundleVersionId: ORGANISER.id }),
+        /** What the store is told of the add-on, beside its price. */
+        told: async () =>
+            (await routes.prices(REQ, { bundleVersionIds: [ORGANISER.id] }))[ORGANISER.id].standing,
         book: () => routes.add(REQ, { bundleVersionId: ORGANISER.id }),
         /** Books the add-on behind the routes' back, cancels it, and undoes that through them. */
         async reinstate() {
@@ -142,6 +145,7 @@ describe('what an add-on would add to the plan', () => {
             onSale: pro('pv-pro-2', ['CORE']),
         });
 
+        assert.deepEqual(await routes.told(), { state: 'covered', coveredBy: 'PRO' });
         assert.deepEqual((await routes.preview()).blockers, [COVERED_BY_PRO]);
         assert.deepEqual(await refusalOf(routes.book()), COVERED_BY_PRO);
         assert.equal(await routes.booked(), 0);
@@ -154,6 +158,7 @@ describe('what an add-on would add to the plan', () => {
             onSale: pro('pv-pro-2', ['CORE', 'CALENDAR', 'DMS']),
         });
 
+        assert.deepEqual(await routes.told(), { state: 'bookable' });
         const preview = await routes.preview();
         assert.deepEqual(preview.blockers, []);
         assert.deepEqual(preview.warnings, []);
@@ -178,6 +183,11 @@ describe('what an add-on would add to the plan', () => {
             onSale: pro('pv-pro-2', ['CORE', 'CALENDAR', 'DMS']),
         });
 
+        assert.deepEqual(await routes.told(), {
+            state: 'overlaps',
+            coveredBy: 'PRO',
+            features: ['DMS'],
+        });
         const preview = await routes.preview();
         assert.deepEqual(preview.blockers, []);
         assert.deepEqual(
@@ -200,6 +210,7 @@ describe('what an add-on would add while an arrangement grants another plan', ()
             status: 'TRIAL',
         });
 
+        assert.deepEqual(await routes.told(), { state: 'bookable' });
         assert.deepEqual((await routes.preview()).blockers, []);
         await routes.book();
         assert.equal(await routes.booked(), 1);
@@ -213,6 +224,7 @@ describe('what an add-on would add while an arrangement grants another plan', ()
             status: 'PENDING_SALES',
         });
 
+        assert.deepEqual(await routes.told(), { state: 'covered', coveredBy: 'PRO' });
         assert.deepEqual((await routes.preview()).blockers, [COVERED_BY_PRO]);
         assert.deepEqual(await refusalOf(routes.book()), COVERED_BY_PRO);
     });

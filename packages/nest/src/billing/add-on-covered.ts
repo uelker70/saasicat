@@ -5,6 +5,7 @@ import {
     selectChargeableBundles,
     type BundleCoverage,
     type BundleFeatureShape,
+    type BundleStanding,
     type BundleVersionRow,
     type SelectableBundleShape,
 } from '@saasicat/core';
@@ -53,16 +54,45 @@ export function coveredRefusal(
     planKey: string,
     coverage: Pick<BundleCoverage<Named>, 'byPlan' | 'byBundles'>,
 ): BundleBookingRefusal {
-    const coveredBy = [
-        ...(coverage.byPlan ? [planKey] : []),
-        ...coverage.byBundles.map((bundle) => bundle.label),
-    ].join(', ');
+    const coveredBy = holdersNamed(planKey, coverage);
     return {
         code: BILLING_ERROR_CODES.BUNDLE_ALREADY_COVERED,
         message:
             `Every feature of ${bundleName} is already included in ${coveredBy}. ` +
             'Booking it would mean paying for them twice.',
         params: { bundleName, coveredBy },
+    };
+}
+
+/** What holds an add-on's features, named: the plan's key first, then each add-on's name. */
+function holdersNamed(
+    planKey: string,
+    coverage: Pick<BundleCoverage<Named>, 'byPlan' | 'byBundles'>,
+): string {
+    return [
+        ...(coverage.byPlan ? [planKey] : []),
+        ...coverage.byBundles.map((bundle) => bundle.label),
+    ].join(', ');
+}
+
+/**
+ * How much of `version` the plan and the add-ons `running` hold already, as a
+ * tenant's add-on store is told it: the judgement a booking of it meets
+ * (`addOnCovered`), from the same coverage and naming the same holders.
+ */
+export function addOnStanding(
+    version: BundleVersionRow,
+    plan: Pick<PlanBeside, 'planKey' | 'features'>,
+    running: readonly BundleVersionRow[],
+): BundleStanding {
+    const coverage = addOnCoverage(version, plan, running);
+    if (coverage.heldFeatures.length === 0) return { state: 'bookable' };
+    const coveredBy = holdersNamed(plan.planKey, coverage);
+    if (coverage.covered) return { state: 'covered', coveredBy };
+    return {
+        state: 'overlaps',
+        coveredBy,
+        features: coverage.heldFeatures.map((held) => held.featureKey),
     };
 }
 
