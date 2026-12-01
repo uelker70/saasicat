@@ -149,6 +149,82 @@ export function isBundleRedundant(
 }
 
 /**
+ * Who holds one of a bundle's features already: the plan, or another bundle.
+ */
+export type FeatureHolder<B> =
+    { readonly kind: 'plan' } | { readonly kind: 'bundle'; readonly bundle: B };
+
+/** One of a bundle's features that something else already holds. */
+export interface HeldFeature<B> {
+    readonly featureKey: string;
+    readonly heldBy: FeatureHolder<B>;
+}
+
+/**
+ * What a bundle would duplicate beside a plan and other bundles, and whether
+ * it duplicates all of it.
+ */
+export interface BundleCoverage<B> {
+    /**
+     * Every feature of the bundle is held by the plan or another bundle, and
+     * it has at least one: booking it would buy nothing. The same judgement as
+     * `resolveBundleAvailability`'s `covered`.
+     */
+    readonly covered: boolean;
+    /**
+     * Each feature held elsewhere, once, in the bundle's own order. A feature
+     * the plan holds is the plan's, whatever else holds it too; otherwise it
+     * belongs to the first other bundle given that holds it. Empty when
+     * nothing overlaps.
+     */
+    readonly heldFeatures: readonly HeldFeature<B>[];
+    /** The plan holds at least one of the bundle's features. */
+    readonly byPlan: boolean;
+    /** The other bundles named in `heldFeatures`, once each, in the order given. */
+    readonly byBundles: readonly B[];
+}
+
+/**
+ * Whether a bundle is covered by a plan and other bundles, and by what — the
+ * sentence a refusal names ("already included in BUSINESS and Premium") comes
+ * from `byPlan` and `byBundles`. `otherBundles` must not contain the bundle
+ * itself, or every bundle would cover itself. Quotas do not count: they add up
+ * rather than duplicate, so a bundle of quotas alone is never covered.
+ */
+export function resolveBundleCoverage<B extends BundleFeatureShape>(
+    bundle: BundleFeatureShape,
+    planFeatures: readonly string[],
+    otherBundles: readonly B[],
+): BundleCoverage<B> {
+    const plan = new Set(planFeatures);
+    const heldFeatures: HeldFeature<B>[] = [];
+    for (const featureKey of new Set(bundle.features)) {
+        const heldBy = holderOf(featureKey, plan, otherBundles);
+        if (heldBy !== null) heldFeatures.push({ featureKey, heldBy });
+    }
+    const holders = heldFeatures.map((held) => held.heldBy);
+    const coveredFeatures = new Set(heldFeatures.map((held) => held.featureKey));
+    return {
+        covered: resolveBundleAvailability(bundle, coveredFeatures) === 'covered',
+        heldFeatures,
+        byPlan: holders.some((holder) => holder.kind === 'plan'),
+        byBundles: otherBundles.filter((other) =>
+            holders.some((holder) => holder.kind === 'bundle' && holder.bundle === other),
+        ),
+    };
+}
+
+function holderOf<B extends BundleFeatureShape>(
+    featureKey: string,
+    plan: ReadonlySet<string>,
+    otherBundles: readonly B[],
+): FeatureHolder<B> | null {
+    if (plan.has(featureKey)) return { kind: 'plan' };
+    const bundle = otherBundles.find((other) => other.features.includes(featureKey));
+    return bundle === undefined ? null : { kind: 'bundle', bundle };
+}
+
+/**
  * Deterministic order for the iterative redundancy removal:
  * `sortOrder` ascending (missing to the end), then `bundleVersionId`. That way
  * it is predictable which bundle gets removed under mutual coverage.
@@ -161,9 +237,8 @@ function compareSelectable(a: SelectableBundleShape, b: SelectableBundleShape): 
 }
 
 /**
- * Minimally covering subset of the selected bundles: keeps exactly the bundles
- * that get charged/booked, and discards redundant ones (fully covered by
- * plan ∪ the remaining kept bundles).
+ * Splits a selection into the bundles that are charged and booked and the
+ * ones dropped as covered, in the order they were dropped.
  *
  * Iterative rather than one-shot removal: a single
  * `filter(b => !isBundleRedundant(b, plan, all))` over the full selection
@@ -176,16 +251,57 @@ function compareSelectable(a: SelectableBundleShape, b: SelectableBundleShape): 
  * exactly ONE bundle remains deterministically, and for a proper subset
  * (Y={C} ⊂ Z={C,D}) Y is discarded and Z is kept.
  */
-export function selectChargeableBundles<T extends SelectableBundleShape>(
+function partitionSelection<T extends SelectableBundleShape>(
     planFeatures: readonly string[],
     selectedBundles: readonly T[],
-): T[] {
+): { kept: T[]; dropped: T[] } {
     const kept = [...selectedBundles].sort(compareSelectable);
+    const dropped: T[] = [];
     for (;;) {
         const redundantIndex = kept.findIndex((bundle) =>
             isBundleRedundant(bundle, planFeatures, kept),
         );
-        if (redundantIndex === -1) return kept;
-        kept.splice(redundantIndex, 1);
+        if (redundantIndex === -1) return { kept, dropped };
+        dropped.push(...kept.splice(redundantIndex, 1));
     }
+}
+
+/**
+ * Minimally covering subset of the selected bundles: keeps exactly the bundles
+ * that get charged/booked, and discards redundant ones (fully covered by
+ * plan ∪ the remaining kept bundles). See `partitionSelection` for why the
+ * removal is iterative.
+ */
+export function selectChargeableBundles<T extends SelectableBundleShape>(
+    planFeatures: readonly string[],
+    selectedBundles: readonly T[],
+): T[] {
+    return partitionSelection(planFeatures, selectedBundles).kept;
+}
+
+/** A bundle of a selection that is dropped as covered, and what covers it. */
+export interface CoveredBundleInSelection<T> {
+    readonly bundle: T;
+    readonly coverage: BundleCoverage<T>;
+}
+
+/**
+ * The members of a selection (an offer, a first contract, a sign-up) that are
+ * covered by the plan and the rest of it, in the order they are dropped —
+ * exactly the members `selectChargeableBundles` leaves out, so a server that
+ * refuses the first of them and a browser that drops them agree on which one
+ * it is. Under mutual coverage the earlier one in that order falls. Each is
+ * named against the plan and the bundles that are kept: those cover the same
+ * features as the whole selection, and a covering bundle that is itself
+ * dropped would point the reader at something that is not booked.
+ */
+export function coveredBundlesInSelection<T extends SelectableBundleShape>(
+    planFeatures: readonly string[],
+    selectedBundles: readonly T[],
+): CoveredBundleInSelection<T>[] {
+    const { kept, dropped } = partitionSelection(planFeatures, selectedBundles);
+    return dropped.map((bundle) => ({
+        bundle,
+        coverage: resolveBundleCoverage(bundle, planFeatures, kept),
+    }));
 }
