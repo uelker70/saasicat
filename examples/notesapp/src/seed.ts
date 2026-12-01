@@ -158,7 +158,7 @@ interface SubscriptionSeed {
 
 const SUBSCRIPTIONS: SubscriptionSeed[] = [
     { tenantId: 'tenant-a', planKey: 'STARTER', addOns: [] },
-    { tenantId: 'acme', planKey: 'PRO', addOns: ['EXPORT_PRO'] },
+    { tenantId: 'acme', planKey: 'PRO', addOns: ['POWER_QUOTA'] },
     { tenantId: 'globex', planKey: 'PRO', addOns: [] },
 ];
 
