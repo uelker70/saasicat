@@ -158,7 +158,9 @@ export interface PendingPlanQueryPort {
 }
 
 /**
- * Days before a term ends after which a cancellation lands one period later.
+ * Days before a term ends after which a cancellation lands one period later:
+ * calendar days in the installation's zone, counted back from the term's last
+ * day, and the last day to cancel counts in full (`lastDayToCancelFor`).
  *
  * Zero by default, and that is the value to leave it at unless someone asked
  * for otherwise: with no window there is no door to be shut out of, and a

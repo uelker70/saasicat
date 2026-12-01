@@ -11,6 +11,7 @@ import { daysAround, lastDayToCancelFor, noticeClosesAt } from '../dist/index.js
 const BERLIN = 'Europe/Berlin';
 const at = (iso) => new Date(iso);
 
+// @requirement SC-CANC-035 — The last day to cancel counts in full
 describe('the last day to cancel', () => {
     for (const [what, termEndsAt, days, zone, lastDay] of [
         // 14:00 on 1 November in Berlin: the term still runs on 1 November.
@@ -59,6 +60,7 @@ describe('the last day to cancel', () => {
     }
 });
 
+// @requirement SC-CANC-035 — The last day to cancel counts in full
 describe('the moment the notice window closes', () => {
     for (const [what, termEndsAt, days, zone, closesAt] of [
         [

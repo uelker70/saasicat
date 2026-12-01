@@ -67,6 +67,7 @@ describe('with a notice period configured', () => {
         assert.deepEqual(decision.noticeDeadline, new Date('2026-12-18T00:00:00.000Z'));
     });
 
+    // @requirement SC-CANC-035 — The last day to cancel counts in full
     test('on the last day to cancel, to its last moment, still in time', () => {
         // A boundary decided deliberately rather than by whichever comparison
         // got written first: the term's last day is 31 December, fourteen
@@ -77,6 +78,7 @@ describe('with a notice period configured', () => {
         assert.equal(decision.afterNoticeDeadline, false);
     });
 
+    // @requirement SC-CANC-035 — The last day to cancel counts in full
     test('from the first moment of the next day, a whole period later', () => {
         const decision = withNotice(new Date('2026-12-18T00:00:00.000Z'));
         assert.deepEqual(decision.effectiveAt, new Date('2028-01-01T00:00:00.000Z'));

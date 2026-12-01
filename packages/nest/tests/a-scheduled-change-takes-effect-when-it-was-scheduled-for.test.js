@@ -155,6 +155,7 @@ describe('a scheduled change, whenever the run comes', () => {
         { when: 'more than a period later', now: '2026-03-10T03:20:00.000Z' },
     ];
     for (const { when, now } of runs) {
+        // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
         test(`opens its window and its contract at the moment it was scheduled for — run ${when}`, async () => {
             const { state, service } = theRun();
 
@@ -166,6 +167,7 @@ describe('a scheduled change, whenever the run comes', () => {
         });
     }
 
+    // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
     test('keeps the time of day it was scheduled for when the clocks change before the run', async () => {
         // Half past eleven on 28 March in Berlin, in winter time; the run comes
         // at twenty past four on 29 March, in summer time.
@@ -190,6 +192,7 @@ describe('a scheduled change, whenever the run comes', () => {
         });
     });
 
+    // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
     test('in an installation that names no zone, opens it in UTC at that moment', async () => {
         // Half past eleven on 30 January in UTC, half past midnight on the 31st
         // in Berlin; the run comes the next morning.
@@ -214,6 +217,7 @@ describe('a scheduled change, whenever the run comes', () => {
         });
     });
 
+    // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
     test('opens it in the installation’s zone, whatever zone the window it ends recorded', async () => {
         for (const recorded of [NEW_YORK, null]) {
             const { state, service } = theRun({ row: rowBefore({ billingTimeZone: recorded }) });
@@ -230,6 +234,7 @@ describe('a scheduled change, whenever the run comes', () => {
         { from: 'YEARLY', to: 'YEARLY', ends: JAN31_NEXT_YEAR },
     ];
     for (const { from, to, ends } of rhythms) {
+        // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
         test(`counts the window it opens in the rhythm it lands in — ${from} to ${to}`, async () => {
             const { state, service } = theRun({
                 row: rowBefore({ billingCycle: from, pendingBillingCycle: to }),
@@ -244,6 +249,7 @@ describe('a scheduled change, whenever the run comes', () => {
         });
     }
 
+    // @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
     test('is made once: the next run finds nothing due and writes nothing', async () => {
         const { state, service } = theRun();
 
@@ -273,6 +279,7 @@ describe('a scheduled change, whenever the run comes', () => {
     });
 });
 
+// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
 describe('a scheduled change whose contract cannot be written', () => {
     test('is put back as it was read, and the next run opens the same window', async () => {
         let attempts = 0;
@@ -311,6 +318,7 @@ describe('a scheduled change whose contract cannot be written', () => {
     });
 });
 
+// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
 describe('a scheduled change and a contract written after the moment it was scheduled for', () => {
     // An add-on booked at half past one on 1 February in Berlin, before the run
     // made the change, wrote the contract in force since then. A contract cannot
@@ -347,6 +355,7 @@ describe('a scheduled change and a contract written after the moment it was sche
     });
 });
 
+// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
 describe('what the tenant was shown before a scheduled change', () => {
     // Read from the row while the change is still scheduled, and compared with
     // the row once a run after midnight has made it.
@@ -415,6 +424,7 @@ describe('what the tenant was shown before a scheduled change', () => {
     });
 });
 
+// @requirement SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
 describe('a scheduled change, its contract and the journal', () => {
     /** The account of a STANDARD subscription at 30 a month, its first period charged. */
     async function anAccountWithADowngradeDue() {

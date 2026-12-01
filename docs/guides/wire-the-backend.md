@@ -186,9 +186,11 @@ opens there, every period begins on that day at the time of day it opened, and i
 zone in `billingTimeZone` beside the billing day (`SC-SUB-051`). The window keeps that zone for its
 life, so setting `timeZone` later, or changing it, moves no running window; the next window opened
 for a subscription is opened in the zone named then (`SC-SUB-052`). The months of a retirement's
-lead and of an add-on's minimum term are counted in it too (`SC-SUB-053`). Where your application
-opens a window on a path of its own, it writes the day and the zone together with
-`columnsOfPeriodOpened(start, end, timeZone)` from `@saasicat/core`; the column arrives with
+lead and of an add-on's minimum term are counted in it too (`SC-SUB-053`), and so are the days of
+notice before a term end: the last day to cancel is the term's last day there less those days, and
+it counts in full (`SC-CANC-035`). Where your application opens a window on a path of its own, it
+writes the day and the zone together with `columnsOfPeriodOpened(start, end, timeZone)` from
+`@saasicat/core`; the column arrives with
 `sql/1.0-a-billing-window-keeps-its-time-zone.postgres.sql`
 ([upgrade guide](upgrade-to-1.0.md#a-billing-window-is-counted-in-the-installations-calendar)).
 
@@ -1423,7 +1425,12 @@ whose contract cannot be written stays due, and every later call of
 platform audits it once per change and reason as `SCHEDULED_PLAN_CHANGE_FAILED`, by the actor
 `job:platform:scheduled-plan-changes`, with `reason` `contract-refused` and the contract's code, or
 `contract-not-written`. An activation in onboarding is asked the same before it is written, and
-stands where only writing its contract fails afterwards (`SC-CHG-027`).
+stands where only writing its contract fails afterwards (`SC-CHG-027`). However late
+`materializeDuePlanChanges` is called, a scheduled change takes effect at the moment it was
+scheduled for: the window it opens and its contract begin there, so a job that runs nightly, hourly
+or after an outage moves no billing day, unless a contract began while the change was due
+(`SC-CHG-028`). Your `PendingPlanQueryPort` returns that moment as `pendingEffectiveAt` on each
+change.
 
 Where the contract in force names another plan version than the one the subscription is bound to —
 such an activation, or a flow of your own that binds a version without freezing its contract — the

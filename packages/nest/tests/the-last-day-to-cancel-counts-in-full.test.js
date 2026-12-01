@@ -9,6 +9,7 @@
 // after 2 October; a term ending at midnight before 1 November, until
 // midnight after 1 October, though the clocks went back in between.
 
+// @requirement SC-CANC-035 — The last day to cancel counts in full
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
