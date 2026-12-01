@@ -92,6 +92,9 @@ export class ScriptedGateway {
         this.answers = [];
         /** What the gateway holds, by attempt key, which a question finds. */
         this.held = new Map();
+        /** The customers forgotten, and the answers the next calls to forget get, in turn. */
+        this.forgotten = [];
+        this.forgetAnswers = [];
     }
 
     async collect(input) {
@@ -119,6 +122,16 @@ export class ScriptedGateway {
     async findCollection(input) {
         this.asked.push(structuredClone(input));
         return this.held.get(input.attemptKey) ?? null;
+    }
+
+    /**
+     * Forgets a customer: recorded in `forgotten`, unless `forgetAnswers` holds
+     * an error for this call, which is thrown and leaves the customer there.
+     */
+    async forgetCustomer(input) {
+        const answer = this.forgetAnswers.shift();
+        if (answer instanceof Error) throw answer;
+        this.forgotten.push(structuredClone(input));
     }
 
     async startPaymentMethodSetup(input) {
