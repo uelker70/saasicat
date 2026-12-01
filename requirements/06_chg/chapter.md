@@ -776,7 +776,7 @@ _Tested by:_
     - a scheduled change whose contract is written
         - is applied, and its contract records what was agreed when it was scheduled
         - is asked of its whole contract first: the plan, the version quoted, the rhythm, from the
-          run
+          moment it was scheduled for
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once

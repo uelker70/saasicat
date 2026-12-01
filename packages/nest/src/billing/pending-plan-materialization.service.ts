@@ -161,7 +161,8 @@ export class PendingPlanMaterializationService {
         const cycle = rhythmTheChangeLandsIn(change);
         // Opened in the installation's zone, which the row records with it.
         const timeZone = installationZoneOf(this.settings);
-        const period = initialPeriodWindow(now, cycle, timeZone);
+        const from = await this.takesEffectAt(change, now);
+        const period = initialPeriodWindow(from, cycle, timeZone);
         // Read before the write that clears the change: what the subscriber
         // agreed to when they scheduled it, and the row a contract that cannot
         // be written puts back.
@@ -179,7 +180,7 @@ export class PendingPlanMaterializationService {
         const terms: PlanChangeTerms = {
             plan: change.pendingPlan,
             cycle,
-            effectiveFrom: now,
+            effectiveFrom: from,
             endsAt: change.canceledEffectiveAt ?? change.canceledAt,
             agreed: read?.pendingAgreement ?? undefined,
         };
@@ -189,7 +190,7 @@ export class PendingPlanMaterializationService {
             await this.contractFreeze?.assertContractFor(
                 change.tenantId,
                 { plan: change.pendingPlan, planVersionId: change.pendingChangeVersionId ?? null },
-                { effectiveFrom: now, cycle, endsAt: terms.endsAt },
+                { effectiveFrom: from, cycle, endsAt: terms.endsAt },
             );
         } catch (error) {
             await this.failed(change, read, refusalOf(error));
@@ -241,6 +242,47 @@ export class PendingPlanMaterializationService {
             putBack: outcome.takenBack,
         });
         return 'left-due';
+    }
+
+    /**
+     * When `change` takes effect: the moment it was scheduled for, however late
+     * the run comes. The window it opens begins there, in the installation's
+     * zone, and so does the contract it ends in. That moment is the date the
+     * subscriber was shown, and every date shown in advance — when a
+     * retirement takes effect, when an add-on's period ends, when a late
+     * cancellation lands — is counted from it (`windowOpenedBy`). A run that
+     * comes an hour or a day later moves none of them, leaves no hours between
+     * the old window and the new one, and a change that stays due opens the
+     * same window in the next run.
+     *
+     * Except where a contract written after that moment is in force — an
+     * add-on booked or a contract renewed while the change was due and not yet
+     * made. A contract cannot be ended before it began, so the new one cannot
+     * reach back over it; the change then takes effect when the run makes it,
+     * window and contract together, and the log says so. Where no contract is
+     * in force at all, nothing stands in the way.
+     */
+    private async takesEffectAt(change: DuePendingPlanChange, now: Date): Promise<Date> {
+        const scheduledFor: unknown = change.pendingEffectiveAt;
+        if (!(scheduledFor instanceof Date) || Number.isNaN(scheduledFor.getTime())) {
+            throw new Error(
+                `The scheduled change of tenant ${change.tenantId} came without the moment it was ` +
+                    'scheduled for: `PendingPlanQueryPort.findDuePendingPlanChanges` returns ' +
+                    '`pendingEffectiveAt` on every change, and the window opens there.',
+            );
+        }
+        if (!this.contractFreeze) return scheduledFor;
+        const { tenantId } = change;
+        if (await this.contractFreeze.hasContractInForce(tenantId, scheduledFor)) {
+            return scheduledFor;
+        }
+        if (!(await this.contractFreeze.hasContractInForce(tenantId, now))) return scheduledFor;
+        this.logger.log(
+            `The scheduled change of tenant ${tenantId} takes effect now rather than at ` +
+                `${scheduledFor.toISOString()}, the moment it was scheduled for: a contract ` +
+                'written after that moment is in force, and the new one cannot begin before it.',
+        );
+        return now;
     }
 
     /**

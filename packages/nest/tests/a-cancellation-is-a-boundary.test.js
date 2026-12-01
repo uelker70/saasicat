@@ -457,6 +457,7 @@ describe('a change scheduled before the customer cancelled', () => {
         tenantId: 't1',
         pendingPlan: 'STANDARD',
         pendingBillingCycle: 'YEARLY',
+        pendingEffectiveAt: new Date(Date.now() - DAY),
         canceledAt: null,
         canceledEffectiveAt: null,
         ...overrides,

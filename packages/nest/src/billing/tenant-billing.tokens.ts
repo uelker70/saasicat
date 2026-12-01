@@ -117,6 +117,15 @@ export interface DuePendingPlanChange {
      */
     pendingChangeVersionId: string | null;
     /**
+     * The moment the change was scheduled for (`pendingEffectiveAt`). The
+     * window it opens and the contract it ends in begin there, however late
+     * the run that finds it comes: it is the date the subscriber was shown,
+     * and every date shown in advance is counted from it. Required: a query
+     * that leaves it out leaves the run no moment to open the window at, and
+     * the change is not made.
+     */
+    pendingEffectiveAt: Date;
+    /**
      * The subscription's cancellation, so materialization can decline.
      *
      * A change scheduled before the customer cancelled comes due anyway, and
@@ -136,7 +145,8 @@ export interface DuePendingPlanChange {
 
 export interface PendingPlanQueryPort {
     /**
-     * Returns all subscriptions with a due scheduled plan change:
+     * Returns all subscriptions with a due scheduled plan change, each with
+     * the moment it was scheduled for:
      * `pendingPlan != null AND pendingEffectiveAt <= now AND status != 'TRIAL'`.
      * TRIAL is excluded — there the trial lifecycle drives the transition.
      *

@@ -99,6 +99,7 @@ describe('a change and a cancellation on the same day', () => {
                         tenantId: 't1',
                         pendingPlan: 'STARTER',
                         pendingBillingCycle: 'MONTHLY',
+                        pendingEffectiveAt: SAME_MOMENT,
                         canceledAt: new Date('2026-06-01'),
                         canceledEffectiveAt: SAME_MOMENT,
                     },
