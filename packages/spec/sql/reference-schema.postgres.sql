@@ -36,6 +36,7 @@
 --   prisma-fragments/31-tenant-export-download.prisma
 --   prisma-fragments/32-installation-mark.prisma
 --   prisma-fragments/33-subscriber-tenant-deletion.prisma
+--   prisma-fragments/34-subscriber-shrink.prisma
 -- plus the normative constraints from sql/constraints.postgres.sql.
 -- Do not edit by hand — change the fragments/constraints and regenerate.
 
@@ -1286,6 +1287,24 @@ CREATE TABLE "subscriber_tenant_deletion_counts" (
     CONSTRAINT "subscriber_tenant_deletion_counts_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "subscriber_shrinks" (
+    "id" TEXT NOT NULL,
+    "subscriberId" TEXT NOT NULL,
+    "startedAt" TIMESTAMP(3) NOT NULL,
+    "claimedAt" TIMESTAMP(3),
+    "closedAt" TIMESTAMP(3),
+    "outcome" TEXT,
+    "abandonedBecause" TEXT,
+    "customers" JSONB NOT NULL,
+    "forgotten" JSONB,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "lastFailureCode" TEXT,
+    "lastFailureAt" TIMESTAMP(3),
+
+    CONSTRAINT "subscriber_shrinks_pkey" PRIMARY KEY ("id")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "subscriptions_tenantId_key" ON "subscriptions"("tenantId");
 
@@ -1721,6 +1740,9 @@ CREATE UNIQUE INDEX "subscriber_tenant_deletion_stores_deletionId_position_key" 
 -- CreateIndex
 CREATE UNIQUE INDEX "subscriber_tenant_deletion_counts_deletionId_kind_store_cat_key" ON "subscriber_tenant_deletion_counts"("deletionId", "kind", "store", "category");
 
+-- CreateIndex
+CREATE INDEX "subscriber_shrinks_subscriberId_idx" ON "subscriber_shrinks"("subscriberId");
+
 -- AddForeignKey
 ALTER TABLE "subscriptions" ADD CONSTRAINT "subscriptions_planVersionId_fkey" FOREIGN KEY ("planVersionId") REFERENCES "plan_versions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
@@ -1921,6 +1943,9 @@ ALTER TABLE "subscriber_tenant_deletion_stores" ADD CONSTRAINT "subscriber_tenan
 
 -- AddForeignKey
 ALTER TABLE "subscriber_tenant_deletion_counts" ADD CONSTRAINT "subscriber_tenant_deletion_counts_deletionId_fkey" FOREIGN KEY ("deletionId") REFERENCES "subscriber_tenant_deletions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "subscriber_shrinks" ADD CONSTRAINT "subscriber_shrinks_subscriberId_fkey" FOREIGN KEY ("subscriberId") REFERENCES "subscribers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- =============================================================================
 -- SaaSiCat — normative PostgreSQL constraints the Prisma DSL cannot express.
@@ -2193,3 +2218,56 @@ ALTER TABLE subscriber_tenant_deletion_counts
 -- kept rows as two different values.
 CREATE UNIQUE INDEX IF NOT EXISTS subscriber_tenant_deletion_counts_kept_once_per_category
     ON subscriber_tenant_deletion_counts ("deletionId", "category") WHERE "kind" = 'kept';
+
+-- A subscriber has at most ONE reduction that is open: of two runs that find
+-- the same subscriber due, one begins and the other's insert meets it. A closed
+-- reduction leaves the index, so a subscriber given new details by a join can
+-- be reduced again.
+CREATE UNIQUE INDEX IF NOT EXISTS subscriber_shrinks_one_open_per_subscriber
+    ON subscriber_shrinks ("subscriberId") WHERE "closedAt" IS NULL;
+
+-- A reduction closes as one of the two outcomes the platform keeps, and is
+-- closed exactly where it has one. An abandoned one says why, a reduced one
+-- what it forgot, and no other does. Same two plain statements as above, for
+-- each check.
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_known_outcome;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_known_outcome CHECK ("outcome" IN ('shrunk', 'abandoned'));
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_closed_with_its_outcome;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_closed_with_its_outcome
+    CHECK (("closedAt" IS NULL) = ("outcome" IS NULL));
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_known_reason_to_abandon;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_known_reason_to_abandon
+    CHECK ("abandonedBecause" IN ('tenant-linked', 'claim-arose'));
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_abandoned_says_why;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_abandoned_says_why
+    CHECK (("outcome" IS NOT DISTINCT FROM 'abandoned') = ("abandonedBecause" IS NOT NULL));
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_shrunk_says_what_it_forgot;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_shrunk_says_what_it_forgot
+    CHECK (("outcome" IS NOT DISTINCT FROM 'shrunk') = ("forgotten" IS NOT NULL));
+
+-- A reduction counts its attempts from none, and its last failure is a code
+-- with its moment or neither.
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_attempts_are_counted;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_attempts_are_counted CHECK ("attempts" >= 0);
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_failure_is_a_code_and_a_moment;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_failure_is_a_code_and_a_moment
+    CHECK (("lastFailureCode" IS NULL) = ("lastFailureAt" IS NULL));

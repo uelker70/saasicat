@@ -1230,10 +1230,10 @@ describe('every contract names the subscriber it is concluded with', () => {
     async function beforeTheMigration({ foreignKey = true } = {}) {
         await freshGround();
         // Payment methods, the charge journal, the tax origin, the invoices,
-        // the joins and the records of deletions came later still, and point at
-        // the subscribers.
+        // the joins and the records of deletions and of reductions came later
+        // still, and point at the subscribers.
         await client.query(
-            'DROP TABLE "subscriber_tenant_deletion_counts", ' +
+            'DROP TABLE "subscriber_shrinks", "subscriber_tenant_deletion_counts", ' +
                 '"subscriber_tenant_deletion_stores", "subscriber_tenant_deletions", ' +
                 '"subscriber_joins", "subscriber_reconciliation_cases", ' +
                 '"subscriber_credit_entries", ' +
@@ -4611,5 +4611,212 @@ describe('a payment recorded before it knew how long it can be reversed', () => 
             `SELECT to_regclass('subscriber_payments') AS payments`,
         );
         assert.deepEqual(rows, [{ payments: null }]);
+    });
+});
+
+describe("a subscriber's reduction is recorded with it", () => {
+    // The migration creates the table of a reduction's record. The second-run
+    // suite runs it on the reference schema, where it is already there, and its
+    // fingerprint sees columns and indexes but not the checks; these start from
+    // a database without it, and hold both the checks the migration adds and
+    // the ones the constraints add to the reference schema.
+
+    const MIGRATION = '1.0-a-subscriber-keeps-only-what-its-documents-need.postgres.sql';
+    const FORGOTTEN = JSON.stringify({
+        contact: ['invoiceEmail'],
+        paymentMethods: 1,
+        paymentMethodSetups: 0,
+        notices: 3,
+        gatewayCustomers: [{ gatewayAccount: 'stripe-main', count: 1 }],
+    });
+
+    async function beforeTheMigration() {
+        await freshGround();
+        await client.query('DROP TABLE "subscriber_shrinks"');
+    }
+
+    /** Subscriber `s-1` with the open reduction `r-1`. */
+    async function aReduction() {
+        await client.query(
+            `INSERT INTO "subscribers" ("id", "legalName", "updatedAt") VALUES ('s-1', 'Vorher GmbH', NOW())`,
+        );
+        await client.query(
+            'INSERT INTO "subscriber_shrinks" ("id", "subscriberId", "startedAt", "customers") ' +
+                `VALUES ('r-1', 's-1', NOW(), '[]')`,
+        );
+    }
+
+    const set = (assignments) =>
+        `UPDATE "subscriber_shrinks" SET ${assignments} WHERE "id" = 'r-1'`;
+    const CLOSED_AS_SHRUNK = `"closedAt" = NOW(), "outcome" = 'shrunk', "forgotten" = '${FORGOTTEN}'`;
+    const CLOSED_AS_ABANDONED = `"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'tenant-linked'`;
+    const aSecondOpenOne =
+        'INSERT INTO "subscriber_shrinks" ("id", "subscriberId", "startedAt", "customers") ' +
+        `VALUES ('r-2', 's-1', NOW(), '[]')`;
+
+    test('a database from before ends up with the schema the fragments declare, twice', async () => {
+        await freshGround();
+        const reference = await fingerprint(client);
+        await beforeTheMigration();
+        assert.notEqual(
+            await fingerprint(client),
+            reference,
+            'nothing was taken out to begin with',
+        );
+
+        await apply(MIGRATION);
+        await apply(MIGRATION);
+
+        assert.equal(await fingerprint(client), reference);
+    });
+
+    const grounds = [
+        ['on the reference schema', freshGround],
+        [
+            'on a database that gained the table from the migration alone, run twice',
+            async () => {
+                await beforeTheMigration();
+                await apply(MIGRATION);
+                await apply(MIGRATION);
+            },
+        ],
+    ];
+
+    for (const [ground, prepare] of grounds) {
+        for (const [what, close] of [
+            ['shrunk, with what it forgot', CLOSED_AS_SHRUNK],
+            ['abandoned, with why', CLOSED_AS_ABANDONED],
+        ]) {
+            test(`a reduction closes as ${what}, and the next one of its subscriber begins ${ground}`, async () => {
+                await prepare();
+                await aReduction();
+
+                await client.query(set(close));
+                await client.query(aSecondOpenOne);
+
+                const { rows } = await client.query(
+                    'SELECT "id", "closedAt" IS NULL AS "open" FROM "subscriber_shrinks" ORDER BY "id"',
+                );
+                assert.deepEqual(rows, [
+                    { id: 'r-1', open: false },
+                    { id: 'r-2', open: true },
+                ]);
+            });
+        }
+
+        test(`a failure goes in as a code with its moment ${ground}`, async () => {
+            await prepare();
+            await aReduction();
+
+            await client.query(
+                set(
+                    `"lastFailureCode" = 'gateway-unreachable', "lastFailureAt" = NOW(), "attempts" = 1`,
+                ),
+            );
+
+            const { rows } = await client.query(
+                'SELECT "lastFailureCode", "attempts" FROM "subscriber_shrinks"',
+            );
+            assert.deepEqual(rows, [{ lastFailureCode: 'gateway-unreachable', attempts: 1 }]);
+        });
+
+        for (const [what, write, refusedBy] of [
+            [
+                'a second open reduction of the same subscriber',
+                aSecondOpenOne,
+                'subscriber_shrinks_one_open_per_subscriber',
+            ],
+            [
+                'an outcome the platform does not keep',
+                set(`"closedAt" = NOW(), "outcome" = 'erased'`),
+                'subscriber_shrinks_known_outcome',
+            ],
+            [
+                'a closed reduction without its outcome',
+                set('"closedAt" = NOW()'),
+                'subscriber_shrinks_closed_with_its_outcome',
+            ],
+            [
+                'an outcome on a reduction that is open',
+                set(`"outcome" = 'shrunk', "forgotten" = '${FORGOTTEN}'`),
+                'subscriber_shrinks_closed_with_its_outcome',
+            ],
+            [
+                'a reason to abandon the platform does not keep',
+                set(`"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'operator'`),
+                'subscriber_shrinks_known_reason_to_abandon',
+            ],
+            [
+                'an abandoned reduction that does not say why',
+                set(`"closedAt" = NOW(), "outcome" = 'abandoned'`),
+                'subscriber_shrinks_abandoned_says_why',
+            ],
+            [
+                'a reason to abandon on a reduction that shrank',
+                set(`${CLOSED_AS_SHRUNK}, "abandonedBecause" = 'claim-arose'`),
+                'subscriber_shrinks_abandoned_says_why',
+            ],
+            [
+                'a reduction that shrank without what it forgot',
+                set(`"closedAt" = NOW(), "outcome" = 'shrunk'`),
+                'subscriber_shrinks_shrunk_says_what_it_forgot',
+            ],
+            [
+                'what was forgotten on an abandoned reduction',
+                set(`${CLOSED_AS_ABANDONED}, "forgotten" = '${FORGOTTEN}'`),
+                'subscriber_shrinks_shrunk_says_what_it_forgot',
+            ],
+            [
+                'what was forgotten on a reduction that is open',
+                set(`"forgotten" = '${FORGOTTEN}'`),
+                'subscriber_shrinks_shrunk_says_what_it_forgot',
+            ],
+            [
+                'fewer attempts than none',
+                set('"attempts" = -1'),
+                'subscriber_shrinks_attempts_are_counted',
+            ],
+            [
+                'a failure code without its moment',
+                set(`"lastFailureCode" = 'gateway-unreachable'`),
+                'subscriber_shrinks_failure_is_a_code_and_a_moment',
+            ],
+            [
+                'a failure moment without its code',
+                set('"lastFailureAt" = NOW()'),
+                'subscriber_shrinks_failure_is_a_code_and_a_moment',
+            ],
+            [
+                'a reduction of a subscriber there is none of',
+                'INSERT INTO "subscriber_shrinks" ("id", "subscriberId", "startedAt", "customers") ' +
+                    `VALUES ('r-3', 's-9', NOW(), '[]')`,
+                'subscriber_shrinks_subscriberId_fkey',
+            ],
+            [
+                'deleting the subscriber that keeps it',
+                `DELETE FROM "subscribers" WHERE "id" = 's-1'`,
+                'subscriber_shrinks_subscriberId_fkey',
+            ],
+        ]) {
+            test(`${what} is refused ${ground}`, async () => {
+                await prepare();
+                await aReduction();
+
+                const error = await refusalOf(write);
+
+                assert.equal(error.constraint, refusedBy, error.message);
+            });
+        }
+    }
+
+    test('an installation without subscribers is left without them, and runs through', async () => {
+        await freshGround();
+        await client.query('DROP TABLE "subscriber_shrinks", "subscribers" CASCADE');
+
+        await apply(MIGRATION);
+        await apply(MIGRATION);
+
+        const { rows } = await client.query(`SELECT to_regclass('subscriber_shrinks') AS shrinks`);
+        assert.deepEqual(rows, [{ shrinks: null }]);
     });
 });

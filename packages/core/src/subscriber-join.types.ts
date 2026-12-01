@@ -44,6 +44,7 @@ export const SUBSCRIBER_OWNED_TABLES = [
     { table: 'subscriber_reversals', model: 'SubscriberReversal' },
     { table: 'subscriber_reconciliation_cases', model: 'SubscriberReconciliationCase' },
     { table: 'subscriber_tenant_deletions', model: 'SubscriberTenantDeletion' },
+    { table: 'subscriber_shrinks', model: 'SubscriberShrink' },
 ] as const;
 
 export type SubscriberOwnedTable = (typeof SUBSCRIBER_OWNED_TABLES)[number]['table'];

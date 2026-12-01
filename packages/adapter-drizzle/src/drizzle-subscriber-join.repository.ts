@@ -36,6 +36,7 @@ import {
     subscriberRefunds,
     subscriberReversals,
     subscriberTaxOriginChanges,
+    subscriberShrinks,
     subscriberTenantDeletions,
     subscriberTenants,
     subscriberVatIdChecks,
@@ -62,6 +63,7 @@ const TABLE_OF = {
     subscriber_reversals: subscriberReversals,
     subscriber_reconciliation_cases: subscriberReconciliationCases,
     subscriber_tenant_deletions: subscriberTenantDeletions,
+    subscriber_shrinks: subscriberShrinks,
 } as const satisfies Record<SubscriberOwnedTable, PgTable>;
 
 /**

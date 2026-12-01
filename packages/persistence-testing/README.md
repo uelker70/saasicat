@@ -139,6 +139,7 @@ persistenceAdapterContract({
         'subscriptionNotices',
         'uncountedNoticeSeed',
         'tenantDeletions',
+        'subscriberShrinks',
         'versionRetirements',
         'subscriptionUsage',
         'boundSubscriptions',

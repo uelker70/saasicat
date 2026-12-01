@@ -47,6 +47,7 @@ import {
     PrismaInstallationMarkRepository,
     PrismaTenantAccessHoldRepository,
     PrismaSubscriptionEndRepository,
+    PrismaSubscriberShrinkRepository,
     PrismaTenantDeletionRepository,
     PrismaSubscriptionNoticeRepository,
     PrismaMarketingProjectionRepository,
@@ -183,6 +184,7 @@ function createHarness() {
             tenantAccessHolds: new PrismaTenantAccessHoldRepository(prisma),
             subscriptionEnds: new PrismaSubscriptionEndRepository(prisma),
             tenantDeletions: new PrismaTenantDeletionRepository(prisma),
+            subscriberShrinks: new PrismaSubscriberShrinkRepository(prisma),
             subscriptionNotices: new PrismaSubscriptionNoticeRepository(prisma),
             versionRetirements: new PrismaVersionRetirementRepository(prisma),
             bundleVersionRetirements: new PrismaBundleVersionRetirementRepository(prisma),
@@ -629,6 +631,7 @@ describe('a join says what would let a subscriber joined be given a row', () => 
             'subscriberReversal',
             'subscriberReconciliationCase',
             'subscriberTenantDeletion',
+            'subscriberShrink',
         ]) {
             without[delegate] = prisma[delegate];
         }

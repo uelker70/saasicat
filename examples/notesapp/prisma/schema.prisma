@@ -1537,6 +1537,7 @@ model Subscriber {
     reversals           SubscriberReversal[]
     reconciliationCases SubscriberReconciliationCase[]
     tenantDeletions     SubscriberTenantDeletion[]
+    shrinks             SubscriberShrink[]
     joinedInto          SubscriberJoin?  @relation("SubscriberJoinFrom")
     joinedFrom          SubscriberJoin[] @relation("SubscriberJoinInto")
 
@@ -1915,6 +1916,36 @@ model SubscriberTenantDeletionCount {
 
     @@unique([deletionId, kind, store, category])
     @@map("subscriber_tenant_deletion_counts")
+}
+
+// =============================================================================
+// Subscriber reductions (34-subscriber-shrink.prisma)
+// =============================================================================
+//
+// The record of each reduction of a subscriber to what its documents need: the
+// gateway customers it set out to forget, the run that holds it, and how it
+// closed. A closed record names no person. At most one of a subscriber is
+// open, which the partial unique index holds that the entrypoint applies from
+// @saasicat/spec/sql/constraints.postgres.sql together with the checks.
+
+model SubscriberShrink {
+    id               String    @id @default(uuid())
+    subscriberId     String
+    startedAt        DateTime
+    claimedAt        DateTime?
+    closedAt         DateTime?
+    outcome          String?
+    abandonedBecause String?
+    customers        Json
+    forgotten        Json?
+    attempts         Int       @default(0)
+    lastFailureCode  String?
+    lastFailureAt    DateTime?
+
+    subscriber Subscriber @relation(fields: [subscriberId], references: [id], onDelete: Restrict)
+
+    @@index([subscriberId])
+    @@map("subscriber_shrinks")
 }
 
 // =============================================================================

@@ -28905,6 +28905,12 @@ _Tested by:_
         - a payment that already carries an end keeps it, where the column was there and not
           required
         - an installation without payments is left alone
+    - a subscriber's reduction is recorded with it
+        - a database from before ends up with the schema the fragments declare, twice
+        - a reduction closes as ${what}, and the next one of its subscriber begins ${ground}
+        - a failure goes in as a code with its moment ${ground}
+        - ${what} is refused ${ground}
+        - an installation without subscribers is left without them, and runs through
 
 <!-- END proof -->
 
@@ -29174,6 +29180,12 @@ _Tested by:_
         - a payment that already carries an end keeps it, where the column was there and not
           required
         - an installation without payments is left alone
+    - a subscriber's reduction is recorded with it
+        - a database from before ends up with the schema the fragments declare, twice
+        - a reduction closes as ${what}, and the next one of its subscriber begins ${ground}
+        - a failure goes in as a code with its moment ${ground}
+        - ${what} is refused ${ground}
+        - an installation without subscribers is left without them, and runs through
 - `tests/build-stamp.test.js`
     - the build stamp
         - is stable across runs and changes with a source edit
@@ -30244,6 +30256,22 @@ _Tested by:_
         - stores a file by one insert, and compares one stored before by its checksum
         - reads a file back as it was archived, and nothing where none is
         - says what would let a kept confirmation change, from the enabled triggers
+- `packages/adapter-drizzle/tests/a-reduction-is-written-in-statements.test.js`
+    - a beginning
+        - locks the subscriber, asks for a linked tenant, then writes past a reduction already open
+        - writes nothing where a tenant is linked
+        - answers that one is under way where the unique key let no row through
+    - a claim
+        - is one update naming an open reduction no run holds freshly
+        - that changed nothing answers null
+        - is let go only where it is still the one taken
+    - a customer the gateway confirmed gone
+        - is marked under the lock of the reduction’s row
+        - is not written where ${what}
+    - what a run met and what is read
+        - a failure is one update of an open reduction that counts the attempt
+        - the open reduction is the one not closed, or none
+        - a subscriber’s reductions are listed the latest begun first
 - `packages/adapter-drizzle/tests/a-reversal-takes-its-turn-in-statements.test.js`
     - a reversal
         - takes the turn of every invoice its payment settles, in one order, then the credits, then
@@ -30440,6 +30468,23 @@ _Tested by:_
         - opening leaves the refusal to the index, under an id of its own
         - a move is guarded on the window being open and at the stage the caller read
         - a move that matched nothing answers null and reads nothing back
+- `packages/adapter-prisma/tests/prisma-subscriber-shrink.repository.test.js`
+    - a beginning
+        - locks the subscriber, asks for a linked tenant, then writes — all on the caller’s
+          transaction
+        - writes nothing where a tenant is linked
+        - answers that one is under way where the unique key let no row through
+    - a claim
+        - is one update naming an open reduction no run holds freshly, then reads it
+        - that changed nothing answers null, and reads nothing
+        - is let go only where it is still the one taken
+    - a customer the gateway confirmed gone
+        - is marked under the lock of the reduction’s row, in one transaction
+        - is not written where ${what}
+    - what a run met and what is read
+        - a failure is one update of an open reduction that counts the attempt
+        - the open reduction is read on the transaction it is given
+        - a subscriber’s reductions are listed the latest begun first
 - `packages/adapter-prisma/tests/prisma-subscription-invoice.repository.test.js`
     - PrismaSubscriptionInvoiceRepository
         - issuing draws the year’s next number and writes the invoice with it, in one transaction

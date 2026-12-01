@@ -59,6 +59,7 @@ const DELEGATE_OF = {
     subscriber_reversals: 'subscriberReversal',
     subscriber_reconciliation_cases: 'subscriberReconciliationCase',
     subscriber_tenant_deletions: 'subscriberTenantDeletion',
+    subscriber_shrinks: 'subscriberShrink',
 } as const satisfies Record<SubscriberOwnedTable, string>;
 
 type OwnedDelegates = {

@@ -65,6 +65,7 @@ import type { BundleVersionRetirementRepository } from './bundle-version-retirem
 import type { VersionRetirementRepository } from './version-retirement-ports.types.js';
 import type { FeatureWithdrawalRepository } from './feature-withdrawal-ports.types.js';
 import type { InstallationMarkPort } from './installation-mark-ports.types.js';
+import type { SubscriberShrinkRepository } from './subscriber-shrink-ports.types.js';
 import type { TenantDeletionRecordPort } from './tenant-deletion-ports.types.js';
 
 /** Class reference usable as a DI token (e.g. the consumer's `PrismaService`). */
@@ -185,6 +186,12 @@ export interface SaaSiCatPersistenceCore {
      * be recorded cannot be proved.
      */
     tenantDeletions?: PersistenceProvider<TenantDeletionRecordPort>;
+    /**
+     * Where the record of each reduction of a subscriber is kept, with the
+     * subscriber: what it set out to forget, and how it closed. Optional so an
+     * adapter written before it existed still compiles.
+     */
+    subscriberShrinks?: PersistenceProvider<SubscriberShrinkRepository>;
     /**
      * Where the versions of the operator's terms are kept (`config/saas.yaml#terms`,
      * `SC-CFG-038`). Absent where the schema leaves `TermsVersion` out; an

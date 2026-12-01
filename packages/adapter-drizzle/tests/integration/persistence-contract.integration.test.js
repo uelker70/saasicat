@@ -52,6 +52,7 @@ import {
     DrizzleInstallationMarkRepository,
     DrizzleTenantAccessHoldRepository,
     DrizzleSubscriptionEndRepository,
+    DrizzleSubscriberShrinkRepository,
     DrizzleTenantDeletionRepository,
     DrizzleSubscriptionNoticeRepository,
 } from '../../dist/index.js';
@@ -185,6 +186,7 @@ function createHarness() {
             tenantAccessHolds: new DrizzleTenantAccessHoldRepository(db),
             subscriptionEnds: new DrizzleSubscriptionEndRepository(db),
             tenantDeletions: new DrizzleTenantDeletionRepository(db),
+            subscriberShrinks: new DrizzleSubscriberShrinkRepository(db),
             subscriptionNotices: new DrizzleSubscriptionNoticeRepository(db),
             versionRetirements: new DrizzleVersionRetirementRepository(db),
             bundleVersionRetirements: new DrizzleBundleVersionRetirementRepository(db),

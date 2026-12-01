@@ -763,6 +763,25 @@ export const subscriberTenantDeletions = pgTable('subscriber_tenant_deletions', 
     createdAt: writtenAt('createdAt'),
 });
 
+// The record of each reduction of a subscriber to what its documents need. The
+// DDL authority, the partial unique index that keeps one open per subscriber
+// and the checks of what a closed one carries, are in
+// `sql/constraints.postgres.sql`.
+export const subscriberShrinks = pgTable('subscriber_shrinks', {
+    id: text('id').primaryKey(),
+    subscriberId: text('subscriberId').notNull(),
+    startedAt: ts('startedAt').notNull(),
+    claimedAt: ts('claimedAt'),
+    closedAt: ts('closedAt'),
+    outcome: text('outcome'),
+    abandonedBecause: text('abandonedBecause'),
+    customers: jsonb('customers').notNull(),
+    forgotten: jsonb('forgotten'),
+    attempts: integer('attempts').notNull().default(0),
+    lastFailureCode: text('lastFailureCode'),
+    lastFailureAt: ts('lastFailureAt'),
+});
+
 export const subscriberTenantDeletionStores = pgTable('subscriber_tenant_deletion_stores', {
     id: text('id').primaryKey(),
     deletionId: text('deletionId').notNull(),

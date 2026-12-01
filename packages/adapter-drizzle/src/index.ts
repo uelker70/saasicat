@@ -61,6 +61,7 @@ export { DrizzleInstallationMarkRepository } from './drizzle-installation-mark.r
 export { DrizzleTenantAccessHoldRepository } from './drizzle-tenant-access-hold.repository.js';
 export { DrizzleSubscriptionEndRepository } from './drizzle-subscription-end.repository.js';
 export { DrizzleTenantDeletionRepository } from './drizzle-tenant-deletion.repository.js';
+export { DrizzleSubscriberShrinkRepository } from './drizzle-subscriber-shrink.repository.js';
 export { DrizzleSubscriptionNoticeRepository } from './drizzle-subscription-notice.repository.js';
 export { DrizzleVersionRetirementRepository } from './drizzle-version-retirement.repository.js';
 export { DrizzleBundleVersionRetirementRepository } from './drizzle-bundle-version-retirement.repository.js';
