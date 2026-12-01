@@ -140,7 +140,6 @@ describe('an add-on is previewed only in a rhythm BillingCycle names', () => {
             },
             null,
             null,
-            null,
             {},
         );
         return { reads, service };

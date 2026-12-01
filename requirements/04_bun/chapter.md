@@ -696,7 +696,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -721,6 +721,8 @@ _Tested by:_
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+    - an add-on the tenant already holds is refused on the screen, by its code
+        - in ${locale}, naming what covers it, and the booking cannot be confirmed
 
 <!-- END proof -->
 
@@ -847,7 +849,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -877,7 +879,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -1064,7 +1066,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -1406,7 +1408,7 @@ _Tested by:_
 
 ### SC-BUN-035 — An add-on is on sale by its dates, in the catalogue and at booking alike
 
-🟢 💰 Which version of an add-on is on sale is decided by its dates, as for a plan (`SC-PLAN-027`):
+🟢 💰 Which version of an add-on is on sale is decided by its dates, as for a plan (`SC-PLAN-030`):
 published, begun, not past its last day, and — once superseded — only within a last day it carries.
 A draft, a version whose start is still to come and one whose successor has taken over are not on
 offer, and a predecessor stays on offer until the day its successor starts. The public catalogue,

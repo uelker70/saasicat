@@ -496,7 +496,7 @@ describe('a subscriber on an older version of the plan', () => {
         };
         const at = new Date('2026-05-15');
 
-        // @requirement SC-PLAN-027 — The catalogue, every price and every booking name the same version at the same moment
+        // @requirement SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
         test('another plan at the version on sale now, priced from that version and named by it', async () => {
             asked.length = 0;
             const dto = await previewFor(reading).preview('t1', 'STANDARD', 'MONTHLY', at);

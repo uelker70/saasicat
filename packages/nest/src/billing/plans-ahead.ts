@@ -66,10 +66,32 @@ export async function featuresTheChangeBinds(
         throw new Error(
             `The change scheduled for subscription ${subscription.id ?? '(without an id)'} to ` +
                 `plan '${pendingPlan}' binds ${named === null ? 'the version on sale' : `version '${named}'`}, ` +
-                'which cannot be read, so what the plan holds there is not known.',
+                `and what that version holds cannot be read: ${whatIsMissing(pendingPlan, named, pendingEffectiveAt, sources)}.`,
         );
     }
     return features;
+}
+
+/** Why the version a scheduled change binds could not be read, as the end of a sentence. */
+function whatIsMissing(
+    planKey: string,
+    named: string | null,
+    asOf: Date,
+    sources: ScheduledChangeSources,
+): string {
+    const noRepository = 'no plan repository is bound (PLAN_REPOSITORY_TOKEN)';
+    if (named !== null) {
+        return sources.plans?.findVersionById
+            ? `the plan repository has no version '${named}'`
+            : noRepository;
+    }
+    const onSale = sources.plans?.findActivePlanVersion
+        ? `no version of plan '${planKey}' is on sale on ${asOf.toISOString()}`
+        : noRepository;
+    const catalogue = sources.catalogs
+        ? `the plan catalogue has no plan '${planKey}'`
+        : 'no plan catalogue is bound (PLAN_CATALOG_SOURCE_TOKEN)';
+    return `${onSale}, and ${catalogue}`;
 }
 
 /**

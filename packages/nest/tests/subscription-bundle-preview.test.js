@@ -2,11 +2,7 @@ import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { SubscriptionBundlePreviewService } from '../dist/billing/index.js';
-import {
-    FakeBundleRepository,
-    FakePlanRepository,
-    FakeSubscriptionBundleRepository,
-} from '../dist/testing/index.js';
+import { FakeBundleRepository, FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
 
 // SubscriptionBundlePreviewService (#37) — add/cancel preview with
 // proration (shared computeProration helper), redundancy hint
@@ -19,6 +15,8 @@ const NOW = new Date('2026-05-17T00:00:00Z');
 const CTX = {
     subscriptionId: SUB_A,
     currentPlanKey: 'PRO',
+    // What the version of PRO the subscription is bound to holds.
+    planFeatures: ['CORE', 'WHATSAPP'],
     billingCycle: 'MONTHLY',
     status: 'ACTIVE',
     startedAt: new Date('2026-01-01T00:00:00Z'),
@@ -32,46 +30,16 @@ const CTX = {
 
 let bundleRepo;
 let subBundleRepo;
-let planRepo;
 
 beforeEach(() => {
     bundleRepo = new FakeBundleRepository();
     subBundleRepo = new FakeSubscriptionBundleRepository();
-    planRepo = new FakePlanRepository();
-    planRepo.seedVersion({
-        id: 'pv-pro-1',
-        planId: 'PRO',
-        version: 1,
-        baseVersionId: null,
-        publishedAt: '2026-01-01T00:00:00.000Z',
-        supersededAt: null,
-        publishedChanges: [],
-        changeNote: 'init',
-        nonRegressive: true,
-        validFrom: null,
-        validUntil: null,
-        createdByUserId: null,
-        publishedByUserId: null,
-        createdAt: '2026-01-01T00:00:00.000Z',
-        updatedAt: '2026-01-01T00:00:00.000Z',
-        features: ['CORE', 'WHATSAPP'],
-        quotas: { users: 10 },
-        monthlyNet: '49.00',
-        yearlyNet: '490.00',
-        marketed: true,
-    });
 });
 
-function buildService({
-    catalogEntryRepo = null,
-    blockedBundles = null,
-    plans = planRepo,
-    ...config
-} = {}) {
+function buildService({ catalogEntryRepo = null, blockedBundles = null, ...config } = {}) {
     return new SubscriptionBundlePreviewService(
         subBundleRepo,
         bundleRepo,
-        plans,
         catalogEntryRepo,
         blockedBundles,
         config,
@@ -190,7 +158,6 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
         const inBerlin = new SubscriptionBundlePreviewService(
             subBundleRepo,
             bundleRepo,
-            planRepo,
             null,
             null,
             { defaultMinimumTermMonths: 1 },
@@ -214,7 +181,7 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
         assert.ok(dto.warnings.some((w) => w.code === 'REDUNDANT_FEATURES'));
     });
 
-    test('redundancy: feature already in another active bundle → hint with bundleKey', async () => {
+    test('redundancy: feature already in another active bundle → hint with bundleKey + warning', async () => {
         const existing = await createPublishedBundle({ key: 'ALT', features: ['CAMPAIGNS'] });
         await subBundleRepo.add({
             subscriptionId: SUB_A,
@@ -222,12 +189,19 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
             startedAt: new Date('2026-02-01T00:00:00Z'),
             minimumTermEndsAt: null,
         });
-        const bv = await createPublishedBundle({ key: 'NEU', features: ['CAMPAIGNS'] });
+        // NEWSLETTER is new: an overlap in part, which warns. One covered
+        // whole is refused, and has its own suite.
+        const bv = await createPublishedBundle({
+            key: 'NEU',
+            features: ['CAMPAIGNS', 'NEWSLETTER'],
+        });
 
         const dto = await buildService().previewAdd(CTX, { bundleVersionId: bv.id }, NOW);
         assert.deepEqual(dto.redundantFeatures, [
             { featureKey: 'CAMPAIGNS', coveredBy: 'BUNDLE', coveredByKey: 'ALT' },
         ]);
+        assert.deepEqual(dto.blockers, []);
+        assert.ok(dto.warnings.some((w) => w.code === 'REDUNDANT_FEATURES'));
     });
 
     test('requires (#35): uncovered dependency → missingRequires + blocker', async () => {

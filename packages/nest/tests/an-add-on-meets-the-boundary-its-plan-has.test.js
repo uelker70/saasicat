@@ -340,7 +340,6 @@ function previewAt(now) {
         ONE_ADD_ON,
         null,
         null,
-        null,
         { defaultMinimumTermMonths: 0 },
         { timeZone: BERLIN },
     );

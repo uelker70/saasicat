@@ -5,8 +5,9 @@
 //   1. `addBundleToSubscription`: checks that the bundle is still in the
 //      catalogue and the version on sale + that it can run beside the plan,
 //      and beside every plan the subscription is set to move to (allowed,
-//      priced in its rhythm, no longer rhythm than the plan's) + idempotency
-//      (no second running booking of the same bundle, whichever version
+//      priced in its rhythm, no longer rhythm than the plan's) + that it adds
+//      a feature the plan and the other running add-ons do not hold +
+//      idempotency (no second running booking of the same bundle, whichever version
 //      either names); sets the minimum-term default (none, configurable via
 //      token).
 //   2. `cancelBundleFromSubscription`: computes
@@ -30,6 +31,7 @@ import type {
     BundleRepository,
     BundleVersionRow,
     PlanCatalogSettings,
+    SelectableBundleShape,
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
     SubscriptionBundleView,
@@ -38,6 +40,7 @@ import type {
 import type { BillingCalendar } from './billing-period.js';
 import { bundleFirstPeriodEnd, DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS } from './bundle-period.js';
 import { addOnAlreadyBooked, runningBundleVersions } from './add-on-already-booked.js';
+import { addOnCovered, coveredRefusal } from './add-on-covered.js';
 import {
     addOnMisfits,
     misfitRefusal,
@@ -48,11 +51,12 @@ import {
 import { resolveBundlePriceNet } from './bundle-price.js';
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
-import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
+import { bundleVersionNotOnSale, type BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 import {
     BILLING_ERROR_CODES,
     CATALOG_ERROR_CODES,
     calendarMonthsAfterInZone,
+    coveredBundlesInSelection,
     installationZoneOf,
 } from '@saasicat/core';
 import {
@@ -339,29 +343,32 @@ export class SubscriptionBundlesService {
         }
 
         // Whether the add-on can run beside the plan in the rhythm it is to be
-        // billed in, and beside every plan the subscription is already set to
-        // move to while the booking still runs. Refused here as well as in the
-        // preview, for the same reason the publish gate refuses a priceless
-        // version: a booking with no price hands the features over for
-        // nothing, and the preview alone would be enforcement in the client.
+        // billed in, whether it adds anything to the plan and the add-ons
+        // running, and whether it can run beside every plan the subscription is
+        // already set to move to while the booking still runs. Refused here as
+        // well as in the preview, for the same reason the publish gate refuses
+        // a priceless version: a booking with no price hands the features over
+        // for nothing, one that adds nothing is paid for twice, and the preview
+        // alone would be enforcement in the client.
         const billingCycle = input.billingCycle ?? input.planCycle;
+        const running = await runningBundleVersions(this.repo, this.bundles, input.subscriptionId);
         refuseWhereItCannotRun(
             bundleVersion,
             billingCycle,
             {
-                planKey: input.currentPlanKey,
-                billingCycle: input.planCycle,
-                features: input.planFeatures,
+                plan: {
+                    planKey: input.currentPlanKey,
+                    billingCycle: input.planCycle,
+                    features: input.planFeatures,
+                },
+                running,
+                plansAhead: input.plansAhead,
+                parentEndsAt: input.parentEndsAt,
             },
-            input,
             installationZoneOf(this.settings),
         );
 
-        const alreadyBooked = addOnAlreadyBooked(
-            input.subscriptionId,
-            await runningBundleVersions(this.repo, this.bundles, input.subscriptionId),
-            bundleVersion,
-        );
+        const alreadyBooked = addOnAlreadyBooked(input.subscriptionId, running, bundleVersion);
         if (alreadyBooked) throw new UnprocessableEntityException(alreadyBooked);
 
         const startedAt = input.startedAt ?? new Date();
@@ -449,8 +456,10 @@ export class SubscriptionBundlesService {
      * (the bundle runs until `canceledEffectiveAt`). After that, re-booking is the way.
      *
      * Checked like a booking: the add-on has to be able to run beside the plan
-     * and beside every plan the subscription is set to move to, since it now
-     * runs past the day it was going to end.
+     * and beside every plan the subscription is set to move to, and add
+     * something to the plan and the other add-ons running, since it now runs
+     * past the day it was going to end. The booking itself is not one of
+     * those others.
      */
     async reactivateBundle(input: ReactivateBundleInput): Promise<SubscriptionBundleRecord> {
         const existing = await this.ownBooking(input.subscriptionId, input.subscriptionBundleId);
@@ -479,14 +488,55 @@ export class SubscriptionBundlesService {
             version,
             existing.billingCycle ?? input.planCycle,
             {
-                planKey: input.currentPlanKey,
-                billingCycle: input.planCycle,
-                features: input.planFeatures,
+                plan: {
+                    planKey: input.currentPlanKey,
+                    billingCycle: input.planCycle,
+                    features: input.planFeatures,
+                },
+                running: await runningBundleVersions(this.repo, this.bundles, input.subscriptionId),
+                plansAhead: input.plansAhead,
+                parentEndsAt: input.parentEndsAt,
             },
-            input,
             installationZoneOf(this.settings),
         );
         return this.repo.reactivate(input.subscriptionBundleId);
+    }
+
+    /**
+     * The add-ons of `bundleVersionIds`, chosen together beside `plan` in
+     * `addOnCycle` — a sign-up —, that the plan and the others chosen cover,
+     * each with its refusal, keyed by version: the members
+     * `selectChargeableBundles` leaves out of the price a browser showed, so
+     * the add-ons booked are the ones it charged for. Where two cover each
+     * other, that rule drops the same one in the browser and here, since
+     * neither orders them by anything but their version.
+     *
+     * Only an add-on that can run beside the plan in that rhythm takes part, as
+     * only that one is priced in the browser; one that cannot, or whose version
+     * cannot be read, is left to its booking, which refuses it.
+     */
+    async coveredInSelection(
+        bundleVersionIds: readonly string[],
+        plan: PlanBeside,
+        addOnCycle: BillingCycle,
+    ): Promise<ReadonlyMap<string, BundleBookingRefusal>> {
+        const versions = await Promise.all(
+            bundleVersionIds.map((id) => this.bundles.findVersionById(id)),
+        );
+        const chosen: (SelectableBundleShape & { label: string })[] = versions
+            .filter((version): version is BundleVersionRow => version !== null)
+            .filter((version) => addOnMisfits(version, plan, addOnCycle).length === 0)
+            .map((version) => ({
+                bundleVersionId: version.id,
+                features: version.features,
+                label: version.label,
+            }));
+        return new Map(
+            coveredBundlesInSelection(plan.features, chosen).map(({ bundle, coverage }) => [
+                bundle.bundleVersionId,
+                coveredRefusal(bundle.label, plan.planKey, coverage),
+            ]),
+        );
     }
 
     /**
@@ -511,29 +561,40 @@ export class SubscriptionBundlesService {
     }
 }
 
+/** What a booking runs beside: the plan, the add-ons running, and what lies ahead. */
+interface BookingSurroundings {
+    readonly plan: PlanBeside;
+    readonly running: readonly BundleVersionRow[];
+    readonly plansAhead: readonly PlanAhead[];
+    readonly parentEndsAt: Date | null;
+}
+
 /**
  * Refuses a booking of `version`, billed in `addOnCycle`, with the first reason
- * it cannot run: beside `plan`, or beside a plan the subscription is set to
- * move to while the booking still runs (`ahead`). One question for a booking
- * and for undoing a cancellation, which books the add-on past the day it was
- * going to end. A day a refusal names is read in `timeZone`.
+ * it cannot run or would add nothing: beside the plan; beside the plan and the
+ * add-ons running, which hold every feature of it; or beside a plan the
+ * subscription is set to move to while the booking still runs. One question
+ * for a booking and for undoing a cancellation, which books the add-on past
+ * the day it was going to end. A day a refusal names is read in `timeZone`.
  */
 function refuseWhereItCannotRun(
     version: BundleVersionRow,
     addOnCycle: BillingCycle,
-    plan: PlanBeside,
-    ahead: { readonly plansAhead: readonly PlanAhead[]; readonly parentEndsAt: Date | null },
+    beside: BookingSurroundings,
     timeZone: string,
 ): void {
+    const { plan } = beside;
     const [misfit] = addOnMisfits(version, plan, addOnCycle);
     if (misfit) {
         throw new UnprocessableEntityException(misfitRefusal(misfit, version, plan, addOnCycle));
     }
+    const covered = addOnCovered(version, plan, beside.running);
+    if (covered) throw new UnprocessableEntityException(covered);
     const [refusal] = plansAheadRefusals(
         version,
-        ahead.plansAhead,
+        beside.plansAhead,
         addOnCycle,
-        ahead.parentEndsAt,
+        beside.parentEndsAt,
         timeZone,
     );
     if (refusal) throw new UnprocessableEntityException(refusal);

@@ -89,7 +89,7 @@ async function subscriptionHolding(holding) {
             plansAhead: [],
         });
     const preview = (bundleVersionId) =>
-        new SubscriptionBundlePreviewService(bookings, bundles, null).previewAdd(
+        new SubscriptionBundlePreviewService(bookings, bundles).previewAdd(
             {
                 subscriptionId: SUB,
                 currentPlanKey: 'STANDARD',

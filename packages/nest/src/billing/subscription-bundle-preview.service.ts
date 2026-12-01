@@ -6,7 +6,9 @@
 //     `computeProration`, currentPriceNet = 0 — only something is added)
 //   - Follow-up period price in the current billing cycle
 //   - Redundancy hint (sakarel AK-13 double-payment trap): features
-//     already included in the plan or another active bundle
+//     already included in the plan version the subscription is bound to or
+//     in another running bundle — a blocker where that is all of them, as the
+//     booking refuses it, a warning where it is some
 //   - Dependency check against `requires` (#35): missing requires-features
 //     are reported and block
 //   - Self-service policy: sales-only bundles (SelfServiceBlockedBundles)
@@ -31,12 +33,12 @@
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type {
     BillingCycle,
+    BundleCoverage,
     BundleRepository,
     BundleRow,
     BundleVersionRow,
     CatalogEntryRepository,
     PlanCatalogSettings,
-    PlanRepository,
     SubscriptionBundleRepository,
 } from '@saasicat/core';
 import {
@@ -52,12 +54,11 @@ import {
 import {
     CATALOG_ENTRY_REPOSITORY_TOKEN,
     BUNDLE_REPOSITORY_TOKEN,
-    PLAN_REPOSITORY_TOKEN,
 } from '../catalog/catalog.tokens.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
-import { versionOnSale } from './version-on-sale.js';
 import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
 import { addOnAlreadyBooked, runningBundleVersions } from './add-on-already-booked.js';
+import { addOnCoverage, coveredRefusal } from './add-on-covered.js';
 import {
     addOnMisfits,
     misfitRefusal,
@@ -108,7 +109,8 @@ export interface SubscriptionBundlePreviewContext {
     /**
      * The features of the plan version the subscription is bound to — the
      * plan the booking is measured against, handed over as it is to the
-     * booking. Required rather than optional for the same reason.
+     * booking, so the two read one version: what the tenant booked, not the
+     * version on sale. Required rather than optional for the same reason.
      */
     planFeatures: readonly string[];
     /** The rhythm the plan is billed in. */
@@ -225,11 +227,6 @@ export class SubscriptionBundlePreviewService {
         private readonly subscriptionBundles: SubscriptionBundleRepository,
         @Inject(BUNDLE_REPOSITORY_TOKEN)
         private readonly bundles: BundleRepository,
-        // Optional — plan features for redundancy hint + requires coverage.
-        // Without an adapter only the bundle view counts (graceful).
-        @Optional()
-        @Inject(PLAN_REPOSITORY_TOKEN)
-        private readonly plans: PlanRepository | null = null,
         // Optional — requires source (curated FeatureCatalogEntries).
         // Without an adapter the dependency check is skipped (graceful).
         @Optional()
@@ -295,6 +292,18 @@ export class SubscriptionBundlePreviewService {
         for (const misfit of addOnMisfits(bundleVersion, plan, billingCycle)) {
             blockers.push(misfitRefusal(misfit, bundleVersion, plan, billingCycle));
         }
+        const activeBundleVersions = await runningBundleVersions(
+            this.subscriptionBundles,
+            this.bundles,
+            ctx.subscriptionId,
+        );
+        // What the plan and the other add-ons running already hold: all of it
+        // is the booking's refusal, some of it a warning, and the hints name
+        // what holds each feature either way.
+        const coverage = addOnCoverage(bundleVersion, plan, activeBundleVersions);
+        if (coverage.covered) {
+            blockers.push(coveredRefusal(bundleVersion.label, plan.planKey, coverage));
+        }
         blockers.push(
             ...plansAheadRefusals(
                 bundleVersion,
@@ -312,11 +321,6 @@ export class SubscriptionBundlePreviewService {
             now,
         );
 
-        const activeBundleVersions = await runningBundleVersions(
-            this.subscriptionBundles,
-            this.bundles,
-            ctx.subscriptionId,
-        );
         const alreadyBooked = addOnAlreadyBooked(
             ctx.subscriptionId,
             activeBundleVersions,
@@ -324,14 +328,8 @@ export class SubscriptionBundlePreviewService {
         );
         if (alreadyBooked) blockers.push(alreadyBooked);
 
-        const planFeatures = new Set(await this.resolvePlanFeatures(ctx.currentPlanKey, now));
-        const redundantFeatures = this.collectRedundantFeatures(
-            bundleVersion,
-            planFeatures,
-            ctx.currentPlanKey,
-            activeBundleVersions,
-        );
-        if (redundantFeatures.length > 0) {
+        const redundantFeatures = redundantFeatureHints(coverage, ctx.currentPlanKey);
+        if (redundantFeatures.length > 0 && !coverage.covered) {
             warnings.push({
                 code: BILLING_ERROR_CODES.REDUNDANT_FEATURES,
                 message:
@@ -344,7 +342,7 @@ export class SubscriptionBundlePreviewService {
 
         const missingRequires = await this.collectMissingRequires(
             bundleVersion,
-            planFeatures,
+            new Set(ctx.planFeatures),
             activeBundleVersions,
         );
         if (missingRequires.length > 0) {
@@ -532,39 +530,6 @@ export class SubscriptionBundlePreviewService {
         }
     }
 
-    /** Features of the plan's version on sale at `asOf`; empty without PlanRepository. */
-    private async resolvePlanFeatures(planKey: string, asOf: Date): Promise<string[]> {
-        if (!this.plans) return [];
-        const onSale = await versionOnSale(this.plans, planKey, asOf);
-        return onSale?.features ?? [];
-    }
-
-    private collectRedundantFeatures(
-        bundleVersion: BundleVersionRow,
-        planFeatures: ReadonlySet<string>,
-        currentPlanKey: string,
-        activeBundleVersions: BundleVersionRow[],
-    ): RedundantFeatureHint[] {
-        const hints: RedundantFeatureHint[] = [];
-        for (const featureKey of bundleVersion.features ?? []) {
-            if (planFeatures.has(featureKey)) {
-                hints.push({ featureKey, coveredBy: 'PLAN', coveredByKey: currentPlanKey });
-                continue;
-            }
-            const coveringBundle = activeBundleVersions.find((bv) =>
-                (bv.features ?? []).includes(featureKey),
-            );
-            if (coveringBundle) {
-                hints.push({
-                    featureKey,
-                    coveredBy: 'BUNDLE',
-                    coveredByKey: coveringBundle.bundleKey,
-                });
-            }
-        }
-        return hints;
-    }
-
     /**
      * requires of the new bundle that neither the bundle itself nor plan ∪
      * active bundles cover (#35). Empty without CatalogEntryRepository.
@@ -585,6 +550,18 @@ export class SubscriptionBundlePreviewService {
             (key) => !covered.has(key),
         );
     }
+}
+
+/** Each feature something else already holds, by the plan's key or the add-on's. */
+function redundantFeatureHints(
+    coverage: BundleCoverage<BundleVersionRow>,
+    planKey: string,
+): RedundantFeatureHint[] {
+    return coverage.heldFeatures.map(({ featureKey, heldBy }) =>
+        heldBy.kind === 'plan'
+            ? { featureKey, coveredBy: 'PLAN', coveredByKey: planKey }
+            : { featureKey, coveredBy: 'BUNDLE', coveredByKey: heldBy.bundle.bundleKey },
+    );
 }
 
 function toSnapshot(bundleVersion: BundleVersionRow): BundlePreviewSnapshot {

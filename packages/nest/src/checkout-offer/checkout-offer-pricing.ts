@@ -37,7 +37,10 @@ import {
     CONTRACT_ERROR_CODES,
     buildFeatureRequiresIndex,
     collectUnsatisfiedRequires,
+    coveredBundlesInSelection,
     promotionOnPrice,
+    resolveBundleCoverage,
+    selectChargeableBundles,
 } from '@saasicat/core';
 
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
@@ -55,7 +58,9 @@ import { grossFromNet } from '../promo/math.js';
 import { PromoCodesService } from '../promo/promo.service.js';
 import { appendImplicitDiscountLineItem } from './discount-line-items.js';
 import { sameAddOn } from '../billing/add-on-already-booked.js';
+import { coveredRefusal } from '../billing/add-on-covered.js';
 import { addOnMisfits, type AddOnMisfit } from '../billing/add-on-fits-plan.js';
+import type { BundleBookingRefusal } from '../billing/bundle-version-not-on-sale.js';
 import { bundleVersionNotBookableReason } from './bundle-version-bookable.js';
 import { versionOnSale } from '../billing/version-on-sale.js';
 import { TAX_TREATMENTS_TOKEN } from '../tax/tax.tokens.js';
@@ -146,7 +151,9 @@ export class CheckoutOfferPricing {
      *
      * It gives the amounts an offer created from the same selection at the
      * same moment carries, and refuses what creating that offer refuses — a
-     * plan or add-on not on sale, a promo code the promo module does not
+     * plan or add-on not on sale, an add-on every feature of which the plan
+     * version and the offer's other add-ons hold already
+     * (`BUNDLE_ALREADY_COVERED`), a promo code the promo module does not
      * accept, a feature whose dependency neither the plan nor the selected
      * add-ons bring (`CHECKOUT_OFFER_FEATURE_DEPENDENCY_UNSATISFIED`).
      *
@@ -166,6 +173,10 @@ export class CheckoutOfferPricing {
     ): Promise<PricedCheckoutOffer> {
         const planVersion = await this.planVersionOnSale(input.planKey, input.billingCycle, asOf);
         const bundleVersions = await this.bundleVersionsFor(input, planVersion, asOf, true);
+        // No tenant is known before an offer is concluded, so nothing it has
+        // running is asked here.
+        const covered = coveredInOffer(input.planKey, planVersion, bundleVersions, []);
+        if (covered) throw new UnprocessableEntityException(covered);
         const priced = await this.compute(input, planVersion, bundleVersions, asOf);
         await this.assertFeatureDependenciesMet(planVersion, bundleVersions);
         return priced;
@@ -175,8 +186,19 @@ export class CheckoutOfferPricing {
      * Throws unless the offer's stored amounts are what this pricing makes of
      * its own selection: the plan and bundle versions it froze, and the
      * promotions as they stood when it was last priced.
+     *
+     * Before that, an add-on of the offer that the plan version it froze, its
+     * other add-ons and the add-ons `running` for the tenant concluding it
+     * hold already is refused as `BUNDLE_ALREADY_COVERED`: an offer priced
+     * before such add-ons were refused carries amounts that still match, and
+     * the reason it cannot be concluded is the add-on, not its price. An
+     * add-on running in a version of an add-on the offer names is that
+     * add-on, not another one; where no tenant is known, `running` is empty.
      */
-    async assertPricedByCatalogue(offer: CheckoutOfferRow): Promise<void> {
+    async assertPricedByCatalogue(
+        offer: CheckoutOfferRow,
+        running: readonly BundleVersionRow[],
+    ): Promise<void> {
         const notCurrent = () =>
             new UnprocessableEntityException({
                 code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_PRICE_NOT_CURRENT,
@@ -197,7 +219,8 @@ export class CheckoutOfferPricing {
             concluding: true,
         };
         const pricedAt = new Date(offer.updatedAt);
-        let repriced: PricedCheckoutOffer;
+        let covered: BundleBookingRefusal | null;
+        let repriced: PricedCheckoutOffer | null = null;
         try {
             this.assertPlanPriced(planVersion, input.billingCycle);
             const bundleVersions = await this.bundleVersionsFor(
@@ -206,7 +229,10 @@ export class CheckoutOfferPricing {
                 pricedAt,
                 false,
             );
-            repriced = await this.compute(input, planVersion, bundleVersions, pricedAt);
+            covered = coveredInOffer(offer.planKey, planVersion, bundleVersions, running);
+            if (!covered) {
+                repriced = await this.compute(input, planVersion, bundleVersions, pricedAt);
+            }
         } catch (error) {
             // A code the promo module no longer accepts is its own answer: the
             // prices still match, and a customer told that they changed would
@@ -215,7 +241,8 @@ export class CheckoutOfferPricing {
             if (error instanceof UnprocessableEntityException) throw notCurrent();
             throw error;
         }
-        if (moneyOf(repriced) !== moneyOf(offer)) throw notCurrent();
+        if (covered) throw new UnprocessableEntityException(covered);
+        if (repriced === null || moneyOf(repriced) !== moneyOf(offer)) throw notCurrent();
     }
 
     private async compute(
@@ -620,6 +647,40 @@ function planNotOffered(planKey: string, billingCycle: Cycle): UnprocessableEnti
 }
 
 /** The reason an offer names for an add-on that cannot run beside its plan. */
+/**
+ * The refusal for the first add-on of an offer that the plan version it binds,
+ * its other add-ons and the add-ons `running` beside it hold already, or null.
+ * The offer's add-ons are judged together, by the rule a browser drops them
+ * by (`selectChargeableBundles`), so where two cover each other the one it left
+ * out of the price is the one named; each against the plan, the ones kept and
+ * the add-ons running. One running in a version of an add-on the offer names
+ * is that add-on, and covers nothing beside it.
+ */
+function coveredInOffer(
+    planKey: string,
+    planVersion: PlanVersionRow,
+    bundleVersions: readonly BundleVersionRow[],
+    running: readonly BundleVersionRow[],
+): BundleBookingRefusal | null {
+    const besides = running.filter(
+        (held) => !bundleVersions.some((named) => sameAddOn(named, held)),
+    );
+    const held = [...planVersion.features, ...besides.flatMap((version) => version.features)];
+    const chosen = bundleVersions.map((version) => ({
+        bundleVersionId: version.id,
+        features: version.features,
+        label: version.label,
+    }));
+    const [first] = coveredBundlesInSelection(held, chosen);
+    if (!first) return null;
+    const kept = selectChargeableBundles(held, chosen);
+    return coveredRefusal(
+        first.bundle.label,
+        planKey,
+        resolveBundleCoverage(first.bundle, planVersion.features, [...kept, ...besides]),
+    );
+}
+
 const OFFER_MISFIT_REASON: Record<AddOnMisfit, string> = {
     'not-allowed': 'incompatible_with_plan',
     'not-priced': 'not_priced',

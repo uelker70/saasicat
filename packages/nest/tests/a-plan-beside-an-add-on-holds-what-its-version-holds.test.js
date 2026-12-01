@@ -105,12 +105,40 @@ describe('a plan a scheduled change moves to holds what the version it binds hol
 
         await assert.rejects(
             () => named.of(changeTo('PRO', { pendingChangeVersionId: 'pv-gone' })),
-            /binds version 'pv-gone', which cannot be read/,
+            {
+                message:
+                    "The change scheduled for subscription sub-t1 to plan 'PRO' binds version " +
+                    "'pv-gone', and what that version holds cannot be read: the plan repository " +
+                    "has no version 'pv-gone'.",
+            },
         );
-        await assert.rejects(
-            () => unnamed.of(changeTo('PRO')),
-            /binds the version on sale, which cannot be read/,
+        await assert.rejects(() => unnamed.of(changeTo('PRO')), {
+            message:
+                "The change scheduled for subscription sub-t1 to plan 'PRO' binds the version " +
+                'on sale, and what that version holds cannot be read: no plan repository is ' +
+                'bound (PLAN_REPOSITORY_TOKEN), and no plan catalogue is bound ' +
+                '(PLAN_CATALOG_SOURCE_TOKEN).',
+        });
+    });
+
+    test('says what is missing where a repository and a catalogue are bound and neither has it', async () => {
+        const service = new PlansAheadService(
+            null,
+            versions(),
+            givenPlanCatalogSource({
+                schemaVersion: 1,
+                app: { name: 'Demo' },
+                currency: 'EUR',
+                plans: [],
+            }),
         );
+        await assert.rejects(() => service.of(changeTo('PRO')), {
+            message:
+                "The change scheduled for subscription sub-t1 to plan 'PRO' binds the version on " +
+                'sale, and what that version holds cannot be read: no version of plan ' +
+                "'PRO' is on sale on 2027-01-01T00:00:00.000Z, and the plan catalogue has no " +
+                "plan 'PRO'.",
+        });
     });
 
     test('and nothing is read where nothing is scheduled', async () => {
@@ -200,6 +228,7 @@ function changeFields() {
 describe('an activation books its add-ons beside the version it bound', () => {
     test('read back once after the plan is set', async () => {
         const booked = [];
+        const judged = [];
         let reads = 0;
         const activated = { ...BOUND, status: 'TRIAL', currentPeriodEnd: null };
         const routes = tenantBillingRoutes({
@@ -226,6 +255,10 @@ describe('an activation books its add-ons beside the version it bound', () => {
             tenantIdResolver: () => 't1',
             userIdResolver: () => 'u1',
             subscriptionBundles: {
+                coveredInSelection: async (_ids, plan) => {
+                    judged.push(plan.features);
+                    return new Map();
+                },
                 addBundleToSubscription: async (input) => booked.push(input),
             },
         });
@@ -235,6 +268,7 @@ describe('an activation books its add-ons beside the version it bound', () => {
             { plan: 'STANDARD', billingCycle: 'YEARLY', bundleVersionIds: ['bv-a', 'bv-b'] },
         );
 
+        assert.deepEqual(judged, [['DMS']], 'the choice is judged together, beside it');
         assert.deepEqual(
             booked.map((input) => input.planFeatures),
             [['DMS'], ['DMS']],

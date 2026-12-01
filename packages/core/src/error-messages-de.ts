@@ -157,10 +157,14 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Ein jährlich abgerechnetes Bundle passt nicht zu einem monatlich abgerechneten Plan: es wäre an jedem Tag gebunden, an dem der Plan enden kann.',
     BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
         'Für dieses Bundle ist im Plan {planKey} in diesem Abrechnungsrhythmus kein Preis hinterlegt, es kann hier deshalb nicht gebucht werden.',
+    BUNDLE_ALREADY_COVERED:
+        'Alle Funktionen von {bundleName} sind schon in {coveredBy} enthalten. Mit der Buchung würden Sie sie doppelt bezahlen.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN:
         'Dieses Bundle kann nicht im Plan {planKey} laufen, in den das Abonnement mit Wirkung ab {from} wechselt.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE:
         'Ein jährlich abgerechnetes Bundle kann nicht neben der monatlichen Abrechnung laufen, auf die das Abonnement mit Wirkung ab {from} wechselt.',
+    BUNDLE_COVERED_ON_UPCOMING_PLAN:
+        'Alle Funktionen dieses Bundles sind im Plan {planKey} enthalten, in den das Abonnement mit Wirkung ab {from} wechselt.',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'Diese Zusatzbuchung ist bereits gekündigt.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
         "SubscriptionBundle '{subscriptionBundleId}' ist nicht gekündigt.",

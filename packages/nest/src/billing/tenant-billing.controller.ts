@@ -139,6 +139,20 @@ interface RequestLike {
 /** The moments a plan-change preview answers with, each handed out with its days. */
 const PLAN_PREVIEW_MOMENTS = ['effectiveAt', 'projectedTrialEndsAt'] as const;
 
+/**
+ * The version the subscription is bound to, as the account shows it. Without
+ * its features: the record carries them so the server can judge an add-on
+ * beside the plan, and the browser shows the server's judgement rather than
+ * making its own.
+ */
+type UsagePlanVersion = Omit<SubscriptionUsageRecord['planVersion'], 'features'>;
+
+/** `version` without what only the server reads. */
+function usagePlanVersion(version: SubscriptionUsageRecord['planVersion']): UsagePlanVersion {
+    const { id, planId, version: number, publishedAt, supersededAt, changeNote } = version;
+    return { id, planId, version: number, publishedAt, supersededAt, changeNote };
+}
+
 /** What `GET /billing/usage` reads, before the days of its moments are put beside them. */
 interface UsageMomentsAnswer {
     plan: string;
@@ -154,7 +168,7 @@ interface UsageMomentsAnswer {
     pendingPlan: string | null;
     pendingBillingCycle: string | null;
     pendingEffectiveAt: Date | null;
-    planVersion: SubscriptionUsageRecord['planVersion'];
+    planVersion: UsagePlanVersion;
     /**
      * What the plan costs per billing cycle, net, at the version the
      * subscription is bound to — not the catalogue's price for new customers.
@@ -380,7 +394,7 @@ export class TenantBillingController {
             pendingPlan: sub.pendingPlan,
             pendingBillingCycle: sub.pendingBillingCycle,
             pendingEffectiveAt: sub.pendingEffectiveAt,
-            planVersion: sub.planVersion,
+            planVersion: usagePlanVersion(sub.planVersion),
             planPriceNet,
             canceledAt: sub.canceledAt ?? null,
             // The same fallback the renewal and the cancel route apply, for the
@@ -1103,8 +1117,8 @@ export class TenantBillingController {
 
         // ─── Bundle booking (best-effort, AFTER the plan setup) ────
         // Deliberately not atomic with the plan change: bundle failures
-        // (e.g. incompatible plan, already booked) must not roll the plan
-        // back. Failures are reported as warnings — the tenant can book
+        // (e.g. incompatible plan, already booked, covered) must not roll the
+        // plan back. Failures are reported as warnings — the tenant can book
         // failed bundles later via
         // `POST /billing/subscription-bundles`.
         const bundleVersionIds = dto.bundleVersionIds ?? [];
@@ -1114,7 +1128,29 @@ export class TenantBillingController {
             // are measured against what was booked, and the store, not this
             // route, chose the version on sale.
             const planFeatures = await this.boundPlanFeatures(tenantId);
+            // Chosen together, the add-ons are judged together, by the rule
+            // the browser priced the choice by: one the plan and the others
+            // cover is not booked, and where two cover each other the one the
+            // browser left out of the price is the one left out here. Booked
+            // one by one in the order sent, each would instead be judged
+            // against the ones before it, and the order would decide.
+            const covered = await this.subscriptionBundles.coveredInSelection(
+                bundleVersionIds,
+                {
+                    planKey: planResult.plan,
+                    billingCycle: dto.billingCycle,
+                    features: planFeatures,
+                },
+                dto.billingCycle,
+            );
             for (const bundleVersionId of bundleVersionIds) {
+                const refusal = covered.get(bundleVersionId);
+                if (refusal) {
+                    warnings.push(
+                        `Bundle '${bundleVersionId}' could not be booked: ${refusal.message}`,
+                    );
+                    continue;
+                }
                 try {
                     await this.subscriptionBundles.addBundleToSubscription({
                         subscriptionId: sub.id,

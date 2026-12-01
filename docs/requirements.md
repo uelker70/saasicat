@@ -109,7 +109,7 @@ properties it has while doing it.
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
-| 3   | Plans and their versions                     | `SC-PLAN-…`  | 29      |
+| 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 67      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 53      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 27      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 742 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
-🔵 65 superseded, 🔴 7 withdrawn.
+Of 743 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+🔵 66 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -158,7 +158,8 @@ Of 742 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-PRIV-023](#sc-priv-023--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
-🔵 **Superseded** — [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
+🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
+[SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-015](#sc-bun-015--ending-with-the-plan-is-not-a-cancellation),
 [SC-BUN-016](#sc-bun-016--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
@@ -232,7 +233,7 @@ Of 742 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 742 requirements. Do not edit by hand:
+Generated from `requirements/` — 743 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -1944,13 +1945,6 @@ _Tested by:_
         - a superseded version takes bookings only within a last day it carries
         - an absent date does not close the window, and dates may come as strings
         - agrees with the WHERE clause on every combination around the boundaries
-- `packages/nest/tests/a-bundle-preview-reads-the-plan-on-sale.test.js`
-    - the plan a bundle preview compares with
-        - is the version on sale at the moment of the preview, not the newest published
-        - warns where the version on sale already includes a feature of the bundle
-        - a bundle the plan does not cover gets no redundancy warning
-        - a plan with nothing on sale leaves the hint out and still answers
-        - with no plan repository at all it still answers
 - `packages/nest/tests/public-marketing-catalog-bundles.test.js`
     - PublicMarketingCatalogService — Plans (validFrom tolerance)
         - live plan version with validFrom=NULL appears in the catalog
@@ -2334,57 +2328,22 @@ _Tested by:_
 
 ### SC-PLAN-027 — The catalogue, every price and every booking name the same version at the same moment
 
-🟢 💰 Which version of a plan is on sale is decided once, by its dates: published, begun, not past its
-last day, not ended, and — once superseded — only within a last day it carries, so a version that
-has been replaced never comes back on sale when its successor ends. The tenant's plan list, the
-plan-change preview, the public catalogue, checkout, the add-on preview, a booking and the offer to
-existing subscribers all ask that one question, so the version a customer is shown is the one they
-are bound to. A version published today that starts next month goes on sale on that day — without a
-restart, like everything published while the application runs (`SC-PLAN-026`) — and until then its
-predecessor stays on sale. The dates always apply: no setting leaves them out.
+🔵 _(Superseded on 2026-12-01 by `SC-PLAN-030`.)_ 💰 Which version of a plan is on sale is decided
+once, by its dates: published, begun, not past its last day, not ended, and — once superseded — only
+within a last day it carries, so a version that has been replaced never comes back on sale when its
+successor ends. The tenant's plan list, the plan-change preview, the public catalogue, checkout, the
+add-on preview, a booking and the offer to existing subscribers all ask that one question, so the
+version a customer is shown is the one they are bound to. A version published today that starts next
+month goes on sale on that day — without a restart, like everything published while the application
+runs (`SC-PLAN-026`) — and until then its predecessor stays on sale. The dates always apply: no
+setting leaves them out.
 
 _Source:_ #357
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/core/tests/active-plan-version-query.test.js`
-    - buildActivePlanVersionWhere
-        - a superseded version only within a last day it carries
-    - isVersionActiveAt — the same window, for a row already read
-        - a superseded version takes bookings only within a last day it carries
-- `packages/nest/tests/a-bundle-preview-reads-the-plan-on-sale.test.js`
-    - the plan a bundle preview compares with
-        - is the version on sale at the moment of the preview, not the newest published
-        - warns where the version on sale already includes a feature of the bundle
-        - a bundle the plan does not cover gets no redundancy warning
-        - a plan with nothing on sale leaves the hint out and still answers
-        - with no plan repository at all it still answers
-- `packages/nest/tests/a-newer-version-is-offered.test.js`
-    - the version offered is the one a booking made now would bind
-        - by its validity window, not the newest published
-- `packages/nest/tests/a-plan-published-after-boot-is-read-at-once.test.js`
-    - the plans a running application reads
-        - each read asks for the versions on sale at the moment it is made
-- `packages/nest/tests/an-offer-is-priced-from-the-catalogue.test.js`
-    - the plan version checkout prices
-        - is the one on sale at the moment the offer is priced
-        - a repository that cannot say which version is on sale stops the start
-- `packages/nest/tests/entitlement-service.test.js`
-    - EntitlementService — deriveLimits + Resolution
-        - TRIAL: the plan the trial grants is read at its version on sale at that moment
-- `packages/nest/tests/plan-change-preview.test.js`
-    - a subscriber on an older version of the plan
-        - is quoted a change at a version the change can name › another plan at the version on sale
-          now, priced from that version and named by it
-
-<!-- END proof -->
 
 ### SC-PLAN-028 — The admin says whether a version is on sale by the rule a booking follows
 
 🟢 Every admin screen that shows where a plan or add-on version stands says it by the rule the
-platform sells by (`SC-PLAN-027`, `SC-BUN-035`): a draft, on sale from a day, on sale — until its
+platform sells by (`SC-PLAN-030`, `SC-BUN-035`): a draft, on sale from a day, on sale — until its
 last day where one is known — or off sale since a day. A predecessor whose successor starts next
 month reads as on sale until then, not as superseded, and the plan list, the plan detail, the
 matrix, the marketing page and the add-on pages give the same answer for the same version at the
@@ -2464,6 +2423,58 @@ _Tested by:_
         - is refused while a move is past its date and not made, whatever end is asked for
         - is allowed for a version no retirement names
         - is asked by the catalogue before it ends a version, which writes nothing when refused
+
+<!-- END proof -->
+
+### SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
+
+🟢 💰 Which version of a plan is on sale is decided once, by its dates: published, begun, not past its
+last day, not ended, and — once superseded — only within a last day it carries, so a version that
+has been replaced never comes back on sale when its successor ends. The tenant's plan list, the
+plan-change preview, the public catalogue, checkout, a booking and the offer to existing subscribers
+all ask that one question, so the version a customer is shown is the one they are bound to. A
+version published today that starts next month goes on sale on that day — without a restart, like
+everything published while the application runs (`SC-PLAN-026`) — and until then its predecessor
+stays on sale. The dates always apply: no setting leaves them out. An add-on is not measured against
+the version on sale: what it would add is read against the version the subscription is bound to
+(`SC-SUB-024`), because that is what the tenant has.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/active-plan-version-query.test.js`
+    - buildActivePlanVersionWhere
+        - a superseded version only within a last day it carries
+    - isVersionActiveAt — the same window, for a row already read
+        - a superseded version takes bookings only within a last day it carries
+- `packages/nest/tests/a-bundle-preview-reads-the-version-the-subscription-is-bound-to.test.js`
+    - what an add-on would add to the plan
+        - is read against the version bound where it holds the add-on and the version on sale does
+          not
+        - is read against the version bound where the version on sale holds the add-on and it does
+          not
+        - is read against the version bound when a cancellation is undone
+        - names what the version bound holds of it where that is part
+- `packages/nest/tests/a-newer-version-is-offered.test.js`
+    - the version offered is the one a booking made now would bind
+        - by its validity window, not the newest published
+- `packages/nest/tests/a-plan-published-after-boot-is-read-at-once.test.js`
+    - the plans a running application reads
+        - each read asks for the versions on sale at the moment it is made
+- `packages/nest/tests/an-offer-is-priced-from-the-catalogue.test.js`
+    - the plan version checkout prices
+        - is the one on sale at the moment the offer is priced
+        - a repository that cannot say which version is on sale stops the start
+- `packages/nest/tests/entitlement-service.test.js`
+    - EntitlementService — deriveLimits + Resolution
+        - TRIAL: the plan the trial grants is read at its version on sale at that moment
+- `packages/nest/tests/plan-change-preview.test.js`
+    - a subscriber on an older version of the plan
+        - is quoted a change at a version the change can name › another plan at the version on sale
+          now, priced from that version and named by it
 
 <!-- END proof -->
 
@@ -3163,7 +3174,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -3188,6 +3199,8 @@ _Tested by:_
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+    - an add-on the tenant already holds is refused on the screen, by its code
+        - in ${locale}, naming what covers it, and the booking cannot be confirmed
 
 <!-- END proof -->
 
@@ -3314,7 +3327,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -3344,7 +3357,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -3531,7 +3544,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -3873,7 +3886,7 @@ _Tested by:_
 
 ### SC-BUN-035 — An add-on is on sale by its dates, in the catalogue and at booking alike
 
-🟢 💰 Which version of an add-on is on sale is decided by its dates, as for a plan (`SC-PLAN-027`):
+🟢 💰 Which version of an add-on is on sale is decided by its dates, as for a plan (`SC-PLAN-030`):
 published, begun, not past its last day, and — once superseded — only within a last day it carries.
 A draft, a version whose start is still to come and one whose successor has taken over are not on
 offer, and a predecessor stays on offer until the day its successor starts. The public catalogue,
@@ -10110,7 +10123,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)

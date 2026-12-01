@@ -150,7 +150,7 @@ describe('the version offered is the one a booking made now would bind', () => {
         };
     }
 
-    // @requirement SC-PLAN-027 — The catalogue, every price and every booking name the same version at the same moment
+    // @requirement SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
     test('by its validity window, not the newest published', async () => {
         const plans = windowed(V2({ quotas: { users: 5, vehicles: 150 } }));
         const offer = await offerOf({ plans });

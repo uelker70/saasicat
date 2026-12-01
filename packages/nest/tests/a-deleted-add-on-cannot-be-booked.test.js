@@ -77,7 +77,7 @@ async function catalogue(change = async () => {}) {
             plansAhead: [],
         });
     const preview = () =>
-        new SubscriptionBundlePreviewService(bookings, bundles, null).previewAdd(
+        new SubscriptionBundlePreviewService(bookings, bundles).previewAdd(
             {
                 subscriptionId: 'sub-1',
                 currentPlanKey: 'STANDARD',

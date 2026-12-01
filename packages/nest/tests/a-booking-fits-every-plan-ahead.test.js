@@ -286,7 +286,6 @@ function previewOn(
         catalogue(),
         null,
         null,
-        null,
         {},
         settings,
     ).previewAdd(

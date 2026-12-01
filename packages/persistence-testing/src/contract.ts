@@ -2357,7 +2357,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-PLAN-027
+        // @requirement SC-PLAN-030
         test('the catalogue names the version on sale at the moment it is read, as a booking does', async (t) => {
             const repository = harness.adapter.planRepository;
             const sink = harness.adapter.planCatalogReadSink;

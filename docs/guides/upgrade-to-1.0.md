@@ -3811,8 +3811,8 @@ fragments, not the fields it carries beyond them, so it stays green while the co
 
 Which version of a plan is on sale is decided once, by its dates — published, begun, not past its
 last day, not ended — and the tenant's plan list, the plan-change preview, the public catalogue,
-checkout, the add-on preview, every booking, the offer to existing subscribers and the entitlement
-fallback all ask that question (`SC-PLAN-027`). Switches used to decide whether the dates were kept
+checkout, every booking, the offer to existing subscribers and the entitlement fallback all ask
+that question (`SC-PLAN-030`). Switches used to decide whether the dates were kept
 at all. They were off by default, so a version published with a later start was sold at once; with
 them on, the plan list and the preview showed the newest version while a booking bound its
 predecessor. The dates now always apply, and the switches are gone:
