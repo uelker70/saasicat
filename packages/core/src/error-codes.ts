@@ -170,9 +170,11 @@ export const BILLING_ERROR_CODES = {
      * Every feature of the add-on is held already — by the plan version the
      * subscription is bound to, by another add-on still running beside it, or
      * by the two together — so booking it would buy nothing and charge for it
-     * twice. Refused on a booking, on undoing a cancellation and in the
-     * preview; an add-on that overlaps only in part is a warning
-     * (`REDUNDANT_FEATURES`). Carries the add-on's name (`bundleName`) and
+     * twice. Refused on a booking, on undoing a cancellation, in a checkout
+     * offer when it is priced and when it is concluded — there the plan and
+     * the other add-ons are the offer's — and on a contract that would add
+     * its line; the preview carries it as a blocker. An add-on that overlaps
+     * only in part is a warning (`REDUNDANT_FEATURES`). Carries the add-on's name (`bundleName`) and
      * what covers it (`coveredBy`): the plan's key where the plan holds one of
      * the features, then the names of the add-ons that hold the rest, joined by
      * commas. Its own code rather than `BUNDLE_INCOMPATIBLE_WITH_PLAN`: the

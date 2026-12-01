@@ -146,6 +146,7 @@ async function addOnLinesAt(contracts, at) {
     return contract.lineItems.filter((line) => line.kind === 'bundle');
 }
 
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 test('the first contract is refused while the covered add-on runs uncancelled', async () => {
     const t = tenantInATrial();
 
@@ -160,6 +161,7 @@ test('the first contract is refused while the covered add-on runs uncancelled', 
     assert.equal(await t.contracts.findActiveByTenantId('t1', TRIAL_ENDS), null);
 });
 
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 test('cancelled, the add-on lets the first contract through, billed until the end of its term', async () => {
     const t = tenantInATrial();
     await assert.rejects(t.firstContract());
@@ -176,6 +178,7 @@ test('cancelled, the add-on lets the first contract through, billed until the en
     assert.deepEqual(contract.entitlementSnapshot.leftOutBundleVersionIds, ['bv-allround']);
 });
 
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 test('once the cancellation has landed, a contract written then has no line of it', async () => {
     const t = tenantInATrial();
     t.cancelAtTheEndOfItsTerm();

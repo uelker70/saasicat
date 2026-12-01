@@ -110,7 +110,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 67      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 68      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 53      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 27      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 34      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 743 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
-🔵 66 superseded, 🔴 7 withdrawn.
+Of 744 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+🔵 67 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -162,6 +162,7 @@ Of 743 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-015](#sc-bun-015--ending-with-the-plan-is-not-a-cancellation),
 [SC-BUN-016](#sc-bun-016--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
+[SC-BUN-020](#sc-bun-020--an-add-on-whose-contents-a-tenant-already-has-raises-a-warning-not-a-refusal),
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
 [SC-BUN-040](#sc-bun-040--an-add-on-retirements-date-is-an-end-of-the-bookings-own-period-three-months-on),
 [SC-BUN-047](#sc-bun-047--the-operator-sees-how-far-each-add-on-retirement-has-come),
@@ -233,7 +234,7 @@ Of 743 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 743 requirements. Do not edit by hand:
+Generated from `requirements/` — 744 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -3308,32 +3309,190 @@ _Tested by:_
 
 ### SC-BUN-020 — An add-on whose contents a tenant already has raises a warning, not a refusal
 
-🟢 Whether the overlap comes from the plan or from another booking, the tenant is told they would pay
-twice. Where a selection is fully covered by what is already chosen, it is dropped from the price
-and from the booking rather than sold.
+🔵 _(Superseded on 2026-12-01 by `SC-BUN-068`.)_ Whether the overlap comes from the plan or from
+another booking, the tenant is told they would pay twice. Where a selection is fully covered by what
+is already chosen, it is dropped from the price and from the booking rather than sold.
 
 _Source:_ #212
+
+### SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+
+🟢 💰 An add-on every feature of which the tenant already holds — through the plan it booked or
+through another add-on that is running — is refused by the platform on every path of its own that
+would sell it: a booking, the withdrawal of a cancellation, a checkout offer when it is priced and
+when it is concluded, and a contract written with a line the contract in force does not carry. The
+refusal names what covers it, and the tenant's store shows the same judgement before anything is
+booked. It is refused as well where a plan the subscription is about to move to covers it, which the
+preview says before the booking is made. Covered is measured against the plan the subscription
+booked, in the version it is bound to, not against a plan a trial, a pilot or a wait on sales grants
+over it for the time being: an add-on needed once a trial ends can be booked during the trial.
+Quotas do not count, and an add-on without features is never covered. One that overlaps only in part
+is sold, and the tenant is told before they confirm which features they would pay for twice. An
+add-on that was running before stays in its contract and can be cancelled like any other, and the
+line of a cancelled add-on is never refused.
+
+_Source:_ #539
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/core/tests/a-covered-add-on-names-what-covers-it.test.js`
+    - resolveBundleCoverage — one add-on beside the plan and the other bookings
+        - covered by the plan alone, which is named
+        - covered by another booking alone, which is named and the plan is not
+        - covered by the plan and a booking together, both named
+        - a feature the plan and a booking both hold is the plan’s
+        - a feature two bookings hold is the first one’s; bookings are named in the order given
+        - every feature but one held elsewhere is not covered, and names what overlaps
+        - nothing in common is not covered and names nothing
+        - an add-on without features — quotas only — is never covered
+        - a feature listed twice is named once
+    - coveredBundlesInSelection — a selection measured against the plan and the rest of it
+        - drops exactly the members selectChargeableBundles leaves out
+        - under mutual coverage the earlier one in the selection order falls, named by the later
+        - sortOrder decides which of two mutually covering members falls
+        - a member is named against the kept members only, not one dropped before it
+        - a member covered by the plan and a kept member names both
+        - a partly overlapping member stays, and a selection without cover drops nothing
+- `packages/nest/tests/a-bundle-preview-reads-the-version-the-subscription-is-bound-to.test.js`
+    - what an add-on would add to the plan
+        - is read against the version bound where it holds the add-on and the version on sale does
+          not
+        - is read against the version bound where the version on sale holds the add-on and it does
+          not
+        - is read against the version bound when a cancellation is undone
+        - names what the version bound holds of it where that is part
+    - what an add-on would add while an arrangement grants another plan
+        - in a trial, is read against the plan booked: an add-on needed once it ends can be booked
+        - waiting on sales, is read against the plan booked: what it holds is refused
+- `packages/nest/tests/a-contract-refuses-only-the-covered-add-on-it-adds.test.js`
+    - a first contract, with no contract in force
+        - refuses an add-on the plan holds every feature of, and writes nothing
+        - is refused when asked before the change, as a composition
+        - writes an add-on the plan holds every feature of but one
+        - writes an add-on that brings quotas only
+        - names the other add-on that holds the features
+        - names the plan first where the plan and another add-on hold the features together
+        - of two that cover each other, refuses the one a browser drops, whichever comes first
+          (${order.join(', ')})
+    - a successor, beside the contract in force
+        - refuses an add-on it adds that the plan covers
+        - refuses an add-on it adds that a carried one covers, naming that one
+        - refuses an added add-on a carried one covers, even where the order would keep the added
+          one
+        - asks for the contract in force on the day the new one takes effect
+        - continues a covered add-on the contract in force carries › when another add-on is booked
+          beside it
+        - continues a covered add-on the contract in force carries › when it is itself cancelled and
+          keeps its line until the cancellation lands
+        - continues a covered add-on the contract in force carries › when another add-on is
+          cancelled
+        - continues a covered add-on the contract in force carries › when the operator composes the
+          contract again in full
+        - continues a covered add-on the contract in force carries › when its booking moves to its
+          next version
+        - continues a covered add-on the contract in force carries › when the plan it moves to
+          covers it
+        - refuses a plan change whose plan covers an add-on the contract in force does not carry
+    - a covered add-on whose cancellation is declared
+        - goes into a first contract, and runs to its date there
+        - goes into a successor that does not carry it
+        - lets no other covered add-on through: only its own cancellation counts
+        - still covers another add-on the contract adds, because it runs until its date
+        - is never the one of two covering each other that falls, even where the order would drop it
+        - lets an added add-on that covers it through, together with it
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - an add-on the tenant already holds
+        - is refused where the plan holds every feature of it, naming the plan
+        - is refused where another add-on running holds it, naming that add-on
+        - is refused where the plan and another add-on hold it together, naming both, the plan first
+        - is refused where the add-on holding it is cancelled and still running
+        - is booked where the add-on that held it has ended
+        - is measured against the plan it is booked beside, not one it is handed
+        - a second version of an add-on running is refused as booked, not as covered by itself
+    - an add-on that overlaps the tenant’s in part
+        - is booked where one feature of it is new: the last one decides
+        - is booked where nothing of it overlaps
+        - of quotas alone is never covered, whatever the plan holds
+    - what the store is told of an add-on
+        - covered by the plan, it names the plan
+        - covered by another add-on running, it names that add-on
+        - covered by the two together, it names both, the plan first
+        - overlapping in part, it is sold, and the features paid for twice are named
+        - with nothing held, it is bookable
+        - of quotas alone, it is bookable
+        - an add-on cancelled and still running covers it; one that has ended does not
+        - a version of the same add-on running does not cover the next one
+        - asked about nothing, it says nothing
+        - is covered exactly where the booking is refused as covered, naming the same
+    - its preview
+        - blocks a covered add-on with the refusal the booking gives, and names what holds each
+          feature
+        - warns of an add-on that overlaps in part, and lets it be booked
+        - says nothing of an add-on of quotas alone
+    - undoing the cancellation of an add-on, which books it again
+        - is refused where the plan has come to hold every feature of it
+        - is refused where another add-on running holds it
+        - goes through where it overlaps in part
+        - is not covered by the booking itself
+    - an add-on a plan the subscription is set to move to holds
+        - is refused where a scheduled change moves it to that plan
+        - is refused where a retirement moves it to a replacement that holds it
+        - is booked where that plan holds it in part
+        - is booked where the subscription ends on the day of the move, which then never lands
+        - is refused for not running there first, where it can neither run there nor add anything
+        - is shown in the preview with the refusal the booking gives
+    - a sign-up choosing add-ons together
+        - books, of two that cover each other, the one the browser charges for — in either order
+        - books the larger of two where one holds the other, and says why the smaller is not
+        - books none the plan covers, and says so
+        - lets one not sold beside the plan cover nothing: the one that is sold is booked
+        - books every one where none covers another
+- `packages/nest/tests/a-tenant-clears-a-covered-add-on-by-cancelling-it.test.js`
+    - the first contract is refused while the covered add-on runs uncancelled
+    - cancelled, the add-on lets the first contract through, billed until the end of its term
+    - once the cancellation has landed, a contract written then has no line of it
+- `packages/nest/tests/an-offer-sells-no-add-on-the-tenant-already-holds.test.js`
+    - an offer is not made with an add-on it already holds
+        - where the plan version it binds holds it, naming the plan, and nothing is stored
+        - nor priced for a preview
+        - where another add-on of the offer holds it, the one the browser leaves out — in either
+          order
+        - where the plan and another add-on of the offer hold it together, naming both
+        - but is made where an add-on overlaps in part
+        - and one without add-ons as before
+    - an offer is not changed to hold an add-on it already holds
+        - and stays as it was
+    - an offer is not concluded with an add-on the tenant already holds
+        - where an add-on the tenant has running holds it, naming that add-on, and the offer stays
+          open
+        - but is concluded where the add-on running is the one the offer names
+        - and where the add-on running overlaps it in part
+        - and where the add-on that held it has ended
+        - where it was priced before such an add-on was refused: with that refusal, not as prices
+          that changed
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
-        - proration: prorated amount until period end + next-period price
-        - YEARLY cycle uses yearlyNet, plan-specific pricing override wins
-        - TRIAL: no proration (no paid period yet)
-        - the preview quotes no commitment, because a booking makes none
-        - the preview quotes a commitment an operator configured
-        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
         - redundancy: feature already in another active bundle → hint with bundleKey + warning
-        - requires (#35): uncovered dependency → missingRequires + blocker
-        - requires: coverage by plan or active bundle → no blocker
-        - requires: without CatalogEntryRepository no check (graceful)
-        - self-service policy: sales-only bundle → blocker BUNDLE_NOT_SELF_SERVICE
-        - blocker: plan-incompatible + already booked
-        - unknown bundle version → NotFound
+- `packages/ui-vue-tenant/tests/component/the-store-shows-what-the-server-says-is-held.test.ts`
+    - an add-on the server says is covered
+        - offers no booking, and says in words that it is included in the plan
+        - names the add-on running that covers it
+        - names the plan and the add-on where the two cover it together
+        - says so in German, addressing the reader formally
+        - waiting on sales on a smaller plan than the one booked, it is still covered
+        - covered beats a feature it needs: the reason it cannot be booked is the coverage
+    - an add-on the server says overlaps in part
+        - is offered, and names the features that would be paid for twice and what holds them
+        - says so in German
+    - an add-on the server says nothing of the tenant holds
+        - is offered, with no reason beside it
+        - in a trial granting a larger plan that holds it, it is still offered
+    - the plan section
+        - hands the store what the server judged, and the store says it
+        - asks again once an add-on is booked, because a booking can cover another
 
 <!-- END proof -->
 

@@ -25,6 +25,7 @@ const attribution = (coverage) =>
         heldBy.kind === 'plan' ? 'plan' : heldBy.bundle.bundleKey,
     ]);
 
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('resolveBundleCoverage — one add-on beside the plan and the other bookings', () => {
     test('covered by the plan alone, which is named', () => {
         const coverage = resolveBundleCoverage({ features: ['DMS', 'CALENDAR'] }, PLAN, [AUDIT]);
@@ -115,6 +116,7 @@ describe('resolveBundleCoverage — one add-on beside the plan and the other boo
     });
 });
 
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('coveredBundlesInSelection — a selection measured against the plan and the rest of it', () => {
     const ids = (entries) => entries.map((entry) => entry.bundle.bundleVersionId);
 

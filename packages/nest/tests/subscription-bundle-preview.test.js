@@ -83,7 +83,6 @@ async function createPublishedBundle({
 }
 
 // @requirement SC-BUN-065 — A tenant reads what a booking commits to before confirming it
-// @requirement SC-BUN-020 — An add-on whose contents a tenant already has raises a warning, not a refusal
 // @requirement SC-BUN-021 — An add-on whose own dependencies nothing covers cannot be booked
 // @requirement SC-BUN-026 — An add-on that is not sold self-service says so and says who to ask
 // @requirement SC-PRIC-002 — A part-period is charged by days
@@ -171,6 +170,7 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
         assert.equal(dto.minimumTermEndsAt.toISOString(), '2026-06-29T22:30:00.000Z');
     });
 
+    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('redundancy (AK-13): feature already in plan → hint + warning', async () => {
         const bv = await createPublishedBundle({ key: 'B1', features: ['WHATSAPP', 'NEU'] });
         const dto = await buildService().previewAdd(CTX, { bundleVersionId: bv.id }, NOW);
@@ -181,6 +181,7 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
         assert.ok(dto.warnings.some((w) => w.code === 'REDUNDANT_FEATURES'));
     });
 
+    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('redundancy: feature already in another active bundle → hint with bundleKey + warning', async () => {
         const existing = await createPublishedBundle({ key: 'ALT', features: ['CAMPAIGNS'] });
         await subBundleRepo.add({
