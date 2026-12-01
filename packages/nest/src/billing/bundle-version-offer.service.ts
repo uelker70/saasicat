@@ -112,6 +112,7 @@ export class BundleVersionOfferService {
         const plan: PlanBeside = {
             planKey: sub.plan,
             billingCycle: sub.billingCycle as BillingCycle,
+            features: sub.planVersion.features,
         };
         const rhythm = (booking.billingCycle as BillingCycle | null) ?? plan.billingCycle;
         if (addOnMisfits(offered, plan, rhythm).length > 0) return null;

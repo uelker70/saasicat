@@ -38,6 +38,7 @@ import {
     type BundleRetirementPreview,
     type BundleRetirementReachedRow,
     type BundleRetirementSkippedRow,
+    type PlanRepository,
     type BundleVersionRetiredNotice,
     type BundleVersionRetirementRecord,
     type BundleVersionRetirementRepository,
@@ -61,7 +62,11 @@ import {
 import { AdminAuditService } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
-import { BUNDLE_REPOSITORY_TOKEN, type BundleDeletionCheck } from '../catalog/catalog.tokens.js';
+import {
+    BUNDLE_REPOSITORY_TOKEN,
+    PLAN_REPOSITORY_TOKEN,
+    type BundleDeletionCheck,
+} from '../catalog/catalog.tokens.js';
 import { bundleVersionNotBookableReason } from '../checkout-offer/bundle-version-bookable.js';
 import { actorTagOf } from '../core/web-audit.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
@@ -90,8 +95,14 @@ import {
     NOTICE_DELIVERY_TIMEOUT_MS,
     NoticeSender,
 } from './notice-sender.js';
-import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
-import { plansAheadOf } from './plans-ahead.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
+import {
+    featuresTheChangeBinds,
+    plansAheadOf,
+    readOnce,
+    type ScheduledChangeSources,
+} from './plans-ahead.js';
 import {
     reachedSomebody,
     remindedByRetirement,
@@ -176,6 +187,14 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         @Optional()
         @Inject(AdminAuditService)
         private readonly audit: AdminAuditService | null = null,
+        // Where the version a scheduled change binds is read, for the plans a
+        // subscription is set to move to (`featuresTheChangeBinds`).
+        @Optional()
+        @Inject(PLAN_REPOSITORY_TOKEN)
+        private readonly plans: PlanRepository | null = null,
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly catalogs: PlanCatalogSource | null = null,
     ) {
         // A retirement counts from its notice reaching somebody, so one the
         // application tells nobody of is tried again.
@@ -185,6 +204,11 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
     /** The installation's zone, which a notice's last day to cancel is a day in. */
     private zone(): string {
         return installationZoneOf(this.settings);
+    }
+
+    /** Where the version a scheduled change binds is read. */
+    private changeSources(): ScheduledChangeSources {
+        return { plans: this.plans, catalogs: this.catalogs };
     }
 
     /** Refuses a wiring that could never find the bookings a retirement reaches. */
@@ -536,10 +560,15 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         subscription: SubscriptionUsageRecord,
         records?: readonly SubscriptionNoticeRecord[],
     ): Promise<PlanAhead[]> {
+        const changeFeatures = await featuresTheChangeBinds(subscription, this.changeSources());
         const id = subscription.id;
-        if (!id) return plansAheadOf(subscription, []);
+        if (!id) return plansAheadOf(subscription, [], changeFeatures);
         const told = toldRetirementNotices(records ?? (await this.notices.listForSubscription(id)));
-        return plansAheadOf(subscription, retirementsOfItsVersion(told, subscription));
+        return plansAheadOf(
+            subscription,
+            retirementsOfItsVersion(told, subscription),
+            changeFeatures,
+        );
     }
 
     /**
@@ -787,7 +816,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             });
         }
 
-        const { reached, skipped, plansAfter } = await this.reachOf(retired.id, now);
+        const { reached, skipped, plansMet } = await this.reachOf(retired.id, now);
         if (reached.length === 0) {
             blockers.push(blocker(BILLING_ERROR_CODES.BUNDLE_RETIREMENT_NOTHING_AFFECTED, retired));
         }
@@ -799,10 +828,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             (row) =>
                 !runsBesideEach(
                     replacement,
-                    [
-                        { planKey: row.planKey, billingCycle: row.planCycle as BillingCycle },
-                        ...(plansAfter.get(row.subscriptionBundleId) ?? []),
-                    ],
+                    [...(plansMet.get(row.subscriptionBundleId) ?? [])],
                     row.billingCycle as BillingCycle,
                 ),
         );
@@ -847,7 +873,8 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
 
     /**
      * Which bookings of the version a retirement now reaches, and which it
-     * does not; for each one reached, the plans it meets after its date.
+     * does not; for each one reached, the plans it meets: the one at its date,
+     * and those after it.
      */
     private async reachOf(
         bundleVersionId: string,
@@ -855,7 +882,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
     ): Promise<{
         reached: BundleRetirementReachedRow[];
         skipped: BundleRetirementSkippedRow[];
-        plansAfter: Map<string, readonly PlanAhead[]>;
+        plansMet: Map<string, readonly PlanBeside[]>;
     }> {
         const { bookings, owners } = await this.bookingsOf(bundleVersionId);
         // The plan retirements told, read once for every subscription: one
@@ -880,7 +907,9 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         );
         const reached: BundleRetirementReachedRow[] = [];
         const skipped: BundleRetirementSkippedRow[] = [];
-        const plansAfter = new Map<string, readonly PlanAhead[]>();
+        const plansMet = new Map<string, readonly PlanBeside[]>();
+        // Each version a scheduled change binds read once for every booking.
+        const changeSources = readOnce(this.changeSources());
         for (const booking of bookings.values()) {
             const owner = owners.get(booking.subscriptionId);
             // A booking whose subscription cannot be read has nobody to tell.
@@ -900,6 +929,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                     toldPlans.get(booking.subscriptionId) ?? [],
                     owner.subscription,
                 ),
+                await featuresTheChangeBinds(owner.subscription, changeSources),
             );
             const reach = bundleRetirementReach(
                 booking,
@@ -912,7 +942,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 skipped.push({ ...row, reason: reach.reason });
                 continue;
             }
-            plansAfter.set(booking.id, reach.plansAfter);
+            plansMet.set(booking.id, [reach.plan, ...reach.plansAfter]);
             reached.push({
                 ...row,
                 planKey: reach.plan.planKey,
@@ -923,7 +953,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 reachedRecently: recently.has(booking.subscriptionId),
             });
         }
-        return { reached, skipped, plansAfter };
+        return { reached, skipped, plansMet };
     }
 
     /** The bookings on a version by id, and their subscriptions by id. */

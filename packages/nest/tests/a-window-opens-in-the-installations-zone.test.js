@@ -181,8 +181,11 @@ describe('a window opened in an installation in Berlin', () => {
             },
         };
 
+        // Bound to a version once activated: its add-ons are booked beside it.
+        const activated = { ...WITHOUT_A_PERIOD, planVersion: { id: 'pv-standard', features: [] } };
         await routesIn(BERLIN, recordingWrites({ atomic: true }), {
             subscriptionBundles,
+            subscriptionUsage: { findForTenant: async () => activated },
         }).completeOnboardingSubscription(REQUEST, {
             ...STANDARD_MONTHLY,
             bundleVersionIds: ['bv-archive'],

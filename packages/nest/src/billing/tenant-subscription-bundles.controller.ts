@@ -316,6 +316,8 @@ export function buildTenantSubscriptionBundlesController(
                 bundleVersionId: dto.bundleVersionId,
                 // Plan KEY (compatibility.planIds is key-based) — not the planVersion UUID.
                 currentPlanKey: sub.plan,
+                // The version booked, not one a trial or pilot grants over it.
+                planFeatures: sub.planVersion.features,
                 minimumTermMonths: dto.minimumTermMonths,
                 // A bundle cannot commit past the subscription paying for it.
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
@@ -363,6 +365,8 @@ export function buildTenantSubscriptionBundlesController(
                 subscriptionId: this.requireSubscriptionPk(sub),
                 // Plan KEY (compatibility.planIds is key-based) — not the planVersion UUID.
                 currentPlanKey: sub.plan,
+                // The version booked, not one a trial or pilot grants over it.
+                planFeatures: sub.planVersion.features,
                 billingCycle: planCycleOf(sub),
                 status: sub.status,
                 startedAt: sub.startedAt,
@@ -553,6 +557,7 @@ export function buildTenantSubscriptionBundlesController(
                 subscriptionId: this.requireSubscriptionPk(sub),
                 subscriptionBundleId,
                 currentPlanKey: sub.plan,
+                planFeatures: sub.planVersion.features,
                 planCycle: planCycleOf(sub),
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 plansAhead: await this.plansAheadOf(sub),

@@ -83,6 +83,17 @@ export interface AddBundleToSubscriptionInput {
     bundleVersionId: string;
     /** PlanKey of the current subscription for the plan-compatibility check. */
     currentPlanKey: string;
+    /**
+     * The features of the plan version the subscription is bound to
+     * (`SC-SUB-024`, `SubscriptionUsageRecord.planVersion.features`) — what
+     * the tenant booked, not the version on sale and not a plan a trial, a
+     * pilot or a wait on sales grants over it.
+     *
+     * Required rather than optional, like `parentEndsAt`: an add-on is measured
+     * against the plan it runs beside, and a caller that left them out would
+     * measure it against a plan with nothing in it.
+     */
+    planFeatures: readonly string[];
     /** Default = now (service time). */
     startedAt?: Date;
     /**
@@ -180,6 +191,8 @@ export interface ReactivateBundleInput {
      * meantime may have been let through only because it was ending.
      */
     currentPlanKey: string;
+    /** The features of the plan version the subscription is bound to, as for a booking. */
+    planFeatures: readonly string[];
     planCycle: BillingCycle;
     parentEndsAt: Date | null;
     plansAhead: readonly PlanAhead[];
@@ -335,7 +348,11 @@ export class SubscriptionBundlesService {
         refuseWhereItCannotRun(
             bundleVersion,
             billingCycle,
-            { planKey: input.currentPlanKey, billingCycle: input.planCycle },
+            {
+                planKey: input.currentPlanKey,
+                billingCycle: input.planCycle,
+                features: input.planFeatures,
+            },
             input,
             installationZoneOf(this.settings),
         );
@@ -461,7 +478,11 @@ export class SubscriptionBundlesService {
         refuseWhereItCannotRun(
             version,
             existing.billingCycle ?? input.planCycle,
-            { planKey: input.currentPlanKey, billingCycle: input.planCycle },
+            {
+                planKey: input.currentPlanKey,
+                billingCycle: input.planCycle,
+                features: input.planFeatures,
+            },
             input,
             installationZoneOf(this.settings),
         );

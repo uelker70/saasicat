@@ -105,6 +105,12 @@ export interface SubscriptionBundlePreviewContext {
     subscriptionId: string;
     /** PlanKey of the current subscription (plan compatibility + redundancy source). */
     currentPlanKey: string;
+    /**
+     * The features of the plan version the subscription is bound to — the
+     * plan the booking is measured against, handed over as it is to the
+     * booking. Required rather than optional for the same reason.
+     */
+    planFeatures: readonly string[];
     /** The rhythm the plan is billed in. */
     billingCycle: BillingCycle;
     /** Subscription status (TRIAL/ACTIVE/...). No proration during TRIAL. */
@@ -281,7 +287,11 @@ export class SubscriptionBundlePreviewService {
         // is the booking's own rule, and every reason it fails is shown.
         const planCycle = ctx.billingCycle;
         const billingCycle = input.billingCycle ?? planCycle;
-        const plan = { planKey: ctx.currentPlanKey, billingCycle: planCycle };
+        const plan = {
+            planKey: ctx.currentPlanKey,
+            billingCycle: planCycle,
+            features: ctx.planFeatures,
+        };
         for (const misfit of addOnMisfits(bundleVersion, plan, billingCycle)) {
             blockers.push(misfitRefusal(misfit, bundleVersion, plan, billingCycle));
         }

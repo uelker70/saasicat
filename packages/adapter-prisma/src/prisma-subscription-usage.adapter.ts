@@ -20,6 +20,7 @@ import {
     type PrismaPlanBindingResolver,
     type PrismaSchemaOptions,
 } from './prisma-plan-binding.js';
+import { toStringArray } from './tx.js';
 
 interface SubscriptionUsageClient {
     plan: unknown;
@@ -211,6 +212,7 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
             publishedAt: row.publishedAt,
             supersededAt: row.supersededAt,
             changeNote: row.changeNote,
+            features: toStringArray(row.features),
         };
     }
 

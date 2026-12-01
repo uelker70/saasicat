@@ -18,6 +18,7 @@ import {
 import {
     ACTOR,
     NOW,
+    PLAN_VERSIONS_ON_SALE,
     REPLACEMENT,
     RETIRED,
     addOnVersion,
@@ -26,6 +27,7 @@ import {
     bookingOf,
     catalogueOf,
     codesOf,
+    plansAheadListing,
     rejection,
     retiring,
     subscriptionOf,
@@ -47,6 +49,7 @@ describe('an installation that retires add-on versions', () => {
             { tenantBilling: { orderlyRetirement: { termsConfirmed } } },
             null,
             null,
+            PLAN_VERSIONS_ON_SALE,
         );
     const listing = {
         listOfVersion: async () => [],
@@ -151,7 +154,7 @@ describe('what an add-on version may be retired onto', () => {
 describe('the date an add-on retirement reaches a booking on', () => {
     const subscription = subscriptionOf('t1').subscription;
     const reach = (booking, sub = subscription, timeZone = 'UTC') =>
-        bundleRetirementReach(booking, sub, NOW, timeZone);
+        bundleRetirementReach(booking, sub, NOW, timeZone, plansAheadListing(sub));
     const day = (result) => result.effectiveAt.toISOString().slice(0, 10);
 
     test('is the first end of its own monthly period three calendar months after the notice', () => {
@@ -269,10 +272,12 @@ describe('the date an add-on retirement reaches a booking on', () => {
         assert.deepEqual(reach(bookingOf('t1'), moving).plan, {
             planKey: 'PRO',
             billingCycle: 'YEARLY',
+            features: ['PRO_FEATURE'],
         });
         assert.deepEqual(reach(bookingOf('t1')).plan, {
             planKey: 'STANDARD',
             billingCycle: 'YEARLY',
+            features: ['STANDARD_FEATURE'],
         });
     });
 

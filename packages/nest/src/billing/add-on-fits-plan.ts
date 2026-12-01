@@ -25,10 +25,21 @@ import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
  */
 export type AddOnMisfit = 'not-allowed' | 'not-priced' | 'longer-rhythm';
 
-/** A plan an add-on runs beside: its key, and the rhythm the plan is billed in. */
+/** A plan an add-on runs beside: its key, the rhythm it is billed in, and what it holds. */
 export interface PlanBeside {
     readonly planKey: string;
     readonly billingCycle: BillingCycle;
+    /**
+     * The features of the version the subscription is bound to beside the
+     * add-on — or, for a plan it is not on yet, of the version it would be
+     * bound to: an add-on whose features the plan already holds would be paid
+     * for twice. Never the features a trial, a pilot or a wait on sales grants
+     * over the plan booked.
+     *
+     * Required rather than optional: a caller that did not name them would
+     * have every add-on measured against an empty plan.
+     */
+    readonly features: readonly string[];
 }
 
 /** A plan a subscription is already set to move to, and when it moves there. */

@@ -13,7 +13,7 @@ import type { PlanRepository, PlanVersionRow } from '@saasicat/core';
  * one, which would sell a version before the day it applies from.
  */
 export async function versionOnSale(
-    plans: PlanRepository,
+    plans: Pick<PlanRepository, 'findActivePlanVersion'>,
     planKey: string,
     asOf: Date,
 ): Promise<PlanVersionRow | null> {

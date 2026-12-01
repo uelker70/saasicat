@@ -165,7 +165,7 @@ export class CheckoutOfferPricing {
         asOf: Date = new Date(),
     ): Promise<PricedCheckoutOffer> {
         const planVersion = await this.planVersionOnSale(input.planKey, input.billingCycle, asOf);
-        const bundleVersions = await this.bundleVersionsFor(input, asOf, true);
+        const bundleVersions = await this.bundleVersionsFor(input, planVersion, asOf, true);
         const priced = await this.compute(input, planVersion, bundleVersions, asOf);
         await this.assertFeatureDependenciesMet(planVersion, bundleVersions);
         return priced;
@@ -200,7 +200,12 @@ export class CheckoutOfferPricing {
         let repriced: PricedCheckoutOffer;
         try {
             this.assertPlanPriced(planVersion, input.billingCycle);
-            const bundleVersions = await this.bundleVersionsFor(input, pricedAt, false);
+            const bundleVersions = await this.bundleVersionsFor(
+                input,
+                planVersion,
+                pricedAt,
+                false,
+            );
             repriced = await this.compute(input, planVersion, bundleVersions, pricedAt);
         } catch (error) {
             // A code the promo module no longer accepts is its own answer: the
@@ -331,8 +336,14 @@ export class CheckoutOfferPricing {
         }
     }
 
+    /**
+     * The add-on versions `input` selects, each checked against `planVersion` —
+     * the version the offer binds: the one on sale when it is priced, the one
+     * it froze when it is concluded.
+     */
     private async bundleVersionsFor(
         input: CheckoutOfferPricingInput,
+        planVersion: PlanVersionRow,
         asOf: Date,
         checkBookable: boolean,
     ): Promise<BundleVersionRow[]> {
@@ -363,7 +374,7 @@ export class CheckoutOfferPricing {
             const cycle = wireCycle(input.billingCycle);
             const [misfit] = addOnMisfits(
                 version,
-                { planKey: input.planKey, billingCycle: cycle },
+                { planKey: input.planKey, billingCycle: cycle, features: planVersion.features },
                 cycle,
             );
             if (misfit) throw bundleNotOffered(bundleVersionId, OFFER_MISFIT_REASON[misfit]);

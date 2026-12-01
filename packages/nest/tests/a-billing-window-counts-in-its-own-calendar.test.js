@@ -445,7 +445,7 @@ const retiringSubscription = (overrides = {}) => ({
     pendingBillingCycle: null,
     pendingEffectiveAt: null,
     pendingChangeVersionId: null,
-    planVersion: { id: 'pv-1' },
+    planVersion: { id: 'pv-1', features: [] },
     ...overrides,
 });
 
@@ -511,6 +511,7 @@ describe('a retirement told to a subscription counted in Berlin', () => {
                 retiringSubscription({ billingAnchorDay }),
                 toldAt,
                 BERLIN,
+                [],
             );
             assert.equal(isoOf(reach.effectiveAt), BOUNDARY.may31, `anchor ${billingAnchorDay}`);
         }

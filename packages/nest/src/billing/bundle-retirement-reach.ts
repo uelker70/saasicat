@@ -22,6 +22,7 @@ import {
     type BundleRetirementSkipReason,
     type CalendarDay,
     type SubscriptionBundleRecord,
+    type SubscriptionUsageRecord,
 } from '@saasicat/core';
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
@@ -79,10 +80,10 @@ export type RetiringBooking = Pick<
  */
 export function bundleRetirementReach(
     booking: RetiringBooking,
-    sub: RetiringSubscription,
+    sub: RetiringSubscription & Pick<SubscriptionUsageRecord, 'id' | 'planVersion'>,
     toldAt: Date,
     timeZone: string,
-    ahead: readonly PlanAhead[] = [],
+    ahead: readonly PlanAhead[],
 ): BundleRetirementReach {
     // A booking whose cancellation has landed is over, like a subscription
     // that has ended; the version still names it, nothing else does.
@@ -206,16 +207,49 @@ export function bookingPeriodEndOf(
  */
 export function planAt(
     sub: Pick<
-        RetiringSubscription,
-        'plan' | 'billingCycle' | 'pendingPlan' | 'pendingBillingCycle' | 'pendingEffectiveAt'
+        SubscriptionUsageRecord,
+        | 'id'
+        | 'plan'
+        | 'billingCycle'
+        | 'pendingPlan'
+        | 'pendingBillingCycle'
+        | 'pendingEffectiveAt'
+        | 'planVersion'
     >,
     at: Date,
-    ahead: readonly PlanAhead[] = [],
+    ahead: readonly PlanAhead[],
 ): PlanBeside {
     const changeLands = sub.pendingEffectiveAt !== null && sub.pendingEffectiveAt <= at;
-    if (sub.pendingPlan && sub.pendingPlan !== sub.plan && changeLands) {
-        return { planKey: sub.pendingPlan, billingCycle: rhythmTheChangeLandsIn(sub) };
+    const landed = changeLands && sub.pendingPlan ? changeIn(ahead, sub) : null;
+    if (landed && sub.pendingPlan !== sub.plan) {
+        return {
+            planKey: landed.planKey,
+            billingCycle: rhythmTheChangeLandsIn(sub),
+            features: landed.features,
+        };
     }
     const moved = ahead.find((plan) => plan.by === 'retirement' && plan.from <= at);
-    return { planKey: moved?.planKey ?? sub.plan, billingCycle: rhythmAt(sub, at) };
+    return {
+        planKey: moved?.planKey ?? sub.plan,
+        billingCycle: rhythmAt(sub, at),
+        // The version a retirement moved it to; otherwise the one a change on
+        // the same plan binds where it has landed — a newer version taken, or
+        // the version kept with the rhythm — and otherwise the one bound.
+        features: moved?.features ?? landed?.features ?? sub.planVersion.features,
+    };
+}
+
+/** The scheduled change among the plans `ahead`, which `plansAheadOf` lists for every one. */
+function changeIn(
+    ahead: readonly PlanAhead[],
+    sub: Pick<SubscriptionUsageRecord, 'id'>,
+): PlanAhead {
+    const change = ahead.find((plan) => plan.by === 'change');
+    if (!change) {
+        throw new Error(
+            `The plans ahead of subscription ${sub.id ?? '(without an id)'} do not list the ` +
+                'change it has scheduled (plansAheadOf).',
+        );
+    }
+    return change;
 }

@@ -18423,6 +18423,67 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
+        describe('the version a subscription is bound to', () => {
+            test('is read back with its own features, not those of the version on sale', async (t) => {
+                const usage = harness.adapter.subscriptionUsage;
+                if (!usage) {
+                    missing(t, 'subscriptionUsage');
+                    return;
+                }
+                const { seed } = harness;
+                const bound = await seed.createPlanVersion({
+                    planKey: 'BOUND_FEATURES',
+                    version: 1,
+                    quotas: {},
+                    features: ['DMS', 'CALENDAR'],
+                    published: true,
+                    superseded: true,
+                });
+                await seed.createPlanVersion({
+                    planKey: 'BOUND_FEATURES',
+                    version: 2,
+                    quotas: {},
+                    features: ['DMS', 'CALENDAR', 'AUDIT_TRAIL'],
+                    published: true,
+                });
+                const { subscriptionId } = await seed.createSubscription({
+                    tenantId: 'tenant-bound-features',
+                    plan: 'BOUND_FEATURES',
+                    planVersionId: bound.planVersionId,
+                });
+
+                const featuresOf = (record: SubscriptionUsageRecord | null | undefined) =>
+                    [...(record?.planVersion.features ?? [])].sort();
+                const read = await usage.findForTenant('tenant-bound-features');
+                assert.equal(read?.planVersion.id, bound.planVersionId);
+                assert.deepEqual(featuresOf(read), ['CALENDAR', 'DMS']);
+                if (usage.listBoundToVersion) {
+                    const [listed] = await usage.listBoundToVersion(bound.planVersionId);
+                    assert.deepEqual(
+                        featuresOf(listed?.subscription),
+                        ['CALENDAR', 'DMS'],
+                        'and the same in a list of the version',
+                    );
+                }
+                if (usage.listByIds) {
+                    const [byId] = await usage.listByIds([subscriptionId]);
+                    assert.deepEqual(
+                        featuresOf(byId?.subscription),
+                        ['CALENDAR', 'DMS'],
+                        'and the same when read by id',
+                    );
+                }
+                if (usage.listBoundToEarlierVersions) {
+                    const [earlier] = await usage.listBoundToEarlierVersions('BOUND_FEATURES', 2);
+                    assert.deepEqual(
+                        featuresOf(earlier?.subscription),
+                        ['CALENDAR', 'DMS'],
+                        'and the same in a list of the subscriptions on an earlier version',
+                    );
+                }
+            });
+        });
+
         describe('the calendar a window is opened in', () => {
             /** Half past midnight on 31 January in Berlin, still 30 January in UTC. */
             const NIGHT = new Date('2027-01-30T23:30:00.000Z');

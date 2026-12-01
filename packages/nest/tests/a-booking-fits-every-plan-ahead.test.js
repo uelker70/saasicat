@@ -351,14 +351,21 @@ const SUBSCRIPTION = {
     pendingBillingCycle: null,
     pendingEffectiveAt: null,
     pendingChangeVersionId: null,
-    planVersion: { id: 'pv-standard-1' },
+    planVersion: { id: 'pv-standard-1', features: ['STANDARD_FEATURE'] },
+};
+
+/** The plan versions on sale, each holding one feature named after its plan. */
+const VERSIONS_ON_SALE = {
+    async findActivePlanVersion(planKey) {
+        return { id: `pv-${planKey.toLowerCase()}`, features: [`${planKey}_FEATURE`] };
+    },
 };
 
 const OCTOBER = at('2026-10-01');
 
 /** A retirement of Standard v1 onto Basic, told for 1 October while the subscription was yearly. */
 const TOLD_FOR_OCTOBER = {
-    replacement: { planKey: 'BASIC' },
+    replacement: { planKey: 'BASIC', features: ['BASIC_FEATURE'] },
     billingCycle: 'YEARLY',
     effectiveAt: OCTOBER.toISOString(),
 };
@@ -380,25 +387,37 @@ describe('the plans a subscription is set to move to', () => {
     });
 
     test('are the target of a scheduled change, in its rhythm, from the day it lands', async () => {
-        const ahead = await new PlansAheadService(null).of({
+        const ahead = await new PlansAheadService(null, VERSIONS_ON_SALE).of({
             ...SUBSCRIPTION,
             pendingPlan: 'BASIC',
             pendingBillingCycle: 'MONTHLY',
             pendingEffectiveAt: MOVE,
         });
         assert.deepEqual(ahead, [
-            { planKey: 'BASIC', billingCycle: 'MONTHLY', from: MOVE, by: 'change' },
+            {
+                planKey: 'BASIC',
+                billingCycle: 'MONTHLY',
+                features: ['BASIC_FEATURE'],
+                from: MOVE,
+                by: 'change',
+            },
         ]);
     });
 
     test('are monthly where the change names no rhythm, as the change lands', async () => {
-        const ahead = await new PlansAheadService(null).of({
+        const ahead = await new PlansAheadService(null, VERSIONS_ON_SALE).of({
             ...SUBSCRIPTION,
             pendingPlan: 'BASIC',
             pendingEffectiveAt: MOVE,
         });
         assert.deepEqual(ahead, [
-            { planKey: 'BASIC', billingCycle: 'MONTHLY', from: MOVE, by: 'change' },
+            {
+                planKey: 'BASIC',
+                billingCycle: 'MONTHLY',
+                features: ['BASIC_FEATURE'],
+                from: MOVE,
+                by: 'change',
+            },
         ]);
     });
 
@@ -406,37 +425,73 @@ describe('the plans a subscription is set to move to', () => {
         const retirements = retirementsTelling(TOLD_FOR_OCTOBER);
         const ahead = await new PlansAheadService(retirements).of(SUBSCRIPTION);
         assert.deepEqual(ahead, [
-            { planKey: 'BASIC', billingCycle: 'YEARLY', from: OCTOBER, by: 'retirement' },
+            {
+                planKey: 'BASIC',
+                billingCycle: 'YEARLY',
+                features: ['BASIC_FEATURE'],
+                from: OCTOBER,
+                by: 'retirement',
+            },
         ]);
         assert.deepEqual(retirements.asked, ['sub-1']);
     });
 
     test('carry the retirement in the rhythm billed at its date, not the one it was told in', async () => {
         // Told while yearly; a switch to monthly lands in July, before the date.
-        const ahead = await new PlansAheadService(retirementsTelling(TOLD_FOR_OCTOBER)).of({
+        const ahead = await new PlansAheadService(
+            retirementsTelling(TOLD_FOR_OCTOBER),
+            VERSIONS_ON_SALE,
+        ).of({
             ...SUBSCRIPTION,
             pendingPlan: 'STANDARD',
             pendingBillingCycle: 'MONTHLY',
             pendingEffectiveAt: MOVE,
         });
         assert.deepEqual(ahead, [
-            { planKey: 'STANDARD', billingCycle: 'MONTHLY', from: MOVE, by: 'change' },
-            { planKey: 'BASIC', billingCycle: 'MONTHLY', from: OCTOBER, by: 'retirement' },
+            {
+                planKey: 'STANDARD',
+                billingCycle: 'MONTHLY',
+                features: ['STANDARD_FEATURE'],
+                from: MOVE,
+                by: 'change',
+            },
+            {
+                planKey: 'BASIC',
+                billingCycle: 'MONTHLY',
+                features: ['BASIC_FEATURE'],
+                from: OCTOBER,
+                by: 'retirement',
+            },
         ]);
     });
 
     test('keep a told retirement where a scheduled change would leave the version first', async () => {
         // The change can still be withdrawn, and the retirement then moves the
         // subscription after all.
-        const ahead = await new PlansAheadService(retirementsTelling(TOLD_FOR_OCTOBER)).of({
+        const ahead = await new PlansAheadService(
+            retirementsTelling(TOLD_FOR_OCTOBER),
+            VERSIONS_ON_SALE,
+        ).of({
             ...SUBSCRIPTION,
             pendingPlan: 'PRO',
             pendingBillingCycle: 'YEARLY',
             pendingEffectiveAt: MOVE,
         });
         assert.deepEqual(ahead, [
-            { planKey: 'PRO', billingCycle: 'YEARLY', from: MOVE, by: 'change' },
-            { planKey: 'BASIC', billingCycle: 'YEARLY', from: OCTOBER, by: 'retirement' },
+            {
+                planKey: 'PRO',
+                billingCycle: 'YEARLY',
+                features: ['PRO_FEATURE'],
+                from: MOVE,
+                by: 'change',
+            },
+            {
+                planKey: 'BASIC',
+                billingCycle: 'YEARLY',
+                features: ['BASIC_FEATURE'],
+                from: OCTOBER,
+                by: 'retirement',
+            },
         ]);
     });
 

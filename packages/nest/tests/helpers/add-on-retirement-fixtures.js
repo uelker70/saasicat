@@ -80,6 +80,38 @@ export function catalogueOf(versions, { deleted = [] } = {}) {
     return bundles;
 }
 
+/** The plan versions on sale, each holding one feature named after its plan. */
+export const PLAN_VERSIONS_ON_SALE = {
+    async findActivePlanVersion(planKey) {
+        return {
+            id: `pv-${planKey.toLowerCase()}-1`,
+            planId: planKey,
+            features: [`${planKey}_FEATURE`],
+        };
+    },
+};
+
+/**
+ * The plans `subscription` is set to move to by the change it scheduled, as
+ * `PlansAhead` lists them over `PLAN_VERSIONS_ON_SALE`: none where it has none.
+ */
+export function plansAheadListing(subscription) {
+    const { pendingPlan, pendingEffectiveAt } = subscription;
+    if (!pendingPlan || !pendingEffectiveAt) return [];
+    return [
+        {
+            planKey: pendingPlan,
+            billingCycle: subscription.pendingBillingCycle ?? 'MONTHLY',
+            features:
+                pendingPlan === subscription.plan
+                    ? subscription.planVersion.features
+                    : [`${pendingPlan}_FEATURE`],
+            from: pendingEffectiveAt,
+            by: 'change',
+        },
+    ];
+}
+
 /** A yearly Standard subscription of `tenantId`, its year ending on 1 January. */
 export function subscriptionOf(tenantId, overrides = {}) {
     return {
@@ -90,7 +122,12 @@ export function subscriptionOf(tenantId, overrides = {}) {
             billingCycle: 'YEARLY',
             currentPeriodStart: new Date('2026-01-01T00:00:00.000Z'),
             currentPeriodEnd: new Date('2027-01-01T00:00:00.000Z'),
-            planVersion: { id: 'pv-standard-1', planId: 'STANDARD', version: 1 },
+            planVersion: {
+                id: 'pv-standard-1',
+                planId: 'STANDARD',
+                version: 1,
+                features: ['STANDARD_FEATURE'],
+            },
             ...overrides,
         }),
     };
@@ -182,6 +219,7 @@ export function retiring({
     notices = noticeRecord(),
     port = sendingPort(),
     timeZone,
+    plans = PLAN_VERSIONS_ON_SALE,
 } = {}) {
     const retirements = announcementStore();
     const audited = [];
@@ -232,6 +270,7 @@ export function retiring({
         { timeZone, tenantBilling: { orderlyRetirement: { termsConfirmed } } },
         null,
         { log: async (entry) => audited.push(entry) },
+        plans,
     );
     return {
         service,

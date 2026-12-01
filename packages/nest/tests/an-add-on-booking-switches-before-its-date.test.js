@@ -17,6 +17,7 @@ import {
     REPLACEMENT,
     RETIRED,
     bookingOf,
+    plansAheadListing,
     rejection,
     retiring,
     subscriptionOf,
@@ -47,7 +48,7 @@ function switching(world, { noParty = [], freezeFails = false, ahead = [], setti
         world.catalogue,
         world.bookingRepository,
         world.usage,
-        { of: async () => ahead },
+        { of: async (sub) => [...plansAheadListing(sub), ...ahead] },
         { invalidateTenant: (tenantId) => invalidated.push(tenantId) },
         {
             async assertPartyFor(tenantId, intended) {

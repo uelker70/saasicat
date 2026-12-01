@@ -1110,12 +1110,17 @@ export class TenantBillingController {
         const bundleVersionIds = dto.bundleVersionIds ?? [];
         let bundlesAdded = 0;
         if (bundleVersionIds.length > 0 && this.subscriptionBundles && sub.id) {
+            // The version the write above bound, read back once: the add-ons
+            // are measured against what was booked, and the store, not this
+            // route, chose the version on sale.
+            const planFeatures = await this.boundPlanFeatures(tenantId);
             for (const bundleVersionId of bundleVersionIds) {
                 try {
                     await this.subscriptionBundles.addBundleToSubscription({
                         subscriptionId: sub.id,
                         bundleVersionId,
                         currentPlanKey: planResult.plan,
+                        planFeatures,
                         // Onboarding refuses an ended subscription above, and a
                         // cancellation still outstanding still caps the term.
                         parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
@@ -1241,6 +1246,13 @@ export class TenantBillingController {
             email: this.userEmailResolver,
             context: this.auditContextResolver,
         };
+    }
+
+    /** The features of the plan version `tenantId`'s subscription is bound to, as stored now. */
+    private async boundPlanFeatures(tenantId: string): Promise<readonly string[]> {
+        const bound = await this.subscriptionUsage.findForTenant(tenantId);
+        if (!bound) throw subscriptionNotFound(tenantId);
+        return bound.planVersion.features;
     }
 
     private toResponseRedemption(
