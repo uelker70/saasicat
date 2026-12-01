@@ -8,7 +8,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { dayInZone, installationZoneOf, reversalPeriodOf } from '../dist/index.js';
+import {
+    LONGEST_KNOWN_REVERSAL_DAYS,
+    dayInZone,
+    installationZoneOf,
+    reversalDaysOf,
+    reversalPeriodOf,
+} from '../dist/index.js';
 
 const BERLIN = 'Europe/Berlin';
 const at = (iso) => new Date(iso);
@@ -158,4 +164,45 @@ describe('the end of a payment’s reversal period', () => {
             );
         });
     }
+});
+
+describe('the days a payment by one payment method can be reversed', () => {
+    test('are those the installation names for its payment method', () => {
+        assert.deepEqual(reversalDaysOf('card', { card: 120, sepa_debit: 397 }), {
+            days: 120,
+            source: 'configured',
+        });
+        assert.deepEqual(reversalDaysOf('sepa_debit', { card: 120, sepa_debit: 397 }), {
+            days: 397,
+            source: 'configured',
+        });
+    });
+
+    test('are the longest it names where its payment method has none, never fewer', () => {
+        assert.deepEqual(reversalDaysOf('sepa_debit', { card: 120 }), {
+            days: 120,
+            source: 'longest-configured',
+        });
+        assert.deepEqual(reversalDaysOf('card', { sepa_debit: 397 }), {
+            days: 397,
+            source: 'longest-configured',
+        });
+    });
+
+    test('are the longest of several it names, for a catalogue handed over in code that names more', () => {
+        assert.deepEqual(reversalDaysOf('card', { sepa_debit: 60, wallet: 90, transfer: 30 }), {
+            days: 90,
+            source: 'longest-configured',
+        });
+    });
+
+    test('are the longest known where the installation names none at all', () => {
+        assert.equal(LONGEST_KNOWN_REVERSAL_DAYS, 397);
+        for (const named of [{}, undefined]) {
+            assert.deepEqual(reversalDaysOf('card', named), {
+                days: LONGEST_KNOWN_REVERSAL_DAYS,
+                source: 'longest-known',
+            });
+        }
+    });
 });

@@ -60,7 +60,7 @@ import type {
     PlannedInvoiceCollection,
     SubmittedInvoiceCollection,
 } from '../invoice-collection.types.js';
-import type { CollectionOutcome } from '../payment-gateway.types.js';
+import type { CollectionOutcome, PaymentMethodType } from '../payment-gateway.types.js';
 import type {
     NewSubscriberPayment,
     NewSubscriberPayout,
@@ -1292,6 +1292,15 @@ export interface InvoiceCollectionRepository {
      * served, through `RlsBypassPort`.
      */
     accountsInUse(tx?: TransactionContext): Promise<string[]>;
+
+    /**
+     * Every payment method type an attempt that is open — planned, or sent and
+     * not settled — collects with, each once, in the order of
+     * `PAYMENT_METHOD_TYPES`: a payment it brings has to be told its reversal
+     * period, though the payment method it names may have been replaced
+     * meanwhile. Platform-wide, as `accountsInUse`.
+     */
+    typesInUse(tx?: TransactionContext): Promise<PaymentMethodType[]>;
 }
 
 /**
@@ -1415,6 +1424,17 @@ export interface SubscriberPaymentRepository {
     /** The payments recorded for an invoice, the first first. */
     listPaymentsByInvoice(
         invoiceId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberPaymentRecord[]>;
+
+    /**
+     * Every payment recorded for the subscriber, whichever of its tenants and
+     * invoices it was for, the first first — those a join moved onto it
+     * included —, each with the end of its reversal period: what keeps the
+     * subscriber's contact data while a payment can still be reversed.
+     */
+    listBySubscriber(
+        subscriberId: string,
         tx?: TransactionContext,
     ): Promise<SubscriberPaymentRecord[]>;
 

@@ -2403,6 +2403,8 @@ model SubscriberPayment {
     amount         Decimal  @db.Decimal(12, 2)
     currency       String
     recordedAt     DateTime @default(now())
+    // The first moment it can no longer be reversed, decided when it is recorded.
+    reversibleUntil DateTime
 
     subscriber  Subscriber                    @relation(fields: [subscriberId], references: [id], onDelete: Restrict)
     invoice     SubscriptionInvoice           @relation(fields: [invoiceId], references: [id], onDelete: Restrict)

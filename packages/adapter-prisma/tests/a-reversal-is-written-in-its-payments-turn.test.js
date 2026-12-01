@@ -29,6 +29,7 @@ import { PrismaSubscriberPaymentRepository } from '../dist/index.js';
 import { memoryPrisma, rawOf, writesTo } from './support/memory-prisma.js';
 
 const PAID_AT = new Date('2026-02-01T05:20:00.000Z');
+const REVERSIBLE_UNTIL = new Date('2026-06-01T22:00:00.000Z');
 const REVERSED_AT = new Date('2026-02-20T09:00:00.000Z');
 const GIVEN_BACK_AT = new Date('2026-04-02T09:00:00.000Z');
 
@@ -52,6 +53,7 @@ const paymentOf = (gatewayRef, amount, at = PAID_AT) => ({
     amount,
     currency: 'EUR',
     at,
+    reversibleUntil: REVERSIBLE_UNTIL,
 });
 
 /**

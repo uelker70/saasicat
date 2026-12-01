@@ -29,7 +29,7 @@ import {
     withoutInvoicing,
     handlersOf,
 } from './helpers/operator-routes.js';
-import { MemorySubscriberPayments } from './helpers/subscriber-payments.js';
+import { MemorySubscriberPayments, reversibleUntilOf } from './helpers/subscriber-payments.js';
 
 const PAID = new Date('2026-02-01T05:30:00.000Z');
 
@@ -70,6 +70,7 @@ async function twoSubscribersWithCredits() {
             amount: 63.31,
             currency: 'EUR',
             at: PAID,
+            reversibleUntil: reversibleUntilOf(PAID),
         });
     }
     await payments.creditInvoice('invoice-02', new Date('2026-02-02T00:00:00.000Z'));

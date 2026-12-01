@@ -27,6 +27,7 @@ import type {
     InvoiceCollectionRecord,
     InvoiceCollectionRepository,
     NewInvoiceCollection,
+    PaymentMethodType,
     PlannedInvoiceCollection,
     SubmittedInvoiceCollection,
     TransactionContext,
@@ -34,12 +35,14 @@ import type {
 import {
     COLLECTION_NOT_SENT_PAID,
     FOLLOWED_UP_COLLECTION_STATUSES,
+    OPEN_COLLECTION_STATUSES,
     REVERSIBLE_COLLECTION_STATUSES,
     UNSETTLED_COLLECTION_STATUSES,
     collectionOutcomeColumns,
     columnAmountOf,
     invoiceCollectionColumns,
     lastCollectionOf,
+    openCollectionTypesOf,
     plannedCollectionColumns,
     refusesFirstAttempt,
     refusesPlannedAttempt,
@@ -697,6 +700,16 @@ export class DrizzleInvoiceCollectionRepository implements InvoiceCollectionRepo
             )
             .orderBy(asc(subscriptionInvoiceCollections.gatewayAccount));
         return rows.map((row) => row.gatewayAccount);
+    }
+
+    async typesInUse(tx?: TransactionContext): Promise<PaymentMethodType[]> {
+        const rows = await resolveDb(this.db, tx)
+            .selectDistinct({
+                paymentMethodType: subscriptionInvoiceCollections.paymentMethodType,
+            })
+            .from(subscriptionInvoiceCollections)
+            .where(inArray(subscriptionInvoiceCollections.status, [...OPEN_COLLECTION_STATUSES]));
+        return openCollectionTypesOf(rows.map((row) => row.paymentMethodType));
     }
 
     async listByInvoice(

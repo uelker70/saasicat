@@ -31,7 +31,7 @@ import {
     handlersOf,
     withoutInvoicing,
 } from './helpers/operator-routes.js';
-import { MemorySubscriberPayments } from './helpers/subscriber-payments.js';
+import { MemorySubscriberPayments, reversibleUntilOf } from './helpers/subscriber-payments.js';
 
 const PAID = new Date('2026-02-01T05:30:00.000Z');
 /** Half past midnight on 17 February in Berlin, still the 16th in UTC. */
@@ -152,6 +152,7 @@ function anInstallation(invoices, attempts = []) {
             amount,
             currency: 'EUR',
             at: new Date(PAID.getTime() + minutes * 60_000),
+            reversibleUntil: reversibleUntilOf(new Date(PAID.getTime() + minutes * 60_000)),
         });
     return { service, payments, reads, pay };
 }

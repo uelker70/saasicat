@@ -913,6 +913,9 @@ export const subscriberPayments = pgTable('subscriber_payments', {
     amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
     currency: text('currency').notNull(),
     recordedAt: ts('recordedAt').notNull().defaultNow(),
+    // The first moment the payment can no longer be reversed, decided when it
+    // is recorded and never changed.
+    reversibleUntil: ts('reversibleUntil').notNull(),
 });
 
 /**

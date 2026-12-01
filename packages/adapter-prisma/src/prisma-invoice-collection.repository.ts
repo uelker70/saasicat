@@ -10,6 +10,7 @@ import type {
     InvoiceCollectionRecord,
     InvoiceCollectionRepository,
     NewInvoiceCollection,
+    PaymentMethodType,
     PlannedInvoiceCollection,
     SubmittedInvoiceCollection,
     TransactionContext,
@@ -17,6 +18,7 @@ import type {
 import {
     COLLECTION_NOT_SENT_PAID,
     FOLLOWED_UP_COLLECTION_STATUSES,
+    OPEN_COLLECTION_STATUSES,
     REOPENING_SETTLEMENT_KINDS,
     REVERSIBLE_COLLECTION_STATUSES,
     UNSETTLED_COLLECTION_STATUSES,
@@ -24,6 +26,7 @@ import {
     columnAmountOf,
     invoiceCollectionColumns,
     lastCollectionOf,
+    openCollectionTypesOf,
     plannedCollectionColumns,
     refusesFirstAttempt,
     refusesPlannedAttempt,
@@ -475,6 +478,15 @@ export class PrismaInvoiceCollectionRepository implements InvoiceCollectionRepos
             orderBy: { gatewayAccount: 'asc' },
         });
         return rows.map((row) => row.gatewayAccount);
+    }
+
+    async typesInUse(tx?: TransactionContext): Promise<PaymentMethodType[]> {
+        const rows = await this.db(tx).subscriptionInvoiceCollection.findMany({
+            where: { status: { in: [...OPEN_COLLECTION_STATUSES] } },
+            select: { paymentMethodType: true },
+            distinct: ['paymentMethodType'],
+        });
+        return openCollectionTypesOf(rows.map((row) => row.paymentMethodType));
     }
 
     async listByInvoice(

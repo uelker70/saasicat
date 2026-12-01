@@ -28892,6 +28892,19 @@ _Tested by:_
         - an installation without confirmations still gains the column on its invoices, and runs
           through
         - an installation without invoices still gains the column on its confirmations
+    - a payment recorded before it knew how long it can be reversed
+        - is given 399 days from the start of its day in UTC, and the column comes out required
+        - where the rule ends latest against it — half past midnight in Berlin — it is an hour later
+          still
+        - a second run leaves every end where it was, a payment recorded in between with its own
+          included
+        - is never given an earlier end than a payment recorded in ${zone} would keep, and at most
+          two days more
+        - a table whose rows the role cannot all see stops it, and nothing is filled
+        - once the column is required, a second run asks nothing of that role
+        - a payment that already carries an end keeps it, where the column was there and not
+          required
+        - an installation without payments is left alone
 
 <!-- END proof -->
 
@@ -29148,6 +29161,19 @@ _Tested by:_
         - an installation without confirmations still gains the column on its invoices, and runs
           through
         - an installation without invoices still gains the column on its confirmations
+    - a payment recorded before it knew how long it can be reversed
+        - is given 399 days from the start of its day in UTC, and the column comes out required
+        - where the rule ends latest against it — half past midnight in Berlin — it is an hour later
+          still
+        - a second run leaves every end where it was, a payment recorded in between with its own
+          included
+        - is never given an earlier end than a payment recorded in ${zone} would keep, and at most
+          two days more
+        - a table whose rows the role cannot all see stops it, and nothing is filled
+        - once the column is required, a second run asks nothing of that role
+        - a payment that already carries an end keeps it, where the column was there and not
+          required
+        - an installation without payments is left alone
 - `tests/build-stamp.test.js`
     - the build stamp
         - is stable across runs and changes with a source edit

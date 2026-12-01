@@ -18,6 +18,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
+import { reversalPeriodOf } from '@saasicat/core';
 import { OverdueInvoiceService } from '@saasicat/nest/billing';
 
 import { PrismaRlsBypass, prismaPersistence } from '../../dist/index.js';
@@ -476,6 +477,7 @@ describe('under a forced tenant policy the overdue run holds a tenant back, and 
                 amount: Number(GROSS),
                 currency: 'EUR',
                 at,
+                reversibleUntil: reversalPeriodOf(at, 120, 'Europe/Berlin').reversibleUntil,
             }),
         );
     }

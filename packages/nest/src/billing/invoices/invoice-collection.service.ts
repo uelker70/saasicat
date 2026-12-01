@@ -108,6 +108,10 @@ import { AdminAuditService, platformJobActor } from '../../admin/admin-audit.ser
 import { readAcrossTenants } from '../../admin/read-across-tenants.js';
 import { withTimeout } from '../../core/with-timeout.js';
 import {
+    missingReversalPeriodSentence,
+    typesWithoutReversalPeriod,
+} from '../../payments/payment-accounts.js';
+import {
     PaymentGatewayRegistry,
     type PaymentGatewayAccount,
 } from '../../payments/payment-gateway-registry.js';
@@ -482,19 +486,37 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * account the configuration no longer names: only that account can say
      * what became of it, so it would stay open for good, and a direct debit
      * on its way can still be collected or returned there (`SC-PRIC-030`).
-     * Read platform-wide, at a boot with no tenant, through the RLS bypass.
+     * And where an attempt that is open collects by a payment method the
+     * configuration names no reversal period for: it brings a payment by that
+     * method, though the subscriber may have given another since, and the
+     * payment has to be told when it stops being reversible. Read
+     * platform-wide, at a boot with no tenant, through the RLS bypass.
      */
     async onApplicationBootstrap(): Promise<void> {
-        const held = await readAcrossTenants(this.rlsBypass, () =>
-            this.collections.accountsInUse(),
-        );
-        const unconfigured = this.gateways!.unconfigured(held);
-        if (unconfigured.length === 0) return;
-        throw new Error(
-            `Collections not settled are held at ${unconfigured.map((name) => `'${name}'`).join(', ')}, ` +
-                'which config/saas.yaml#payments.accounts no longer names. List each account again, ' +
-                'with its gateway bound, until its collections have settled.',
-        );
+        // One after the other: a bypass frame may hold a single connection.
+        const open = await readAcrossTenants(this.rlsBypass, async () => ({
+            accounts: await this.collections.accountsInUse(),
+            types: await this.collections.typesInUse(),
+        }));
+        const problems: string[] = [];
+        const unconfigured = this.gateways!.unconfigured(open.accounts);
+        if (unconfigured.length > 0) {
+            problems.push(
+                `Collections not settled are held at ${unconfigured.map((name) => `'${name}'`).join(', ')}, ` +
+                    'which config/saas.yaml#payments.accounts no longer names. List each account again, ' +
+                    'with its gateway bound, until its collections have settled.',
+            );
+        }
+        for (const type of typesWithoutReversalPeriod(this.gateways!.reversalDays(), open.types)) {
+            problems.push(
+                missingReversalPeriodSentence(
+                    type,
+                    `Collections that are open collect by '${type}'`,
+                ),
+            );
+        }
+        if (problems.length === 0) return;
+        throw new Error(problems.join('\n'));
     }
 
     /**

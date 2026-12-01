@@ -29,10 +29,24 @@ import {
     refundParts,
     reinstatementParts,
     reopenedByStanding,
+    reversalPeriodOf,
     reversibleCreditsOf,
     toCents,
     withdrawalParts,
 } from '@saasicat/core';
+
+/**
+ * The end of the reversal period a test's payment recorded at `at` keeps where
+ * the test asks nothing of it: 120 days, counted in Berlin.
+ */
+export const reversibleUntilOf = (at) => reversalPeriodOf(at, 120, 'Europe/Berlin').reversibleUntil;
+
+/** A payment is written with the end of its reversal period, as the column requires it. */
+function refuseAPaymentWithoutItsReversalEnd(payment) {
+    if (!(payment.reversibleUntil instanceof Date)) {
+        throw new Error('subscriber_payments."reversibleUntil" is required');
+    }
+}
 
 /** What a settlement takes off what its invoice owes: a reversal adds to it. */
 const signed = (each) =>
@@ -215,6 +229,7 @@ export class MemorySubscriberPayments {
                 each.gatewayRef === payment.gatewayRef,
         );
         if (taken) return null;
+        refuseAPaymentWithoutItsReversalEnd(payment);
         const { at, ...rest } = payment;
         const recorded = {
             id: this.#id('payment'),
@@ -466,6 +481,14 @@ export class MemorySubscriberPayments {
 
     async listPaymentsByInvoice(invoiceId) {
         return structuredClone(this.payments.filter((each) => each.invoiceId === invoiceId));
+    }
+
+    async listBySubscriber(subscriberId) {
+        return structuredClone(
+            this.payments
+                .filter((each) => each.subscriberId === subscriberId)
+                .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1)),
+        );
     }
 
     /** Whether the invoice still owes something, as the attempts' turn reads it. */

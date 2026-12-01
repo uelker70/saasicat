@@ -9490,6 +9490,47 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await collections.accountsInUse(), ['stripe-main', 'stripe-old']);
         });
 
+        test('the payment method types of attempts that are open are listed, each once — planned or sent —, and a settled one is not', async (t) => {
+            const account = await collectable(t, 'tenant-collect-types', [{}, {}, {}, {}, {}]);
+            if (!account) return;
+            const { collections, ids } = account;
+            const [first, second, third, fourth, fifth] = ids;
+            const byDebit = (invoiceId: string): NewInvoiceCollection => ({
+                ...attemptOf(invoiceId),
+                paymentMethodId: 'payment-method-debit',
+                paymentMethodType: 'sepa_debit',
+                paymentMethodRef: 'pm_debit',
+            });
+
+            assert.deepEqual(await collections.typesInUse(), []);
+
+            // Two direct debits that are settled — one paid, one failed — and
+            // two card attempts on their way.
+            const settled = await collections.startAttempt(byDebit(first!));
+            await collections.recordOutcome(
+                settled!.id,
+                { status: 'succeeded', paymentRef: 'pi_1', amountCents: 2368, currency: 'EUR' },
+                STARTED_AT,
+            );
+            const failed = await collections.startAttempt(byDebit(fifth!));
+            await collections.recordOutcome(failed!.id, FAILURE, STARTED_AT);
+            const pending = await collections.startAttempt(attemptOf(second!));
+            await collections.recordOutcome(
+                pending!.id,
+                { status: 'pending', paymentRef: 'pi_2' },
+                STARTED_AT,
+            );
+            await collections.startAttempt(attemptOf(third!));
+
+            assert.deepEqual(await collections.typesInUse(), ['card']);
+
+            // A direct debit planned for the day it announced, not sent yet:
+            // the payment it brings is still to come.
+            await collections.plan(planOf(fourth!, { paymentMethodType: 'sepa_debit' }));
+
+            assert.deepEqual(await collections.typesInUse(), ['card', 'sepa_debit']);
+        });
+
         // @requirement SC-PRIC-034
         test('an attempt not settled is taken on again once its hold is old enough, by one run, and listed until then', async (t) => {
             const account = await collectable(t, 'tenant-collect-hold', [{}, {}, {}]);
@@ -10417,6 +10458,12 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         // -------------------------------------------------------------
 
         const PAID_AT = new Date('2026-02-01T05:30:00.000Z');
+        /**
+         * The end of a payment's reversal period as its recorder decided it:
+         * midnight in Berlin after 120 days from the day `PAID_AT` falls on
+         * there (1 February 2026 → through 1 June).
+         */
+        const REVERSIBLE_UNTIL = new Date('2026-06-01T22:00:00.000Z');
 
         /** A treatment without tax, so an invoice totals what its lines do. */
         const UNTAXED: TaxTreatment = {
@@ -10474,6 +10521,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 amount,
                 currency: 'EUR',
                 at: PAID_AT,
+                reversibleUntil: REVERSIBLE_UNTIL,
                 ...overrides,
             });
             return { ...account, payments, attempts, grosses, paymentOf };
@@ -10537,6 +10585,104 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await payments.findPaymentById(first.payment.id), first.payment);
             assert.equal(await payments.findPaymentById(NO_SUCH_VERSION), null);
             assert.equal(await payments.findPaymentByRef('stripe-other', 'pi_1'), null);
+        });
+
+        test('a payment keeps the end of its reversal period as it was recorded, and a second report leaves it', async (t) => {
+            const account = await payable(t, 'tenant-pay-reversible');
+            if (!account) return;
+            const { payments, attempts, grosses, paymentOf, ids } = account;
+
+            const first = await payments.recordPayment(
+                paymentOf(attempts[0]!, 'pi_1', grosses[0]!),
+            );
+            assert.ok(first, 'the payment was not recorded');
+            assert.deepEqual(first.payment.reversibleUntil, REVERSIBLE_UNTIL);
+
+            // The same payment reported again, by a recorder that would decide
+            // another end: the one it was recorded with stands.
+            assert.equal(
+                await payments.recordPayment(
+                    paymentOf(attempts[0]!, 'pi_1', grosses[0]!, {
+                        reversibleUntil: new Date('2027-03-05T23:00:00.000Z'),
+                    }),
+                ),
+                null,
+            );
+            assert.deepEqual(
+                [
+                    (await payments.findPaymentById(first.payment.id))?.reversibleUntil,
+                    (await payments.findPaymentByRef('stripe-main', 'pi_1'))?.reversibleUntil,
+                    ...(await payments.listPaymentsByInvoice(ids[0]!)).map(
+                        (each) => each.reversibleUntil,
+                    ),
+                ],
+                [REVERSIBLE_UNTIL, REVERSIBLE_UNTIL, REVERSIBLE_UNTIL],
+            );
+        });
+
+        test('the payments of a subscriber are listed, the first first, and no other subscriber’s', async (t) => {
+            const account = await payable(t, 'tenant-pay-listed', 2);
+            if (!account) return;
+            const other = await payable(t, 'tenant-pay-listed-other');
+            if (!other) return;
+            const { payments, attempts, grosses, paymentOf } = account;
+
+            assert.deepEqual(await payments.listBySubscriber(account.subscriberId), []);
+
+            // Recorded out of order: the later payment first.
+            const later = new Date(PAID_AT.getTime() + 60_000);
+            const laterEnd = new Date('2027-03-05T23:00:00.000Z');
+            await payments.recordPayment(
+                paymentOf(attempts[1]!, 'pi_later', grosses[1]!, {
+                    at: later,
+                    reversibleUntil: laterEnd,
+                }),
+            );
+            await payments.recordPayment(paymentOf(attempts[0]!, 'pi_first', grosses[0]!));
+            await other.payments.recordPayment(
+                other.paymentOf(other.attempts[0]!, 'pi_other', other.grosses[0]!),
+            );
+
+            assert.deepEqual(
+                (await payments.listBySubscriber(account.subscriberId)).map((each) => [
+                    each.gatewayRef,
+                    each.reversibleUntil,
+                ]),
+                [
+                    ['pi_first', REVERSIBLE_UNTIL],
+                    ['pi_later', laterEnd],
+                ],
+            );
+            assert.deepEqual(
+                (await payments.listBySubscriber(other.subscriberId)).map(
+                    (each) => each.gatewayRef,
+                ),
+                ['pi_other'],
+            );
+        });
+
+        test('the payments of a subscriber are read on the transaction that recorded one', async (t) => {
+            // Reducing a subscriber reads its payments on the transaction that
+            // holds it; a read beside it runs on another connection, where
+            // nothing the transaction wrote is seen.
+            if (!harness.adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const account = await payable(t, 'tenant-pay-listed-on-its-transaction');
+            if (!account) return;
+            const { payments, attempts, grosses, paymentOf, subscriberId } = account;
+
+            const read = await harness.adapter.transactionRunner.run(async (tx) => {
+                await payments.recordPayment(paymentOf(attempts[0]!, 'pi_1', grosses[0]!), tx);
+                return payments.listBySubscriber(subscriberId, tx);
+            });
+
+            assert.deepEqual(
+                read.map((each) => each.gatewayRef),
+                ['pi_1'],
+                'the read did not see what its transaction wrote',
+            );
         });
 
         // @requirement SC-PRIC-029
@@ -13420,6 +13566,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     // Apart, so the credits they leave arise one after the
                     // other rather than at one moment ordered by their ids.
                     at: new Date(PAID_AT.getTime() + index * 60_000),
+                    reversibleUntil: REVERSIBLE_UNTIL,
                 });
                 assert.ok(recorded, 'a payment was not recorded');
                 return recorded;
@@ -18922,6 +19069,16 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const active = await methods.findActive(earlier.id);
             assert.equal(active?.paymentMethodRef, 'pm_tenant-join-move_new');
             assert.equal(after.into.paymentMethodsInUse, 1);
+            // Its payment is listed for the subscriber it was joined into,
+            // with the end of its reversal period, and no longer for itself.
+            assert.deepEqual(
+                (await account.payments.listBySubscriber(earlier.id)).map((each) => [
+                    each.gatewayRef,
+                    each.reversibleUntil,
+                ]),
+                [['pi_tenant-join-move', REVERSIBLE_UNTIL]],
+            );
+            assert.deepEqual(await account.payments.listBySubscriber(returning.id), []);
             // The gateway's form opened before the join is completed for the
             // subscriber it was joined into, and no longer for the one it was opened for.
             const setup = { gatewayAccount: 'stripe-main', sessionRef: 'cs_tenant-join-move' };

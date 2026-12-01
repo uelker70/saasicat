@@ -60,7 +60,9 @@ import {
     refusesPlannedAttempt,
     sentCollectionOf,
     collectionOutcomeColumns,
+    OPEN_COLLECTION_STATUSES,
     UNSETTLED_COLLECTION_STATUSES,
+    openCollectionTypesOf,
     FOLLOWED_UP_COLLECTION_STATUSES,
     REVERSIBLE_COLLECTION_STATUSES,
     COLLECTION_NOT_SENT_PAID,
@@ -3533,6 +3535,13 @@ export function createMemoryHarness() {
                 ),
             ].sort();
         },
+        async typesInUse() {
+            return openCollectionTypesOf(
+                state.invoiceCollections
+                    .filter((row) => OPEN_COLLECTION_STATUSES.includes(row.status))
+                    .map((row) => row.paymentMethodType),
+            );
+        },
         async listByInvoice(invoiceId) {
             return state.invoiceCollections
                 .filter((row) => row.invoiceId === invoiceId)
@@ -3976,6 +3985,9 @@ export function createMemoryHarness() {
             ) {
                 return null;
             }
+            if (!(payment.reversibleUntil instanceof Date)) {
+                throw new Error('subscriber_payments."reversibleUntil" is required');
+            }
             const row = { id: nextId('payment'), ...subscriberPaymentColumns(payment, invoice) };
             // It settles the invoice that stands in the chain: a replacement,
             // where the invoice it was collected for was cancelled, or none.
@@ -4186,6 +4198,12 @@ export function createMemoryHarness() {
         async listPaymentsByInvoice(invoiceId) {
             return state.payments
                 .filter((row) => row.invoiceId === invoiceId)
+                .map((row) => toSubscriberPaymentRecord(structuredClone(row)));
+        },
+        async listBySubscriber(subscriberId) {
+            return state.payments
+                .filter((row) => row.subscriberId === subscriberId)
+                .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1))
                 .map((row) => toSubscriberPaymentRecord(structuredClone(row)));
         },
         async owedBy(invoiceId) {

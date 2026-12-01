@@ -512,6 +512,18 @@ export class DrizzleSubscriberPaymentRepository implements SubscriberPaymentRepo
         return rows.map(toSubscriberPaymentRecord);
     }
 
+    async listBySubscriber(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberPaymentRecord[]> {
+        const rows = await resolveDb(this.db, tx)
+            .select()
+            .from(subscriberPayments)
+            .where(eq(subscriberPayments.subscriberId, subscriberId))
+            .orderBy(asc(subscriberPayments.recordedAt), asc(subscriberPayments.id));
+        return rows.map(toSubscriberPaymentRecord);
+    }
+
     async owedBy(invoiceId: string, tx?: TransactionContext): Promise<number | null> {
         const db = resolveDb(this.db, tx);
         const invoice = await readInvoice(db, invoiceId);

@@ -13,7 +13,9 @@ import {
     COLLECTION_NOT_SENT_PAID,
     FOLLOWED_UP_COLLECTION_STATUSES,
     REVERSIBLE_COLLECTION_STATUSES,
+    OPEN_COLLECTION_STATUSES,
     UNSETTLED_COLLECTION_STATUSES,
+    openCollectionTypesOf,
     collectionAttemptKey,
     collectionOutcomeColumns,
     lastCollectionOf,
@@ -388,6 +390,13 @@ export function collectionStore(
                         .map((each) => each.gatewayAccount),
                 ),
             ].sort();
+        },
+        async typesInUse() {
+            return openCollectionTypesOf(
+                attempts
+                    .filter((each) => OPEN_COLLECTION_STATUSES.includes(each.status))
+                    .map((each) => each.paymentMethodType),
+            );
         },
     };
     return collections;

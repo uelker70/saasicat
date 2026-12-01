@@ -1003,6 +1003,7 @@ CREATE TABLE "subscriber_payments" (
     "amount" DECIMAL(12,2) NOT NULL,
     "currency" TEXT NOT NULL,
     "recordedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "reversibleUntil" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "subscriber_payments_pkey" PRIMARY KEY ("id")
 );

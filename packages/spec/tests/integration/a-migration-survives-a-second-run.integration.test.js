@@ -156,6 +156,13 @@ const refusedFor = (table) => (error) => {
 const CANCELLATION_MIGRATION = '1.0-an-invoice-is-cancelled.postgres.sql';
 
 /**
+ * The migration that gives a payment the end of its reversal period. A test
+ * that rebuilds the payments with their own migration and then compares the
+ * whole schema runs it after them, as a deploy would.
+ */
+const REVERSAL_END_MIGRATION = '1.0-a-payment-knows-how-long-it-can-be-reversed.postgres.sql';
+
+/**
  * What a contract row records as agreed, where the table records it: the
  * columns and their values for an insert — the notice period, and when the
  * subscriber agreed — or nothing on a shape from before a contract recorded
@@ -2847,6 +2854,7 @@ describe('an invoice is collected through its payment gateway', () => {
 
         await apply(MIGRATION);
         await apply(PAYMENTS_MIGRATION);
+        await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
@@ -2892,6 +2900,7 @@ describe('an invoice is collected through its payment gateway', () => {
         await apply(MIGRATION);
         await apply(MIGRATION);
         await apply(PAYMENTS_MIGRATION);
+        await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
@@ -3039,9 +3048,10 @@ describe('a payment is recorded, and a credit paid out', () => {
         );
 
         await apply(MIGRATION);
+        await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
         assert.equal(await fingerprint(client), reference);
-        // Run again after the cancellation's, it leaves what that one put in place.
+        // Run again after the two that follow it, it leaves what they put in place.
         await apply(MIGRATION);
         assert.equal(await fingerprint(client), reference);
 
@@ -3197,9 +3207,10 @@ describe('an invoice is corrected by a cancellation invoice', () => {
         );
         await client.query(
             'INSERT INTO "subscriber_payments" ("id", "subscriberId", "tenantId", "invoiceId", ' +
-                '"collectionId", "gatewayAccount", "provider", "gatewayRef", "amount", "currency") ' +
+                '"collectionId", "gatewayAccount", "provider", "gatewayRef", "amount", "currency", ' +
+                '"reversibleUntil") ' +
                 "VALUES ('p-1', 's-1', 't-1', 'invoice-1', 'attempt-1', 'stripe-main', 'stripe', " +
-                "'pi_1', 58.31, 'EUR')",
+                "'pi_1', 58.31, 'EUR', NOW() + interval '120 days')",
         );
         // Given back 30 with a case of 20, 10 with one of 25, and 5 with none.
         await client.query(
@@ -4388,5 +4399,217 @@ describe('a confirmation records whether it was made in a test operation, and an
         await apply(MIGRATION);
 
         assert.equal(await operationColumnsOf('contract_confirmations'), 1);
+    });
+});
+
+// A payment recorded before it kept the end of its reversal period is given
+// one by the migration. The file knows neither the payment method nor the
+// installation's zone, so it writes an end that is never before the one the
+// rule would have decided — the longest period, counted from the start of the
+// payment's day in UTC with two days to spare — and a second run leaves every
+// end where it was.
+describe('a payment recorded before it knew how long it can be reversed', () => {
+    const MIGRATION = REVERSAL_END_MIGRATION;
+
+    /** The reference schema as it was before the column, with payments recorded at `moments`. */
+    async function beforeTheColumn(moments) {
+        await freshGround();
+        await client.query('ALTER TABLE "subscriber_payments" DROP COLUMN "reversibleUntil"');
+        // A payment needs a subscriber, an invoice and an attempt before it,
+        // and whose payment it is is not what is asked here: the foreign keys
+        // are not checked for these inserts.
+        await client.query("SET session_replication_role = 'replica'");
+        try {
+            for (const [index, at] of moments.entries()) {
+                await client.query(
+                    `INSERT INTO "subscriber_payments"
+                         ("id", "subscriberId", "tenantId", "invoiceId", "collectionId",
+                          "gatewayAccount", "provider", "gatewayRef", "amount", "currency",
+                          "recordedAt")
+                     VALUES ($1, 's-1', 't-1', 'invoice-1', 'attempt-1', 'main', 'stripe', $2,
+                             58.31, 'EUR', $3::timestamp)`,
+                    [`payment-${index}`, `pi_${index}`, at],
+                );
+            }
+        } finally {
+            await client.query("SET session_replication_role = 'origin'");
+        }
+    }
+
+    const endsOf = async () => {
+        const { rows } = await client.query(
+            `SELECT "id", to_char("reversibleUntil", 'YYYY-MM-DD"T"HH24:MI:SS') AS "end"
+               FROM "subscriber_payments" ORDER BY "id"`,
+        );
+        return rows.map((row) => [row.id, row.end]);
+    };
+
+    const isRequired = async () => {
+        const { rows } = await client.query(
+            `SELECT is_nullable FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'subscriber_payments'
+                AND column_name = 'reversibleUntil'`,
+        );
+        return rows[0]?.is_nullable === 'NO';
+    };
+
+    test('is given 399 days from the start of its day in UTC, and the column comes out required', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00', '2026-07-01 22:30:00.250']);
+
+        await apply(MIGRATION);
+
+        assert.deepEqual(await endsOf(), [
+            ['payment-0', '2027-03-07T00:00:00'],
+            ['payment-1', '2027-08-04T00:00:00'],
+        ]);
+        assert.equal(await isRequired(), true);
+    });
+
+    test('where the rule ends latest against it — half past midnight in Berlin — it is an hour later still', async () => {
+        // 23:30 UTC on 2 November 2026 is 00:30 on the 3rd in Berlin. A direct
+        // debit recorded then keeps 397 days there: through 5 December 2027,
+        // which ends at 23:00 UTC that day.
+        await beforeTheColumn(['2026-11-02 23:30:00']);
+
+        await apply(MIGRATION);
+
+        assert.deepEqual(await endsOf(), [['payment-0', '2027-12-06T00:00:00']]);
+    });
+
+    test('a second run leaves every end where it was, a payment recorded in between with its own included', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00']);
+        await apply(MIGRATION);
+        await client.query("SET session_replication_role = 'replica'");
+        try {
+            await client.query(
+                `INSERT INTO "subscriber_payments"
+                     ("id", "subscriberId", "tenantId", "invoiceId", "collectionId",
+                      "gatewayAccount", "provider", "gatewayRef", "amount", "currency",
+                      "recordedAt", "reversibleUntil")
+                 VALUES ('payment-new', 's-1', 't-1', 'invoice-1', 'attempt-1', 'main', 'stripe',
+                         'pi_new', 58.31, 'EUR', '2026-03-01 10:00:00', '2026-06-29 22:00:00')`,
+            );
+        } finally {
+            await client.query("SET session_replication_role = 'origin'");
+        }
+        const before = await endsOf();
+
+        await apply(MIGRATION);
+
+        assert.deepEqual(await endsOf(), before);
+        assert.deepEqual(before, [
+            ['payment-0', '2027-03-07T00:00:00'],
+            ['payment-new', '2026-06-29T22:00:00'],
+        ]);
+    });
+
+    // What a payment recorded from now on keeps: midnight after the last of
+    // its days, counted in the installation's zone from the day it was
+    // recorded on there. Asked of the database, which knows every zone.
+    const ruleFor = (zone) =>
+        `((date_trunc('day', ("recordedAt" AT TIME ZONE 'UTC') AT TIME ZONE '${zone}')
+            + interval '398 days') AT TIME ZONE '${zone}') AT TIME ZONE 'UTC'`;
+
+    for (const zone of ['Europe/Berlin', 'Asia/Tokyo', 'Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+        test(`is never given an earlier end than a payment recorded in ${zone} would keep, and at most two days more`, async () => {
+            // The first and the last minute of a day in UTC, noon, and both
+            // sides of the hours in which the zones' days begin.
+            await beforeTheColumn([
+                '2026-02-01 00:00:00',
+                '2026-02-01 23:59:59.999',
+                '2026-02-01 12:00:00',
+                '2026-02-01 09:59:59.999',
+                '2026-02-01 10:00:00',
+                '2026-02-01 10:59:59.999',
+                '2026-02-01 11:00:00',
+                '2026-02-01 14:59:59.999',
+                '2026-02-01 15:00:00',
+                '2026-02-01 22:59:59.999',
+                '2026-02-01 23:00:00',
+                // Recorded in summer time, where a zone has one.
+                '2026-07-01 21:59:59.999',
+                '2026-07-01 22:00:00',
+            ]);
+
+            await apply(MIGRATION);
+
+            const { rows } = await client.query(
+                `SELECT "id",
+                        "reversibleUntil" >= ${ruleFor(zone)} AS "notEarlier",
+                        "reversibleUntil" - ${ruleFor(zone)} <= interval '2 days' AS "atMostTwoDaysMore"
+                   FROM "subscriber_payments" ORDER BY "id"`,
+            );
+            assert.equal(rows.length, 13);
+            assert.deepEqual(
+                rows.filter((row) => !row.notEarlier || !row.atMostTwoDaysMore),
+                [],
+            );
+        });
+    }
+
+    test('a table whose rows the role cannot all see stops it, and nothing is filled', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00']);
+        await asOwningRole(async ({ become, leave }) => {
+            await forceRowLevelSecurity('subscriber_payments');
+            await become();
+            await assert.rejects(() => apply(MIGRATION), refusedFor('subscriber_payments'));
+            await client.query('ROLLBACK').catch(() => {});
+            await leave();
+        });
+
+        // The file is one transaction: the column it added went with it.
+        const { rows } = await client.query(
+            `SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'subscriber_payments'
+                AND column_name = 'reversibleUntil'`,
+        );
+        assert.deepEqual(rows, []);
+    });
+
+    test('once the column is required, a second run asks nothing of that role', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00']);
+        await apply(MIGRATION);
+        await asOwningRole(async ({ become, leave }) => {
+            await forceRowLevelSecurity('subscriber_payments');
+            await become();
+            await apply(MIGRATION);
+            await leave();
+            assert.equal(await isRequired(), true);
+        });
+    });
+
+    test('a payment that already carries an end keeps it, where the column was there and not required', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00', '2026-02-02 05:30:00']);
+        await client.query(
+            'ALTER TABLE "subscriber_payments" ADD COLUMN "reversibleUntil" TIMESTAMP(3)',
+        );
+        await client.query(
+            `UPDATE "subscriber_payments" SET "reversibleUntil" = '2026-06-01 22:00:00'
+              WHERE "id" = 'payment-0'`,
+        );
+
+        await apply(MIGRATION);
+
+        assert.deepEqual(await endsOf(), [
+            ['payment-0', '2026-06-01T22:00:00'],
+            ['payment-1', '2027-03-08T00:00:00'],
+        ]);
+        assert.equal(await isRequired(), true);
+    });
+
+    test('an installation without payments is left alone', async () => {
+        await freshGround();
+        await client.query(
+            'DROP TABLE "subscriber_credit_entries", "subscriber_refunds", "subscriber_credits", ' +
+                '"subscription_invoice_settlements", "subscriber_payments" CASCADE',
+        );
+
+        await apply(MIGRATION);
+        await apply(MIGRATION);
+
+        const { rows } = await client.query(
+            `SELECT to_regclass('subscriber_payments') AS payments`,
+        );
+        assert.deepEqual(rows, [{ payments: null }]);
     });
 });
