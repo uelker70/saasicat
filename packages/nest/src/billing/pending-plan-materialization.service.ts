@@ -255,12 +255,19 @@ export class PendingPlanMaterializationService {
      * the old window and the new one, and a change that stays due opens the
      * same window in the next run.
      *
-     * Except where a contract written after that moment is in force — an
-     * add-on booked or a contract renewed while the change was due and not yet
-     * made. A contract cannot be ended before it began, so the new one cannot
-     * reach back over it; the change then takes effect when the run makes it,
-     * window and contract together, and the log says so. Where no contract is
-     * in force at all, nothing stands in the way.
+     * Except where a contract that began at or after that moment is in force —
+     * an add-on booked or a contract renewed while the change was due and not
+     * yet made, or one concluded to begin at that very moment. A contract
+     * cannot be ended before it began, nor at the moment it began, so the new
+     * one cannot reach back over it; the change then takes effect when the run
+     * makes it, window and contract together, and the log says so. Where no
+     * contract is in force at all, nothing stands in the way.
+     *
+     * The question is asked of the moment just before the one scheduled for:
+     * a contract in force then is the one the change ends, as long as it is
+     * still live. A contract that a successor replaced is in force at no
+     * moment, however early — the store reads which contract is live, not
+     * which one was.
      */
     private async takesEffectAt(change: DuePendingPlanChange, now: Date): Promise<Date> {
         const scheduledFor: unknown = change.pendingEffectiveAt;
@@ -273,14 +280,15 @@ export class PendingPlanMaterializationService {
         }
         if (!this.contractFreeze) return scheduledFor;
         const { tenantId } = change;
-        if (await this.contractFreeze.hasContractInForce(tenantId, scheduledFor)) {
+        if (await this.contractFreeze.hasContractInForce(tenantId, momentBefore(scheduledFor))) {
             return scheduledFor;
         }
         if (!(await this.contractFreeze.hasContractInForce(tenantId, now))) return scheduledFor;
         this.logger.log(
             `The scheduled change of tenant ${tenantId} takes effect now rather than at ` +
                 `${scheduledFor.toISOString()}, the moment it was scheduled for: a contract ` +
-                'written after that moment is in force, and the new one cannot begin before it.',
+                'that began at or after that moment is in force, and the new one cannot begin ' +
+                'before it.',
         );
         return now;
     }
@@ -374,6 +382,14 @@ function versionBoundBy(
     const named = change.pendingChangeVersionId ?? null;
     if (named !== null) return named;
     return change.pendingPlan === read.plan ? (read.planVersion?.id ?? null) : null;
+}
+
+/**
+ * The last moment before `moment` a contract's dates can name: they are
+ * stored to the millisecond, and a JavaScript date holds no finer time.
+ */
+function momentBefore(moment: Date): Date {
+    return new Date(moment.getTime() - 1);
 }
 
 /** The stable code a contract refused with, and its values, where it gave them. */

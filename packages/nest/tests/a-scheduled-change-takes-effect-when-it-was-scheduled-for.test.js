@@ -18,7 +18,6 @@ import {
     NO_SCHEDULED_CHANGE,
     calendarMonthsAfterInZone,
     columnsOfPeriodOpened,
-    columnsPutBack,
 } from '@saasicat/core';
 
 import {
@@ -30,7 +29,7 @@ import {
     retirementReach,
 } from '../dist/billing/index.js';
 import { anAccount, line } from './helpers/charge-journal.js';
-import { usageRecord } from './helpers/subscription-fixtures.js';
+import { rowWritingPort, usageRecord } from './helpers/subscription-fixtures.js';
 
 const BERLIN = 'Europe/Berlin';
 const NEW_YORK = 'America/New_York';
@@ -115,26 +114,7 @@ function theRun({
     const state = { row, written: [], checked: [], frozen: [], logged: [], errors: [] };
     const service = new PendingPlanMaterializationService(
         { findDuePendingPlanChanges: async (now) => query(state, now) },
-        {
-            async changePlanImmediate(_tenantId, input) {
-                state.written.push(input);
-                Object.assign(
-                    state.row,
-                    { plan: input.planId, billingCycle: input.cycle },
-                    input.putsBack
-                        ? columnsPutBack(input.putsBack)
-                        : {
-                              ...columnsOfPeriodOpened(
-                                  input.periodStart,
-                                  input.periodEnd,
-                                  input.timeZone,
-                              ),
-                              ...NO_SCHEDULED_CHANGE,
-                          },
-                );
-                return { plan: input.planId, billingCycle: input.cycle, claimed: true };
-            },
-        },
+        rowWritingPort(state.row, state.written),
         { invalidateTenant() {} },
         {
             async assertContractFor(...args) {
