@@ -18,7 +18,6 @@ import {
 import {
     ACTOR,
     NOW,
-    PLAN_VERSIONS_ON_SALE,
     REPLACEMENT,
     RETIRED,
     addOnVersion,
@@ -49,7 +48,6 @@ describe('an installation that retires add-on versions', () => {
             { tenantBilling: { orderlyRetirement: { termsConfirmed } } },
             null,
             null,
-            PLAN_VERSIONS_ON_SALE,
         );
     const listing = {
         listOfVersion: async () => [],
@@ -272,12 +270,10 @@ describe('the date an add-on retirement reaches a booking on', () => {
         assert.deepEqual(reach(bookingOf('t1'), moving).plan, {
             planKey: 'PRO',
             billingCycle: 'YEARLY',
-            features: ['PRO_FEATURE'],
         });
         assert.deepEqual(reach(bookingOf('t1')).plan, {
             planKey: 'STANDARD',
             billingCycle: 'YEARLY',
-            features: ['STANDARD_FEATURE'],
         });
     });
 
@@ -456,6 +452,56 @@ describe('an announcement and the bookings the operator was shown', () => {
 
         assert.equal(error.getResponse().code, 'BUNDLE_RETIREMENT_NOTHING_AFFECTED');
         assert.deepEqual(retirements.rows, []);
+    });
+});
+
+describe('an add-on retirement beside a change to a plan nothing reads any more', () => {
+    // A tenant set to move to a plan the catalogue has since dropped, with no
+    // version named and no plan version to read: whether the replacement runs
+    // beside that plan is its plans, prices and rhythm, never what it holds.
+    const subscriptions = () => [
+        subscriptionOf('t1', {
+            pendingPlan: 'GONE',
+            pendingBillingCycle: 'YEARLY',
+            pendingEffectiveAt: new Date('2027-01-01T00:00:00.000Z'),
+            pendingChangeVersionId: null,
+        }),
+        subscriptionOf('t2'),
+    ];
+    const plansReached = (rows) =>
+        rows.map((row) => [row.subscriptionBundleId, row.planKey, row.planCycle]);
+
+    test('is previewed for every booking, that one beside the plan it moves to', async () => {
+        const { service } = retiring({ subscriptions: subscriptions() });
+
+        const preview = await service.preview(RETIRED.id, REPLACEMENT.id, NOW);
+
+        assert.deepEqual(plansReached(preview.reached), [
+            ['sb-t1', 'GONE', 'YEARLY'],
+            ['sb-t2', 'STANDARD', 'YEARLY'],
+        ]);
+        assert.deepEqual(codesOf(preview), []);
+    });
+
+    test('is announced to every booking', async () => {
+        const { service, port } = retiring({ subscriptions: subscriptions() });
+
+        const result = await service.announce(
+            RETIRED.id,
+            REPLACEMENT.id,
+            ['sb-t1', 'sb-t2'],
+            ACTOR,
+            NOW,
+        );
+
+        assert.deepEqual({ told: result.told, failed: result.failed }, { told: 2, failed: 0 });
+        assert.deepEqual(
+            port.sent.map((notice) => [notice.subscriptionBundleId, notice.planKey]),
+            [
+                ['sb-t1', 'GONE'],
+                ['sb-t2', 'STANDARD'],
+            ],
+        );
     });
 });
 

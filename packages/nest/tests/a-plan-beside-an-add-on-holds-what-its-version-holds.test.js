@@ -6,18 +6,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-    PlansAheadService,
-    bundleRetirementReach,
-    givenPlanCatalogSource,
-} from '../dist/billing/index.js';
-import {
-    NOW,
-    REPLACEMENT,
-    bookingOf,
-    retiring,
-    subscriptionOf,
-} from './helpers/add-on-retirement-fixtures.js';
+import { PlansAheadService, givenPlanCatalogSource } from '../dist/billing/index.js';
+import { subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
 const MOVE = new Date('2027-01-01T00:00:00.000Z');
@@ -161,69 +151,6 @@ describe('a plan a retirement moves to holds what its replacement holds', () => 
         assert.deepEqual(await featuresAhead(service, BOUND), [['BASIC', 'retirement', ['NOTES']]]);
     });
 });
-
-describe('the plan an add-on runs beside on the date an add-on retirement takes effect', () => {
-    const planOnTheDate = (subscription, ahead) =>
-        bundleRetirementReach(bookingOf('t1'), subscription, NOW, 'UTC', ahead).plan;
-    const change = (planKey, features, from = MOVE) => ({
-        planKey,
-        billingCycle: 'YEARLY',
-        features,
-        from,
-        by: 'change',
-    });
-
-    test('holds what the version bound holds where nothing moves it', () => {
-        assert.deepEqual(planOnTheDate(BOUND, []).features, ['DMS']);
-    });
-
-    test('holds what a change to another plan landing by then binds', () => {
-        const ahead = [change('PRO', ['AUDIT'])];
-        assert.deepEqual(planOnTheDate(changeTo('PRO'), ahead), {
-            planKey: 'PRO',
-            billingCycle: 'YEARLY',
-            features: ['AUDIT'],
-        });
-    });
-
-    test('holds what a newer version of the same plan landing by then binds', () => {
-        const ahead = [change('STANDARD', ['DMS', 'CALENDAR'])];
-        const plan = planOnTheDate(changeTo('STANDARD', { pendingChangeVersionId: 'pv-2' }), ahead);
-        assert.deepEqual(plan.features, ['DMS', 'CALENDAR']);
-    });
-
-    test('holds what the replacement of a retirement taking effect by then holds', () => {
-        const ahead = [{ ...change('BASIC', ['NOTES']), by: 'retirement' }];
-        assert.deepEqual(planOnTheDate(BOUND, ahead).features, ['NOTES']);
-    });
-
-    test('is not guessed where the plans ahead leave out a change that lands by then', () => {
-        assert.throws(
-            () => planOnTheDate(changeTo('PRO'), []),
-            /do not list the change it has scheduled/,
-        );
-    });
-});
-
-describe('a run over many bookings', () => {
-    test('reads the version two scheduled changes bind once', async () => {
-        const plans = versions({ byId: { 'pv-pro-3': { id: 'pv-pro-3', features: ['AUDIT'] } } });
-        const toPro = { pendingChangeVersionId: 'pv-pro-3', ...changeFields() };
-        const { service } = retiring({
-            subscriptions: [subscriptionOf('t1', toPro), subscriptionOf('t2', toPro)],
-            bookings: [bookingOf('t1'), bookingOf('t2')],
-            plans,
-        });
-
-        await service.preview(bookingOf('t1').bundleVersionId, REPLACEMENT.id, NOW);
-
-        assert.deepEqual(plans.reads, [['id', 'pv-pro-3']]);
-    });
-});
-
-function changeFields() {
-    return { pendingPlan: 'PRO', pendingBillingCycle: 'YEARLY', pendingEffectiveAt: MOVE };
-}
 
 describe('an activation books its add-ons beside the version it bound', () => {
     test('read back once after the plan is set', async () => {

@@ -1,9 +1,11 @@
-// Where the platform is composed, the plans a subscription is set to move to
-// are read from the plan versions and, failing that, from the catalogue — by
-// the service the add-on routes ask, and by the add-on retirements. Both read
-// through optional injections, so what proves they are bound is the platform
-// itself, started: a scheduled change whose version neither holds is refused
-// with a sentence that names each of them as asked, not as missing.
+// Where the platform is composed, what the plan a subscription is set to move
+// to holds is read from the plan versions and, failing that, from the
+// catalogue, by the service the add-on routes ask. It reads through optional
+// injections, so what proves they are bound is the platform itself, started: a
+// scheduled change whose version neither holds is refused with a sentence that
+// names each of them as asked, not as missing. An add-on retirement asks only
+// whether an add-on runs beside those plans, so it reads nothing of the kind,
+// and the same change stops none of its answers.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,6 +43,17 @@ const BOOKING = {
     canceledAt: new Date('2026-05-01T00:00:00.000Z'),
     canceledEffectiveAt: new Date('2099-01-01T00:00:00.000Z'),
 };
+
+/** An add-on version priced alike beside every plan, in both rhythms. */
+const pricedForEveryPlan = (id) => ({
+    id,
+    bundleId: 'b-archive',
+    bundleKey: 'ARCHIVE',
+    compatibility: {},
+    pricingOverrides: [],
+    monthlyNet: '9.90',
+    yearlyNet: '99.00',
+});
 
 /** The notices of a subscription that was told nothing. */
 const TOLD_NOTHING = { listForSubscription: async () => [] };
@@ -87,7 +100,7 @@ describe('the plans a subscription is set to move to, where the platform is comp
         await moduleRef.close();
     });
 
-    test('are asked the same way by an add-on retirement', async () => {
+    test('are not read by an add-on retirement, which asks only whether the add-on runs beside them', async () => {
         const moduleRef = await started({
             tenantBilling: {
                 bundleVersionRetirements: {
@@ -101,13 +114,17 @@ describe('the plans a subscription is set to move to, where the platform is comp
                 subscriptionUsagePort: { listByIds: async () => [{ subscription: MOVING }] },
             },
             entitlement: { subscriptionBundleRepository: { findById: async () => BOOKING } },
-            catalog: { bundleRepository: { findVersionById: async (id) => ({ id }) } },
+            catalog: {
+                bundleRepository: { findVersionById: async (id) => pricedForEveryPlan(id) },
+            },
         });
         const retirements = moduleRef.get(BundleVersionRetirementService, { strict: false });
-        await assert.rejects(
-            () => retirements.refusalToReinstate('sub-1', 'sb-1', new Date('2026-06-01T00:00:00Z')),
-            { message: BOTH_ASKED },
+        const refusal = await retirements.refusalToReinstate(
+            'sub-1',
+            'sb-1',
+            new Date('2026-06-01T00:00:00Z'),
         );
+        assert.equal(refusal?.code, 'BUNDLE_RETIREMENT_REINSTATE_REFUSED');
         await moduleRef.close();
     });
 });

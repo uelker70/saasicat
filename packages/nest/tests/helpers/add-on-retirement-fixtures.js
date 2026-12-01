@@ -80,20 +80,10 @@ export function catalogueOf(versions, { deleted = [] } = {}) {
     return bundles;
 }
 
-/** The plan versions on sale, each holding one feature named after its plan. */
-export const PLAN_VERSIONS_ON_SALE = {
-    async findActivePlanVersion(planKey) {
-        return {
-            id: `pv-${planKey.toLowerCase()}-1`,
-            planId: planKey,
-            features: [`${planKey}_FEATURE`],
-        };
-    },
-};
-
 /**
  * The plans `subscription` is set to move to by the change it scheduled, as
- * `PlansAhead` lists them over `PLAN_VERSIONS_ON_SALE`: none where it has none.
+ * `PlansAhead` lists them where each plan's version on sale holds one feature
+ * named after its plan: none where it has none.
  */
 export function plansAheadListing(subscription) {
     const { pendingPlan, pendingEffectiveAt } = subscription;
@@ -219,7 +209,6 @@ export function retiring({
     notices = noticeRecord(),
     port = sendingPort(),
     timeZone,
-    plans = PLAN_VERSIONS_ON_SALE,
 } = {}) {
     const retirements = announcementStore();
     const audited = [];
@@ -270,7 +259,6 @@ export function retiring({
         { timeZone, tenantBilling: { orderlyRetirement: { termsConfirmed } } },
         null,
         { log: async (entry) => audited.push(entry) },
-        plans,
     );
     return {
         service,

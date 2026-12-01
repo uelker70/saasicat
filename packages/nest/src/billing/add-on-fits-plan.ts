@@ -26,10 +26,17 @@ import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
  */
 export type AddOnMisfit = 'not-allowed' | 'not-priced' | 'longer-rhythm';
 
-/** A plan an add-on runs beside: its key, the rhythm it is billed in, and what it holds. */
-export interface PlanBeside {
+/**
+ * A plan an add-on runs beside, as far as whether it can run there: its key
+ * and the rhythm it is billed in (`addOnMisfits`).
+ */
+export interface PlanInRhythm {
     readonly planKey: string;
     readonly billingCycle: BillingCycle;
+}
+
+/** A plan an add-on runs beside: its key, the rhythm it is billed in, and what it holds. */
+export interface PlanBeside extends PlanInRhythm {
     /**
      * The features of the version the subscription is bound to beside the
      * add-on — or, for a plan it is not on yet, of the version it would be
@@ -43,12 +50,15 @@ export interface PlanBeside {
     readonly features: readonly string[];
 }
 
-/** A plan a subscription is already set to move to, and when it moves there. */
-export interface PlanAhead extends PlanBeside {
+/** A plan a subscription is already set to move to, in its rhythm, and when it moves there. */
+export interface PlanInRhythmAhead extends PlanInRhythm {
     readonly from: Date;
     /** What moves it there: a change it scheduled itself, or a retirement it was told of. */
     readonly by?: 'change' | 'retirement';
 }
+
+/** A plan a subscription is already set to move to, with what it holds, and when it moves there. */
+export interface PlanAhead extends PlanBeside, PlanInRhythmAhead {}
 
 /**
  * Every reason `version`, billed in `addOnCycle`, cannot run beside `plan`, in
@@ -61,7 +71,7 @@ export interface PlanAhead extends PlanBeside {
  */
 export function addOnMisfits(
     version: BundleVersionRow,
-    plan: PlanBeside,
+    plan: PlanInRhythm,
     addOnCycle: BillingCycle,
 ): AddOnMisfit[] {
     const misfits: AddOnMisfit[] = [];
@@ -80,7 +90,7 @@ export function addOnMisfits(
  * of a booking not made yet is open; a booking keeps its rhythm, so one rhythm
  * has to serve every plan it meets.
  */
-export function bookableBeside(version: BundleVersionRow, plans: readonly PlanBeside[]): boolean {
+export function bookableBeside(version: BundleVersionRow, plans: readonly PlanInRhythm[]): boolean {
     return (['MONTHLY', 'YEARLY'] as const).some((cycle) =>
         plans.every((plan) => addOnMisfits(version, plan, cycle).length === 0),
     );
@@ -93,7 +103,7 @@ export function bookableBeside(version: BundleVersionRow, plans: readonly PlanBe
 export function misfitRefusal(
     misfit: AddOnMisfit,
     version: BundleVersionRow,
-    plan: PlanBeside,
+    plan: PlanInRhythm,
     addOnCycle: BillingCycle,
 ): BundleBookingRefusal {
     switch (misfit) {

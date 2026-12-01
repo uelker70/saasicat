@@ -6115,7 +6115,7 @@ paid for twice), or bookable. The judgement travels with the prices the store al
 | the add-on preview reads the plan's version on sale                                     | the version the subscription is bound to                                                                               |
 | `SubscriptionUsageRecord.planVersion`                                                   | `+ features: readonly string[]`, required                                                                              |
 | `PlanBeside` `{ planKey, billingCycle }` (`@saasicat/nest/billing`), and so `PlanAhead` | `+ features: readonly string[]`, required: the features of that plan's version                                         |
-| `bundleRetirementReach(booking, sub, toldAt, timeZone, ahead = [])`                     | `ahead` required — `PlansAheadService.of(sub)` lists it — and `sub` carries `id` and `planVersion`                     |
+| `bundleRetirementReach(booking, sub, toldAt, timeZone, ahead = [])`                     | `ahead` required — `PlansAheadService.of(sub)` lists it; key and rhythm are all it reads                               |
 | `SubscriptionBundlesService.addBundleToSubscription(input)`, `.reactivateBundle(input)` | `input.planFeatures`, required: the features of the plan version bound                                                 |
 | `SubscriptionBundlesService.resolvePricesFor(planKey, bundleVersionIds)`                | `resolvePricesFor({ planKey, features }, subscriptionId, bundleVersionIds)`; each entry `+ standing`                   |
 | `SubscriptionBundlePreviewService.previewAdd(ctx, …)`                                   | `ctx.planFeatures`, required                                                                                           |
@@ -6171,9 +6171,11 @@ paid for twice), or bookable. The judgement travels with the prices the store al
    table**, hand it the features of the plan version it stands for: the version bound, for the plan
    a subscription is on (`sub.planVersion.features`). A test that builds
    `SubscriptionBundlePreviewService` by hand drops its third argument; one that builds
-   `PlansAheadService` or `BundleVersionRetirementService` by hand passes the plan repository and
-   the plan catalogue last, or the version a scheduled change binds cannot be read and the call
-   fails with an error naming what is missing. Nest injects both.
+   `PlansAheadService` by hand passes the plan repository and the plan catalogue last, or the
+   version a scheduled change binds cannot be read and the call fails with an error naming what is
+   missing. Nest injects both. An add-on retirement asks only whether the replacement runs beside a
+   plan, never what the plan holds, so it reads no plan version: `bundleRetirementReach` takes and
+   returns plans as `PlanInRhythm` `{ planKey, billingCycle }`.
 
 5. **Where you mount `TenantBundleStore` yourself**, pass `standings`: the `standing` of each entry
    `useTenantBilling().loadBundlePrices(ids)` returns, by bundle version. `TenantPlanSection` does

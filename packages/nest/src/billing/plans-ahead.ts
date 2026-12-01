@@ -1,14 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import type {
-    PlanCatalog,
-    PlanRepository,
-    PlanVersionRow,
-    SubscriptionUsageRecord,
-    VersionRetiredNotice,
-} from '@saasicat/core';
+import type { PlanRepository, SubscriptionUsageRecord, VersionRetiredNotice } from '@saasicat/core';
 
 import { PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
-import type { PlanAhead } from './add-on-fits-plan.js';
+import type { PlanAhead, PlanInRhythmAhead } from './add-on-fits-plan.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { findPlan } from './plan-helpers.js';
@@ -94,45 +88,6 @@ function whatIsMissing(
     return `${onSale}, and ${catalogue}`;
 }
 
-/**
- * `sources` with each version, each plan's version on sale at a moment and the
- * catalogue read once: a run over many subscriptions meets the same few.
- */
-export function readOnce(sources: ScheduledChangeSources): ScheduledChangeSources {
-    const { plans, catalogs } = sources;
-    const findVersionById = plans?.findVersionById?.bind(plans);
-    const findActivePlanVersion = plans?.findActivePlanVersion?.bind(plans);
-    const byId = new Map<string, Promise<PlanVersionRow | null>>();
-    const onSale = new Map<string, Promise<PlanVersionRow | null>>();
-    let catalog: Promise<PlanCatalog> | null = null;
-    return {
-        plans: plans && {
-            ...(findVersionById && {
-                findVersionById: (versionId: string) =>
-                    remembered(byId, versionId, () => findVersionById(versionId)),
-            }),
-            ...(findActivePlanVersion && {
-                findActivePlanVersion: (planKey: string, asOf?: Date) =>
-                    remembered(onSale, `${planKey}@${asOf?.toISOString() ?? ''}`, () =>
-                        findActivePlanVersion(planKey, asOf),
-                    ),
-            }),
-        },
-        catalogs: catalogs && {
-            origin: catalogs.origin,
-            current: () => (catalog ??= catalogs.current()),
-        },
-    };
-}
-
-function remembered<T>(known: Map<string, T>, key: string, read: () => T): T {
-    const seen = known.get(key);
-    if (seen !== undefined) return seen;
-    const fresh = read();
-    known.set(key, fresh);
-    return fresh;
-}
-
 async function featuresOnSale(
     planKey: string,
     asOf: Date,
@@ -150,10 +105,9 @@ export interface PlansAhead {
 }
 
 /**
- * The plans `subscription` is set to move to, given `told`: the retirements of
- * the version it is on that reached it, and `changeFeatures`: what the version
- * its scheduled change binds holds (`featuresTheChangeBinds`). It gets there in
- * two ways.
+ * The plans `subscription` is set to move to, in the rhythm each is billed in,
+ * given `told`: the retirements of the version it is on that reached it. It
+ * gets there in two ways.
  *
  * - A change it scheduled itself, from the day that change lands, in the
  *   rhythm it lands in. A change of rhythm alone is one too: the same plan in
@@ -165,6 +119,26 @@ export interface PlansAhead {
  *   sets no plan ahead either. It counts even where a scheduled change would
  *   take the subscription off the version first, since that change can still
  *   be withdrawn, and the retirement would then move it after all.
+ *
+ * Enough to ask whether an add-on runs beside them (`addOnMisfits`); what they
+ * hold is `plansAheadOf`.
+ */
+export function plansInRhythmAheadOf(
+    subscription: PlansAheadSubject,
+    told: readonly VersionRetiredNotice[],
+): PlanInRhythmAhead[] {
+    const change = scheduledChangeAhead(subscription);
+    return [
+        ...(change ? [change] : []),
+        ...told.map((retirement) => retirementAhead(subscription, retirement)),
+    ];
+}
+
+/**
+ * The plans `subscription` is set to move to (`plansInRhythmAheadOf`), each
+ * with what it holds: the version its scheduled change binds holds
+ * `changeFeatures` (`featuresTheChangeBinds`), and a retirement's plan what
+ * its replacement holds.
  */
 export function plansAheadOf(
     subscription: PlansAheadSubject,
@@ -172,7 +146,8 @@ export function plansAheadOf(
     changeFeatures: readonly string[] | null,
 ): PlanAhead[] {
     const ahead: PlanAhead[] = [];
-    if (subscription.pendingPlan && subscription.pendingEffectiveAt) {
+    const change = scheduledChangeAhead(subscription);
+    if (change) {
         if (changeFeatures === null) {
             throw new Error(
                 `The features of the version the change scheduled for subscription ` +
@@ -180,25 +155,38 @@ export function plansAheadOf(
                     '(featuresTheChangeBinds).',
             );
         }
-        ahead.push({
-            planKey: subscription.pendingPlan,
-            billingCycle: rhythmTheChangeLandsIn(subscription),
-            features: changeFeatures,
-            from: subscription.pendingEffectiveAt,
-            by: 'change',
-        });
+        ahead.push({ ...change, features: changeFeatures });
     }
     for (const retirement of told) {
-        const from = new Date(retirement.effectiveAt);
         ahead.push({
-            planKey: retirement.replacement.planKey,
-            billingCycle: rhythmAt(subscription, from),
+            ...retirementAhead(subscription, retirement),
             features: retirement.replacement.features,
-            from,
-            by: 'retirement',
         });
     }
     return ahead;
+}
+
+function scheduledChangeAhead(subscription: PlansAheadSubject): PlanInRhythmAhead | null {
+    if (!subscription.pendingPlan || !subscription.pendingEffectiveAt) return null;
+    return {
+        planKey: subscription.pendingPlan,
+        billingCycle: rhythmTheChangeLandsIn(subscription),
+        from: subscription.pendingEffectiveAt,
+        by: 'change',
+    };
+}
+
+function retirementAhead(
+    subscription: PlansAheadSubject,
+    retirement: VersionRetiredNotice,
+): PlanInRhythmAhead {
+    const from = new Date(retirement.effectiveAt);
+    return {
+        planKey: retirement.replacement.planKey,
+        billingCycle: rhythmAt(subscription, from),
+        from,
+        by: 'retirement',
+    };
 }
 
 /** The plans a subscription is set to move to (`plansAheadOf`), its retirements read where they are configured. */
