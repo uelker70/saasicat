@@ -167,8 +167,15 @@ export function drizzlePersistence(options: DrizzlePersistenceOptions): SaaSiCat
             tenantDeletions: provide(
                 (client) => new DrizzleTenantDeletionRepository(client, options.notAdopted),
             ),
-            // The record of each reduction of a subscriber, kept with it.
-            subscriberShrinks: provide((client) => new DrizzleSubscriberShrinkRepository(client)),
+            // The record of each reduction of a subscriber, kept with it. A
+            // reduction forgets the recipients of notices, so a schema without
+            // the notices has none.
+            subscriberShrinks: unless(
+                'core.subscriberShrinks',
+                provide(
+                    (client) => new DrizzleSubscriberShrinkRepository(client, options.notAdopted),
+                ),
+            ),
             termsArchive: unless(
                 'core.termsArchive',
                 provide((client) => new DrizzleTermsArchive(client)),

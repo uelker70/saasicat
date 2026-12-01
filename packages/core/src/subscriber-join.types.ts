@@ -70,6 +70,12 @@ export interface SubscriberJoinSide {
      * while this is none.
      */
     deletionsUnderWay: number;
+    /**
+     * Whether a reduction of it is under way. A join moves the records of its
+     * reductions with it, and the subscriber it is joined into can have one
+     * open at most, so the one joined is joined once its own has closed.
+     */
+    reductionUnderWay: boolean;
 }
 
 /** Everything a join is decided from: both sides, and what the subscriber joined holds. */

@@ -1,18 +1,49 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+    and,
+    asc,
+    desc,
+    eq,
+    exists,
+    gt,
+    isNotNull,
+    isNull,
+    lt,
+    notExists,
+    or,
+    sql,
+} from 'drizzle-orm';
 import {
     type GatewayCustomerToForget,
+    type OptionalCanonicalModel,
+    type SubscriberShrinkClose,
     type SubscriberShrinkFailure,
     type SubscriberShrinkNotBegun,
     type SubscriberShrinkRecord,
     type SubscriberShrinkRepository,
     type TransactionContext,
+    SHRUNK_CONTACT_FIELDS,
+    contactHeldBy,
+    forgottenCustomersOf,
     gatewayCustomersColumn,
+    gatewayCustomersToForget,
+    shrinkForgottenColumn,
     toSubscriberShrinkRecord,
     withCustomerForgotten,
 } from '@saasicat/core';
 import { resolveDb, type DrizzleClient } from './client.js';
-import { subscriberShrinks, subscriberTenants, subscribers } from './schema.js';
+import {
+    subscriberJoins,
+    subscriberPaymentMethodSetups,
+    subscriberPaymentMethods,
+    subscriberShrinks,
+    subscriberTenants,
+    subscribers,
+    subscriptionNotices,
+} from './schema.js';
+
+/** The values that empty the contact fields a reduction forgets. */
+const EMPTIED = Object.fromEntries(SHRUNK_CONTACT_FIELDS.map((field) => [field, null]));
 
 /**
  * `SubscriberShrinkRepository` against the canonical `subscriber_shrinks`
@@ -23,7 +54,96 @@ import { subscriberShrinks, subscriberTenants, subscribers } from './schema.js';
  * database lets one through and the other finds what the first one left.
  */
 export class DrizzleSubscriberShrinkRepository implements SubscriberShrinkRepository {
-    constructor(private readonly db: DrizzleClient) {}
+    private readonly joinsKept: boolean;
+
+    constructor(
+        private readonly db: DrizzleClient,
+        notAdopted: readonly OptionalCanonicalModel[] = [],
+    ) {
+        this.joinsKept = !notAdopted.includes('SubscriberJoin');
+    }
+
+    /**
+     * One statement. A notice names its tenant, not its subscriber, so the
+     * notices of a subscriber are those of the tenants it was linked to. A
+     * subscriber joined into another is left out: it takes no row, so no
+     * reduction could begin for it.
+     */
+    async listCandidates(page: { limit: number; after?: string }): Promise<string[]> {
+        const ofSubscriber = eq(subscriberTenants.subscriberId, subscribers.id);
+        const linked = this.db
+            .select({ id: subscriberTenants.id })
+            .from(subscriberTenants)
+            .where(and(ofSubscriber, isNull(subscriberTenants.unlinkedAt)));
+        const methods = this.db
+            .select({ id: subscriberPaymentMethods.id })
+            .from(subscriberPaymentMethods)
+            .where(eq(subscriberPaymentMethods.subscriberId, subscribers.id));
+        const setups = this.db
+            .select({ id: subscriberPaymentMethodSetups.id })
+            .from(subscriberPaymentMethodSetups)
+            .where(eq(subscriberPaymentMethodSetups.subscriberId, subscribers.id));
+        const told = this.db
+            .select({ id: subscriptionNotices.id })
+            .from(subscriberTenants)
+            .innerJoin(
+                subscriptionNotices,
+                eq(subscriptionNotices.tenantId, subscriberTenants.tenantId),
+            )
+            .where(
+                and(
+                    ofSubscriber,
+                    isNotNull(subscriptionNotices.deliveredAt),
+                    isNull(subscriptionNotices.recipientsForgottenAt),
+                ),
+            );
+        const joined = this.db
+            .select({ id: subscriberJoins.id })
+            .from(subscriberJoins)
+            .where(eq(subscriberJoins.fromSubscriberId, subscribers.id));
+        const rows = await this.db
+            .select({ id: subscribers.id })
+            .from(subscribers)
+            .where(
+                and(
+                    gt(subscribers.id, page.after ?? ''),
+                    notExists(linked),
+                    this.joinsKept ? notExists(joined) : undefined,
+                    or(
+                        ...SHRUNK_CONTACT_FIELDS.map((field) => isNotNull(subscribers[field])),
+                        exists(methods),
+                        exists(setups),
+                        exists(told),
+                    ),
+                ),
+            )
+            .orderBy(asc(subscribers.id))
+            .limit(page.limit);
+        return rows.map((row) => row.id);
+    }
+
+    async gatewayCustomersOf(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<GatewayCustomerToForget[]> {
+        const db = resolveDb(this.db, tx);
+        const methods = await db
+            .select({
+                gatewayAccount: subscriberPaymentMethods.gatewayAccount,
+                customerRef: subscriberPaymentMethods.customerRef,
+                paymentMethodRef: subscriberPaymentMethods.paymentMethodRef,
+            })
+            .from(subscriberPaymentMethods)
+            .where(eq(subscriberPaymentMethods.subscriberId, subscriberId));
+        const setups = await db
+            .select({
+                gatewayAccount: subscriberPaymentMethodSetups.gatewayAccount,
+                customerRef: subscriberPaymentMethodSetups.customerRef,
+            })
+            .from(subscriberPaymentMethodSetups)
+            .where(eq(subscriberPaymentMethodSetups.subscriberId, subscriberId));
+        return gatewayCustomersToForget(methods, setups);
+    }
 
     /**
      * Under the subscriber's lock, which a tenant being linked waits for: the
@@ -141,6 +261,129 @@ export class DrizzleSubscriberShrinkRepository implements SubscriberShrinkReposi
                 attempts: sql`${subscriberShrinks.attempts} + 1`,
             })
             .where(and(eq(subscriberShrinks.id, id), isNull(subscriberShrinks.closedAt)));
+    }
+
+    /**
+     * The subscriber's lock first, then the reduction's row, the order `begin`
+     * takes them in: a tenant being linked waits, so what is decided here
+     * still holds when it is written.
+     */
+    async close(
+        id: string,
+        close: SubscriberShrinkClose,
+        at: Date,
+        tx: TransactionContext,
+    ): Promise<SubscriberShrinkRecord | 'tenant-linked' | null> {
+        const db = resolveDb(this.db, tx);
+        const [found] = await db
+            .select({ subscriberId: subscriberShrinks.subscriberId })
+            .from(subscriberShrinks)
+            .where(eq(subscriberShrinks.id, id));
+        if (!found) return null;
+        const subscriberId = found.subscriberId;
+        const [held] = await db
+            .select()
+            .from(subscribers)
+            .where(eq(subscribers.id, subscriberId))
+            .for('update');
+        const [row] = await db
+            .select()
+            .from(subscriberShrinks)
+            .where(eq(subscriberShrinks.id, id))
+            .for('update');
+        if (!row || row.closedAt !== null) return null;
+        const { customers } = toSubscriberShrinkRecord(row);
+        const shrinks = close.outcome === 'shrunk';
+        if (shrinks) {
+            const [linked] = await db
+                .select({ id: subscriberTenants.id })
+                .from(subscriberTenants)
+                .where(
+                    and(
+                        eq(subscriberTenants.subscriberId, subscriberId),
+                        isNull(subscriberTenants.unlinkedAt),
+                    ),
+                )
+                .limit(1);
+            if (linked) return 'tenant-linked';
+        }
+        // Only the rows at a customer the gateway confirmed gone: one at
+        // another customer can still be collected with, or still has to be
+        // forgotten there first.
+        const gone = forgottenCustomersOf(customers);
+        let paymentMethods = 0;
+        let paymentMethodSetups = 0;
+        if (gone.length > 0) {
+            const deletedMethods = await db
+                .delete(subscriberPaymentMethods)
+                .where(
+                    and(
+                        eq(subscriberPaymentMethods.subscriberId, subscriberId),
+                        or(
+                            ...gone.map((customer) =>
+                                and(
+                                    eq(
+                                        subscriberPaymentMethods.gatewayAccount,
+                                        customer.gatewayAccount,
+                                    ),
+                                    eq(subscriberPaymentMethods.customerRef, customer.customerRef),
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                .returning({ id: subscriberPaymentMethods.id });
+            const deletedSetups = await db
+                .delete(subscriberPaymentMethodSetups)
+                .where(
+                    and(
+                        eq(subscriberPaymentMethodSetups.subscriberId, subscriberId),
+                        or(
+                            ...gone.map((customer) =>
+                                and(
+                                    eq(
+                                        subscriberPaymentMethodSetups.gatewayAccount,
+                                        customer.gatewayAccount,
+                                    ),
+                                    eq(
+                                        subscriberPaymentMethodSetups.customerRef,
+                                        customer.customerRef,
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                .returning({ id: subscriberPaymentMethodSetups.id });
+            paymentMethods = deletedMethods.length;
+            paymentMethodSetups = deletedSetups.length;
+        }
+        const contact = shrinks && held ? contactHeldBy(held) : [];
+        if (contact.length > 0) {
+            await db
+                .update(subscribers)
+                .set({ ...EMPTIED, updatedAt: at })
+                .where(eq(subscribers.id, subscriberId));
+        }
+        const [closed] = await db
+            .update(subscriberShrinks)
+            .set({
+                closedAt: at,
+                claimedAt: null,
+                outcome: close.outcome,
+                abandonedBecause: close.outcome === 'abandoned' ? close.because : null,
+                customers: [],
+                forgotten: shrinkForgottenColumn({
+                    contact,
+                    paymentMethods,
+                    paymentMethodSetups,
+                    notices: close.outcome === 'shrunk' ? close.notices : 0,
+                    customers,
+                }),
+            })
+            .where(eq(subscriberShrinks.id, id))
+            .returning();
+        return closed ? toSubscriberShrinkRecord(closed) : null;
     }
 
     async findOpen(

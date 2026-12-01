@@ -22,7 +22,7 @@ export const OPTIONAL_CANONICAL_MODELS = {
     // `tenantBilling.notices.record` names another place for the notices.
     // `TENANT_SERVING_MEMBERS` names it for that, and the schema check reads it
     // from there.
-    SubscriptionNotice: ['tenantBilling.subscriptionNotices'],
+    SubscriptionNotice: ['tenantBilling.subscriptionNotices', 'core.subscriberShrinks'],
     VersionRetirement: ['tenantBilling.versionRetirements'],
     BundleVersionRetirement: ['tenantBilling.bundleVersionRetirements'],
     FeatureWithdrawal: ['tenantBilling.featureWithdrawals'],

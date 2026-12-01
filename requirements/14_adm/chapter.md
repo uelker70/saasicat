@@ -1785,6 +1785,10 @@ _Tested by:_
         - for a subscriber joined already, either way
         - for a subscriber nobody keeps
         - where what it would do changed since the preview, with the preview as it stands
+    - a join while the subscriber to join is being reduced to what its documents need
+        - is refused, naming it, and nothing moves
+        - is made into a subscriber that is being reduced: it gains the tenant, and its reduction is
+          abandoned for it
     - a join while a deletion of either subscriber's tenants is under way
         - is refused into a subscriber whose tenant is being deleted, naming it, and nothing moves
         - is refused from a subscriber whose tenant is being deleted, naming it
@@ -3190,6 +3194,8 @@ _Tested by:_
     - a join is refused, the first that holds in this order
         - label
         - none where the two can be joined, and a preview asks nothing of the request
+        - none where the earlier subscriber is being reduced: its reduction is abandoned for the
+          tenant it gains
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - the operator joins a returning customer's subscriber into the one it had
         - the preview puts both side by side and says what moves, is replaced and corrected

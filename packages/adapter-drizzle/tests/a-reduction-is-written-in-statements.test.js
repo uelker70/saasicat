@@ -8,13 +8,18 @@
 // for a linked tenant and leaves a second reduction to the unique key, which
 // state a claim, a release and a failure name, and that a customer is marked
 // under the lock of the reduction's row and written only where the mark
-// changes something.
+// changes something, that the candidates are asked for every contact field a
+// reduction empties and leave out a subscriber joined into another, and that a
+// close takes the subscriber's lock before the reduction's and deletes only
+// what was at the customers confirmed gone.
 
 // @requirement SC-COMP-010 — An integrator's own data access translates; it does not decide
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { drizzle } from 'drizzle-orm/pg-proxy';
+
+import { SHRUNK_CONTACT_FIELDS } from '@saasicat/core';
 
 import { DrizzleSubscriberShrinkRepository } from '../dist/index.js';
 
@@ -57,7 +62,7 @@ const row = ({
  * on the same recorder — the statements are what is asked, not how it is
  * isolated.
  */
-function recordingDb(script = []) {
+function recordingDb(script = [], notAdopted = []) {
     const statements = [];
     const db = drizzle(async (sql, params, method) => {
         statements.push({ sql, params, method });
@@ -65,7 +70,7 @@ function recordingDb(script = []) {
         return { rows: answer ? answer[1] : [] };
     });
     db.transaction = async (work) => work(db);
-    return { db, statements, repo: new DrizzleSubscriberShrinkRepository(db) };
+    return { db, statements, repo: new DrizzleSubscriberShrinkRepository(db, notAdopted) };
 }
 
 const kindOf = ({ sql }) => sql.trim().split(/\s/, 1)[0].toLowerCase();
@@ -239,4 +244,184 @@ describe('what a run met and what is read', () => {
             /order by "subscriber_shrinks"\."startedAt" desc, "subscriber_shrinks"\."id" desc/,
         );
     });
+});
+
+describe('the candidates', () => {
+    test('are asked for in one statement that names every contact field a reduction empties', async () => {
+        const { repo, statements } = recordingDb([[/from "subscribers"/i, [['s-1'], ['s-2']]]]);
+
+        const found = await repo.listCandidates({ limit: 50, after: 's-0' });
+
+        assert.deepEqual(found, ['s-1', 's-2']);
+        assert.equal(statements.length, 1);
+        const [{ sql, params }] = statements;
+        for (const field of SHRUNK_CONTACT_FIELDS) {
+            assert.ok(
+                sql.includes(`"subscribers"."${field}" is not null`),
+                `${field} is not asked for`,
+            );
+        }
+        assert.match(sql, /"subscribers"\."id" > \$1/);
+        assert.match(
+            sql,
+            /not exists \(select "id" from "subscriber_tenants" where \("subscriber_tenants"\."subscriberId" = "subscribers"\."id" and "subscriber_tenants"\."unlinkedAt" is null\)\)/,
+        );
+        assert.match(
+            sql,
+            /not exists \(select "id" from "subscriber_joins" where "subscriber_joins"\."fromSubscriberId" = "subscribers"\."id"\)/,
+        );
+        assert.match(sql, /exists \(select "id" from "subscriber_payment_methods"/);
+        assert.match(sql, /exists \(select "id" from "subscriber_payment_method_setups"/);
+        assert.match(
+            sql,
+            /"subscription_notices"\."deliveredAt" is not null and "subscription_notices"\."recipientsForgottenAt" is null/,
+        );
+        assert.match(sql, /order by "subscribers"\."id" asc limit \$\d/);
+        assert.deepEqual([params[0], params.at(-1)], ['s-0', 50]);
+    });
+
+    test('begin with the first where no page is named, and ask for no join where the schema keeps none', async () => {
+        const { repo, statements } = recordingDb([], ['SubscriberJoin']);
+
+        assert.deepEqual(await repo.listCandidates({ limit: 10 }), []);
+
+        assert.equal(statements[0].params[0], '');
+        assert.ok(!statements[0].sql.includes('subscriber_joins'), 'the joins are asked for');
+    });
+});
+
+describe('the gateway customers of a subscriber', () => {
+    test('are read from its payment methods and setups', async () => {
+        const { repo, statements } = recordingDb([
+            [/from "subscriber_payment_methods"/i, [['stripe-main', 'cus_1', 'pm_1']]],
+            [/from "subscriber_payment_method_setups"/i, [['stripe-main', 'cus_2']]],
+        ]);
+
+        const customers = await repo.gatewayCustomersOf('subscriber-1');
+
+        assert.deepEqual(statements.map(kindOf), ['select', 'select']);
+        assert.deepEqual(customers, [
+            CUSTOMER,
+            { ...CUSTOMER, customerRef: 'cus_2', paymentMethodRefs: [] },
+        ]);
+    });
+});
+
+describe('a close', () => {
+    const CLOSED = new Date('2027-03-08T02:16:00.000Z');
+    const GONE = { ...CUSTOMER, forgottenAt: FORGOTTEN.toISOString() };
+    const found = [/^select "subscriberId" from "subscriber_shrinks"/i, [['subscriber-1']]];
+    const held = (customers) => [
+        /from "subscriber_shrinks" where .* for update/i,
+        [row({ customers })],
+    ];
+    const closedRow = [
+        /^update "subscriber_shrinks"/i,
+        [row({ closedAt: '2027-03-08 02:16:00', outcome: 'shrunk', customers: [] })],
+    ];
+    const deleted = [
+        [/^delete from "subscriber_payment_methods"/i, [['m-1'], ['m-2']]],
+        [/^delete from "subscriber_payment_method_setups"/i, [['u-1']]],
+    ];
+
+    test('locks the subscriber, then the reduction, and shrinks: rows at the customers gone, then the record', async () => {
+        const { db, repo, statements } = recordingDb([found, held([GONE]), ...deleted, closedRow]);
+
+        const closed = await repo.close('shrink-1', { outcome: 'shrunk', notices: 4 }, CLOSED, db);
+
+        assert.deepEqual(statements.map(kindOf), [
+            'select',
+            'select',
+            'select',
+            'select',
+            'delete',
+            'delete',
+            'update',
+        ]);
+        assert.match(
+            statements[1].sql,
+            /from "subscribers" where "subscribers"\."id" = \$1 for update/i,
+        );
+        assert.match(
+            statements[2].sql,
+            /from "subscriber_shrinks" where "subscriber_shrinks"\."id" = \$1 for update/i,
+        );
+        assert.match(statements[3].sql, /"subscriber_tenants"\."unlinkedAt" is null/);
+        for (const statement of [statements[4], statements[5]]) {
+            assert.match(
+                statement.sql,
+                /"subscriberId" = \$1 and \(".*"\."gatewayAccount" = \$2 and ".*"\."customerRef" = \$3\)/,
+            );
+            assert.deepEqual(statement.params, ['subscriber-1', 'stripe-main', 'cus_1']);
+        }
+        const written = statements[6].params;
+        assert.ok(
+            written.includes(
+                JSON.stringify({
+                    contact: [],
+                    paymentMethods: 2,
+                    paymentMethodSetups: 1,
+                    notices: 4,
+                    gatewayCustomers: [{ gatewayAccount: 'stripe-main', count: 1 }],
+                }),
+            ),
+            'what was forgotten was not written',
+        );
+        assert.ok(written.includes('[]'), 'the customers were not emptied');
+        assert.deepEqual([closed.outcome, closed.customers], ['shrunk', []]);
+    });
+
+    test('forgets nothing where a tenant is linked by then, and says so', async () => {
+        const { db, repo, statements } = recordingDb([
+            found,
+            held([GONE]),
+            [/from "subscriber_tenants"/i, [['link-1']]],
+        ]);
+
+        assert.equal(
+            await repo.close('shrink-1', { outcome: 'shrunk', notices: 0 }, CLOSED, db),
+            'tenant-linked',
+        );
+        assert.deepEqual(statements.map(kindOf), ['select', 'select', 'select', 'select']);
+    });
+
+    test('abandons without asking for a tenant, and deletes no row where no customer was confirmed gone', async () => {
+        const { db, repo, statements } = recordingDb([found, held([CUSTOMER]), closedRow]);
+
+        await repo.close('shrink-1', { outcome: 'abandoned', because: 'claim-arose' }, CLOSED, db);
+
+        assert.deepEqual(statements.map(kindOf), ['select', 'select', 'select', 'update']);
+        assert.ok(statements[3].params.includes('claim-arose'), 'the reason was not written');
+    });
+
+    for (const [what, script, kinds] of [
+        ['there is no such reduction', [], ['select']],
+        [
+            'it is closed already',
+            [
+                found,
+                [
+                    /from "subscriber_shrinks" where .* for update/i,
+                    [
+                        row({
+                            closedAt: '2027-03-08 02:16:00',
+                            outcome: 'abandoned',
+                            because: 'claim-arose',
+                        }),
+                    ],
+                ],
+            ],
+            ['select', 'select', 'select'],
+        ],
+    ]) {
+        test(`answers null and writes nothing where ${what}`, async () => {
+            const { db, repo, statements } = recordingDb(script);
+
+            assert.equal(
+                await repo.close('shrink-1', { outcome: 'shrunk', notices: 0 }, CLOSED, db),
+                null,
+            );
+            assert.deepEqual(statements.map(kindOf), kinds);
+        });
+    }
 });

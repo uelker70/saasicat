@@ -52,7 +52,19 @@ export type SubscriberShrinkAbandonedBecause = 'tenant-linked' | 'claim-arose';
 export type SubscriberShrinkHalt =
     'installation-unmarked' | 'installation-differs' | 'gateway-account-unconfigured';
 
-/** What a reduction forgot, in numbers. */
+/**
+ * How a run closes a reduction: reduced — it brings the number of notices
+ * whose recipients it forgot in the same transaction —, or abandoned, with why.
+ */
+export type SubscriberShrinkClose =
+    | { readonly outcome: 'shrunk'; readonly notices: number }
+    | { readonly outcome: 'abandoned'; readonly because: SubscriberShrinkAbandonedBecause };
+
+/**
+ * What a reduction forgot, in numbers. An abandoned one says what it had
+ * forgotten by then: the gateway customers confirmed gone and the payment
+ * methods and setups that were theirs, and no contact field.
+ */
 export interface SubscriberShrinkForgotten {
     readonly contact: readonly ShrunkContactField[];
     readonly paymentMethods: number;
@@ -84,7 +96,7 @@ export interface SubscriberShrinkRecord {
     readonly abandonedBecause: SubscriberShrinkAbandonedBecause | null;
     /** The customers to forget; empty once it is closed. */
     readonly customers: readonly GatewayCustomerToForget[];
-    /** Set where the outcome is `shrunk`. */
+    /** What it forgot; `null` while it is under way. */
     readonly forgotten: SubscriberShrinkForgotten | null;
     readonly attempts: number;
     /** When a run last claimed it; `null` where none holds it. */

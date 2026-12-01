@@ -4649,7 +4649,7 @@ describe("a subscriber's reduction is recorded with it", () => {
     const set = (assignments) =>
         `UPDATE "subscriber_shrinks" SET ${assignments} WHERE "id" = 'r-1'`;
     const CLOSED_AS_SHRUNK = `"closedAt" = NOW(), "outcome" = 'shrunk', "forgotten" = '${FORGOTTEN}'`;
-    const CLOSED_AS_ABANDONED = `"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'tenant-linked'`;
+    const CLOSED_AS_ABANDONED = `"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'tenant-linked', "forgotten" = '${FORGOTTEN}'`;
     const aSecondOpenOne =
         'INSERT INTO "subscriber_shrinks" ("id", "subscriberId", "startedAt", "customers") ' +
         `VALUES ('r-2', 's-1', NOW(), '[]')`;
@@ -4728,27 +4728,30 @@ describe("a subscriber's reduction is recorded with it", () => {
             ],
             [
                 'an outcome the platform does not keep',
-                set(`"closedAt" = NOW(), "outcome" = 'erased'`),
+                set(`"closedAt" = NOW(), "outcome" = 'erased', "forgotten" = '${FORGOTTEN}'`),
                 'subscriber_shrinks_known_outcome',
             ],
             [
                 'a closed reduction without its outcome',
-                set('"closedAt" = NOW()'),
+                set(`"closedAt" = NOW(), "forgotten" = '${FORGOTTEN}'`),
                 'subscriber_shrinks_closed_with_its_outcome',
             ],
             [
                 'an outcome on a reduction that is open',
-                set(`"outcome" = 'shrunk', "forgotten" = '${FORGOTTEN}'`),
+                set(`"outcome" = 'shrunk'`),
                 'subscriber_shrinks_closed_with_its_outcome',
             ],
             [
                 'a reason to abandon the platform does not keep',
-                set(`"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'operator'`),
+                set(
+                    `"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'operator', ` +
+                        `"forgotten" = '${FORGOTTEN}'`,
+                ),
                 'subscriber_shrinks_known_reason_to_abandon',
             ],
             [
                 'an abandoned reduction that does not say why',
-                set(`"closedAt" = NOW(), "outcome" = 'abandoned'`),
+                set(`"closedAt" = NOW(), "outcome" = 'abandoned', "forgotten" = '${FORGOTTEN}'`),
                 'subscriber_shrinks_abandoned_says_why',
             ],
             [
@@ -4759,17 +4762,19 @@ describe("a subscriber's reduction is recorded with it", () => {
             [
                 'a reduction that shrank without what it forgot',
                 set(`"closedAt" = NOW(), "outcome" = 'shrunk'`),
-                'subscriber_shrinks_shrunk_says_what_it_forgot',
+                'subscriber_shrinks_closed_says_what_it_forgot',
             ],
             [
-                'what was forgotten on an abandoned reduction',
-                set(`${CLOSED_AS_ABANDONED}, "forgotten" = '${FORGOTTEN}'`),
-                'subscriber_shrinks_shrunk_says_what_it_forgot',
+                'an abandoned reduction without what it had forgotten',
+                set(
+                    `"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'claim-arose'`,
+                ),
+                'subscriber_shrinks_closed_says_what_it_forgot',
             ],
             [
                 'what was forgotten on a reduction that is open',
                 set(`"forgotten" = '${FORGOTTEN}'`),
-                'subscriber_shrinks_shrunk_says_what_it_forgot',
+                'subscriber_shrinks_closed_says_what_it_forgot',
             ],
             [
                 'fewer attempts than none',

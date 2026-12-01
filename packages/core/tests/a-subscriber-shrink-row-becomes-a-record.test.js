@@ -8,7 +8,11 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    contactHeldBy,
+    forgottenCustomersOf,
     gatewayCustomersColumn,
+    gatewayCustomersToForget,
+    shrinkForgottenColumn,
     toSubscriberShrinkRecord,
     withCustomerForgotten,
 } from '../dist/index.js';
@@ -115,14 +119,21 @@ describe('the row of a reduction that closed', () => {
     });
 
     for (const because of ['tenant-linked', 'claim-arose']) {
-        test(`as abandoned reads back why: ${because}`, () => {
+        test(`as abandoned reads back why — ${because} — and what it had forgotten by then`, () => {
+            const hadForgotten = { ...FORGOTTEN, contact: [], notices: 0 };
             const record = toSubscriberShrinkRecord(
-                row({ closedAt, outcome: 'abandoned', abandonedBecause: because, customers: [] }),
+                row({
+                    closedAt,
+                    outcome: 'abandoned',
+                    abandonedBecause: because,
+                    customers: [],
+                    forgotten: hadForgotten,
+                }),
             );
 
             assert.deepEqual(
                 [record.outcome, record.abandonedBecause, record.forgotten],
-                ['abandoned', because, null],
+                ['abandoned', because, hadForgotten],
             );
         });
     }
@@ -213,5 +224,146 @@ describe('a customer the gateway confirmed gone', () => {
         assert.equal(withCustomerForgotten(customers, 'stripe-main', 'cus_9', FORGOTTEN_AT), null);
         assert.equal(withCustomerForgotten(customers, 'stripe-new', 'cus_1', FORGOTTEN_AT), null);
         assert.equal(withCustomerForgotten([], 'stripe-main', 'cus_1', FORGOTTEN_AT), null);
+    });
+});
+
+describe('the gateway customers a reduction sets out to forget', () => {
+    const method = (paymentMethodRef, overrides = {}) => ({
+        gatewayAccount: 'stripe-main',
+        customerRef: 'cus_1',
+        paymentMethodRef,
+        ...overrides,
+    });
+    const setup = (overrides = {}) => ({
+        gatewayAccount: 'stripe-main',
+        customerRef: 'cus_1',
+        ...overrides,
+    });
+
+    test('are none where the subscriber has no payment method and no setup', () => {
+        assert.deepEqual(gatewayCustomersToForget([], []), []);
+    });
+
+    test('name a customer once, with every payment method that is its, none of them forgotten', () => {
+        // A card in use and the direct debit it replaced, read in no order.
+        assert.deepEqual(gatewayCustomersToForget([method('pm_debit'), method('pm_card')], []), [
+            customer({ paymentMethodRefs: ['pm_card', 'pm_debit'] }),
+        ]);
+    });
+
+    test('name the customer of a setup that led to no payment method, with none', () => {
+        assert.deepEqual(
+            gatewayCustomersToForget([method('pm_1')], [setup(), setup({ customerRef: 'cus_2' })]),
+            [
+                customer({ paymentMethodRefs: ['pm_1'] }),
+                customer({ customerRef: 'cus_2', paymentMethodRefs: [] }),
+            ],
+        );
+    });
+
+    test('keep a customer reference at two accounts apart, in the order of the accounts', () => {
+        assert.deepEqual(
+            gatewayCustomersToForget(
+                [method('pm_new'), method('pm_old', { gatewayAccount: 'stripe-archive' })],
+                [],
+            ),
+            [
+                customer({ gatewayAccount: 'stripe-archive', paymentMethodRefs: ['pm_old'] }),
+                customer({ paymentMethodRefs: ['pm_new'] }),
+            ],
+        );
+    });
+});
+
+describe('what a reduction forgot, in numbers', () => {
+    const customers = [
+        customer({ forgottenAt: FORGOTTEN_AT }),
+        customer({ customerRef: 'cus_2', forgottenAt: FORGOTTEN_AT }),
+        customer({ gatewayAccount: 'stripe-archive', forgottenAt: FORGOTTEN_AT }),
+        // Not confirmed gone: it is not counted.
+        customer({ gatewayAccount: 'stripe-new', customerRef: 'cus_3' }),
+    ];
+
+    test('counts the gateway customers confirmed gone per account, in the order of the accounts', () => {
+        assert.deepEqual(
+            shrinkForgottenColumn({
+                contact: ['city', 'invoiceEmail'],
+                paymentMethods: 3,
+                paymentMethodSetups: 1,
+                notices: 7,
+                customers,
+            }),
+            {
+                contact: ['city', 'invoiceEmail'],
+                paymentMethods: 3,
+                paymentMethodSetups: 1,
+                notices: 7,
+                gatewayCustomers: [
+                    { gatewayAccount: 'stripe-archive', count: 1 },
+                    { gatewayAccount: 'stripe-main', count: 2 },
+                ],
+            },
+        );
+    });
+
+    test('names no account where no customer was confirmed gone', () => {
+        const forgot = shrinkForgottenColumn({
+            contact: [],
+            paymentMethods: 0,
+            paymentMethodSetups: 0,
+            notices: 0,
+            customers: [customer()],
+        });
+
+        assert.deepEqual(forgot.gatewayCustomers, []);
+        assert.deepEqual(forgottenCustomersOf([customer()]), []);
+        assert.equal(forgottenCustomersOf(customers).length, 3);
+    });
+
+    test('reads back through the mapping as it was written', () => {
+        const forgotten = shrinkForgottenColumn({
+            contact: ['invoiceEmail'],
+            paymentMethods: 1,
+            paymentMethodSetups: 0,
+            notices: 2,
+            customers,
+        });
+        const closedAt = at('2027-03-08T02:16:00.000Z');
+
+        assert.deepEqual(
+            toSubscriberShrinkRecord(row({ closedAt, outcome: 'shrunk', customers: [], forgotten }))
+                .forgotten,
+            forgotten,
+        );
+    });
+});
+
+describe('the contact a reduction empties', () => {
+    test('is every field but the country that holds a value, in the order the screens name them', () => {
+        assert.deepEqual(
+            contactHeldBy({
+                invoiceEmail: 'billing@example.com',
+                city: 'Berlin',
+                postalCode: null,
+                addressLine2: null,
+                addressLine1: 'Hauptstraße 1',
+                country: 'DE',
+            }),
+            ['addressLine1', 'city', 'invoiceEmail'],
+        );
+    });
+
+    test('is nothing where every field is empty already', () => {
+        assert.deepEqual(
+            contactHeldBy({
+                addressLine1: null,
+                addressLine2: null,
+                postalCode: null,
+                city: null,
+                invoiceEmail: null,
+                country: 'DE',
+            }),
+            [],
+        );
     });
 });

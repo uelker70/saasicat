@@ -268,9 +268,15 @@ export function prismaPersistence<M extends OptionalCanonicalModel = never>(
                 (prisma) =>
                     new PrismaTenantDeletionRepository(canonical(prisma), options.notAdopted),
             ),
-            // The record of each reduction of a subscriber, kept with it.
-            subscriberShrinks: provide(
-                (prisma) => new PrismaSubscriberShrinkRepository(canonical(prisma)),
+            // The record of each reduction of a subscriber, kept with it. A
+            // reduction forgets the recipients of notices, so a schema without
+            // the notices has none.
+            subscriberShrinks: unless(
+                'core.subscriberShrinks',
+                provide(
+                    (prisma) =>
+                        new PrismaSubscriberShrinkRepository(canonical(prisma), options.notAdopted),
+                ),
             ),
             termsArchive: unless(
                 'core.termsArchive',

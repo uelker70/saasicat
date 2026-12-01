@@ -19459,6 +19459,10 @@ _Tested by:_
         - for a subscriber joined already, either way
         - for a subscriber nobody keeps
         - where what it would do changed since the preview, with the preview as it stands
+    - a join while the subscriber to join is being reduced to what its documents need
+        - is refused, naming it, and nothing moves
+        - is made into a subscriber that is being reduced: it gains the tenant, and its reduction is
+          abandoned for it
     - a join while a deletion of either subscriber's tenants is under way
         - is refused into a subscriber whose tenant is being deleted, naming it, and nothing moves
         - is refused from a subscriber whose tenant is being deleted, naming it
@@ -20864,6 +20868,8 @@ _Tested by:_
     - a join is refused, the first that holds in this order
         - label
         - none where the two can be joined, and a preview asks nothing of the request
+        - none where the earlier subscriber is being reduced: its reduction is abandoned for the
+          tenant it gains
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - the operator joins a returning customer's subscriber into the one it had
         - the preview puts both side by side and says what moves, is replaced and corrected
@@ -30272,6 +30278,19 @@ _Tested by:_
         - a failure is one update of an open reduction that counts the attempt
         - the open reduction is the one not closed, or none
         - a subscriber’s reductions are listed the latest begun first
+    - the candidates
+        - are asked for in one statement that names every contact field a reduction empties
+        - begin with the first where no page is named, and ask for no join where the schema keeps
+          none
+    - the gateway customers of a subscriber
+        - are read from its payment methods and setups
+    - a close
+        - locks the subscriber, then the reduction, and shrinks: rows at the customers gone, then
+          the record
+        - forgets nothing where a tenant is linked by then, and says so
+        - abandons without asking for a tenant, and deletes no row where no customer was confirmed
+          gone
+        - answers null and writes nothing where ${what}
 - `packages/adapter-drizzle/tests/a-reversal-takes-its-turn-in-statements.test.js`
     - a reversal
         - takes the turn of every invoice its payment settles, in one order, then the credits, then
@@ -30485,6 +30504,22 @@ _Tested by:_
         - a failure is one update of an open reduction that counts the attempt
         - the open reduction is read on the transaction it is given
         - a subscriber’s reductions are listed the latest begun first
+    - the candidates
+        - are asked for in one statement that names every contact field a reduction empties
+        - begin with the first where no page is named
+        - leave out a subscriber joined into another, and fill the page from what follows
+        - are a full page at most, and what a later page would hold is left to it
+        - ask for no join where the schema keeps none
+    - the gateway customers of a subscriber
+        - are read from its payment methods and setups on the transaction given
+    - a close
+        - locks the subscriber, then the reduction, and shrinks: rows at the customers gone, the
+          contact, the record
+        - forgets nothing where a tenant is linked by then, and says so
+        - abandons without asking for a tenant or touching the contact
+        - deletes no row where no customer was confirmed gone, and writes no contact that is empty
+          already
+        - answers null and writes nothing where ${what}
 - `packages/adapter-prisma/tests/prisma-subscription-invoice.repository.test.js`
     - PrismaSubscriptionInvoiceRepository
         - issuing draws the year’s next number and writes the invoice with it, in one transaction

@@ -3,6 +3,7 @@
 
 import type {
     GatewayCustomerToForget,
+    SubscriberShrinkClose,
     SubscriberShrinkFailure,
     SubscriberShrinkRecord,
 } from '../subscriber-shrink.types.js';
@@ -21,6 +22,24 @@ export type SubscriberShrinkNotBegun = 'tenant-linked' | 'under-way';
  * through.
  */
 export interface SubscriberShrinkRepository {
+    /**
+     * The subscribers a reduction may have something to do for, by id, a page
+     * at a time after `after`: no tenant linked, not joined into another, and
+     * holding something to forget — a contact field but the country, a payment
+     * method, a setup of one, or a notice delivered to one of its tenants
+     * whose recipients are kept. Whether a claim keeps one of them is not
+     * asked here.
+     */
+    listCandidates(page: { limit: number; after?: string }): Promise<string[]>;
+    /**
+     * The gateway customers of the subscriber's payment methods and setups,
+     * each once per account with its payment method references, none of them
+     * forgotten: what `begin` is handed, read on the same transaction.
+     */
+    gatewayCustomersOf(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<GatewayCustomerToForget[]>;
     /**
      * Begins a reduction of the subscriber on `tx`, under the subscriber's
      * lock: it names the gateway customers to forget, none of them forgotten
@@ -53,6 +72,30 @@ export interface SubscriberShrinkRepository {
     ): Promise<void>;
     /** Records the failure a run met, as a code, and counts the attempt. */
     recordFailure(id: string, failure: SubscriberShrinkFailure): Promise<void>;
+    /**
+     * Closes an open reduction on `tx`, under the subscriber's lock, and
+     * returns it as it closed; `null` where it is closed already or there is
+     * none.
+     *
+     * Reduced: the contact fields but the country are emptied, and the
+     * payment methods and setups at the customers the gateway confirmed gone
+     * are deleted — a row at another customer stays, and the subscriber is a
+     * candidate again for it. Nothing is forgotten where a tenant is linked by
+     * now: the answer is `'tenant-linked'`, and the reduction stays open for
+     * the caller to abandon.
+     *
+     * Abandoned: the contact stays; only the rows at the customers confirmed
+     * gone are deleted, since nothing can be collected with them any more.
+     *
+     * Either way the record then names no gateway reference, and says in
+     * numbers what was forgotten.
+     */
+    close(
+        id: string,
+        close: SubscriberShrinkClose,
+        at: Date,
+        tx: TransactionContext,
+    ): Promise<SubscriberShrinkRecord | 'tenant-linked' | null>;
     /** The subscriber's reduction under way, or `null`. */
     findOpen(subscriberId: string, tx?: TransactionContext): Promise<SubscriberShrinkRecord | null>;
     /** Every reduction of the subscriber, the latest begun first. */

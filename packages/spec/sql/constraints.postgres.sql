@@ -278,9 +278,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS subscriber_shrinks_one_open_per_subscriber
     ON subscriber_shrinks ("subscriberId") WHERE "closedAt" IS NULL;
 
 -- A reduction closes as one of the two outcomes the platform keeps, and is
--- closed exactly where it has one. An abandoned one says why, a reduced one
--- what it forgot, and no other does. Same two plain statements as above, for
--- each check.
+-- closed exactly where it has one. An abandoned one says why and no other
+-- does, and a closed one says what it forgot — an abandoned one what it had
+-- forgotten by then. Same two plain statements as above, for each check.
 ALTER TABLE subscriber_shrinks
     DROP CONSTRAINT IF EXISTS subscriber_shrinks_known_outcome;
 ALTER TABLE subscriber_shrinks
@@ -305,10 +305,10 @@ ALTER TABLE subscriber_shrinks
     CHECK (("outcome" IS NOT DISTINCT FROM 'abandoned') = ("abandonedBecause" IS NOT NULL));
 
 ALTER TABLE subscriber_shrinks
-    DROP CONSTRAINT IF EXISTS subscriber_shrinks_shrunk_says_what_it_forgot;
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_closed_says_what_it_forgot;
 ALTER TABLE subscriber_shrinks
-    ADD CONSTRAINT subscriber_shrinks_shrunk_says_what_it_forgot
-    CHECK (("outcome" IS NOT DISTINCT FROM 'shrunk') = ("forgotten" IS NOT NULL));
+    ADD CONSTRAINT subscriber_shrinks_closed_says_what_it_forgot
+    CHECK (("closedAt" IS NULL) = ("forgotten" IS NULL));
 
 -- A reduction counts its attempts from none, and its last failure is a code
 -- with its moment or neither.

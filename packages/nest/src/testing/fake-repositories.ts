@@ -934,7 +934,9 @@ export class FakeSubscriberRepository implements SubscriberRepository {
  * it keeps move with a join, and the join is recorded. The other tables that
  * name a subscriber live in no fake here, so a join counts none of them, and no
  * payment method is in use. Deletions under way are read from the
- * `FakeTenantDeletionRepository` it is given, and none is without one. No
+ * `FakeTenantDeletionRepository` it is given, and none is without one; whether
+ * a reduction of a subscriber is under way is asked of `reducing`, and none is
+ * without it. No
  * database, so nothing to guard: a write after a join is refused by the
  * database's triggers (`SC-ADM-027`), which only the persistence contract
  * reaches.
@@ -949,6 +951,7 @@ export class FakeSubscriberJoinRepository implements SubscriberJoinRepository {
             FakeTenantDeletionRepository,
             'deletions'
         > | null = null,
+        private readonly reducing: (subscriberId: string) => boolean = () => false,
     ) {}
 
     async hold(
@@ -967,6 +970,7 @@ export class FakeSubscriberJoinRepository implements SubscriberJoinRepository {
                     (deletion) =>
                         deletion.subscriberId === subscriberId && deletion.closedAt === null,
                 ).length,
+                reductionUnderWay: this.reducing(subscriberId),
             };
         };
         const from = side(fromSubscriberId);

@@ -6,9 +6,9 @@
 --
 --   `subscriber_shrinks` — one row per reduction of a subscriber to what its
 --   documents need: when it began, the gateway customers it set out to forget,
---   the run that holds it, the last failure, and how it closed — reduced, with
---   what was forgotten as numbers, or abandoned, with why. At most one row of
---   a subscriber is open.
+--   the run that holds it, the last failure, and how it closed — reduced, or
+--   abandoned with why —, with what was forgotten as numbers. At most one row
+--   of a subscriber is open.
 --
 -- A closed row names no person: the gateway's references are replaced by a
 -- count per account. The key restricts, so a subscriber with a reduction
@@ -96,10 +96,10 @@ BEGIN
         ADD CONSTRAINT subscriber_shrinks_abandoned_says_why
         CHECK (("outcome" IS NOT DISTINCT FROM 'abandoned') = ("abandonedBecause" IS NOT NULL));
     ALTER TABLE subscriber_shrinks
-        DROP CONSTRAINT IF EXISTS subscriber_shrinks_shrunk_says_what_it_forgot;
+        DROP CONSTRAINT IF EXISTS subscriber_shrinks_closed_says_what_it_forgot;
     ALTER TABLE subscriber_shrinks
-        ADD CONSTRAINT subscriber_shrinks_shrunk_says_what_it_forgot
-        CHECK (("outcome" IS NOT DISTINCT FROM 'shrunk') = ("forgotten" IS NOT NULL));
+        ADD CONSTRAINT subscriber_shrinks_closed_says_what_it_forgot
+        CHECK (("closedAt" IS NULL) = ("forgotten" IS NULL));
     ALTER TABLE subscriber_shrinks
         DROP CONSTRAINT IF EXISTS subscriber_shrinks_attempts_are_counted;
     ALTER TABLE subscriber_shrinks

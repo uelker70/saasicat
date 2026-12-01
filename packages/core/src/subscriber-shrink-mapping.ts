@@ -7,6 +7,7 @@ import { oneOf } from './closed-value.js';
 import {
     SHRUNK_CONTACT_FIELDS,
     type GatewayCustomerToForget,
+    type ShrunkContactField,
     type SubscriberShrinkAbandonedBecause,
     type SubscriberShrinkForgotten,
     type SubscriberShrinkOutcome,
@@ -79,6 +80,93 @@ export function withCustomerForgotten(
     return customers.map((customer) =>
         named(customer) ? { ...customer, forgottenAt: at } : customer,
     );
+}
+
+/** Where a payment method or a setup of one is kept at a gateway. */
+export interface GatewayCustomerPlace {
+    gatewayAccount: string;
+    customerRef: string;
+}
+
+/** By account, then by customer, compared as strings are in JavaScript: code unit by code unit. */
+function byPlace(a: GatewayCustomerPlace, b: GatewayCustomerPlace): number {
+    if (a.gatewayAccount !== b.gatewayAccount) return a.gatewayAccount < b.gatewayAccount ? -1 : 1;
+    if (a.customerRef === b.customerRef) return 0;
+    return a.customerRef < b.customerRef ? -1 : 1;
+}
+
+/**
+ * The gateway customers of a subscriber's payment methods and setups, each
+ * once per account, with the references of its payment methods — what a
+ * reduction sets out to forget. A setup alone names a customer with no
+ * payment method. In the order of account and customer, so two reads of the
+ * same rows name them alike.
+ */
+export function gatewayCustomersToForget(
+    methods: readonly (GatewayCustomerPlace & { paymentMethodRef: string })[],
+    setups: readonly GatewayCustomerPlace[],
+): GatewayCustomerToForget[] {
+    const customers: { place: GatewayCustomerPlace; refs: Set<string> }[] = [];
+    const customerAt = (place: GatewayCustomerPlace) => {
+        const known = customers.find((customer) => byPlace(customer.place, place) === 0);
+        if (known) return known;
+        const added = {
+            place: { gatewayAccount: place.gatewayAccount, customerRef: place.customerRef },
+            refs: new Set<string>(),
+        };
+        customers.push(added);
+        return added;
+    };
+    for (const method of methods) customerAt(method).refs.add(method.paymentMethodRef);
+    for (const setup of setups) customerAt(setup);
+    return customers
+        .sort((a, b) => byPlace(a.place, b.place))
+        .map(({ place, refs }) => ({
+            ...place,
+            paymentMethodRefs: [...refs].sort(),
+            forgottenAt: null,
+        }));
+}
+
+/** The customers of a reduction the gateway confirmed gone. */
+export function forgottenCustomersOf(
+    customers: readonly GatewayCustomerToForget[],
+): GatewayCustomerToForget[] {
+    return customers.filter((customer) => customer.forgottenAt !== null);
+}
+
+/** The contact fields of `subscriber` that hold a value, which a reduction empties. */
+export function contactHeldBy(
+    subscriber: Readonly<Record<ShrunkContactField, string | null>>,
+): ShrunkContactField[] {
+    return SHRUNK_CONTACT_FIELDS.filter((field) => subscriber[field] !== null);
+}
+
+/**
+ * What a reduction forgot as its `forgotten` column keeps it: the fields it
+ * emptied, the rows it deleted and the notices as numbers, and the gateway
+ * customers confirmed gone counted per account, in the order of the accounts.
+ */
+export function shrinkForgottenColumn(forgot: {
+    contact: readonly ShrunkContactField[];
+    paymentMethods: number;
+    paymentMethodSetups: number;
+    notices: number;
+    customers: readonly GatewayCustomerToForget[];
+}): SubscriberShrinkForgotten {
+    const perAccount = new Map<string, number>();
+    for (const { gatewayAccount } of forgottenCustomersOf(forgot.customers)) {
+        perAccount.set(gatewayAccount, (perAccount.get(gatewayAccount) ?? 0) + 1);
+    }
+    return {
+        contact: [...forgot.contact],
+        paymentMethods: forgot.paymentMethods,
+        paymentMethodSetups: forgot.paymentMethodSetups,
+        notices: forgot.notices,
+        gatewayCustomers: [...perAccount.entries()]
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([gatewayAccount, count]) => ({ gatewayAccount, count })),
+    };
 }
 
 /**

@@ -13,6 +13,7 @@ import type {
 } from '@saasicat/core';
 import {
     SUBSCRIBER_JOIN_TABLE,
+    contactHeldBy,
     subscriberJoinGuardsOf,
     subscriberJoinMovedOtherwise,
     subscriberJoinProtectionProblem,
@@ -97,8 +98,9 @@ export class DrizzleSubscriberJoinRepository implements SubscriberJoinRepository
             .orderBy(subscribers.id)
             .for('update');
         const deletions = this.tables.includes('subscriber_tenant_deletions');
-        const from = await sideOf(db, fromSubscriberId, deletions);
-        const into = await sideOf(db, intoSubscriberId, deletions);
+        const adopted = { deletions, shrinks: this.tables.includes('subscriber_shrinks') };
+        const from = await sideOf(db, fromSubscriberId, adopted);
+        const into = await sideOf(db, intoSubscriberId, adopted);
         if (!from || !into) return null;
         const moving: SubscriberJoinMoves = {};
         for (const table of this.tables) {
@@ -173,11 +175,17 @@ export class DrizzleSubscriberJoinRepository implements SubscriberJoinRepository
                 .set({ ...details, updatedAt: joinedAt })
                 .where(eq(subscribers.id, into));
         }
-        // Its check went with the rest, and counts for the other subscriber now.
-        if (joined?.currentVatIdCheckId) {
+        // Its check went with the rest, and counts for the other subscriber
+        // now. Its contact is emptied but the country: what the other one
+        // takes of it is there, and a subscriber joined takes no change
+        // afterwards, so nothing could reduce it to what its documents need.
+        const leaves: Partial<typeof subscribers.$inferInsert> = {};
+        for (const field of joined ? contactHeldBy(joined) : []) leaves[field] = null;
+        if (joined?.currentVatIdCheckId) leaves.currentVatIdCheckId = null;
+        if (Object.keys(leaves).length > 0) {
             await db
                 .update(subscribers)
-                .set({ currentVatIdCheckId: null, updatedAt: joinedAt })
+                .set({ ...leaves, updatedAt: joinedAt })
                 .where(eq(subscribers.id, from));
         }
         if (plan.identity) {
@@ -272,12 +280,13 @@ function presentIn(result: unknown): boolean {
 
 /**
  * A subscriber with every link it has and had, as a join reads it; its
- * deletions under way only where the schema keeps `deletions`.
+ * deletions and its reduction under way only where the schema keeps their
+ * records.
  */
 async function sideOf(
     db: DrizzleClient,
     subscriberId: string,
-    deletions: boolean,
+    adopted: { deletions: boolean; shrinks: boolean },
 ): Promise<SubscriberJoinSide | null> {
     const [row] = await db
         .select()
@@ -317,7 +326,7 @@ async function sideOf(
                 eq(subscriberPaymentMethods.status, 'ACTIVE'),
             ),
         );
-    const [underWay] = deletions
+    const [underWay] = adopted.deletions
         ? await db
               .select({ n: count() })
               .from(subscriberTenantDeletions)
@@ -328,6 +337,18 @@ async function sideOf(
                   ),
               )
         : [];
+    const [reducing] = adopted.shrinks
+        ? await db
+              .select({ id: subscriberShrinks.id })
+              .from(subscriberShrinks)
+              .where(
+                  and(
+                      eq(subscriberShrinks.subscriberId, subscriberId),
+                      isNull(subscriberShrinks.closedAt),
+                  ),
+              )
+              .limit(1)
+        : [];
     return {
         subscriber: toSubscriberRecord(row, live?.tenantId ?? null),
         links,
@@ -335,5 +356,6 @@ async function sideOf(
         countingVatIdCheck: check ? toSubscriberVatIdCheckRecord(check) : null,
         paymentMethodsInUse: inUse?.n ?? 0,
         deletionsUnderWay: underWay?.n ?? 0,
+        reductionUnderWay: reducing !== undefined,
     };
 }

@@ -100,7 +100,11 @@ import {
     toSubscriberCreditRecord,
     toSubscriberPaymentRecord,
     toSubscriberShrinkRecord,
+    contactHeldBy,
+    forgottenCustomersOf,
     gatewayCustomersColumn,
+    gatewayCustomersToForget,
+    shrinkForgottenColumn,
     withCustomerForgotten,
     toSubscriberRefundRecord,
     paymentMethodTypesInUseOf,
@@ -1378,6 +1382,9 @@ export function createMemoryHarness() {
             deletionsUnderWay: state.tenantDeletions.filter(
                 (deletion) => deletion.subscriberId === subscriberId && deletion.closedAt === null,
             ).length,
+            reductionUnderWay: state.subscriberShrinks.some(
+                (shrink) => shrink.subscriberId === subscriberId && shrink.closedAt === null,
+            ),
         };
     };
     // A join as the adapters write it, the tables in the same order and the
@@ -1436,8 +1443,10 @@ export function createMemoryHarness() {
                 earlier.currentVatIdCheckId = null;
                 earlier.vatIdSince = joinedAt;
             }
-            // Its check went with the rest, and counts for the other subscriber now.
+            // Its check went with the rest, and counts for the other subscriber
+            // now; its contact is emptied but the country.
             joined.currentVatIdCheckId = null;
+            for (const field of contactHeldBy(joined)) joined[field] = null;
             if (plan.identity) {
                 refuseARowForAJoinedSubscriber('subscriber_corrections', into);
                 state.subscriberCorrections.push({
@@ -1863,6 +1872,12 @@ export function createMemoryHarness() {
                 customerSequence: state.nextCustomerSequence++,
                 customerNumberPrefix: '',
                 tenantId: null,
+                // The contact a database row holds as NULL where none was given.
+                addressLine1: null,
+                addressLine2: null,
+                postalCode: null,
+                city: null,
+                invoiceEmail: null,
             };
             state.subscribers.push(row);
             return { subscriberId: row.id };
@@ -2421,12 +2436,83 @@ export function createMemoryHarness() {
     const openShrink = (id) =>
         state.subscriberShrinks.find((row) => row.id === id && row.closedAt === null);
     const shrinkRecordOf = (row) => toSubscriberShrinkRecord(structuredClone(row));
-    const subscriberShrinks = {
-        async begin(subscriberId, customers, at) {
-            const linked = state.subscriberTenants.some(
-                (link) => link.subscriberId === subscriberId && link.unlinkedAt === null,
+    const liveLinkOf = (subscriberId) =>
+        state.subscriberTenants.some(
+            (link) => link.subscriberId === subscriberId && link.unlinkedAt === null,
+        );
+    /** Whether a notice delivered to a tenant the subscriber was linked to keeps its recipients. */
+    const keepsRecipientsFor = (subscriberId) =>
+        state.subscriberTenants
+            .filter((link) => link.subscriberId === subscriberId)
+            .some((link) =>
+                state.subscriptionNotices.some(
+                    (notice) =>
+                        notice.tenantId === link.tenantId &&
+                        notice.deliveredAt !== null &&
+                        notice.recipientsForgottenAt === null,
+                ),
             );
-            if (linked) return 'tenant-linked';
+    const subscriberShrinks = {
+        async listCandidates({ limit, after }) {
+            return state.subscribers
+                .filter((row) => after === undefined || row.id > after)
+                .filter((row) => !liveLinkOf(row.id) && !joinedAlready(row.id))
+                .filter(
+                    (row) =>
+                        contactHeldBy(row).length > 0 ||
+                        state.paymentMethods.some((method) => method.subscriberId === row.id) ||
+                        state.paymentMethodSetups.some((setup) => setup.subscriberId === row.id) ||
+                        keepsRecipientsFor(row.id),
+                )
+                .map((row) => row.id)
+                .sort()
+                .slice(0, limit);
+        },
+        async gatewayCustomersOf(subscriberId) {
+            return gatewayCustomersToForget(
+                state.paymentMethods.filter((method) => method.subscriberId === subscriberId),
+                state.paymentMethodSetups.filter((setup) => setup.subscriberId === subscriberId),
+            );
+        },
+        async close(id, close, at) {
+            const row = openShrink(id);
+            if (!row) return null;
+            const shrinks = close.outcome === 'shrunk';
+            if (shrinks && liveLinkOf(row.subscriberId)) return 'tenant-linked';
+            const { customers } = shrinkRecordOf(row);
+            const gone = forgottenCustomersOf(customers);
+            const theirs = (kept) =>
+                kept.subscriberId === row.subscriberId &&
+                gone.some(
+                    (customer) =>
+                        customer.gatewayAccount === kept.gatewayAccount &&
+                        customer.customerRef === kept.customerRef,
+                );
+            const paymentMethods = state.paymentMethods.filter(theirs).length;
+            const paymentMethodSetups = state.paymentMethodSetups.filter(theirs).length;
+            state.paymentMethods = state.paymentMethods.filter((kept) => !theirs(kept));
+            state.paymentMethodSetups = state.paymentMethodSetups.filter((kept) => !theirs(kept));
+            const subscriber = state.subscribers.find((kept) => kept.id === row.subscriberId);
+            const contact = shrinks ? contactHeldBy(subscriber) : [];
+            for (const field of contact) subscriber[field] = null;
+            Object.assign(row, {
+                closedAt: at,
+                claimedAt: null,
+                outcome: close.outcome,
+                abandonedBecause: shrinks ? null : close.because,
+                customers: [],
+                forgotten: shrinkForgottenColumn({
+                    contact,
+                    paymentMethods,
+                    paymentMethodSetups,
+                    notices: shrinks ? close.notices : 0,
+                    customers,
+                }),
+            });
+            return shrinkRecordOf(row);
+        },
+        async begin(subscriberId, customers, at) {
+            if (liveLinkOf(subscriberId)) return 'tenant-linked';
             const open = state.subscriberShrinks.some(
                 (row) => row.subscriberId === subscriberId && row.closedAt === null,
             );

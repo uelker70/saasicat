@@ -735,6 +735,19 @@ _Tested by:_
         - a failure is one update of an open reduction that counts the attempt
         - the open reduction is the one not closed, or none
         - a subscriber’s reductions are listed the latest begun first
+    - the candidates
+        - are asked for in one statement that names every contact field a reduction empties
+        - begin with the first where no page is named, and ask for no join where the schema keeps
+          none
+    - the gateway customers of a subscriber
+        - are read from its payment methods and setups
+    - a close
+        - locks the subscriber, then the reduction, and shrinks: rows at the customers gone, then
+          the record
+        - forgets nothing where a tenant is linked by then, and says so
+        - abandons without asking for a tenant, and deletes no row where no customer was confirmed
+          gone
+        - answers null and writes nothing where ${what}
 - `packages/adapter-drizzle/tests/a-reversal-takes-its-turn-in-statements.test.js`
     - a reversal
         - takes the turn of every invoice its payment settles, in one order, then the credits, then
@@ -948,6 +961,22 @@ _Tested by:_
         - a failure is one update of an open reduction that counts the attempt
         - the open reduction is read on the transaction it is given
         - a subscriber’s reductions are listed the latest begun first
+    - the candidates
+        - are asked for in one statement that names every contact field a reduction empties
+        - begin with the first where no page is named
+        - leave out a subscriber joined into another, and fill the page from what follows
+        - are a full page at most, and what a later page would hold is left to it
+        - ask for no join where the schema keeps none
+    - the gateway customers of a subscriber
+        - are read from its payment methods and setups on the transaction given
+    - a close
+        - locks the subscriber, then the reduction, and shrinks: rows at the customers gone, the
+          contact, the record
+        - forgets nothing where a tenant is linked by then, and says so
+        - abandons without asking for a tenant or touching the contact
+        - deletes no row where no customer was confirmed gone, and writes no contact that is empty
+          already
+        - answers null and writes nothing where ${what}
 - `packages/adapter-prisma/tests/prisma-subscription-invoice.repository.test.js`
     - PrismaSubscriptionInvoiceRepository
         - issuing draws the year’s next number and writes the invoice with it, in one transaction

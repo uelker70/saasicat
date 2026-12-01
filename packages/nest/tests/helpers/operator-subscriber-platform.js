@@ -114,7 +114,11 @@ export async function aPlatform({
     };
     const repo = new FakeSubscriberRepository();
     const tenantDeletions = new FakeTenantDeletionRepository();
-    const joinRepo = new FakeSubscriberJoinRepository(repo, tenantDeletions);
+    // The subscribers a reduction of is under way, by id: a test adds one.
+    const reducing = new Set();
+    const joinRepo = new FakeSubscriberJoinRepository(repo, tenantDeletions, (subscriberId) =>
+        reducing.has(subscriberId),
+    );
     for (const [tenantId, details] of Object.entries(SUBSCRIBERS)) {
         await repo.createForTenant({ tenantId, ...detailsOf(details) });
     }
@@ -240,6 +244,7 @@ export async function aPlatform({
         repo,
         joinRepo,
         tenantDeletions,
+        reducing,
         methods,
         gateway,
         /** Where a gateway's callbacks are handled, and the tenant's form opened; with `payments`. */

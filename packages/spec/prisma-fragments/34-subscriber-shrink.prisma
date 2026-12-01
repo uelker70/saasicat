@@ -6,9 +6,8 @@
 //
 // The record of a subscriber's reduction to what its documents need: when it
 // began, the gateway customers it set out to forget, the run that holds it,
-// the last failure, and how it closed — reduced, with what was forgotten as
-// numbers, or abandoned because a tenant was linked or a claim arose in
-// between.
+// the last failure, and how it closed — reduced, or abandoned because a tenant
+// was linked or a claim arose in between —, with what was forgotten as numbers.
 //
 // A reduction calls the gateway between its beginning and its close, so it may
 // take longer than one run, and several instances may run at once: a run
@@ -48,7 +47,8 @@ model SubscriberShrink {
     abandonedBecause String?
     // The gateway customers to forget; empty once it is closed.
     customers        Json
-    // What was forgotten, for one that closed as shrunk.
+    // What was forgotten, once it is closed; an abandoned one what it had
+    // forgotten by then.
     forgotten        Json?
     attempts         Int       @default(0)
     // The last failure a run met, as a code, and when.
