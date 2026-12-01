@@ -60,6 +60,8 @@ import {
 } from '../subscription-contract/contract-refusals.js';
 import { contractTaxPeriod, rateOfTheFile } from '../tax/tax-treatments.js';
 import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.service.js';
+import { firstCoveredInSelection, type ChosenAddOn } from './add-on-covered.js';
+import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
 // SubscriptionContractFreezeService (#18) — on a plan change, freezes the
 // agreed service as a `SubscriptionContract` with `entitlementSnapshot`.
@@ -71,6 +73,19 @@ import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.
 // Generic: uses EntitlementService + SubscriptionContractService + PlanCatalogSource.
 // Consumer-specific is only the bundle/version data access
 // (`ContractFreezeSourcePort`).
+
+/**
+ * An add-on line as a selection judges it. Ordered by the version it names,
+ * as a selection of versions is; a line from a source that names none is
+ * ordered by its add-on.
+ */
+function addOnOfLine(line: PricedContractLineItem): ChosenAddOn {
+    return {
+        bundleVersionId: line.sourceVersionId ?? line.sourceKey,
+        features: line.featuresSnapshot,
+        label: line.titleSnapshot,
+    };
+}
 
 /** What a contract that books no add-on carries of them. */
 const NOTHING_BOOKED: ContractFreezeBundleSnapshot = { lineItems: [], bundleVersionIds: [] };
@@ -323,6 +338,14 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             bundles.lineItems,
             retirement?.addOn?.bundleVersionId ?? addOnSwitch?.bundleVersionId,
         );
+        const covered = await this.addedLineCovered(
+            tenantId,
+            newPlan,
+            planDef.features,
+            bundles.lineItems,
+            effectiveFrom,
+        );
+        if (covered) throw new UnprocessableEntityException(covered);
 
         const planPriceNet = listPriceNet(planDef, billingCycle) ?? 0;
 
@@ -432,6 +455,45 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             lineItems,
         };
         return data;
+    }
+
+    /**
+     * The refusal for an add-on line this contract would add although the
+     * plan line, with `planFeatures`, and its other add-on lines hold every
+     * feature of it — or null.
+     *
+     * Only a line the contract in force at `effectiveFrom` does not carry is
+     * judged, by its `sourceKey`: the add-on, the same for each of its
+     * versions. A line it carries is continued, whatever covers it now. Every
+     * contract of a tenant is composed from all of its bookings, so refusing
+     * a carried line would refuse every later change — another booking, the
+     * cancellation of this one, its move to another version — and leave the
+     * tenant unable to stop paying for it. The lines it does not carry are
+     * judged together, as a selection is (`firstCoveredInSelection`).
+     */
+    private async addedLineCovered(
+        tenantId: string,
+        planKey: string,
+        planFeatures: readonly string[],
+        lines: readonly PricedContractLineItem[],
+        effectiveFrom: Date,
+    ): Promise<BundleBookingRefusal | null> {
+        const addOns = lines.filter((line) => line.kind === 'bundle');
+        if (addOns.length === 0) return null;
+        const inForce = await this.contracts.findActiveByTenantId(tenantId, effectiveFrom);
+        const carried = new Set(
+            (inForce?.lineItems ?? [])
+                .filter((line) => line.kind === 'bundle')
+                .map((line) => line.sourceKey),
+        );
+        const added = addOns.filter((line) => !carried.has(line.sourceKey));
+        if (added.length === 0) return null;
+        return firstCoveredInSelection(
+            planKey,
+            planFeatures,
+            added.map(addOnOfLine),
+            addOns.filter((line) => carried.has(line.sourceKey)).map(addOnOfLine),
+        );
     }
 
     /**

@@ -286,6 +286,13 @@ export interface ContractFreezeSourcePort {
      * Each line names its booking's bundle version as `sourceVersionId`. The
      * charge journal finds a booking's contract line by it, and a line without
      * it leaves the booking uncharged.
+     *
+     * And it names the add-on as `sourceKey`, the same key for every version
+     * of it. A line whose key the contract in force carries is continued; one
+     * it does not carry is refused as `BUNDLE_ALREADY_COVERED` where the plan
+     * and the other lines already hold every feature of it. A key that changes
+     * with the version would make a booking's move to its next version a new
+     * line, judged as if it had just been booked.
      */
     loadBookedBundles(
         tenantId: string,

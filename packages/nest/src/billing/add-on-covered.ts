@@ -1,8 +1,12 @@
 import {
     BILLING_ERROR_CODES,
+    coveredBundlesInSelection,
     resolveBundleCoverage,
+    selectChargeableBundles,
     type BundleCoverage,
+    type BundleFeatureShape,
     type BundleVersionRow,
+    type SelectableBundleShape,
 } from '@saasicat/core';
 
 import { sameAddOn } from './add-on-already-booked.js';
@@ -13,6 +17,12 @@ import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 interface Named {
     readonly label: string;
 }
+
+/** An add-on of a selection judged together, named for a refusal. */
+export interface ChosenAddOn extends SelectableBundleShape, Named {}
+
+/** An add-on that stands beside a selection whatever is chosen, named for a refusal. */
+export interface AddOnBeside extends BundleFeatureShape, Named {}
 
 /**
  * What `version` would duplicate beside `plan` and the add-ons `running` on
@@ -69,4 +79,34 @@ export function addOnCovered(
 ): BundleBookingRefusal | null {
     const coverage = addOnCoverage(version, plan, running);
     return coverage.covered ? coveredRefusal(version.label, plan.planKey, coverage) : null;
+}
+
+/**
+ * The refusal for the first add-on of `chosen` that the plan `planKey`, with
+ * the features `planFeatures`, the other add-ons chosen and the add-ons
+ * standing `besides` hold already, or null.
+ *
+ * The chosen add-ons are judged together, by the rule a browser drops them by
+ * (`selectChargeableBundles`): where two cover each other, the one it leaves
+ * out is the one named, so a server that refuses it and a browser that drops
+ * it agree. An add-on beside the selection never falls, because nothing about
+ * it is being chosen; it only covers. The refused one is named against the
+ * plan, the chosen add-ons kept and those beside — what would hold its
+ * features if it were left out.
+ */
+export function firstCoveredInSelection(
+    planKey: string,
+    planFeatures: readonly string[],
+    chosen: readonly ChosenAddOn[],
+    besides: readonly AddOnBeside[],
+): BundleBookingRefusal | null {
+    const held = [...planFeatures, ...besides.flatMap((beside) => beside.features)];
+    const [first] = coveredBundlesInSelection(held, chosen);
+    if (!first) return null;
+    const kept = selectChargeableBundles(held, chosen);
+    return coveredRefusal(
+        first.bundle.label,
+        planKey,
+        resolveBundleCoverage(first.bundle, planFeatures, [...kept, ...besides]),
+    );
 }

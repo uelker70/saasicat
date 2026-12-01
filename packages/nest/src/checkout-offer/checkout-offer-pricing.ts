@@ -37,10 +37,7 @@ import {
     CONTRACT_ERROR_CODES,
     buildFeatureRequiresIndex,
     collectUnsatisfiedRequires,
-    coveredBundlesInSelection,
     promotionOnPrice,
-    resolveBundleCoverage,
-    selectChargeableBundles,
 } from '@saasicat/core';
 
 import { resolveBundlePriceNet } from '../billing/bundle-price.js';
@@ -58,7 +55,7 @@ import { grossFromNet } from '../promo/math.js';
 import { PromoCodesService } from '../promo/promo.service.js';
 import { appendImplicitDiscountLineItem } from './discount-line-items.js';
 import { sameAddOn } from '../billing/add-on-already-booked.js';
-import { coveredRefusal } from '../billing/add-on-covered.js';
+import { firstCoveredInSelection } from '../billing/add-on-covered.js';
 import { addOnMisfits, type AddOnMisfit } from '../billing/add-on-fits-plan.js';
 import type { BundleBookingRefusal } from '../billing/bundle-version-not-on-sale.js';
 import { bundleVersionNotBookableReason } from './bundle-version-bookable.js';
@@ -646,15 +643,11 @@ function planNotOffered(planKey: string, billingCycle: Cycle): UnprocessableEnti
     });
 }
 
-/** The reason an offer names for an add-on that cannot run beside its plan. */
 /**
  * The refusal for the first add-on of an offer that the plan version it binds,
- * its other add-ons and the add-ons `running` beside it hold already, or null.
- * The offer's add-ons are judged together, by the rule a browser drops them
- * by (`selectChargeableBundles`), so where two cover each other the one it left
- * out of the price is the one named; each against the plan, the ones kept and
- * the add-ons running. One running in a version of an add-on the offer names
- * is that add-on, and covers nothing beside it.
+ * its other add-ons and the add-ons `running` beside it hold already, or null
+ * (`firstCoveredInSelection`). One running in a version of an add-on the offer
+ * names is that add-on, and covers nothing beside it.
  */
 function coveredInOffer(
     planKey: string,
@@ -665,22 +658,15 @@ function coveredInOffer(
     const besides = running.filter(
         (held) => !bundleVersions.some((named) => sameAddOn(named, held)),
     );
-    const held = [...planVersion.features, ...besides.flatMap((version) => version.features)];
     const chosen = bundleVersions.map((version) => ({
         bundleVersionId: version.id,
         features: version.features,
         label: version.label,
     }));
-    const [first] = coveredBundlesInSelection(held, chosen);
-    if (!first) return null;
-    const kept = selectChargeableBundles(held, chosen);
-    return coveredRefusal(
-        first.bundle.label,
-        planKey,
-        resolveBundleCoverage(first.bundle, planVersion.features, [...kept, ...besides]),
-    );
+    return firstCoveredInSelection(planKey, planVersion.features, chosen, besides);
 }
 
+/** The reason an offer names for an add-on that cannot run beside its plan. */
 const OFFER_MISFIT_REASON: Record<AddOnMisfit, string> = {
     'not-allowed': 'incompatible_with_plan',
     'not-priced': 'not_priced',
