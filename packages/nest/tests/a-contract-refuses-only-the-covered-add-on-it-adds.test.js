@@ -70,10 +70,11 @@ function carrying(...keys) {
 }
 
 /**
- * The freeze over a tenant bound to `plan`, whose bookings are `lines` and
- * whose contract in force at the moment asked is `inForce(at)`.
+ * The freeze over a tenant bound to `plan`, whose bookings are `lines`, of
+ * which those whose version is in `cancelled` have a declared cancellation,
+ * and whose contract in force at the moment asked is `inForce(at)`.
  */
-function freezeOver({ plan = STANDARD, lines = [], inForce = () => null } = {}) {
+function freezeOver({ plan = STANDARD, lines = [], cancelled = [], inForce = () => null } = {}) {
     const asked = [];
     const written = [];
     const contracts = {
@@ -92,7 +93,7 @@ function freezeOver({ plan = STANDARD, lines = [], inForce = () => null } = {}) 
         async computeContractLimits() {
             return {
                 limits: { plan: plan.id, quotas: {}, features: new Set(plan.features) },
-                leftOutBundleVersionIds: [],
+                leftOutBundleVersionIds: cancelled,
             };
         },
     };
@@ -336,6 +337,81 @@ describe('a successor, beside the contract in force', () => {
         });
 
         await refusedAsCovered(freeze(), 'AUDITOR', 'BUSINESS');
+    });
+});
+
+describe('a covered add-on whose cancellation is declared', () => {
+    const covered = addOn('ALLROUND', ['DMS', 'CALENDAR'], { title: 'Premium Allround' });
+
+    test('goes into a first contract, and runs to its date there', async () => {
+        const { freeze, written } = freezeOver({
+            lines: [covered],
+            cancelled: [covered.sourceVersionId],
+        });
+
+        await freeze();
+        assert.deepEqual(
+            written[0].lineItems
+                .filter((line) => line.kind === 'bundle')
+                .map((line) => line.sourceKey),
+            ['ALLROUND'],
+        );
+        assert.deepEqual(written[0].entitlementSnapshot.leftOutBundleVersionIds, [
+            covered.sourceVersionId,
+        ]);
+    });
+
+    test('goes into a successor that does not carry it', async () => {
+        const { freeze, written } = freezeOver({
+            lines: [addOn('ARCHIVE', ['ARCHIVE']), covered],
+            cancelled: [covered.sourceVersionId],
+            inForce: () => carrying('ARCHIVE'),
+        });
+
+        await freeze();
+        assert.equal(written.length, 1);
+    });
+
+    test('lets no other covered add-on through: only its own cancellation counts', async () => {
+        const { freeze } = freezeOver({
+            lines: [addOn('ARCHIVE', ['ARCHIVE']), covered],
+            cancelled: ['bv-archive-1'],
+        });
+
+        await refusedAsCovered(freeze(), 'Premium Allround', 'STANDARD');
+    });
+
+    test('still covers another add-on the contract adds, because it runs until its date', async () => {
+        const { freeze } = freezeOver({
+            lines: [addOn('AUDIT', ['AUDIT']), addOn('ARCHIVE', ['ARCHIVE', 'AUDIT'])],
+            cancelled: ['bv-archive-1'],
+        });
+
+        await refusedAsCovered(freeze(), 'AUDIT', 'ARCHIVE');
+    });
+
+    test('is never the one of two covering each other that falls, even where the order would drop it', async () => {
+        const { freeze } = freezeOver({
+            lines: [addOn('AUDIT_A', ['AUDIT']), addOn('AUDIT_B', ['AUDIT'])],
+            cancelled: ['bv-audit_a-1'],
+        });
+
+        await refusedAsCovered(freeze(), 'AUDIT_B', 'AUDIT_A');
+    });
+
+    test('lets an added add-on that covers it through, together with it', async () => {
+        const { freeze, written } = freezeOver({
+            lines: [addOn('AUDIT', ['AUDIT']), addOn('ARCHIVE', ['ARCHIVE', 'AUDIT'])],
+            cancelled: ['bv-audit-1'],
+        });
+
+        await freeze();
+        assert.deepEqual(
+            written[0].lineItems
+                .filter((line) => line.kind === 'bundle')
+                .map((line) => line.sourceKey),
+            ['AUDIT', 'ARCHIVE'],
+        );
     });
 });
 

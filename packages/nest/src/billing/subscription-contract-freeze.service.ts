@@ -338,11 +338,23 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             bundles.lineItems,
             retirement?.addOn?.bundleVersionId ?? addOnSwitch?.bundleVersionId,
         );
+        // What the tenant would get without the freeze, measured by the plan the
+        // plan line prices rather than a trial's, a pilot's or an interim one,
+        // less the add-ons whose cancellation is declared: those keep their line
+        // until their effective date, and are granted by the booking until then
+        // rather than by a snapshot that would outlive it. The snapshot names
+        // them, which is how a reader tells them from the add-ons it does contain.
+        const { limits, leftOutBundleVersionIds } = await this.entitlements.computeContractLimits(
+            tenantId,
+            effectiveFrom,
+            catalog,
+            startsAgain ? bound : undefined,
+        );
         const covered = await this.addedLineCovered(
             tenantId,
-            newPlan,
-            planDef.features,
+            { key: newPlan, features: planDef.features },
             bundles.lineItems,
+            new Set(leftOutBundleVersionIds),
             effectiveFrom,
         );
         if (covered) throw new UnprocessableEntityException(covered);
@@ -420,19 +432,6 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         assertOnePlanLine(lineItems);
         assertNoNegativeDiscount({ priceSnapshot });
 
-        // What the tenant would get without the freeze, measured by the plan the
-        // plan line prices rather than a trial's, a pilot's or an interim one,
-        // less the add-ons whose cancellation is declared: those keep their line
-        // until their effective date, and are granted by the booking until then
-        // rather than by a snapshot that would outlive it. The snapshot names
-        // them, which is how a reader tells them from the add-ons it does contain.
-        const { limits, leftOutBundleVersionIds } = await this.entitlements.computeContractLimits(
-            tenantId,
-            effectiveFrom,
-            catalog,
-            startsAgain ? bound : undefined,
-        );
-
         const data: CreateSubscriptionContractData = {
             tenantId,
             status: 'active',
@@ -459,8 +458,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
 
     /**
      * The refusal for an add-on line this contract would add although the
-     * plan line, with `planFeatures`, and its other add-on lines hold every
-     * feature of it — or null.
+     * plan line and its other add-on lines hold every feature of it — or null.
      *
      * Only a line the contract in force at `effectiveFrom` does not carry is
      * judged, by its `sourceKey`: the add-on, the same for each of its
@@ -468,14 +466,20 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * contract of a tenant is composed from all of its bookings, so refusing
      * a carried line would refuse every later change — another booking, the
      * cancellation of this one, its move to another version — and leave the
-     * tenant unable to stop paying for it. The lines it does not carry are
+     * tenant unable to stop paying for it.
+     *
+     * Nor is a line whose booking's cancellation is declared (its version in
+     * `cancelled`). It keeps its line until its effective date, which a minimum
+     * term can put months away, and cancelling the add-on is what a tenant can
+     * do about a refusal; judging it would leave them no contract until then.
+     * It still runs, so it still covers the lines that are judged. Those are
      * judged together, as a selection is (`firstCoveredInSelection`).
      */
     private async addedLineCovered(
         tenantId: string,
-        planKey: string,
-        planFeatures: readonly string[],
+        plan: { key: string; features: readonly string[] },
         lines: readonly PricedContractLineItem[],
+        cancelled: ReadonlySet<string>,
         effectiveFrom: Date,
     ): Promise<BundleBookingRefusal | null> {
         const addOns = lines.filter((line) => line.kind === 'bundle');
@@ -486,13 +490,16 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 .filter((line) => line.kind === 'bundle')
                 .map((line) => line.sourceKey),
         );
-        const added = addOns.filter((line) => !carried.has(line.sourceKey));
-        if (added.length === 0) return null;
+        const isJudged = (line: PricedContractLineItem): boolean =>
+            !carried.has(line.sourceKey) &&
+            !(line.sourceVersionId != null && cancelled.has(line.sourceVersionId));
+        const judged = addOns.filter(isJudged);
+        if (judged.length === 0) return null;
         return firstCoveredInSelection(
-            planKey,
-            planFeatures,
-            added.map(addOnOfLine),
-            addOns.filter((line) => carried.has(line.sourceKey)).map(addOnOfLine),
+            plan.key,
+            plan.features,
+            judged.map(addOnOfLine),
+            addOns.filter((line) => !isJudged(line)).map(addOnOfLine),
         );
     }
 
