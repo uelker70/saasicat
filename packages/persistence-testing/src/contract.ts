@@ -10677,6 +10677,39 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
+        test('the settlements of an invoice and the charges of its subscriber are read on the transaction that wrote them', async (t) => {
+            // Reducing a subscriber decides on the transaction that holds it
+            // whether a claim arose; what that transaction wrote is part of it.
+            if (!harness.adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const account = await payable(t, 'tenant-pay-standing-on-its-transaction');
+            if (!account) return;
+            const { payments, attempts, grosses, paymentOf, ids, subscriberId } = account;
+            const before = (await account.ledger.listBySubscriber(subscriberId)).length;
+
+            const read = await harness.adapter.transactionRunner.run(async (tx) => {
+                await payments.recordPayment(paymentOf(attempts[0]!, 'pi_1', grosses[0]!), tx);
+                await account.ledger.recordCharges([account.charge(monthly(6))], tx);
+                return {
+                    settlements: await payments.listSettlements([ids[0]!], tx),
+                    charges: await account.ledger.listBySubscriber(subscriberId, tx),
+                };
+            });
+
+            assert.deepEqual(
+                read.settlements.map((each) => [each.invoiceId, each.kind]),
+                [[ids[0], 'PAYMENT']],
+                'the read did not see the settlement its transaction wrote',
+            );
+            assert.equal(
+                read.charges.length,
+                before + 1,
+                'the read did not see the charge its transaction wrote',
+            );
+        });
+
         test('the payments of a subscriber are read on the transaction that recorded one', async (t) => {
             // Reducing a subscriber reads its payments on the transaction that
             // holds it; a read beside it runs on another connection, where
@@ -19883,6 +19916,43 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 assert.equal(found.includes(store.subscriberId), false);
             });
 
+            test('a subscriber is asked whether it holds something to forget, tenant linked or not', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscribers } = store;
+                const linked = await subscribers.createForTenant({
+                    ...subscriberFor('tenant-holding-linked', 'Verbunden GmbH'),
+                    invoiceEmail: 'billing@verbunden.example',
+                });
+                const bare = await subscribers.createForTenant(
+                    subscriberFor('tenant-holding-nothing', 'Leer GmbH'),
+                );
+                assert.ok(linked && bare);
+
+                assert.deepEqual(
+                    [
+                        await shrinks.holdsSomethingToForget(linked.id),
+                        await shrinks.holdsSomethingToForget(bare.id),
+                        await shrinks.holdsSomethingToForget(store.subscriberId),
+                        await shrinks.holdsSomethingToForget('no-such-subscriber'),
+                    ],
+                    [true, false, false, false],
+                );
+                // Asked on the transaction that changed it.
+                assert.equal(
+                    await harness.adapter.transactionRunner.run(async (tx) => {
+                        await subscribers.updateContact(
+                            bare.id,
+                            { city: 'Berlin' },
+                            TENANT_USER,
+                            tx,
+                        );
+                        return shrinks.holdsSomethingToForget(bare.id, tx);
+                    }),
+                    true,
+                );
+            });
+
             test('a subscriber with a tenant linked is no candidate, whatever it holds', async (t) => {
                 const store = await aSubscriberToReduce(t);
                 if (!store) return;
@@ -20129,6 +20199,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 assert.equal(await shrinks.findOpen(former.id), null);
                 assert.deepEqual(await shrinks.listFor(former.id), [closed]);
                 assert.equal((await candidates(shrinks)).includes(former.id), false);
+                assert.equal(await shrinks.holdsSomethingToForget(former.id), false);
             });
 
             test('a closed reduction is closed once, and takes no claim, no failure and no customer afterwards', async (t) => {

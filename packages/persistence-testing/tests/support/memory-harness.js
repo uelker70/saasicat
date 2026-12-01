@@ -2452,21 +2452,23 @@ export function createMemoryHarness() {
                         notice.recipientsForgottenAt === null,
                 ),
             );
+    const holdsSomething = (row) =>
+        contactHeldBy(row).length > 0 ||
+        state.paymentMethods.some((method) => method.subscriberId === row.id) ||
+        state.paymentMethodSetups.some((setup) => setup.subscriberId === row.id) ||
+        keepsRecipientsFor(row.id);
     const subscriberShrinks = {
         async listCandidates({ limit, after }) {
             return state.subscribers
                 .filter((row) => after === undefined || row.id > after)
                 .filter((row) => !liveLinkOf(row.id) && !joinedAlready(row.id))
-                .filter(
-                    (row) =>
-                        contactHeldBy(row).length > 0 ||
-                        state.paymentMethods.some((method) => method.subscriberId === row.id) ||
-                        state.paymentMethodSetups.some((setup) => setup.subscriberId === row.id) ||
-                        keepsRecipientsFor(row.id),
-                )
+                .filter(holdsSomething)
                 .map((row) => row.id)
                 .sort()
                 .slice(0, limit);
+        },
+        async holdsSomethingToForget(subscriberId) {
+            return state.subscribers.some((row) => row.id === subscriberId && holdsSomething(row));
         },
         async gatewayCustomersOf(subscriberId) {
             return gatewayCustomersToForget(

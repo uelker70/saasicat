@@ -125,6 +125,10 @@ export {
 } from './deletion/tenant-deletion.service.js';
 export { TenantDeletionReadingService } from './deletion/tenant-deletion-reading.service.js';
 export {
+    SubscriberClaimsReadingService,
+    type SubscriberClaimsReading,
+} from './deletion/subscriber-claims-reading.service.js';
+export {
     KEEP_REPORT_READ_TIMEOUT_MS,
     TenantKeepReadingService,
 } from './deletion/tenant-keep-reading.service.js';

@@ -70,31 +70,13 @@ export class DrizzleSubscriberShrinkRepository implements SubscriberShrinkReposi
      * reduction could begin for it.
      */
     async listCandidates(page: { limit: number; after?: string }): Promise<string[]> {
-        const ofSubscriber = eq(subscriberTenants.subscriberId, subscribers.id);
         const linked = this.db
             .select({ id: subscriberTenants.id })
             .from(subscriberTenants)
-            .where(and(ofSubscriber, isNull(subscriberTenants.unlinkedAt)));
-        const methods = this.db
-            .select({ id: subscriberPaymentMethods.id })
-            .from(subscriberPaymentMethods)
-            .where(eq(subscriberPaymentMethods.subscriberId, subscribers.id));
-        const setups = this.db
-            .select({ id: subscriberPaymentMethodSetups.id })
-            .from(subscriberPaymentMethodSetups)
-            .where(eq(subscriberPaymentMethodSetups.subscriberId, subscribers.id));
-        const told = this.db
-            .select({ id: subscriptionNotices.id })
-            .from(subscriberTenants)
-            .innerJoin(
-                subscriptionNotices,
-                eq(subscriptionNotices.tenantId, subscriberTenants.tenantId),
-            )
             .where(
                 and(
-                    ofSubscriber,
-                    isNotNull(subscriptionNotices.deliveredAt),
-                    isNull(subscriptionNotices.recipientsForgottenAt),
+                    eq(subscriberTenants.subscriberId, subscribers.id),
+                    isNull(subscriberTenants.unlinkedAt),
                 ),
             );
         const joined = this.db
@@ -109,17 +91,59 @@ export class DrizzleSubscriberShrinkRepository implements SubscriberShrinkReposi
                     gt(subscribers.id, page.after ?? ''),
                     notExists(linked),
                     this.joinsKept ? notExists(joined) : undefined,
-                    or(
-                        ...SHRUNK_CONTACT_FIELDS.map((field) => isNotNull(subscribers[field])),
-                        exists(methods),
-                        exists(setups),
-                        exists(told),
-                    ),
+                    this.holdsSomething(this.db),
                 ),
             )
             .orderBy(asc(subscribers.id))
             .limit(page.limit);
         return rows.map((row) => row.id);
+    }
+
+    async holdsSomethingToForget(subscriberId: string, tx?: TransactionContext): Promise<boolean> {
+        const db = resolveDb(this.db, tx);
+        const [holding] = await db
+            .select({ id: subscribers.id })
+            .from(subscribers)
+            .where(and(eq(subscribers.id, subscriberId), this.holdsSomething(db)))
+            .limit(1);
+        return holding !== undefined;
+    }
+
+    /**
+     * What makes a subscriber hold something a reduction forgets, as a
+     * condition on `subscribers`: a candidate and a subscriber asked about are
+     * judged by the same lines.
+     */
+    private holdsSomething(db: DrizzleClient) {
+        const ofSubscriber = eq(subscriberTenants.subscriberId, subscribers.id);
+        const methods = db
+            .select({ id: subscriberPaymentMethods.id })
+            .from(subscriberPaymentMethods)
+            .where(eq(subscriberPaymentMethods.subscriberId, subscribers.id));
+        const setups = db
+            .select({ id: subscriberPaymentMethodSetups.id })
+            .from(subscriberPaymentMethodSetups)
+            .where(eq(subscriberPaymentMethodSetups.subscriberId, subscribers.id));
+        const told = db
+            .select({ id: subscriptionNotices.id })
+            .from(subscriberTenants)
+            .innerJoin(
+                subscriptionNotices,
+                eq(subscriptionNotices.tenantId, subscriberTenants.tenantId),
+            )
+            .where(
+                and(
+                    ofSubscriber,
+                    isNotNull(subscriptionNotices.deliveredAt),
+                    isNull(subscriptionNotices.recipientsForgottenAt),
+                ),
+            );
+        return or(
+            ...SHRUNK_CONTACT_FIELDS.map((field) => isNotNull(subscribers[field])),
+            exists(methods),
+            exists(setups),
+            exists(told),
+        );
     }
 
     async gatewayCustomersOf(

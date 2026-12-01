@@ -143,14 +143,28 @@ export class PrismaSubscriberShrinkRepository implements SubscriberShrinkReposit
      * its tenant, not its subscriber, so the notices of a subscriber are those
      * of the tenants it was linked to.
      */
-    private async holdingAfter(after: string, limit: number): Promise<string[]> {
-        const rows = await this.db().$queryRaw`
+    private holdingAfter(after: string, limit: number): Promise<string[]> {
+        return this.holding(this.db(), { after, limit, only: null });
+    }
+
+    /**
+     * The subscribers that hold something a reduction forgets: without a
+     * tenant linked and after `after`, a page of them; or `only`, linked or
+     * not. One statement for both, so a candidate and a subscriber asked about
+     * are judged by the same lines.
+     */
+    private async holding(
+        db: ShrinkPrisma,
+        ask: { after: string; limit: number; only: string | null },
+    ): Promise<string[]> {
+        const rows = await db.$queryRaw`
             SELECT s."id"
               FROM "subscribers" s
-             WHERE s."id" > ${after}
-               AND NOT EXISTS (
-                       SELECT 1 FROM "subscriber_tenants" live
-                        WHERE live."subscriberId" = s."id" AND live."unlinkedAt" IS NULL)
+             WHERE s."id" > ${ask.after}
+               AND (   s."id" = ${ask.only}
+                    OR (${ask.only}::text IS NULL AND NOT EXISTS (
+                           SELECT 1 FROM "subscriber_tenants" live
+                            WHERE live."subscriberId" = s."id" AND live."unlinkedAt" IS NULL)))
                AND (   s."addressLine1" IS NOT NULL
                     OR s."addressLine2" IS NOT NULL
                     OR s."postalCode" IS NOT NULL
@@ -170,8 +184,13 @@ export class PrismaSubscriberShrinkRepository implements SubscriberShrinkReposit
                               AND notice."deliveredAt" IS NOT NULL
                               AND notice."recipientsForgottenAt" IS NULL))
              ORDER BY s."id"
-             LIMIT ${limit}`;
+             LIMIT ${ask.limit}`;
         return idsOf(rows);
+    }
+
+    async holdsSomethingToForget(subscriberId: string, tx?: TransactionContext): Promise<boolean> {
+        const found = await this.holding(this.db(tx), { after: '', limit: 1, only: subscriberId });
+        return found.length > 0;
     }
 
     /** `ids` without the subscribers joined into another, in their order. */

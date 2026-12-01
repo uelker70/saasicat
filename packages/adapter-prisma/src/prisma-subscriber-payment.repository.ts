@@ -563,9 +563,12 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
         }));
     }
 
-    async listSettlements(invoiceIds: readonly string[]): Promise<InvoiceSettlementRecord[]> {
+    async listSettlements(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceSettlementRecord[]> {
         if (invoiceIds.length === 0) return [];
-        const db = this.db();
+        const db = this.db(tx);
         const rows = await db.subscriptionInvoiceSettlement.findMany({
             where: { invoiceId: { in: [...invoiceIds] } },
         });

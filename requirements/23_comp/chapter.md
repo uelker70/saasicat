@@ -739,6 +739,9 @@ _Tested by:_
         - are asked for in one statement that names every contact field a reduction empties
         - begin with the first where no page is named, and ask for no join where the schema keeps
           none
+    - whether a subscriber holds something to forget
+        - is asked of that subscriber alone, by the lines of the candidates and whether a tenant is
+          linked or not
     - the gateway customers of a subscriber
         - are read from its payment methods and setups
     - a close
@@ -967,6 +970,9 @@ _Tested by:_
         - leave out a subscriber joined into another, and fill the page from what follows
         - are a full page at most, and what a later page would hold is left to it
         - ask for no join where the schema keeps none
+    - whether a subscriber holds something to forget
+        - is asked with the statement of the candidates, of that subscriber alone and whether a
+          tenant is linked or not
     - the gateway customers of a subscriber
         - are read from its payment methods and setups on the transaction given
     - a close

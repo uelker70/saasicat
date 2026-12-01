@@ -290,6 +290,27 @@ describe('the candidates', () => {
     });
 });
 
+describe('whether a subscriber holds something to forget', () => {
+    test('is asked of that subscriber alone, by the lines of the candidates and whether a tenant is linked or not', async () => {
+        const { repo, statements } = recordingDb([[/from "subscribers"/i, [['s-1']]]]);
+
+        assert.equal(await repo.holdsSomethingToForget('s-1'), true);
+
+        const [{ sql, params }] = statements;
+        assert.match(sql, /where \("subscribers"\."id" = \$1 and \(/);
+        for (const field of SHRUNK_CONTACT_FIELDS) {
+            assert.ok(
+                sql.includes(`"subscribers"."${field}" is not null`),
+                `${field} is not asked for`,
+            );
+        }
+        assert.match(sql, /exists \(select "id" from "subscriber_payment_methods"/);
+        assert.ok(!sql.includes('"unlinkedAt" is null'), 'a linked tenant is asked about');
+        assert.equal(params[0], 's-1');
+        assert.equal(await recordingDb().repo.holdsSomethingToForget('s-2'), false);
+    });
+});
+
 describe('the gateway customers of a subscriber', () => {
     test('are read from its payment methods and setups', async () => {
         const { repo, statements } = recordingDb([

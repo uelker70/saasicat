@@ -10,7 +10,6 @@ import {
     INVOICE_ERROR_CODES,
     dayInZone,
     installationZoneOf,
-    invoiceStandingsOf,
     type AdminReconciliationCase,
     type AdminReconciliationCases,
     type AdminSubscriberPayments,
@@ -27,6 +26,7 @@ import { subscriberNotFound } from '../../subscriber/subscriber.service.js';
 import { SUBSCRIBER_REPOSITORY_TOKEN } from '../../subscriber/subscriber.tokens.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
 import { SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN } from './invoice-collection.tokens.js';
+import { subscriberInvoiceStandingsOf } from './subscriber-invoice-standings.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
 
 /** How many cases one page of the list holds, and how many open cases a tenant's page shows. */
@@ -116,7 +116,11 @@ export class SubscriberReconciliationService {
     async paymentsOf(subscriberId: string): Promise<AdminSubscriberPayments> {
         const subscriber = await this.subscribers.findById(subscriberId);
         if (!subscriber) throw subscriberNotFound(subscriberId);
-        const invoices = await this.invoices.listBySubscriber(subscriber.id);
+        const { invoices, standings } = await subscriberInvoiceStandingsOf(
+            { invoices: this.invoices, payments: this.payments },
+            subscriber.id,
+            { now: new Date(), timeZone: installationZoneOf(this.settings) },
+        );
         const archived = new Set(
             await this.invoices.listArchivedDocuments(invoices.map((invoice) => invoice.id)),
         );
@@ -128,17 +132,6 @@ export class SubscriberReconciliationService {
         const open = await this.payments.listCases(
             { state: 'open', subscriberId: subscriber.id },
             { limit: RECONCILIATION_PAGE_SIZE },
-        );
-        const timeZone = installationZoneOf(this.settings);
-        const standings = invoiceStandingsOf(
-            {
-                invoices,
-                settlements: await this.payments.listSettlements(
-                    invoices.map((invoice) => invoice.id),
-                ),
-                credits: await this.payments.listCredits(subscriber.id),
-            },
-            { today: dayInZone(new Date(), timeZone), timeZone },
         );
         return {
             invoices: standings.map(({ invoice, standing }) => ({

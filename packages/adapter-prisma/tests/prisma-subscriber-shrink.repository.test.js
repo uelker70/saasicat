@@ -390,11 +390,14 @@ describe('the candidates', () => {
 
         assert.deepEqual(found, ['s-1']);
         const [asked] = allArgsOf(client, 'root:$queryRaw');
-        assert.deepEqual(asked.values, ['s-0', 50]);
+        assert.deepEqual(asked.values, ['s-0', null, null, 50]);
         for (const field of SHRUNK_CONTACT_FIELDS) {
             assert.ok(asked.sql.includes(`s."${field}" IS NOT NULL`), `${field} is not asked for`);
         }
-        assert.match(asked.sql, /NOT EXISTS \(\s+SELECT 1 FROM "subscriber_tenants" live/);
+        assert.match(
+            asked.sql,
+            /\?::text IS NULL AND NOT EXISTS \(\s+SELECT 1 FROM "subscriber_tenants" live/,
+        );
         assert.match(asked.sql, /live\."unlinkedAt" IS NULL/);
         assert.match(asked.sql, /FROM "subscriber_payment_methods" method/);
         assert.match(asked.sql, /FROM "subscriber_payment_method_setups" setup/);
@@ -408,7 +411,7 @@ describe('the candidates', () => {
 
         await new PrismaSubscriberShrinkRepository(client).listCandidates({ limit: 10 });
 
-        assert.deepEqual(allArgsOf(client, 'root:$queryRaw')[0].values, ['', 10]);
+        assert.deepEqual(allArgsOf(client, 'root:$queryRaw')[0].values, ['', null, null, 10]);
     });
 
     test('leave out a subscriber joined into another, and fill the page from what follows', async () => {
@@ -422,8 +425,8 @@ describe('the candidates', () => {
         assert.deepEqual(
             allArgsOf(client, 'root:$queryRaw').map((asked) => asked.values),
             [
-                ['', 2],
-                ['s-2', 2],
+                ['', null, null, 2],
+                ['s-2', null, null, 2],
             ],
         );
         assert.deepEqual(allArgsOf(client, 'root:join.findMany')[0].where, {
@@ -449,6 +452,22 @@ describe('the candidates', () => {
 
         assert.deepEqual(found, ['s-1']);
         assert.deepEqual(allArgsOf(client, 'root:join.findMany'), []);
+    });
+});
+
+describe('whether a subscriber holds something to forget', () => {
+    test('is asked with the statement of the candidates, of that subscriber alone and whether a tenant is linked or not', async () => {
+        const root = fakeClient();
+        const tx = fakeClient({ raw: [[{ id: 's-1' }]] }, 'tx');
+        const repo = new PrismaSubscriberShrinkRepository(root);
+
+        assert.equal(await repo.holdsSomethingToForget('s-1', tx), true);
+
+        assert.deepEqual(root.calls, []);
+        const [asked] = allArgsOf(tx, 'tx:$queryRaw');
+        assert.deepEqual(asked.values, ['', 's-1', 's-1', 1]);
+        assert.match(asked.sql, /s\."id" = \?\s+OR \(\?::text IS NULL AND NOT EXISTS/);
+        assert.equal(await repo.holdsSomethingToForget('s-2', fakeClient({}, 'tx')), false);
     });
 });
 

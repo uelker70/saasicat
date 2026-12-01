@@ -560,9 +560,12 @@ export class DrizzleSubscriberPaymentRepository implements SubscriberPaymentRepo
         }));
     }
 
-    async listSettlements(invoiceIds: readonly string[]): Promise<InvoiceSettlementRecord[]> {
+    async listSettlements(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceSettlementRecord[]> {
         if (invoiceIds.length === 0) return [];
-        const db = resolveDb(this.db);
+        const db = resolveDb(this.db, tx);
         const rows = await db
             .select()
             .from(subscriptionInvoiceSettlements)

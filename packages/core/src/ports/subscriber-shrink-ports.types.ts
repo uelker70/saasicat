@@ -32,6 +32,12 @@ export interface SubscriberShrinkRepository {
      */
     listCandidates(page: { limit: number; after?: string }): Promise<string[]>;
     /**
+     * Whether the subscriber holds something a reduction forgets, tenant
+     * linked or not: what makes one without a tenant a candidate, asked of
+     * one subscriber.
+     */
+    holdsSomethingToForget(subscriberId: string, tx?: TransactionContext): Promise<boolean>;
+    /**
      * The gateway customers of the subscriber's payment methods and setups,
      * each once per account with its payment method references, none of them
      * forgotten: what `begin` is handed, read on the same transaction.

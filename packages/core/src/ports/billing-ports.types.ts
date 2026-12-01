@@ -815,7 +815,10 @@ export interface SubscriberLedgerRepository {
      * oldest period first — the account its record shows, also once the
      * tenant it arose for is gone.
      */
-    listBySubscriber(subscriberId: string): Promise<SubscriberChargeRecord[]>;
+    listBySubscriber(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberChargeRecord[]>;
 }
 
 /**
@@ -1456,7 +1459,10 @@ export interface SubscriberPaymentRepository {
      * reinstates, in one read and in no order (`SC-ADM-043`). Platform-wide:
      * the platform wraps the call in `RlsBypassPort`.
      */
-    listSettlements(invoiceIds: readonly string[]): Promise<InvoiceSettlementRecord[]>;
+    listSettlements(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceSettlementRecord[]>;
 
     /**
      * One page of the invoices that still owe something, whichever subscriber
