@@ -258,7 +258,9 @@ export class BundleRetirementSwitchService {
         const bundleName = replacement.label;
         const date = new Date(notice.effectiveAt);
         const movesOn = dayInZone(date, installationZoneOf(this.settings));
-        const ahead = await this.plansAhead.of(sub);
+        // Key and rhythm are all it asks of the plans ahead, so it reads no
+        // plan version.
+        const ahead = await this.plansAhead.inRhythmOf(sub);
         // The plan for every moment the price would be held: the last one
         // before the date included, a change landing on the date not.
         const plan = planAt(sub, now, ahead);

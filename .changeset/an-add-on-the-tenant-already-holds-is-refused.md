@@ -54,6 +54,8 @@ already asks for, as `standing` on each entry of
   the plan's features; `resolvePricesFor` takes the plan and the subscription;
   `SubscriptionBundlePreviewService` takes no plan repository;
   `CheckoutOfferPricing.assertPricedByCatalogue` takes the running add-ons.
+  A `PlansAhead` of your own adds `inRhythmOf`, the plans ahead without what
+  they hold.
   `ResolvedBundlePrice` carries `standing`, `TenantBundleStore` requires
   `standings`, and the text `bundleIncompatible` is replaced by
   `bundleCovered`, `bundleCoveredBy` and `bundleOverlapsWith`.

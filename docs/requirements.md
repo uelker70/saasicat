@@ -4800,6 +4800,7 @@ _Tested by:_
         - refuses a change of plan landing before the date, naming the add-on and its date
         - names the date as the installation’s day, and says it is a day
         - and a change of rhythm alone, but not a change landing on the date itself
+        - is refused the same way where the plan it changes to is one nothing reads any more
         - refuses where a retirement moves it to another plan before the date
         - but not where it moves it to another version of the same plan
     - a subscription that changes while the switch is decided
@@ -4903,6 +4904,7 @@ _Tested by:_
         - reminds a trial, which cannot switch before it ends
         - a reminder the application could not send is sent by the next run
         - a reminder that cannot be put together fails for that booking alone
+        - reminds a booking whose plan changes to one nothing reads any more, beside the other
         - runs across tenants: the reminder is sent inside the bypass
         - the operator sees how many were reminded: reminders that reached somebody
     - the quarter-hour run and the add-on reminders

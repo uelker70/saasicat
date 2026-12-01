@@ -6122,6 +6122,7 @@ paid for twice), or bookable. The judgement travels with the prices the store al
 | `new SubscriptionBundlePreviewService(bookings, bundles, plans, catalogEntries?, …)`    | without `plans`: `(bookings, bundles, catalogEntries?, blockedBundles?, config?, settings?)`                           |
 | `CheckoutOfferPricing.assertPricedByCatalogue(offer)`                                   | `assertPricedByCatalogue(offer, running)`, the tenant's running add-on versions                                        |
 | `new PlansAheadService(retirements?)`                                                   | `new PlansAheadService(retirements?, plans?, catalogs?)`                                                               |
+| `PlansAhead` `{ of }` (`PLANS_AHEAD_TOKEN`)                                             | `+ inRhythmOf(sub)`: the plans ahead by key and rhythm, reading no plan version; `of` adds what each holds             |
 | `ResolvedBundlePrice` `{ monthlyNet, yearlyNet }` (`@saasicat/ui-vue`)                  | `+ standing: BundleStanding`                                                                                           |
 | `TenantBundleStore`                                                                     | `+ standings`, a required prop                                                                                         |
 | `TenantPlanSectionI18n.bundleIncompatible`                                              | gone; `bundleCovered`, `bundleCoveredBy` (`{coveredBy}`), `bundleOverlapsWith` (`{coveredBy}`, `{features}`)           |
@@ -6175,7 +6176,10 @@ paid for twice), or bookable. The judgement travels with the prices the store al
    version a scheduled change binds cannot be read and the call fails with an error naming what is
    missing. Nest injects both. An add-on retirement asks only whether the replacement runs beside a
    plan, never what the plan holds, so it reads no plan version: `bundleRetirementReach` takes and
-   returns plans as `PlanInRhythm` `{ planKey, billingCycle }`.
+   returns plans as `PlanInRhythm` `{ planKey, billingCycle }`. A `PlansAhead` of your own, bound to
+   `PLANS_AHEAD_TOKEN`, implements `inRhythmOf` too: the offer of a newer add-on version, the early
+   switch and the retirement reminder ask it, and it must not fail where a plan version cannot be
+   read.
 
 5. **Where you mount `TenantBundleStore` yourself**, pass `standings`: the `standing` of each entry
    `useTenantBilling().loadBundlePrices(ids)` returns, by bundle version. `TenantPlanSection` does

@@ -101,7 +101,19 @@ async function featuresOnSale(
 
 /** The plans a subscription is already set to move to, and from when. */
 export interface PlansAhead {
+    /**
+     * Each with what it holds, at the version the move binds: for a path that
+     * judges whether a plan covers an add-on (a booking, its preview, the
+     * reinstatement of a cancelled one). Throws where a version a scheduled
+     * change binds cannot be read (`featuresTheChangeBinds`).
+     */
     of(subscription: PlansAheadSubject): Promise<readonly PlanAhead[]>;
+    /**
+     * Each as its key and the rhythm it is billed in, reading no plan version:
+     * for a path that asks only whether an add-on runs beside them, which a
+     * version nothing can read any more must not stop.
+     */
+    inRhythmOf(subscription: PlansAheadSubject): Promise<readonly PlanInRhythmAhead[]>;
 }
 
 /**
@@ -211,17 +223,24 @@ export class PlansAheadService implements PlansAhead {
     ) {}
 
     async of(subscription: PlansAheadSubject): Promise<readonly PlanAhead[]> {
-        const told =
-            subscription.id && this.retirements
-                ? await this.retirements.toldRetirementsOf({
-                      id: subscription.id,
-                      planVersion: subscription.planVersion,
-                  })
-                : [];
+        const told = await this.toldOf(subscription);
         const changeFeatures = await featuresTheChangeBinds(subscription, {
             plans: this.plans,
             catalogs: this.catalogs,
         });
         return plansAheadOf(subscription, told, changeFeatures);
+    }
+
+    async inRhythmOf(subscription: PlansAheadSubject): Promise<readonly PlanInRhythmAhead[]> {
+        return plansInRhythmAheadOf(subscription, await this.toldOf(subscription));
+    }
+
+    /** The retirements of the version `subscription` is on that reached it. */
+    private async toldOf(subscription: PlansAheadSubject): Promise<VersionRetiredNotice[]> {
+        if (!subscription.id || !this.retirements) return [];
+        return this.retirements.toldRetirementsOf({
+            id: subscription.id,
+            planVersion: subscription.planVersion,
+        });
     }
 }
