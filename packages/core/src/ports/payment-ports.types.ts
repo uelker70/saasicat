@@ -1,5 +1,5 @@
 import type { TransactionContext } from './core-ports.types.js';
-import type { PaymentGatewayEvent } from '../payment-gateway.types.js';
+import type { PaymentGatewayEvent, PaymentMethodType } from '../payment-gateway.types.js';
 import type {
     RecordSubscriberPaymentMethodData,
     RecordSubscriberPaymentMethodResult,
@@ -74,9 +74,9 @@ export interface PaymentEventLog {
  * **Within an account, a reference belongs to exactly one subscriber**, and
  * keeps belonging to it once a newer payment method has replaced it. Every
  * method that reaches a payment method therefore names the subscriber it is
- * about, and an implementation answers about that one only. `accountsInUse` is
- * the exception and says so at itself: it counts accounts rather than handing
- * out a row.
+ * about, and an implementation answers about that one only. `accountsInUse` and
+ * `typesInUse` are the exceptions and say so at themselves: they name accounts
+ * and payment methods rather than handing out a row.
  *
  * That matters on a gateway callback, which is where these are reached: it
  * arrives without a session, so an installation that keeps its tenants apart
@@ -158,6 +158,16 @@ export interface SubscriberPaymentMethodRepository {
      * with no policy forced, so it cannot catch that for you.
      */
     accountsInUse(): Promise<string[]>;
+    /**
+     * Every payment method type a payment method in use is of, each once, in
+     * the order `PAYMENT_METHOD_TYPES` names them (`paymentMethodTypesInUseOf`).
+     *
+     * Platform-wide, like `accountsInUse` and for the same reason: a start
+     * asks it, through `RlsBypassPort`, to refuse a configuration that names
+     * no reversal period for a payment method somebody still pays by — an
+     * account that takes no new payment methods can still hold direct debits.
+     */
+    typesInUse(): Promise<PaymentMethodType[]>;
     /**
      * Records a change of payment method a tenant started, open until its
      * confirmation completes it.

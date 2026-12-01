@@ -154,6 +154,15 @@ payments:
     returnUrlOrigins:
         - http://localhost:8080
         - http://localhost:9200
+    # How many calendar days a payment by each method can still be taken back,
+    # counted from the day it was recorded: a deleted tenant's subscriber keeps
+    # its contact data and payment methods until its last payment is past this.
+    # There is no default — the numbers are the operator's to know. 397 days
+    # covers a direct debit disputed for thirteen months; a card's chargeback
+    # period is the acquirer's to say, 120 days is a common one.
+    reversalDays:
+        card: 120
+        sepa_debit: 397
     accounts:
         dev:
             provider: dev

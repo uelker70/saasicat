@@ -895,12 +895,16 @@ webhook route, and the account `newPaymentMethods` names is where new payment me
 with the `methods` its form offers. `returnUrlOrigins` names where the form may send a person back
 to — the **browser's** origin, not your API's, because that is where the person lands. A success or
 cancel URL at any other origin is refused with `PAYMENT_RETURN_URL_NOT_ALLOWED`, which is what a
-front end on a different port than `APP_URL` runs into first:
+front end on a different port than `APP_URL` runs into first. `reversalDays` names, for each payment
+method, how many calendar days a payment by it can still be returned or charged back, counted from
+the day it was recorded; there is no default, and a start where a method the form offers, or one a
+subscriber still pays by, has none is refused with a sentence naming the key:
 
 ```yaml
 payments:
     newPaymentMethods: main
     returnUrlOrigins: [https://app.example.com]
+    reversalDays: { card: 120, sepa_debit: 397 }
     accounts:
         main:
             provider: dev

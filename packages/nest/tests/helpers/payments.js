@@ -11,6 +11,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
     PaymentCallbackRejectedError,
+    paymentMethodTypesInUseOf,
     refuseForeignPaymentMethodReference,
     subscriberPaymentMethodColumns,
 } from '@saasicat/core';
@@ -44,6 +45,9 @@ export const MAIN_ACCOUNT = 'stripe-main';
 /** The origin the tests' applications run at, and the only one they return to. */
 export const APP_ORIGIN = 'https://app.example';
 
+/** The reversal periods every test's file names, unless it names others. */
+export const REVERSAL_DAYS = { card: 120, sepa_debit: 397 };
+
 /** A catalogue with `payments`, and nothing else a payment test reads. */
 export function paymentsCatalog(
     payments = {
@@ -59,7 +63,7 @@ export function paymentsCatalog(
         plans: [],
         // A sign-up concludes a contract, which names the issuer.
         issuer: ISSUER,
-        payments: { returnUrlOrigins: [APP_ORIGIN], ...payments },
+        payments: { returnUrlOrigins: [APP_ORIGIN], reversalDays: REVERSAL_DAYS, ...payments },
     };
 }
 
@@ -333,6 +337,12 @@ export class MemoryPaymentMethods {
         return [
             ...new Set(this.rows.filter((r) => r.status === 'ACTIVE').map((r) => r.gatewayAccount)),
         ];
+    }
+
+    async typesInUse() {
+        return paymentMethodTypesInUseOf(
+            this.rows.filter((r) => r.status === 'ACTIVE').map((r) => r.type),
+        );
     }
 }
 

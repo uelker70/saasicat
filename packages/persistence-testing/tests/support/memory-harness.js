@@ -98,6 +98,7 @@ import {
     toSubscriberCreditRecord,
     toSubscriberPaymentRecord,
     toSubscriberRefundRecord,
+    paymentMethodTypesInUseOf,
     subscriberPaymentMethodColumns,
     toSubscriberChargeRecord,
     subscriptionBundleAlreadyCancelled,
@@ -1827,6 +1828,12 @@ export function createMemoryHarness() {
                 .filter((row) => row.status === 'ACTIVE')
                 .map((row) => row.gatewayAccount);
             return [...new Set(accounts)].sort();
+        },
+        async typesInUse() {
+            const types = state.paymentMethods
+                .filter((row) => row.status === 'ACTIVE')
+                .map((row) => row.type);
+            return paymentMethodTypesInUseOf(types);
         },
     };
 

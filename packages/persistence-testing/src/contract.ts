@@ -7420,6 +7420,63 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await methods.accountsInUse(), ['stripe-main']);
         });
 
+        test('the types in use are those of a payment method in use, each once', async (t) => {
+            const methods = harness.adapter.subscriberPaymentMethodRepository;
+            const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
+            if (!methods || !createSubscriber) {
+                missing(t, 'subscriberPaymentMethods');
+                return;
+            }
+            assert.deepEqual(await methods.typesInUse(), []);
+            const debitOf = (
+                subscriberId: string,
+                paymentMethodRef: string,
+                confirmedAt: string,
+            ) => ({
+                ...paymentMethodFor(subscriberId, paymentMethodRef, confirmedAt, 'stripe-old'),
+                type: 'sepa_debit' as const,
+                brand: null,
+                expiryMonth: null,
+                expiryYear: null,
+                country: 'DE',
+                bankCode: '37040044',
+                mandateReference: `MANDATE-${paymentMethodRef}`,
+            });
+            const first = await createSubscriber({ legalName: 'Lastschrift Eins GmbH' });
+            const second = await createSubscriber({ legalName: 'Lastschrift Zwei GmbH' });
+            const switched = await createSubscriber({ legalName: 'Gewechselt GmbH' });
+            await methods.recordConfirmed(
+                debitOf(first.subscriberId, 'pm_debit_1', '2026-09-01T10:00:00.000Z'),
+            );
+            await methods.recordConfirmed(
+                debitOf(second.subscriberId, 'pm_debit_2', '2026-09-01T10:00:00.000Z'),
+            );
+
+            // Two direct debits in use are one type.
+            assert.deepEqual(await methods.typesInUse(), ['sepa_debit']);
+
+            await methods.recordConfirmed(
+                paymentMethodFor(
+                    switched.subscriberId,
+                    'pm_card_before',
+                    '2026-09-01T10:00:00.000Z',
+                ),
+            );
+            await methods.recordConfirmed(
+                debitOf(switched.subscriberId, 'pm_debit_after', '2026-09-02T10:00:00.000Z'),
+            );
+
+            // The card a direct debit replaced is no longer in use.
+            assert.deepEqual(await methods.typesInUse(), ['sepa_debit']);
+
+            const carded = await createSubscriber({ legalName: 'Karte GmbH' });
+            await methods.recordConfirmed(
+                paymentMethodFor(carded.subscriberId, 'pm_card_now', '2026-09-03T10:00:00.000Z'),
+            );
+
+            assert.deepEqual(await methods.typesInUse(), ['card', 'sepa_debit']);
+        });
+
         test('a setup is completed once, and only by the account, session and subscriber it was started with', async (t) => {
             const methods = harness.adapter.subscriberPaymentMethodRepository;
             const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);

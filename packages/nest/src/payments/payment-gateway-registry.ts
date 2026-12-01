@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { PaymentGateway, PaymentMethodType, PlanCatalogSettings } from '@saasicat/core';
+import type {
+    PaymentGateway,
+    PaymentMethodType,
+    PlanCatalogPayments,
+    PlanCatalogSettings,
+} from '@saasicat/core';
 
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../billing/plan-catalog.module.js';
 import { paymentAccountProblems } from './payment-accounts.js';
@@ -52,6 +57,11 @@ export class PaymentGatewayRegistry {
     /** The accounts among `held` that are not configured, each once — references nothing can reach any more. */
     unconfigured(held: readonly string[]): string[] {
         return [...new Set(held)].filter((name) => !this.accounts.has(name));
+    }
+
+    /** The reversal period of each payment method, in days, as `config/saas.yaml` names them. */
+    reversalDays(): PlanCatalogPayments['reversalDays'] {
+        return this.settings.payments!.reversalDays;
     }
 
     /** The origins a gateway's form may send a person back to. */
