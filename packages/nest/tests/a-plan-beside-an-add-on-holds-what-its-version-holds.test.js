@@ -255,8 +255,8 @@ describe('an activation books its add-ons beside the version it bound', () => {
             tenantIdResolver: () => 't1',
             userIdResolver: () => 'u1',
             subscriptionBundles: {
-                coveredInSelection: async (_ids, plan) => {
-                    judged.push(plan.features);
+                coveredInSelection: async (_ids, booking) => {
+                    judged.push(booking.planFeatures);
                     return new Map();
                 },
                 addBundleToSubscription: async (input) => booked.push(input),

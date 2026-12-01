@@ -3448,6 +3448,8 @@ _Tested by:_
         - books the larger of two where one holds the other, and says why the smaller is not
         - books none the plan covers, and says so
         - lets one not sold beside the plan cover nothing: the one that is sold is booked
+        - lets one the booking refuses cover nothing — ${name}: the one it holds is booked
+        - lets one the tenant holds already cover nothing: what holds both is named, not it
         - books every one where none covers another
 - `packages/nest/tests/a-tenant-clears-a-covered-add-on-by-cancelling-it.test.js`
     - the first contract is refused while the covered add-on runs uncancelled

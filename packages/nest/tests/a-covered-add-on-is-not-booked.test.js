@@ -602,10 +602,31 @@ describe('a sign-up choosing add-ons together', () => {
         pricingOverrides: [{ planId: 'BUSINESS', monthlyNet: '4.00', yearlyNet: '40.00' }],
     });
 
-    /** Pro activated with the add-ons `chosen`, in that order; what was booked and what was said. */
-    async function signUp(chosen) {
+    /** Left's one feature and one more of its own: it holds Left whole. */
+    const plus = (id, fields = {}) => addOn(id, 'Left Plus', ['SHARED', 'EXTRA'], fields);
+
+    /**
+     * Pro activated with the add-ons `chosen`, in that order; what was booked
+     * and what was said. `more` versions join the catalogue, the add-ons of
+     * `deleted` are deleted from it, those keyed in `salesOnly` are sold
+     * through a contract only, and the versions of `running` were booked
+     * before the sign-up.
+     */
+    async function signUp(chosen, { more = [], deleted = [], salesOnly = [], running = [] } = {}) {
         const bookings = new FakeSubscriptionBundleRepository();
-        const bundles = catalogue([...ADD_ONS, LEFT, RIGHT, ELSEWHERE]);
+        const bundles = catalogue([...ADD_ONS, LEFT, RIGHT, ELSEWHERE, ...more]);
+        for (const version of deleted) {
+            const bundle = await bundles.findById(version.bundleId);
+            bundles.seedBundle({ ...bundle, deletedAt: '2026-04-01T00:00:00.000Z' });
+        }
+        for (const bundleVersionId of running) {
+            await bookings.add({
+                subscriptionId: SUB,
+                bundleVersionId,
+                startedAt: at('2026-02-01'),
+                minimumTermEndsAt: null,
+            });
+        }
         const subscription = {
             id: SUB,
             plan: 'PRO',
@@ -641,9 +662,12 @@ describe('a sign-up choosing add-ons together', () => {
             },
             tenantIdResolver: () => 't1',
             userIdResolver: () => 'u1',
-            subscriptionBundles: new SubscriptionBundlesService(bookings, bundles, {
-                defaultMinimumTermMonths: 0,
-            }),
+            subscriptionBundles: new SubscriptionBundlesService(
+                bookings,
+                bundles,
+                { defaultMinimumTermMonths: 0 },
+                { bundleKeys: salesOnly },
+            ),
         });
         const result = await routes.completeOnboardingSubscription(
             { user: { tenantId: 't1', sub: 'u1' }, headers: {} },
@@ -701,6 +725,95 @@ describe('a sign-up choosing add-ons together', () => {
             result.warnings[0],
             /^Bundle 'zzz-elsewhere' could not be booked: This bundle has no monthly price/,
         );
+    });
+
+    // Each holds Left whole and is refused for a reason of its own, which the
+    // catalogue can come to give after the configurator was loaded.
+    const PLUS_ONCE = plus('plus-once', {
+        bundleId: 'b-plus-twice',
+        bundleKey: 'PLUS_TWICE',
+        features: ['OTHER'],
+    });
+    const refusedOnItsOwn = [
+        {
+            name: 'not published',
+            version: plus('plus-draft', { publishedAt: null }),
+            says: /is not published/,
+        },
+        {
+            name: 'not on sale yet',
+            version: plus('plus-early', { validFrom: '2099-01-01T00:00:00.000Z' }),
+            says: /goes on sale on 2099-01-01/,
+        },
+        {
+            name: 'no longer on sale',
+            version: plus('plus-late', { validUntil: '2026-02-01T00:00:00.000Z' }),
+            says: /has been superseded/,
+        },
+        {
+            name: 'deleted from the catalogue',
+            version: plus('plus-deleted'),
+            given: (version) => ({ deleted: [version] }),
+            says: /has been deleted from the catalogue/,
+        },
+        {
+            name: 'sold through a contract only',
+            version: plus('plus-sales'),
+            given: (version) => ({ salesOnly: [version.bundleKey] }),
+            says: /is only activated via a special contract/,
+        },
+        {
+            name: 'not allowed beside the plan',
+            version: plus('plus-business', { compatibility: { planIds: ['BUSINESS'] } }),
+            says: /is not compatible with plan 'PRO'/,
+        },
+        {
+            name: 'booked already, in another version',
+            version: plus('plus-twice', {
+                bundleId: PLUS_ONCE.bundleId,
+                bundleKey: PLUS_ONCE.bundleKey,
+                version: 2,
+                features: ['SHARED', 'OTHER'],
+            }),
+            given: () => ({ more: [PLUS_ONCE], running: [PLUS_ONCE.id] }),
+            says: /has already actively booked this bundle/,
+        },
+    ];
+    for (const { name, version, given = () => ({}), says } of refusedOnItsOwn) {
+        test(`lets one the booking refuses cover nothing — ${name}: the one it holds is booked`, async () => {
+            const { more = [], ...rest } = given(version);
+            const options = { ...rest, more: [version, ...more] };
+            const { booked, result } = await signUp([LEFT.id, version.id], options);
+            const alone = await signUp([version.id], options);
+
+            assert.deepEqual(booked, [LEFT.id, ...(options.running ?? [])].sort());
+            assert.equal(result.bundlesAdded, 1);
+            assert.deepEqual(
+                result.warnings,
+                alone.result.warnings,
+                'it is refused for what it is refused for alone',
+            );
+            assert.equal(result.warnings.length, 1);
+            assert.ok(result.warnings[0].startsWith(`Bundle '${version.id}' could not be booked`));
+            assert.match(result.warnings[0], says);
+        });
+    }
+
+    test('lets one the tenant holds already cover nothing: what holds both is named, not it', async () => {
+        // Left Plus is covered by Held, which runs, so it is not booked;
+        // Left is then covered by what runs, not by an add-on that never ran.
+        const HELD = addOn('held', 'Held', ['SHARED', 'EXTRA']);
+        const PLUS = plus('plus-held');
+        const { booked, result } = await signUp([LEFT.id, PLUS.id], {
+            more: [HELD, PLUS],
+            running: [HELD.id],
+        });
+
+        assert.deepEqual(booked, [HELD.id]);
+        assert.deepEqual(result.warnings, [
+            `Bundle '${LEFT.id}' could not be booked: ${covered('Left', 'Held').message}`,
+            `Bundle '${PLUS.id}' could not be booked: ${covered('Left Plus', 'Held').message}`,
+        ]);
     });
 
     test('books every one where none covers another', async () => {
