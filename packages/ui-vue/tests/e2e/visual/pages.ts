@@ -334,6 +334,22 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         props: () => ({ subscriberId: 's-0001' }),
         capabilities: { [TENANT_DELETION_CAPABILITY]: true },
     }),
+    // What a former customer still keeps, and why: kept by an invoice that
+    // owes and a payment that can still come back, with no reduction recorded.
+    visualCase({
+        id: 'subscriber-record-keeps',
+        load: () => import('../../../src/pages/SubscriberRecordPage.vue'),
+        props: () => ({ subscriberId: 's-0002' }),
+        capabilities: { [TENANT_DELETION_CAPABILITY]: true },
+    }),
+    // A former customer reduced: what it lost, in numbers, and both kinds of
+    // record — the reduction that closed and an earlier one abandoned.
+    visualCase({
+        id: 'subscriber-record-forgotten',
+        load: () => import('../../../src/pages/SubscriberRecordPage.vue'),
+        props: () => ({ subscriberId: 's-0003' }),
+        capabilities: { [TENANT_DELETION_CAPABILITY]: true },
+    }),
     // The cancellation's first step with an add-on owed in part and the
     // replacement's details opened: the dialog, the amount field and the
     // correction fields only exist once each is clicked.
