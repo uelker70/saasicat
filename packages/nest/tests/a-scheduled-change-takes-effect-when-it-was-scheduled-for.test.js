@@ -469,7 +469,7 @@ describe('what the tenant was shown before a scheduled change', () => {
             canceledEffectiveAt: null,
             pendingVersionEffectiveAt: null,
         };
-        const shown = bundleRetirementReach(booking, rowBefore(), toldAt, BERLIN);
+        const shown = bundleRetirementReach(booking, rowBefore(), toldAt, BERLIN, []);
 
         const row = await rowAfterTheRun();
         const onTheRow = periodEndAfter(

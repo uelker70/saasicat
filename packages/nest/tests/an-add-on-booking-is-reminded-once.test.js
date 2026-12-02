@@ -434,7 +434,7 @@ describe('the day of an add-on reminder', () => {
         // from midnight on 18 January there, 23:00 on 17 January in UTC.
         const dueInBerlin = new Date('2027-01-17T23:00:00.000Z');
         const inBerlin = (world) => {
-            const plans = { of: async () => [] };
+            const plans = { of: async () => [], inRhythmOf: async () => [] };
             return new BundleRetirementReminderService(
                 world.notices,
                 world.port,
