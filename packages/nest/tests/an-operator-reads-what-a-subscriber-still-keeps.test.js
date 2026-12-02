@@ -30,6 +30,7 @@ function readAt(customer, now = LATER, subscriberId = customer.id) {
     return reading.ofSubscriber(subscriberId, now);
 }
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('what a subscriber without a tenant still keeps, as the operator reads it', () => {
     clockFrom(FIRST_RUN);
 

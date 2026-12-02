@@ -19,6 +19,7 @@ import {
 const BERLIN = 'Europe/Berlin';
 const at = (iso) => new Date(iso);
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('the end of a payment’s reversal period', () => {
     for (const [what, recordedAt, days, zone, lastDay, reversibleUntil] of [
         // Half past midnight on 2 July in Berlin, still 1 July in UTC.
@@ -166,6 +167,7 @@ describe('the end of a payment’s reversal period', () => {
     }
 });
 
+// @requirement SC-CFG-039 — A start is refused while a payment method it takes has no reversal period
 describe('the days a payment by one payment method can be reversed', () => {
     test('are those the installation names for its payment method', () => {
         assert.deepEqual(reversalDaysOf('card', { card: 120, sepa_debit: 397 }), {

@@ -1489,6 +1489,14 @@ _Tested by:_
     - the vite config reads the ports from the file, not from the shell
     - ${variable}: the config fallback equals the compose default
     - .env.example documents the same defaults it tells people to override
+- `examples/notesapp/tests/integration/a-subscriber-is-reduced-once-nothing-is-left.integration.test.mjs`
+    - a former customer of the notes app on PostgreSQL
+        - keeps everything to the last moment its payment can be reversed, and the record says which
+          day that is
+        - is reduced at the end of the period: the gateway first, then its contact but the country,
+          its payment method and the recipient of its notice
+        - keeps its commercial record, and each document the address it was delivered to
+        - says in its record what was forgotten, in numbers, and the next run finds nothing to do
 - `examples/notesapp/tests/integration/a-tenant-comes-back-before-its-deletion-day.integration.test.mjs`
     - a tenant of the notes app comes back before its deletion day, on PostgreSQL
         - its trial ended, it comes back on STARTER, and the end of the new subscription has a day

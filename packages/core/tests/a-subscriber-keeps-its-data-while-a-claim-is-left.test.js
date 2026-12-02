@@ -100,6 +100,7 @@ function claimsOf({
     });
 }
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('what is left between a subscriber and the operator', () => {
     test('is nothing where nothing is left', () => {
         assert.deepEqual(claimsOf(), []);
@@ -279,6 +280,7 @@ describe('what is left between a subscriber and the operator', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('whether a subscriber is to be reduced', () => {
     const claim = { kind: 'payment-reversible', paymentId: 'pay-1', until: at('2027-01-01') };
 
@@ -303,6 +305,7 @@ describe('whether a subscriber is to be reduced', () => {
     }
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('where a subscriber’s reduction stands', () => {
     const MATCHES = { kind: 'matches', identifier: 'prod' };
     const UNMARKED = { kind: 'unmarked', expected: 'prod' };
@@ -474,6 +477,7 @@ describe('where a subscriber’s reduction stands', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('what a reduced subscriber loses of its contact data', () => {
     test('is every contact field but the country, which its tax origin needs', () => {
         assert.deepEqual(

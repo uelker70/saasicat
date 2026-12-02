@@ -94,6 +94,8 @@ async function mountShrink({
     return { ...mounted, asked, section, items };
 }
 
+// @requirement SC-ADM-021 — An operator finds everything about a subscriber in one record
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('the subscriber’s record shows what the subscriber still keeps', () => {
     test('a subscriber kept by its claims: the invoice with what it owes, and the day a payment’s period ends', async () => {
         const { asked, section, items } = await mountShrink();

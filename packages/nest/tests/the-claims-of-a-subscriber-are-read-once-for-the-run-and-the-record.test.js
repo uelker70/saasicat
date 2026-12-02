@@ -75,6 +75,7 @@ async function aFormerSubscriber({ holds = true, linked = false, without = [] } 
 
 const kindsOf = (reading) => reading.claims.map((claim) => claim.kind);
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('the verdict on a subscriber', () => {
     clockFrom(FIRST_RUN);
 
@@ -119,6 +120,7 @@ describe('the verdict on a subscriber', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('what keeps a subscriber', () => {
     clockFrom(FIRST_RUN);
 

@@ -418,6 +418,50 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-CFG-039 — A start is refused while a payment method it takes has no reversal period
+
+🟢 `config/saas.yaml#payments.reversalDays` names in whole days, for a card and for a direct debit,
+how long a payment can still be reversed, without a default: the period is the installation's
+agreement with its bank and its gateway, and a guessed one would forget a subscriber's contact data
+while a payment can still come back (`SC-PRIV-028`). A start where a payment method an account
+offers, or one an open collection still uses, has none is refused with a sentence naming the key.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-payment-is-reversible-to-the-end-of-its-last-day.test.js`
+    - the days a payment by one payment method can be reversed
+        - are those the installation names for its payment method
+        - are the longest it names where its payment method has none, never fewer
+        - are the longest of several it names, for a catalogue handed over in code that names more
+        - are the longest known where the installation names none at all
+- `packages/nest/tests/a-payment-keeps-the-end-of-its-reversal-period.test.js`
+    - a start
+        - is refused while an attempt that is open collects by a method without a period, naming the
+          key
+        - is refused for an attempt that is planned and not sent yet as well
+        - names an account the file no longer names and the missing period in one message
+        - goes ahead where that method has its period
+        - goes ahead once the attempt is settled, though the method has no period
+- `packages/nest/tests/a-start-names-the-reversal-period-it-lacks.test.js`
+    - the file
+        - is refused without a reversal period, naming the key
+        - is refused for ${what}
+        - takes ${what}
+    - the start
+        - is refused while a method offered for new payment methods has no period, naming it
+        - names every offered method without a period at once
+        - is refused for a catalogue handed over in code with no periods at all
+        - is refused while a direct debit is in use at an account that offers none, naming it
+        - goes ahead once that direct debit was replaced by a card
+        - goes ahead with a period of one day for every method it takes
+        - goes ahead with no period where it takes no payment method and none is in use
+
+<!-- END proof -->
+
 ### SC-CFG-006 — A misconfigured installation is told everything that is wrong at once
 
 🟢 Each problem named and linked to what it means. Fixing them is one restart, not one per line.

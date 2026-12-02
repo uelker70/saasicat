@@ -63,6 +63,7 @@ const aCustomerWithTwoMethods = (overrides = {}) => ({
 
 const TWO = { customerRef: 'cus_1', paymentMethodRefs: ['pm_card', 'pm_debit'] };
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('a customer is forgotten at Stripe', () => {
     test('each payment method is detached, then the customer is deleted', async () => {
         const ctx = await gatewayOver(aCustomerWithTwoMethods());
@@ -87,6 +88,7 @@ describe('a customer is forgotten at Stripe', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('what is gone already is done', () => {
     test('a payment method Stripe no longer knows is passed over', async () => {
         const ctx = await gatewayOver(
@@ -141,6 +143,7 @@ describe('what is gone already is done', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('a payment method that is no longer this customer’s', () => {
     for (const [what, attachedTo] of [
         ['detached already', null],
@@ -163,6 +166,7 @@ describe('a payment method that is no longer this customer’s', () => {
     }
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('what Stripe cannot confirm is thrown, and the customer is not reported gone', () => {
     const FAILED = reply(500, { error: { type: 'api_error', message: 'Something went wrong' } });
     const REFUSED = reply(404, {

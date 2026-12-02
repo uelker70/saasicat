@@ -192,6 +192,7 @@ async function aCommercialRecord(prisma) {
             gatewayRef: 'pi_erased',
             amount: '20.00',
             currency: 'EUR',
+            reversibleUntil: new Date('2027-11-03T00:00:00.000Z'),
         },
     });
     await prisma.subscriberCredit.create({

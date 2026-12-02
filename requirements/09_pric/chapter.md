@@ -1088,7 +1088,7 @@ Where nothing is owed any more there is no replacement, and a replacement that w
 than nothing is refused. The replacement names the parties of the invoice it replaces, the legal
 entity it named as the issuer and the subscriber, rather than whichever entity `config/saas.yaml` or
 whatever the subscriber's record names by then: the charges are owed between the parties of their
-contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-013`).
+contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-028`).
 It is a business letter of its own issue date, though: while `config/saas.yaml` names that same
 entity, the replacement carries the address, the contact details and the footer lines the file
 names for it on that day (`SC-PRIC-092`, `SC-PRIC-093`), so the account to pay into and the
@@ -3784,7 +3784,7 @@ record once the document is archived (`SC-PRIC-033`), so a subscriber who never 
 whose tenant is gone, still receives it. A link in the message leads to the tenant's sign-in
 rather than to an address anyone holding it could open. The operator may give an address to
 deliver to when cancelling an invoice, and has to where the subscriber's record no longer holds
-an invoice email, as `SC-PRIV-013` allows once no claim is left. Where one is given, the
+an invoice email, as `SC-PRIV-028` allows once no claim is left. Where one is given, the
 cancellation invoice, its replacement and what the subscriber is told about collecting the
 replacement (`SC-PRIC-028`, `SC-PRIC-101`) go there, one address for all of it; the address is
 kept with the cancellation and its reason rather than written back onto the subscriber's record.

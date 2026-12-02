@@ -73,6 +73,7 @@ async function aPaymentBy(method, settings = COLLECTING_SETTINGS) {
     return { ...installation, ...paying, invoice, payment };
 }
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('a payment recorded in an installation in Berlin', () => {
     // 06:30 on 1 February 2026 in Berlin.
     clockFrom(FIRST_RUN);
@@ -110,6 +111,7 @@ describe('a payment recorded in an installation in Berlin', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('the end of a reversal period', () => {
     const berlin = registryOf(settingsWith({ reversalDays: REVERSAL_DAYS }));
     const endOf = (registry, type, recordedAt) =>
@@ -155,6 +157,7 @@ describe('the end of a reversal period', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('a payment by a method the installation names no period for', () => {
     clockFrom(FIRST_RUN);
 
@@ -196,6 +199,7 @@ describe('a payment by a method the installation names no period for', () => {
     });
 });
 
+// @requirement SC-CFG-039 — A start is refused while a payment method it takes has no reversal period
 describe('a start', () => {
     clockFrom(FIRST_RUN);
 

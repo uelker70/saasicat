@@ -939,6 +939,17 @@ _Tested by:_
         - a read that fails says so, and asks again on retry
         - a subscriber the platform does not have shows nothing to delete
         - without the capability, nothing is asked and no section is shown
+- `packages/ui-vue/tests/component/subscriber-record-shows-what-it-still-keeps.test.ts`
+    - the subscriber’s record shows what the subscriber still keeps
+        - a subscriber kept by its claims: the invoice with what it owes, and the day a payment’s
+          period ends
+        - a subscriber that was reduced: when, what it lost, and the record of it
+        - a reduction held by the installation’s mark says what holds it
+        - a reduction under way says since when, what is left at the gateway, and what failed last
+        - a subscriber with a live tenant and no reduction recorded has no such section
+        - a subscriber that came back shows the reduction abandoned for it, and no state
+        - where the platform does not serve the deletions, nothing is asked and no section is shown
+        - a read that fails says so in the section, and reads again on request
 - `packages/ui-vue/tests/subscriber-record-resource.test.js`
     - subscribersResource.record
         - asks for the subscriber's record by its id, escaped
@@ -1058,7 +1069,7 @@ stay possible on a suspended tenant; that access requires the second factor and 
 Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
 invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
-subscription (`SC-PRIV-013`) and nobody else can pay it. The second is leaving: the tenant's
+subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
 add-on (`SC-BUN-063`), and end either at once while a feature it holds is withdrawn
 (`SC-CANC-024`, `SC-BUN-062`), because a tenant is never told it may not leave and refusing would
@@ -1069,7 +1080,7 @@ subscription (`SC-CANC-034`), because a tenant that wants to stay is not held to
 else is let through: reinstating an add-on, booking one or changing the plan stays refused. A
 suspended tenant has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`).
 Once the tenant is deleted nobody is left to act in it, so an invoice still open is settled through
-a payment page of the gateway that the operator sends to the contact address `SC-PRIV-013` keeps,
+a payment page of the gateway that the operator sends to the contact address `SC-PRIV-028` keeps,
 where the subscriber can pay it with a new payment method and needs no tenant.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #339

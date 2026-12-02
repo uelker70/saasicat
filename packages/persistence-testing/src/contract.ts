@@ -19563,6 +19563,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await shrinks.listFor(returning.id), []);
         });
 
+        // @requirement SC-PRIV-028
         describe("the record of a subscriber's reduction", () => {
             const BEGUN_AT = new Date('2027-03-08T02:15:00.000Z');
             const CLAIMED_AT = new Date('2027-03-08T02:15:01.000Z');

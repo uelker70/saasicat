@@ -18,6 +18,7 @@ import { LATER, OLD_ACCOUNT, UNLINKED, aFormerCustomer } from './helpers/subscri
 
 const NOTHING = { shrunk: 0, held: 0, halted: 0, failed: 0, abandoned: 0 };
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('a subscriber with whom nothing is left', () => {
     clockFrom(FIRST_RUN);
 
@@ -100,6 +101,7 @@ describe('a subscriber with whom nothing is left', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('a subscriber something is still left with', () => {
     clockFrom(FIRST_RUN);
 
@@ -134,6 +136,7 @@ describe('a subscriber something is still left with', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe("the installation's mark", () => {
     clockFrom(FIRST_RUN);
 
@@ -200,6 +203,7 @@ describe("the installation's mark", () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('a gateway that does not confirm', () => {
     clockFrom(FIRST_RUN);
 
@@ -293,6 +297,7 @@ describe('a gateway that does not confirm', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('what changed while the gateways were asked', () => {
     clockFrom(FIRST_RUN);
 
@@ -425,6 +430,7 @@ describe('what changed while the gateways were asked', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('what changed between two runs', () => {
     clockFrom(FIRST_RUN);
 
@@ -502,6 +508,7 @@ describe('what changed between two runs', () => {
     });
 });
 
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('several runs', () => {
     clockFrom(FIRST_RUN);
 

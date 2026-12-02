@@ -19,7 +19,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { reversalPeriodOf } from '@saasicat/core';
-import { OverdueInvoiceService } from '@saasicat/nest/billing';
+import {
+    InstallationMarkService,
+    OverdueInvoiceService,
+    SubscriberClaimsReadingService,
+    SubscriberShrinkService,
+} from '@saasicat/nest/billing';
 
 import { PrismaRlsBypass, prismaPersistence } from '../../dist/index.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
@@ -28,8 +33,8 @@ const PROBE_ROLE = 'saasicat_rls_probe';
 const PROBE_PASSWORD = 'rls-probe';
 /**
  * The tables under the tenant policy: the redemptions the bundle's own cases
- * read and write, and every table with a tenant that the overdue run reads or
- * writes.
+ * read and write, and every table with a tenant that the overdue run or the
+ * reduction of a subscriber reads or writes.
  */
 const TENANT_TABLES = [
     'promo_code_redemptions',
@@ -37,6 +42,8 @@ const TENANT_TABLES = [
     'subscription_invoices',
     'subscriber_payments',
     'subscriber_tenants',
+    'subscriber_ledger_entries',
+    'subscription_notices',
 ];
 
 const adminUrl = new URL(testDatabaseUrl());
@@ -519,5 +526,158 @@ describe('under a forced tenant policy the overdue run holds a tenant back, and 
 
         assert.deepEqual(run, { held: 0, lifted: 1 });
         assert.deepEqual(await openReasons(), []);
+    });
+});
+
+const THIS_INSTALLATION = 'rls-probe-installation';
+const REDUCED_AT = new Date('2027-06-01T08:00:00.000Z');
+
+/** The contact a reduction forgets, as each subscriber of this suite holds it. */
+const CONTACT = {
+    addressLine1: 'Hauptstraße 1',
+    postalCode: '10115',
+    city: 'Berlin',
+    country: 'DE',
+    invoiceEmail: 'billing@example.com',
+};
+
+/**
+ * For each tenant, a former customer — its link ended, a notice its tenant was
+ * sent kept with its recipient — and, for the first, a second subscriber the
+ * tenant is linked to still: by name, the subscriber's id.
+ */
+async function seedFormerCustomers(owner) {
+    const ids = new Map();
+    for (const tenantId of TENANTS) {
+        const former = await owner.subscriber.create({
+            data: { legalName: `Former customer of ${tenantId}`, ...CONTACT },
+        });
+        const gone = `${tenantId}-gone`;
+        await owner.subscriberTenant.create({
+            data: {
+                subscriberId: former.id,
+                tenantId: gone,
+                linkedAt: LONG_AGO,
+                unlinkedAt: LONG_AGO,
+            },
+        });
+        await owner.subscriptionNotice.create({
+            data: {
+                tenantId: gone,
+                subscriptionId: `sub-${gone}`,
+                kind: 'version-offered',
+                subject: 'v2',
+                content: {},
+                deliveredAt: LONG_AGO,
+                recipients: [`owner@${gone}.example`],
+                channel: 'email',
+            },
+        });
+        ids.set(`former of ${tenantId}`, former.id);
+    }
+    const live = await owner.subscriber.create({
+        data: { legalName: 'Customer still here', ...CONTACT },
+    });
+    await owner.subscriberTenant.create({
+        data: { subscriberId: live.id, tenantId: 'tenant-still-here', linkedAt: LONG_AGO },
+    });
+    ids.set('live', live.id);
+    return ids;
+}
+
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+describe('under a forced tenant policy the run reduces every tenant’s former customer, and nobody else', () => {
+    const owner = new PrismaClient({ datasourceUrl: ownerUrl.toString() });
+    const probe = new PrismaClient({ datasourceUrl: probeUrl.toString() });
+    const bundle = prismaPersistence({ client: probe, rlsIntegration: true });
+    const { core, entitlement } = bundle;
+    const settings = { timeZone: 'Europe/Berlin' };
+    const claims = new SubscriberClaimsReadingService(
+        entitlement.subscriberRepository,
+        core.subscriberShrinks,
+        entitlement.subscriberLedgerRepository,
+        entitlement.subscriptionInvoiceRepository,
+        entitlement.subscriberPaymentRepository,
+        settings,
+    );
+    const run = new SubscriberShrinkService(
+        core.subscriberShrinks,
+        claims,
+        entitlement.subscriberRepository,
+        core.transactionRunner,
+        bundle.tenantBilling.subscriptionNotices,
+        new InstallationMarkService(core.installationMark, THIS_INSTALLATION, null),
+        settings,
+        null,
+        core.rlsBypass,
+    );
+    run.logger = { log() {}, warn() {}, error() {} };
+    let ids;
+
+    /** A subscriber's invoice email, as the database holds it, whatever the policy shows. */
+    const emailOf = async (name) =>
+        (await owner.subscriber.findUniqueOrThrow({ where: { id: ids.get(name) } })).invoiceEmail;
+
+    before(async () => {
+        ids = await seedFormerCustomers(owner);
+        await core.installationMark.markIfUnmarked({
+            identifier: THIS_INSTALLATION,
+            markedAt: LONG_AGO,
+            markedBy: 'cli:ops',
+        });
+    });
+    after(async () => {
+        await owner.$disconnect();
+        await probe.$disconnect();
+    });
+
+    test('outside the bypass the policy hides every link: a subscriber with a tenant reads as one without', async () => {
+        const outside = await core.subscriberShrinks.listCandidates({ limit: 50 });
+        const inside = await core.rlsBypass.runWithBypass(() =>
+            core.subscriberShrinks.listCandidates({ limit: 50 }),
+        );
+
+        assert.equal(
+            outside.includes(ids.get('live')),
+            true,
+            'the probe is not subject to the policy',
+        );
+        assert.equal(inside.includes(ids.get('live')), false);
+        assert.deepEqual(
+            [
+                inside.includes(ids.get('former of tenant-a')),
+                inside.includes(ids.get('former of tenant-b')),
+            ],
+            [true, true],
+        );
+    });
+
+    test('the run reduces the former customer of each tenant and leaves the one with a tenant whole', async () => {
+        const result = await run.shrinkDue(REDUCED_AT);
+
+        assert.deepEqual(result, { shrunk: 2, held: 0, halted: 0, failed: 0, abandoned: 0 });
+        assert.deepEqual(
+            [
+                await emailOf('former of tenant-a'),
+                await emailOf('former of tenant-b'),
+                await emailOf('live'),
+            ],
+            [null, null, CONTACT.invoiceEmail],
+        );
+    });
+
+    test('the recipients of the notices of both former tenants are forgotten, each counted', async () => {
+        const notices = await owner.subscriptionNotice.findMany({
+            where: { tenantId: { in: TENANTS.map((tenantId) => `${tenantId}-gone`) } },
+            orderBy: { tenantId: 'asc' },
+        });
+
+        assert.deepEqual(
+            notices.map((notice) => [notice.tenantId, notice.recipients, notice.recipientCount]),
+            [
+                ['tenant-a-gone', [], 1],
+                ['tenant-b-gone', [], 1],
+            ],
+        );
     });
 });

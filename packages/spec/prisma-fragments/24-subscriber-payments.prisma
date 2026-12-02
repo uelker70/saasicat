@@ -38,7 +38,7 @@
 // zone from the day it was recorded on. It is decided when the payment is
 // recorded and never changed, so a later change of the period or the zone
 // leaves it as it was; until then the subscriber's contact data stays
-// (`SC-PRIV-013`).
+// (`SC-PRIV-028`).
 //
 // Nothing here is updated but a refund's status, what a reversal withdrew and
 // was given back, and a case's closing: every other change is a new row.

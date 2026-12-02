@@ -60,6 +60,7 @@ function refusal(reversalDays) {
     assert.fail('the file loaded');
 }
 
+// @requirement SC-CFG-039 — A start is refused while a payment method it takes has no reversal period
 describe('the file', () => {
     test('is refused without a reversal period, naming the key', () => {
         assert.match(refusal(undefined), /payments\.reversalDays/);
@@ -134,6 +135,7 @@ const WITH_AN_OLD_ACCOUNT = (reversalDays) =>
         },
     });
 
+// @requirement SC-CFG-039 — A start is refused while a payment method it takes has no reversal period
 describe('the start', () => {
     test('is refused while a method offered for new payment methods has no period, naming it', async () => {
         await assert.rejects(
