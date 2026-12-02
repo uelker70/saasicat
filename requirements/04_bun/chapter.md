@@ -2430,6 +2430,9 @@ _Tested by:_
         - the operator sees how many were reminded: reminders that reached somebody
     - the quarter-hour run and the add-on reminders
         - reminds add-on bookings after the plans and before any move
+    - the day of an add-on reminder
+        - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
+          the date
 
 <!-- END proof -->
 

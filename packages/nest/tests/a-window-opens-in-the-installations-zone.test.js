@@ -248,7 +248,12 @@ function materializationIn(settings) {
     const service = new PendingPlanMaterializationService(
         {
             findDuePendingPlanChanges: async () => [
-                { tenantId: 't1', pendingPlan: 'STANDARD', pendingBillingCycle: 'MONTHLY' },
+                {
+                    tenantId: 't1',
+                    pendingPlan: 'STANDARD',
+                    pendingBillingCycle: 'MONTHLY',
+                    pendingEffectiveAt: at(NIGHT),
+                },
             ],
         },
         {

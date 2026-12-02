@@ -6201,6 +6201,121 @@ paid for twice), or bookable. The judgement travels with the prices the store al
   against, are your application's decisions, and no part of the change is a rename. The compiler
   names every record, call and prop that lacks the features.
 
+### A scheduled change takes effect when it was scheduled for, and notice counts in days
+
+A change scheduled for a later moment — to another plan, another rhythm or a newer version, usually
+at the end of a term — took effect when your job called
+`PendingPlanMaterializationService.materializeDuePlanChanges`: the window it opened and the contract
+it ended in began with that call. A change scheduled for ten to midnight on 31 January in Berlin and
+made by a run at two the next morning was billed on the 1st, the hours between the old window's end
+and the run belonged to no period, and a date the tenant had been shown in advance — when a
+retirement takes effect, when an add-on's period ends, when a late cancellation lands — could fall
+on another day. The change now takes effect at the moment it was scheduled for, however late the run
+comes: the window begins there, in the installation's zone, and the contract begins with it
+(`SC-CHG-028`). That change is billed on the 31st, and its next period begins at ten to midnight on
+28 February. Your job may run when it likes, nightly, hourly or after an outage: what it writes
+depends on the moment agreed, not on your schedule. One exception: where a contract that began at or
+after that moment is in force when the run comes — an add-on booked, or a contract your application
+wrote, while the change was due and not yet made — the change takes effect when the run makes it,
+window and contract together, because a contract cannot begin before one already in force. The log
+says so; the dates shown in advance then move with the run.
+
+A notice period was counted in hours, its deadline N × 24 hours before the term end, while a page
+names that deadline as a day. The day did not hold: for a term ending at 14:00 on 1 November with
+thirty days of notice, the page named 2 October, and from 15:00 that day — thirty times 24 hours
+before 14:00 in winter time — a cancellation was late; for a term ending at midnight before 1
+November, the clocks went back in between, so the deadline fell at one in the morning of 2 October,
+the page named 2 October, and a cancellation at ten that morning landed a month later. A notice
+period is now counted in calendar days in the installation's zone, and the last day to cancel counts
+in full (`SC-CANC-035`): it is the term's last day — the day before the term end where the term ends
+at midnight there, the day of the term end otherwise — less the days of notice, and a cancellation
+declared on it is in time at any hour. The term ending at 14:00 can be cancelled through 2 October,
+the one ending at midnight through 1 October. Declared later, a cancellation lands at the first
+later period end whose own last day to cancel it still meets (`SC-CANC-010`). The day a page names
+as the deadline is the day the decision applies. The reminder 14 days before a retirement takes
+effect (`SC-SUB-034`, `SC-BUN-056`) counts in the same days: it is due from the start of the day 14
+days before the day of the date, in the installation's zone.
+
+| before                                                                                      | after                                                                                                   |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `DuePendingPlanChange`                                                                      | `+ pendingEffectiveAt: Date`, required: the moment the change was scheduled for                         |
+| the window a due change opens, and its contract, begin at the run                           | at `pendingEffectiveAt`, in the installation's zone, but for the exception above                        |
+| `CancellationInput`                                                                         | `+ timeZone`, required: the installation's zone, which the days of notice are counted in                |
+| `noticeDeadline`: the last moment in time, `termEndsAt` less N × 24 hours, in time up to it | the first moment too late: the start of the day after the last day to cancel, in time before it         |
+| —                                                                                           | `lastDayToCancelFor(termEndsAt, noticeDays, timeZone)` and `noticeClosesAt(…)` from `@saasicat/core`    |
+| `retirementReminderDueAt(notice)`, `retirementReminderIsDue(notice, now)`                   | `retirementReminderDueAt(notice, timeZone)`, `retirementReminderIsDue(notice, now, timeZone)`           |
+| `RetirementReminderService`, `BundleRetirementReminderService`                              | the settings (`PLAN_CATALOG_SETTINGS_TOKEN`) as an optional last constructor argument, UTC without them |
+
+`noticeDeadline` is the field of `CancellationDecision`, of `cancellation` in `GET billing/usage`,
+of the answer to `POST billing/cancel` and of a `CANCELLATION_TERMS_CHANGED` refusal.
+
+1. **Return `pendingEffectiveAt` from your `PendingPlanQueryPort`.** Every installation that makes
+   scheduled changes implements the port, so yours stops compiling until it does. Select the
+   column beside the ones you select already, and narrow it where you narrow `pendingPlan`: the
+   column is nullable, and the query's `pendingEffectiveAt <= now` never returns an empty one. The
+   filter matters more than it did: a change handed over before its moment used to be made at the
+   run; it is now refused and left as it was, with a line in the log, so that a wrong comparison
+   cannot switch a plan ahead of the moment the subscriber agreed to.
+
+    ```ts
+    select: {
+        tenantId: true,
+        pendingPlan: true,
+        pendingBillingCycle: true,
+        pendingChangeVersionId: true,
+        pendingEffectiveAt: true,
+        canceledAt: true,
+        canceledEffectiveAt: true,
+    },
+    ```
+
+    Hand it on as a `Date`. A change that arrives without one — from JavaScript, or past a cast —
+    is not made: the run logs that the query did not say when it was scheduled for, writes
+    nothing, and the change stays due.
+
+2. **Where you call `decideCancellation` yourself**, pass `timeZone`: the installation's zone,
+   `installationZoneOf(settings)` from `@saasicat/core`, not the zone a row records, because the
+   days of notice are the days a tenant is shown (`SC-UI-028`). Without it, a notice period throws a
+   `RangeError`. `decideCancellationFor` takes the zone already.
+
+3. **Where you read `noticeDeadline`**, a cancellation is in time while `now < noticeDeadline`,
+   no longer `<=`. Name the last day to cancel by `noticeDeadlineDays.until` in an answer, or by
+   `daysAround(noticeDeadline, timeZone).until` beside `decideCancellation`, never by the day
+   `noticeDeadline` falls on, which is now the first day too late. Code of your own that has only
+   the term end asks `lastDayToCancelFor(termEndsAt, noticeDays, timeZone)`.
+
+4. **Where you call `retirementReminderDueAt` or `retirementReminderIsDue`**, or build either
+   reminder service by hand, pass the installation's zone or the settings. Nest injects the
+   settings into the services; a service built without them counts in UTC.
+
+5. **Where a job of yours writes contracts**, such as a renewal that freezes one, call
+   `materializeDuePlanChanges` before it in the same schedule. A contract written while a change is
+   due moves that change to the run (the exception above), and with it the dates the tenant was
+   shown.
+
+- **Running subscriptions are not migrated**: every cancellation declared from this release on is
+  judged by the days. Mostly a tenant gains time: a cancellation on the day the page names is in
+  time, at any hour, where it was late from the hour of the term end before, and across the change
+  to summer time. It is stricter in one hour only: for a term ending at midnight with the change to
+  winter time between deadline and term end, the first hour of the day after the last day to cancel
+  was in time before — midnight to one on 2 October in the example — and is late now, as is the
+  stroke of midnight after the last day to cancel for any term ending at midnight. In that autumn
+  case the page now names the day before the one it named.
+- **A reminder of a retirement** goes on the same day as before, from its start rather than at the
+  time of day of the date. Across the change to summer time, a date in the first hour of its day no
+  longer has its reminder in the last hour of the day before.
+- **A run that comes late is caught up.** A run that comes more than a period after the moment
+  opens the window from the moment agreed, which has then passed already; your renewal job rolls it
+  on, as it rolls any window a missed run left. A cancellation that lands between the moment and the
+  run still declines the change, as it did.
+- **No migration**: no column, no constraint and no setting changes.
+- **Requirement identifiers** you wrote down: `SC-CHG-028` and `SC-CANC-035` are new.
+  `SC-CANC-009`, `SC-CANC-010`, `SC-UI-028`, `SC-SUB-034` and `SC-BUN-056` stand, their days now
+  calendar days in the installation's zone.
+- **No codemod step**: a query of your own selects what it selects, and where your own code reads a
+  deadline is a decision about each place, not a rename. The compiler names the query and every
+  `CancellationInput` that lacks the field.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

@@ -10,12 +10,15 @@ import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { PendingPlanMaterializationService } from '../dist/billing/index.js';
 
+/** The moment the changes below were scheduled for. */
+const SCHEDULED_FOR = new Date('2026-06-09T00:00:00.000Z');
+
 function makeDeps(due, { rlsBypass = null, frame = null } = {}) {
     const calls = { changePlan: [], invalidated: [], framesSeen: [] };
     const query = {
         async findDuePendingPlanChanges() {
             calls.framesSeen.push(frame?.getStore() ?? 'none');
-            return due;
+            return due.map((change) => ({ pendingEffectiveAt: SCHEDULED_FOR, ...change }));
         },
     };
     const subscriptionWrite = {
@@ -60,8 +63,8 @@ test('materializes all due pending plan changes and invalidates each tenant', as
     assert.equal(t1.cycle, 'YEARLY');
     // Status is preserved — only the plan is materialized.
     assert.equal(t1.nextStatus, null);
-    // Period window is reset to now (+1 cycle).
-    assert.equal(t1.periodStart.getTime(), now.getTime());
+    // The window opens at the moment the change was scheduled for (+1 cycle).
+    assert.equal(t1.periodStart.getTime(), SCHEDULED_FOR.getTime());
     assert.equal(t1.periodEnd.getUTCFullYear(), 2027);
 });
 
@@ -83,8 +86,18 @@ test('is non-fatal per tenant — one failure does not abort the run', async () 
     const query = {
         async findDuePendingPlanChanges() {
             return [
-                { tenantId: 'boom', pendingPlan: 'STANDARD', pendingBillingCycle: 'MONTHLY' },
-                { tenantId: 'ok', pendingPlan: 'STARTER', pendingBillingCycle: 'MONTHLY' },
+                {
+                    tenantId: 'boom',
+                    pendingPlan: 'STANDARD',
+                    pendingBillingCycle: 'MONTHLY',
+                    pendingEffectiveAt: SCHEDULED_FOR,
+                },
+                {
+                    tenantId: 'ok',
+                    pendingPlan: 'STARTER',
+                    pendingBillingCycle: 'MONTHLY',
+                    pendingEffectiveAt: SCHEDULED_FOR,
+                },
             ];
         },
     };
@@ -188,7 +201,11 @@ test('the contract a scheduled change ends in records what was agreed when it wa
     let pending = agreed;
     const frozen = [];
     const service = new PendingPlanMaterializationService(
-        { findDuePendingPlanChanges: async () => [{ tenantId: 't1', pendingPlan: 'STANDARD' }] },
+        {
+            findDuePendingPlanChanges: async () => [
+                { tenantId: 't1', pendingPlan: 'STANDARD', pendingEffectiveAt: SCHEDULED_FOR },
+            ],
+        },
         {
             async changePlanImmediate(_tenantId, input) {
                 // The write clears the scheduled change, and what was agreed with it.
@@ -201,6 +218,9 @@ test('the contract a scheduled change ends in records what was agreed when it wa
             async assertContractFor() {},
             async freezeOnPlanChange(...args) {
                 frozen.push(args);
+            },
+            async hasContractInForce() {
+                return true;
             },
         },
         null,

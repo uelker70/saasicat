@@ -26,6 +26,7 @@ const decide = (declaredOn, noticePeriodDays, overrides = {}) =>
         minimumTermUntil: null,
         billingCycle: 'MONTHLY',
         noticePeriodDays,
+        timeZone: 'UTC',
         calendar: { timeZone: 'UTC', anchorDay: 31 },
         ...overrides,
     });
@@ -54,8 +55,9 @@ describe('a notice longer than the period is served, not approximated', () => {
 
     test('the anchor survives the extra steps', () => {
         // Two steps across a short month. An anchor consumed on the way would
-        // cut the customer short of a period they were charged for.
-        const decision = decide('2026-01-30', 60, {
+        // cut the customer short of a period they were charged for. Declared
+        // on 29 January, the last day to cancel for the term ending 31 March.
+        const decision = decide('2026-01-29', 60, {
             currentPeriodEnd: at('2026-01-31'),
             calendar: { timeZone: 'UTC', anchorDay: 31 },
         });
@@ -78,16 +80,18 @@ describe('a port that does not store the billing day', () => {
             minimumTermUntil: null,
             billingCycle: 'MONTHLY',
             noticePeriodDays,
+            timeZone: 'UTC',
             calendar: { timeZone: 'UTC', anchorDay: null },
         });
 
     test('the fallback day is read once, not at every step', () => {
-        // Term ends 31 January, 60 days of notice, declared on the 30th.
-        // Re-reading gives 28 Feb → 28 Mar (57 days, still short) → 28 Apr.
-        // Keeping it gives 28 Feb → 31 Mar, which is 60 days exactly.
-        const decision = withoutAnchor('2026-01-30', 60, '2026-01-31');
+        // Term ends 31 January, 60 days of notice, declared on the 29th.
+        // Re-reading gives 28 Feb → 28 Mar (still short: its last day to
+        // cancel is 26 January) → 28 Apr. Keeping it gives 28 Feb → 31 Mar,
+        // whose last day to cancel is the 29th.
+        const decision = withoutAnchor('2026-01-29', 60, '2026-01-31');
         assert.equal(decision.effectiveAt.toISOString().slice(0, 10), '2026-03-31');
-        assert.ok(daysBetween('2026-01-30', decision.effectiveAt) >= 60);
+        assert.ok(daysBetween('2026-01-29', decision.effectiveAt) >= 60);
     });
 
     test('and a single step is unaffected, which is why this hid so long', () => {
@@ -97,11 +101,12 @@ describe('a port that does not store the billing day', () => {
 
     test('a stored anchor still wins over the fallback', () => {
         const decision = decideCancellation({
-            now: at('2026-01-30'),
+            now: at('2026-01-29'),
             currentPeriodEnd: at('2026-02-28'),
             minimumTermUntil: null,
             billingCycle: 'MONTHLY',
             noticePeriodDays: 60,
+            timeZone: 'UTC',
             // The subscription is billed on the 31st; the period end was
             // clamped by February, and the stored anchor is what says so.
             calendar: { timeZone: 'UTC', anchorDay: 31 },
@@ -158,6 +163,7 @@ describe('a year of notice on a yearly contract', () => {
             minimumTermUntil: null,
             billingCycle: 'YEARLY',
             noticePeriodDays: 90,
+            timeZone: 'UTC',
             calendar: { timeZone: 'UTC', anchorDay: 31 },
         });
         assert.equal(decision.effectiveAt.toISOString().slice(0, 10), '2027-12-31');

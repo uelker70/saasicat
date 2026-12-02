@@ -20,8 +20,10 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+    installationZoneOf,
     retirementCostsTheSubscription,
     retirementReminderIsDue,
+    type PlanCatalogSettings,
     type RlsBypassPort,
     type SubscriptionNoticePort,
     type SubscriptionNoticeRepository,
@@ -35,6 +37,7 @@ import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { NOTICE_DELIVERY_TIMEOUT_MS, NoticeSender, type NoticeOutcome } from './notice-sender.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { leavesTheVersionBy, rhythmAt } from './retirement-reach.js';
 import { groupByRetiredVersion, retirementNoticesTold } from './retirement-notices.js';
 import { RetirementSwitchService } from './retirement-switch.service.js';
@@ -66,6 +69,11 @@ export class RetirementReminderService {
         @Optional()
         @Inject(RLS_BYPASS_PORT_TOKEN)
         private readonly rlsBypass: RlsBypassPort | null = null,
+        // The zone the reminder's day is counted in; UTC where the file names
+        // none, or where a test builds the service without it.
+        @Optional()
+        @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
+        private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
     ) {
         this.sender = new NoticeSender(notices, port);
     }
@@ -74,7 +82,7 @@ export class RetirementReminderService {
     async remindDue(now: Date): Promise<RetirementNoticeRun> {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = (await retirementNoticesTold(this.notices)).filter((notice) =>
-                retirementReminderIsDue(notice, now),
+                retirementReminderIsDue(notice, now, installationZoneOf(this.settings)),
             );
             let told = 0;
             let failed = 0;

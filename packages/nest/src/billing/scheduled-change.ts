@@ -36,7 +36,9 @@ export interface WindowAChangeOpens {
  * The window the change scheduled on `sub` opens, in `timeZone`, the
  * installation's, or null where nothing is scheduled. Every change that comes
  * due opens one — to another plan, another rhythm or another version of this
- * one (`PendingPlanMaterializationService`).
+ * one — at the moment it was scheduled for, however late the run that makes it
+ * comes (`PendingPlanMaterializationService`). Only a contract in force that
+ * began at or after that moment moves it to the run.
  */
 export function windowOpenedBy(
     sub: {

@@ -112,8 +112,8 @@ properties it has while doing it.
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 68      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 53      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 27      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 34      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 28      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 107     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 26      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 744 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+Of 746 entries: 🟢 650 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
 🔵 67 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -234,7 +234,7 @@ Of 744 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 744 requirements. Do not edit by hand:
+Generated from `requirements/` — 746 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -4909,6 +4909,9 @@ _Tested by:_
         - the operator sees how many were reminded: reminders that reached somebody
     - the quarter-hour run and the add-on reminders
         - reminds add-on bookings after the plans and before any move
+    - the day of an add-on reminder
+        - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
+          the date
 
 <!-- END proof -->
 
@@ -6795,7 +6798,8 @@ _Tested by:_
     - whether staying put costs a subscription something
         - ${what}
     - when the reminder is due
-        - 14 days before the date, at its time of day
+        - at the start of the day 14 calendar days before the day of the date
+        - in the installation's zone, ${what}
         - from that moment until the date, and not a millisecond either side
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where retiring is wired, it also takes effect
@@ -6818,6 +6822,9 @@ _Tested by:_
           maintenance
         - a step of the quarter-hour run that fails holds up none of the others
         - the operator sees how many were reminded: reminders that reached somebody
+    - the day of the reminder
+        - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
+          the date
 - `packages/ui-vue/tests/an-operator-retires-a-version.test.js`
     - how a preview reads
         - how far a retirement has come says how many were reminded, last and beside the states
@@ -8248,7 +8255,7 @@ _Tested by:_
     - a scheduled change whose contract is written
         - is applied, and its contract records what was agreed when it was scheduled
         - is asked of its whole contract first: the plan, the version quoted, the rhythm, from the
-          run
+          moment it was scheduled for
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once
@@ -8297,6 +8304,62 @@ _Tested by:_
       contract’s reason
     - an activation whose contract the store fails to write after it stands, and nothing is taken
       back
+
+<!-- END proof -->
+
+### SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+
+🟢 💰 A change scheduled for a later moment takes effect at that moment, however late the run that
+makes it comes: the window it opens begins there, in the installation's time zone, and the contract
+it ends in begins with it, so no hours lie between the old window and the new, and every date shown
+in advance stands. A change scheduled for ten to midnight on 31 January in Berlin and made at two
+the next morning is billed on the 31st; its next period begins at ten to midnight on 28 February.
+Two things stop it. Where a contract that began at or after that moment is in force, the change
+takes effect when the run makes it: a contract cannot begin before one that is already in force. And
+where the subscription's cancellation has landed before the run comes, the change is not made at
+all.
+
+_Source:_ #543
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
+    - a scheduled change and the contract in force when it was scheduled for
+        - a contract in force since long before: the change takes effect at the moment it was
+          scheduled for
+        - no contract at all: the change takes effect at the moment it was scheduled for, with its
+          contract
+        - a contract that had ended before that moment: the change takes effect at it, with its
+          contract
+    - a scheduled change and a contract that began at or after the moment it was scheduled for
+        - ${what}: the change takes effect when the run makes it, and is made once
+        - the first contract, concluded ahead to begin at that very moment: the change takes effect
+          when the run makes it
+        - the contract the change was scheduled under is in force at no moment once it was
+          superseded
+- `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
+    - a scheduled change, whenever the run comes
+        - opens its window and its contract at the moment it was scheduled for — run ${when}
+        - keeps the time of day it was scheduled for when the clocks change before the run
+        - in an installation that names no zone, opens it in UTC at that moment
+        - opens it in the installation’s zone, whatever zone the window it ends recorded
+        - counts the window it opens in the rhythm it lands in — ${from} to ${to}
+        - is made once: the next run finds nothing due and writes nothing
+    - a scheduled change whose contract cannot be written
+        - is put back as it was read, and the next run opens the same window
+    - a scheduled change and a contract written after the moment it was scheduled for
+        - takes effect when the run makes it, its window and its contract together
+        - but where no contract is in force at all, it takes effect at the moment it was scheduled
+          for
+    - what the tenant was shown before a scheduled change
+        - a cancellation after the notice deadline lands where the new window ends
+        - a retirement takes effect at a term end of the new window
+        - an add-on billed with the plan ends its periods on the new window’s boundaries
+    - a scheduled change, its contract and the journal
+        - charges every period once, the new one from the moment it was scheduled for at its new
+          price
 
 <!-- END proof -->
 
@@ -8625,8 +8688,8 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - before the window closes, nothing changes
-        - on the deadline itself, still in time
-        - one second later, a whole period later
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
 - `packages/nest/tests/a-cancellation-writes-what-it-decided.test.js`
     - a declaration made after the notice window closed
@@ -8645,6 +8708,16 @@ _Tested by:_
         - and the account says so, in an installation in Berlin
         - with no change scheduled, a year on in the row’s own calendar
         - in a trial, at its end, whatever the notice
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel is in time at any hour
+        - a term ending at 14:00: the whole of 2 October, and not 3 October
+        - a term ending at midnight across the autumn change: the whole of 1 October, and not 2
+          October
+        - a term ending at midnight across the spring change: the whole of 1 March, and not 2 March
+        - a day of notice: the day before the term’s last day
+        - a yearly term into the year before, and a year later when missed
+        - a minimum term past the period: the days count back from the commitment
+        - no notice: in time until the term ends, with no deadline
 
 <!-- END proof -->
 
@@ -8664,8 +8737,8 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - before the window closes, nothing changes
-        - on the deadline itself, still in time
-        - one second later, a whole period later
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
 - `packages/nest/tests/a-notice-period-fits-its-cycle.test.js`
     - a notice longer than the period is served, not approximated
@@ -8676,6 +8749,58 @@ _Tested by:_
         - the fallback day is read once, not at every step
         - and a single step is unaffected, which is why this hid so long
         - a stored anchor still wins over the fallback
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - a missed day asks the same question of the next end
+        - each end is served exactly when its own last day has not passed
+        - after a change of rhythm scheduled for the term end, in the window it opens
+
+<!-- END proof -->
+
+### SC-CANC-035 — The last day to cancel counts in full
+
+🟢 💰 A notice period is counted in calendar days in the installation's time zone: the last day to
+cancel is the term's last day — the day before the term end where the term ends at midnight there,
+the day of the term end otherwise — less the days of notice, and a cancellation declared on that
+day is in time at any hour. Declared later, it lands at the first later period end whose own last
+day to cancel it still meets. The day a tenant is shown as the deadline is the day the decision
+applies. A term ending at 14:00 on 1 November in Berlin with thirty days of notice can be
+cancelled through 2 October, at five to midnight as well; one ending at midnight before
+1 November can be cancelled through 1 October, though the clocks went back in between.
+
+_Source:_ #543
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel
+        - ${what}
+    - the moment the notice window closes
+        - ${what}
+- `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
+    - with a notice period configured
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel is in time at any hour
+        - a term ending at 14:00: the whole of 2 October, and not 3 October
+        - a term ending at midnight across the autumn change: the whole of 1 October, and not 2
+          October
+        - a term ending at midnight across the spring change: the whole of 1 March, and not 2 March
+        - a day of notice: the day before the term’s last day
+        - a yearly term into the year before, and a year later when missed
+        - a minimum term past the period: the days count back from the commitment
+        - no notice: in time until the term ends, with no deadline
+    - a missed day asks the same question of the next end
+        - each end is served exactly when its own last day has not passed
+        - after a change of rhythm scheduled for the term end, in the window it opens
+    - the days are the installation’s
+        - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
+        - an installation that names no zone counts in UTC
+        - a page is named the last day in the zone the file names, UTC where it names none
+    - the day a page names is the day the decision applies
+        - ${what}, ${days} days of notice
 
 <!-- END proof -->
 
@@ -23497,6 +23622,13 @@ _Tested by:_
     - a plan with no version on sale
         - is refused naming the installation’s day, as a day
         - in UTC where the settings name none
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the days are the installation’s
+        - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
+        - an installation that names no zone counts in UTC
+        - a page is named the last day in the zone the file names, UTC where it names none
+    - the day a page names is the day the decision applies
+        - ${what}, ${days} days of notice
 - `packages/ui-vue-tenant/tests/component/a-day-is-written-as-that-day-in-every-zone.test.ts`
     - a day handed to the application’s formatter
         - is that day for a viewer in ${zone}

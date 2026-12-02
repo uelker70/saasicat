@@ -382,7 +382,11 @@ export interface CancellationResultShape {
      * there.
      */
     termEndsAt: string | null;
-    /** The moment after which a cancellation lands one period later, if any. */
+    /**
+     * The moment from which a cancellation lands one period later, if any: the
+     * start of the day after the last day to cancel, which `noticeDeadlineDays`
+     * names as its `until`.
+     */
     noticeDeadline: string | null;
     /** True when the declaration arrived after that moment. */
     afterNoticeDeadline: boolean | null;

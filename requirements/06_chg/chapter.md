@@ -776,7 +776,7 @@ _Tested by:_
     - a scheduled change whose contract is written
         - is applied, and its contract records what was agreed when it was scheduled
         - is asked of its whole contract first: the plan, the version quoted, the rhythm, from the
-          run
+          moment it was scheduled for
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once
@@ -825,5 +825,61 @@ _Tested by:_
       contract’s reason
     - an activation whose contract the store fails to write after it stands, and nothing is taken
       back
+
+<!-- END proof -->
+
+### SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+
+🟢 💰 A change scheduled for a later moment takes effect at that moment, however late the run that
+makes it comes: the window it opens begins there, in the installation's time zone, and the contract
+it ends in begins with it, so no hours lie between the old window and the new, and every date shown
+in advance stands. A change scheduled for ten to midnight on 31 January in Berlin and made at two
+the next morning is billed on the 31st; its next period begins at ten to midnight on 28 February.
+Two things stop it. Where a contract that began at or after that moment is in force, the change
+takes effect when the run makes it: a contract cannot begin before one that is already in force. And
+where the subscription's cancellation has landed before the run comes, the change is not made at
+all.
+
+_Source:_ #543
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
+    - a scheduled change and the contract in force when it was scheduled for
+        - a contract in force since long before: the change takes effect at the moment it was
+          scheduled for
+        - no contract at all: the change takes effect at the moment it was scheduled for, with its
+          contract
+        - a contract that had ended before that moment: the change takes effect at it, with its
+          contract
+    - a scheduled change and a contract that began at or after the moment it was scheduled for
+        - ${what}: the change takes effect when the run makes it, and is made once
+        - the first contract, concluded ahead to begin at that very moment: the change takes effect
+          when the run makes it
+        - the contract the change was scheduled under is in force at no moment once it was
+          superseded
+- `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
+    - a scheduled change, whenever the run comes
+        - opens its window and its contract at the moment it was scheduled for — run ${when}
+        - keeps the time of day it was scheduled for when the clocks change before the run
+        - in an installation that names no zone, opens it in UTC at that moment
+        - opens it in the installation’s zone, whatever zone the window it ends recorded
+        - counts the window it opens in the rhythm it lands in — ${from} to ${to}
+        - is made once: the next run finds nothing due and writes nothing
+    - a scheduled change whose contract cannot be written
+        - is put back as it was read, and the next run opens the same window
+    - a scheduled change and a contract written after the moment it was scheduled for
+        - takes effect when the run makes it, its window and its contract together
+        - but where no contract is in force at all, it takes effect at the moment it was scheduled
+          for
+    - what the tenant was shown before a scheduled change
+        - a cancellation after the notice deadline lands where the new window ends
+        - a retirement takes effect at a term end of the new window
+        - an add-on billed with the plan ends its periods on the new window’s boundaries
+    - a scheduled change, its contract and the journal
+        - charges every period once, the new one from the moment it was scheduled for at its new
+          price
 
 <!-- END proof -->
