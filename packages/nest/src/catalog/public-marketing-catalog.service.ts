@@ -390,7 +390,12 @@ export class PublicMarketingCatalogService {
         let promotion: PromotionRow | null = null;
         for (const rhythm of RHYTHMS) {
             if (plan[rhythm.field] === null) continue;
-            const beside = { planKey: plan.planKey, billingCycle: rhythm.cycle };
+            // The plan as the catalogue sells it: the version a new customer is bound to.
+            const beside = {
+                planKey: plan.planKey,
+                billingCycle: rhythm.cycle,
+                features: plan.features,
+            };
             if (addOnMisfits(bv, beside, rhythm.cycle).length > 0) continue;
             const listNet = resolveBundlePriceNet(bv, plan.planKey, rhythm.cycle);
             const promoted = promotionOnPrice(

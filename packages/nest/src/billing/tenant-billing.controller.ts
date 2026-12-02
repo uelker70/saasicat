@@ -78,7 +78,10 @@ import {
 } from './dto/tenant-billing.dto.js';
 import { CompleteOnboardingSubscriptionDto } from './dto/onboarding-subscription.dto.js';
 import { PromoCodesService } from '../promo/promo.service.js';
-import { SubscriptionBundlesService } from './subscription-bundles.service.js';
+import {
+    SubscriptionBundlesService,
+    type AddOnSelectionInput,
+} from './subscription-bundles.service.js';
 import type {
     AdminActor,
     OnboardingSelectionResponse,
@@ -139,6 +142,20 @@ interface RequestLike {
 /** The moments a plan-change preview answers with, each handed out with its days. */
 const PLAN_PREVIEW_MOMENTS = ['effectiveAt', 'projectedTrialEndsAt'] as const;
 
+/**
+ * The version the subscription is bound to, as the account shows it. Without
+ * its features: the record carries them so the server can judge an add-on
+ * beside the plan, and the browser shows the server's judgement rather than
+ * making its own.
+ */
+type UsagePlanVersion = Omit<SubscriptionUsageRecord['planVersion'], 'features'>;
+
+/** `version` without what only the server reads. */
+function usagePlanVersion(version: SubscriptionUsageRecord['planVersion']): UsagePlanVersion {
+    const { id, planId, version: number, publishedAt, supersededAt, changeNote } = version;
+    return { id, planId, version: number, publishedAt, supersededAt, changeNote };
+}
+
 /** What `GET /billing/usage` reads, before the days of its moments are put beside them. */
 interface UsageMomentsAnswer {
     plan: string;
@@ -154,7 +171,7 @@ interface UsageMomentsAnswer {
     pendingPlan: string | null;
     pendingBillingCycle: string | null;
     pendingEffectiveAt: Date | null;
-    planVersion: SubscriptionUsageRecord['planVersion'];
+    planVersion: UsagePlanVersion;
     /**
      * What the plan costs per billing cycle, net, at the version the
      * subscription is bound to — not the catalogue's price for new customers.
@@ -380,7 +397,7 @@ export class TenantBillingController {
             pendingPlan: sub.pendingPlan,
             pendingBillingCycle: sub.pendingBillingCycle,
             pendingEffectiveAt: sub.pendingEffectiveAt,
-            planVersion: sub.planVersion,
+            planVersion: usagePlanVersion(sub.planVersion),
             planPriceNet,
             canceledAt: sub.canceledAt ?? null,
             // The same fallback the renewal and the cancel route apply, for the
@@ -1103,38 +1120,64 @@ export class TenantBillingController {
 
         // ─── Bundle booking (best-effort, AFTER the plan setup) ────
         // Deliberately not atomic with the plan change: bundle failures
-        // (e.g. incompatible plan, already booked) must not roll the plan
-        // back. Failures are reported as warnings — the tenant can book
+        // (e.g. incompatible plan, already booked, covered) must not roll the
+        // plan back. Failures are reported as warnings — the tenant can book
         // failed bundles later via
         // `POST /billing/subscription-bundles`.
         const bundleVersionIds = dto.bundleVersionIds ?? [];
         let bundlesAdded = 0;
         if (bundleVersionIds.length > 0 && this.subscriptionBundles && sub.id) {
+            // The version the write above bound, read back once: the add-ons
+            // are measured against what was booked, and the store, not this
+            // route, chose the version on sale.
+            const planFeatures = await this.boundPlanFeatures(tenantId);
+            const booking: AddOnSelectionInput = {
+                subscriptionId: sub.id,
+                currentPlanKey: planResult.plan,
+                planFeatures,
+                // Onboarding refuses an ended subscription above, and a
+                // cancellation still outstanding still caps the term.
+                parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
+                // The bundle runs in step with the plan it is booked beside —
+                // the plan whose window onboarding just opened.
+                planCycle: dto.billingCycle,
+                planPeriodStart: period?.start ?? null,
+                planPeriodEnd: period?.end ?? null,
+                // The window onboarding just opened decides, in the zone it
+                // opened it in, not any anchor stored from the subscription's
+                // previous life — the plan change reset the rhythm.
+                planCalendar: resolvePlanCalendar({
+                    billingTimeZone: zone,
+                    currentPeriodStart: period?.start ?? null,
+                }),
+                // The plan this onboarding just set is the one it runs on:
+                // nothing is scheduled after an activation yet.
+                plansAhead: [],
+            };
+            // Chosen together, the add-ons are judged together, by the rule
+            // the browser priced the choice by: one the plan and the others
+            // cover is not booked, and where two cover each other the one the
+            // browser left out of the price is the one left out here. Booked
+            // one by one in the order sent, each would instead be judged
+            // against the ones before it, and the order would decide. One its
+            // booking refuses anyway covers nothing and is refused for its
+            // own reason.
+            const covered = await this.subscriptionBundles.coveredInSelection(
+                bundleVersionIds,
+                booking,
+            );
             for (const bundleVersionId of bundleVersionIds) {
+                const refusal = covered.get(bundleVersionId);
+                if (refusal) {
+                    warnings.push(
+                        `Bundle '${bundleVersionId}' could not be booked: ${refusal.message}`,
+                    );
+                    continue;
+                }
                 try {
                     await this.subscriptionBundles.addBundleToSubscription({
-                        subscriptionId: sub.id,
+                        ...booking,
                         bundleVersionId,
-                        currentPlanKey: planResult.plan,
-                        // Onboarding refuses an ended subscription above, and a
-                        // cancellation still outstanding still caps the term.
-                        parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                        // The bundle runs in step with the plan it is booked
-                        // beside — the plan whose window onboarding just opened.
-                        planCycle: dto.billingCycle,
-                        planPeriodStart: period?.start ?? null,
-                        planPeriodEnd: period?.end ?? null,
-                        // The window onboarding just opened decides, in the zone
-                        // it opened it in, not any anchor stored from the
-                        // subscription's previous life — the plan change reset
-                        // the rhythm.
-                        planCalendar: resolvePlanCalendar({
-                            billingTimeZone: zone,
-                            currentPeriodStart: period?.start ?? null,
-                        }),
-                        // The plan this onboarding just set is the one it runs
-                        // on: nothing is scheduled after an activation yet.
-                        plansAhead: [],
                     });
                     bundlesAdded += 1;
                 } catch (err) {
@@ -1241,6 +1284,13 @@ export class TenantBillingController {
             email: this.userEmailResolver,
             context: this.auditContextResolver,
         };
+    }
+
+    /** The features of the plan version `tenantId`'s subscription is bound to, as stored now. */
+    private async boundPlanFeatures(tenantId: string): Promise<readonly string[]> {
+        const bound = await this.subscriptionUsage.findForTenant(tenantId);
+        if (!bound) throw subscriptionNotFound(tenantId);
+        return bound.planVersion.features;
     }
 
     private toResponseRedemption(

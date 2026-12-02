@@ -1,0 +1,142 @@
+import {
+    BILLING_ERROR_CODES,
+    coveredBundlesInSelection,
+    resolveBundleCoverage,
+    selectChargeableBundles,
+    type BundleCoverage,
+    type BundleFeatureShape,
+    type BundleStanding,
+    type BundleVersionRow,
+    type SelectableBundleShape,
+} from '@saasicat/core';
+
+import { sameAddOn } from './add-on-already-booked.js';
+import type { PlanBeside } from './add-on-fits-plan.js';
+import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
+
+/** Something that covers an add-on's features and is named for it: another add-on. */
+interface Named {
+    readonly label: string;
+}
+
+/** An add-on of a selection judged together, named for a refusal. */
+export interface ChosenAddOn extends SelectableBundleShape, Named {}
+
+/** An add-on that stands beside a selection whatever is chosen, named for a refusal. */
+export interface AddOnBeside extends BundleFeatureShape, Named {}
+
+/**
+ * What `version` would duplicate beside `plan` and the add-ons `running` on
+ * the subscription: the plan's features — of the version the subscription is
+ * bound to, never a plan granted over it — and those of every running add-on
+ * other than `version`'s own. A booking of the same add-on is not "another"
+ * one: it is the booking itself where a cancellation is undone, and a second
+ * booking of it is refused for being one (`addOnAlreadyBooked`).
+ */
+export function addOnCoverage(
+    version: BundleVersionRow,
+    plan: Pick<PlanBeside, 'features'>,
+    running: readonly BundleVersionRow[],
+): BundleCoverage<BundleVersionRow> {
+    const others = running.filter((held) => !sameAddOn(held, version));
+    return resolveBundleCoverage(version, plan.features, others);
+}
+
+/**
+ * The refusal for an add-on named `bundleName` that `coverage` says is covered
+ * beside the plan `planKey`: one sentence naming what covers it — the plan
+ * first, where it holds any of the features, then each add-on holding the
+ * rest. The names are joined by commas rather than words, because the value
+ * is filled into every locale's sentence.
+ */
+export function coveredRefusal(
+    bundleName: string,
+    planKey: string,
+    coverage: Pick<BundleCoverage<Named>, 'byPlan' | 'byBundles'>,
+): BundleBookingRefusal {
+    const coveredBy = holdersNamed(planKey, coverage);
+    return {
+        code: BILLING_ERROR_CODES.BUNDLE_ALREADY_COVERED,
+        message:
+            `Every feature of ${bundleName} is already included in ${coveredBy}. ` +
+            'Booking it would mean paying for them twice.',
+        params: { bundleName, coveredBy },
+    };
+}
+
+/** What holds an add-on's features, named: the plan's key first, then each add-on's name. */
+function holdersNamed(
+    planKey: string,
+    coverage: Pick<BundleCoverage<Named>, 'byPlan' | 'byBundles'>,
+): string {
+    return [
+        ...(coverage.byPlan ? [planKey] : []),
+        ...coverage.byBundles.map((bundle) => bundle.label),
+    ].join(', ');
+}
+
+/**
+ * How much of `version` the plan and the add-ons `running` hold already, as a
+ * tenant's add-on store is told it: the judgement a booking of it meets
+ * (`addOnCovered`), from the same coverage and naming the same holders.
+ */
+export function addOnStanding(
+    version: BundleVersionRow,
+    plan: Pick<PlanBeside, 'planKey' | 'features'>,
+    running: readonly BundleVersionRow[],
+): BundleStanding {
+    const coverage = addOnCoverage(version, plan, running);
+    if (coverage.heldFeatures.length === 0) return { state: 'bookable' };
+    const coveredBy = holdersNamed(plan.planKey, coverage);
+    if (coverage.covered) return { state: 'covered', coveredBy };
+    return {
+        state: 'overlaps',
+        coveredBy,
+        features: coverage.heldFeatures.map((held) => held.featureKey),
+    };
+}
+
+/**
+ * The refusal for booking `version` beside `plan` and the add-ons `running`,
+ * or null where it would add something — one answer for a booking, for
+ * undoing a cancellation and for the preview, so none of them lets through
+ * what another refuses.
+ */
+export function addOnCovered(
+    version: BundleVersionRow,
+    plan: PlanBeside,
+    running: readonly BundleVersionRow[],
+): BundleBookingRefusal | null {
+    const coverage = addOnCoverage(version, plan, running);
+    return coverage.covered ? coveredRefusal(version.label, plan.planKey, coverage) : null;
+}
+
+/**
+ * The refusal for the first add-on of `chosen` that the plan `planKey`, with
+ * the features `planFeatures`, the other add-ons chosen and the add-ons
+ * standing `besides` hold already, or null.
+ *
+ * The chosen add-ons are judged together, by the rule a browser drops them by
+ * (`selectChargeableBundles`): where two cover each other, the one it leaves
+ * out is the one named, so a server that refuses it and a browser that drops
+ * it agree. An add-on beside the selection never falls, because nothing about
+ * it is being chosen; it only covers. The refused one is named against the
+ * plan, the chosen add-ons kept and those beside — what would hold its
+ * features if it were left out.
+ */
+export function firstCoveredInSelection(
+    planKey: string,
+    planFeatures: readonly string[],
+    chosen: readonly ChosenAddOn[],
+    besides: readonly AddOnBeside[],
+): BundleBookingRefusal | null {
+    const held = [...planFeatures, ...besides.flatMap((beside) => beside.features)];
+    const [first] = coveredBundlesInSelection(held, chosen);
+    if (!first) return null;
+    const kept = selectChargeableBundles(held, chosen);
+    return coveredRefusal(
+        first.bundle.label,
+        planKey,
+        resolveBundleCoverage(first.bundle, planFeatures, [...kept, ...besides]),
+    );
+}

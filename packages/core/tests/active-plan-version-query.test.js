@@ -38,7 +38,7 @@ describe('buildActivePlanVersionWhere', () => {
         assert.deepEqual(startOfUtcDay(new Date('2026-06-03T23:59:59Z')), ASOF_DAY_START);
     });
 
-    // @requirement SC-PLAN-027 — The catalogue, every price and every booking name the same version at the same moment
+    // @requirement SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
     test('a superseded version only within a last day it carries', () => {
         // A catalogue import supersedes without closing the window; without
         // this clause such a version would sell again once its successor ends.
@@ -82,7 +82,7 @@ describe('isVersionActiveAt — the same window, for a row already read', () => 
         assert.equal(isVersionActiveAt({ endsAt: new Date(ASOF.getTime() + 1) }, ASOF), true);
     });
 
-    // @requirement SC-PLAN-027 — The catalogue, every price and every booking name the same version at the same moment
+    // @requirement SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
     test('a superseded version takes bookings only within a last day it carries', () => {
         const superseded = new Date('2026-05-01T00:00:00Z');
         assert.equal(isVersionActiveAt({ supersededAt: superseded }, ASOF), false);

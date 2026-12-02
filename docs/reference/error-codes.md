@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 330 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 332 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -137,11 +137,13 @@ Subscriptions, plan changes, entitlements.
 | Code                                                 | Shipped English text                                                                                                                                                                                                            |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BOUND_PLAN_VERSION_UNREADABLE`                      | The plan version this subscription is bound to ({planVersionId}) cannot be read for plan "{planKey}", so no change can be quoted.                                                                                               |
+| `BUNDLE_ALREADY_COVERED`                             | Every feature of {bundleName} is already included in {coveredBy}. Booking it would mean paying for them twice.                                                                                                                  |
 | `BUNDLE_ALREADY_SUBSCRIBED`                          | Subscription '{subscriptionId}' has already actively booked this bundle.                                                                                                                                                        |
 | `BUNDLE_BOOKING_DOES_NOT_FIT_TARGET_PLAN`            | {bundleName} cannot run on {planName} and runs until {lastDay} at the earliest. Once it is cancelled, a change that takes effect on or after {until} goes through — or choose another plan.                                     |
 | `BUNDLE_BOOKING_OUTLASTS_TARGET_CYCLE`               | {bundleName} is billed yearly and runs until {lastDay} at the earliest, which a monthly plan cannot carry. Once it is cancelled, a change that takes effect on or after {until} goes through — or keep the yearly cycle.        |
 | `BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE`                | A yearly bundle cannot run beside the monthly billing the subscription moves to with effect from {from}.                                                                                                                        |
 | `BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN`                 | This bundle cannot run on the {planKey} plan, which the subscription moves to with effect from {from}.                                                                                                                          |
+| `BUNDLE_COVERED_ON_UPCOMING_PLAN`                    | Every feature of this bundle is included in the {planKey} plan, which the subscription moves to with effect from {from}.                                                                                                        |
 | `BUNDLE_CYCLE_EXCEEDS_PLAN`                          | A yearly bundle cannot run beside a monthly plan: it would still be committed on every day the plan could end.                                                                                                                  |
 | `BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED`              | The bundle requires [{features}] — present neither in the plan nor in the active bundles.                                                                                                                                       |
 | `BUNDLE_INCOMPATIBLE_WITH_PLAN`                      | This bundle cannot be booked on the {planKey} plan. The plans that can book it: {allowedPlanKeys}.                                                                                                                              |

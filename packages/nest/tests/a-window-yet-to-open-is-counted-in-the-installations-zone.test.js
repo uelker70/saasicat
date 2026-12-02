@@ -18,6 +18,7 @@ import {
     decideCancellationFor,
     retirementReach,
 } from '../dist/billing/index.js';
+import { plansAheadListing } from './helpers/add-on-retirement-fixtures.js';
 import { cancellationsOver } from './helpers/tenant-billing-routes.js';
 
 const BERLIN = 'Europe/Berlin';
@@ -54,7 +55,7 @@ const legacyYearly = (overrides = {}) => ({
     pendingBillingCycle: null,
     pendingEffectiveAt: null,
     pendingChangeVersionId: null,
-    planVersion: { id: 'pv-1' },
+    planVersion: { id: 'pv-1', features: [] },
     ...overrides,
 });
 
@@ -109,11 +110,13 @@ describe('a retirement in Berlin counted past the window running now', () => {
     });
 
     test('for an add-on billed with the plan, at the plan’s term end in Berlin', () => {
+        const sub = legacyYearly(toMonthly);
         const reach = bundleRetirementReach(
             { ...monthlyBooking, billingCycle: null, currentPeriodEnd: null },
-            legacyYearly(toMonthly),
+            sub,
             TOLD_AT,
             BERLIN,
+            plansAheadListing(sub),
         );
         assert.equal(isoOf(reach.effectiveAt), FIRST_OF_MAY);
     });
@@ -131,17 +134,20 @@ describe('a retirement in Berlin counted past the window running now', () => {
             monthly,
             TOLD_AT,
             BERLIN,
+            plansAheadListing(monthly),
         );
         assert.equal(isoOf(reach.effectiveAt), FIRST_OF_MAY);
         assert.equal(reach.plan.planKey, 'PREMIUM');
     });
 
     test('for an add-on in its own rhythm, at its period end in Berlin once the plan’s new window runs', () => {
+        const sub = legacyYearly(toMonthly);
         const reach = bundleRetirementReach(
             monthlyBooking,
-            legacyYearly(toMonthly),
+            sub,
             TOLD_AT,
             BERLIN,
+            plansAheadListing(sub),
         );
         assert.equal(isoOf(reach.effectiveAt), FIRST_OF_MAY);
     });
@@ -169,7 +175,7 @@ describe('a retirement in Berlin counted inside the window running now', () => {
     });
 
     test('for an add-on in its own rhythm with no change scheduled, on the row’s calendar', () => {
-        const reach = bundleRetirementReach(monthlyBooking, legacyYearly(), TOLD_AT, BERLIN);
+        const reach = bundleRetirementReach(monthlyBooking, legacyYearly(), TOLD_AT, BERLIN, []);
         assert.equal(isoOf(reach.effectiveAt), MARCH_31_IN_UTC);
     });
 

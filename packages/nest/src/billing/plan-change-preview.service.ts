@@ -570,7 +570,14 @@ export class PlanChangePreviewService {
         // then, so asking about today would refuse the very move the message
         // told them to make.
         const changeLandsAt = options.appliedAt ?? effectiveAt ?? now;
-        const target = { planKey: targetPlan, billingCycle: targetCycle };
+        // The features of the version the change binds: the one kept, or the
+        // one quoted — not the snapshot above, which shows what is granted
+        // today, add-ons and any trial or pilot over the plan included.
+        const target: PlanBeside = {
+            planKey: targetPlan,
+            billingCycle: targetCycle,
+            features: (keptDef ?? quotedDef).features,
+        };
         for (const held of await this.bookingsTheTargetCannotCarry(
             sub,
             target,

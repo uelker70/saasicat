@@ -115,7 +115,7 @@
                     v-for="row in availableRows"
                     :key="row.bundle.bundleVersionId"
                     class="sp-bundle-store__card"
-                    :class="{ 'sp-bundle-store__card--disabled': row.state !== 'bookable' }"
+                    :class="{ 'sp-bundle-store__card--disabled': !offersBooking(row.state) }"
                 >
                     <div class="sp-bundle-store__card-head">
                         <span class="sp-bundle-store__card-name">{{ row.bundle.label }}</span>
@@ -132,10 +132,10 @@
                         {{ i18n.bundleAlreadyBooked }}
                     </span>
                     <span
-                        v-else-if="row.state === 'incompatible'"
+                        v-else-if="row.state === 'covered'"
                         class="sp-badge sp-badge--neutral sp-bundle-store__card-badge"
                     >
-                        {{ i18n.bundleIncompatible }}
+                        {{ i18n.bundleCovered }}
                     </span>
                     <span
                         v-else-if="row.state === 'not-priced-for-cycle'"
@@ -150,6 +150,11 @@
                         {{ i18n.bundleMissingRequires }}:
                         {{ missingRequiresOf(row.bundle).map(featureLabel).join(', ') }}
                     </span>
+
+                    <!-- The reason as text, not only as the badge's tone or a missing button. -->
+                    <p v-if="row.reason" class="sp-bundle-store__card-reason">
+                        {{ row.reason }}
+                    </p>
 
                     <p v-if="row.bundle.description" class="sp-bundle-store__card-desc">
                         {{ row.bundle.description }}
@@ -166,7 +171,7 @@
                         </ul>
                     </div>
                     <TenantButton
-                        v-if="row.state === 'bookable'"
+                        v-if="offersBooking(row.state)"
                         variant="solid"
                         tone="accent"
                         class="sp-bundle-store__card-action"
@@ -203,11 +208,18 @@ import PlanCycleToggle from '../plan/PlanCycleToggle.vue';
 import type { SubscriptionBundleShape } from '@saasicat/ui-vue';
 import type {
     BundleRetirementSwitchTerms,
+    BundleStanding,
     BundleVersionOfferWithDays,
     BundleVersionRetiredNoticeWithDays,
     CalendarDay,
 } from '@saasicat/core';
 import { writeDay } from '../day-as-instant.js';
+import {
+    bundleStoreState,
+    offersBooking,
+    standingSentence,
+    type BundleStoreState,
+} from './bundle-store-state.js';
 import BundleRetiredNotice from './BundleRetiredNotice.vue';
 import VersionOfferCard from './VersionOfferCard.vue';
 import WithdrawnFeatureMark from '../WithdrawnFeatureMark.vue';
@@ -226,8 +238,18 @@ const props = defineProps<{
     booked: SubscriptionBundleShape[];
     /** Full bundle catalog (unfiltered — also used for joining booked bundles). */
     available: CatalogBundle[];
-    /** Features of the current plan — for the compatibility check (#22). */
+    /**
+     * What the tenant is granted now, read for the `requires` check only.
+     * Whether an add-on is already held is the server's to say (`standings`).
+     */
     planFeatures: string[];
+    /**
+     * The server's judgement of each add-on shown, by bundle version: how much
+     * of it the plan booked and the add-ons running hold already. An add-on
+     * missing from it reads as bookable, and the booking's preview says what
+     * it would meet.
+     */
+    standings: Readonly<Record<string, BundleStanding>>;
     /**
      * The rhythm the plan itself is billed in.
      *
@@ -372,16 +394,13 @@ const runningAddOnKeys = computed(
         ),
 );
 
-const planFeatureSet = computed(() => new Set(props.planFeatures));
-
-type BundleState =
-    'bookable' | 'booked' | 'incompatible' | 'missing-requires' | 'not-priced-for-cycle';
-
 interface AvailableRow {
     bundle: CatalogBundle;
-    state: BundleState;
+    state: BundleStoreState;
     /** List price in the selected rhythm; null when none is maintained. */
     priceNet: number | null;
+    /** What already holds its features, where the card says so; null where it does not. */
+    reason: string | null;
 }
 
 /**
@@ -476,26 +495,30 @@ function missingRequiresOf(b: CatalogBundle): string[] {
     return missingRequiresFor(b, coveredFeatureSet.value);
 }
 
-// #22: All catalog bundles are shown (no longer hidden), but marked:
-// already booked (not bookable again), incompatible, or missing requires
-// prerequisites (#35 — grayed out instead of bookable).
-// Incompatible = intersection of the bundle features with the plan features ≠ ∅
-// (the bundle would sell already-included features twice). Quotas don't
-// count — they act additively.
-function resolveState(b: CatalogBundle, priceNet: number | null): BundleState {
-    if (runningAddOnKeys.value.has(b.bundleKey)) return 'booked';
-    if (b.features.some((f) => planFeatureSet.value.has(f))) return 'incompatible';
-    if (missingRequiresOf(b).length > 0) return 'missing-requires';
-    // Last, so a bundle that is already booked or incompatible keeps the
-    // reason that actually explains it.
-    if (priceNet === null) return 'not-priced-for-cycle';
-    return 'bookable';
-}
-
+// Every catalogue bundle is shown, marked where it cannot be booked (#22, #35)
+// rather than hidden.
 const availableRows = computed<AvailableRow[]>(() =>
     props.available.map((b) => {
         const priceNet = priceFor(b, selectedCycle.value);
-        return { bundle: b, state: resolveState(b, priceNet), priceNet };
+        const standing = props.standings[b.bundleVersionId];
+        const state = bundleStoreState({
+            held: runningAddOnKeys.value.has(b.bundleKey),
+            standing,
+            missingRequires: missingRequiresOf(b),
+            priceNet,
+        });
+        const reason =
+            state === 'covered' || state === 'overlaps'
+                ? standingSentence(
+                      standing,
+                      {
+                          covered: i18n.value.bundleCoveredBy,
+                          overlaps: i18n.value.bundleOverlapsWith,
+                      },
+                      props.featureLabel,
+                  )
+                : null;
+        return { bundle: b, state, priceNet, reason };
     }),
 );
 </script>
@@ -565,6 +588,11 @@ const availableRows = computed<AvailableRow[]>(() =>
 .sp-bundle-store__card-price small {
     font-weight: 400;
     color: var(--sp-text-muted, var(--sa-color-fg-muted));
+}
+.sp-bundle-store__card-reason {
+    margin: 0;
+    font-size: var(--sa-text-sm);
+    color: var(--sp-text-secondary, var(--sa-color-fg-secondary));
 }
 .sp-bundle-store__card-desc {
     margin: 0;

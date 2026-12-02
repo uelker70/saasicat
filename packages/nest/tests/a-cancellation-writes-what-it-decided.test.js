@@ -39,7 +39,15 @@ const SUBSCRIPTION = {
     pendingPlan: null,
     pendingBillingCycle: null,
     pendingEffectiveAt: null,
-    planVersion: null,
+    planVersion: {
+        id: 'pv-standard-1',
+        planId: 'STANDARD',
+        version: 1,
+        publishedAt: null,
+        supersededAt: null,
+        changeNote: null,
+        features: [],
+    },
 };
 
 function recordingWritePort() {

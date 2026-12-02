@@ -74,14 +74,16 @@ export const BUNDLES: BundleSeed[] = [
     {
         bundleKey: 'EXPORT_PRO',
         label: 'Export Pro',
-        description: 'Adds note export to any plan.',
+        // Pro includes export, so beside Pro this add-on would add nothing,
+        // and the platform refuses to book it there; it is sold for Starter.
+        description: 'Adds note export to Starter; Pro includes it.',
         icon: 'file_download',
         sortOrder: 10,
         features: ['NOTES_EXPORT'],
         quotas: {},
         monthlyNet: 5,
         yearlyNet: 50,
-        pricingOverrides: [{ planId: 'PRO', monthlyNet: '4', yearlyNet: '40' }],
+        pricingOverrides: [],
         changeNote: 'Initial release (seed).',
     },
     {
@@ -94,7 +96,7 @@ export const BUNDLES: BundleSeed[] = [
         quotas: { notesMax: 5000 },
         monthlyNet: 8,
         yearlyNet: 80,
-        pricingOverrides: [],
+        pricingOverrides: [{ planId: 'PRO', monthlyNet: '6', yearlyNet: '60' }],
         changeNote: 'Initial release (seed).',
     },
 ];

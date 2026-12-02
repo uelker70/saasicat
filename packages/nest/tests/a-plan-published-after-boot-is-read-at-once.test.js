@@ -126,7 +126,7 @@ describe('the plans a running application reads', () => {
         assert.deepEqual(planIds(await app.get(PLAN_CATALOG_SOURCE_TOKEN).current()), ['BASIC']);
     });
 
-    // @requirement SC-PLAN-027 — The catalogue, every price and every booking name the same version at the same moment
+    // @requirement SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
     test('each read asks for the versions on sale at the moment it is made', async () => {
         const db = database();
         db.publish('BASIC', { monthlyNet: 10 });

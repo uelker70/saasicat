@@ -1,0 +1,824 @@
+// An add-on every feature of which the tenant already holds — through the plan
+// version its subscription is bound to, through another add-on still running,
+// or through the two together — buys nothing: booked, it would be paid for
+// twice. It is refused on the server, on a booking and on undoing a
+// cancellation, and the preview shows the same refusal before anybody
+// confirms. An add-on that overlaps only in part is sold, with a warning.
+//
+// The tenant is on Pro, whose bound version holds CORE, DMS and CALENDAR.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+    SubscriptionBundlePreviewService,
+    SubscriptionBundlesService,
+} from '../dist/billing/index.js';
+import { FakeBundleRepository, FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
+import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
+
+const at = (day) => new Date(`${day}T00:00:00.000Z`);
+const NOW = at('2026-05-15');
+const MOVE = at('2026-07-01');
+const SUB = 'sub-1';
+
+/** What the version of Pro the subscription is bound to holds. */
+const PRO_FEATURES = ['CORE', 'DMS', 'CALENDAR'];
+
+function addOn(id, label, features, fields = {}) {
+    return {
+        id,
+        bundleId: `b-${id}`,
+        bundleKey: id.toUpperCase(),
+        label,
+        version: 1,
+        baseVersionId: null,
+        features,
+        quotas: {},
+        compatibility: {},
+        pricingOverrides: [],
+        monthlyNet: '9.90',
+        yearlyNet: '99.00',
+        marketed: true,
+        publishedAt: '2026-01-01T00:00:00.000Z',
+        supersededAt: null,
+        validFrom: '2026-01-01T00:00:00.000Z',
+        validUntil: null,
+        publishedChanges: [],
+        changeNote: '',
+        nonRegressive: true,
+        createdByUserId: null,
+        publishedByUserId: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        ...fields,
+    };
+}
+
+/** Everything in it Pro holds. */
+const PREMIUM = addOn('premium', 'Premium Allround', ['DMS', 'CALENDAR']);
+/** Everything in it but signatures Pro holds. */
+const MOSTLY = addOn('mostly', 'Mostly Pro', ['DMS', 'CALENDAR', 'SIGN']);
+/** Nothing in it Pro holds. */
+const ARCHIVE = addOn('archive', 'Archive', ['ARCHIVE']);
+/** Another add-on with Archive's one feature. */
+const ARCHIVE_LITE = addOn('archive-lite', 'Archive Lite', ['ARCHIVE']);
+/** Half Pro's, half Archive's. */
+const DMS_ARCHIVE = addOn('dms-archive', 'DMS Archive', ['DMS', 'ARCHIVE']);
+/** Five more users, and no feature. */
+const SEATS = addOn('seats', 'Seats', [], { quotas: { users: 5 } });
+/** A second version of Premium. */
+const PREMIUM_V2 = addOn('premium-v2', 'Premium Allround', ['DMS', 'CALENDAR', 'SIGN'], {
+    bundleId: PREMIUM.bundleId,
+    bundleKey: PREMIUM.bundleKey,
+    version: 2,
+});
+/** Sold for Pro only, and covered by Pro. */
+const PRO_ONLY = addOn('pro-only', 'Pro Only', ['DMS'], {
+    compatibility: { planIds: ['PRO'] },
+});
+
+const ADD_ONS = [PREMIUM, MOSTLY, ARCHIVE, ARCHIVE_LITE, DMS_ARCHIVE, SEATS, PREMIUM_V2, PRO_ONLY];
+
+/** `versions` in the catalogue, each first version with its add-on. */
+function catalogue(versions = ADD_ONS) {
+    const bundles = new FakeBundleRepository();
+    for (const version of versions) {
+        if (version.version === 1) {
+            bundles.seedBundle({
+                id: version.bundleId,
+                bundleKey: version.bundleKey,
+                label: version.label,
+                description: null,
+                icon: null,
+                sortOrder: 0,
+                i18n: {},
+                createdAt: '2026-01-01T00:00:00.000Z',
+                updatedAt: '2026-01-01T00:00:00.000Z',
+                deletedAt: null,
+            });
+        }
+        bundles.seedVersion(version);
+    }
+    return bundles;
+}
+
+/** A plan the subscription is set to move to on 1 July. */
+const ahead = (planKey, features, fields = {}) => ({
+    planKey,
+    billingCycle: 'MONTHLY',
+    features,
+    from: MOVE,
+    by: 'change',
+    ...fields,
+});
+
+/**
+ * Pro, monthly, with the bookings of `running` on it: each a version id, or
+ * `{ id, endsAt }` for one cancelled to end then. Booking, reinstating and the
+ * preview all read the same stores.
+ */
+async function tenantOnPro(running = []) {
+    const bookings = new FakeSubscriptionBundleRepository();
+    const bundles = catalogue();
+    for (const entry of running) {
+        const { id, endsAt = null } = typeof entry === 'string' ? { id: entry } : entry;
+        const { id: bookingId } = await bookings.add({
+            subscriptionId: SUB,
+            bundleVersionId: id,
+            startedAt: at('2026-02-01'),
+            minimumTermEndsAt: null,
+        });
+        if (endsAt)
+            await bookings.cancel(bookingId, {
+                canceledAt: at('2026-02-02'),
+                canceledEffectiveAt: endsAt,
+            });
+    }
+    const service = new SubscriptionBundlesService(bookings, bundles, {
+        defaultMinimumTermMonths: 0,
+    });
+    const preview = new SubscriptionBundlePreviewService(bookings, bundles);
+    const context = ({ planFeatures = PRO_FEATURES, plansAhead = [], parentEndsAt = null }) => ({
+        currentPlanKey: 'PRO',
+        planFeatures,
+        plansAhead,
+        parentEndsAt,
+    });
+    return {
+        bookings,
+        book: (bundleVersionId, given = {}) =>
+            service.addBundleToSubscription({
+                subscriptionId: SUB,
+                bundleVersionId,
+                startedAt: NOW,
+                planCycle: 'MONTHLY',
+                planPeriodStart: at('2026-05-01'),
+                planPeriodEnd: at('2026-06-01'),
+                planCalendar: { timeZone: 'UTC', anchorDay: 1 },
+                ...context(given),
+            }),
+        preview: (bundleVersionId, given = {}) => {
+            const { currentPlanKey, planFeatures, plansAhead, parentEndsAt } = context(given);
+            return preview.previewAdd(
+                {
+                    subscriptionId: SUB,
+                    currentPlanKey,
+                    planFeatures,
+                    billingCycle: 'MONTHLY',
+                    status: 'ACTIVE',
+                    startedAt: at('2026-01-01'),
+                    currentPeriodStart: at('2026-05-01'),
+                    currentPeriodEnd: at('2026-06-01'),
+                    parentEndsAt,
+                    planCalendar: { timeZone: 'UTC', anchorDay: 1 },
+                    plansAhead,
+                },
+                { bundleVersionId },
+                NOW,
+            );
+        },
+        /** What the tenant's store is told of the versions `ids`, beside Pro holding `planFeatures`. */
+        toldOf: (ids, planFeatures = PRO_FEATURES) =>
+            service.resolvePricesFor({ planKey: 'PRO', features: planFeatures }, SUB, ids),
+        reinstate: (subscriptionBundleId, given = {}) =>
+            service.reactivateBundle({
+                subscriptionId: SUB,
+                subscriptionBundleId,
+                planCycle: 'MONTHLY',
+                ...context(given),
+            }),
+        /** The versions booked, in alphabetical order. */
+        booked: async () =>
+            (await bookings.listBySubscription(SUB))
+                .map((booking) => booking.bundleVersionId)
+                .sort(),
+    };
+}
+
+/** The response of a refused booking, or a failure where it went through. */
+async function refusalOf(attempt) {
+    return attempt.then(
+        () => assert.fail('it was not refused'),
+        (error) => {
+            assert.equal(error.getStatus?.(), 422, String(error));
+            return error.getResponse();
+        },
+    );
+}
+
+/** Refused as covered, naming the add-on and what covers it. */
+const covered = (bundleName, coveredBy) => ({
+    code: 'BUNDLE_ALREADY_COVERED',
+    message:
+        `Every feature of ${bundleName} is already included in ${coveredBy}. ` +
+        'Booking it would mean paying for them twice.',
+    params: { bundleName, coveredBy },
+});
+
+const codes = (dto) => dto.blockers.map((blocker) => blocker.code);
+const warnings = (dto) => dto.warnings.map((warning) => warning.code);
+
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+describe('an add-on the tenant already holds', () => {
+    test('is refused where the plan holds every feature of it, naming the plan', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(
+            await refusalOf(tenant.book(PREMIUM.id)),
+            covered('Premium Allround', 'PRO'),
+        );
+        assert.deepEqual(await tenant.booked(), []);
+    });
+
+    test('is refused where another add-on running holds it, naming that add-on', async () => {
+        const tenant = await tenantOnPro([ARCHIVE.id]);
+        assert.deepEqual(
+            await refusalOf(tenant.book(ARCHIVE_LITE.id)),
+            covered('Archive Lite', 'Archive'),
+        );
+        assert.deepEqual(await tenant.booked(), [ARCHIVE.id]);
+    });
+
+    test('is refused where the plan and another add-on hold it together, naming both, the plan first', async () => {
+        const tenant = await tenantOnPro([ARCHIVE.id]);
+        assert.deepEqual(
+            await refusalOf(tenant.book(DMS_ARCHIVE.id)),
+            covered('DMS Archive', 'PRO, Archive'),
+        );
+    });
+
+    test('is refused where the add-on holding it is cancelled and still running', async () => {
+        const tenant = await tenantOnPro([{ id: ARCHIVE.id, endsAt: at('2099-01-01') }]);
+        assert.deepEqual(
+            await refusalOf(tenant.book(ARCHIVE_LITE.id)),
+            covered('Archive Lite', 'Archive'),
+        );
+    });
+
+    test('is booked where the add-on that held it has ended', async () => {
+        const tenant = await tenantOnPro([{ id: ARCHIVE.id, endsAt: at('2026-03-01') }]);
+        await tenant.book(ARCHIVE_LITE.id);
+        assert.deepEqual(await tenant.booked(), [ARCHIVE.id, ARCHIVE_LITE.id]);
+    });
+
+    test('is measured against the plan it is booked beside, not one it is handed', async () => {
+        const tenant = await tenantOnPro();
+        await tenant.book(PREMIUM.id, { planFeatures: ['CORE'] });
+        assert.deepEqual(await tenant.booked(), [PREMIUM.id]);
+    });
+
+    test('a second version of an add-on running is refused as booked, not as covered by itself', async () => {
+        const tenant = await tenantOnPro([PREMIUM.id]);
+        const refusal = await refusalOf(tenant.book(PREMIUM_V2.id, { planFeatures: ['CORE'] }));
+        assert.equal(refusal.code, 'BUNDLE_ALREADY_SUBSCRIBED');
+    });
+});
+
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+describe('an add-on that overlaps the tenant’s in part', () => {
+    test('is booked where one feature of it is new: the last one decides', async () => {
+        const tenant = await tenantOnPro();
+        await tenant.book(MOSTLY.id);
+        assert.deepEqual(await tenant.booked(), [MOSTLY.id]);
+    });
+
+    test('is booked where nothing of it overlaps', async () => {
+        const tenant = await tenantOnPro();
+        await tenant.book(ARCHIVE.id);
+        assert.deepEqual(await tenant.booked(), [ARCHIVE.id]);
+    });
+
+    test('of quotas alone is never covered, whatever the plan holds', async () => {
+        const tenant = await tenantOnPro();
+        await tenant.book(SEATS.id);
+        assert.deepEqual(await tenant.booked(), [SEATS.id]);
+    });
+});
+
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+describe('what the store is told of an add-on', () => {
+    /** What `tenant`'s store is told of `version`: how much of it is held already. */
+    const standingOf = async (tenant, version, planFeatures) =>
+        (await tenant.toldOf([version], planFeatures))[version].standing;
+
+    test('covered by the plan, it names the plan', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await standingOf(tenant, PREMIUM.id), {
+            state: 'covered',
+            coveredBy: 'PRO',
+        });
+    });
+
+    test('covered by another add-on running, it names that add-on', async () => {
+        const tenant = await tenantOnPro([ARCHIVE.id]);
+        assert.deepEqual(await standingOf(tenant, ARCHIVE_LITE.id), {
+            state: 'covered',
+            coveredBy: 'Archive',
+        });
+    });
+
+    test('covered by the two together, it names both, the plan first', async () => {
+        const tenant = await tenantOnPro([ARCHIVE.id]);
+        assert.deepEqual(await standingOf(tenant, DMS_ARCHIVE.id), {
+            state: 'covered',
+            coveredBy: 'PRO, Archive',
+        });
+    });
+
+    test('overlapping in part, it is sold, and the features paid for twice are named', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await standingOf(tenant, MOSTLY.id), {
+            state: 'overlaps',
+            coveredBy: 'PRO',
+            features: ['DMS', 'CALENDAR'],
+        });
+    });
+
+    test('with nothing held, it is bookable', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await standingOf(tenant, ARCHIVE.id), { state: 'bookable' });
+    });
+
+    test('of quotas alone, it is bookable', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await standingOf(tenant, SEATS.id), { state: 'bookable' });
+    });
+
+    test('an add-on cancelled and still running covers it; one that has ended does not', async () => {
+        const running = await tenantOnPro([{ id: ARCHIVE.id, endsAt: at('2099-01-01') }]);
+        const ended = await tenantOnPro([{ id: ARCHIVE.id, endsAt: at('2026-03-01') }]);
+        assert.equal((await standingOf(running, ARCHIVE_LITE.id)).state, 'covered');
+        assert.deepEqual(await standingOf(ended, ARCHIVE_LITE.id), { state: 'bookable' });
+    });
+
+    test('a version of the same add-on running does not cover the next one', async () => {
+        const tenant = await tenantOnPro([PREMIUM.id]);
+        assert.deepEqual(await standingOf(tenant, PREMIUM_V2.id, ['CORE']), {
+            state: 'bookable',
+        });
+    });
+
+    test('asked about nothing, it says nothing', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(await tenant.toldOf([]), {});
+    });
+
+    test('is covered exactly where the booking is refused as covered, naming the same', async () => {
+        for (const [running, version] of [
+            [[], PREMIUM],
+            [[ARCHIVE.id], ARCHIVE_LITE],
+            [[ARCHIVE.id], DMS_ARCHIVE],
+            [[], MOSTLY],
+            [[], ARCHIVE],
+            [[], SEATS],
+        ]) {
+            const tenant = await tenantOnPro(running);
+            const standing = await standingOf(tenant, version.id);
+            const refusal = await tenant.book(version.id).then(
+                () => null,
+                (error) => error.getResponse(),
+            );
+            assert.equal(standing.state === 'covered', refusal !== null, version.label);
+            if (refusal) assert.equal(refusal.params.coveredBy, standing.coveredBy, version.label);
+        }
+    });
+});
+
+describe('its preview', () => {
+    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    test('blocks a covered add-on with the refusal the booking gives, and names what holds each feature', async () => {
+        const tenant = await tenantOnPro([ARCHIVE.id]);
+        const dto = await tenant.preview(DMS_ARCHIVE.id);
+        assert.deepEqual(dto.blockers, [covered('DMS Archive', 'PRO, Archive')]);
+        assert.deepEqual(dto.redundantFeatures, [
+            { featureKey: 'DMS', coveredBy: 'PLAN', coveredByKey: 'PRO' },
+            { featureKey: 'ARCHIVE', coveredBy: 'BUNDLE', coveredByKey: 'ARCHIVE' },
+        ]);
+        assert.deepEqual(warnings(dto), [], 'a refusal, not a warning');
+    });
+
+    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    test('warns of an add-on that overlaps in part, and lets it be booked', async () => {
+        const tenant = await tenantOnPro();
+        const dto = await tenant.preview(MOSTLY.id);
+        assert.deepEqual(dto.blockers, []);
+        assert.deepEqual(warnings(dto), ['REDUNDANT_FEATURES']);
+        assert.deepEqual(
+            dto.redundantFeatures.map((hint) => hint.featureKey),
+            ['DMS', 'CALENDAR'],
+        );
+    });
+
+    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    test('says nothing of an add-on of quotas alone', async () => {
+        const tenant = await tenantOnPro();
+        const dto = await tenant.preview(SEATS.id);
+        assert.deepEqual(dto.blockers, []);
+        assert.deepEqual(dto.warnings, []);
+        assert.deepEqual(dto.redundantFeatures, []);
+    });
+
+    /** Each booking and its preview, on a fresh tenant each. */
+    const CASES = [
+        ['the plan covers it', [], PREMIUM.id, {}],
+        ['another add-on covers it', [ARCHIVE.id], ARCHIVE_LITE.id, {}],
+        ['the two together cover it', [ARCHIVE.id], DMS_ARCHIVE.id, {}],
+        [
+            'a cancelled add-on still running covers it',
+            [{ id: ARCHIVE.id, endsAt: at('2099-01-01') }],
+            ARCHIVE_LITE.id,
+            {},
+        ],
+        [
+            'an ended add-on covered it',
+            [{ id: ARCHIVE.id, endsAt: at('2026-03-01') }],
+            ARCHIVE_LITE.id,
+            {},
+        ],
+        ['all but one feature are held', [], MOSTLY.id, {}],
+        ['it holds quotas alone', [], SEATS.id, {}],
+        [
+            'the plan moved to covers it',
+            [],
+            ARCHIVE.id,
+            { plansAhead: [ahead('BUSINESS', ['ARCHIVE'])] },
+        ],
+        [
+            'the plan moved to covers it in part',
+            [],
+            DMS_ARCHIVE.id,
+            { plansAhead: [ahead('BUSINESS', ['ARCHIVE'])] },
+        ],
+    ];
+    for (const [name, running, bundleVersionId, given] of CASES) {
+        test(`refuses exactly where the booking does, with its code: ${name}`, async () => {
+            const dto = await (await tenantOnPro(running)).preview(bundleVersionId, given);
+            const refusal = await (await tenantOnPro(running)).book(bundleVersionId, given).then(
+                () => null,
+                (error) => error.getResponse(),
+            );
+            if (refusal === null) assert.deepEqual(dto.blockers, []);
+            else assert.ok(codes(dto).includes(refusal.code), `${refusal.code} in ${codes(dto)}`);
+        });
+    }
+});
+
+describe('undoing the cancellation of an add-on, which books it again', () => {
+    /** The tenant with `bundleVersionId` booked and cancelled to end in 2099, beside `running`. */
+    async function cancelled(bundleVersionId, running = []) {
+        const tenant = await tenantOnPro(running);
+        const { id } = await tenant.bookings.add({
+            subscriptionId: SUB,
+            bundleVersionId,
+            startedAt: at('2026-02-01'),
+            minimumTermEndsAt: null,
+        });
+        await tenant.bookings.cancel(id, {
+            canceledAt: at('2026-02-02'),
+            canceledEffectiveAt: at('2099-01-01'),
+        });
+        const stillCancelled = async () => (await tenant.bookings.findById(id)).canceledAt !== null;
+        return { ...tenant, id, stillCancelled };
+    }
+
+    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    test('is refused where the plan has come to hold every feature of it', async () => {
+        const tenant = await cancelled(PREMIUM.id);
+        assert.deepEqual(
+            await refusalOf(tenant.reinstate(tenant.id)),
+            covered('Premium Allround', 'PRO'),
+        );
+        assert.equal(await tenant.stillCancelled(), true);
+    });
+
+    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    test('is refused where another add-on running holds it', async () => {
+        const tenant = await cancelled(ARCHIVE_LITE.id, [ARCHIVE.id]);
+        assert.deepEqual(
+            await refusalOf(tenant.reinstate(tenant.id, { planFeatures: ['CORE'] })),
+            covered('Archive Lite', 'Archive'),
+        );
+        assert.equal(await tenant.stillCancelled(), true);
+    });
+
+    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    test('goes through where it overlaps in part', async () => {
+        const tenant = await cancelled(MOSTLY.id);
+        await tenant.reinstate(tenant.id);
+        assert.equal(await tenant.stillCancelled(), false);
+    });
+
+    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    test('is not covered by the booking itself', async () => {
+        const tenant = await cancelled(ARCHIVE.id);
+        await tenant.reinstate(tenant.id);
+        assert.equal(await tenant.stillCancelled(), false);
+    });
+
+    test('is refused where a plan it is set to move to holds it', async () => {
+        const tenant = await cancelled(ARCHIVE.id);
+        const refusal = await refusalOf(
+            tenant.reinstate(tenant.id, { plansAhead: [ahead('BUSINESS', ['ARCHIVE'])] }),
+        );
+        assert.equal(refusal.code, 'BUNDLE_COVERED_ON_UPCOMING_PLAN');
+        assert.equal(await tenant.stillCancelled(), true);
+    });
+});
+
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+describe('an add-on a plan the subscription is set to move to holds', () => {
+    const coveredAhead = (planKey) => ({
+        code: 'BUNDLE_COVERED_ON_UPCOMING_PLAN',
+        message:
+            `Every feature of this bundle is included in the ${planKey} plan, which the ` +
+            'subscription moves to with effect from 2026-07-01.',
+        params: { planKey, from: '2026-07-01' },
+        dayParams: ['from'],
+    });
+
+    test('is refused where a scheduled change moves it to that plan', async () => {
+        const tenant = await tenantOnPro();
+        assert.deepEqual(
+            await refusalOf(
+                tenant.book(ARCHIVE.id, { plansAhead: [ahead('BUSINESS', ['CORE', 'ARCHIVE'])] }),
+            ),
+            coveredAhead('BUSINESS'),
+        );
+        assert.deepEqual(await tenant.booked(), []);
+    });
+
+    test('is refused where a retirement moves it to a replacement that holds it', async () => {
+        const tenant = await tenantOnPro();
+        const refusal = await refusalOf(
+            tenant.book(ARCHIVE.id, {
+                plansAhead: [ahead('PRO', ['CORE', 'ARCHIVE'], { by: 'retirement' })],
+            }),
+        );
+        assert.deepEqual(refusal, coveredAhead('PRO'));
+    });
+
+    test('is booked where that plan holds it in part', async () => {
+        const tenant = await tenantOnPro();
+        await tenant.book(DMS_ARCHIVE.id, { plansAhead: [ahead('BUSINESS', ['ARCHIVE'])] });
+        assert.deepEqual(await tenant.booked(), [DMS_ARCHIVE.id]);
+    });
+
+    test('is booked where the subscription ends on the day of the move, which then never lands', async () => {
+        const tenant = await tenantOnPro();
+        await tenant.book(ARCHIVE.id, {
+            plansAhead: [ahead('BUSINESS', ['ARCHIVE'])],
+            parentEndsAt: MOVE,
+        });
+        assert.deepEqual(await tenant.booked(), [ARCHIVE.id]);
+    });
+
+    test('is refused for not running there first, where it can neither run there nor add anything', async () => {
+        const tenant = await tenantOnPro();
+        const refusal = await refusalOf(
+            tenant.book(PRO_ONLY.id, {
+                planFeatures: ['CORE'],
+                plansAhead: [ahead('BUSINESS', ['DMS'])],
+            }),
+        );
+        assert.equal(refusal.code, 'BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN');
+    });
+
+    test('is shown in the preview with the refusal the booking gives', async () => {
+        const plansAhead = [ahead('BUSINESS', ['CORE', 'ARCHIVE'])];
+        const dto = await (await tenantOnPro()).preview(ARCHIVE.id, { plansAhead });
+        assert.deepEqual(dto.blockers, [coveredAhead('BUSINESS')]);
+    });
+});
+
+// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+describe('a sign-up choosing add-ons together', () => {
+    /** The two halves of the same feature. */
+    const LEFT = addOn('aaa-left', 'Left', ['SHARED']);
+    const RIGHT = addOn('zzz-right', 'Right', ['SHARED']);
+    /** Right's feature again, priced for another plan only: not sold beside Pro. */
+    const ELSEWHERE = addOn('zzz-elsewhere', 'Elsewhere', ['SHARED'], {
+        monthlyNet: null,
+        yearlyNet: null,
+        pricingOverrides: [{ planId: 'BUSINESS', monthlyNet: '4.00', yearlyNet: '40.00' }],
+    });
+
+    /** Left's one feature and one more of its own: it holds Left whole. */
+    const plus = (id, fields = {}) => addOn(id, 'Left Plus', ['SHARED', 'EXTRA'], fields);
+
+    /**
+     * Pro activated with the add-ons `chosen`, in that order; what was booked
+     * and what was said. `more` versions join the catalogue, the add-ons of
+     * `deleted` are deleted from it, those keyed in `salesOnly` are sold
+     * through a contract only, and the versions of `running` were booked
+     * before the sign-up.
+     */
+    async function signUp(chosen, { more = [], deleted = [], salesOnly = [], running = [] } = {}) {
+        const bookings = new FakeSubscriptionBundleRepository();
+        const bundles = catalogue([...ADD_ONS, LEFT, RIGHT, ELSEWHERE, ...more]);
+        for (const version of deleted) {
+            const bundle = await bundles.findById(version.bundleId);
+            bundles.seedBundle({ ...bundle, deletedAt: '2026-04-01T00:00:00.000Z' });
+        }
+        for (const bundleVersionId of running) {
+            await bookings.add({
+                subscriptionId: SUB,
+                bundleVersionId,
+                startedAt: at('2026-02-01'),
+                minimumTermEndsAt: null,
+            });
+        }
+        const subscription = {
+            id: SUB,
+            plan: 'PRO',
+            billingCycle: 'MONTHLY',
+            status: 'TRIAL',
+            isPilot: false,
+            pilotEndsAt: null,
+            trialEndsAt: null,
+            startedAt: at('2026-05-01'),
+            currentPeriodStart: null,
+            currentPeriodEnd: null,
+            canceledAt: null,
+            canceledEffectiveAt: null,
+            pendingPlan: null,
+            pendingBillingCycle: null,
+            pendingEffectiveAt: null,
+            planVersion: { id: 'pv-pro-1', planId: 'PRO', version: 1, features: PRO_FEATURES },
+        };
+        const routes = tenantBillingRoutes({
+            entitlements: {
+                computeLimits: async () => ({ plan: 'PRO', quotas: {}, features: new Set() }),
+                invalidateTenant() {},
+            },
+            planPreview: { assertChangeAllowed: async () => [], versionOnSaleOf: async () => null },
+            subscriptionUsage: { findForTenant: async () => subscription },
+            usageSnapshot: { snapshot: async () => ({}) },
+            subscriptionWrite: {
+                changePlanImmediate: async (_tenantId, input) => ({
+                    plan: input.planId,
+                    billingCycle: input.cycle,
+                    claimed: true,
+                }),
+            },
+            tenantIdResolver: () => 't1',
+            userIdResolver: () => 'u1',
+            subscriptionBundles: new SubscriptionBundlesService(
+                bookings,
+                bundles,
+                { defaultMinimumTermMonths: 0 },
+                { bundleKeys: salesOnly },
+            ),
+        });
+        const result = await routes.completeOnboardingSubscription(
+            { user: { tenantId: 't1', sub: 'u1' }, headers: {} },
+            { plan: 'PRO', billingCycle: 'MONTHLY', bundleVersionIds: chosen },
+        );
+        const booked = (await bookings.listBySubscription(SUB))
+            .map((b) => b.bundleVersionId)
+            .sort();
+        return { booked, result };
+    }
+
+    test('books, of two that cover each other, the one the browser charges for — in either order', async () => {
+        // The browser keeps the later of the two in the order it sorts a
+        // selection by; with no sort order of their own, that is the version id.
+        for (const chosen of [
+            [LEFT.id, RIGHT.id],
+            [RIGHT.id, LEFT.id],
+        ]) {
+            const { booked, result } = await signUp(chosen);
+            assert.deepEqual(booked, [RIGHT.id], `chosen as ${chosen}`);
+            assert.equal(result.bundlesAdded, 1);
+            assert.equal(result.warnings.length, 1);
+            assert.match(
+                result.warnings[0],
+                /^Bundle 'aaa-left' could not be booked: Every feature of Left is already included in Right\./,
+            );
+        }
+    });
+
+    test('books the larger of two where one holds the other, and says why the smaller is not', async () => {
+        const { booked, result } = await signUp([ARCHIVE.id, DMS_ARCHIVE.id]);
+        assert.deepEqual(booked, [DMS_ARCHIVE.id]);
+        assert.match(
+            result.warnings[0],
+            /Every feature of Archive is already included in DMS Archive\./,
+        );
+    });
+
+    test('books none the plan covers, and says so', async () => {
+        const { booked, result } = await signUp([PREMIUM.id, ARCHIVE.id]);
+        assert.deepEqual(booked, [ARCHIVE.id]);
+        assert.match(
+            result.warnings[0],
+            /Every feature of Premium Allround is already included in PRO\./,
+        );
+    });
+
+    test('lets one not sold beside the plan cover nothing: the one that is sold is booked', async () => {
+        // The browser prices only what is sold beside the plan, so it never
+        // drops Left for Elsewhere.
+        const { booked, result } = await signUp([LEFT.id, ELSEWHERE.id]);
+        assert.deepEqual(booked, [LEFT.id]);
+        assert.equal(result.warnings.length, 1);
+        assert.match(
+            result.warnings[0],
+            /^Bundle 'zzz-elsewhere' could not be booked: This bundle has no monthly price/,
+        );
+    });
+
+    // Each holds Left whole and is refused for a reason of its own, which the
+    // catalogue can come to give after the configurator was loaded.
+    const PLUS_ONCE = plus('plus-once', {
+        bundleId: 'b-plus-twice',
+        bundleKey: 'PLUS_TWICE',
+        features: ['OTHER'],
+    });
+    const refusedOnItsOwn = [
+        {
+            name: 'not published',
+            version: plus('plus-draft', { publishedAt: null }),
+            says: /is not published/,
+        },
+        {
+            name: 'not on sale yet',
+            version: plus('plus-early', { validFrom: '2099-01-01T00:00:00.000Z' }),
+            says: /goes on sale on 2099-01-01/,
+        },
+        {
+            name: 'no longer on sale',
+            version: plus('plus-late', { validUntil: '2026-02-01T00:00:00.000Z' }),
+            says: /has been superseded/,
+        },
+        {
+            name: 'deleted from the catalogue',
+            version: plus('plus-deleted'),
+            given: (version) => ({ deleted: [version] }),
+            says: /has been deleted from the catalogue/,
+        },
+        {
+            name: 'sold through a contract only',
+            version: plus('plus-sales'),
+            given: (version) => ({ salesOnly: [version.bundleKey] }),
+            says: /is only activated via a special contract/,
+        },
+        {
+            name: 'not allowed beside the plan',
+            version: plus('plus-business', { compatibility: { planIds: ['BUSINESS'] } }),
+            says: /is not compatible with plan 'PRO'/,
+        },
+        {
+            name: 'booked already, in another version',
+            version: plus('plus-twice', {
+                bundleId: PLUS_ONCE.bundleId,
+                bundleKey: PLUS_ONCE.bundleKey,
+                version: 2,
+                features: ['SHARED', 'OTHER'],
+            }),
+            given: () => ({ more: [PLUS_ONCE], running: [PLUS_ONCE.id] }),
+            says: /has already actively booked this bundle/,
+        },
+    ];
+    for (const { name, version, given = () => ({}), says } of refusedOnItsOwn) {
+        test(`lets one the booking refuses cover nothing — ${name}: the one it holds is booked`, async () => {
+            const { more = [], ...rest } = given(version);
+            const options = { ...rest, more: [version, ...more] };
+            const { booked, result } = await signUp([LEFT.id, version.id], options);
+            const alone = await signUp([version.id], options);
+
+            assert.deepEqual(booked, [LEFT.id, ...(options.running ?? [])].sort());
+            assert.equal(result.bundlesAdded, 1);
+            assert.deepEqual(
+                result.warnings,
+                alone.result.warnings,
+                'it is refused for what it is refused for alone',
+            );
+            assert.equal(result.warnings.length, 1);
+            assert.ok(result.warnings[0].startsWith(`Bundle '${version.id}' could not be booked`));
+            assert.match(result.warnings[0], says);
+        });
+    }
+
+    test('lets one the tenant holds already cover nothing: what holds both is named, not it', async () => {
+        // Left Plus is covered by Held, which runs, so it is not booked;
+        // Left is then covered by what runs, not by an add-on that never ran.
+        const HELD = addOn('held', 'Held', ['SHARED', 'EXTRA']);
+        const PLUS = plus('plus-held');
+        const { booked, result } = await signUp([LEFT.id, PLUS.id], {
+            more: [HELD, PLUS],
+            running: [HELD.id],
+        });
+
+        assert.deepEqual(booked, [HELD.id]);
+        assert.deepEqual(result.warnings, [
+            `Bundle '${LEFT.id}' could not be booked: ${covered('Left', 'Held').message}`,
+            `Bundle '${PLUS.id}' could not be booked: ${covered('Left Plus', 'Held').message}`,
+        ]);
+    });
+
+    test('books every one where none covers another', async () => {
+        const { booked, result } = await signUp([MOSTLY.id, ARCHIVE.id]);
+        assert.deepEqual(booked, [ARCHIVE.id, MOSTLY.id]);
+        assert.deepEqual(result.warnings, []);
+    });
+});

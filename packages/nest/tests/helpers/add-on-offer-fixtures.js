@@ -128,7 +128,8 @@ export function usageOf(subscriptions) {
 
 /**
  * The offer, the switch and the run over one world. `ahead` are the plans the
- * subscription is set to move to, `told` the add-on retirements it was told
+ * subscription is set to move to, listed by `plansAhead` unless a `PlansAhead`
+ * of its own is given; `told` the add-on retirements it was told
  * of; `withRun: false` leaves the run out, as an installation without the
  * quarter-hourly steps has none; `journalFailures` is how many times the
  * journal fails to record before it records again, `auditFailures` how many
@@ -140,6 +141,7 @@ export function offering({
     bookings = [bookedOf('t1')],
     deleted = [],
     ahead = [],
+    plansAhead = { of: async () => ahead, inRhythmOf: async () => ahead },
     told = [],
     blocked = null,
     withRun = true,
@@ -200,7 +202,7 @@ export function offering({
     const offers = new BundleVersionOfferService(
         store,
         catalogue,
-        { of: async () => ahead },
+        plansAhead,
         blocked,
         run,
         { of: async () => told },

@@ -45,6 +45,7 @@ function mountStore(overrides: Record<string, unknown> = {}) {
             booked: [],
             available: [PRICED_BOTH],
             planFeatures: [],
+            standings: {},
             planCycle: 'MONTHLY',
             formatCurrency: (n: number) => `${n.toFixed(2)} EUR`,
             formatDate: (iso: string) => iso,

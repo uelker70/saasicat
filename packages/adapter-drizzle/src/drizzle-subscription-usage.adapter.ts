@@ -7,7 +7,7 @@ import type {
     TenantSubscriptionUsage,
 } from '@saasicat/core';
 import { toContractAgreement } from '@saasicat/core';
-import { DRIZZLE_DB_TOKEN, type DrizzleClient } from './client.js';
+import { DRIZZLE_DB_TOKEN, toStringArray, type DrizzleClient } from './client.js';
 import { planVersions, subscriptions } from './schema.js';
 
 type PlanVersionTableRow = typeof planVersions.$inferSelect;
@@ -207,5 +207,6 @@ function toUsagePlanVersion(row: PlanVersionTableRow): SubscriptionUsageRecord['
         publishedAt: row.publishedAt,
         supersededAt: row.supersededAt,
         changeNote: row.changeNote,
+        features: toStringArray(row.features),
     };
 }

@@ -25,6 +25,20 @@ beforeEach(() => {
     service = new SubscriptionBundlesService(subBundleRepo, bundleRepo);
 });
 
+/**
+ * The prices the store of `SUB` on `planKey` is shown for `ids`. What the plan
+ * holds of each is the subject of `a-covered-add-on-is-not-booked`.
+ */
+async function pricesFor(planKey, ids) {
+    const answers = await service.resolvePricesFor({ planKey, features: [] }, SUB, ids);
+    return Object.fromEntries(
+        Object.entries(answers).map(([id, { monthlyNet, yearlyNet }]) => [
+            id,
+            { monthlyNet, yearlyNet },
+        ]),
+    );
+}
+
 async function publishBundle({ key, monthlyNet = '9.90', yearlyNet = '99.00', pricingOverrides }) {
     const bundle = await bundleRepo.create({ bundleKey: key, label: key });
     const draft = await bundleRepo.createDraft({
@@ -117,7 +131,7 @@ describe('the price a booking is billed at', () => {
 describe('the prices a store is shown', () => {
     test('are resolved for the plan, in both rhythms', async () => {
         const bv = await publishBundle({ key: 'S1' });
-        const prices = await service.resolvePricesFor(STARTER, [bv.id]);
+        const prices = await pricesFor(STARTER, [bv.id]);
         assert.deepEqual(prices[bv.id], { monthlyNet: 9.9, yearlyNet: 99 });
     });
 
@@ -130,13 +144,13 @@ describe('the prices a store is shown', () => {
             yearlyNet: null,
             pricingOverrides: [{ planId: PRO, monthlyNet: '3.00', yearlyNet: '30.00' }],
         });
-        assert.deepEqual(await service.resolvePricesFor(PRO, [bv.id]).then((p) => p[bv.id]), {
+        assert.deepEqual(await pricesFor(PRO, [bv.id]).then((p) => p[bv.id]), {
             monthlyNet: 3,
             yearlyNet: 30,
         });
         // A tenant on another plan genuinely has no price — and the booking
         // refuses it, so the store is right to say so.
-        assert.deepEqual(await service.resolvePricesFor(STARTER, [bv.id]).then((p) => p[bv.id]), {
+        assert.deepEqual(await pricesFor(STARTER, [bv.id]).then((p) => p[bv.id]), {
             monthlyNet: null,
             yearlyNet: null,
         });
@@ -148,7 +162,7 @@ describe('the prices a store is shown', () => {
         // could never be absent, and an add-on offered monthly only would be
         // sold by the year at a price nobody set.
         const bv = await publishBundle({ key: 'S3', yearlyNet: null });
-        assert.deepEqual((await service.resolvePricesFor(STARTER, [bv.id]))[bv.id], {
+        assert.deepEqual((await pricesFor(STARTER, [bv.id]))[bv.id], {
             monthlyNet: 9.9,
             yearlyNet: null,
         });
@@ -157,11 +171,11 @@ describe('the prices a store is shown', () => {
     test('an id nobody knows is left out rather than answered with nulls', async () => {
         // Absent and "priced at nothing" are different answers, and a caller
         // that cannot tell them apart shows a price of zero.
-        assert.deepEqual(await service.resolvePricesFor(STARTER, ['gone']), {});
+        assert.deepEqual(await pricesFor(STARTER, ['gone']), {});
     });
 
     test('asking for nothing costs nothing', async () => {
-        assert.deepEqual(await service.resolvePricesFor(STARTER, []), {});
+        assert.deepEqual(await pricesFor(STARTER, []), {});
     });
 });
 
@@ -182,7 +196,7 @@ describe('which bundles a tenant may ask the price of', () => {
             yearlyNet: '99.00',
             pricingOverrides: [{ planId: STARTER, monthlyNet: '1.00' }],
         });
-        assert.deepEqual(await service.resolvePricesFor(STARTER, [draft.id]), {});
+        assert.deepEqual(await pricesFor(STARTER, [draft.id]), {});
     });
 
     test('a version whose successor has taken over is not priced either', async () => {
@@ -201,18 +215,18 @@ describe('which bundles a tenant may ask the price of', () => {
             validUntil: null,
         });
         // The live one answers; the one it replaced does not.
-        assert.deepEqual((await service.resolvePricesFor(STARTER, [second.id]))[second.id], {
+        assert.deepEqual((await pricesFor(STARTER, [second.id]))[second.id], {
             monthlyNet: 19.9,
             yearlyNet: 199,
         });
-        assert.deepEqual(await service.resolvePricesFor(STARTER, [first.id]), {});
+        assert.deepEqual(await pricesFor(STARTER, [first.id]), {});
     });
 
     test('a live version among dead ones still answers', async () => {
         // Without this, an implementation that answers nothing at all passes
         // both tests above.
         const live = await publishBundle({ key: 'MIXED' });
-        const prices = await service.resolvePricesFor(STARTER, [live.id, 'gone']);
+        const prices = await pricesFor(STARTER, [live.id, 'gone']);
         assert.deepEqual(Object.keys(prices), [live.id]);
     });
 });
@@ -224,11 +238,8 @@ describe('a bundle the operator retired', () => {
         // exactly as it was, so a check that reads only the version says yes to
         // something the catalogue has stopped serving.
         const live = await publishBundle({ key: 'RETIRED' });
-        assert.ok(
-            (await service.resolvePricesFor(STARTER, [live.id]))[live.id],
-            'priced while it is on sale',
-        );
+        assert.ok((await pricesFor(STARTER, [live.id]))[live.id], 'priced while it is on sale');
         await bundleRepo.softDelete(live.bundleId);
-        assert.deepEqual(await service.resolvePricesFor(STARTER, [live.id]), {});
+        assert.deepEqual(await pricesFor(STARTER, [live.id]), {});
     });
 });

@@ -154,10 +154,14 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'A yearly bundle cannot run beside a monthly plan: it would still be committed on every day the plan could end.',
     BUNDLE_NOT_PRICED_FOR_THIS_PLAN:
         'This bundle has no price for the {planKey} plan in this billing cycle, so it cannot be booked from here.',
+    BUNDLE_ALREADY_COVERED:
+        'Every feature of {bundleName} is already included in {coveredBy}. Booking it would mean paying for them twice.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN:
         'This bundle cannot run on the {planKey} plan, which the subscription moves to with effect from {from}.',
     BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE:
         'A yearly bundle cannot run beside the monthly billing the subscription moves to with effect from {from}.',
+    BUNDLE_COVERED_ON_UPCOMING_PLAN:
+        'Every feature of this bundle is included in the {planKey} plan, which the subscription moves to with effect from {from}.',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'This bundle booking is already cancelled.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
         "SubscriptionBundle '{subscriptionBundleId}' is not cancelled.",

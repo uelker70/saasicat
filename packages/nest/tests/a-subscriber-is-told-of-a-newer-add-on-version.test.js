@@ -10,7 +10,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
-import { BundleVersionNoticeService } from '../dist/billing/index.js';
+import { BundleVersionNoticeService, PlansAheadService } from '../dist/billing/index.js';
 import { subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
 import {
     BOOKED,
@@ -251,5 +251,34 @@ describe('turning add-on version notices on', () => {
         const { service } = telling();
 
         assert.doesNotThrow(() => service.onModuleInit());
+    });
+});
+
+describe('the run that tells of newer add-on versions, beside a change to a plan nothing reads any more', () => {
+    // t1 is set to move to a plan the catalogue has since dropped, with no
+    // version named and no plan version to read; whether its plan changes
+    // ahead is its key and rhythm, never what the plan holds.
+    test('tells the booking it can tell, and holds back the one whose plan changes', async () => {
+        const { service, port } = telling({
+            subscriptions: [
+                subscriptionOf('t1', {
+                    pendingPlan: 'GONE',
+                    pendingBillingCycle: 'YEARLY',
+                    pendingEffectiveAt: new Date('2027-01-01T00:00:00.000Z'),
+                    pendingChangeVersionId: null,
+                }),
+                subscriptionOf('t2'),
+            ],
+            bookings: [bookedOf('t1'), bookedOf('t2')],
+            plansAhead: new PlansAheadService(null, null, null),
+        });
+
+        const run = await service.sendDue(NOW);
+
+        assert.deepEqual(run, { told: 1, failed: 0 });
+        assert.deepEqual(
+            port.sent.map((notice) => notice.subscriptionBundleId),
+            ['sb-t2'],
+        );
     });
 });

@@ -721,6 +721,10 @@ test('onboarding catches audit failures (write path stays green)', async () => {
 function buildSubscriptionBundlesStub({ failOn = null } = {}) {
     return {
         addCalls: [],
+        // No add-on chosen covers another: that judgement has its own suite.
+        async coveredInSelection() {
+            return new Map();
+        },
         async addBundleToSubscription(input) {
             this.addCalls.push(input);
             if (failOn && input.bundleVersionId === failOn) {
