@@ -35,6 +35,7 @@ function buildSub({ plan = 'STANDARD', status = 'ACTIVE' } = {}) {
             publishedAt: new Date('2025-01-01'),
             supersededAt: null,
             changeNote: 'initial',
+            features: ['CORE_IDENTITY'],
         },
     };
 }
@@ -78,6 +79,25 @@ test('getUsage joins Subscription + Limits + Usage and fills missing quotaKeys w
     assert.equal(result.planVersion.id, 'pv-1');
     assert.equal('pendingPlanVersion' in result, false, 'the answer carries no pending version');
     assert.deepEqual(result.limits.features.sort(), ['CORE_IDENTITY']);
+});
+
+test('getUsage names the version bound, without the features only the server judges by', async () => {
+    const ctrl = tenantBillingRoutes({
+        entitlements: buildEntitlement({ plan: 'STANDARD', quotas: {}, features: new Set() }),
+        planPreview: PRICING,
+        subscriptionUsage: { findForTenant: async () => buildSub() },
+        usageSnapshot: { snapshot: async () => ({}) },
+        tenantIdResolver: () => 't1',
+    });
+    const result = await ctrl.getUsage({ user: { tenantId: 't1' } });
+    assert.deepEqual(result.planVersion, {
+        id: 'pv-1',
+        planId: 'STANDARD',
+        version: 1,
+        publishedAt: new Date('2025-01-01'),
+        supersededAt: null,
+        changeNote: 'initial',
+    });
 });
 
 test('getUsage passes packageSnapshot + checkoutOfferId through 1:1 (P11.4)', async () => {

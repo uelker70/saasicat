@@ -10,13 +10,14 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
-import { BundleRetirementSwitchService } from '../dist/billing/index.js';
+import { BundleRetirementSwitchService, PlansAheadService } from '../dist/billing/index.js';
 import {
     ACTOR,
     NOW,
     REPLACEMENT,
     RETIRED,
     bookingOf,
+    plansAheadListing,
     rejection,
     retiring,
     subscriptionOf,
@@ -37,7 +38,10 @@ async function announced(options = {}) {
  * The switch over `world`, with what it freezes, invalidates and records.
  * `ahead` are the plans the subscription is set to move to.
  */
-function switching(world, { noParty = [], freezeFails = false, ahead = [], settings = null } = {}) {
+function switching(
+    world,
+    { noParty = [], freezeFails = false, ahead = [], settings = null, plansAhead = null } = {},
+) {
     const frozen = [];
     const invalidated = [];
     const recorded = [];
@@ -47,7 +51,10 @@ function switching(world, { noParty = [], freezeFails = false, ahead = [], setti
         world.catalogue,
         world.bookingRepository,
         world.usage,
-        { of: async () => ahead },
+        plansAhead ?? {
+            of: async (sub) => [...plansAheadListing(sub), ...ahead],
+            inRhythmOf: async (sub) => [...plansAheadListing(sub), ...ahead],
+        },
         { invalidateTenant: (tenantId) => invalidated.push(tenantId) },
         {
             async assertPartyFor(tenantId, intended) {
@@ -434,6 +441,26 @@ describe('a plan that changes before the date', () => {
 
         assert.equal(refused.code, 'BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES');
         assert.equal(versionOf(onTheDate, 'sb-t1'), REPLACEMENT.id);
+    });
+
+    test('is refused the same way where the plan it changes to is one nothing reads any more', async () => {
+        // No version named, no plan version to read, the catalogue without it:
+        // whether the plan changes is its key and rhythm, never what it holds.
+        const world = await changeScheduled('GONE', 'YEARLY', new Date(THE_DATE.getTime() - 1));
+        const { service } = switching(world, {
+            plansAhead: new PlansAheadService(null, null, null),
+        });
+
+        const answer = await refusedWith(service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE));
+        const offered = await service.openFor(
+            await world.usage.findForTenant('t1'),
+            world.bookingRepository.rows.find((row) => row.id === 'sb-t1'),
+            BEFORE,
+        );
+
+        assert.equal(answer.code, 'BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES');
+        assert.equal(offered, null);
+        assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
     });
 
     /** A retirement told to move t1's subscription to `planKey` a month before the date. */

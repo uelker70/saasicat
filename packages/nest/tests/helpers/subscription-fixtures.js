@@ -80,7 +80,16 @@ export function usageRecord(overrides = {}) {
         pendingPlan: null,
         pendingBillingCycle: null,
         pendingEffectiveAt: null,
-        planVersion: null,
+        // Every subscription a port answers is bound to a version.
+        planVersion: {
+            id: 'pv-starter-1',
+            planId: 'STARTER',
+            version: 1,
+            publishedAt: null,
+            supersededAt: null,
+            changeNote: null,
+            features: [],
+        },
         ...overrides,
     };
 }

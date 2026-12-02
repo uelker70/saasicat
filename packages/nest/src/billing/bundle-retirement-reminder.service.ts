@@ -174,7 +174,13 @@ export class BundleRetirementReminderService {
         versions: Pick<BundleRepository, 'findVersionById'>,
         now: Date,
     ): Promise<BundleVersionRetirementReminder | null> {
-        const plan = planAt(sub, new Date(notice.effectiveAt), await this.plansAhead.of(sub));
+        // The plan by key and rhythm, which is all the prices ask: it reads no
+        // plan version.
+        const plan = planAt(
+            sub,
+            new Date(notice.effectiveAt),
+            await this.plansAhead.inRhythmOf(sub),
+        );
         const billingCycle = (booking.billingCycle as BillingCycle | null) ?? plan.billingCycle;
         const [retired, replacement] = await Promise.all([
             versions.findVersionById(notice.retired.bundleVersionId),

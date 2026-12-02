@@ -47,7 +47,7 @@ import {
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
-import { addOnMisfits, type AddOnsAhead, type PlanBeside } from './add-on-fits-plan.js';
+import { addOnMisfits, type AddOnsAhead, type PlanInRhythm } from './add-on-fits-plan.js';
 import { bookingOverBy, bookingPeriodEndOf } from './bundle-retirement-reach.js';
 import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
 import { bundleVersionSide, comparedFieldsOfSide } from './bundle-version-sides.js';
@@ -109,7 +109,7 @@ export class BundleVersionOfferService {
         if (!read) return null;
         const { bound, offered, bundle } = read;
 
-        const plan: PlanBeside = {
+        const plan: PlanInRhythm = {
             planKey: sub.plan,
             billingCycle: sub.billingCycle as BillingCycle,
         };
@@ -188,7 +188,8 @@ export class BundleVersionOfferService {
      * same rhythm changes neither.
      */
     private async planChangesAhead(sub: SubscriptionUsageRecord): Promise<boolean> {
-        const ahead = await this.plansAhead.of(sub);
+        // Key and rhythm are all it asks, so it reads no plan version.
+        const ahead = await this.plansAhead.inRhythmOf(sub);
         return ahead.some(
             (plan) => plan.planKey !== sub.plan || plan.billingCycle !== sub.billingCycle,
         );

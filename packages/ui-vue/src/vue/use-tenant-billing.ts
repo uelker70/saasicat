@@ -16,6 +16,7 @@ import {
     type AnnouncedDeletion,
     type BundleRetirementSwitchResult,
     type BundleRetirementSwitchTerms,
+    type BundleStanding,
     type BundleVersionOfferWithDays,
     type BundleVersionRetiredNoticeWithDays,
     type BundleVersionSwitchWithDays,
@@ -262,20 +263,23 @@ export interface PlanSnapshotShape {
  * catalog (`GET /billing/bundles`) — the record itself carries only the
  * version reference.
  */
-/**
- * A bundle's list price in both rhythms, resolved for one tenant's plan —
- * `null` where no price is maintained for that combination, which the booking
- * refuses with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`.
- */
 /** 404/501: the consumer has not wired this route. Anything else is a failure. */
 function isEndpointAbsent(err: unknown): boolean {
     const status = (err as { status?: number } | null)?.status;
     return status === 404 || status === 501;
 }
 
+/**
+ * A bundle as one tenant's plan sells it: its list price in both rhythms —
+ * `null` where no price is maintained for that combination, which the booking
+ * refuses with `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` — and how much of it the plan
+ * the subscription is bound to and the add-ons running hold already, as the
+ * server judges it for a booking.
+ */
 export interface ResolvedBundlePrice {
     monthlyNet: number | null;
     yearlyNet: number | null;
+    standing: BundleStanding;
 }
 
 /**
@@ -612,8 +616,10 @@ export interface UseTenantBillingResult {
     subscriptionBundles: Ref<SubscriptionBundleShape[]>;
     /**
      * List prices for the given bundle versions, resolved for this tenant's
-     * plan. Returns `{}` where the endpoint is absent, so a consumer without it
-     * keeps the public catalogue's own figures.
+     * plan, and how much of each the tenant holds already. Returns `{}` where
+     * the endpoint is absent, so a consumer without it keeps the public
+     * catalogue's own figures, and every add-on reads as bookable until the
+     * booking's preview says otherwise.
      */
     loadBundlePrices(bundleVersionIds: string[]): Promise<Record<string, ResolvedBundlePrice>>;
     /** Reloads only the booked bundles (non-fatal). */

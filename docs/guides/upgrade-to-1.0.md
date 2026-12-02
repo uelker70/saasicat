@@ -3811,8 +3811,8 @@ fragments, not the fields it carries beyond them, so it stays green while the co
 
 Which version of a plan is on sale is decided once, by its dates — published, begun, not past its
 last day, not ended — and the tenant's plan list, the plan-change preview, the public catalogue,
-checkout, the add-on preview, every booking, the offer to existing subscribers and the entitlement
-fallback all ask that question (`SC-PLAN-027`). Switches used to decide whether the dates were kept
+checkout, every booking, the offer to existing subscribers and the entitlement fallback all ask
+that question (`SC-PLAN-030`). Switches used to decide whether the dates were kept
 at all. They were off by default, so a version published with a later start was sold at once; with
 them on, the plan list and the preview showed the newest version while a booking bound its
 predecessor. The dates now always apply, and the switches are gone:
@@ -6074,6 +6074,132 @@ input.timeZone)`; where it opens none it leaves the billing day and the zone as 
 - **No codemod step**: which zone your own paths read and which rows they write is your
   application's, and no part of it is a rename. The compiler names every call and every record
   that lacks the zone.
+
+### An add-on the tenant already holds is refused
+
+An add-on every feature of which the tenant already held — through its plan, through another add-on
+running, or through the two together — was sold with a warning (`REDUNDANT_FEATURES`), and the
+tenant paid for the same features twice while gaining nothing. It is now refused with
+`BUNDLE_ALREADY_COVERED`, which carries the add-on's name (`bundleName`) and what covers it
+(`coveredBy`: the plan's key where the plan holds any of the features, then the names of the add-ons
+holding the rest, joined by commas) (`SC-BUN-068`). The platform refuses it on a booking, on undoing
+the cancellation of one, in the booking's preview as a blocker, when a checkout offer is created,
+changed or priced, when one is concluded or consumed, and when a contract would be written with an
+add-on line the contract in force does not carry. The platform's onboarding route books the other
+add-ons chosen and reports the covered one under `warnings`, as it reports every add-on it could not
+book; of two chosen add-ons that cover each other it leaves out the one `selectChargeableBundles`
+leaves out of the price. An add-on that a plan the subscription is already set to move to — by a
+scheduled change, or by a retirement it has been told of — includes whole is refused with
+`BUNDLE_COVERED_ON_UPCOMING_PLAN` (`planKey`, `from`).
+
+Covered is measured against the plan the subscription booked, in the version it is bound to
+(`SC-SUB-024`) — not the version on sale, and not a plan a trial, a pilot or a wait on sales grants
+over it for the time being: an add-on needed once the trial ends can be booked during the trial,
+and one the plan booked includes is refused while a smaller plan is granted. The add-on preview
+reads that version too, where it read the version on sale (`SC-PLAN-030`). Quotas count for
+nothing, so an add-on of quotas alone is never covered. An add-on that overlaps only in part is sold
+as before: the preview warns with `REDUNDANT_FEATURES` and names each feature held, and what holds
+it, in `redundantFeatures`.
+
+The tenant's store shows the same judgement before anything is booked. It greyed out every add-on
+sharing a feature with the plan granted now as "Not compatible with the current plan", partial
+overlaps included; it now shows what the server says of each add-on: covered (no button, and a
+sentence naming what holds it), overlapping in part (bookable, naming the features that would be
+paid for twice), or bookable. The judgement travels with the prices the store already asks for,
+`POST billing/subscription-bundles/prices`, as `standing` on each entry.
+
+| before                                                                                  | after                                                                                                                  |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| an add-on the plan or a running add-on holds whole is booked, with `REDUNDANT_FEATURES` | refused on every path above, `BUNDLE_ALREADY_COVERED` (422)                                                            |
+| a checkout offer naming such an add-on is made and concluded                            | refused when it is made, changed or concluded, with `BUNDLE_ALREADY_COVERED`; one refused at its conclusion stays open |
+| the add-on preview reads the plan's version on sale                                     | the version the subscription is bound to                                                                               |
+| `SubscriptionUsageRecord.planVersion`                                                   | `+ features: readonly string[]`, required                                                                              |
+| `PlanBeside` `{ planKey, billingCycle }` (`@saasicat/nest/billing`), and so `PlanAhead` | `+ features: readonly string[]`, required: the features of that plan's version                                         |
+| `bundleRetirementReach(booking, sub, toldAt, timeZone, ahead = [])`                     | `ahead` required — `PlansAheadService.of(sub)` lists it; key and rhythm are all it reads                               |
+| `SubscriptionBundlesService.addBundleToSubscription(input)`, `.reactivateBundle(input)` | `input.planFeatures`, required: the features of the plan version bound                                                 |
+| `SubscriptionBundlesService.resolvePricesFor(planKey, bundleVersionIds)`                | `resolvePricesFor({ planKey, features }, subscriptionId, bundleVersionIds)`; each entry `+ standing`                   |
+| `SubscriptionBundlePreviewService.previewAdd(ctx, …)`                                   | `ctx.planFeatures`, required                                                                                           |
+| `new SubscriptionBundlePreviewService(bookings, bundles, plans, catalogEntries?, …)`    | without `plans`: `(bookings, bundles, catalogEntries?, blockedBundles?, config?, settings?)`                           |
+| `CheckoutOfferPricing.assertPricedByCatalogue(offer)`                                   | `assertPricedByCatalogue(offer, running)`, the tenant's running add-on versions                                        |
+| `new PlansAheadService(retirements?)`                                                   | `new PlansAheadService(retirements?, plans?, catalogs?)`                                                               |
+| `PlansAhead` `{ of }` (`PLANS_AHEAD_TOKEN`)                                             | `+ inRhythmOf(sub)`: the plans ahead by key and rhythm, reading no plan version; `of` adds what each holds             |
+| `ResolvedBundlePrice` `{ monthlyNet, yearlyNet }` (`@saasicat/ui-vue`)                  | `+ standing: BundleStanding`                                                                                           |
+| `TenantBundleStore`                                                                     | `+ standings`, a required prop                                                                                         |
+| `TenantPlanSectionI18n.bundleIncompatible`                                              | gone; `bundleCovered`, `bundleCoveredBy` (`{coveredBy}`), `bundleOverlapsWith` (`{coveredBy}`, `{features}`)           |
+
+`BundleStanding` is `{ state: 'bookable' }`, `{ state: 'overlaps', coveredBy, features }` or
+`{ state: 'covered', coveredBy }`, from `@saasicat/core`. `resolveBundleCoverage`,
+`coveredBundlesInSelection` and the types they return (`BundleCoverage`, `HeldFeature`,
+`FeatureHolder`, `CoveredBundleInSelection`) are new there.
+
+1. **Where your application books add-ons or builds offers itself** — a sign-up of its own, an
+   import, a seed — judge the choice by the rule the platform refuses by before you write it, and
+   refuse or leave out what it names. Measure against the plan version the subscription binds, not
+   the plan a trial grants:
+
+    ```ts
+    import { coveredBundlesInSelection, resolveBundleCoverage } from '@saasicat/core';
+
+    // Add-ons chosen together: each `{ bundleVersionId, features, sortOrder? }`.
+    const leftOut = coveredBundlesInSelection(planVersion.features, chosen);
+
+    // One add-on beside those running: the running versions of other add-ons.
+    const { covered } = resolveBundleCoverage(addOn, planVersion.features, runningOthers);
+    ```
+
+    Otherwise the offer you update for the tenant is refused, at its update or at its conclusion,
+    and a booking you write past the platform makes the next contract fail.
+
+2. **Look at the bookings you have.** A booking a contract in force carries goes on in every later
+   contract, whatever covers it now — beside another booking, cancelled, moved to a newer version
+   or composed again by `<app> contracts refresh --full` — and can be cancelled like any other. A
+   covered booking no contract carries — booked in a trial with no contract in force, written by
+   your application, or from before this release — makes the next contract that would add it
+   refuse with `BUNDLE_ALREADY_COVERED`: the first one when the trial converts, or a plan change's.
+   Cancelling the add-on clears the way. A line whose cancellation is declared is never refused:
+   it goes into the contract and is billed until the cancellation lands. Where a contract is in
+   force beside such a booking, the contract the platform writes after a booking, a cancellation
+   or a reinstatement is refused too; that change stands without it, the platform only logs an
+   error beginning `Contract freeze after`, and the charge journal, which would write the missing
+   contract itself, fails the same way on every run and charges nothing for that booking. Find
+   such bookings with `resolveBundleCoverage` before you upgrade, and cancel them.
+
+3. **A `SubscriptionUsagePort` of your own** returns `planVersion.features`: the `features` of the
+   plan version the subscription is bound to, as a string array. The persistence contract fails a
+   port that returns the version on sale, or none.
+
+4. **Where your code builds a `PlanBeside` or a `PlanAhead`, or calls one of the methods in the
+   table**, hand it the features of the plan version it stands for: the version bound, for the plan
+   a subscription is on (`sub.planVersion.features`). A test that builds
+   `SubscriptionBundlePreviewService` by hand drops its third argument; one that builds
+   `PlansAheadService` by hand passes the plan repository and the plan catalogue last, or the
+   version a scheduled change binds cannot be read and the call fails with an error naming what is
+   missing. Nest injects both. An add-on retirement asks only whether the replacement runs beside a
+   plan, never what the plan holds, so it reads no plan version: `bundleRetirementReach` takes and
+   returns plans as `PlanInRhythm` `{ planKey, billingCycle }`. A `PlansAhead` of your own, bound to
+   `PLANS_AHEAD_TOKEN`, implements `inRhythmOf` too: the offer of a newer add-on version, the early
+   switch and the retirement reminder ask it, and it must not fail where a plan version cannot be
+   read.
+
+5. **Where you mount `TenantBundleStore` yourself**, pass `standings`: the `standing` of each entry
+   `useTenantBilling().loadBundlePrices(ids)` returns, by bundle version. `TenantPlanSection` does
+   this for you. Where your backend does not serve `POST billing/subscription-bundles/prices`, the
+   store shows every add-on as bookable and the preview blocks a covered one. An `i18n` override
+   of `bundleIncompatible` is no longer read; a catalogue of your own for another language adds the
+   three new keys.
+
+- **Not refused yet**: a plan change, a plan version's retirement or an early switch onto a plan
+  that includes an add-on running, a booking that includes one running, and a newer version of a
+  running add-on that the plan includes. The add-on runs on beside them, and is charged.
+- **What the store still reads itself**: whether an add-on's own requirements (`requiresFeatures`)
+  are met is read against what the tenant is granted now, not against the plan booked. An add-on
+  that a plan the subscription moves to includes reads as bookable there; its preview refuses it.
+- **Requirement identifiers** you wrote down: `SC-BUN-068` supersedes `SC-BUN-020`, which sold a
+  covered add-on with a warning. `SC-PLAN-030` supersedes `SC-PLAN-027`, which named the add-on
+  preview among those reading the version on sale.
+- **No codemod step**: which add-ons your own paths book, and which version of a plan they measure
+  against, are your application's decisions, and no part of the change is a rename. The compiler
+  names every record, call and prop that lacks the features.
 
 ### A scheduled change takes effect when it was scheduled for, and notice counts in days
 

@@ -80,6 +80,28 @@ export function catalogueOf(versions, { deleted = [] } = {}) {
     return bundles;
 }
 
+/**
+ * The plans `subscription` is set to move to by the change it scheduled, as
+ * `PlansAhead` lists them where each plan's version on sale holds one feature
+ * named after its plan: none where it has none.
+ */
+export function plansAheadListing(subscription) {
+    const { pendingPlan, pendingEffectiveAt } = subscription;
+    if (!pendingPlan || !pendingEffectiveAt) return [];
+    return [
+        {
+            planKey: pendingPlan,
+            billingCycle: subscription.pendingBillingCycle ?? 'MONTHLY',
+            features:
+                pendingPlan === subscription.plan
+                    ? subscription.planVersion.features
+                    : [`${pendingPlan}_FEATURE`],
+            from: pendingEffectiveAt,
+            by: 'change',
+        },
+    ];
+}
+
 /** A yearly Standard subscription of `tenantId`, its year ending on 1 January. */
 export function subscriptionOf(tenantId, overrides = {}) {
     return {
@@ -90,7 +112,12 @@ export function subscriptionOf(tenantId, overrides = {}) {
             billingCycle: 'YEARLY',
             currentPeriodStart: new Date('2026-01-01T00:00:00.000Z'),
             currentPeriodEnd: new Date('2027-01-01T00:00:00.000Z'),
-            planVersion: { id: 'pv-standard-1', planId: 'STANDARD', version: 1 },
+            planVersion: {
+                id: 'pv-standard-1',
+                planId: 'STANDARD',
+                version: 1,
+                features: ['STANDARD_FEATURE'],
+            },
             ...overrides,
         }),
     };

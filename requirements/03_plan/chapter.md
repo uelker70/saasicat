@@ -849,13 +849,6 @@ _Tested by:_
         - a superseded version takes bookings only within a last day it carries
         - an absent date does not close the window, and dates may come as strings
         - agrees with the WHERE clause on every combination around the boundaries
-- `packages/nest/tests/a-bundle-preview-reads-the-plan-on-sale.test.js`
-    - the plan a bundle preview compares with
-        - is the version on sale at the moment of the preview, not the newest published
-        - warns where the version on sale already includes a feature of the bundle
-        - a bundle the plan does not cover gets no redundancy warning
-        - a plan with nothing on sale leaves the hint out and still answers
-        - with no plan repository at all it still answers
 - `packages/nest/tests/public-marketing-catalog-bundles.test.js`
     - PublicMarketingCatalogService — Plans (validFrom tolerance)
         - live plan version with validFrom=NULL appears in the catalog
@@ -1239,57 +1232,22 @@ _Tested by:_
 
 ### SC-PLAN-027 — The catalogue, every price and every booking name the same version at the same moment
 
-🟢 💰 Which version of a plan is on sale is decided once, by its dates: published, begun, not past its
-last day, not ended, and — once superseded — only within a last day it carries, so a version that
-has been replaced never comes back on sale when its successor ends. The tenant's plan list, the
-plan-change preview, the public catalogue, checkout, the add-on preview, a booking and the offer to
-existing subscribers all ask that one question, so the version a customer is shown is the one they
-are bound to. A version published today that starts next month goes on sale on that day — without a
-restart, like everything published while the application runs (`SC-PLAN-026`) — and until then its
-predecessor stays on sale. The dates always apply: no setting leaves them out.
+🔵 _(Superseded on 2026-12-01 by `SC-PLAN-030`.)_ 💰 Which version of a plan is on sale is decided
+once, by its dates: published, begun, not past its last day, not ended, and — once superseded — only
+within a last day it carries, so a version that has been replaced never comes back on sale when its
+successor ends. The tenant's plan list, the plan-change preview, the public catalogue, checkout, the
+add-on preview, a booking and the offer to existing subscribers all ask that one question, so the
+version a customer is shown is the one they are bound to. A version published today that starts next
+month goes on sale on that day — without a restart, like everything published while the application
+runs (`SC-PLAN-026`) — and until then its predecessor stays on sale. The dates always apply: no
+setting leaves them out.
 
 _Source:_ #357
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/core/tests/active-plan-version-query.test.js`
-    - buildActivePlanVersionWhere
-        - a superseded version only within a last day it carries
-    - isVersionActiveAt — the same window, for a row already read
-        - a superseded version takes bookings only within a last day it carries
-- `packages/nest/tests/a-bundle-preview-reads-the-plan-on-sale.test.js`
-    - the plan a bundle preview compares with
-        - is the version on sale at the moment of the preview, not the newest published
-        - warns where the version on sale already includes a feature of the bundle
-        - a bundle the plan does not cover gets no redundancy warning
-        - a plan with nothing on sale leaves the hint out and still answers
-        - with no plan repository at all it still answers
-- `packages/nest/tests/a-newer-version-is-offered.test.js`
-    - the version offered is the one a booking made now would bind
-        - by its validity window, not the newest published
-- `packages/nest/tests/a-plan-published-after-boot-is-read-at-once.test.js`
-    - the plans a running application reads
-        - each read asks for the versions on sale at the moment it is made
-- `packages/nest/tests/an-offer-is-priced-from-the-catalogue.test.js`
-    - the plan version checkout prices
-        - is the one on sale at the moment the offer is priced
-        - a repository that cannot say which version is on sale stops the start
-- `packages/nest/tests/entitlement-service.test.js`
-    - EntitlementService — deriveLimits + Resolution
-        - TRIAL: the plan the trial grants is read at its version on sale at that moment
-- `packages/nest/tests/plan-change-preview.test.js`
-    - a subscriber on an older version of the plan
-        - is quoted a change at a version the change can name › another plan at the version on sale
-          now, priced from that version and named by it
-
-<!-- END proof -->
 
 ### SC-PLAN-028 — The admin says whether a version is on sale by the rule a booking follows
 
 🟢 Every admin screen that shows where a plan or add-on version stands says it by the rule the
-platform sells by (`SC-PLAN-027`, `SC-BUN-035`): a draft, on sale from a day, on sale — until its
+platform sells by (`SC-PLAN-030`, `SC-BUN-035`): a draft, on sale from a day, on sale — until its
 last day where one is known — or off sale since a day. A predecessor whose successor starts next
 month reads as on sale until then, not as superseded, and the plan list, the plan detail, the
 matrix, the marketing page and the add-on pages give the same answer for the same version at the
@@ -1369,5 +1327,57 @@ _Tested by:_
         - is refused while a move is past its date and not made, whatever end is asked for
         - is allowed for a version no retirement names
         - is asked by the catalogue before it ends a version, which writes nothing when refused
+
+<!-- END proof -->
+
+### SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
+
+🟢 💰 Which version of a plan is on sale is decided once, by its dates: published, begun, not past its
+last day, not ended, and — once superseded — only within a last day it carries, so a version that
+has been replaced never comes back on sale when its successor ends. The tenant's plan list, the
+plan-change preview, the public catalogue, checkout, a booking and the offer to existing subscribers
+all ask that one question, so the version a customer is shown is the one they are bound to. A
+version published today that starts next month goes on sale on that day — without a restart, like
+everything published while the application runs (`SC-PLAN-026`) — and until then its predecessor
+stays on sale. The dates always apply: no setting leaves them out. An add-on is not measured against
+the version on sale: what it would add is read against the version the subscription is bound to
+(`SC-SUB-024`), because that is what the tenant has.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/active-plan-version-query.test.js`
+    - buildActivePlanVersionWhere
+        - a superseded version only within a last day it carries
+    - isVersionActiveAt — the same window, for a row already read
+        - a superseded version takes bookings only within a last day it carries
+- `packages/nest/tests/a-bundle-preview-reads-the-version-the-subscription-is-bound-to.test.js`
+    - what an add-on would add to the plan
+        - is read against the version bound where it holds the add-on and the version on sale does
+          not
+        - is read against the version bound where the version on sale holds the add-on and it does
+          not
+        - is read against the version bound when a cancellation is undone
+        - names what the version bound holds of it where that is part
+- `packages/nest/tests/a-newer-version-is-offered.test.js`
+    - the version offered is the one a booking made now would bind
+        - by its validity window, not the newest published
+- `packages/nest/tests/a-plan-published-after-boot-is-read-at-once.test.js`
+    - the plans a running application reads
+        - each read asks for the versions on sale at the moment it is made
+- `packages/nest/tests/an-offer-is-priced-from-the-catalogue.test.js`
+    - the plan version checkout prices
+        - is the one on sale at the moment the offer is priced
+        - a repository that cannot say which version is on sale stops the start
+- `packages/nest/tests/entitlement-service.test.js`
+    - EntitlementService — deriveLimits + Resolution
+        - TRIAL: the plan the trial grants is read at its version on sale at that moment
+- `packages/nest/tests/plan-change-preview.test.js`
+    - a subscriber on an older version of the plan
+        - is quoted a change at a version the change can name › another plan at the version on sale
+          now, priced from that version and named by it
 
 <!-- END proof -->

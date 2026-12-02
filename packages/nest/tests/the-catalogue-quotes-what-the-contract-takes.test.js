@@ -188,11 +188,7 @@ function offerPricing() {
 }
 
 function bookingPreview() {
-    return new SubscriptionBundlePreviewService(
-        new FakeSubscriptionBundleRepository(),
-        bundleRepo,
-        planRepo,
-    );
+    return new SubscriptionBundlePreviewService(new FakeSubscriptionBundleRepository(), bundleRepo);
 }
 
 /** What a sign-up choosing this add-on beside this plan concludes: its list price, and what is charged. */

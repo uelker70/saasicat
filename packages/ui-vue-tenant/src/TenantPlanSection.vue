@@ -143,6 +143,7 @@
                     :booked="bookedBundles"
                     :available="availableBundles"
                     :plan-features="activeFeatures"
+                    :standings="bundleStandings"
                     :plan-cycle="planCycle"
                     :format-currency="formatCurrency"
                     :format-date="formatDate"
@@ -319,7 +320,7 @@ import {
 } from '@saasicat/ui-vue';
 import { useSuperAdminI18n } from '@saasicat/ui-vue';
 import type { HttpClient } from '@saasicat/ui-vue';
-import type { VersionOfferWithDays } from '@saasicat/core';
+import type { BundleStanding, VersionOfferWithDays } from '@saasicat/core';
 import { issueSentence, refusalBlockersOf, refusalMessage, refusalOf } from './refusal-of.js';
 import FeatureWithdrawnNotices from './tenant-plan-section/FeatureWithdrawnNotices.vue';
 import VersionOfferCard from './tenant-plan-section/VersionOfferCard.vue';
@@ -539,29 +540,19 @@ const commitBundlePrices = latestAnswerWins(
 const availableBundles = computed<CatalogBundle[]>(() =>
     (catalog.bundles.value ?? []).map((bundle) => {
         const resolved = resolvedBundlePrices.value[bundle.bundleVersionId];
-        return resolved ? { ...bundle, ...resolved } : bundle;
+        return resolved
+            ? { ...bundle, monthlyNet: resolved.monthlyNet, yearlyNet: resolved.yearlyNet }
+            : bundle;
     }),
 );
 
-// The plan is part of the question, not just the bundles: a price is resolved
-// against it, so an in-place plan change that leaves the catalogue untouched
-// still invalidates every figure here. Watching only the bundle ids left the
-// previous plan's overrides on the cards — a bundle priced only on the new plan
-// stayed disabled, and one priced only on the old plan stayed bookable at a
-// number nobody would be charged.
-watch(
-    () =>
-        `${usage.value?.plan ?? ''}|${(catalog.bundles.value ?? []).map((b) => b.bundleVersionId).join(',')}`,
-    async (key) => {
-        const [plan, ids] = key.split('|');
-        if (!plan || !ids) {
-            resolvedBundlePrices.value = {};
-            return;
-        }
-        await commitBundlePrices(ids.split(','));
-    },
-    { immediate: true },
+/** What the server says the tenant holds already of each add-on shown, by bundle version. */
+const bundleStandings = computed<Record<string, BundleStanding>>(() =>
+    Object.fromEntries(
+        Object.entries(resolvedBundlePrices.value).map(([id, resolved]) => [id, resolved.standing]),
+    ),
 );
+
 // A canceled bundle stays active until the end of the already-paid period
 // (canceledEffectiveAt lies in the future) and is still shown under
 // "Gebuchte Bundles" — the feature is paid for the period. Only once
@@ -577,6 +568,34 @@ const bookedBundles = computed<SubscriptionBundleShape[]>(() =>
 );
 const hasBundleStore = computed(
     () => availableBundles.value.length > 0 || bookedBundles.value.length > 0,
+);
+
+// The plan is part of the question, not just the bundles: a price is resolved
+// against it, so an in-place plan change that leaves the catalogue untouched
+// still invalidates every figure here. Watching only the bundle ids left the
+// previous plan's overrides on the cards — a bundle priced only on the new plan
+// stayed disabled, and one priced only on the old plan stayed bookable at a
+// number nobody would be charged. What the tenant holds already is part of it
+// too: it is read against the version the subscription is bound to and the
+// add-ons running, so a move to another version of the plan or an add-on
+// booked or ended asks again.
+watch(
+    () =>
+        [
+            usage.value?.plan ?? '',
+            (catalog.bundles.value ?? []).map((b) => b.bundleVersionId).join(','),
+            usage.value?.planVersion?.id ?? '',
+            bookedBundles.value.map((b) => b.bundleVersionId).join(','),
+        ].join('|'),
+    async (key) => {
+        const [plan, ids] = key.split('|');
+        if (!plan || !ids) {
+            resolvedBundlePrices.value = {};
+            return;
+        }
+        await commitBundlePrices(ids.split(','));
+    },
+    { immediate: true },
 );
 
 // Feature-scope matrix (#18): all features with registry translation.

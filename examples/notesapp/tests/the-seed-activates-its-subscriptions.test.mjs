@@ -18,13 +18,14 @@ const PERIOD_START = new Date('2026-11-15T10:00:00.000Z');
 const PERIOD_END = new Date('2027-11-15T10:00:00.000Z');
 
 /**
- * acme's seeded subscription as its row stands, with EXPORT_PRO v1 still to
+ * acme's seeded subscription as its row stands, with POWER_QUOTA v1 still to
  * book: its window opened in the installation's zone, which the row records.
  */
 const ACME = {
     id: 'sub-acme',
     tenantId: 'acme',
     plan: 'PRO',
+    planFeatures: ['NOTES', 'NOTES_EXPORT'],
     billingCycle: 'YEARLY',
     currentPeriodStart: PERIOD_START,
     currentPeriodEnd: PERIOD_END,
@@ -32,7 +33,7 @@ const ACME = {
     billingTimeZone: 'Europe/Berlin',
     canceledAt: null,
     canceledEffectiveAt: null,
-    addOns: ['bv-export-1'],
+    addOns: ['bv-power-quota-1'],
 };
 
 /** The platform over `contractsByTenant`, recording each call in order. */
@@ -76,8 +77,9 @@ describe("the seed's activation of a subscription", () => {
                 'book',
                 {
                     subscriptionId: 'sub-acme',
-                    bundleVersionId: 'bv-export-1',
+                    bundleVersionId: 'bv-power-quota-1',
                     currentPlanKey: 'PRO',
+                    planFeatures: ['NOTES', 'NOTES_EXPORT'],
                     startedAt: PERIOD_START,
                     parentEndsAt: null,
                     planCycle: 'YEARLY',

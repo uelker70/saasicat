@@ -166,14 +166,10 @@ describe('the preview of an add-on booking', () => {
         plansAhead: [],
     };
     const previewOf = (bundleVersion, now) =>
-        new SubscriptionBundlePreviewService(
-            new FakeSubscriptionBundleRepository(),
-            {
-                findVersionById: async () => bundleVersion,
-                findById: async () => ({ deletedAt: null }),
-            },
-            null,
-        ).previewAdd(CTX, { bundleVersionId: bundleVersion.id }, now);
+        new SubscriptionBundlePreviewService(new FakeSubscriptionBundleRepository(), {
+            findVersionById: async () => bundleVersion,
+            findById: async () => ({ deletedAt: null }),
+        }).previewAdd(CTX, { bundleVersionId: bundleVersion.id }, now);
     const codes = (dto) => dto.blockers.map((blocker) => blocker.code);
 
     test('says what the booking would say: the successor is not on sale before June', async () => {

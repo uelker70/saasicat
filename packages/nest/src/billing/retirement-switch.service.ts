@@ -273,9 +273,11 @@ export class RetirementSwitchService {
         now: Date,
     ): Promise<BundleBookingRefusal | null> {
         if (!this.subscriptionBundles || !sub.id) return null;
+        // The replacement the switch binds, with the features the notice states.
         const target = {
             planKey: notice.replacement.planKey,
             billingCycle: sub.billingCycle as BillingCycle,
+            features: notice.replacement.features,
         };
         const [first] = await heldAddOnMisfits(
             this.subscriptionBundles,

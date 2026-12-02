@@ -2605,6 +2605,7 @@ export function createMemoryHarness() {
                       publishedAt: planVersion.publishedAt,
                       supersededAt: planVersion.supersededAt,
                       changeNote: null,
+                      features: planVersion.features,
                   }
                 : null,
         };

@@ -281,21 +281,29 @@ export function buildTenantSubscriptionBundlesController(
         }
 
         /**
-         * List prices for the bundles the store is showing, resolved for this
-         * tenant's plan.
+         * The bundles the store is showing, as this tenant's plan sells them:
+         * list prices resolved for the plan, and how much of each the plan and
+         * the add-ons running already hold.
          *
          * A read with a body, like `preview` beside it: the caller names the
          * bundle versions it is displaying. The public catalogue serves base
          * prices and has no plan to resolve an override against, so a tenant UI
          * pricing from it quotes a figure that may not be the one charged — and
          * reads a bundle priced only through an override as having no price at
-         * all.
+         * all. What is covered is judged here, against the version booked, by
+         * the rule the booking is refused by, so the store shows what a booking
+         * would meet.
          */
         @Post('prices')
         @WritesNothing()
         async prices(@Req() req: RequestLike, @Body() dto: BundlePriceLookupDto) {
             const sub = await this.requireSubscription(this.requireTenantId(req));
-            return this.service.resolvePricesFor(sub.plan, dto.bundleVersionIds);
+            return this.service.resolvePricesFor(
+                // The version booked, not one a trial or pilot grants over it.
+                { planKey: sub.plan, features: sub.planVersion.features },
+                this.requireSubscriptionPk(sub),
+                dto.bundleVersionIds,
+            );
         }
 
         @Post()
@@ -316,6 +324,8 @@ export function buildTenantSubscriptionBundlesController(
                 bundleVersionId: dto.bundleVersionId,
                 // Plan KEY (compatibility.planIds is key-based) — not the planVersion UUID.
                 currentPlanKey: sub.plan,
+                // The version booked, not one a trial or pilot grants over it.
+                planFeatures: sub.planVersion.features,
                 minimumTermMonths: dto.minimumTermMonths,
                 // A bundle cannot commit past the subscription paying for it.
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
@@ -363,6 +373,8 @@ export function buildTenantSubscriptionBundlesController(
                 subscriptionId: this.requireSubscriptionPk(sub),
                 // Plan KEY (compatibility.planIds is key-based) — not the planVersion UUID.
                 currentPlanKey: sub.plan,
+                // The version booked, not one a trial or pilot grants over it.
+                planFeatures: sub.planVersion.features,
                 billingCycle: planCycleOf(sub),
                 status: sub.status,
                 startedAt: sub.startedAt,
@@ -553,6 +565,7 @@ export function buildTenantSubscriptionBundlesController(
                 subscriptionId: this.requireSubscriptionPk(sub),
                 subscriptionBundleId,
                 currentPlanKey: sub.plan,
+                planFeatures: sub.planVersion.features,
                 planCycle: planCycleOf(sub),
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 plansAhead: await this.plansAheadOf(sub),

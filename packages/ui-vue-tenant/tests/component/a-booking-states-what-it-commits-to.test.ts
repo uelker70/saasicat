@@ -283,3 +283,47 @@ describe('a reason against the plan of today reads as a sentence, not as data', 
         expect(text).not.toContain('MONTHLY');
     });
 });
+
+describe('an add-on the tenant already holds is refused on the screen, by its code', () => {
+    /** The blockers the server sends for an add-on covered today and on the plan moved to. */
+    const COVERED = [
+        {
+            code: 'BUNDLE_ALREADY_COVERED',
+            message: 'Every feature of Premium is already included in PRO, Archive.',
+            params: { bundleName: 'Premium', coveredBy: 'PRO, Archive' },
+        },
+        {
+            code: 'BUNDLE_COVERED_ON_UPCOMING_PLAN',
+            message: 'Every feature of this bundle is included in the BUSINESS plan.',
+            params: { planKey: 'BUSINESS', from: '2027-01-01' },
+            dayParams: ['from'],
+        },
+    ];
+
+    for (const [locale, sentences] of [
+        [
+            'de',
+            [
+                'Alle Funktionen von Premium sind schon in PRO, Archive enthalten. Mit der Buchung würden Sie sie doppelt bezahlen.',
+                'Alle Funktionen dieses Bundles sind im Plan BUSINESS enthalten, in den das Abonnement mit Wirkung ab 2027-01-01 wechselt.',
+            ],
+        ],
+        [
+            'en',
+            [
+                'Every feature of Premium is already included in PRO, Archive. Booking it would mean paying for them twice.',
+                'Every feature of this bundle is included in the BUSINESS plan, which the subscription moves to with effect from 2027-01-01.',
+            ],
+        ],
+    ] as const) {
+        test(`in ${locale}, naming what covers it, and the booking cannot be confirmed`, async () => {
+            mountPreview({ ...BASE, blockers: COVERED }, locale);
+            await nextTick();
+            expect(listed()).toEqual(expect.arrayContaining([...sentences]));
+            const confirm = [...panel()!.querySelectorAll('button')].find((button) =>
+                button.classList.contains('sp-btn--solid'),
+            );
+            expect(confirm?.disabled).toBe(true);
+        });
+    }
+});

@@ -40,20 +40,20 @@ const PRO_V1 = {
     updatedAt: STAMP,
 };
 
-/** EXPORT_PRO v1 as the bundle repository hands it back, with a price for PRO of its own. */
-const EXPORT_PRO_V1 = {
-    id: 'bv-export-1',
-    bundleId: 'b-export',
-    bundleKey: 'EXPORT_PRO',
-    label: 'Export Pro',
+/** POWER_QUOTA v1 as the bundle repository hands it back, with a monthly price for PRO of its own. */
+const POWER_QUOTA_V1 = {
+    id: 'bv-power-quota-1',
+    bundleId: 'b-power-quota',
+    bundleKey: 'POWER_QUOTA',
+    label: 'Power Quota',
     version: 1,
     baseVersionId: null,
-    features: ['NOTES_EXPORT'],
-    quotas: {},
+    features: [],
+    quotas: { notesMax: 5000 },
     compatibility: { mode: 'all' },
-    pricingOverrides: [{ planId: 'PRO', monthlyNet: '4' }],
-    monthlyNet: '5',
-    yearlyNet: '50',
+    pricingOverrides: [{ planId: 'PRO', monthlyNet: '6' }],
+    monthlyNet: '8',
+    yearlyNet: '80',
     marketed: true,
     publishedAt: STAMP.toISOString(),
     supersededAt: null,
@@ -107,7 +107,7 @@ function sourceOver(booked) {
         },
     };
     const bundles = {
-        findVersionById: async (id) => (id === EXPORT_PRO_V1.id ? EXPORT_PRO_V1 : null),
+        findVersionById: async (id) => (id === POWER_QUOTA_V1.id ? POWER_QUOTA_V1 : null),
     };
     return { source: new NotesContractFreezeSource(prisma, bookings, bundles), askedFor };
 }
@@ -133,9 +133,9 @@ describe("the notes app's contract freeze source", () => {
 
     test('prices each active booking in its own rhythm, at the price its plan pays', async () => {
         const { source, askedFor } = sourceOver([
-            booking('sb-monthly', EXPORT_PRO_V1.id, 'MONTHLY'),
-            booking('sb-yearly', EXPORT_PRO_V1.id, 'YEARLY'),
-            booking('sb-plan', EXPORT_PRO_V1.id, null),
+            booking('sb-monthly', POWER_QUOTA_V1.id, 'MONTHLY'),
+            booking('sb-yearly', POWER_QUOTA_V1.id, 'YEARLY'),
+            booking('sb-plan', POWER_QUOTA_V1.id, null),
         ]);
 
         const snapshot = await source.loadBookedBundles('acme', 'yearly');
@@ -146,31 +146,35 @@ describe("the notes app's contract freeze source", () => {
             // PRO's own monthly price, the bundle's yearly price, and the
             // plan's rhythm for the booking that names none.
             [
-                ['monthly', 4],
-                ['yearly', 50],
-                ['yearly', 50],
+                ['monthly', 6],
+                ['yearly', 80],
+                ['yearly', 80],
             ],
         );
         assert.deepEqual(snapshot.lineItems[0], {
             kind: 'bundle',
-            sourceKey: 'EXPORT_PRO',
-            sourceVersionId: 'bv-export-1',
-            titleSnapshot: 'Export Pro',
+            sourceKey: 'POWER_QUOTA',
+            sourceVersionId: 'bv-power-quota-1',
+            titleSnapshot: 'Power Quota',
             descriptionSnapshot: null,
             quantity: 1,
             unit: null,
-            priceNet: 4,
+            priceNet: 6,
             billingCycle: 'monthly',
             minimumTermUntil: null,
-            featuresSnapshot: ['NOTES_EXPORT'],
-            quotaEffectsSnapshot: {},
+            featuresSnapshot: [],
+            quotaEffectsSnapshot: { notesMax: 5000 },
             metadata: null,
         });
-        assert.deepEqual(snapshot.bundleVersionIds, ['bv-export-1', 'bv-export-1', 'bv-export-1']);
+        assert.deepEqual(snapshot.bundleVersionIds, [
+            'bv-power-quota-1',
+            'bv-power-quota-1',
+            'bv-power-quota-1',
+        ]);
     });
 
     test('books nothing for a tenant without a subscription', async () => {
-        const { source, askedFor } = sourceOver([booking('sb', EXPORT_PRO_V1.id, null)]);
+        const { source, askedFor } = sourceOver([booking('sb', POWER_QUOTA_V1.id, null)]);
 
         assert.deepEqual(await source.loadBookedBundles('nobody', 'monthly'), {
             lineItems: [],

@@ -22,6 +22,8 @@ export interface SeededSubscription {
     id: string;
     tenantId: string;
     plan: string;
+    /** The features of the plan version it is bound to, which its add-ons are booked beside. */
+    planFeatures: readonly string[];
     billingCycle: BillingCycle;
     currentPeriodStart: Date | null;
     currentPeriodEnd: Date | null;
@@ -82,6 +84,7 @@ export async function activateSeededSubscriptions(
                 subscriptionId: subscription.id,
                 bundleVersionId,
                 currentPlanKey: subscription.plan,
+                planFeatures: subscription.planFeatures,
                 startedAt: periodStart,
                 parentEndsAt: endsAt,
                 planCycle: subscription.billingCycle,
