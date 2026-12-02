@@ -1,5 +1,155 @@
 # @saasicat/ui-vue
 
+## 1.0.0-rc.34
+
+### Minor Changes
+
+- 1b5fd30: A scheduled change takes effect when it was scheduled for
+
+    A scheduled plan change takes effect at the moment it was scheduled for,
+    however late the run that makes it comes (`SC-CHG-028`): the window it opens
+    and the contract it ends in begin there, in the installation's zone. A change
+    scheduled for ten to midnight on 31 January in Berlin and made by a run at two
+    the next morning is billed on the 31st, and its next period begins at ten to
+    midnight on 28 February. Before, it was billed on the 1st, and the hours
+    between the old window and the run belonged to no period. Only where a
+    contract that began at or after that moment is in force when the run comes,
+    such as an add-on booked while the change was due, does the change take effect
+    when the run makes it.
+
+    A notice period is counted in calendar days in the installation's zone, and
+    the last day to cancel counts in full (`SC-CANC-035`). A term ending at 14:00
+    on 1 November in Berlin with thirty days of notice can be cancelled through
+    2 October, at any hour of it; counted in hours, as before, a cancellation from
+    15:00 that day was late. The day a tenant is shown as the deadline is the day
+    the decision applies. The reminder 14 days before a retirement takes effect
+    counts in the same days.
+
+    - Breaking for a `PendingPlanQueryPort` of your own: each
+      `DuePendingPlanChange` carries `pendingEffectiveAt`, the moment the change
+      was scheduled for. A change that arrives without it, or scheduled for a
+      moment after the run, is not made and stays as it was.
+    - Breaking where you call `decideCancellation` yourself: `CancellationInput`
+      requires `timeZone`, the installation's zone. `noticeDeadline` is now the
+      first moment too late, the start of the day after the last day to cancel;
+      `noticeDeadlineDays.until` names that last day.
+    - New in `@saasicat/core`: `lastDayToCancelFor` and `noticeClosesAt`.
+      `retirementReminderDueAt` and `retirementReminderIsDue` take the zone.
+
+    The upgrade guide lists every change, in "A scheduled change takes effect when
+    it was scheduled for, and notice counts in days".
+
+- 15cd505: A tenant whose subscription ended can subscribe again before its deletion day
+
+    Until its deletion day, the administrator of a tenant whose subscription
+    ended takes out a new subscription at the catalogue's current terms: the
+    version on sale its preview showed, from the moment it confirms, without a
+    trial, an add-on or a code (`SC-CANC-034`, which supersedes `SC-CANC-028`).
+    The new subscription lifts the end, its deletion day and the read-only state
+    that end put the tenant in; an invoice still unpaid keeps the tenant
+    read-only until it is paid. A later end gets a deletion day of its own. From
+    the deletion day on, in the installation's zone, and while the tenant is
+    suspended or being deleted, a return is refused.
+
+    - `POST billing/subscription/return` and its `/preview` take the plan, the
+      rhythm, the version the preview showed and the deletion day it named. A
+      return is refused as a plan change to that plan would be; a pilot, limits
+      and a price of the operator's own end with the old subscription. Where a
+      payment gateway is wired, a confirmed payment
+      method comes first, and a read-only tenant may enter one (`SC-ADM-060`,
+      which supersedes `SC-ADM-055`).
+    - `TenantAccessBanner` offers "Subscribe again" to whoever the server says
+      may (`mayReturn`), in a dialog that states the price, the first period, the
+      notice and the deletion it lifts; `TenantPlanSection` offers the same dialog
+      on the plan card of an ended subscription. The banner now requires
+      `formatCurrency`, as `TenantPlanSection` does; `useTenantReturn` is the
+      composable beneath it.
+    - A subscription's add-ons end with it: before its end is recorded, every
+      booking that runs past the end is ended there, so none comes back with a
+      new subscription, through the return, a checkout offer or a conclusion of
+      your own.
+    - A checkout offer concluded for a tenant whose subscription ended lifts the
+      end in the same transaction; its `within` empties the subscription's
+      cancellation dates, as `startAgain` does, or the conclusion is refused and
+      nothing is written. An application that concludes in a way of its own calls
+      `SubscriptionReturnService.takeBackWithin` in its transaction and marks its
+      route `@Returns()`.
+    - Breaking for an implementation of your own: `SubscriptionEndPort.lift`,
+      `TenantSubscriptionWritePort.startAgain` and `ContractFreezePort.composeFor`
+      are new. Apply
+      `1.0-subscription-ends-are-lifted-by-a-new-subscription.postgres.sql`.
+    - Fixed: a plan change refused with `PLAN_CHANGE_QUOTE_CHANGED` carries its
+      preview with the days of its moments, so the day of a scheduled change
+      shows instead of a dash.
+
+- 004d8d5: An add-on the tenant already holds is refused
+
+    An add-on every feature of which the tenant already holds — through the plan
+    it booked, through another add-on running, or through the two together — is
+    refused with `BUNDLE_ALREADY_COVERED`, which names what covers it
+    (`SC-BUN-068`). It was sold with a warning, and the tenant paid twice for
+    features they had. The platform refuses it on a booking, on undoing a
+    cancellation, in the booking's preview, when a checkout offer is made, changed,
+    priced or concluded, and when a contract would be written with an add-on line
+    the contract in force does not carry; its onboarding route books the other
+    add-ons chosen and reports the covered one as a warning. An add-on that a plan
+    the subscription is set to move to includes whole is refused with
+    `BUNDLE_COVERED_ON_UPCOMING_PLAN`. Covered is measured against the version of
+    the plan the subscription is bound to, not against a plan a trial, a pilot or a
+    wait on sales grants over it: an add-on needed once a trial ends can be booked
+    during the trial. Quotas do not count. An add-on that overlaps only in part is
+    sold as before, and the preview names the features it would charge twice.
+
+    The tenant's store shows the server's judgement of each add-on: covered, with
+    what covers it and no button; overlapping in part, bookable, with the features
+    named; or bookable. It no longer greys out every add-on that shares a feature
+    with the plan granted now. The judgement arrives with the prices the store
+    already asks for, as `standing` on each entry of
+    `POST billing/subscription-bundles/prices`.
+
+    - An application that books add-ons or builds offers itself judges the choice
+      first, with `coveredBundlesInSelection` or `resolveBundleCoverage` from
+      `@saasicat/core`, against the plan version the subscription binds. Otherwise
+      the offer it updates is refused, and a booking it writes past the platform
+      makes the next contract fail.
+    - Bookings you have: one a contract in force carries goes on in every later
+      contract and can be cancelled as before. A covered booking no contract
+      carries makes the next contract that would add it fail; cancelling the
+      add-on clears the way, and it is billed until the cancellation lands. Where
+      a contract is in force beside such a booking, the contract written after a
+      booking, a cancellation or a reinstatement fails with only a log line, and
+      the charge journal charges nothing for that booking. Look for such bookings
+      before upgrading.
+    - Breaking for code of your own: `SubscriptionUsageRecord.planVersion` and
+      `PlanBeside` require `features`; a `SubscriptionUsagePort` of your own
+      returns the bound version's features. `bundleRetirementReach` requires
+      `ahead`; `SubscriptionBundlesService.addBundleToSubscription`,
+      `reactivateBundle` and `SubscriptionBundlePreviewService.previewAdd` require
+      the plan's features; `resolvePricesFor` takes the plan and the subscription;
+      `SubscriptionBundlePreviewService` takes no plan repository;
+      `CheckoutOfferPricing.assertPricedByCatalogue` takes the running add-ons.
+      A `PlansAhead` of your own adds `inRhythmOf`, the plans ahead without what
+      they hold.
+      `ResolvedBundlePrice` carries `standing`, `TenantBundleStore` requires
+      `standings`, and the text `bundleIncompatible` is replaced by
+      `bundleCovered`, `bundleCoveredBy` and `bundleOverlapsWith`.
+
+    Not refused yet: a plan change or a retirement onto a plan that includes an
+    add-on running, and a booking that includes one running.
+
+    The upgrade guide lists every changed signature, in "An add-on the tenant
+    already holds is refused".
+
+### Patch Changes
+
+- Updated dependencies [bcb77dc]
+- Updated dependencies [3be841c]
+- Updated dependencies [1b5fd30]
+- Updated dependencies [15cd505]
+- Updated dependencies [004d8d5]
+- Updated dependencies [7e30d55]
+    - @saasicat/core@1.0.0-rc.34
+
 ## 1.0.0-rc.33
 
 ### Minor Changes

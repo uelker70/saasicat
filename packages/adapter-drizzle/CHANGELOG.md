@@ -1,5 +1,190 @@
 # @saasicat/adapter-drizzle
 
+## 1.0.0-rc.34
+
+### Minor Changes
+
+- bcb77dc: A billing window is counted in the installation's calendar
+
+    A subscription's billing window is opened in the installation's zone
+    (`config/saas.yaml#timeZone`, UTC where the file names none). It is billed on
+    the day it opens there, and every period begins on that day, or on the last
+    day of a shorter month, at the time of day it opened, summer and winter
+    (`SC-SUB-051`). A subscription concluded at half past midnight on 31 January
+    in Berlin is billed on the 31st, 28 February and 31 March, each at half past
+    midnight in Berlin. Counted in UTC, as before, it was billed on the 30th, an
+    hour later on the clock in summer.
+
+    The row records the zone in the new column `subscriptions.billingTimeZone`,
+    beside the billing day, and the window is counted in that zone until a new one
+    is opened, whatever `timeZone` says by then (`SC-SUB-052`). A window that is
+    running now records no zone and goes on being counted in UTC, so its stored
+    period ends, and the charges and invoices that stand on them, stay as they
+    are. It takes the installation's zone when a window is next opened for it. The
+    three months before a retirement takes effect, the twelve months between two
+    retirements a subscriber is told of, and the months of an add-on's minimum
+    term are counted in the installation's zone as well (`SC-SUB-053`).
+
+    - Apply `1.0-a-billing-window-keeps-its-time-zone.postgres.sql`. Do not fill
+      in `billingTimeZone` on the rows you have: a running window meets its stored
+      period ends only in UTC.
+    - Breaking where an application opens a window or counts periods itself.
+      `initialPeriodWindow`, `billingAnchorDay`, `columnsOfPeriodOpened` and
+      `contractTaxPeriod` take the zone; the period functions take a calendar,
+      which `billingCalendarOf(row)` reads off a subscription row;
+      `resolvePlanAnchorDay` is `resolvePlanCalendar`; `calendarMonthsAfter` and
+      `addMonths` are gone for `calendarMonthsAfterInZone` from `@saasicat/core`.
+      Every input read from a subscription row requires `billingTimeZone`.
+    - Breaking for an implementation of your own: a `SubscriptionUsagePort`
+      returns `billingTimeZone`, and a `TenantSubscriptionWritePort` is handed
+      `timeZone` on `changePlanImmediate`, `applyOnboardingSelection` and
+      `startAgain` and records it with the billing day wherever it opens a window.
+      A persistence contract harness without a `subscriptionUsage` member declares
+      that gap.
+    - Fixed: the minimum term of an add-on ran over the end of a shorter month. One
+      month booked on 31 January ended on 3 March; it ends on 28 February. And the
+      months of a retirement's lead and of the twelve months between two
+      retirements were counted in UTC, so a notice arriving at half past midnight
+      on 1 March in Berlin counted from 28 February.
+    - Fixed: a cancellation declared after its notice deadline, on a subscription
+      with a change of rhythm scheduled, was held one period of the old rhythm
+      past the term end: a year for a yearly plan moving to monthly. It lands at
+      the end of the next period of the window the change opens.
+
+    The upgrade guide lists every changed signature, in "A billing window is
+    counted in the installation's calendar".
+
+- 15cd505: A tenant whose subscription ended can subscribe again before its deletion day
+
+    Until its deletion day, the administrator of a tenant whose subscription
+    ended takes out a new subscription at the catalogue's current terms: the
+    version on sale its preview showed, from the moment it confirms, without a
+    trial, an add-on or a code (`SC-CANC-034`, which supersedes `SC-CANC-028`).
+    The new subscription lifts the end, its deletion day and the read-only state
+    that end put the tenant in; an invoice still unpaid keeps the tenant
+    read-only until it is paid. A later end gets a deletion day of its own. From
+    the deletion day on, in the installation's zone, and while the tenant is
+    suspended or being deleted, a return is refused.
+
+    - `POST billing/subscription/return` and its `/preview` take the plan, the
+      rhythm, the version the preview showed and the deletion day it named. A
+      return is refused as a plan change to that plan would be; a pilot, limits
+      and a price of the operator's own end with the old subscription. Where a
+      payment gateway is wired, a confirmed payment
+      method comes first, and a read-only tenant may enter one (`SC-ADM-060`,
+      which supersedes `SC-ADM-055`).
+    - `TenantAccessBanner` offers "Subscribe again" to whoever the server says
+      may (`mayReturn`), in a dialog that states the price, the first period, the
+      notice and the deletion it lifts; `TenantPlanSection` offers the same dialog
+      on the plan card of an ended subscription. The banner now requires
+      `formatCurrency`, as `TenantPlanSection` does; `useTenantReturn` is the
+      composable beneath it.
+    - A subscription's add-ons end with it: before its end is recorded, every
+      booking that runs past the end is ended there, so none comes back with a
+      new subscription, through the return, a checkout offer or a conclusion of
+      your own.
+    - A checkout offer concluded for a tenant whose subscription ended lifts the
+      end in the same transaction; its `within` empties the subscription's
+      cancellation dates, as `startAgain` does, or the conclusion is refused and
+      nothing is written. An application that concludes in a way of its own calls
+      `SubscriptionReturnService.takeBackWithin` in its transaction and marks its
+      route `@Returns()`.
+    - Breaking for an implementation of your own: `SubscriptionEndPort.lift`,
+      `TenantSubscriptionWritePort.startAgain` and `ContractFreezePort.composeFor`
+      are new. Apply
+      `1.0-subscription-ends-are-lifted-by-a-new-subscription.postgres.sql`.
+    - Fixed: a plan change refused with `PLAN_CHANGE_QUOTE_CHANGED` carries its
+      preview with the days of its moments, so the day of a scheduled change
+      shows instead of a dash.
+
+- 004d8d5: An add-on the tenant already holds is refused
+
+    An add-on every feature of which the tenant already holds — through the plan
+    it booked, through another add-on running, or through the two together — is
+    refused with `BUNDLE_ALREADY_COVERED`, which names what covers it
+    (`SC-BUN-068`). It was sold with a warning, and the tenant paid twice for
+    features they had. The platform refuses it on a booking, on undoing a
+    cancellation, in the booking's preview, when a checkout offer is made, changed,
+    priced or concluded, and when a contract would be written with an add-on line
+    the contract in force does not carry; its onboarding route books the other
+    add-ons chosen and reports the covered one as a warning. An add-on that a plan
+    the subscription is set to move to includes whole is refused with
+    `BUNDLE_COVERED_ON_UPCOMING_PLAN`. Covered is measured against the version of
+    the plan the subscription is bound to, not against a plan a trial, a pilot or a
+    wait on sales grants over it: an add-on needed once a trial ends can be booked
+    during the trial. Quotas do not count. An add-on that overlaps only in part is
+    sold as before, and the preview names the features it would charge twice.
+
+    The tenant's store shows the server's judgement of each add-on: covered, with
+    what covers it and no button; overlapping in part, bookable, with the features
+    named; or bookable. It no longer greys out every add-on that shares a feature
+    with the plan granted now. The judgement arrives with the prices the store
+    already asks for, as `standing` on each entry of
+    `POST billing/subscription-bundles/prices`.
+
+    - An application that books add-ons or builds offers itself judges the choice
+      first, with `coveredBundlesInSelection` or `resolveBundleCoverage` from
+      `@saasicat/core`, against the plan version the subscription binds. Otherwise
+      the offer it updates is refused, and a booking it writes past the platform
+      makes the next contract fail.
+    - Bookings you have: one a contract in force carries goes on in every later
+      contract and can be cancelled as before. A covered booking no contract
+      carries makes the next contract that would add it fail; cancelling the
+      add-on clears the way, and it is billed until the cancellation lands. Where
+      a contract is in force beside such a booking, the contract written after a
+      booking, a cancellation or a reinstatement fails with only a log line, and
+      the charge journal charges nothing for that booking. Look for such bookings
+      before upgrading.
+    - Breaking for code of your own: `SubscriptionUsageRecord.planVersion` and
+      `PlanBeside` require `features`; a `SubscriptionUsagePort` of your own
+      returns the bound version's features. `bundleRetirementReach` requires
+      `ahead`; `SubscriptionBundlesService.addBundleToSubscription`,
+      `reactivateBundle` and `SubscriptionBundlePreviewService.previewAdd` require
+      the plan's features; `resolvePricesFor` takes the plan and the subscription;
+      `SubscriptionBundlePreviewService` takes no plan repository;
+      `CheckoutOfferPricing.assertPricedByCatalogue` takes the running add-ons.
+      A `PlansAhead` of your own adds `inRhythmOf`, the plans ahead without what
+      they hold.
+      `ResolvedBundlePrice` carries `standing`, `TenantBundleStore` requires
+      `standings`, and the text `bundleIncompatible` is replaced by
+      `bundleCovered`, `bundleCoveredBy` and `bundleOverlapsWith`.
+
+    Not refused yet: a plan change or a retirement onto a plan that includes an
+    add-on running, and a booking that includes one running.
+
+    The upgrade guide lists every changed signature, in "An add-on the tenant
+    already holds is refused".
+
+### Patch Changes
+
+- 7e30d55: The overdue-invoice run works under row-level security, and an invoice can be
+  cancelled where queries beside a transaction are refused
+
+    - The run that holds a tenant to reading once an invoice is overdue, and the
+      lift once it is paid, now read and write the tenant's access reasons through
+      the platform's RLS bypass. On an installation with row-level security whose
+      database role has no `BYPASSRLS`, they read nothing before: no reason was
+      recorded, none lifted, and nothing said so (`SC-PRIC-104`).
+    - Cancelling a subscription invoice, and its preview, make every read on the
+      cancellation's own transaction. An installation whose row-level-security
+      layer refuses a query beside an open transaction could not cancel an invoice
+      at all before (`SC-PRIC-095`).
+    - `SubscriptionContractRepository.findById` and
+      `SubscriberRepository.listCorrections` take an optional `tx`; a repository
+      of your own reads on it where it is given. The persistence contract holds
+      both.
+    - `SubscriptionInvoiceService.issuerFor` is removed. `issuerNaming()` returns
+      the function that names an issue's issuer, read once before a transaction
+      opens; code of your own that called `issuerFor` calls it instead.
+
+- Updated dependencies [bcb77dc]
+- Updated dependencies [3be841c]
+- Updated dependencies [1b5fd30]
+- Updated dependencies [15cd505]
+- Updated dependencies [004d8d5]
+- Updated dependencies [7e30d55]
+    - @saasicat/core@1.0.0-rc.34
+
 ## 1.0.0-rc.33
 
 ### Minor Changes
