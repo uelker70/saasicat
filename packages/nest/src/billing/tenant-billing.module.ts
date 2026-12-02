@@ -69,6 +69,7 @@ import {
 } from './deletion/tenant-deletion-option.js';
 import { SubscriberClaimsReadingService } from './deletion/subscriber-claims-reading.service.js';
 import { SubscriberShrinkService } from './deletion/subscriber-shrink.service.js';
+import { SubscriberShrinkReadingService } from './deletion/subscriber-shrink-reading.service.js';
 import { TenantDeletionReadingService } from './deletion/tenant-deletion-reading.service.js';
 import { TenantDeletionService } from './deletion/tenant-deletion.service.js';
 import { TenantKeepReadingService } from './deletion/tenant-keep-reading.service.js';
@@ -1150,6 +1151,7 @@ export class TenantBillingModule {
                 TenantKeepReadingService,
                 SubscriberClaimsReadingService,
                 SubscriberShrinkService,
+                SubscriberShrinkReadingService,
             );
         }
         const versionNotices = options.versionNotices;
@@ -1290,6 +1292,7 @@ export class TenantBillingModule {
                           TenantDeletionReadingService,
                           SubscriberClaimsReadingService,
                           SubscriberShrinkService,
+                          SubscriberShrinkReadingService,
                       ]
                     : []),
                 ...(exportDelivered ? [TenantExportDeliveryService] : []),

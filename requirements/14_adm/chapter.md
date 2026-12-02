@@ -1336,7 +1336,7 @@ _Tested by:_
           policy
         - without ${without}, neither route nor the capability exists
     - who reads a tenant's deletion
-        - both routes are mounted where everything is on
+        - the routes are mounted where everything is on
         - a signed-in tenant user is refused by name, the platform's administrator passes
     - mounted by hand
         - without the bypass port, it refuses to start rather than read in a tenant scope

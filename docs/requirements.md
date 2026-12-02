@@ -19311,7 +19311,7 @@ _Tested by:_
           policy
         - without ${without}, neither route nor the capability exists
     - who reads a tenant's deletion
-        - both routes are mounted where everything is on
+        - the routes are mounted where everything is on
         - a signed-in tenant user is refused by name, the platform's administrator passes
     - mounted by hand
         - without the bypass port, it refuses to start rather than read in a tenant scope
@@ -27688,7 +27688,8 @@ _Tested by:_
     - the beginning of a deletion
         - keeps what the tenant was told to keep, and stops at lines nobody can read
     - the quarter-hourly run
-        - sets the deletions off without waiting for them, and starts no second beside the first
+        - sets the deletions off without waiting for them, starts no second beside the first, and
+          reduces the subscribers once they are through
 - `packages/nest/tests/a-tenant-is-reminded-before-its-deletion.test.js`
     - what a reminder tells the tenant to keep
         - carries the application's lines, to the port and into the record
@@ -27729,6 +27730,10 @@ _Tested by:_
           port
         - with nowhere to record a deletion or to find its subscriber, the start is refused; the
           bundle's, or one named, is enough
+        - with nowhere to record the reduction of a subscriber, the start is refused, naming the
+          option and the bundle's member; either is enough
+        - where tenants are served, the run that reduces subscribers is composed, and the
+          quarter-hourly run is handed it
         - tenant billing wired by hand is refused the same way, naming each option it lacks
 - `packages/nest/tests/the-compiler-asks-for-what-serving-tenants-needs.test.js`
     - the options of an application that serves tenants
@@ -30585,6 +30590,8 @@ _Tested by:_
     - what a run met and what is read
         - a failure is one update of an open reduction that counts the attempt
         - the open reduction is the one not closed, or none
+        - the subscribers whose reduction is under way are those with one not closed, a page after
+          the last
         - a subscriber’s reductions are listed the latest begun first
     - the candidates
         - are asked for in one statement that names every contact field a reduction empties
@@ -30813,6 +30820,8 @@ _Tested by:_
         - is not written where ${what}
     - what a run met and what is read
         - a failure is one update of an open reduction that counts the attempt
+        - the subscribers whose reduction is under way are the ones with one not closed, a page
+          after the last
         - the open reduction is read on the transaction it is given
         - a subscriber’s reductions are listed the latest begun first
     - the candidates

@@ -170,6 +170,8 @@ export * from './subscriber-claims.js';
 export * from './subscriber-shrink.types.js';
 export * from './subscriber-shrink-status.js';
 export * from './subscriber-shrink-mapping.js';
+export * from './subscriber-shrink-view.types.js';
+export * from './subscriber-shrink-view.js';
 export * from './subscriber-reconciliation.types.js';
 export * from './subscriber-reconciliation-mapping.js';
 export { columnAmountOf } from './column-amount.js';

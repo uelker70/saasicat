@@ -734,6 +734,8 @@ _Tested by:_
     - what a run met and what is read
         - a failure is one update of an open reduction that counts the attempt
         - the open reduction is the one not closed, or none
+        - the subscribers whose reduction is under way are those with one not closed, a page after
+          the last
         - a subscriber’s reductions are listed the latest begun first
     - the candidates
         - are asked for in one statement that names every contact field a reduction empties
@@ -962,6 +964,8 @@ _Tested by:_
         - is not written where ${what}
     - what a run met and what is read
         - a failure is one update of an open reduction that counts the attempt
+        - the subscribers whose reduction is under way are the ones with one not closed, a page
+          after the last
         - the open reduction is read on the transaction it is given
         - a subscriber’s reductions are listed the latest begun first
     - the candidates

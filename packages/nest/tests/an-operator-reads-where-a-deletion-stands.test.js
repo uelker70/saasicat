@@ -16,7 +16,11 @@ import { Test } from '@nestjs/testing';
 import { AUTH_ERROR_CODES, TENANT_DELETION_CAPABILITY } from '@saasicat/core';
 
 import { AdminResourcesService } from '../dist/admin/index.js';
-import { TenantDeletionAdminModule, TenantDeletionReadingService } from '../dist/billing/index.js';
+import {
+    SubscriberShrinkReadingService,
+    TenantDeletionAdminModule,
+    TenantDeletionReadingService,
+} from '../dist/billing/index.js';
 import { AdminManifestService, SaaSiCatModule } from '../dist/platform/index.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
@@ -33,8 +37,15 @@ import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 const TENANT_ROUTE = 'GET admin/tenants/:slug/deletion';
 const SUBSCRIBER_ROUTE = 'GET admin/subscribers/:id/deletions';
+const SHRINK_ROUTE = 'GET admin/subscribers/:id/shrink';
 
-const HOLDER = { id: 'subscriber-1', customerNumber: 'K-10001', legalName: 'Northwind GmbH' };
+const HOLDER = {
+    id: 'subscriber-1',
+    customerNumber: 'K-10001',
+    legalName: 'Northwind GmbH',
+    // Its tenant's link has ended, as a deletion under way leaves it.
+    tenantId: null,
+};
 const NORTHWIND = { id: 't-northwind', slug: 'northwind', name: 'Northwind' };
 /** A tenant the application has, whose subscription never ended. */
 const CONTOSO = { id: 't-contoso', slug: 'contoso', name: 'Contoso' };
@@ -179,6 +190,7 @@ async function aPlatform({ adminResources = true, tenantBilling = true } = {}) {
         served,
         deletionOf: (slug) => ask(TENANT_ROUTE, slug),
         deletionsOf: (subscriberId) => ask(SUBSCRIBER_ROUTE, subscriberId),
+        shrinkOf: (subscriberId) => ask(SHRINK_ROUTE, subscriberId),
     };
 }
 
@@ -272,21 +284,59 @@ describe("a tenant's deletion is served on its page and in its subscriber's reco
 
             assert.equal(platform.served(TENANT_ROUTE), undefined);
             assert.equal(platform.served(SUBSCRIBER_ROUTE), undefined);
+            assert.equal(platform.served(SHRINK_ROUTE), undefined);
             assert.equal(platform.manifest.capabilities[TENANT_DELETION_CAPABILITY], undefined);
             await platform.moduleRef.close();
         });
     }
 });
 
+describe('what a subscriber still keeps is served beside its deletions', () => {
+    test('with the tenants and their billing, the route answers where the reduction stands', async () => {
+        const platform = await aPlatform();
+
+        // The subscriber of this platform is linked to no tenant and holds nothing.
+        assert.deepEqual(await platform.shrinkOf(HOLDER.id), {
+            status: { kind: 'nothing-held' },
+            records: [],
+        });
+        await platform.moduleRef.close();
+    });
+
+    test('a subscriber there is not is answered as not found, by code', async () => {
+        const platform = await aPlatform();
+
+        await assert.rejects(
+            () => platform.shrinkOf('nobody'),
+            (error) => {
+                assert.ok(error instanceof NotFoundException);
+                assert.equal(error.getResponse().code, 'SUBSCRIBER_NOT_FOUND');
+                return true;
+            },
+        );
+        await platform.moduleRef.close();
+    });
+
+    test("the subscriber is read outside the tenants' row-level policy", async () => {
+        const platform = await aPlatform();
+
+        await platform.shrinkOf(HOLDER.id);
+
+        assert.deepEqual(platform.reads, [{ read: 'subscriber subscriber-1', bypassed: true }]);
+        await platform.moduleRef.close();
+    });
+});
+
 // @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
 describe("who reads a tenant's deletion", () => {
     const deletionRoutes = controllersIn(everythingOn())
         .flatMap(handlersOf)
-        .filter(({ route }) => route === TENANT_ROUTE || route === SUBSCRIBER_ROUTE);
+        .filter(({ route }) => [TENANT_ROUTE, SUBSCRIBER_ROUTE, SHRINK_ROUTE].includes(route));
 
-    test('both routes are mounted where everything is on', () => {
+    test('the routes are mounted where everything is on', () => {
         assert.deepEqual(deletionRoutes.map(({ route }) => route).sort(), [
             SUBSCRIBER_ROUTE,
+            SHRINK_ROUTE,
             TENANT_ROUTE,
         ]);
     });
@@ -317,8 +367,13 @@ describe('mounted by hand', () => {
         providers: [
             { provide: AdminResourcesService, useValue: {} },
             { provide: TenantDeletionReadingService, useValue: {} },
+            { provide: SubscriberShrinkReadingService, useValue: {} },
         ],
-        exports: [AdminResourcesService, TenantDeletionReadingService],
+        exports: [
+            AdminResourcesService,
+            TenantDeletionReadingService,
+            SubscriberShrinkReadingService,
+        ],
     };
 
     test('without the bypass port, it refuses to start rather than read in a tenant scope', async () => {

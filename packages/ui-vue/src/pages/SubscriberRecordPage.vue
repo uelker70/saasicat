@@ -62,6 +62,12 @@
                     :tenants="record.data.value.tenants"
                     :tenant-route="tenantRoute"
                 />
+                <!-- What it still keeps once its tenants are gone, and why -->
+                <SubscriberPersonalData
+                    :shrink="shrink.data.value"
+                    :error="shrink.error.value"
+                    :retry="shrink.reload"
+                />
                 <SubscriberHistory
                     v-if="corrections.available.value"
                     :history="corrections.history"
@@ -147,6 +153,7 @@ import SubscriberHistory from '../internal/subscriber-record/SubscriberHistory.v
 import SubscriberJoinDialog from '../internal/subscriber-record/SubscriberJoinDialog.vue';
 import SubscriberMasterData from '../internal/subscriber-record/SubscriberMasterData.vue';
 import SubscriberPayments from '../internal/subscriber-record/SubscriberPayments.vue';
+import SubscriberPersonalData from '../internal/subscriber-record/SubscriberPersonalData.vue';
 import SubscriberTenants from '../internal/subscriber-record/SubscriberTenants.vue';
 import { useSuperAdminNotify } from '../quasar/notify.js';
 import AdminBanner from '../ui/feedback/AdminBanner.vue';
@@ -170,6 +177,7 @@ import { useSubscriberDownloads } from '../vue/use-subscriber-downloads.js';
 import { useSubscriberJoin } from '../vue/use-subscriber-join.js';
 import { useSubscriberPayments } from '../vue/use-subscriber-payments.js';
 import { useSubscriberRecord } from '../vue/use-subscriber-record.js';
+import { useSubscriberShrink } from '../vue/use-subscriber-shrink.js';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { useInstallationDays } from '../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
@@ -225,6 +233,7 @@ const join = useSubscriberJoin(subscriberId, servedBy, subscribers, {
 });
 const account = useSubscriberAccount(subscriberId, servedBy, subscribers);
 const deletions = useSubscriberDeletions(subscriberId, servedBy, subscribers);
+const shrink = useSubscriberShrink(subscriberId, servedBy, subscribers);
 const credits = useSubscriberCredits(subscriberId, servedBy, subscribers, { notify, mfa });
 const payments = useSubscriberPayments(subscriberId, servedBy, subscribers);
 const contracts = useSubscriberContracts(subscriberId, servedBy, subscribers);

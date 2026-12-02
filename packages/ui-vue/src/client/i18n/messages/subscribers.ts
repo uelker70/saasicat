@@ -88,6 +88,67 @@ export const subscribersMessages = defineMessages(
                     run: 'Lauf',
                 },
             },
+            // What the subscriber still keeps once its tenants are gone, and
+            // why: read out to the person it is about, so a claim names the
+            // invoice and the amount, never an identifier.
+            personalData: {
+                title: 'Personendaten nach der Löschung',
+                subtitle:
+                    'Was dieser Vertragspartner ohne Mandant noch hält, warum, und was wann vergessen wurde — Belegnummern, Beträge und Anzahlen.',
+                loadFailed: 'Der Stand der Personendaten konnte nicht geladen werden.',
+                state: {
+                    'nothing-held': 'Nichts gehalten',
+                    held: 'Gehalten',
+                    due: 'Fällig',
+                    halted: 'Angehalten',
+                    running: 'Läuft',
+                    shrunk: 'Vergessen',
+                },
+                nothingHeld:
+                    'Weder Anschrift noch Rechnungs-E-Mail noch ein Zahlungsmittel sind hinterlegt; es gibt nichts zu vergessen.',
+                held: 'Anschrift, Rechnungs-E-Mail und Zahlungsmittel bleiben, solange noch etwas offen ist:',
+                due: 'Nichts ist mehr offen. Der nächste Lauf vergisst Anschrift, Rechnungs-E-Mail und Zahlungsmittel und löscht den Kunden beim Zahlungsdienst.',
+                running: 'Das Vergessen hat am {moment} begonnen.',
+                customersLeft:
+                    'Beim Zahlungsdienst noch nicht als gelöscht bestätigte Kunden: {count}.',
+                lastFailure:
+                    'Letzter Fehler am {moment}: {code}. Der nächste Lauf versucht es erneut.',
+                shrunk: 'Vergessen am {moment}.',
+                halt: {
+                    'installation-unmarked':
+                        'Die Datenbank ist nicht als die dieser Installation markiert; solange vergisst kein Lauf etwas. Der Abschnitt „Löschungen“ nennt den Befehl.',
+                    'installation-differs':
+                        'Die Datenbank ist als die einer anderen Installation markiert; solange vergisst kein Lauf etwas. Der Abschnitt „Löschungen“ nennt den Befehl.',
+                    'gateway-account-unconfigured':
+                        'Ein Kunde liegt bei einem Zahlungskonto, das die Konfiguration nicht mehr nennt, und kann dort nicht gelöscht werden. Solange das Konto fehlt, bleibt alles, wie es ist.',
+                },
+                claim: {
+                    'charge-to-invoice': 'Belastungen vom {day} stehen noch auf keiner Rechnung.',
+                    'invoice-owed': 'Rechnung {number} ist mit {amount} offen.',
+                    'invoice-to-refund': 'Rechnung {number} ist noch zu erstatten.',
+                    'credit-to-refund': 'Ein Guthaben von {amount} ist noch auszuzahlen.',
+                    'payment-reversible':
+                        'Eine Zahlung kann noch zurückgebucht werden; ihre Frist endet am {day}.',
+                },
+                forgot: {
+                    contact: 'Kontaktfelder: {fields}',
+                    paymentMethods: 'Zahlungsmittel: {count}',
+                    paymentMethodSetups: 'Begonnene Einrichtungen eines Zahlungsmittels: {count}',
+                    notices: 'Empfänger von Benachrichtigungen: {count}',
+                    gatewayCustomers: 'Kunden beim Zahlungskonto {account}: {count}',
+                    nothing: 'Nichts.',
+                },
+                records: 'Protokolle der Datenminimierung',
+                recordsNone: 'Noch kein Protokoll.',
+                recordUnderWay: 'Begonnen am {begun}, noch nicht abgeschlossen.',
+                recordShrunk: 'Begonnen am {begun}, abgeschlossen am {closed}. Vergessen:',
+                recordAbandoned:
+                    'Begonnen am {begun}, abgebrochen am {closed}: {because}. Bis dahin vergessen:',
+                because: {
+                    'tenant-linked': 'ein Mandant wurde wieder verknüpft',
+                    'claim-arose': 'es ist wieder etwas offen',
+                },
+            },
         },
         charges: {
             title: 'Buchungen',
@@ -578,6 +639,62 @@ export const subscribersMessages = defineMessages(
                     'tenant-admin': 'Tenant administrator',
                     operator: 'Operator',
                     run: 'Run',
+                },
+            },
+            personalData: {
+                title: 'Personal data after the deletion',
+                subtitle:
+                    'What this subscriber still keeps without a tenant, why, and what was forgotten when — document numbers, amounts and counts.',
+                loadFailed: 'The state of the personal data could not be loaded.',
+                state: {
+                    'nothing-held': 'Nothing kept',
+                    held: 'Kept',
+                    due: 'Due',
+                    halted: 'Held',
+                    running: 'Under way',
+                    shrunk: 'Forgotten',
+                },
+                nothingHeld:
+                    'Neither an address nor an invoice email nor a payment method is on record; there is nothing to forget.',
+                held: 'Address, invoice email and payment methods are kept while something is still open:',
+                due: 'Nothing is open any more. The next run forgets the address, the invoice email and the payment methods, and deletes the customer at the payment gateway.',
+                running: 'Forgetting began on {moment}.',
+                customersLeft: 'Customers at a gateway not yet confirmed deleted: {count}.',
+                lastFailure: 'Last failure on {moment}: {code}. The next run tries again.',
+                shrunk: 'Forgotten on {moment}.',
+                halt: {
+                    'installation-unmarked':
+                        'The database is not marked as this installation’s; until it is, no run forgets anything. The section “Deletions” names the command.',
+                    'installation-differs':
+                        'The database is marked as another installation’s; until that changes, no run forgets anything. The section “Deletions” names the command.',
+                    'gateway-account-unconfigured':
+                        'A customer is at a payment account the configuration no longer names, and cannot be deleted there. While the account is missing, everything stays as it is.',
+                },
+                claim: {
+                    'charge-to-invoice': 'Charges of {day} are on no invoice yet.',
+                    'invoice-owed': 'Invoice {number} still owes {amount}.',
+                    'invoice-to-refund': 'Invoice {number} is still to be refunded.',
+                    'credit-to-refund': 'A credit of {amount} is still to be paid out.',
+                    'payment-reversible':
+                        'A payment can still be reversed; its period ends on {day}.',
+                },
+                forgot: {
+                    contact: 'Contact fields: {fields}',
+                    paymentMethods: 'Payment methods: {count}',
+                    paymentMethodSetups: 'Setups of a payment method that were begun: {count}',
+                    notices: 'Recipients of notices: {count}',
+                    gatewayCustomers: 'Customers at the payment account {account}: {count}',
+                    nothing: 'Nothing.',
+                },
+                records: 'Reduction records',
+                recordsNone: 'No record yet.',
+                recordUnderWay: 'Begun on {begun}, not closed yet.',
+                recordShrunk: 'Begun on {begun}, closed on {closed}. Forgotten:',
+                recordAbandoned:
+                    'Begun on {begun}, abandoned on {closed}: {because}. Forgotten until then:',
+                because: {
+                    'tenant-linked': 'a tenant was linked again',
+                    'claim-arose': 'something is open again',
                 },
             },
         },

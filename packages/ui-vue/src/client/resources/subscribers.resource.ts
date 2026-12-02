@@ -19,6 +19,7 @@ import type {
     AdminSubscriberCorrected,
     AdminSubscriberCredits,
     AdminSubscriberDeletions,
+    AdminSubscriberShrink,
     AdminSubscriberHistoryEntry,
     AdminSubscriberJoined,
     AdminSubscriberJoinPreview,
@@ -227,6 +228,18 @@ export const subscribersResource = defineResource('subscribers', {
         );
         return answer.deletions;
     },
+
+    /**
+     * What the subscriber still keeps once its tenants are gone, why, and
+     * every reduction recorded of it. Served beside the deletions, where the
+     * manifest announces `deletions.read`.
+     */
+    shrink: (http, ctx, id: string): Promise<AdminSubscriberShrink> =>
+        requestJsonBody<AdminSubscriberShrink>(
+            http,
+            `${subscriberUrl(ctx, id)}/shrink`,
+            'The state of the personal data returned no body',
+        ),
 
     /**
      * The subscriber's credits, the oldest first. Served only where the
