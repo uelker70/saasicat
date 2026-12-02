@@ -99,6 +99,21 @@ export class DrizzleSubscriberShrinkRepository implements SubscriberShrinkReposi
         return rows.map((row) => row.id);
     }
 
+    async listUnderWay(page: { limit: number; after?: string }): Promise<string[]> {
+        const rows = await this.db
+            .select({ subscriberId: subscriberShrinks.subscriberId })
+            .from(subscriberShrinks)
+            .where(
+                and(
+                    isNull(subscriberShrinks.closedAt),
+                    gt(subscriberShrinks.subscriberId, page.after ?? ''),
+                ),
+            )
+            .orderBy(asc(subscriberShrinks.subscriberId))
+            .limit(page.limit);
+        return rows.map((row) => row.subscriberId);
+    }
+
     async holdsSomethingToForget(subscriberId: string, tx?: TransactionContext): Promise<boolean> {
         const db = resolveDb(this.db, tx);
         const [holding] = await db

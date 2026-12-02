@@ -695,7 +695,8 @@ describe('a change of a subscriber that waited for its join', () => {
                     (await admin.repo.findById(admin.idOf('fabrikam'))).city,
                     (await admin.repo.findById(admin.idOf('wien'))).city,
                 ],
-                ['Graz', 'Hamburg'],
+                // The subscriber joined keeps no contact: the join emptied it.
+                ['Graz', null],
             );
         });
     }

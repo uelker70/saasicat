@@ -125,6 +125,12 @@ export {
 } from './deletion/tenant-deletion.service.js';
 export { TenantDeletionReadingService } from './deletion/tenant-deletion-reading.service.js';
 export {
+    SHRINK_CLAIM_LEASE_MS,
+    SHRINK_GATEWAY_TIMEOUT_MS,
+    SubscriberShrinkService,
+    type SubscriberShrinkRun,
+} from './deletion/subscriber-shrink.service.js';
+export {
     SubscriberClaimsReadingService,
     type SubscriberClaimsReading,
 } from './deletion/subscriber-claims-reading.service.js';

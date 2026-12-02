@@ -635,6 +635,10 @@ describe('the quarter-hourly run', () => {
     const NO_REMINDERS = { remindDue: async () => ({ told: 0, failed: 0 }) };
     /** The deletions after the reminders, which none of these cases is about either. */
     const NO_DELETIONS = { deleteDue: async () => ({ deleted: 0, halted: 0, failed: 0 }) };
+    /** The reductions after the deletions, which none of these cases is about either. */
+    const NO_REDUCTIONS = {
+        shrinkDue: async () => ({ shrunk: 0, held: 0, halted: 0, failed: 0, abandoned: 0 }),
+    };
     const quietly = (cron) => {
         // Silenced, so the error a failing run logs does not read as a failure here.
         cron.logger = new Logger('test');
@@ -647,7 +651,7 @@ describe('the quarter-hourly run', () => {
         let asked = 0;
         const service = { recordEnded: async () => ({ ended: (asked += 1) }) };
         const locked = quietly(
-            new SubscriptionEndCron(service, NO_REMINDERS, NO_DELETIONS, {
+            new SubscriptionEndCron(service, NO_REMINDERS, NO_DELETIONS, NO_REDUCTIONS, {
                 isLocked: async () => true,
             }),
         );
@@ -666,7 +670,9 @@ describe('the quarter-hourly run', () => {
                 return { ended: 0 };
             },
         };
-        const cron = quietly(new SubscriptionEndCron(service, NO_REMINDERS, NO_DELETIONS, null));
+        const cron = quietly(
+            new SubscriptionEndCron(service, NO_REMINDERS, NO_DELETIONS, NO_REDUCTIONS, null),
+        );
 
         await cron.recordAndRemind();
         await cron.recordAndRemind();

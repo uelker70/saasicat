@@ -32,6 +32,13 @@ export interface SubscriberShrinkRepository {
      */
     listCandidates(page: { limit: number; after?: string }): Promise<string[]>;
     /**
+     * The subscribers whose reduction began and has not closed, by id, a page
+     * at a time after `after`, whatever became of them since: a tenant linked
+     * meanwhile takes a subscriber out of the candidates, and its reduction
+     * still has to be closed.
+     */
+    listUnderWay(page: { limit: number; after?: string }): Promise<string[]>;
+    /**
      * Whether the subscriber holds something a reduction forgets, tenant
      * linked or not: what makes one without a tenant a candidate, asked of
      * one subscriber.

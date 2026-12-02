@@ -21,6 +21,7 @@ import { AdminManifestService, SaaSiCatModule } from '../dist/platform/index.js'
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
@@ -136,6 +137,7 @@ async function aPlatform({ adminResources = true, tenantBilling = true } = {}) {
                 subscriptionEnds: new FakeSubscriptionEndRepository(),
                 installationMark: new FakeInstallationMarkRepository(),
                 tenantDeletions: records,
+                subscriberShrinks: new FakeSubscriberShrinkRepository(),
                 mfa: {},
                 audit: { write: async () => {} },
                 rlsBypass,

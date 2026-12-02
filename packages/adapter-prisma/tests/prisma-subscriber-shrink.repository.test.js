@@ -341,6 +341,25 @@ describe('what a run met and what is read', () => {
         ]);
     });
 
+    test('the subscribers whose reduction is under way are the ones with one not closed, a page after the last', async () => {
+        const client = fakeClient();
+
+        const underWay = await new PrismaSubscriberShrinkRepository(client).listUnderWay({
+            limit: 2,
+            after: 'subscriber-0',
+        });
+
+        assert.deepEqual(underWay, [ROW.subscriberId]);
+        const asked = argsOf(client, 'root:shrink.findMany');
+        assert.deepEqual(
+            [asked.where, asked.orderBy, asked.take],
+            [{ closedAt: null, subscriberId: { gt: 'subscriber-0' } }, { subscriberId: 'asc' }, 2],
+        );
+        const first = fakeClient();
+        await new PrismaSubscriberShrinkRepository(first).listUnderWay({ limit: 2 });
+        assert.deepEqual(argsOf(first, 'root:shrink.findMany').where.subscriberId, { gt: '' });
+    });
+
     test('the open reduction is read on the transaction it is given', async () => {
         const root = fakeClient();
         const tx = fakeClient({}, 'tx');

@@ -35,6 +35,7 @@ import type {
     SubscriptionNoticeRepository,
     SubscriptionUsagePort,
     TenantDataExportPort,
+    SubscriberShrinkRepository,
     TenantDeletionRecordPort,
     TenantEraser,
     TenantExportDeliveredByTheApplication,
@@ -58,6 +59,7 @@ import {
 import { InstallationMarkService } from './deletion/installation-mark.service.js';
 import {
     deletionRecordsNotWired,
+    shrinkRecordsNotWired,
     deletionSubscribersNotWired,
     deletionTransactionsNotWired,
     erasersRefused,
@@ -65,6 +67,8 @@ import {
     keepReportNotWired,
     tenantErasersProblem,
 } from './deletion/tenant-deletion-option.js';
+import { SubscriberClaimsReadingService } from './deletion/subscriber-claims-reading.service.js';
+import { SubscriberShrinkService } from './deletion/subscriber-shrink.service.js';
 import { TenantDeletionReadingService } from './deletion/tenant-deletion-reading.service.js';
 import { TenantDeletionService } from './deletion/tenant-deletion.service.js';
 import { TenantKeepReadingService } from './deletion/tenant-keep-reading.service.js';
@@ -189,6 +193,7 @@ import {
     END_OF_SUBSCRIPTION_TOKEN,
     INSTALLATION_IDENTIFIER_TOKEN,
     INSTALLATION_MARK_PORT_TOKEN,
+    SUBSCRIBER_SHRINK_REPOSITORY_TOKEN,
     TENANT_DELETION_RECORD_PORT_TOKEN,
     TENANT_DELETION_SUBSCRIBERS_TOKEN,
     SUBSCRIPTION_RETURN_TRANSACTION_RUNNER_TOKEN,
@@ -404,13 +409,16 @@ export interface SubscriptionEndsOptions {
      * Default `true`: a run every quarter of an hour records the subscriptions
      * that ended, then reminds each tenant whose deletion day is near
      * (`SC-CANC-022`), then sets off the deletion of each tenant whose day has
-     * come (`SC-PRIV-022`) without waiting for it. Needs `ScheduleModule`; set
+     * come (`SC-PRIV-022`) and the reduction of each subscriber with whom
+     * nothing is left, without waiting for them. Needs `ScheduleModule`; set
      * `false` where none runs, or where the application calls
      * `SubscriptionEndService.recordEnded`, then
      * `DeletionReminderService.remindDue`, then
-     * `TenantDeletionService.deleteDue` from a scheduler of its own — all
-     * three, in that order, or a tenant whose subscription ended is never
-     * warned, or never deleted.
+     * `TenantDeletionService.deleteDue`, then
+     * `SubscriberShrinkService.shrinkDue` from a scheduler of its own — all
+     * four, in that order, or a tenant whose subscription ended is never
+     * warned or never deleted, or its subscriber keeps its contact data for
+     * good.
      */
     includeCron?: boolean;
     /**
@@ -450,6 +458,12 @@ export interface SubscriptionDeletionOptions {
     keep: ProviderSpec<TenantKeepReportPort>;
     /** Where each deletion is recorded, with the tenant's subscriber (`SC-PRIV-023`). */
     records: ProviderSpec<TenantDeletionRecordPort>;
+    /**
+     * Where each reduction of a subscriber to what its documents need is
+     * recorded: begun once, held by one run, and closed with what was
+     * forgotten in numbers.
+     */
+    shrinks: ProviderSpec<SubscriberShrinkRepository>;
     /** Where the subscriber a deletion is recorded with is found. */
     subscribers: ProviderSpec<SubscriberRepository>;
     /**
@@ -487,6 +501,7 @@ function refuseDeletionNotWired(deletion: SubscriptionDeletionOptions): void {
     if (erasersProblem) throw new Error(erasersRefused(option('erasers'), erasersProblem));
     if (!deletion.keep) throw new Error(keepReportNotWired(option('keep')));
     if (!deletion.records) throw new Error(deletionRecordsNotWired(option('records')));
+    if (!deletion.shrinks) throw new Error(shrinkRecordsNotWired(option('shrinks')));
     if (!deletion.subscribers) throw new Error(deletionSubscribersNotWired(option('subscribers')));
     if (!deletion.transactionRunner) {
         throw new Error(deletionTransactionsNotWired(option('transactionRunner')));
@@ -1122,6 +1137,7 @@ export class TenantBillingModule {
                 asProvider(TENANT_ERASERS_TOKEN, deletion.erasers),
                 asProvider(TENANT_KEEP_REPORT_PORT_TOKEN, deletion.keep),
                 asProvider(TENANT_DELETION_RECORD_PORT_TOKEN, deletion.records),
+                asProvider(SUBSCRIBER_SHRINK_REPOSITORY_TOKEN, deletion.shrinks),
                 asProvider(TENANT_DELETION_SUBSCRIBERS_TOKEN, deletion.subscribers),
                 asProvider(TENANT_DELETION_TRANSACTION_RUNNER_TOKEN, deletion.transactionRunner),
                 {
@@ -1132,6 +1148,8 @@ export class TenantBillingModule {
                 TenantDeletionService,
                 TenantDeletionReadingService,
                 TenantKeepReadingService,
+                SubscriberClaimsReadingService,
+                SubscriberShrinkService,
             );
         }
         const versionNotices = options.versionNotices;
@@ -1270,6 +1288,8 @@ export class TenantBillingModule {
                           InstallationMarkService,
                           TenantDeletionService,
                           TenantDeletionReadingService,
+                          SubscriberClaimsReadingService,
+                          SubscriberShrinkService,
                       ]
                     : []),
                 ...(exportDelivered ? [TenantExportDeliveryService] : []),

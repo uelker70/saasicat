@@ -19,6 +19,7 @@ import { PLAN_CATALOG_SOURCE_TOKEN } from '../dist/billing/index.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
@@ -59,6 +60,7 @@ function fakeBundle(capabilityOverrides = {}) {
             subscriptionEnds: new FakeSubscriptionEndRepository(),
             installationMark: new FakeInstallationMarkRepository(),
             tenantDeletions: new FakeTenantDeletionRepository(),
+            subscriberShrinks: new FakeSubscriberShrinkRepository(),
             mfa: spec,
             audit: spec,
             rlsBypass: spec,
@@ -227,6 +229,7 @@ describe('SaaSiCatModule persistence bundle', () => {
                 subscriptionEnds: new FakeSubscriptionEndRepository(),
                 installationMark: new FakeInstallationMarkRepository(),
                 tenantDeletions: new FakeTenantDeletionRepository(),
+                subscriberShrinks: new FakeSubscriberShrinkRepository(),
                 mfa: {
                     getSecret: async () => null,
                     setSecret: async () => {},
@@ -384,6 +387,7 @@ describe('SaaSiCatModule persistence bundle', () => {
                 subscriptionEnds: new FakeSubscriptionEndRepository(),
                 installationMark: new FakeInstallationMarkRepository(),
                 tenantDeletions: new FakeTenantDeletionRepository(),
+                subscriberShrinks: new FakeSubscriberShrinkRepository(),
                 mfa: {
                     getSecret: async () => null,
                     setSecret: async () => {},

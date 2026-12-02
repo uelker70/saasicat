@@ -6,6 +6,7 @@
 
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
     FakeTransactionRunner,
 } from '../../dist/testing/index.js';
@@ -38,6 +39,7 @@ export function aHandWiredDeletion(subscribers = { findByTenantId: async () => n
         ...aDeletion(),
         marks: new FakeInstallationMarkRepository(),
         records: new FakeTenantDeletionRepository(),
+        shrinks: new FakeSubscriberShrinkRepository(),
         subscribers,
         transactionRunner: new FakeTransactionRunner(),
     };

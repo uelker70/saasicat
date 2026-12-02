@@ -481,6 +481,19 @@ const RULE_SPECS: readonly RuleSpec[] = [
             '`SubscriberTenantDeletion` models of `@saasicat/spec`.',
     },
     {
+        id: 'subscription-ends.requires-subscriber-shrinks',
+        when: (c) => Boolean(c.options.tenantBilling),
+        assert: (c) => Boolean(declaredDeletion(c)?.shrinks ?? bundle(c)?.core?.subscriberShrinks),
+        message:
+            'tenantBilling is on, but there is nowhere to record the reduction of a subscriber ' +
+            'to what its documents need: a subscriber with whom nothing is left loses its ' +
+            'contact data and payment methods, and a reduction that is not recorded would ' +
+            'delete its customer at the gateway from two runs at once. Set ' +
+            '`tenantBilling.subscriptionEnds.deletion.shrinks` or use a bundle providing ' +
+            '`persistence.core.subscriberShrinks` — both shipped adapters do, from the ' +
+            '`SubscriberShrink` model of `@saasicat/spec`, together with `SubscriptionNotice`.',
+    },
+    {
         id: 'subscription-ends.requires-subscribers',
         when: (c) => Boolean(c.options.tenantBilling),
         assert: (c) =>

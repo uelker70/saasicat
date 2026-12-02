@@ -230,6 +230,22 @@ describe('what a run met and what is read', () => {
         assert.equal(await recordingDb().repo.findOpen('subscriber-1'), null);
     });
 
+    test('the subscribers whose reduction is under way are those with one not closed, a page after the last', async () => {
+        const { repo, statements } = recordingDb([
+            [/from "subscriber_shrinks"/i, [['subscriber-1'], ['subscriber-2']]],
+        ]);
+
+        const underWay = await repo.listUnderWay({ limit: 2, after: 'subscriber-0' });
+
+        assert.deepEqual(underWay, ['subscriber-1', 'subscriber-2']);
+        assert.equal(statements.length, 1);
+        assert.match(
+            statements[0].sql,
+            /where \("subscriber_shrinks"\."closedAt" is null and "subscriber_shrinks"\."subscriberId" > \$1\) order by "subscriber_shrinks"\."subscriberId" asc limit \$2/,
+        );
+        assert.deepEqual(statements[0].params, ['subscriber-0', 2]);
+    });
+
     test('a subscriber’s reductions are listed the latest begun first', async () => {
         const { repo, statements } = recordingDb([[/from "subscriber_shrinks"/i, [row()]]]);
 

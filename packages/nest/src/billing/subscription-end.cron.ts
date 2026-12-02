@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 
 import { MaintenanceService } from '../maintenance/maintenance.service.js';
 import { DeletionReminderService } from './deletion-reminder.service.js';
+import { SubscriberShrinkService } from './deletion/subscriber-shrink.service.js';
 import { TenantDeletionService } from './deletion/tenant-deletion.service.js';
 import { runStep } from './run-step.js';
 import { SubscriptionEndService } from './subscription-end.service.js';
@@ -13,18 +14,20 @@ import { SubscriptionEndService } from './subscription-end.service.js';
  * day is fixed then (`SC-CANC-027`) — and then reminds the administrators of
  * each tenant whose deletion day is near (`SC-CANC-022`), an end recorded in
  * the same run included — and then sets off the deletion of each tenant whose
- * day has come (`SC-PRIV-022`).
+ * day has come (`SC-PRIV-022`), and after it the reduction of each subscriber
+ * with whom nothing is left to what its documents need.
  *
  * The deletion is set off, not waited for: a store may take hours to erase,
  * and the ends and the reminders of the next quarter of an hour do not wait
- * for it. One deletion step runs at a time in a process; one still going when
- * the next is due lets it pass.
+ * for it. The reductions follow in the same step, since a tenant deleted in
+ * it may leave its subscriber due. One such step runs at a time in a process;
+ * one still going when the next is due lets it pass.
  *
  * Needs `ScheduleModule` in the application. Left out with
  * `tenantBilling.subscriptionEnds.includeCron: false` — for a CLI boot, or an
  * application that calls `SubscriptionEndService.recordEnded`,
- * `DeletionReminderService.remindDue` and `TenantDeletionService.deleteDue`
- * from a scheduler of its own.
+ * `DeletionReminderService.remindDue`, `TenantDeletionService.deleteDue` and
+ * `SubscriberShrinkService.shrinkDue` from a scheduler of its own.
  */
 @Injectable()
 export class SubscriptionEndCron {
@@ -36,6 +39,7 @@ export class SubscriptionEndCron {
         private readonly ends: SubscriptionEndService,
         private readonly reminders: DeletionReminderService,
         private readonly deletions: TenantDeletionService,
+        private readonly shrinks: SubscriberShrinkService,
         // Optional: without it maintenance is not on, and nothing pauses.
         @Optional()
         @Inject(MaintenanceService)
@@ -91,6 +95,21 @@ export class SubscriptionEndCron {
                     this.logger.log(
                         `Tenant deletions: ${run.deleted} deleted, ${run.halted} held, ` +
                             `${run.failed} to go on with.`,
+                    );
+                }
+            })
+            // After the deletions, whether or not they succeeded: a subscriber
+            // left due by an earlier run is reduced all the same.
+            .then(() =>
+                runStep(this.logger, 'Subscriber reductions', () =>
+                    this.shrinks.shrinkDue(new Date()),
+                ),
+            )
+            .then((run) => {
+                if (run && run.shrunk + run.halted + run.failed + run.abandoned > 0) {
+                    this.logger.log(
+                        `Subscriber reductions: ${run.shrunk} reduced, ${run.abandoned} abandoned, ` +
+                            `${run.halted} held by the installation's mark, ${run.failed} to go on with.`,
                     );
                 }
             })

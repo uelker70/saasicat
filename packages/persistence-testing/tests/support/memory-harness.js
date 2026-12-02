@@ -2467,6 +2467,14 @@ export function createMemoryHarness() {
                 .sort()
                 .slice(0, limit);
         },
+        async listUnderWay({ limit, after }) {
+            return state.subscriberShrinks
+                .filter((row) => row.closedAt === null)
+                .map((row) => row.subscriberId)
+                .filter((id) => after === undefined || id > after)
+                .sort()
+                .slice(0, limit);
+        },
         async holdsSomethingToForget(subscriberId) {
             return state.subscribers.some((row) => row.id === subscriberId && holdsSomething(row));
         },

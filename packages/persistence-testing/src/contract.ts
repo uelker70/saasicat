@@ -19402,6 +19402,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 'billing@muster.example',
             );
             assert.ok(await customer.methods.findActive(earlier.id), 'its payment method is gone');
+            // No candidate with its tenant, and still found by the run that closes it.
+            assert.equal(
+                (await shrinks.listCandidates({ limit: 50 })).includes(earlier.id),
+                false,
+                'a subscriber with a tenant is listed as a candidate',
+            );
+            assert.deepEqual(await shrinks.listUnderWay({ limit: 50 }), [earlier.id]);
         });
 
         // @requirement SC-ADM-027
@@ -19675,6 +19682,48 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 assert.ok(read, 'the read did not see what its transaction wrote');
                 assert.equal(await shrinks.findOpen(subscriberId), null);
                 assert.deepEqual(await shrinks.listFor(subscriberId), []);
+            });
+
+            test('the subscribers whose reduction is under way come a page at a time, each once, and none once it closed', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, createSubscriber, begin, begun } = store;
+                const first = await begun();
+                const others = [];
+                for (const legalName of ['Zweite GmbH', 'Dritte GmbH']) {
+                    const other = await createSubscriber({ legalName });
+                    begunOf(await begin(other.subscriberId));
+                    others.push(other.subscriberId);
+                }
+                // One that never began is none of them.
+                await createSubscriber({ legalName: 'Unberührt GmbH' });
+                const underWay = [subscriberId, ...others].sort();
+
+                const firstPage = await shrinks.listUnderWay({ limit: 2 });
+                const secondPage = await shrinks.listUnderWay({
+                    limit: 2,
+                    after: firstPage.at(-1),
+                });
+
+                assert.deepEqual(
+                    [firstPage, secondPage],
+                    [underWay.slice(0, 2), underWay.slice(2)],
+                );
+                assert.deepEqual(
+                    await shrinks.listUnderWay({ limit: 2, after: underWay.at(-1) }),
+                    [],
+                );
+
+                await harness.adapter.transactionRunner.run((tx) =>
+                    shrinks.close(
+                        first.id,
+                        { outcome: 'abandoned', because: 'claim-arose' },
+                        new Date('2027-03-08T02:16:00.000Z'),
+                        tx,
+                    ),
+                );
+
+                assert.deepEqual(await shrinks.listUnderWay({ limit: 50 }), [...others].sort());
             });
 
             test('a run takes a reduction on, a second one does not while the claim is fresh', async (t) => {

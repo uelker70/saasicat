@@ -6,6 +6,13 @@
 
 import type {
     CalendarDay,
+    GatewayCustomerToForget,
+    ShrunkContactField,
+    SubscriberShrinkClose,
+    SubscriberShrinkFailure,
+    SubscriberShrinkNotBegun,
+    SubscriberShrinkRecord,
+    SubscriberShrinkRepository,
     CommercialRecordCounts,
     NewTenantDeletionRecord,
     TenantCount,
@@ -94,6 +101,10 @@ import type {
     VersionChange,
 } from '@saasicat/core';
 import {
+    contactHeldBy,
+    forgottenCustomersOf,
+    shrinkForgottenColumn,
+    withCustomerForgotten,
     catalogVersionAlreadyPublished,
     bundleKeyTaken,
     catalogDraftExists,
@@ -578,6 +589,19 @@ export class FakeSubscriberRepository implements SubscriberRepository {
         if (live) this.unlink(live, at);
     }
 
+    /**
+     * Links the subscriber to `tenantId` from `at`, as a join gives the
+     * subscriber it joins into the tenant of the one joined: a test that needs
+     * a subscriber to gain a tenant calls this rather than joining two.
+     */
+    linkTenant(subscriberId: string, tenantId: string, at: Date = new Date()): void {
+        const record = this.byId.get(subscriberId);
+        if (!record)
+            throw new Error(`Linking ${tenantId}: subscriber ${subscriberId} is not kept.`);
+        this.links.push({ subscriberId, tenantId, linkedAt: at, unlinkedAt: null });
+        this.byId.set(subscriberId, { ...record, tenantId, updatedAt: at });
+    }
+
     async unlinkTenant(tenantId: string, unlinkedAt: Date): Promise<boolean> {
         const live = this.links.find(
             (link) => link.tenantId === tenantId && link.unlinkedAt === null,
@@ -830,6 +854,33 @@ export class FakeSubscriberRepository implements SubscriberRepository {
         return [...this.byId.values()].find((record) => record.tenantId === tenantId);
     }
 
+    /** Whether a tenant is linked to the subscriber now. */
+    hasLiveTenant(subscriberId: string): boolean {
+        return this.links.some(
+            (link) => link.subscriberId === subscriberId && link.unlinkedAt === null,
+        );
+    }
+
+    /**
+     * The subscribers a reduction may have something to do for, as far as this
+     * fake knows: no tenant linked, not joined into another.
+     */
+    withoutLiveTenant(): SubscriberRecord[] {
+        return [...this.byId.values()]
+            .filter((record) => !this.joined.has(record.id) && !this.hasLiveTenant(record.id))
+            .map((record) => ({ ...record }));
+    }
+
+    /** Empties the contact a reduction forgets, and says which fields held a value. */
+    forgetContact(subscriberId: string, at: Date): ShrunkContactField[] {
+        const record = this.byId.get(subscriberId);
+        if (!record) return [];
+        const held = contactHeldBy(record);
+        const emptied = Object.fromEntries(held.map((field) => [field, null]));
+        this.byId.set(subscriberId, { ...record, ...emptied, updatedAt: at });
+        return held;
+    }
+
     /** A subscriber as a join reads it, without what only the join repository knows. */
     joinSideOf(
         subscriberId: string,
@@ -891,7 +942,10 @@ export class FakeSubscriberRepository implements SubscriberRepository {
         };
         if (plan.business !== undefined) updated.business = plan.business;
         this.byId.set(into, updated);
-        this.byId.set(from, { ...joined, tenantId: null, updatedAt: joinedAt });
+        // Its contact is emptied but the country: what the other one takes of
+        // it is there, and a subscriber joined takes no change afterwards.
+        const emptied = Object.fromEntries(contactHeldBy(joined).map((field) => [field, null]));
+        this.byId.set(from, { ...joined, ...emptied, tenantId: null, updatedAt: joinedAt });
         this.joined.add(from);
         if (plan.vatIdCheck === 'adopted' && plan.adoptedVatIdCheckId) {
             this.currentVatIdCheck.set(into, plan.adoptedVatIdCheckId);
@@ -1348,6 +1402,199 @@ type MutableDeletion = {
         erasedAt: Date | null;
     }[];
 };
+
+/** A reduction as this fake keeps it. */
+type MutableShrink = {
+    -readonly [Key in keyof SubscriberShrinkRecord]: SubscriberShrinkRecord[Key];
+};
+
+/**
+ * What a subscriber holds at the gateways, which lives in no fake here: a
+ * test that keeps payment methods of its own hands them to
+ * `FakeSubscriberShrinkRepository` through this.
+ */
+export interface FakeGatewayCustomers {
+    /** The gateway customers of the subscriber's payment methods and setups. */
+    customersOf(subscriberId: string): GatewayCustomerToForget[];
+    /** Deletes the subscriber's payment methods and setups at `customers`, and counts them. */
+    forget(
+        subscriberId: string,
+        customers: readonly GatewayCustomerToForget[],
+    ): { paymentMethods: number; paymentMethodSetups: number };
+}
+
+/**
+ * In-memory `SubscriberShrinkRepository` for tests: one open reduction per
+ * subscriber, as the partial unique index holds it in the database, claims
+ * that hold until they go stale, each gateway customer marked forgotten once,
+ * and a close that empties the contact of the `FakeSubscriberRepository` it
+ * is given. Without one it knows no subscriber: none is a candidate, none has
+ * a tenant linked, and a close has no contact to empty. Payment methods live
+ * in no fake here, so a subscriber has a gateway customer only where
+ * `gatewayCustomers` says so. A transaction is the caller's, so nothing here
+ * rolls back.
+ */
+export class FakeSubscriberShrinkRepository implements SubscriberShrinkRepository {
+    readonly reductions: MutableShrink[] = [];
+    private nextId = 1;
+
+    constructor(
+        private readonly subscribers: FakeSubscriberRepository | null = null,
+        private readonly gatewayCustomers: FakeGatewayCustomers | null = null,
+    ) {}
+
+    /** Whether a reduction of the subscriber is under way, as a join asks it. */
+    reducing(subscriberId: string): boolean {
+        return this.open(subscriberId) !== undefined;
+    }
+
+    async listCandidates(page: { limit: number; after?: string }): Promise<string[]> {
+        const after = page.after;
+        return (this.subscribers?.withoutLiveTenant() ?? [])
+            .filter((subscriber) => this.holds(subscriber))
+            .map((subscriber) => subscriber.id)
+            .filter((id) => after === undefined || id > after)
+            .sort()
+            .slice(0, page.limit);
+    }
+
+    async listUnderWay(page: { limit: number; after?: string }): Promise<string[]> {
+        const after = page.after;
+        return this.reductions
+            .filter((reduction) => reduction.closedAt === null)
+            .map((reduction) => reduction.subscriberId)
+            .filter((id) => after === undefined || id > after)
+            .sort()
+            .slice(0, page.limit);
+    }
+
+    async holdsSomethingToForget(subscriberId: string): Promise<boolean> {
+        const subscriber = await this.subscribers?.findById(subscriberId);
+        return subscriber ? this.holds(subscriber) : false;
+    }
+
+    async gatewayCustomersOf(subscriberId: string): Promise<GatewayCustomerToForget[]> {
+        return this.gatewayCustomers?.customersOf(subscriberId) ?? [];
+    }
+
+    async begin(
+        subscriberId: string,
+        customers: readonly GatewayCustomerToForget[],
+        at: Date,
+    ): Promise<SubscriberShrinkRecord | SubscriberShrinkNotBegun> {
+        if (this.subscribers?.hasLiveTenant(subscriberId)) return 'tenant-linked';
+        if (this.open(subscriberId)) return 'under-way';
+        const begun: MutableShrink = {
+            id: `shrink-${this.nextId++}`,
+            subscriberId,
+            startedAt: at,
+            closedAt: null,
+            outcome: null,
+            abandonedBecause: null,
+            customers: customers.map((customer) => ({ ...customer })),
+            forgotten: null,
+            attempts: 0,
+            claimedAt: null,
+            lastFailure: null,
+        };
+        this.reductions.push(begun);
+        return { ...begun };
+    }
+
+    async claim(id: string, at: Date, staleBefore: Date): Promise<SubscriberShrinkRecord | null> {
+        const kept = this.openById(id);
+        if (!kept || (kept.claimedAt !== null && kept.claimedAt >= staleBefore)) return null;
+        kept.claimedAt = at;
+        return { ...kept };
+    }
+
+    async release(id: string, claimedAt: Date): Promise<void> {
+        const kept = this.openById(id);
+        if (kept?.claimedAt?.getTime() === claimedAt.getTime()) kept.claimedAt = null;
+    }
+
+    async markCustomerForgotten(
+        id: string,
+        gatewayAccount: string,
+        customerRef: string,
+        at: Date,
+    ): Promise<void> {
+        const kept = this.openById(id);
+        if (!kept) return;
+        kept.customers =
+            withCustomerForgotten(kept.customers, gatewayAccount, customerRef, at) ??
+            kept.customers;
+    }
+
+    async recordFailure(id: string, failure: SubscriberShrinkFailure): Promise<void> {
+        const kept = this.openById(id);
+        if (!kept) return;
+        kept.lastFailure = { ...failure };
+        kept.attempts += 1;
+    }
+
+    async close(
+        id: string,
+        close: SubscriberShrinkClose,
+        at: Date,
+    ): Promise<SubscriberShrinkRecord | 'tenant-linked' | null> {
+        const kept = this.openById(id);
+        if (!kept) return null;
+        const shrinks = close.outcome === 'shrunk';
+        if (shrinks && this.subscribers?.hasLiveTenant(kept.subscriberId)) return 'tenant-linked';
+        const gone = forgottenCustomersOf(kept.customers);
+        const deleted = this.gatewayCustomers?.forget(kept.subscriberId, gone) ?? {
+            paymentMethods: 0,
+            paymentMethodSetups: 0,
+        };
+        const contact = shrinks
+            ? (this.subscribers?.forgetContact(kept.subscriberId, at) ?? [])
+            : [];
+        Object.assign(kept, {
+            closedAt: at,
+            claimedAt: null,
+            outcome: close.outcome,
+            abandonedBecause: close.outcome === 'abandoned' ? close.because : null,
+            forgotten: shrinkForgottenColumn({
+                contact,
+                ...deleted,
+                notices: close.outcome === 'shrunk' ? close.notices : 0,
+                customers: kept.customers,
+            }),
+            customers: [],
+        });
+        return { ...kept };
+    }
+
+    async findOpen(subscriberId: string): Promise<SubscriberShrinkRecord | null> {
+        const kept = this.open(subscriberId);
+        return kept ? { ...kept } : null;
+    }
+
+    async listFor(subscriberId: string): Promise<SubscriberShrinkRecord[]> {
+        return this.reductions
+            .filter((kept) => kept.subscriberId === subscriberId)
+            .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())
+            .map((kept) => ({ ...kept }));
+    }
+
+    private holds(subscriber: SubscriberRecord): boolean {
+        return (
+            contactHeldBy(subscriber).length > 0 ||
+            (this.gatewayCustomers?.customersOf(subscriber.id).length ?? 0) > 0
+        );
+    }
+
+    private open(subscriberId: string): MutableShrink | undefined {
+        return this.reductions.find(
+            (kept) => kept.subscriberId === subscriberId && kept.closedAt === null,
+        );
+    }
+
+    private openById(id: string): MutableShrink | undefined {
+        return this.reductions.find((kept) => kept.id === id && kept.closedAt === null);
+    }
+}
 
 /**
  * In-memory `TenantDeletionRecordPort` for tests: one record per tenant, as

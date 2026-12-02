@@ -11,6 +11,7 @@ import {
     EndAtOnceService,
     PlanCatalogModule,
     SubscriptionCancellationService,
+    SubscriberShrinkService,
     SubscriptionEndCron,
     SubscriptionEndService,
     TenantBillingController,
@@ -377,6 +378,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
         'subscription-ends.requires-erasers',
         'subscription-ends.requires-keep-report',
         'subscription-ends.requires-tenant-deletions',
+        'subscription-ends.requires-subscriber-shrinks',
         'subscription-ends.requires-subscribers',
     ]);
     const violationsOf = (options) =>
@@ -462,6 +464,39 @@ describe("the application's stores a tenant is erased from, which the ends canno
         );
     });
 
+    test("with nowhere to record the reduction of a subscriber, the start is refused, naming the option and the bundle's member; either is enough", () => {
+        const options = withDeletion(aDeletion());
+        const { subscriberShrinks: _shrinks, ...core } = options.persistence.core;
+        const bare = { ...options, persistence: { ...options.persistence, core } };
+
+        const [violation, ...others] = violationsOf(bare);
+
+        assert.deepEqual(others, []);
+        assert.equal(violation?.id, 'subscription-ends.requires-subscriber-shrinks');
+        assert.match(
+            String(violation.message),
+            /`tenantBilling\.subscriptionEnds\.deletion\.shrinks` or use a bundle providing `persistence\.core\.subscriberShrinks`/,
+        );
+        const named = withDeletion({ ...aDeletion(), shrinks: {} });
+        assert.deepEqual(
+            violationsOf({ ...named, persistence: { ...named.persistence, core } }),
+            [],
+        );
+        assert.deepEqual(violationsOf(options), []);
+    });
+
+    test('where tenants are served, the run that reduces subscribers is composed, and the quarter-hourly run is handed it', async () => {
+        const moduleRef = await Test.createTestingModule({
+            imports: [SaaSiCatModule.forRoot(bootable(withEnds(undefined)))],
+        }).compile();
+
+        const shrinks = moduleRef.get(SubscriberShrinkService, { strict: false });
+
+        assert.ok(shrinks instanceof SubscriberShrinkService);
+        assert.equal(moduleRef.get(SubscriptionEndCron, { strict: false }).shrinks, shrinks);
+        await moduleRef.close();
+    });
+
     test('tenant billing wired by hand is refused the same way, naming each option it lacks', () => {
         const wiredWith = (deletion) =>
             TenantBillingModule.forRoot({
@@ -476,7 +511,14 @@ describe("the application's stores a tenant is erased from, which the ends canno
                     deletion,
                 },
             });
-        for (const option of ['erasers', 'keep', 'records', 'subscribers', 'transactionRunner']) {
+        for (const option of [
+            'erasers',
+            'keep',
+            'records',
+            'shrinks',
+            'subscribers',
+            'transactionRunner',
+        ]) {
             assert.throws(
                 () => wiredWith({ ...aHandWiredDeletion(), [option]: undefined }),
                 (error) =>

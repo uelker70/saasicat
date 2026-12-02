@@ -138,6 +138,16 @@ export class PrismaSubscriberShrinkRepository implements SubscriberShrinkReposit
         return candidates.slice(0, page.limit);
     }
 
+    async listUnderWay(page: { limit: number; after?: string }): Promise<string[]> {
+        const rows = await this.db().subscriberShrink.findMany({
+            where: { closedAt: null, subscriberId: { gt: page.after ?? '' } },
+            select: { subscriberId: true },
+            orderBy: { subscriberId: 'asc' },
+            take: page.limit,
+        });
+        return rows.map((row) => row.subscriberId);
+    }
+
     /**
      * One statement, which Prisma's query API cannot express: a notice names
      * its tenant, not its subscriber, so the notices of a subscriber are those

@@ -15,13 +15,15 @@ import {
     type TransactionContext,
 } from '@saasicat/core';
 
-import { SUBSCRIBER_REPOSITORY_TOKEN } from '../../subscriber/subscriber.tokens.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from '../charges/subscriber-charge.tokens.js';
 import { SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN } from '../invoices/invoice-collection.tokens.js';
 import { subscriberInvoiceStandingsOf } from '../invoices/subscriber-invoice-standings.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from '../invoices/subscription-invoice.tokens.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
-import { SUBSCRIBER_SHRINK_REPOSITORY_TOKEN } from '../tenant-billing.tokens.js';
+import {
+    SUBSCRIBER_SHRINK_REPOSITORY_TOKEN,
+    TENANT_DELETION_SUBSCRIBERS_TOKEN,
+} from '../tenant-billing.tokens.js';
 
 /** What is left between a subscriber and the operator, and what follows from it. */
 export interface SubscriberClaimsReading {
@@ -44,7 +46,7 @@ export interface SubscriberClaimsReading {
 @Injectable()
 export class SubscriberClaimsReadingService {
     constructor(
-        @Inject(SUBSCRIBER_REPOSITORY_TOKEN)
+        @Inject(TENANT_DELETION_SUBSCRIBERS_TOKEN)
         private readonly subscribers: Pick<SubscriberRepository, 'findById'>,
         @Inject(SUBSCRIBER_SHRINK_REPOSITORY_TOKEN)
         private readonly shrinks: Pick<SubscriberShrinkRepository, 'holdsSomethingToForget'>,

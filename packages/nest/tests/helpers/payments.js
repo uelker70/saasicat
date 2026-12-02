@@ -32,6 +32,7 @@ import {
     FakeSubscriberRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
 } from '../../dist/testing/index.js';
 import { aDeletion } from './installation-mark.js';
@@ -506,6 +507,7 @@ export function composablePersistence() {
             subscriptionEnds: new FakeSubscriptionEndRepository(),
             installationMark: new FakeInstallationMarkRepository(),
             tenantDeletions: new FakeTenantDeletionRepository(),
+            subscriberShrinks: new FakeSubscriberShrinkRepository(),
             mfa: {},
             audit: {},
             rlsBypass: {},
