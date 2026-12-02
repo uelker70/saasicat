@@ -1,4 +1,4 @@
-import { type BillingCycle, type CancellationNoticePeriods } from '@saasicat/core';
+import { noticeClosesAt, type BillingCycle, type CancellationNoticePeriods } from '@saasicat/core';
 
 import {
     advanceOneCycle,
@@ -23,8 +23,10 @@ import { windowOpenedBy, type WindowAChangeOpens } from './scheduled-change.js';
 // The default notice period is zero, which makes the third fact impossible.
 // Most installations should leave it there: it is the reading a customer
 // expects, and the one that generates no disputes.
-
-const DAY_MS = 86_400_000;
+//
+// The notice is counted in calendar days in the installation's zone, and the
+// last day it leaves is in time at any hour (`lastDayToCancelFor`): that day
+// is what the tenant's page names as the deadline.
 
 export interface CancellationInput {
     /** When the customer declared it. */
@@ -35,8 +37,17 @@ export interface CancellationInput {
     minimumTermUntil: Date | null;
     /** Needed only to find the following period end when notice has passed. */
     billingCycle: BillingCycle;
-    /** Days before the term end after which a cancellation is too late. */
+    /**
+     * Calendar days of notice before the term end: a cancellation declared
+     * after the term's last day less these days is too late.
+     */
     noticePeriodDays: number;
+    /**
+     * The installation's zone, which the days of notice are counted in and
+     * the last day to cancel is named in — the zone a tenant's page reads
+     * every day in (`SC-UI-028`), whatever calendar the window is billed in.
+     */
+    timeZone: string;
     /**
      * The calendar the subscription is billed in: its zone and the day of the
      * month (`billingCalendarOf`).
@@ -71,7 +82,12 @@ export interface CancellationDecision {
     termEndsAt: Date;
     /** True when the notice window had already closed. */
     afterNoticeDeadline: boolean;
-    /** The moment after which a cancellation lands one period later. */
+    /**
+     * The moment from which a cancellation lands one period later: the start
+     * of the day after the last day to cancel, in the installation's zone, so
+     * the day before it (`daysAround(…).until`) is the last day to cancel.
+     * Null without notice.
+     */
     noticeDeadline: Date | null;
 }
 
@@ -109,12 +125,13 @@ export function decideCancellation(input: CancellationInput): CancellationDecisi
         };
     }
 
-    const noticeDeadline = new Date(termEndsAt.getTime() - noticePeriodDays * DAY_MS);
-    if (now <= noticeDeadline) {
+    const noticeDeadline = noticeClosesAt(termEndsAt, noticePeriodDays, input.timeZone);
+    if (now < noticeDeadline) {
         return { effectiveAt: termEndsAt, termEndsAt, afterNoticeDeadline: false, noticeDeadline };
     }
 
-    // Far enough that the notice is actually served, not exactly one period on.
+    // Far enough that the notice is actually served, not exactly one period on:
+    // the first period end whose own last day to cancel is today or later.
     //
     // One step is right whenever the notice is shorter than the period, which
     // is the case an installation should configure. Where it is not — 60 days
@@ -154,7 +171,7 @@ export function decideCancellation(input: CancellationInput): CancellationDecisi
             opened = true;
         }
         effectiveAt = advanceOneCycle(effectiveAt, rhythm, stepping);
-    } while (effectiveAt.getTime() - now.getTime() < noticePeriodDays * DAY_MS);
+    } while (now >= noticeClosesAt(effectiveAt, noticePeriodDays, input.timeZone));
     return { effectiveAt, termEndsAt, afterNoticeDeadline: true, noticeDeadline };
 }
 
@@ -229,8 +246,9 @@ export interface CancellableSubscription {
  * it on the spot would take the trial away as the price of saying they do not
  * want to convert.
  *
- * `timeZone` is the installation's: a change scheduled on the subscription
- * opens its window there (`CancellationInput.windowAChangeOpens`).
+ * `timeZone` is the installation's: the days of notice are counted there,
+ * and a change scheduled on the subscription opens its window there
+ * (`CancellationInput.windowAChangeOpens`).
  */
 export function decideCancellationFor(
     sub: CancellableSubscription,
@@ -247,6 +265,7 @@ export function decideCancellationFor(
         minimumTermUntil: isTrial ? null : sub.minimumTermUntil,
         billingCycle: sub.billingCycle,
         noticePeriodDays: isTrial ? 0 : noticePeriodDays,
+        timeZone,
         calendar: billingCalendarOf(sub),
         windowAChangeOpens: windowOpenedBy(sub, timeZone),
     });

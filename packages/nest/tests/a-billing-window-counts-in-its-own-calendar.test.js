@@ -384,6 +384,7 @@ describe('a cancellation that misses the notice window of a window counted in Be
             minimumTermUntil: at(BOUNDARY.feb28),
             billingCycle: 'MONTHLY',
             noticePeriodDays: 14,
+            timeZone: BERLIN,
             calendar: berlin(31),
         });
         assert.equal(decision.afterNoticeDeadline, true, 'the case under test did not arise');
@@ -404,6 +405,7 @@ describe('a cancellation that misses the notice window of a window counted in Be
             },
             at('2026-01-25T00:00:00Z'),
             40,
+            BERLIN,
         );
         assert.equal(isoOf(decision.effectiveAt), BOUNDARY.mar31);
     });
@@ -422,6 +424,7 @@ describe('a cancellation that misses the notice window of a window counted in Be
                 },
                 at('2026-01-25T00:00:00Z'),
                 40,
+                BERLIN,
             );
             assert.equal(isoOf(decision.effectiveAt), BOUNDARY.mar31, `anchor ${billingAnchorDay}`);
         }
@@ -445,7 +448,7 @@ const retiringSubscription = (overrides = {}) => ({
     pendingBillingCycle: null,
     pendingEffectiveAt: null,
     pendingChangeVersionId: null,
-    planVersion: { id: 'pv-1' },
+    planVersion: { id: 'pv-1', features: [] },
     ...overrides,
 });
 
@@ -511,6 +514,7 @@ describe('a retirement told to a subscription counted in Berlin', () => {
                 retiringSubscription({ billingAnchorDay }),
                 toldAt,
                 BERLIN,
+                [],
             );
             assert.equal(isoOf(reach.effectiveAt), BOUNDARY.may31, `anchor ${billingAnchorDay}`);
         }

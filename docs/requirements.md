@@ -109,11 +109,11 @@ properties it has while doing it.
 | --- | -------------------------------------------- | ------------ | ------- |
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
-| 3   | Plans and their versions                     | `SC-PLAN-…`  | 29      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 67      |
+| 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 68      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 53      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 27      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 34      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 28      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 107     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 26      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 742 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
-🔵 65 superseded, 🔴 7 withdrawn.
+Of 746 entries: 🟢 650 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+🔵 67 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -158,9 +158,11 @@ Of 742 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-PRIV-023](#sc-priv-023--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
-🔵 **Superseded** — [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
+🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
+[SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-015](#sc-bun-015--ending-with-the-plan-is-not-a-cancellation),
 [SC-BUN-016](#sc-bun-016--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
+[SC-BUN-020](#sc-bun-020--an-add-on-whose-contents-a-tenant-already-has-raises-a-warning-not-a-refusal),
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
 [SC-BUN-040](#sc-bun-040--an-add-on-retirements-date-is-an-end-of-the-bookings-own-period-three-months-on),
 [SC-BUN-047](#sc-bun-047--the-operator-sees-how-far-each-add-on-retirement-has-come),
@@ -232,7 +234,7 @@ Of 742 entries: 🟢 648 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 742 requirements. Do not edit by hand:
+Generated from `requirements/` — 746 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -1944,13 +1946,6 @@ _Tested by:_
         - a superseded version takes bookings only within a last day it carries
         - an absent date does not close the window, and dates may come as strings
         - agrees with the WHERE clause on every combination around the boundaries
-- `packages/nest/tests/a-bundle-preview-reads-the-plan-on-sale.test.js`
-    - the plan a bundle preview compares with
-        - is the version on sale at the moment of the preview, not the newest published
-        - warns where the version on sale already includes a feature of the bundle
-        - a bundle the plan does not cover gets no redundancy warning
-        - a plan with nothing on sale leaves the hint out and still answers
-        - with no plan repository at all it still answers
 - `packages/nest/tests/public-marketing-catalog-bundles.test.js`
     - PublicMarketingCatalogService — Plans (validFrom tolerance)
         - live plan version with validFrom=NULL appears in the catalog
@@ -2334,57 +2329,22 @@ _Tested by:_
 
 ### SC-PLAN-027 — The catalogue, every price and every booking name the same version at the same moment
 
-🟢 💰 Which version of a plan is on sale is decided once, by its dates: published, begun, not past its
-last day, not ended, and — once superseded — only within a last day it carries, so a version that
-has been replaced never comes back on sale when its successor ends. The tenant's plan list, the
-plan-change preview, the public catalogue, checkout, the add-on preview, a booking and the offer to
-existing subscribers all ask that one question, so the version a customer is shown is the one they
-are bound to. A version published today that starts next month goes on sale on that day — without a
-restart, like everything published while the application runs (`SC-PLAN-026`) — and until then its
-predecessor stays on sale. The dates always apply: no setting leaves them out.
+🔵 _(Superseded on 2026-12-01 by `SC-PLAN-030`.)_ 💰 Which version of a plan is on sale is decided
+once, by its dates: published, begun, not past its last day, not ended, and — once superseded — only
+within a last day it carries, so a version that has been replaced never comes back on sale when its
+successor ends. The tenant's plan list, the plan-change preview, the public catalogue, checkout, the
+add-on preview, a booking and the offer to existing subscribers all ask that one question, so the
+version a customer is shown is the one they are bound to. A version published today that starts next
+month goes on sale on that day — without a restart, like everything published while the application
+runs (`SC-PLAN-026`) — and until then its predecessor stays on sale. The dates always apply: no
+setting leaves them out.
 
 _Source:_ #357
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/core/tests/active-plan-version-query.test.js`
-    - buildActivePlanVersionWhere
-        - a superseded version only within a last day it carries
-    - isVersionActiveAt — the same window, for a row already read
-        - a superseded version takes bookings only within a last day it carries
-- `packages/nest/tests/a-bundle-preview-reads-the-plan-on-sale.test.js`
-    - the plan a bundle preview compares with
-        - is the version on sale at the moment of the preview, not the newest published
-        - warns where the version on sale already includes a feature of the bundle
-        - a bundle the plan does not cover gets no redundancy warning
-        - a plan with nothing on sale leaves the hint out and still answers
-        - with no plan repository at all it still answers
-- `packages/nest/tests/a-newer-version-is-offered.test.js`
-    - the version offered is the one a booking made now would bind
-        - by its validity window, not the newest published
-- `packages/nest/tests/a-plan-published-after-boot-is-read-at-once.test.js`
-    - the plans a running application reads
-        - each read asks for the versions on sale at the moment it is made
-- `packages/nest/tests/an-offer-is-priced-from-the-catalogue.test.js`
-    - the plan version checkout prices
-        - is the one on sale at the moment the offer is priced
-        - a repository that cannot say which version is on sale stops the start
-- `packages/nest/tests/entitlement-service.test.js`
-    - EntitlementService — deriveLimits + Resolution
-        - TRIAL: the plan the trial grants is read at its version on sale at that moment
-- `packages/nest/tests/plan-change-preview.test.js`
-    - a subscriber on an older version of the plan
-        - is quoted a change at a version the change can name › another plan at the version on sale
-          now, priced from that version and named by it
-
-<!-- END proof -->
 
 ### SC-PLAN-028 — The admin says whether a version is on sale by the rule a booking follows
 
 🟢 Every admin screen that shows where a plan or add-on version stands says it by the rule the
-platform sells by (`SC-PLAN-027`, `SC-BUN-035`): a draft, on sale from a day, on sale — until its
+platform sells by (`SC-PLAN-030`, `SC-BUN-035`): a draft, on sale from a day, on sale — until its
 last day where one is known — or off sale since a day. A predecessor whose successor starts next
 month reads as on sale until then, not as superseded, and the plan list, the plan detail, the
 matrix, the marketing page and the add-on pages give the same answer for the same version at the
@@ -2464,6 +2424,58 @@ _Tested by:_
         - is refused while a move is past its date and not made, whatever end is asked for
         - is allowed for a version no retirement names
         - is asked by the catalogue before it ends a version, which writes nothing when refused
+
+<!-- END proof -->
+
+### SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
+
+🟢 💰 Which version of a plan is on sale is decided once, by its dates: published, begun, not past its
+last day, not ended, and — once superseded — only within a last day it carries, so a version that
+has been replaced never comes back on sale when its successor ends. The tenant's plan list, the
+plan-change preview, the public catalogue, checkout, a booking and the offer to existing subscribers
+all ask that one question, so the version a customer is shown is the one they are bound to. A
+version published today that starts next month goes on sale on that day — without a restart, like
+everything published while the application runs (`SC-PLAN-026`) — and until then its predecessor
+stays on sale. The dates always apply: no setting leaves them out. An add-on is not measured against
+the version on sale: what it would add is read against the version the subscription is bound to
+(`SC-SUB-024`), because that is what the tenant has.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/active-plan-version-query.test.js`
+    - buildActivePlanVersionWhere
+        - a superseded version only within a last day it carries
+    - isVersionActiveAt — the same window, for a row already read
+        - a superseded version takes bookings only within a last day it carries
+- `packages/nest/tests/a-bundle-preview-reads-the-version-the-subscription-is-bound-to.test.js`
+    - what an add-on would add to the plan
+        - is read against the version bound where it holds the add-on and the version on sale does
+          not
+        - is read against the version bound where the version on sale holds the add-on and it does
+          not
+        - is read against the version bound when a cancellation is undone
+        - names what the version bound holds of it where that is part
+- `packages/nest/tests/a-newer-version-is-offered.test.js`
+    - the version offered is the one a booking made now would bind
+        - by its validity window, not the newest published
+- `packages/nest/tests/a-plan-published-after-boot-is-read-at-once.test.js`
+    - the plans a running application reads
+        - each read asks for the versions on sale at the moment it is made
+- `packages/nest/tests/an-offer-is-priced-from-the-catalogue.test.js`
+    - the plan version checkout prices
+        - is the one on sale at the moment the offer is priced
+        - a repository that cannot say which version is on sale stops the start
+- `packages/nest/tests/entitlement-service.test.js`
+    - EntitlementService — deriveLimits + Resolution
+        - TRIAL: the plan the trial grants is read at its version on sale at that moment
+- `packages/nest/tests/plan-change-preview.test.js`
+    - a subscriber on an older version of the plan
+        - is quoted a change at a version the change can name › another plan at the version on sale
+          now, priced from that version and named by it
 
 <!-- END proof -->
 
@@ -3163,7 +3175,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -3188,6 +3200,8 @@ _Tested by:_
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+    - an add-on the tenant already holds is refused on the screen, by its code
+        - in ${locale}, naming what covers it, and the booking cannot be confirmed
 
 <!-- END proof -->
 
@@ -3295,32 +3309,192 @@ _Tested by:_
 
 ### SC-BUN-020 — An add-on whose contents a tenant already has raises a warning, not a refusal
 
-🟢 Whether the overlap comes from the plan or from another booking, the tenant is told they would pay
-twice. Where a selection is fully covered by what is already chosen, it is dropped from the price
-and from the booking rather than sold.
+🔵 _(Superseded on 2026-12-01 by `SC-BUN-068`.)_ Whether the overlap comes from the plan or from
+another booking, the tenant is told they would pay twice. Where a selection is fully covered by what
+is already chosen, it is dropped from the price and from the booking rather than sold.
 
 _Source:_ #212
+
+### SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+
+🟢 💰 An add-on every feature of which the tenant already holds — through the plan it booked or
+through another add-on that is running — is refused by the platform on every path of its own that
+would sell it: a booking, the withdrawal of a cancellation, a checkout offer when it is priced and
+when it is concluded, and a contract written with a line the contract in force does not carry. The
+refusal names what covers it, and the tenant's store shows the same judgement before anything is
+booked. It is refused as well where a plan the subscription is about to move to covers it, which the
+preview says before the booking is made. Covered is measured against the plan the subscription
+booked, in the version it is bound to, not against a plan a trial, a pilot or a wait on sales grants
+over it for the time being: an add-on needed once a trial ends can be booked during the trial.
+Quotas do not count, and an add-on without features is never covered. One that overlaps only in part
+is sold, and the tenant is told before they confirm which features they would pay for twice. An
+add-on that was running before stays in its contract and can be cancelled like any other, and the
+line of a cancelled add-on is never refused.
+
+_Source:_ #539
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/core/tests/a-covered-add-on-names-what-covers-it.test.js`
+    - resolveBundleCoverage — one add-on beside the plan and the other bookings
+        - covered by the plan alone, which is named
+        - covered by another booking alone, which is named and the plan is not
+        - covered by the plan and a booking together, both named
+        - a feature the plan and a booking both hold is the plan’s
+        - a feature two bookings hold is the first one’s; bookings are named in the order given
+        - every feature but one held elsewhere is not covered, and names what overlaps
+        - nothing in common is not covered and names nothing
+        - an add-on without features — quotas only — is never covered
+        - a feature listed twice is named once
+    - coveredBundlesInSelection — a selection measured against the plan and the rest of it
+        - drops exactly the members selectChargeableBundles leaves out
+        - under mutual coverage the earlier one in the selection order falls, named by the later
+        - sortOrder decides which of two mutually covering members falls
+        - a member is named against the kept members only, not one dropped before it
+        - a member covered by the plan and a kept member names both
+        - a partly overlapping member stays, and a selection without cover drops nothing
+- `packages/nest/tests/a-bundle-preview-reads-the-version-the-subscription-is-bound-to.test.js`
+    - what an add-on would add to the plan
+        - is read against the version bound where it holds the add-on and the version on sale does
+          not
+        - is read against the version bound where the version on sale holds the add-on and it does
+          not
+        - is read against the version bound when a cancellation is undone
+        - names what the version bound holds of it where that is part
+    - what an add-on would add while an arrangement grants another plan
+        - in a trial, is read against the plan booked: an add-on needed once it ends can be booked
+        - waiting on sales, is read against the plan booked: what it holds is refused
+- `packages/nest/tests/a-contract-refuses-only-the-covered-add-on-it-adds.test.js`
+    - a first contract, with no contract in force
+        - refuses an add-on the plan holds every feature of, and writes nothing
+        - is refused when asked before the change, as a composition
+        - writes an add-on the plan holds every feature of but one
+        - writes an add-on that brings quotas only
+        - names the other add-on that holds the features
+        - names the plan first where the plan and another add-on hold the features together
+        - of two that cover each other, refuses the one a browser drops, whichever comes first
+          (${order.join(', ')})
+    - a successor, beside the contract in force
+        - refuses an add-on it adds that the plan covers
+        - refuses an add-on it adds that a carried one covers, naming that one
+        - refuses an added add-on a carried one covers, even where the order would keep the added
+          one
+        - asks for the contract in force on the day the new one takes effect
+        - continues a covered add-on the contract in force carries › when another add-on is booked
+          beside it
+        - continues a covered add-on the contract in force carries › when it is itself cancelled and
+          keeps its line until the cancellation lands
+        - continues a covered add-on the contract in force carries › when another add-on is
+          cancelled
+        - continues a covered add-on the contract in force carries › when the operator composes the
+          contract again in full
+        - continues a covered add-on the contract in force carries › when its booking moves to its
+          next version
+        - continues a covered add-on the contract in force carries › when the plan it moves to
+          covers it
+        - refuses a plan change whose plan covers an add-on the contract in force does not carry
+    - a covered add-on whose cancellation is declared
+        - goes into a first contract, and runs to its date there
+        - goes into a successor that does not carry it
+        - lets no other covered add-on through: only its own cancellation counts
+        - still covers another add-on the contract adds, because it runs until its date
+        - is never the one of two covering each other that falls, even where the order would drop it
+        - lets an added add-on that covers it through, together with it
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - an add-on the tenant already holds
+        - is refused where the plan holds every feature of it, naming the plan
+        - is refused where another add-on running holds it, naming that add-on
+        - is refused where the plan and another add-on hold it together, naming both, the plan first
+        - is refused where the add-on holding it is cancelled and still running
+        - is booked where the add-on that held it has ended
+        - is measured against the plan it is booked beside, not one it is handed
+        - a second version of an add-on running is refused as booked, not as covered by itself
+    - an add-on that overlaps the tenant’s in part
+        - is booked where one feature of it is new: the last one decides
+        - is booked where nothing of it overlaps
+        - of quotas alone is never covered, whatever the plan holds
+    - what the store is told of an add-on
+        - covered by the plan, it names the plan
+        - covered by another add-on running, it names that add-on
+        - covered by the two together, it names both, the plan first
+        - overlapping in part, it is sold, and the features paid for twice are named
+        - with nothing held, it is bookable
+        - of quotas alone, it is bookable
+        - an add-on cancelled and still running covers it; one that has ended does not
+        - a version of the same add-on running does not cover the next one
+        - asked about nothing, it says nothing
+        - is covered exactly where the booking is refused as covered, naming the same
+    - its preview
+        - blocks a covered add-on with the refusal the booking gives, and names what holds each
+          feature
+        - warns of an add-on that overlaps in part, and lets it be booked
+        - says nothing of an add-on of quotas alone
+    - undoing the cancellation of an add-on, which books it again
+        - is refused where the plan has come to hold every feature of it
+        - is refused where another add-on running holds it
+        - goes through where it overlaps in part
+        - is not covered by the booking itself
+    - an add-on a plan the subscription is set to move to holds
+        - is refused where a scheduled change moves it to that plan
+        - is refused where a retirement moves it to a replacement that holds it
+        - is booked where that plan holds it in part
+        - is booked where the subscription ends on the day of the move, which then never lands
+        - is refused for not running there first, where it can neither run there nor add anything
+        - is shown in the preview with the refusal the booking gives
+    - a sign-up choosing add-ons together
+        - books, of two that cover each other, the one the browser charges for — in either order
+        - books the larger of two where one holds the other, and says why the smaller is not
+        - books none the plan covers, and says so
+        - lets one not sold beside the plan cover nothing: the one that is sold is booked
+        - lets one the booking refuses cover nothing — ${name}: the one it holds is booked
+        - lets one the tenant holds already cover nothing: what holds both is named, not it
+        - books every one where none covers another
+- `packages/nest/tests/a-tenant-clears-a-covered-add-on-by-cancelling-it.test.js`
+    - the first contract is refused while the covered add-on runs uncancelled
+    - cancelled, the add-on lets the first contract through, billed until the end of its term
+    - once the cancellation has landed, a contract written then has no line of it
+- `packages/nest/tests/an-offer-sells-no-add-on-the-tenant-already-holds.test.js`
+    - an offer is not made with an add-on it already holds
+        - where the plan version it binds holds it, naming the plan, and nothing is stored
+        - nor priced for a preview
+        - where another add-on of the offer holds it, the one the browser leaves out — in either
+          order
+        - where the plan and another add-on of the offer hold it together, naming both
+        - but is made where an add-on overlaps in part
+        - and one without add-ons as before
+    - an offer is not changed to hold an add-on it already holds
+        - and stays as it was
+    - an offer is not concluded with an add-on the tenant already holds
+        - where an add-on the tenant has running holds it, naming that add-on, and the offer stays
+          open
+        - but is concluded where the add-on running is the one the offer names
+        - and where the add-on running overlaps it in part
+        - and where the add-on that held it has ended
+        - where it was priced before such an add-on was refused: with that refusal, not as prices
+          that changed
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - SubscriptionBundlePreviewService — previewAdd
-        - proration: prorated amount until period end + next-period price
-        - YEARLY cycle uses yearlyNet, plan-specific pricing override wins
-        - TRIAL: no proration (no paid period yet)
-        - the preview quotes no commitment, because a booking makes none
-        - the preview quotes a commitment an operator configured
-        - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
-        - requires (#35): uncovered dependency → missingRequires + blocker
-        - requires: coverage by plan or active bundle → no blocker
-        - requires: without CatalogEntryRepository no check (graceful)
-        - self-service policy: sales-only bundle → blocker BUNDLE_NOT_SELF_SERVICE
-        - blocker: plan-incompatible + already booked
-        - unknown bundle version → NotFound
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
+- `packages/ui-vue-tenant/tests/component/the-store-shows-what-the-server-says-is-held.test.ts`
+    - an add-on the server says is covered
+        - offers no booking, and says in words that it is included in the plan
+        - names the add-on running that covers it
+        - names the plan and the add-on where the two cover it together
+        - says so in German, addressing the reader formally
+        - waiting on sales on a smaller plan than the one booked, it is still covered
+        - covered beats a feature it needs: the reason it cannot be booked is the coverage
+    - an add-on the server says overlaps in part
+        - is offered, and names the features that would be paid for twice and what holds them
+        - says so in German
+    - an add-on the server says nothing of the tenant holds
+        - is offered, with no reason beside it
+        - in a trial granting a larger plan that holds it, it is still offered
+    - the plan section
+        - hands the store what the server judged, and the store says it
+        - asks again once an add-on is booked, because a booking can cover another
 
 <!-- END proof -->
 
@@ -3344,7 +3518,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -3531,7 +3705,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -3873,7 +4047,7 @@ _Tested by:_
 
 ### SC-BUN-035 — An add-on is on sale by its dates, in the catalogue and at booking alike
 
-🟢 💰 Which version of an add-on is on sale is decided by its dates, as for a plan (`SC-PLAN-027`):
+🟢 💰 Which version of an add-on is on sale is decided by its dates, as for a plan (`SC-PLAN-030`):
 published, begun, not past its last day, and — once superseded — only within a last day it carries.
 A draft, a version whose start is still to come and one whose successor has taken over are not on
 offer, and a predecessor stays on offer until the day its successor starts. The public catalogue,
@@ -4626,6 +4800,7 @@ _Tested by:_
         - refuses a change of plan landing before the date, naming the add-on and its date
         - names the date as the installation’s day, and says it is a day
         - and a change of rhythm alone, but not a change landing on the date itself
+        - is refused the same way where the plan it changes to is one nothing reads any more
         - refuses where a retirement moves it to another plan before the date
         - but not where it moves it to another version of the same plan
     - a subscription that changes while the switch is decided
@@ -4729,10 +4904,14 @@ _Tested by:_
         - reminds a trial, which cannot switch before it ends
         - a reminder the application could not send is sent by the next run
         - a reminder that cannot be put together fails for that booking alone
+        - reminds a booking whose plan changes to one nothing reads any more, beside the other
         - runs across tenants: the reminder is sent inside the bypass
         - the operator sees how many were reminded: reminders that reached somebody
     - the quarter-hour run and the add-on reminders
         - reminds add-on bookings after the plans and before any move
+    - the day of an add-on reminder
+        - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
+          the date
 
 <!-- END proof -->
 
@@ -6619,7 +6798,8 @@ _Tested by:_
     - whether staying put costs a subscription something
         - ${what}
     - when the reminder is due
-        - 14 days before the date, at its time of day
+        - at the start of the day 14 calendar days before the day of the date
+        - in the installation's zone, ${what}
         - from that moment until the date, and not a millisecond either side
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where retiring is wired, it also takes effect
@@ -6642,6 +6822,9 @@ _Tested by:_
           maintenance
         - a step of the quarter-hour run that fails holds up none of the others
         - the operator sees how many were reminded: reminders that reached somebody
+    - the day of the reminder
+        - is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of
+          the date
 - `packages/ui-vue/tests/an-operator-retires-a-version.test.js`
     - how a preview reads
         - how far a retirement has come says how many were reminded, last and beside the states
@@ -8072,7 +8255,7 @@ _Tested by:_
     - a scheduled change whose contract is written
         - is applied, and its contract records what was agreed when it was scheduled
         - is asked of its whole contract first: the plan, the version quoted, the rhythm, from the
-          run
+          moment it was scheduled for
     - a scheduled change whose contract is refused before it is written
         - is not written, stays due, and is audited with the contract’s reason
         - is tried again by every run, and audited once
@@ -8121,6 +8304,62 @@ _Tested by:_
       contract’s reason
     - an activation whose contract the store fails to write after it stands, and nothing is taken
       back
+
+<!-- END proof -->
+
+### SC-CHG-028 — A scheduled change takes effect when it was scheduled for, however late it is made
+
+🟢 💰 A change scheduled for a later moment takes effect at that moment, however late the run that
+makes it comes: the window it opens begins there, in the installation's time zone, and the contract
+it ends in begins with it, so no hours lie between the old window and the new, and every date shown
+in advance stands. A change scheduled for ten to midnight on 31 January in Berlin and made at two
+the next morning is billed on the 31st; its next period begins at ten to midnight on 28 February.
+Two things stop it. Where a contract that began at or after that moment is in force, the change
+takes effect when the run makes it: a contract cannot begin before one that is already in force. And
+where the subscription's cancellation has landed before the run comes, the change is not made at
+all.
+
+_Source:_ #543
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-scheduled-change-beside-a-contract-written-while-it-was-due.test.js`
+    - a scheduled change and the contract in force when it was scheduled for
+        - a contract in force since long before: the change takes effect at the moment it was
+          scheduled for
+        - no contract at all: the change takes effect at the moment it was scheduled for, with its
+          contract
+        - a contract that had ended before that moment: the change takes effect at it, with its
+          contract
+    - a scheduled change and a contract that began at or after the moment it was scheduled for
+        - ${what}: the change takes effect when the run makes it, and is made once
+        - the first contract, concluded ahead to begin at that very moment: the change takes effect
+          when the run makes it
+        - the contract the change was scheduled under is in force at no moment once it was
+          superseded
+- `packages/nest/tests/a-scheduled-change-takes-effect-when-it-was-scheduled-for.test.js`
+    - a scheduled change, whenever the run comes
+        - opens its window and its contract at the moment it was scheduled for — run ${when}
+        - keeps the time of day it was scheduled for when the clocks change before the run
+        - in an installation that names no zone, opens it in UTC at that moment
+        - opens it in the installation’s zone, whatever zone the window it ends recorded
+        - counts the window it opens in the rhythm it lands in — ${from} to ${to}
+        - is made once: the next run finds nothing due and writes nothing
+    - a scheduled change whose contract cannot be written
+        - is put back as it was read, and the next run opens the same window
+    - a scheduled change and a contract written after the moment it was scheduled for
+        - takes effect when the run makes it, its window and its contract together
+        - but where no contract is in force at all, it takes effect at the moment it was scheduled
+          for
+    - what the tenant was shown before a scheduled change
+        - a cancellation after the notice deadline lands where the new window ends
+        - a retirement takes effect at a term end of the new window
+        - an add-on billed with the plan ends its periods on the new window’s boundaries
+    - a scheduled change, its contract and the journal
+        - charges every period once, the new one from the moment it was scheduled for at its new
+          price
 
 <!-- END proof -->
 
@@ -8449,8 +8688,8 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - before the window closes, nothing changes
-        - on the deadline itself, still in time
-        - one second later, a whole period later
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
 - `packages/nest/tests/a-cancellation-writes-what-it-decided.test.js`
     - a declaration made after the notice window closed
@@ -8469,6 +8708,16 @@ _Tested by:_
         - and the account says so, in an installation in Berlin
         - with no change scheduled, a year on in the row’s own calendar
         - in a trial, at its end, whatever the notice
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel is in time at any hour
+        - a term ending at 14:00: the whole of 2 October, and not 3 October
+        - a term ending at midnight across the autumn change: the whole of 1 October, and not 2
+          October
+        - a term ending at midnight across the spring change: the whole of 1 March, and not 2 March
+        - a day of notice: the day before the term’s last day
+        - a yearly term into the year before, and a year later when missed
+        - a minimum term past the period: the days count back from the commitment
+        - no notice: in time until the term ends, with no deadline
 
 <!-- END proof -->
 
@@ -8488,8 +8737,8 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - before the window closes, nothing changes
-        - on the deadline itself, still in time
-        - one second later, a whole period later
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
 - `packages/nest/tests/a-notice-period-fits-its-cycle.test.js`
     - a notice longer than the period is served, not approximated
@@ -8500,6 +8749,58 @@ _Tested by:_
         - the fallback day is read once, not at every step
         - and a single step is unaffected, which is why this hid so long
         - a stored anchor still wins over the fallback
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - a missed day asks the same question of the next end
+        - each end is served exactly when its own last day has not passed
+        - after a change of rhythm scheduled for the term end, in the window it opens
+
+<!-- END proof -->
+
+### SC-CANC-035 — The last day to cancel counts in full
+
+🟢 💰 A notice period is counted in calendar days in the installation's time zone: the last day to
+cancel is the term's last day — the day before the term end where the term ends at midnight there,
+the day of the term end otherwise — less the days of notice, and a cancellation declared on that
+day is in time at any hour. Declared later, it lands at the first later period end whose own last
+day to cancel it still meets. The day a tenant is shown as the deadline is the day the decision
+applies. A term ending at 14:00 on 1 November in Berlin with thirty days of notice can be
+cancelled through 2 October, at five to midnight as well; one ending at midnight before
+1 November can be cancelled through 1 October, though the clocks went back in between.
+
+_Source:_ #543
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel
+        - ${what}
+    - the moment the notice window closes
+        - ${what}
+- `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
+    - with a notice period configured
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel is in time at any hour
+        - a term ending at 14:00: the whole of 2 October, and not 3 October
+        - a term ending at midnight across the autumn change: the whole of 1 October, and not 2
+          October
+        - a term ending at midnight across the spring change: the whole of 1 March, and not 2 March
+        - a day of notice: the day before the term’s last day
+        - a yearly term into the year before, and a year later when missed
+        - a minimum term past the period: the days count back from the commitment
+        - no notice: in time until the term ends, with no deadline
+    - a missed day asks the same question of the next end
+        - each end is served exactly when its own last day has not passed
+        - after a change of rhythm scheduled for the term end, in the window it opens
+    - the days are the installation’s
+        - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
+        - an installation that names no zone counts in UTC
+        - a page is named the last day in the zone the file names, UTC where it names none
+    - the day a page names is the day the decision applies
+        - ${what}, ${days} days of notice
 
 <!-- END proof -->
 
@@ -10110,7 +10411,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)
@@ -23327,6 +23628,13 @@ _Tested by:_
     - a plan with no version on sale
         - is refused naming the installation’s day, as a day
         - in UTC where the settings name none
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the days are the installation’s
+        - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
+        - an installation that names no zone counts in UTC
+        - a page is named the last day in the zone the file names, UTC where it names none
+    - the day a page names is the day the decision applies
+        - ${what}, ${days} days of notice
 - `packages/ui-vue-tenant/tests/component/a-day-is-written-as-that-day-in-every-zone.test.ts`
     - a day handed to the application’s formatter
         - is that day for a viewer in ${zone}

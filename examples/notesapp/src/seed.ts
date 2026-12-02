@@ -158,7 +158,7 @@ interface SubscriptionSeed {
 
 const SUBSCRIPTIONS: SubscriptionSeed[] = [
     { tenantId: 'tenant-a', planKey: 'STARTER', addOns: [] },
-    { tenantId: 'acme', planKey: 'PRO', addOns: ['EXPORT_PRO'] },
+    { tenantId: 'acme', planKey: 'PRO', addOns: ['POWER_QUOTA'] },
     { tenantId: 'globex', planKey: 'PRO', addOns: [] },
 ];
 
@@ -497,10 +497,17 @@ async function seedSubscriptions(prisma: PrismaClient): Promise<SeededSubscripti
             },
             update: {},
         });
+        // The version the row is bound to, which a row seeded before may no
+        // longer share with the v1 above.
+        const bound =
+            row.planVersionId === planVersion.id
+                ? planVersion
+                : await prisma.planVersion.findUniqueOrThrow({ where: { id: row.planVersionId } });
         seeded.push({
             id: row.id,
             tenantId: row.tenantId,
             plan: row.plan,
+            planFeatures: featureKeysOf(bound),
             billingCycle: row.billingCycle,
             currentPeriodStart: row.currentPeriodStart,
             currentPeriodEnd: row.currentPeriodEnd,
@@ -512,6 +519,20 @@ async function seedSubscriptions(prisma: PrismaClient): Promise<SeededSubscripti
         });
     }
     return seeded;
+}
+
+/** The features a plan version stores, which the column holds as JSON. */
+function featureKeysOf(version: { id: string; features: Prisma.JsonValue }): string[] {
+    const { features } = version;
+    if (
+        !Array.isArray(features) ||
+        !features.every((key): key is string => typeof key === 'string')
+    ) {
+        throw new Error(
+            `PlanVersion ${version.id} stores its features as something other than keys.`,
+        );
+    }
+    return features;
 }
 
 /** The published v1 of each add-on in `bundleKeys` that `subscriptionId` has no booking of, cancelled or not. */

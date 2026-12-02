@@ -167,6 +167,21 @@ export const BILLING_ERROR_CODES = {
     BUNDLE_CYCLE_EXCEEDS_PLAN: 'BUNDLE_CYCLE_EXCEEDS_PLAN',
     BUNDLE_NOT_PRICED_FOR_THIS_PLAN: 'BUNDLE_NOT_PRICED_FOR_THIS_PLAN',
     /**
+     * Every feature of the add-on is held already — by the plan version the
+     * subscription is bound to, by another add-on still running beside it, or
+     * by the two together — so booking it would buy nothing and charge for it
+     * twice. Refused on a booking, on undoing a cancellation, in a checkout
+     * offer when it is priced and when it is concluded — there the plan and
+     * the other add-ons are the offer's — and on a contract that would add
+     * its line; the preview carries it as a blocker. An add-on that overlaps
+     * only in part is a warning (`REDUNDANT_FEATURES`). Carries the add-on's name (`bundleName`) and
+     * what covers it (`coveredBy`): the plan's key where the plan holds one of
+     * the features, then the names of the add-ons that hold the rest, joined by
+     * commas. Its own code rather than `BUNDLE_INCOMPATIBLE_WITH_PLAN`: the
+     * add-on can run beside the plan, it would only add nothing.
+     */
+    BUNDLE_ALREADY_COVERED: 'BUNDLE_ALREADY_COVERED',
+    /**
      * The bundle cannot run on a plan the subscription is already set to move
      * to — by a scheduled change, or by a retirement it has been told of — and
      * the booking would still be running then: that plan does not book it, or
@@ -182,6 +197,16 @@ export const BILLING_ERROR_CODES = {
      * naming the plan would point at the one it is already on. Same values.
      */
     BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE: 'BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE',
+    /**
+     * Every feature of the add-on is included in a plan the subscription is
+     * already set to move to — by a scheduled change, or by a retirement it
+     * has been told of — at the version that move binds, and the booking would
+     * still be running then: from that day it would be paid for twice. Carries
+     * that plan's key and the day the move takes effect from. Its own code
+     * rather than `BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN`, because the add-on can
+     * run there; it would only add nothing.
+     */
+    BUNDLE_COVERED_ON_UPCOMING_PLAN: 'BUNDLE_COVERED_ON_UPCOMING_PLAN',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED: 'SUBSCRIPTION_BUNDLE_NOT_CANCELLED',
     SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE: 'SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE',

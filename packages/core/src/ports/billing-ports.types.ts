@@ -1672,6 +1672,16 @@ export interface SubscriptionUsageRecord {
         publishedAt: Date | null;
         supersededAt: Date | null;
         changeNote: string | null;
+        /**
+         * The features of the version the subscription is bound to — what the
+         * tenant booked, which an add-on beside it must not duplicate. Not the
+         * version on sale, and not a plan a trial, a pilot or a wait on sales
+         * grants over it.
+         *
+         * Required: a port that left it out would have every add-on measured
+         * against a plan with nothing in it, and nothing would ever be covered.
+         */
+        features: readonly string[];
     };
     /**
      * P11.4: frozen package snapshot from the

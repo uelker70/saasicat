@@ -134,11 +134,13 @@ describe('where each amount comes from', () => {
 
     // @requirement SC-BUN-027 — The same add-on cannot be booked twice on one subscription
     test('two different add-ons, each at its own price', async () => {
+        // With a feature of its own: two that hold the same ones cover each other.
         const other = {
             ...BUNDLE_VERSION,
             id: 'bv-other',
             bundleId: 'b-other',
             bundleKey: 'OTHER',
+            features: ['OTHER_EXPORT'],
         };
         const { service } = buildOfferService({
             bundles: fakeBundleRepo([BUNDLE_VERSION, other]),
@@ -457,7 +459,7 @@ describe('an offer becomes a contract only with the amounts the catalogue gave i
     });
 });
 
-// @requirement SC-PLAN-027 — The catalogue, every price and every booking name the same version at the same moment
+// @requirement SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
 describe('the plan version checkout prices', () => {
     test('is the one on sale at the moment the offer is priced', async () => {
         const asked = [];

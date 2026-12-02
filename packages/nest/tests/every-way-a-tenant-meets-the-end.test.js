@@ -90,7 +90,7 @@ describe('a change and a cancellation on the same day', () => {
     // cron run, and the question is which one the tenant wakes up to.
     const SAME_MOMENT = new Date('2027-01-01T00:00:00.000Z');
 
-    function materialize(now) {
+    function materialize(now, scheduledFor = SAME_MOMENT) {
         const applied = [];
         const service = new PendingPlanMaterializationService(
             {
@@ -99,6 +99,7 @@ describe('a change and a cancellation on the same day', () => {
                         tenantId: 't1',
                         pendingPlan: 'STARTER',
                         pendingBillingCycle: 'MONTHLY',
+                        pendingEffectiveAt: scheduledFor,
                         canceledAt: new Date('2026-06-01'),
                         canceledEffectiveAt: SAME_MOMENT,
                     },
@@ -122,8 +123,11 @@ describe('a change and a cancellation on the same day', () => {
     });
 
     test('and a minute earlier the change still happens', async () => {
-        // The premise: the boundary is the moment, not the day.
-        const { applied } = await materialize(new Date(SAME_MOMENT.getTime() - 60_000));
+        // The premise: the boundary is the moment, not the day. The change is
+        // due at that minute, scheduled for it, since a run makes no change
+        // before the moment it was scheduled for.
+        const aMinuteEarlier = new Date(SAME_MOMENT.getTime() - 60_000);
+        const { applied } = await materialize(aMinuteEarlier, aMinuteEarlier);
 
         assert.equal(applied.length, 1);
     });

@@ -69,21 +69,61 @@ describe('whether staying put costs a subscription something', () => {
 
 // @requirement SC-SUB-034 — Where staying put costs something, a subscription is reminded once
 describe('when the reminder is due', () => {
-    test('14 days before the date, at its time of day', () => {
+    test('at the start of the day 14 calendar days before the day of the date', () => {
         assert.equal(
-            retirementReminderDueAt({ effectiveAt: '2026-07-01T00:00:00.000Z' }).toISOString(),
+            retirementReminderDueAt(
+                { effectiveAt: '2026-07-01T00:00:00.000Z' },
+                'UTC',
+            ).toISOString(),
             '2026-06-17T00:00:00.000Z',
         );
-        // Across a turn of the year, and at the hour a subscription was booked.
+        // Across a turn of the year, and at whatever hour a subscription was
+        // booked: the day counts, not the time of day.
         assert.equal(
-            retirementReminderDueAt({ effectiveAt: '2027-01-01T09:30:00.000Z' }).toISOString(),
-            '2026-12-18T09:30:00.000Z',
+            retirementReminderDueAt(
+                { effectiveAt: '2027-01-01T09:30:00.000Z' },
+                'UTC',
+            ).toISOString(),
+            '2026-12-18T00:00:00.000Z',
         );
     });
 
+    for (const [what, effectiveAt, dueAt] of [
+        // 00:30 on 1 November in Berlin, after the clocks went back on
+        // 25 October: due from midnight on 18 October, still summer time.
+        [
+            'across the autumn change of clocks',
+            '2026-10-31T23:30:00.000Z',
+            '2026-10-17T22:00:00.000Z',
+        ],
+        // 00:30 on 1 April, after the clocks went forward on 29 March: due
+        // from midnight on 18 March, winter time — not at 23:30 on the 17th.
+        [
+            'across the spring change of clocks',
+            '2026-03-31T22:30:00.000Z',
+            '2026-03-17T23:00:00.000Z',
+        ],
+    ]) {
+        test(`in the installation's zone, ${what}`, () => {
+            const notice = { effectiveAt };
+            assert.equal(retirementReminderDueAt(notice, 'Europe/Berlin').toISOString(), dueAt);
+            const due = new Date(dueAt);
+            assert.equal(
+                retirementReminderIsDue(notice, new Date(due.getTime() - 1), 'Europe/Berlin'),
+                false,
+                'the evening before',
+            );
+            assert.equal(
+                retirementReminderIsDue(notice, due, 'Europe/Berlin'),
+                true,
+                'at midnight',
+            );
+        });
+    }
+
     test('from that moment until the date, and not a millisecond either side', () => {
         const notice = { effectiveAt: '2026-07-01T00:00:00.000Z' };
-        const dueAt = (iso) => retirementReminderIsDue(notice, new Date(iso));
+        const dueAt = (iso) => retirementReminderIsDue(notice, new Date(iso), 'UTC');
 
         assert.deepEqual(
             [

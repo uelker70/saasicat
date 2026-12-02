@@ -176,13 +176,17 @@ describe('a window opened in an installation in Berlin', () => {
         t.mock.timers.enable({ apis: ['Date'], now: at(NIGHT).getTime() });
         const booked = [];
         const subscriptionBundles = {
+            coveredInSelection: async () => new Map(),
             addBundleToSubscription: async (input) => {
                 booked.push(input);
             },
         };
 
+        // Bound to a version once activated: its add-ons are booked beside it.
+        const activated = { ...WITHOUT_A_PERIOD, planVersion: { id: 'pv-standard', features: [] } };
         await routesIn(BERLIN, recordingWrites({ atomic: true }), {
             subscriptionBundles,
+            subscriptionUsage: { findForTenant: async () => activated },
         }).completeOnboardingSubscription(REQUEST, {
             ...STANDARD_MONTHLY,
             bundleVersionIds: ['bv-archive'],
@@ -244,7 +248,12 @@ function materializationIn(settings) {
     const service = new PendingPlanMaterializationService(
         {
             findDuePendingPlanChanges: async () => [
-                { tenantId: 't1', pendingPlan: 'STANDARD', pendingBillingCycle: 'MONTHLY' },
+                {
+                    tenantId: 't1',
+                    pendingPlan: 'STANDARD',
+                    pendingBillingCycle: 'MONTHLY',
+                    pendingEffectiveAt: at(NIGHT),
+                },
             ],
         },
         {

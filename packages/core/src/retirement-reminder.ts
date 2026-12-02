@@ -7,19 +7,24 @@ import { retirementSwitchTerms, type RetirementPricedSide } from './retirement-s
 import type { VersionChange } from './subscription.types.js';
 import { takesSomethingAway } from './version-offer.js';
 import type { VersionRetiredNotice } from './version-retirement.types.js';
+import { addDaysToDay, dayInZone, startOfDayInZone } from './zoned-day.js';
 
 /** How many days before a retirement takes effect its reminder is due. */
 export const RETIREMENT_REMINDER_LEAD_DAYS = 14;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
- * When the reminder of a retirement is due: 14 days before it takes effect, at
- * the same time of day. UTC has no change of clocks, so that is the effective
- * day less 14 calendar days.
+ * When the reminder of a retirement is due: the start of the day 14 calendar
+ * days before the day it takes effect on, both days read in `timeZone`, the
+ * installation's. Counted in days rather than in hours, because the tenant is
+ * told of days, and across a change of clocks 14 times 24 hours is not 14 of
+ * them.
  */
-export function retirementReminderDueAt(notice: Pick<VersionRetiredNotice, 'effectiveAt'>): Date {
-    return new Date(Date.parse(notice.effectiveAt) - RETIREMENT_REMINDER_LEAD_DAYS * DAY_MS);
+export function retirementReminderDueAt(
+    notice: Pick<VersionRetiredNotice, 'effectiveAt'>,
+    timeZone: string,
+): Date {
+    const effectiveDay = dayInZone(new Date(notice.effectiveAt), timeZone);
+    return startOfDayInZone(addDaysToDay(effectiveDay, -RETIREMENT_REMINDER_LEAD_DAYS), timeZone);
 }
 
 /**
@@ -30,8 +35,12 @@ export function retirementReminderDueAt(notice: Pick<VersionRetiredNotice, 'effe
 export function retirementReminderIsDue(
     notice: Pick<VersionRetiredNotice, 'effectiveAt'>,
     now: Date,
+    timeZone: string,
 ): boolean {
-    return retirementReminderDueAt(notice) <= now && now.getTime() < Date.parse(notice.effectiveAt);
+    return (
+        retirementReminderDueAt(notice, timeZone) <= now &&
+        now.getTime() < Date.parse(notice.effectiveAt)
+    );
 }
 
 /**

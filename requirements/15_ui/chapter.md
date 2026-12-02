@@ -2227,6 +2227,13 @@ _Tested by:_
     - a plan with no version on sale
         - is refused naming the installation’s day, as a day
         - in UTC where the settings name none
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the days are the installation’s
+        - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
+        - an installation that names no zone counts in UTC
+        - a page is named the last day in the zone the file names, UTC where it names none
+    - the day a page names is the day the decision applies
+        - ${what}, ${days} days of notice
 - `packages/ui-vue-tenant/tests/component/a-day-is-written-as-that-day-in-every-zone.test.ts`
     - a day handed to the application’s formatter
         - is that day for a viewer in ${zone}

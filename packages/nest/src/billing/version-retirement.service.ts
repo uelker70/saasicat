@@ -278,7 +278,7 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         // subscription cannot continue on it either.
         const stranded = await this.holdingWhatTheReplacementCannotCarry(
             reached,
-            replacement.planId,
+            { planKey: replacement.planId, features: replacementPlan.features },
             endsOf,
         );
         if (stranded > 0) {
@@ -685,18 +685,21 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
 
     /**
      * How many of the subscriptions reached hold, at their date, an add-on that
-     * cannot run beside `planKey` in the rhythm they are billed in then.
+     * cannot run beside the replacement's plan in the rhythm they are billed in
+     * then.
      */
     private async holdingWhatTheReplacementCannotCarry(
         reached: readonly RetirementReachedRow[],
-        planKey: string,
+        replacement: Pick<PlanBeside, 'planKey' | 'features'>,
         endsOf: ReadonlyMap<string, Date | null>,
     ): Promise<number> {
         // The add-on versions are read once for every subscription reached.
         const versions = onceEach(this.bundles);
         let holding = 0;
         for (const row of reached) {
-            const plan = { planKey, billingCycle: row.billingCycle as BillingCycle };
+            // SAFETY: `reachOf` writes each row's rhythm from `retirementReach`, a
+            // BillingCycle; the row's type widens it to a string for the preview.
+            const plan = { ...replacement, billingCycle: row.billingCycle as BillingCycle };
             const at = new Date(row.effectiveAt);
             const subscription = {
                 id: row.subscriptionId,
@@ -728,7 +731,11 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         if (
             await this.holdsWhatThePlanCannotCarry(
                 { id: stored.subscriptionId, endsAt: cancellationLandsAt(sub) },
-                { planKey: stored.replacement.planKey, billingCycle: reach.billingCycle },
+                {
+                    planKey: stored.replacement.planKey,
+                    billingCycle: reach.billingCycle,
+                    features: stored.replacement.features,
+                },
                 reach.effectiveAt,
             )
         ) {

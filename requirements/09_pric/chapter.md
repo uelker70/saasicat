@@ -43,7 +43,7 @@ _Tested by:_
         - the preview quotes a commitment an operator configured
         - the preview quotes a commitment ending on its day in the installation’s zone
         - redundancy (AK-13): feature already in plan → hint + warning
-        - redundancy: feature already in another active bundle → hint with bundleKey
+        - redundancy: feature already in another active bundle → hint with bundleKey + warning
         - requires (#35): uncovered dependency → missingRequires + blocker
         - requires: coverage by plan or active bundle → no blocker
         - requires: without CatalogEntryRepository no check (graceful)

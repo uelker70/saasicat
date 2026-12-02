@@ -233,6 +233,10 @@ export function anAccount({
                 });
             }
         },
+        /** Whether a contract of the tenant is in force at `at`, as the freeze answers it. */
+        async hasContractInForce(at) {
+            return (await contracts.findActiveByTenantId('t1', at)) !== null;
+        },
         /** The account as the operator reads it, in the subscriber's record. */
         read(subscriberId = subscriber?.id ?? 'no-subscriber') {
             return reader.accountOf(subscriberId);

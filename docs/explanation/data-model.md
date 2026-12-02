@@ -125,7 +125,7 @@ has always required anyway.
   replaced version without a last day (as a catalogue import leaves it) does
   not sell again when its successor ends. The catalogue, every price and every
   booking read it
-  the same way (`SC-PLAN-027`), so a predecessor stays on sale until the day
+  the same way (`SC-PLAN-030`), so a predecessor stays on sale until the day
   before its successor starts. A null `validFrom` counts as "since
   publication" and is ordered with explicit `NULLS LAST` behind dated versions.
 - `PlanVersion.endsAt` is a precise administrative end; a version past it

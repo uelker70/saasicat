@@ -51,6 +51,7 @@ function dueOf(sub, tenantId = 't1') {
         tenantId,
         pendingPlan: sub.pendingPlan,
         pendingBillingCycle: sub.pendingBillingCycle,
+        pendingEffectiveAt: sub.pendingEffectiveAt,
         pendingChangeVersionId: sub.pendingChangeVersionId,
         canceledAt: sub.canceledAt,
         canceledEffectiveAt: sub.canceledEffectiveAt,
@@ -118,6 +119,11 @@ function theRun(
                 calls.frozen.push(args);
                 await freeze(...args);
             },
+            // The contract in force when the change was scheduled for is the
+            // one in force now: nothing was written in between.
+            async hasContractInForce() {
+                return true;
+            },
         },
         null,
         { findForTenant: async (tenantId) => byTenant[tenantId] ?? null },
@@ -145,10 +151,11 @@ describe('a scheduled change whose contract is written', () => {
         assert.deepEqual(calls.audited, []);
     });
 
-    test('is asked of its whole contract first: the plan, the version quoted, the rhythm, from the run', async () => {
+    test('is asked of its whole contract first: the plan, the version quoted, the rhythm, from the moment it was scheduled for', async () => {
         const { calls, run } = theRun({ t1: standardDowngrading() });
 
-        await run.materializeDuePlanChanges(NOW);
+        // A day late: the contract still begins when the change was scheduled for.
+        await run.materializeDuePlanChanges(new Date('2026-06-10T00:00:00.000Z'));
 
         assert.deepEqual(calls.checked, [
             [

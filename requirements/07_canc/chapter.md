@@ -325,8 +325,8 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - before the window closes, nothing changes
-        - on the deadline itself, still in time
-        - one second later, a whole period later
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
 - `packages/nest/tests/a-cancellation-writes-what-it-decided.test.js`
     - a declaration made after the notice window closed
@@ -345,6 +345,16 @@ _Tested by:_
         - and the account says so, in an installation in Berlin
         - with no change scheduled, a year on in the row’s own calendar
         - in a trial, at its end, whatever the notice
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel is in time at any hour
+        - a term ending at 14:00: the whole of 2 October, and not 3 October
+        - a term ending at midnight across the autumn change: the whole of 1 October, and not 2
+          October
+        - a term ending at midnight across the spring change: the whole of 1 March, and not 2 March
+        - a day of notice: the day before the term’s last day
+        - a yearly term into the year before, and a year later when missed
+        - a minimum term past the period: the days count back from the commitment
+        - no notice: in time until the term ends, with no deadline
 
 <!-- END proof -->
 
@@ -364,8 +374,8 @@ _Tested by:_
 - `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
     - with a notice period configured
         - before the window closes, nothing changes
-        - on the deadline itself, still in time
-        - one second later, a whole period later
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
         - a monthly term moves by a month, not by a year
 - `packages/nest/tests/a-notice-period-fits-its-cycle.test.js`
     - a notice longer than the period is served, not approximated
@@ -376,6 +386,58 @@ _Tested by:_
         - the fallback day is read once, not at every step
         - and a single step is unaffected, which is why this hid so long
         - a stored anchor still wins over the fallback
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - a missed day asks the same question of the next end
+        - each end is served exactly when its own last day has not passed
+        - after a change of rhythm scheduled for the term end, in the window it opens
+
+<!-- END proof -->
+
+### SC-CANC-035 — The last day to cancel counts in full
+
+🟢 💰 A notice period is counted in calendar days in the installation's time zone: the last day to
+cancel is the term's last day — the day before the term end where the term ends at midnight there,
+the day of the term end otherwise — less the days of notice, and a cancellation declared on that
+day is in time at any hour. Declared later, it lands at the first later period end whose own last
+day to cancel it still meets. The day a tenant is shown as the deadline is the day the decision
+applies. A term ending at 14:00 on 1 November in Berlin with thirty days of notice can be
+cancelled through 2 October, at five to midnight as well; one ending at midnight before
+1 November can be cancelled through 1 October, though the clocks went back in between.
+
+_Source:_ #543
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel
+        - ${what}
+    - the moment the notice window closes
+        - ${what}
+- `packages/nest/tests/a-cancellation-lands-at-the-term-end.test.js`
+    - with a notice period configured
+        - on the last day to cancel, to its last moment, still in time
+        - from the first moment of the next day, a whole period later
+- `packages/nest/tests/the-last-day-to-cancel-counts-in-full.test.js`
+    - the last day to cancel is in time at any hour
+        - a term ending at 14:00: the whole of 2 October, and not 3 October
+        - a term ending at midnight across the autumn change: the whole of 1 October, and not 2
+          October
+        - a term ending at midnight across the spring change: the whole of 1 March, and not 2 March
+        - a day of notice: the day before the term’s last day
+        - a yearly term into the year before, and a year later when missed
+        - a minimum term past the period: the days count back from the commitment
+        - no notice: in time until the term ends, with no deadline
+    - a missed day asks the same question of the next end
+        - each end is served exactly when its own last day has not passed
+        - after a change of rhythm scheduled for the term end, in the window it opens
+    - the days are the installation’s
+        - a window billed in UTC is told its last day in Berlin, and stepped in its own calendar
+        - an installation that names no zone counts in UTC
+        - a page is named the last day in the zone the file names, UTC where it names none
+    - the day a page names is the day the decision applies
+        - ${what}, ${days} days of notice
 
 <!-- END proof -->
 

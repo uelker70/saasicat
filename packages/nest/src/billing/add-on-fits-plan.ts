@@ -1,6 +1,7 @@
 import {
     BILLING_ERROR_CODES,
     dayInZone,
+    resolveBundleCoverage,
     type BillingCycle,
     type BundleRepository,
     type BundleVersionRow,
@@ -25,18 +26,39 @@ import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
  */
 export type AddOnMisfit = 'not-allowed' | 'not-priced' | 'longer-rhythm';
 
-/** A plan an add-on runs beside: its key, and the rhythm the plan is billed in. */
-export interface PlanBeside {
+/**
+ * A plan an add-on runs beside, as far as whether it can run there: its key
+ * and the rhythm it is billed in (`addOnMisfits`).
+ */
+export interface PlanInRhythm {
     readonly planKey: string;
     readonly billingCycle: BillingCycle;
 }
 
-/** A plan a subscription is already set to move to, and when it moves there. */
-export interface PlanAhead extends PlanBeside {
+/** A plan an add-on runs beside: its key, the rhythm it is billed in, and what it holds. */
+export interface PlanBeside extends PlanInRhythm {
+    /**
+     * The features of the version the subscription is bound to beside the
+     * add-on — or, for a plan it is not on yet, of the version it would be
+     * bound to: an add-on whose features the plan already holds would be paid
+     * for twice. Never the features a trial, a pilot or a wait on sales grants
+     * over the plan booked.
+     *
+     * Required rather than optional: a caller that did not name them would
+     * have every add-on measured against an empty plan.
+     */
+    readonly features: readonly string[];
+}
+
+/** A plan a subscription is already set to move to, in its rhythm, and when it moves there. */
+export interface PlanInRhythmAhead extends PlanInRhythm {
     readonly from: Date;
     /** What moves it there: a change it scheduled itself, or a retirement it was told of. */
     readonly by?: 'change' | 'retirement';
 }
+
+/** A plan a subscription is already set to move to, with what it holds, and when it moves there. */
+export interface PlanAhead extends PlanBeside, PlanInRhythmAhead {}
 
 /**
  * Every reason `version`, billed in `addOnCycle`, cannot run beside `plan`, in
@@ -49,7 +71,7 @@ export interface PlanAhead extends PlanBeside {
  */
 export function addOnMisfits(
     version: BundleVersionRow,
-    plan: PlanBeside,
+    plan: PlanInRhythm,
     addOnCycle: BillingCycle,
 ): AddOnMisfit[] {
     const misfits: AddOnMisfit[] = [];
@@ -68,7 +90,7 @@ export function addOnMisfits(
  * of a booking not made yet is open; a booking keeps its rhythm, so one rhythm
  * has to serve every plan it meets.
  */
-export function bookableBeside(version: BundleVersionRow, plans: readonly PlanBeside[]): boolean {
+export function bookableBeside(version: BundleVersionRow, plans: readonly PlanInRhythm[]): boolean {
     return (['MONTHLY', 'YEARLY'] as const).some((cycle) =>
         plans.every((plan) => addOnMisfits(version, plan, cycle).length === 0),
     );
@@ -81,7 +103,7 @@ export function bookableBeside(version: BundleVersionRow, plans: readonly PlanBe
 export function misfitRefusal(
     misfit: AddOnMisfit,
     version: BundleVersionRow,
-    plan: PlanBeside,
+    plan: PlanInRhythm,
     addOnCycle: BillingCycle,
 ): BundleBookingRefusal {
     switch (misfit) {
@@ -117,7 +139,9 @@ export function misfitRefusal(
 /**
  * The refusals for booking `version`, billed in `addOnCycle`, on a subscription
  * already set to move to the plans `ahead`: one for each of them it cannot run
- * on.
+ * on, or that holds every feature of it at the version the move binds — from
+ * that day the add-on would be paid for twice. Where a plan ahead does both,
+ * that it cannot run there is the reason given.
  *
  * A booking runs until it is cancelled, so it meets every one of those moves,
  * except one that comes no earlier than the end of the subscription itself
@@ -138,8 +162,27 @@ export function plansAheadRefusals(
         if (parentEndsAt !== null && plan.from >= parentEndsAt) continue;
         const [misfit] = addOnMisfits(version, plan, addOnCycle);
         if (misfit) refusals.push(upcomingRefusal(misfit, plan, timeZone));
+        else if (resolveBundleCoverage(version, plan.features, []).covered) {
+            refusals.push(coveredAheadRefusal(plan, timeZone));
+        }
     }
     return refusals;
+}
+
+/**
+ * What a booking is told about a plan ahead that holds every feature of the
+ * add-on, with the day that plan takes effect in `timeZone`.
+ */
+function coveredAheadRefusal(plan: PlanAhead, timeZone: string): BundleBookingRefusal {
+    const from = dayInZone(plan.from, timeZone);
+    return {
+        code: BILLING_ERROR_CODES.BUNDLE_COVERED_ON_UPCOMING_PLAN,
+        message:
+            `Every feature of this bundle is included in the ${plan.planKey} plan, which the ` +
+            `subscription moves to with effect from ${from}.`,
+        params: { planKey: plan.planKey, from },
+        dayParams: ['from'],
+    };
 }
 
 /**

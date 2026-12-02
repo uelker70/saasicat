@@ -9,6 +9,10 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
+import {
+    PlansAheadService,
+    buildTenantSubscriptionBundlesController,
+} from '../dist/billing/index.js';
 import { subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
 import {
     BOOKED,
@@ -17,6 +21,7 @@ import {
     NOW,
     TAKES_AWAY,
     bookedOf,
+    bookingIn,
     bookingStore,
     offerOf,
     offeredVersion,
@@ -517,6 +522,48 @@ describe('beside a retirement told for the version booked', () => {
         assert.deepEqual(
             [offer?.class, offer?.offered.bundleVersionId],
             ['improvement', IMPROVEMENT.id],
+        );
+    });
+});
+
+describe('the tenant’s list of its add-ons, beside a change to a plan nothing reads any more', () => {
+    // t1 is set to move to a plan the catalogue has since dropped, with no
+    // version named and no plan version to read; whether its plan changes
+    // ahead is its key and rhythm, never what the plan holds.
+    test('answers, offering nothing while the plan changes', async () => {
+        const moving = subscriptionOf('t1', {
+            pendingPlan: 'GONE',
+            pendingBillingCycle: 'YEARLY',
+            pendingEffectiveAt: new Date('2027-01-01T00:00:00.000Z'),
+            pendingChangeVersionId: null,
+        });
+        const world = offering({
+            subscriptions: [moving],
+            plansAhead: new PlansAheadService(null, null, null),
+        });
+        const Ctrl = buildTenantSubscriptionBundlesController();
+        const route = new Ctrl(
+            {
+                listForSubscription: async () => [
+                    { ...bookingIn(world, 'sb-t1'), bundleKey: 'REPORTS', label: 'Reports' },
+                ],
+            },
+            {},
+            world.usage,
+            () => 't1',
+            null,
+            null,
+            { of: async () => [], inRhythmOf: async () => [] },
+            null,
+            null,
+            world.offers,
+        );
+
+        const views = await route.list({ user: { tenantId: 't1', sub: 'user-1' } });
+
+        assert.deepEqual(
+            views.map((view) => [view.id, view.offer]),
+            [['sb-t1', null]],
         );
     });
 });

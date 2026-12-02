@@ -243,6 +243,7 @@ describe('a calendar built by hand with an anchor that cannot be a day of a mont
                 minimumTermUntil: null,
                 billingCycle: 'MONTHLY',
                 noticePeriodDays: 40,
+                timeZone: 'UTC',
                 calendar: utc(impossible),
             });
 
@@ -285,6 +286,7 @@ describe('a cancellation that arrives after the notice window', () => {
             },
             afterTheDeadline,
             14,
+            'UTC',
         );
 
     test('buys the period the customer is billed for, to its day', () => {
@@ -314,6 +316,7 @@ describe('a cancellation that arrives after the notice window', () => {
             },
             new Date('2026-02-01T00:00:00.000Z'),
             14,
+            'UTC',
         );
 
         assert.equal(decision.afterNoticeDeadline, false);

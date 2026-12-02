@@ -23,12 +23,14 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+    installationZoneOf,
     retirementCostsTheSubscription,
     retirementReminderIsDue,
     type BillingCycle,
     type BundleRepository,
     type BundleVersionRetiredNotice,
     type BundleVersionRetirementReminder,
+    type PlanCatalogSettings,
     type RlsBypassPort,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
@@ -47,6 +49,7 @@ import { bookingOverBy, planAt } from './bundle-retirement-reach.js';
 import { bundleRetirementSidesFor } from './bundle-version-sides.js';
 import { BundleRetirementSwitchService } from './bundle-retirement-switch.service.js';
 import { NOTICE_DELIVERY_TIMEOUT_MS, NoticeSender, type NoticeOutcome } from './notice-sender.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import type { PlansAhead } from './plans-ahead.js';
 import { bundleRetirementNoticesTold, groupByRetiredBundleVersion } from './retirement-notices.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
@@ -86,6 +89,11 @@ export class BundleRetirementReminderService {
         @Optional()
         @Inject(RLS_BYPASS_PORT_TOKEN)
         private readonly rlsBypass: RlsBypassPort | null = null,
+        // The zone the reminder's day is counted in; UTC where the file names
+        // none, or where a test builds the service without it.
+        @Optional()
+        @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
+        private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
     ) {
         this.sender = new NoticeSender(notices, port);
     }
@@ -94,7 +102,7 @@ export class BundleRetirementReminderService {
     async remindDue(now: Date): Promise<RetirementNoticeRun> {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = (await bundleRetirementNoticesTold(this.notices)).filter((notice) =>
-                retirementReminderIsDue(notice, now),
+                retirementReminderIsDue(notice, now, installationZoneOf(this.settings)),
             );
             // Read once per run: a booking that costs nothing is judged again
             // by every run until the date, and its versions are its group's.
@@ -166,7 +174,13 @@ export class BundleRetirementReminderService {
         versions: Pick<BundleRepository, 'findVersionById'>,
         now: Date,
     ): Promise<BundleVersionRetirementReminder | null> {
-        const plan = planAt(sub, new Date(notice.effectiveAt), await this.plansAhead.of(sub));
+        // The plan by key and rhythm, which is all the prices ask: it reads no
+        // plan version.
+        const plan = planAt(
+            sub,
+            new Date(notice.effectiveAt),
+            await this.plansAhead.inRhythmOf(sub),
+        );
         const billingCycle = (booking.billingCycle as BillingCycle | null) ?? plan.billingCycle;
         const [retired, replacement] = await Promise.all([
             versions.findVersionById(notice.retired.bundleVersionId),

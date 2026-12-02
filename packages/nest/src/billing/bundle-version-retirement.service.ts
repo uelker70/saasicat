@@ -69,8 +69,8 @@ import {
     addOnMisfits,
     bookableBeside,
     type AddOnAhead,
-    type PlanAhead,
-    type PlanBeside,
+    type PlanInRhythm,
+    type PlanInRhythmAhead,
 } from './add-on-fits-plan.js';
 import {
     bundleVersionChanges,
@@ -91,7 +91,7 @@ import {
     NoticeSender,
 } from './notice-sender.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
-import { plansAheadOf } from './plans-ahead.js';
+import { plansInRhythmAheadOf } from './plans-ahead.js';
 import {
     reachedSomebody,
     remindedByRetirement,
@@ -132,7 +132,7 @@ const KIND = 'bundle-version-retired';
  */
 function runsBesideEach(
     version: BundleVersionRow,
-    plans: readonly PlanBeside[],
+    plans: readonly PlanInRhythm[],
     cycle: BillingCycle,
 ): boolean {
     return plans.every((plan) => addOnMisfits(version, plan, cycle).length === 0);
@@ -529,17 +529,24 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
     }
 
     /**
-     * The plans `subscription` is set to move to (`plansAheadOf`), from its own
-     * notices: `records` where they are read already.
+     * The plans `subscription` is set to move to, in their rhythms
+     * (`plansInRhythmAheadOf`), from its own notices: `records` where they are
+     * read already.
+     *
+     * Not what those plans hold: an add-on retirement asks whether the
+     * replacement runs beside a plan — its plans, prices and rhythm — never
+     * whether the plan covers it, so it reads no plan version, and a version
+     * a scheduled change binds that nothing can read any more stops none of
+     * its answers.
      */
     private async plansAheadFor(
         subscription: SubscriptionUsageRecord,
         records?: readonly SubscriptionNoticeRecord[],
-    ): Promise<PlanAhead[]> {
+    ): Promise<PlanInRhythmAhead[]> {
         const id = subscription.id;
-        if (!id) return plansAheadOf(subscription, []);
+        if (!id) return plansInRhythmAheadOf(subscription, []);
         const told = toldRetirementNotices(records ?? (await this.notices.listForSubscription(id)));
-        return plansAheadOf(subscription, retirementsOfItsVersion(told, subscription));
+        return plansInRhythmAheadOf(subscription, retirementsOfItsVersion(told, subscription));
     }
 
     /**
@@ -787,7 +794,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             });
         }
 
-        const { reached, skipped, plansAfter } = await this.reachOf(retired.id, now);
+        const { reached, skipped, plansMet } = await this.reachOf(retired.id, now);
         if (reached.length === 0) {
             blockers.push(blocker(BILLING_ERROR_CODES.BUNDLE_RETIREMENT_NOTHING_AFFECTED, retired));
         }
@@ -799,10 +806,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             (row) =>
                 !runsBesideEach(
                     replacement,
-                    [
-                        { planKey: row.planKey, billingCycle: row.planCycle as BillingCycle },
-                        ...(plansAfter.get(row.subscriptionBundleId) ?? []),
-                    ],
+                    [...(plansMet.get(row.subscriptionBundleId) ?? [])],
                     row.billingCycle as BillingCycle,
                 ),
         );
@@ -847,7 +851,8 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
 
     /**
      * Which bookings of the version a retirement now reaches, and which it
-     * does not; for each one reached, the plans it meets after its date.
+     * does not; for each one reached, the plans it meets: the one at its date,
+     * and those after it.
      */
     private async reachOf(
         bundleVersionId: string,
@@ -855,7 +860,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
     ): Promise<{
         reached: BundleRetirementReachedRow[];
         skipped: BundleRetirementSkippedRow[];
-        plansAfter: Map<string, readonly PlanAhead[]>;
+        plansMet: Map<string, readonly PlanInRhythm[]>;
     }> {
         const { bookings, owners } = await this.bookingsOf(bundleVersionId);
         // The plan retirements told, read once for every subscription: one
@@ -880,7 +885,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         );
         const reached: BundleRetirementReachedRow[] = [];
         const skipped: BundleRetirementSkippedRow[] = [];
-        const plansAfter = new Map<string, readonly PlanAhead[]>();
+        const plansMet = new Map<string, readonly PlanInRhythm[]>();
         for (const booking of bookings.values()) {
             const owner = owners.get(booking.subscriptionId);
             // A booking whose subscription cannot be read has nobody to tell.
@@ -894,7 +899,9 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 skipped.push({ ...row, reason: 'already-told' });
                 continue;
             }
-            const ahead = plansAheadOf(
+            // In their rhythms only, as everywhere in an add-on retirement
+            // (`plansAheadFor`).
+            const ahead = plansInRhythmAheadOf(
                 owner.subscription,
                 retirementsOfItsVersion(
                     toldPlans.get(booking.subscriptionId) ?? [],
@@ -912,7 +919,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 skipped.push({ ...row, reason: reach.reason });
                 continue;
             }
-            plansAfter.set(booking.id, reach.plansAfter);
+            plansMet.set(booking.id, [reach.plan, ...reach.plansAfter]);
             reached.push({
                 ...row,
                 planKey: reach.plan.planKey,
@@ -923,7 +930,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 reachedRecently: recently.has(booking.subscriptionId),
             });
         }
-        return { reached, skipped, plansAfter };
+        return { reached, skipped, plansMet };
     }
 
     /** The bookings on a version by id, and their subscriptions by id. */

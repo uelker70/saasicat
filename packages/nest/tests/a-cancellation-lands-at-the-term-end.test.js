@@ -31,6 +31,7 @@ const base = (overrides = {}) => ({
     minimumTermUntil: YEAR_END,
     billingCycle: 'YEARLY',
     noticePeriodDays: 0,
+    timeZone: 'UTC',
     calendar: UTC,
     ...overrides,
 });
@@ -66,16 +67,20 @@ describe('with a notice period configured', () => {
         assert.deepEqual(decision.noticeDeadline, new Date('2026-12-18T00:00:00.000Z'));
     });
 
-    test('on the deadline itself, still in time', () => {
+    // @requirement SC-CANC-035 — The last day to cancel counts in full
+    test('on the last day to cancel, to its last moment, still in time', () => {
         // A boundary decided deliberately rather than by whichever comparison
-        // got written first: the deadline is the last moment that counts.
-        const decision = withNotice(new Date('2026-12-18T00:00:00.000Z'));
+        // got written first: the term's last day is 31 December, fourteen
+        // days before it is 17 December, and that day counts in full — the
+        // deadline is the first moment that does not.
+        const decision = withNotice(new Date('2026-12-17T23:59:59.999Z'));
         assert.deepEqual(decision.effectiveAt, YEAR_END);
         assert.equal(decision.afterNoticeDeadline, false);
     });
 
-    test('one second later, a whole period later', () => {
-        const decision = withNotice(new Date('2026-12-18T00:00:01.000Z'));
+    // @requirement SC-CANC-035 — The last day to cancel counts in full
+    test('from the first moment of the next day, a whole period later', () => {
+        const decision = withNotice(new Date('2026-12-18T00:00:00.000Z'));
         assert.deepEqual(decision.effectiveAt, new Date('2028-01-01T00:00:00.000Z'));
         assert.equal(decision.afterNoticeDeadline, true);
     });
@@ -88,6 +93,7 @@ describe('with a notice period configured', () => {
             minimumTermUntil: monthEnd,
             billingCycle: 'MONTHLY',
             noticePeriodDays: 14,
+            timeZone: 'UTC',
             calendar: UTC,
         });
         assert.equal(decision.afterNoticeDeadline, true);
@@ -211,7 +217,7 @@ describe('a trial has an end, not a term', () => {
 
     test('and a paid term five days out still does', () => {
         // The premise: the exemption is the trial, not the arithmetic.
-        const decision = decideCancellationFor(trial({ status: 'ACTIVE' }), now, 14);
+        const decision = decideCancellationFor(trial({ status: 'ACTIVE' }), now, 14, 'UTC');
         assert.deepEqual(decision.effectiveAt, advanceOneCycle(trialEnds, 'YEARLY', UTC));
         assert.equal(decision.afterNoticeDeadline, true);
     });

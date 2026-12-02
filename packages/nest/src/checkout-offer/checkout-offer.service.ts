@@ -23,6 +23,7 @@ import {
 import type {
     BundleRepository,
     BundleVersionRow,
+    SubscriptionBundleRecord,
     SubscriptionBundleRepository,
     SubscriptionUsagePort,
     CheckoutOfferFilter,
@@ -126,6 +127,12 @@ export type ConcludeCheckoutOfferWithin = (
     concluded: ConcludedCheckoutOffer,
 ) => Promise<void>;
 
+/** A booking of the tenant's still running, and the version it is on. */
+interface RunningAddOn {
+    readonly booking: SubscriptionBundleRecord;
+    readonly version: BundleVersionRow;
+}
+
 /** A conclusion, and the end of the tenant it took back, where it took one back. */
 interface ConcludedTakingBack {
     readonly concluded: ConcludedCheckoutOffer;
@@ -159,7 +166,7 @@ export class CheckoutOfferService {
         private readonly promoCodes: PromoCodesService | null = null,
         // Where tenant billing and add-on bookings are wired: the add-ons the
         // tenant has booked already, which an offer may not name in another
-        // version.
+        // version, nor duplicate with one of its own.
         @Optional()
         @Inject(SUBSCRIPTION_USAGE_PORT_TOKEN)
         private readonly subscriptions: SubscriptionUsagePort | null = null,
@@ -331,9 +338,12 @@ export class CheckoutOfferService {
      * snapshot — the caller (registration/billing) writes it
      * as `Subscription.packageSnapshot`.
      *
-     * Refused unless every add-on is still bookable and the stored amounts are
-     * what the catalogue makes of the offer's own selection, so an offer whose
-     * amounts were written by anything but the pricing never becomes a contract.
+     * Refused unless every add-on is still bookable, adds something to the plan
+     * and the offer's other add-ons (`BUNDLE_ALREADY_COVERED`), and the stored
+     * amounts are what the catalogue makes of the offer's own selection, so an
+     * offer whose amounts were written by anything but the pricing never
+     * becomes a contract. No tenant is named here, so what one has running is
+     * not asked; `conclude` asks it.
      *
      * The plan, the add-ons and the promotions are priced as they stood when the
      * offer was priced; a promo code is checked with the promo module as it
@@ -343,7 +353,7 @@ export class CheckoutOfferService {
      * is kept for amounts that no longer match.
      */
     async consume(id: string): Promise<CheckoutOfferRow> {
-        await this.assertConsumable(id);
+        await this.assertConsumable(id, []);
         return this.repo.consume(id);
     }
 
@@ -354,7 +364,9 @@ export class CheckoutOfferService {
      * that stays open.
      *
      * Everything that can refuse runs before the transaction: what `consume`
-     * checks, and the checks the contract the offer becomes is held to. Inside
+     * checks — with the add-ons the tenant has running beside the offer's, an
+     * add-on of the offer they hold already refused as `BUNDLE_ALREADY_COVERED`
+     * —, and the checks the contract the offer becomes is held to. Inside
      * it, the offer is consumed on the condition that it is still open, the
      * contract is written, and `within` runs; an error in any of them undoes
      * the others, and the offer can be concluded again.
@@ -422,9 +434,13 @@ export class CheckoutOfferService {
         // the end is lifted on.
         const now = new Date();
         await this.returns?.assertMayBeTakenBack(tenantId, now);
-        const existing = await this.assertConsumable(id);
+        const running = await this.runningAddOnsOf(tenantId);
+        const existing = await this.assertConsumable(
+            id,
+            running.map(({ version }) => version),
+        );
         await this.assertFirstContract(contracts, existing.id, contractOptions);
-        await this.assertBookedVersionsAgree(existing, tenantId);
+        await this.assertBookedVersionsAgree(existing, running);
         // The party first: a subscriber that may not be created, or a tenant
         // without one, is refused as such before its tax is asked about.
         await this.assertParty(subscribers, tenantId, subscriber);
@@ -567,24 +583,41 @@ export class CheckoutOfferService {
     }
 
     /**
+     * The add-ons `tenantId` has running now, each booking with the version it
+     * is on; none where tenant billing, its bookings or the catalogue are not
+     * wired, or the tenant has no subscription. A booking whose version cannot
+     * be read is left out: a booked version cannot be deleted, so the row is
+     * broken, and the tenant cannot repair it.
+     */
+    private async runningAddOnsOf(tenantId: string): Promise<RunningAddOn[]> {
+        const { bundles, subscriptions, bookings } = this;
+        if (!bundles || !subscriptions || !bookings) return [];
+        const sub = await subscriptions.findForTenant(tenantId);
+        if (!sub?.id) return [];
+        const running = await bookings.listActiveBySubscription(sub.id, new Date());
+        const read = await Promise.all(
+            running.map(async (booking) => ({
+                booking,
+                version: await bundles.findVersionById(booking.bundleVersionId),
+            })),
+        );
+        return read.filter((entry): entry is RunningAddOn => entry.version !== null);
+    }
+
+    /**
      * Refuses an offer that names a version of an add-on the tenant has booked
-     * in another version (`SC-MKT-029`). Concluded, the contract would name a
-     * version the booking is not on, and the booking would be priced from a
-     * line that is not its own. The booking changes its version through the
-     * offer beside it (`SC-BUN-058`).
+     * in another version (`SC-MKT-029`), of the add-ons `running`. Concluded,
+     * the contract would name a version the booking is not on, and the booking
+     * would be priced from a line that is not its own. The booking changes its
+     * version through the offer beside it (`SC-BUN-058`).
      */
     private async assertBookedVersionsAgree(
         offer: CheckoutOfferRow,
-        tenantId: string,
+        running: readonly RunningAddOn[],
     ): Promise<void> {
         const named = offer.bundleVersionIds ?? [];
-        if (!this.bundles || !this.subscriptions || !this.bookings || named.length === 0) return;
-        const sub = await this.subscriptions.findForTenant(tenantId);
-        if (!sub?.id) return;
-        const running = await this.bookings.listActiveBySubscription(sub.id, new Date());
-        for (const booking of running) {
-            const booked = await this.bundles.findVersionById(booking.bundleVersionId);
-            if (!booked) continue;
+        if (!this.bundles || named.length === 0) return;
+        for (const { booking, version: booked } of running) {
             for (const bundleVersionId of named) {
                 if (bundleVersionId === booking.bundleVersionId) continue;
                 const version = await this.bundles.findVersionById(bundleVersionId);
@@ -608,11 +641,15 @@ export class CheckoutOfferService {
         }
     }
 
-    private async assertConsumable(id: string): Promise<CheckoutOfferRow> {
+    /** The offer `id`, refused unless it can be consumed beside the add-ons `running`. */
+    private async assertConsumable(
+        id: string,
+        running: readonly BundleVersionRow[],
+    ): Promise<CheckoutOfferRow> {
         const existing = await this.getById(id);
         this.assertOpen(existing, 'consumed');
         await this.assertBundleVersionsStillBookable(existing);
-        await this.pricing.assertPricedByCatalogue(existing);
+        await this.pricing.assertPricedByCatalogue(existing, running);
         return existing;
     }
 

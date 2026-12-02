@@ -375,3 +375,28 @@ describe('the one reminder of a retirement', () => {
         assert.equal(retirement.progress.waiting, 3, 'beside the states, not instead of one');
     });
 });
+
+// @requirement SC-SUB-034 — Where staying put costs something, a subscription is reminded once
+describe('the day of the reminder', () => {
+    test('is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of the date', async () => {
+        // The date is 02:00 on 1 July in Berlin, so the reminder is due from
+        // midnight on 17 June there, 22:00 on 16 June in UTC.
+        const dueInBerlin = new Date('2026-06-16T22:00:00.000Z');
+        const inBerlin = async () => {
+            const { subs, record, port } = await aRun();
+            return new RetirementReminderService(
+                usageOver(subs),
+                record,
+                port,
+                switchesOver(subs, [noticeFor('t1')]),
+                null,
+                { timeZone: 'Europe/Berlin' },
+            );
+        };
+
+        const before = await (await inBerlin()).remindDue(new Date(dueInBerlin.getTime() - 1));
+        const onTheDay = await (await inBerlin()).remindDue(dueInBerlin);
+
+        assert.deepEqual([before.told, onTheDay.told], [0, 1]);
+    });
+});

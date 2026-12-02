@@ -62,26 +62,24 @@ function reportsV1(
 const mounted: VueWrapper[] = [];
 
 function storeWith(booked: SubscriptionBundleShape[], available = [REPORTS_V2]) {
-    const wrapper = mount(
-        TenantBundleStore as never,
-        {
-            props: {
-                booked,
-                available,
-                planFeatures: [],
-                planCycle: 'MONTHLY',
-                formatCurrency: (n: number) => `${n.toFixed(2)} EUR`,
-                formatDate: (iso: string) => iso,
-                featureLabel: (key: string) => key,
-                quotaLabel: (key: string) => key,
-                formatQuotaValue: (_key: string, value: number) => String(value),
-                buyingId: null,
-                cancelingId: null,
-                reactivatingId: null,
-                error: null,
-            },
-        } as never,
-    );
+    const wrapper = mount(TenantBundleStore, {
+        props: {
+            booked,
+            available,
+            planFeatures: [],
+            standings: {},
+            planCycle: 'MONTHLY',
+            formatCurrency: (n: number) => `${n.toFixed(2)} EUR`,
+            formatDate: (iso: string) => iso,
+            featureLabel: (key: string) => key,
+            quotaLabel: (key: string) => key,
+            formatQuotaValue: (_key: string, value: number) => String(value),
+            buyingId: null,
+            cancelingId: null,
+            reactivatingId: null,
+            error: null,
+        },
+    });
     mounted.push(wrapper);
     return wrapper;
 }

@@ -14,6 +14,7 @@ import 'reflect-metadata';
 import {
     BundleRetirementReminderService,
     BundleRetirementSwitchService,
+    PlansAheadService,
     VersionNoticeCron,
 } from '../dist/billing/index.js';
 import {
@@ -49,7 +50,7 @@ function reminding(
     world,
     { ahead = [], port = world.port, bypass = null, plansAhead, catalogue = world.catalogue } = {},
 ) {
-    const plans = plansAhead ?? { of: async () => ahead };
+    const plans = plansAhead ?? { of: async () => ahead, inRhythmOf: async () => ahead };
     const switches = new BundleRetirementSwitchService(
         world.service,
         world.catalogue,
@@ -308,12 +309,11 @@ describe('the one reminder of an add-on retirement', () => {
 
     test('a reminder that cannot be put together fails for that booking alone', async () => {
         const world = await announced();
-        const plansAhead = {
-            async of(sub) {
-                if (sub.id === 'sub-t1') throw new Error('plan_retirements row is unreadable');
-                return [];
-            },
+        const unreadableForT1 = async (sub) => {
+            if (sub.id === 'sub-t1') throw new Error('plan_retirements row is unreadable');
+            return [];
         };
+        const plansAhead = { of: unreadableForT1, inRhythmOf: unreadableForT1 };
 
         const run = await reminding(world, { plansAhead }).remindDue(REMIND_AT);
 
@@ -321,6 +321,30 @@ describe('the one reminder of an add-on retirement', () => {
         assert.deepEqual(
             remindersSent(world.port).map((notice) => notice.subscriptionBundleId),
             ['sb-t2'],
+        );
+    });
+
+    test('reminds a booking whose plan changes to one nothing reads any more, beside the other', async () => {
+        // t1 is set to move, before the date, to a plan the catalogue has since
+        // dropped, with no version named and no plan version to read: the
+        // reminder prices the plan by its key and rhythm, never what it holds.
+        const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2')];
+        const world = await announced({ subscriptions });
+        subscriptions[0] = subscriptionOf('t1', {
+            pendingPlan: 'GONE',
+            pendingBillingCycle: 'YEARLY',
+            pendingEffectiveAt: new Date('2027-01-01T00:00:00.000Z'),
+            pendingChangeVersionId: null,
+        });
+
+        const run = await reminding(world, {
+            plansAhead: new PlansAheadService(null, null, null),
+        }).remindDue(REMIND_AT);
+
+        assert.deepEqual(run, { told: 2, failed: 0 });
+        assert.deepEqual(
+            remindersSent(world.port).map((notice) => notice.subscriptionBundleId),
+            ['sb-t1', 'sb-t2'],
         );
     });
 
@@ -400,5 +424,42 @@ describe('the quarter-hour run and the add-on reminders', () => {
             'add-on moves',
             'add-on switches',
         ]);
+    });
+});
+
+// @requirement SC-BUN-056 — Where staying put costs something, a booking is reminded once
+describe('the day of an add-on reminder', () => {
+    test('is counted in the installation’s zone: from midnight in Berlin, 14 days before the day of the date', async () => {
+        // The date is 01:00 on 1 February in Berlin, so the reminder is due
+        // from midnight on 18 January there, 23:00 on 17 January in UTC.
+        const dueInBerlin = new Date('2027-01-17T23:00:00.000Z');
+        const inBerlin = (world) => {
+            const plans = { of: async () => [], inRhythmOf: async () => [] };
+            return new BundleRetirementReminderService(
+                world.notices,
+                world.port,
+                world.bookingRepository,
+                world.usage,
+                world.catalogue,
+                plans,
+                new BundleRetirementSwitchService(
+                    world.service,
+                    world.catalogue,
+                    world.bookingRepository,
+                    world.usage,
+                    plans,
+                    { invalidateTenant() {} },
+                ),
+                null,
+                { timeZone: 'Europe/Berlin' },
+            );
+        };
+
+        const before = await inBerlin(await announced()).remindDue(
+            new Date(dueInBerlin.getTime() - 1),
+        );
+        const onTheDay = await inBerlin(await announced()).remindDue(dueInBerlin);
+
+        assert.deepEqual([before.told, onTheDay.told], [0, 2]);
     });
 });

@@ -137,7 +137,15 @@ export interface TenantPlanSectionI18n {
     bundleMinimumTermUntil: string;
     bundleIncludesLabel: string;
     bundleAlreadyBooked: string;
-    bundleIncompatible: string;
+    /** Badge on a bundle every feature of which the plan booked and the bundles running hold. */
+    bundleCovered: string;
+    /** Why such a bundle cannot be booked; `{coveredBy}` names what holds its features. */
+    bundleCoveredBy: string;
+    /**
+     * Beside a bookable bundle some features of which the tenant holds already:
+     * `{features}` names them, `{coveredBy}` what holds them.
+     */
+    bundleOverlapsWith: string;
     /** #37/#61 — requires graying-out + booking/cancellation preview. */
     bundleMissingRequires: string;
     bundlePreviewAddTitle: string;
@@ -750,7 +758,10 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     bundleMinimumTermUntil: 'Mindestlaufzeit bis',
     bundleIncludesLabel: 'Enthält',
     bundleAlreadyBooked: 'Bereits gebucht',
-    bundleIncompatible: 'Nicht kompatibel mit aktuellem Paket',
+    bundleCovered: 'Schon enthalten',
+    bundleCoveredBy: 'Alle Funktionen dieses Bundles sind schon in {coveredBy} enthalten.',
+    bundleOverlapsWith:
+        'Schon in {coveredBy} enthalten: {features}. Diese Funktionen würden Sie doppelt bezahlen.',
     bundleMissingRequires: 'Benötigt',
     bundlePreviewAddTitle: 'Bundle buchen',
     bundlePreviewCancelTitle: 'Bundle kündigen',
@@ -1211,7 +1222,10 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     bundleMinimumTermUntil: 'Minimum term until',
     bundleIncludesLabel: 'Includes',
     bundleAlreadyBooked: 'Already booked',
-    bundleIncompatible: 'Not compatible with the current plan',
+    bundleCovered: 'Already included',
+    bundleCoveredBy: 'Every feature of this bundle is already included in {coveredBy}.',
+    bundleOverlapsWith:
+        'Already included in {coveredBy}: {features}. You would pay for these features twice.',
     bundleMissingRequires: 'Requires',
     bundlePreviewAddTitle: 'Book bundle',
     bundlePreviewCancelTitle: 'Cancel bundle',

@@ -720,7 +720,14 @@ describe('an offer for a tenant with a contract', () => {
 describe('an offer naming an add-on the tenant has booked', () => {
     const V1 = { ...BUNDLE_VERSION, version: 1 };
     const V2 = { ...BUNDLE_VERSION, id: 'bv-2', version: 2 };
-    const OTHER = { ...BUNDLE_VERSION, id: 'bv-other', bundleId: 'b-other', bundleKey: 'OTHER' };
+    /** Another add-on, with a feature of its own: one holding the offer's would cover it. */
+    const OTHER = {
+        ...BUNDLE_VERSION,
+        id: 'bv-other',
+        bundleId: 'b-other',
+        bundleKey: 'OTHER',
+        features: ['OTHER_EXPORT'],
+    };
 
     /** Meier's subscription with a booking of `bundleVersionId`, running unless `ended`. */
     const bookedOn = (bundleVersionId, { ended = false } = {}) => ({
