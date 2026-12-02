@@ -501,6 +501,17 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
         return rows.map(toSubscriberPaymentRecord);
     }
 
+    async listBySubscriber(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberPaymentRecord[]> {
+        const rows = await this.db(tx).subscriberPayment.findMany({
+            where: { subscriberId },
+            orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+        });
+        return rows.map(toSubscriberPaymentRecord);
+    }
+
     async owedBy(invoiceId: string, tx?: TransactionContext): Promise<number | null> {
         const db = this.db(tx);
         const invoice = await readInvoice(db, invoiceId);
@@ -552,9 +563,12 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
         }));
     }
 
-    async listSettlements(invoiceIds: readonly string[]): Promise<InvoiceSettlementRecord[]> {
+    async listSettlements(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceSettlementRecord[]> {
         if (invoiceIds.length === 0) return [];
-        const db = this.db();
+        const db = this.db(tx);
         const rows = await db.subscriptionInvoiceSettlement.findMany({
             where: { invoiceId: { in: [...invoiceIds] } },
         });

@@ -156,6 +156,13 @@ const refusedFor = (table) => (error) => {
 const CANCELLATION_MIGRATION = '1.0-an-invoice-is-cancelled.postgres.sql';
 
 /**
+ * The migration that gives a payment the end of its reversal period. A test
+ * that rebuilds the payments with their own migration and then compares the
+ * whole schema runs it after them, as a deploy would.
+ */
+const REVERSAL_END_MIGRATION = '1.0-a-payment-knows-how-long-it-can-be-reversed.postgres.sql';
+
+/**
  * What a contract row records as agreed, where the table records it: the
  * columns and their values for an insert — the notice period, and when the
  * subscriber agreed — or nothing on a shape from before a contract recorded
@@ -1223,10 +1230,10 @@ describe('every contract names the subscriber it is concluded with', () => {
     async function beforeTheMigration({ foreignKey = true } = {}) {
         await freshGround();
         // Payment methods, the charge journal, the tax origin, the invoices,
-        // the joins and the records of deletions came later still, and point at
-        // the subscribers.
+        // the joins and the records of deletions and of reductions came later
+        // still, and point at the subscribers.
         await client.query(
-            'DROP TABLE "subscriber_tenant_deletion_counts", ' +
+            'DROP TABLE "subscriber_shrinks", "subscriber_tenant_deletion_counts", ' +
                 '"subscriber_tenant_deletion_stores", "subscriber_tenant_deletions", ' +
                 '"subscriber_joins", "subscriber_reconciliation_cases", ' +
                 '"subscriber_credit_entries", ' +
@@ -2847,6 +2854,7 @@ describe('an invoice is collected through its payment gateway', () => {
 
         await apply(MIGRATION);
         await apply(PAYMENTS_MIGRATION);
+        await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
@@ -2892,6 +2900,7 @@ describe('an invoice is collected through its payment gateway', () => {
         await apply(MIGRATION);
         await apply(MIGRATION);
         await apply(PAYMENTS_MIGRATION);
+        await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
@@ -3039,9 +3048,10 @@ describe('a payment is recorded, and a credit paid out', () => {
         );
 
         await apply(MIGRATION);
+        await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
         assert.equal(await fingerprint(client), reference);
-        // Run again after the cancellation's, it leaves what that one put in place.
+        // Run again after the two that follow it, it leaves what they put in place.
         await apply(MIGRATION);
         assert.equal(await fingerprint(client), reference);
 
@@ -3197,9 +3207,10 @@ describe('an invoice is corrected by a cancellation invoice', () => {
         );
         await client.query(
             'INSERT INTO "subscriber_payments" ("id", "subscriberId", "tenantId", "invoiceId", ' +
-                '"collectionId", "gatewayAccount", "provider", "gatewayRef", "amount", "currency") ' +
+                '"collectionId", "gatewayAccount", "provider", "gatewayRef", "amount", "currency", ' +
+                '"reversibleUntil") ' +
                 "VALUES ('p-1', 's-1', 't-1', 'invoice-1', 'attempt-1', 'stripe-main', 'stripe', " +
-                "'pi_1', 58.31, 'EUR')",
+                "'pi_1', 58.31, 'EUR', NOW() + interval '120 days')",
         );
         // Given back 30 with a case of 20, 10 with one of 25, and 5 with none.
         await client.query(
@@ -4388,5 +4399,429 @@ describe('a confirmation records whether it was made in a test operation, and an
         await apply(MIGRATION);
 
         assert.equal(await operationColumnsOf('contract_confirmations'), 1);
+    });
+});
+
+// A payment recorded before it kept the end of its reversal period is given
+// one by the migration. The file knows neither the payment method nor the
+// installation's zone, so it writes an end that is never before the one the
+// rule would have decided — the longest period, counted from the start of the
+// payment's day in UTC with two days to spare — and a second run leaves every
+// end where it was.
+describe('a payment recorded before it knew how long it can be reversed', () => {
+    const MIGRATION = REVERSAL_END_MIGRATION;
+
+    /** The reference schema as it was before the column, with payments recorded at `moments`. */
+    async function beforeTheColumn(moments) {
+        await freshGround();
+        await client.query('ALTER TABLE "subscriber_payments" DROP COLUMN "reversibleUntil"');
+        // A payment needs a subscriber, an invoice and an attempt before it,
+        // and whose payment it is is not what is asked here: the foreign keys
+        // are not checked for these inserts.
+        await client.query("SET session_replication_role = 'replica'");
+        try {
+            for (const [index, at] of moments.entries()) {
+                await client.query(
+                    `INSERT INTO "subscriber_payments"
+                         ("id", "subscriberId", "tenantId", "invoiceId", "collectionId",
+                          "gatewayAccount", "provider", "gatewayRef", "amount", "currency",
+                          "recordedAt")
+                     VALUES ($1, 's-1', 't-1', 'invoice-1', 'attempt-1', 'main', 'stripe', $2,
+                             58.31, 'EUR', $3::timestamp)`,
+                    [`payment-${index}`, `pi_${index}`, at],
+                );
+            }
+        } finally {
+            await client.query("SET session_replication_role = 'origin'");
+        }
+    }
+
+    const endsOf = async () => {
+        const { rows } = await client.query(
+            `SELECT "id", to_char("reversibleUntil", 'YYYY-MM-DD"T"HH24:MI:SS') AS "end"
+               FROM "subscriber_payments" ORDER BY "id"`,
+        );
+        return rows.map((row) => [row.id, row.end]);
+    };
+
+    const isRequired = async () => {
+        const { rows } = await client.query(
+            `SELECT is_nullable FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'subscriber_payments'
+                AND column_name = 'reversibleUntil'`,
+        );
+        return rows[0]?.is_nullable === 'NO';
+    };
+
+    test('is given 399 days from the start of its day in UTC, and the column comes out required', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00', '2026-07-01 22:30:00.250']);
+
+        await apply(MIGRATION);
+
+        assert.deepEqual(await endsOf(), [
+            ['payment-0', '2027-03-07T00:00:00'],
+            ['payment-1', '2027-08-04T00:00:00'],
+        ]);
+        assert.equal(await isRequired(), true);
+    });
+
+    test('where the rule ends latest against it — half past midnight in Berlin — it is an hour later still', async () => {
+        // 23:30 UTC on 2 November 2026 is 00:30 on the 3rd in Berlin. A direct
+        // debit recorded then keeps 397 days there: through 5 December 2027,
+        // which ends at 23:00 UTC that day.
+        await beforeTheColumn(['2026-11-02 23:30:00']);
+
+        await apply(MIGRATION);
+
+        assert.deepEqual(await endsOf(), [['payment-0', '2027-12-06T00:00:00']]);
+    });
+
+    test('a second run leaves every end where it was, a payment recorded in between with its own included', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00']);
+        await apply(MIGRATION);
+        await client.query("SET session_replication_role = 'replica'");
+        try {
+            await client.query(
+                `INSERT INTO "subscriber_payments"
+                     ("id", "subscriberId", "tenantId", "invoiceId", "collectionId",
+                      "gatewayAccount", "provider", "gatewayRef", "amount", "currency",
+                      "recordedAt", "reversibleUntil")
+                 VALUES ('payment-new', 's-1', 't-1', 'invoice-1', 'attempt-1', 'main', 'stripe',
+                         'pi_new', 58.31, 'EUR', '2026-03-01 10:00:00', '2026-06-29 22:00:00')`,
+            );
+        } finally {
+            await client.query("SET session_replication_role = 'origin'");
+        }
+        const before = await endsOf();
+
+        await apply(MIGRATION);
+
+        assert.deepEqual(await endsOf(), before);
+        assert.deepEqual(before, [
+            ['payment-0', '2027-03-07T00:00:00'],
+            ['payment-new', '2026-06-29T22:00:00'],
+        ]);
+    });
+
+    // What a payment recorded from now on keeps: midnight after the last of
+    // its days, counted in the installation's zone from the day it was
+    // recorded on there. Asked of the database, which knows every zone.
+    const ruleFor = (zone) =>
+        `((date_trunc('day', ("recordedAt" AT TIME ZONE 'UTC') AT TIME ZONE '${zone}')
+            + interval '398 days') AT TIME ZONE '${zone}') AT TIME ZONE 'UTC'`;
+
+    for (const zone of ['Europe/Berlin', 'Asia/Tokyo', 'Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+        test(`is never given an earlier end than a payment recorded in ${zone} would keep, and at most two days more`, async () => {
+            // The first and the last minute of a day in UTC, noon, and both
+            // sides of the hours in which the zones' days begin.
+            await beforeTheColumn([
+                '2026-02-01 00:00:00',
+                '2026-02-01 23:59:59.999',
+                '2026-02-01 12:00:00',
+                '2026-02-01 09:59:59.999',
+                '2026-02-01 10:00:00',
+                '2026-02-01 10:59:59.999',
+                '2026-02-01 11:00:00',
+                '2026-02-01 14:59:59.999',
+                '2026-02-01 15:00:00',
+                '2026-02-01 22:59:59.999',
+                '2026-02-01 23:00:00',
+                // Recorded in summer time, where a zone has one.
+                '2026-07-01 21:59:59.999',
+                '2026-07-01 22:00:00',
+            ]);
+
+            await apply(MIGRATION);
+
+            const { rows } = await client.query(
+                `SELECT "id",
+                        "reversibleUntil" >= ${ruleFor(zone)} AS "notEarlier",
+                        "reversibleUntil" - ${ruleFor(zone)} <= interval '2 days' AS "atMostTwoDaysMore"
+                   FROM "subscriber_payments" ORDER BY "id"`,
+            );
+            assert.equal(rows.length, 13);
+            assert.deepEqual(
+                rows.filter((row) => !row.notEarlier || !row.atMostTwoDaysMore),
+                [],
+            );
+        });
+    }
+
+    test('a table whose rows the role cannot all see stops it, and nothing is filled', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00']);
+        await asOwningRole(async ({ become, leave }) => {
+            await forceRowLevelSecurity('subscriber_payments');
+            await become();
+            await assert.rejects(() => apply(MIGRATION), refusedFor('subscriber_payments'));
+            await client.query('ROLLBACK').catch(() => {});
+            await leave();
+        });
+
+        // The file is one transaction: the column it added went with it.
+        const { rows } = await client.query(
+            `SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'subscriber_payments'
+                AND column_name = 'reversibleUntil'`,
+        );
+        assert.deepEqual(rows, []);
+    });
+
+    test('once the column is required, a second run asks nothing of that role', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00']);
+        await apply(MIGRATION);
+        await asOwningRole(async ({ become, leave }) => {
+            await forceRowLevelSecurity('subscriber_payments');
+            await become();
+            await apply(MIGRATION);
+            await leave();
+            assert.equal(await isRequired(), true);
+        });
+    });
+
+    test('a payment that already carries an end keeps it, where the column was there and not required', async () => {
+        await beforeTheColumn(['2026-02-01 05:30:00', '2026-02-02 05:30:00']);
+        await client.query(
+            'ALTER TABLE "subscriber_payments" ADD COLUMN "reversibleUntil" TIMESTAMP(3)',
+        );
+        await client.query(
+            `UPDATE "subscriber_payments" SET "reversibleUntil" = '2026-06-01 22:00:00'
+              WHERE "id" = 'payment-0'`,
+        );
+
+        await apply(MIGRATION);
+
+        assert.deepEqual(await endsOf(), [
+            ['payment-0', '2026-06-01T22:00:00'],
+            ['payment-1', '2027-03-08T00:00:00'],
+        ]);
+        assert.equal(await isRequired(), true);
+    });
+
+    test('an installation without payments is left alone', async () => {
+        await freshGround();
+        await client.query(
+            'DROP TABLE "subscriber_credit_entries", "subscriber_refunds", "subscriber_credits", ' +
+                '"subscription_invoice_settlements", "subscriber_payments" CASCADE',
+        );
+
+        await apply(MIGRATION);
+        await apply(MIGRATION);
+
+        const { rows } = await client.query(
+            `SELECT to_regclass('subscriber_payments') AS payments`,
+        );
+        assert.deepEqual(rows, [{ payments: null }]);
+    });
+});
+
+describe("a subscriber's reduction is recorded with it", () => {
+    // The migration creates the table of a reduction's record. The second-run
+    // suite runs it on the reference schema, where it is already there, and its
+    // fingerprint sees columns and indexes but not the checks; these start from
+    // a database without it, and hold both the checks the migration adds and
+    // the ones the constraints add to the reference schema.
+
+    const MIGRATION = '1.0-a-subscriber-keeps-only-what-its-documents-need.postgres.sql';
+    const FORGOTTEN = JSON.stringify({
+        contact: ['invoiceEmail'],
+        paymentMethods: 1,
+        paymentMethodSetups: 0,
+        notices: 3,
+        gatewayCustomers: [{ gatewayAccount: 'stripe-main', count: 1 }],
+    });
+
+    async function beforeTheMigration() {
+        await freshGround();
+        await client.query('DROP TABLE "subscriber_shrinks"');
+    }
+
+    /** Subscriber `s-1` with the open reduction `r-1`. */
+    async function aReduction() {
+        await client.query(
+            `INSERT INTO "subscribers" ("id", "legalName", "updatedAt") VALUES ('s-1', 'Vorher GmbH', NOW())`,
+        );
+        await client.query(
+            'INSERT INTO "subscriber_shrinks" ("id", "subscriberId", "startedAt", "customers") ' +
+                `VALUES ('r-1', 's-1', NOW(), '[]')`,
+        );
+    }
+
+    const set = (assignments) =>
+        `UPDATE "subscriber_shrinks" SET ${assignments} WHERE "id" = 'r-1'`;
+    const CLOSED_AS_SHRUNK = `"closedAt" = NOW(), "outcome" = 'shrunk', "forgotten" = '${FORGOTTEN}'`;
+    const CLOSED_AS_ABANDONED = `"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'tenant-linked', "forgotten" = '${FORGOTTEN}'`;
+    const aSecondOpenOne =
+        'INSERT INTO "subscriber_shrinks" ("id", "subscriberId", "startedAt", "customers") ' +
+        `VALUES ('r-2', 's-1', NOW(), '[]')`;
+
+    test('a database from before ends up with the schema the fragments declare, twice', async () => {
+        await freshGround();
+        const reference = await fingerprint(client);
+        await beforeTheMigration();
+        assert.notEqual(
+            await fingerprint(client),
+            reference,
+            'nothing was taken out to begin with',
+        );
+
+        await apply(MIGRATION);
+        await apply(MIGRATION);
+
+        assert.equal(await fingerprint(client), reference);
+    });
+
+    const grounds = [
+        ['on the reference schema', freshGround],
+        [
+            'on a database that gained the table from the migration alone, run twice',
+            async () => {
+                await beforeTheMigration();
+                await apply(MIGRATION);
+                await apply(MIGRATION);
+            },
+        ],
+    ];
+
+    for (const [ground, prepare] of grounds) {
+        for (const [what, close] of [
+            ['shrunk, with what it forgot', CLOSED_AS_SHRUNK],
+            ['abandoned, with why', CLOSED_AS_ABANDONED],
+        ]) {
+            test(`a reduction closes as ${what}, and the next one of its subscriber begins ${ground}`, async () => {
+                await prepare();
+                await aReduction();
+
+                await client.query(set(close));
+                await client.query(aSecondOpenOne);
+
+                const { rows } = await client.query(
+                    'SELECT "id", "closedAt" IS NULL AS "open" FROM "subscriber_shrinks" ORDER BY "id"',
+                );
+                assert.deepEqual(rows, [
+                    { id: 'r-1', open: false },
+                    { id: 'r-2', open: true },
+                ]);
+            });
+        }
+
+        test(`a failure goes in as a code with its moment ${ground}`, async () => {
+            await prepare();
+            await aReduction();
+
+            await client.query(
+                set(
+                    `"lastFailureCode" = 'gateway-unreachable', "lastFailureAt" = NOW(), "attempts" = 1`,
+                ),
+            );
+
+            const { rows } = await client.query(
+                'SELECT "lastFailureCode", "attempts" FROM "subscriber_shrinks"',
+            );
+            assert.deepEqual(rows, [{ lastFailureCode: 'gateway-unreachable', attempts: 1 }]);
+        });
+
+        for (const [what, write, refusedBy] of [
+            [
+                'a second open reduction of the same subscriber',
+                aSecondOpenOne,
+                'subscriber_shrinks_one_open_per_subscriber',
+            ],
+            [
+                'an outcome the platform does not keep',
+                set(`"closedAt" = NOW(), "outcome" = 'erased', "forgotten" = '${FORGOTTEN}'`),
+                'subscriber_shrinks_known_outcome',
+            ],
+            [
+                'a closed reduction without its outcome',
+                set(`"closedAt" = NOW(), "forgotten" = '${FORGOTTEN}'`),
+                'subscriber_shrinks_closed_with_its_outcome',
+            ],
+            [
+                'an outcome on a reduction that is open',
+                set(`"outcome" = 'shrunk'`),
+                'subscriber_shrinks_closed_with_its_outcome',
+            ],
+            [
+                'a reason to abandon the platform does not keep',
+                set(
+                    `"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'operator', ` +
+                        `"forgotten" = '${FORGOTTEN}'`,
+                ),
+                'subscriber_shrinks_known_reason_to_abandon',
+            ],
+            [
+                'an abandoned reduction that does not say why',
+                set(`"closedAt" = NOW(), "outcome" = 'abandoned', "forgotten" = '${FORGOTTEN}'`),
+                'subscriber_shrinks_abandoned_says_why',
+            ],
+            [
+                'a reason to abandon on a reduction that shrank',
+                set(`${CLOSED_AS_SHRUNK}, "abandonedBecause" = 'claim-arose'`),
+                'subscriber_shrinks_abandoned_says_why',
+            ],
+            [
+                'a reduction that shrank without what it forgot',
+                set(`"closedAt" = NOW(), "outcome" = 'shrunk'`),
+                'subscriber_shrinks_closed_says_what_it_forgot',
+            ],
+            [
+                'an abandoned reduction without what it had forgotten',
+                set(
+                    `"closedAt" = NOW(), "outcome" = 'abandoned', "abandonedBecause" = 'claim-arose'`,
+                ),
+                'subscriber_shrinks_closed_says_what_it_forgot',
+            ],
+            [
+                'what was forgotten on a reduction that is open',
+                set(`"forgotten" = '${FORGOTTEN}'`),
+                'subscriber_shrinks_closed_says_what_it_forgot',
+            ],
+            [
+                'fewer attempts than none',
+                set('"attempts" = -1'),
+                'subscriber_shrinks_attempts_are_counted',
+            ],
+            [
+                'a failure code without its moment',
+                set(`"lastFailureCode" = 'gateway-unreachable'`),
+                'subscriber_shrinks_failure_is_a_code_and_a_moment',
+            ],
+            [
+                'a failure moment without its code',
+                set('"lastFailureAt" = NOW()'),
+                'subscriber_shrinks_failure_is_a_code_and_a_moment',
+            ],
+            [
+                'a reduction of a subscriber there is none of',
+                'INSERT INTO "subscriber_shrinks" ("id", "subscriberId", "startedAt", "customers") ' +
+                    `VALUES ('r-3', 's-9', NOW(), '[]')`,
+                'subscriber_shrinks_subscriberId_fkey',
+            ],
+            [
+                'deleting the subscriber that keeps it',
+                `DELETE FROM "subscribers" WHERE "id" = 's-1'`,
+                'subscriber_shrinks_subscriberId_fkey',
+            ],
+        ]) {
+            test(`${what} is refused ${ground}`, async () => {
+                await prepare();
+                await aReduction();
+
+                const error = await refusalOf(write);
+
+                assert.equal(error.constraint, refusedBy, error.message);
+            });
+        }
+    }
+
+    test('an installation without subscribers is left without them, and runs through', async () => {
+        await freshGround();
+        await client.query('DROP TABLE "subscriber_shrinks", "subscribers" CASCADE');
+
+        await apply(MIGRATION);
+        await apply(MIGRATION);
+
+        const { rows } = await client.query(`SELECT to_regclass('subscriber_shrinks') AS shrinks`);
+        assert.deepEqual(rows, [{ shrinks: null }]);
     });
 });

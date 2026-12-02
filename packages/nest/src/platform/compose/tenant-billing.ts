@@ -12,6 +12,7 @@ import type {
     SubscriptionInvoiceRepository,
     SubscriptionNoticeRepository,
     SubscriptionUsagePort,
+    SubscriberShrinkRepository,
     TenantDeletionRecordPort,
     TenantSubscriptionWritePort,
     TransactionRunner,
@@ -159,6 +160,13 @@ export function composeTenantBilling(ctx: CompositionContext): DynamicModule[] {
                 records: (subscriptionEnds?.deletion?.records ??
                     ctx.persistence?.core
                         .tenantDeletions) as ProviderSpec<TenantDeletionRecordPort>,
+                // SAFETY: `subscription-ends.requires-subscriber-shrinks` has
+                // refused a configuration that reaches here with no store of
+                // the reductions named and none in the bundle, and the bundle's
+                // member is the provider spec `PersistenceProvider` types it as.
+                shrinks: (subscriptionEnds?.deletion?.shrinks ??
+                    ctx.persistence?.core
+                        .subscriberShrinks) as ProviderSpec<SubscriberShrinkRepository>,
                 // SAFETY: `subscription-ends.requires-subscribers` has refused a
                 // configuration that reaches here with no subscribers named and
                 // none in the bundle or for `subscriptionContract`.

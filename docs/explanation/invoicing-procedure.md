@@ -176,6 +176,9 @@ administration, the roles that reach it, and which operators the manifest offers
 The payment gateway an invoice is collected through, and where what it brings is recorded:
 `payments.accounts`, `payments.newPaymentMethods`, `payments.returnUrlOrigins`, with
 `InvoiceCollectionRepository`, `SubscriptionNoticeRepository` and `SubscriberPaymentRepository`.
+How many days a payment by each method can still be returned or charged back, which SaaSiCat cannot
+observe and which keeps a subscriber's contact data after its tenant is deleted:
+`payments.reversalDays`.
 
 ## 6. Kept
 

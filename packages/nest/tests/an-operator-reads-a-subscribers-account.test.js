@@ -20,6 +20,7 @@ import { controllersIn, handlersOf } from './helpers/operator-routes.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
@@ -291,6 +292,7 @@ async function aPlatform({ journal = true, adminResources = true } = {}) {
                 subscriptionEnds: new FakeSubscriptionEndRepository(),
                 installationMark: new FakeInstallationMarkRepository(),
                 tenantDeletions: new FakeTenantDeletionRepository(),
+                subscriberShrinks: new FakeSubscriberShrinkRepository(),
                 mfa: {},
                 audit: { write: async () => {} },
                 rlsBypass,

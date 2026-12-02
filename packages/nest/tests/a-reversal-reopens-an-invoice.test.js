@@ -23,6 +23,7 @@ import {
     paymentMethodOf,
     quietLog,
 } from './helpers/invoice-collection.js';
+import { reversibleUntilOf } from './helpers/subscriber-payments.js';
 import { aMailbox } from './helpers/invoice-documents.js';
 import {
     collectionReported,
@@ -580,6 +581,7 @@ describe('two payments of one invoice, both no longer there', () => {
             amount: invoice.totalGross,
             currency: 'EUR',
             at: after(RETRY_DAY, { days: 1, minutes: 30 }),
+            reversibleUntil: reversibleUntilOf(after(RETRY_DAY, { days: 1, minutes: 30 })),
         });
         await installation.takeBackTheFirst();
         await installation.takeBackTheSecond();

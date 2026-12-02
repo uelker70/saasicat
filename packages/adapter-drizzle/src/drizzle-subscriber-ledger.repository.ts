@@ -83,8 +83,11 @@ export class DrizzleSubscriberLedgerRepository implements SubscriberLedgerReposi
         return rows.map(toSubscriberChargeRecord);
     }
 
-    async listBySubscriber(subscriberId: string): Promise<SubscriberChargeRecord[]> {
-        const rows = await resolveDb(this.db)
+    async listBySubscriber(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberChargeRecord[]> {
+        const rows = await resolveDb(this.db, tx)
             .select()
             .from(subscriberLedgerEntries)
             .where(eq(subscriberLedgerEntries.subscriberId, subscriberId))

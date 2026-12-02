@@ -567,7 +567,7 @@ describe('two instances at once', () => {
 
 describe('the quarter-hourly run', () => {
     // @requirement SC-PRIV-022 — A tenant is erased by the application's stores, after it was told what to keep
-    test('sets the deletions off without waiting for them, and starts no second beside the first', async () => {
+    test('sets the deletions off without waiting for them, starts no second beside the first, and reduces the subscribers once they are through', async () => {
         const asked = [];
         let finish;
         const cron = new SubscriptionEndCron(
@@ -581,6 +581,12 @@ describe('the quarter-hourly run', () => {
                     );
                 },
             },
+            {
+                shrinkDue: async () => {
+                    asked.push('reduce');
+                    return { shrunk: 0, held: 0, halted: 0, failed: 0, abandoned: 0 };
+                },
+            },
             null,
         );
         cron.logger = aQuietLogger();
@@ -589,10 +595,12 @@ describe('the quarter-hourly run', () => {
         await cron.recordAndRemind();
         assert.deepEqual(asked, ['record', 'remind', 'delete', 'record', 'remind']);
 
+        // The step set off is one: the reductions follow its deletions, since
+        // a tenant deleted in it may leave its subscriber due.
         finish();
         await new Promise((resolve) => setImmediate(resolve));
         await cron.recordAndRemind();
-        assert.deepEqual(asked.slice(5), ['record', 'remind', 'delete']);
+        assert.deepEqual(asked.slice(5), ['reduce', 'record', 'remind', 'delete']);
         finish();
     });
 });

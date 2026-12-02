@@ -111,7 +111,13 @@ export async function mountRecord({
             plugins: [router],
             provide: {
                 ...provideStubResources({
-                    subscribers: { record: async () => RECORD, ...subscribers },
+                    subscribers: {
+                        record: async () => RECORD,
+                        // Served with the deletions; a subscriber with a live
+                        // tenant has nothing to show there.
+                        shrink: async () => ({ status: { kind: 'live' }, records: [] }),
+                        ...subscribers,
+                    },
                 }),
                 [manifestKey]: () => manifest,
                 [notifyKey]: (kind: string, message: string) => notices.push([kind, message]),

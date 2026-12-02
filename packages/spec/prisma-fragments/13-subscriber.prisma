@@ -82,6 +82,7 @@ model Subscriber {
     reversals           SubscriberReversal[]
     reconciliationCases SubscriberReconciliationCase[]
     tenantDeletions     SubscriberTenantDeletion[] // see 33-subscriber-tenant-deletion.prisma
+    shrinks             SubscriberShrink[]         // see 34-subscriber-shrink.prisma
     // A subscriber joined into another has one join that names it; the one
     // it was joined into names every subscriber joined into it.
     joinedInto SubscriberJoin?  @relation("SubscriberJoinFrom") // see 27-subscriber-join.prisma

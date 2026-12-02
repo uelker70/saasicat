@@ -130,8 +130,9 @@ export function invoicingPlatform({
     if ((payments === 'wired' || payments === 'unread') && invoices) {
         composed.tenantBilling.chargeJournal.invoices = {
             ...composed.tenantBilling.chargeJournal.invoices,
-            // No attempt is open, so no account has to stay for one.
-            collections: { accountsInUse: async () => [] },
+            // No attempt is open, so no account has to stay for one and no
+            // payment method needs its reversal period for one.
+            collections: { accountsInUse: async () => [], typesInUse: async () => [] },
         };
     }
     if (payments === 'wired' || payments === 'uncollected') {

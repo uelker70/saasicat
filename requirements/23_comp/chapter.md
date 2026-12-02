@@ -719,6 +719,40 @@ _Tested by:_
         - stores a file by one insert, and compares one stored before by its checksum
         - reads a file back as it was archived, and nothing where none is
         - says what would let a kept confirmation change, from the enabled triggers
+- `packages/adapter-drizzle/tests/a-reduction-is-written-in-statements.test.js`
+    - a beginning
+        - locks the subscriber, asks for a linked tenant, then writes past a reduction already open
+        - writes nothing where a tenant is linked
+        - answers that one is under way where the unique key let no row through
+    - a claim
+        - is one update naming an open reduction no run holds freshly
+        - that changed nothing answers null
+        - is let go only where it is still the one taken
+    - a customer the gateway confirmed gone
+        - is marked under the lock of the reduction’s row
+        - is not written where ${what}
+    - what a run met and what is read
+        - a failure is one update of an open reduction that counts the attempt
+        - the open reduction is the one not closed, or none
+        - the subscribers whose reduction is under way are those with one not closed, a page after
+          the last
+        - a subscriber’s reductions are listed the latest begun first
+    - the candidates
+        - are asked for in one statement that names every contact field a reduction empties
+        - begin with the first where no page is named, and ask for no join where the schema keeps
+          none
+    - whether a subscriber holds something to forget
+        - is asked of that subscriber alone, by the lines of the candidates and whether a tenant is
+          linked or not
+    - the gateway customers of a subscriber
+        - are read from its payment methods and setups
+    - a close
+        - locks the subscriber, then the reduction, and shrinks: rows at the customers gone, then
+          the record
+        - forgets nothing where a tenant is linked by then, and says so
+        - abandons without asking for a tenant, and deletes no row where no customer was confirmed
+          gone
+        - answers null and writes nothing where ${what}
 - `packages/adapter-drizzle/tests/a-reversal-takes-its-turn-in-statements.test.js`
     - a reversal
         - takes the turn of every invoice its payment settles, in one order, then the credits, then
@@ -915,6 +949,44 @@ _Tested by:_
         - opening leaves the refusal to the index, under an id of its own
         - a move is guarded on the window being open and at the stage the caller read
         - a move that matched nothing answers null and reads nothing back
+- `packages/adapter-prisma/tests/prisma-subscriber-shrink.repository.test.js`
+    - a beginning
+        - locks the subscriber, asks for a linked tenant, then writes — all on the caller’s
+          transaction
+        - writes nothing where a tenant is linked
+        - answers that one is under way where the unique key let no row through
+    - a claim
+        - is one update naming an open reduction no run holds freshly, then reads it
+        - that changed nothing answers null, and reads nothing
+        - is let go only where it is still the one taken
+    - a customer the gateway confirmed gone
+        - is marked under the lock of the reduction’s row, in one transaction
+        - is not written where ${what}
+    - what a run met and what is read
+        - a failure is one update of an open reduction that counts the attempt
+        - the subscribers whose reduction is under way are the ones with one not closed, a page
+          after the last
+        - the open reduction is read on the transaction it is given
+        - a subscriber’s reductions are listed the latest begun first
+    - the candidates
+        - are asked for in one statement that names every contact field a reduction empties
+        - begin with the first where no page is named
+        - leave out a subscriber joined into another, and fill the page from what follows
+        - are a full page at most, and what a later page would hold is left to it
+        - ask for no join where the schema keeps none
+    - whether a subscriber holds something to forget
+        - is asked with the statement of the candidates, of that subscriber alone and whether a
+          tenant is linked or not
+    - the gateway customers of a subscriber
+        - are read from its payment methods and setups on the transaction given
+    - a close
+        - locks the subscriber, then the reduction, and shrinks: rows at the customers gone, the
+          contact, the record
+        - forgets nothing where a tenant is linked by then, and says so
+        - abandons without asking for a tenant or touching the contact
+        - deletes no row where no customer was confirmed gone, and writes no contact that is empty
+          already
+        - answers null and writes nothing where ${what}
 - `packages/adapter-prisma/tests/prisma-subscription-invoice.repository.test.js`
     - PrismaSubscriptionInvoiceRepository
         - issuing draws the year’s next number and writes the invoice with it, in one transaction
@@ -1417,6 +1489,14 @@ _Tested by:_
     - the vite config reads the ports from the file, not from the shell
     - ${variable}: the config fallback equals the compose default
     - .env.example documents the same defaults it tells people to override
+- `examples/notesapp/tests/integration/a-subscriber-is-reduced-once-nothing-is-left.integration.test.mjs`
+    - a former customer of the notes app on PostgreSQL
+        - keeps everything to the last moment its payment can be reversed, and the record says which
+          day that is
+        - is reduced at the end of the period: the gateway first, then its contact but the country,
+          its payment method and the recipient of its notice
+        - keeps its commercial record, and each document the address it was delivered to
+        - says in its record what was forgotten, in numbers, and the next run finds nothing to do
 - `examples/notesapp/tests/integration/a-tenant-comes-back-before-its-deletion-day.integration.test.mjs`
     - a tenant of the notes app comes back before its deletion day, on PostgreSQL
         - its trial ended, it comes back on STARTER, and the end of the new subscription has a day

@@ -32,7 +32,7 @@ import {
     withoutInvoicing,
     handlersOf,
 } from './helpers/operator-routes.js';
-import { MemorySubscriberPayments } from './helpers/subscriber-payments.js';
+import { MemorySubscriberPayments, reversibleUntilOf } from './helpers/subscriber-payments.js';
 
 const PAID = new Date('2026-02-01T05:30:00.000Z');
 
@@ -74,6 +74,7 @@ async function twoSubscribersWithACase() {
             amount: 58.31,
             currency: 'EUR',
             at: PAID,
+            reversibleUntil: reversibleUntilOf(PAID),
         });
     }
     await payments.recordRefund({
@@ -304,6 +305,7 @@ describe("where each of a subscriber's invoices stands", () => {
             amount: 58.31,
             currency: 'EUR',
             at: new Date('2026-01-31T23:30:00.000Z'),
+            reversibleUntil: reversibleUntilOf(new Date('2026-01-31T23:30:00.000Z')),
         });
 
         const read = await service.paymentsOf('subscriber-1');

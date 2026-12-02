@@ -165,6 +165,11 @@ export function subscriberJoinRefusal(
             });
         }
     }
+    if (from.reductionUnderWay) {
+        return refused(SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY, {
+            customerNumber: from.subscriber.customerNumber,
+        });
+    }
     if (!liveLinkOf(from)) {
         return refused(SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_WITHOUT_LIVE_TENANT, {
             customerNumber: from.subscriber.customerNumber,

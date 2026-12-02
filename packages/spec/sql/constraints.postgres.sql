@@ -269,3 +269,56 @@ ALTER TABLE subscriber_tenant_deletion_counts
 -- kept rows as two different values.
 CREATE UNIQUE INDEX IF NOT EXISTS subscriber_tenant_deletion_counts_kept_once_per_category
     ON subscriber_tenant_deletion_counts ("deletionId", "category") WHERE "kind" = 'kept';
+
+-- A subscriber has at most ONE reduction that is open: of two runs that find
+-- the same subscriber due, one begins and the other's insert meets it. A closed
+-- reduction leaves the index, so a subscriber given new details by a join can
+-- be reduced again.
+CREATE UNIQUE INDEX IF NOT EXISTS subscriber_shrinks_one_open_per_subscriber
+    ON subscriber_shrinks ("subscriberId") WHERE "closedAt" IS NULL;
+
+-- A reduction closes as one of the two outcomes the platform keeps, and is
+-- closed exactly where it has one. An abandoned one says why and no other
+-- does, and a closed one says what it forgot — an abandoned one what it had
+-- forgotten by then. Same two plain statements as above, for each check.
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_known_outcome;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_known_outcome CHECK ("outcome" IN ('shrunk', 'abandoned'));
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_closed_with_its_outcome;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_closed_with_its_outcome
+    CHECK (("closedAt" IS NULL) = ("outcome" IS NULL));
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_known_reason_to_abandon;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_known_reason_to_abandon
+    CHECK ("abandonedBecause" IN ('tenant-linked', 'claim-arose'));
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_abandoned_says_why;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_abandoned_says_why
+    CHECK (("outcome" IS NOT DISTINCT FROM 'abandoned') = ("abandonedBecause" IS NOT NULL));
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_closed_says_what_it_forgot;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_closed_says_what_it_forgot
+    CHECK (("closedAt" IS NULL) = ("forgotten" IS NULL));
+
+-- A reduction counts its attempts from none, and its last failure is a code
+-- with its moment or neither.
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_attempts_are_counted;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_attempts_are_counted CHECK ("attempts" >= 0);
+
+ALTER TABLE subscriber_shrinks
+    DROP CONSTRAINT IF EXISTS subscriber_shrinks_failure_is_a_code_and_a_moment;
+ALTER TABLE subscriber_shrinks
+    ADD CONSTRAINT subscriber_shrinks_failure_is_a_code_and_a_moment
+    CHECK (("lastFailureCode" IS NULL) = ("lastFailureAt" IS NULL));

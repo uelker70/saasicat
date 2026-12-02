@@ -27,6 +27,7 @@ import {
     FakeSubscriptionContractRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
 } from '../dist/testing/index.js';
 import {
@@ -634,6 +635,7 @@ async function aPlatformWithAnEndedTenant({ subscription = null } = {}) {
                 subscriptionEnds: ends,
                 installationMark: new FakeInstallationMarkRepository(),
                 tenantDeletions: new FakeTenantDeletionRepository(),
+                subscriberShrinks: new FakeSubscriberShrinkRepository(),
                 mfa: {},
                 audit: { write: async () => {} },
                 rlsBypass: { runWithBypass: (fn) => fn() },

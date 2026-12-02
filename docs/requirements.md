@@ -122,18 +122,18 @@ properties it has while doing it.
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 31      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 29      |
-| 16  | Configuring and running an installation      | `SC-CFG-…`   | 38      |
+| 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 13      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 20      |
-| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 27      |
+| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 28      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 746 entries: 🟢 650 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
-🔵 67 superseded, 🔴 7 withdrawn.
+Of 748 entries: 🟢 652 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+🔵 68 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -154,7 +154,6 @@ Of 746 entries: 🟢 650 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-ADM-019](#sc-adm-019--early-deletion-cancelling-an-invoice-and-joining-a-subscriber-need-a-second-factor),
 [SC-ADM-020](#sc-adm-020--six-actions-require-a-written-reason-cancelling-an-invoice-among-them),
 [SC-ADM-060](#sc-adm-060--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
-[SC-PRIV-013](#sc-priv-013--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
 [SC-PRIV-023](#sc-priv-023--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
@@ -219,6 +218,7 @@ Of 746 entries: 🟢 650 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-SEC-003](#sc-sec-003--reads-that-legitimately-cross-tenants-are-named-as-the-exceptions-they-are),
 [SC-SEC-018](#sc-sec-018--reads-that-cross-tenants-are-named-and-a-tenants-reaches-only-its-own-subscriber),
 [SC-SEC-019](#sc-sec-019--reads-past-the-tenant-policy-are-named-a-tenants-reach-only-its-subscriber-and-itself),
+[SC-PRIV-013](#sc-priv-013--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
 [SC-PRIV-014](#sc-priv-014--a-tenant-is-deleted-through-the-application-which-first-names-what-to-keep),
 [SC-PRIV-015](#sc-priv-015--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-PRIV-017](#sc-priv-017--a-tenant-is-deleted-only-after-its-full-export-was-offered-in-the-read-only-period),
@@ -234,7 +234,7 @@ Of 746 entries: 🟢 650 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 746 requirements. Do not edit by hand:
+Generated from `requirements/` — 748 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -11456,7 +11456,7 @@ Where nothing is owed any more there is no replacement, and a replacement that w
 than nothing is refused. The replacement names the parties of the invoice it replaces, the legal
 entity it named as the issuer and the subscriber, rather than whichever entity `config/saas.yaml` or
 whatever the subscriber's record names by then: the charges are owed between the parties of their
-contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-013`).
+contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-028`).
 It is a business letter of its own issue date, though: while `config/saas.yaml` names that same
 entity, the replacement carries the address, the contact details and the footer lines the file
 names for it on that day (`SC-PRIC-092`, `SC-PRIC-093`), so the account to pay into and the
@@ -14152,7 +14152,7 @@ record once the document is archived (`SC-PRIC-033`), so a subscriber who never 
 whose tenant is gone, still receives it. A link in the message leads to the tenant's sign-in
 rather than to an address anyone holding it could open. The operator may give an address to
 deliver to when cancelling an invoice, and has to where the subscriber's record no longer holds
-an invoice email, as `SC-PRIV-013` allows once no claim is left. Where one is given, the
+an invoice email, as `SC-PRIV-028` allows once no claim is left. Where one is given, the
 cancellation invoice, its replacement and what the subscriber is told about collecting the
 replacement (`SC-PRIC-028`, `SC-PRIC-101`) go there, one address for all of it; the address is
 kept with the cancellation and its reason rather than written back onto the subscriber's record.
@@ -18914,6 +18914,17 @@ _Tested by:_
         - a read that fails says so, and asks again on retry
         - a subscriber the platform does not have shows nothing to delete
         - without the capability, nothing is asked and no section is shown
+- `packages/ui-vue/tests/component/subscriber-record-shows-what-it-still-keeps.test.ts`
+    - the subscriber’s record shows what the subscriber still keeps
+        - a subscriber kept by its claims: the invoice with what it owes, and the day a payment’s
+          period ends
+        - a subscriber that was reduced: when, what it lost, and the record of it
+        - a reduction held by the installation’s mark says what holds it
+        - a reduction under way says since when, what is left at the gateway, and what failed last
+        - a subscriber with a live tenant and no reduction recorded has no such section
+        - a subscriber that came back shows the reduction abandoned for it, and no state
+        - where the platform does not serve the deletions, nothing is asked and no section is shown
+        - a read that fails says so in the section, and reads again on request
 - `packages/ui-vue/tests/subscriber-record-resource.test.js`
     - subscribersResource.record
         - asks for the subscriber's record by its id, escaped
@@ -19033,7 +19044,7 @@ stay possible on a suspended tenant; that access requires the second factor and 
 Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
 invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
-subscription (`SC-PRIV-013`) and nobody else can pay it. The second is leaving: the tenant's
+subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
 add-on (`SC-BUN-063`), and end either at once while a feature it holds is withdrawn
 (`SC-CANC-024`, `SC-BUN-062`), because a tenant is never told it may not leave and refusing would
@@ -19044,7 +19055,7 @@ subscription (`SC-CANC-034`), because a tenant that wants to stay is not held to
 else is let through: reinstating an add-on, booking one or changing the plan stays refused. A
 suspended tenant has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`).
 Once the tenant is deleted nobody is left to act in it, so an invoice still open is settled through
-a payment page of the gateway that the operator sends to the contact address `SC-PRIV-013` keeps,
+a payment page of the gateway that the operator sends to the contact address `SC-PRIV-028` keeps,
 where the subscriber can pay it with a new payment method and needs no tenant.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #339
@@ -19311,7 +19322,7 @@ _Tested by:_
           policy
         - without ${without}, neither route nor the capability exists
     - who reads a tenant's deletion
-        - both routes are mounted where everything is on
+        - the routes are mounted where everything is on
         - a signed-in tenant user is refused by name, the platform's administrator passes
     - mounted by hand
         - without the bypass port, it refuses to start rather than read in a tenant scope
@@ -19760,6 +19771,10 @@ _Tested by:_
         - for a subscriber joined already, either way
         - for a subscriber nobody keeps
         - where what it would do changed since the preview, with the preview as it stands
+    - a join while the subscriber to join is being reduced to what its documents need
+        - is refused, naming it, and nothing moves
+        - is made into a subscriber that is being reduced: it gains the tenant, and its reduction is
+          abandoned for it
     - a join while a deletion of either subscriber's tenants is under way
         - is refused into a subscriber whose tenant is being deleted, naming it, and nothing moves
         - is refused from a subscriber whose tenant is being deleted, naming it
@@ -21165,6 +21180,8 @@ _Tested by:_
     - a join is refused, the first that holds in this order
         - label
         - none where the two can be joined, and a preview asks nothing of the request
+        - none where the earlier subscriber is being reduced: its reduction is abandoned for the
+          tenant it gains
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - the operator joins a returning customer's subscriber into the one it had
         - the preview puts both side by side and says what moves, is replaced and corrected
@@ -24269,6 +24286,50 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-CFG-039 — A start is refused while a payment method it takes has no reversal period
+
+🟢 `config/saas.yaml#payments.reversalDays` names in whole days, for a card and for a direct debit,
+how long a payment can still be reversed, without a default: the period is the installation's
+agreement with its bank and its gateway, and a guessed one would forget a subscriber's contact data
+while a payment can still come back (`SC-PRIV-028`). A start where a payment method an account
+offers, or one an open collection still uses, has none is refused with a sentence naming the key.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-payment-is-reversible-to-the-end-of-its-last-day.test.js`
+    - the days a payment by one payment method can be reversed
+        - are those the installation names for its payment method
+        - are the longest it names where its payment method has none, never fewer
+        - are the longest of several it names, for a catalogue handed over in code that names more
+        - are the longest known where the installation names none at all
+- `packages/nest/tests/a-payment-keeps-the-end-of-its-reversal-period.test.js`
+    - a start
+        - is refused while an attempt that is open collects by a method without a period, naming the
+          key
+        - is refused for an attempt that is planned and not sent yet as well
+        - names an account the file no longer names and the missing period in one message
+        - goes ahead where that method has its period
+        - goes ahead once the attempt is settled, though the method has no period
+- `packages/nest/tests/a-start-names-the-reversal-period-it-lacks.test.js`
+    - the file
+        - is refused without a reversal period, naming the key
+        - is refused for ${what}
+        - takes ${what}
+    - the start
+        - is refused while a method offered for new payment methods has no period, naming it
+        - names every offered method without a period at once
+        - is refused for a catalogue handed over in code with no periods at all
+        - is refused while a direct debit is in use at an account that offers none, naming it
+        - goes ahead once that direct debit was replaced by a card
+        - goes ahead with a period of one day for every method it takes
+        - goes ahead with no period where it takes no payment method and none is in use
+
+<!-- END proof -->
+
 ### SC-CFG-006 — A misconfigured installation is told everything that is wrong at once
 
 🟢 Each problem named and linked to what it means. Fixing them is one restart, not one per line.
@@ -27159,19 +27220,259 @@ _Tested by:_
 
 ### SC-PRIV-013 — A subscriber with no live tenant and no claim left keeps only what its documents need
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every
-contract and invoice carries its own copy of the subscriber's details (`SC-PRIC-092`,
-`SC-AUD-020`). A claim is left while a charge is not yet on an invoice, while an invoice is open,
-while a credit is still to be refunded, and until the latest end of the reversal period among all
-its payments (`SC-PRIC-084`); until then the contact data and the gateway reference needed to
-collect or refund stay. How long a payment can be reversed depends on how it was made and is not
-something SaaSiCat can observe, so the installation names that period in `config/saas.yaml`,
+🔵 _(Superseded on 2026-12-02 by `SC-PRIV-028`.)_ 🔒 Its tenant was its only live one
+(`SC-SCOPE-012`), and every contract and invoice carries its own copy of the subscriber's details
+(`SC-PRIC-092`, `SC-AUD-020`). A claim is left while a charge is not yet on an invoice, while an
+invoice is open, while a credit is still to be refunded, and until the latest end of the reversal
+period among all its payments (`SC-PRIC-084`); until then the contact data and the gateway reference
+needed to collect or refund stay. How long a payment can be reversed depends on how it was made and
+is not something SaaSiCat can observe, so the installation names that period in `config/saas.yaml`,
 counted from each payment. Each payment keeps the end of its period as the setting stood when the
 payment was recorded, so shortening the period later never brings an earlier payment's end forward,
-and a newer payment with a shorter period never ends the claim an older one still holds. The
-reading errs towards keeping the data a little longer rather than losing a claim.
+and a newer payment with a shorter period never ends the claim an older one still holds. The reading
+errs towards keeping the data a little longer rather than losing a claim.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+
+🟢 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every contract and invoice carries its
+own copy of the subscriber's details (`SC-PRIC-092`, `SC-AUD-020`). A claim is left while a charge
+is still to be invoiced (`SC-PRIC-048`), while an invoice is open or still to be refunded, while a
+credit is still to be paid out, and until the latest end of the reversal period among all its
+payments (`SC-PRIC-084`); until then the invoice email, the address and the payment methods stay.
+Then the subscriber loses its invoice email, its address but the country, every payment method and
+every setup of one, and the recipients of the notices its tenants were sent. The gateway forgets it
+first: each of its payment methods is detached there and the customer deleted, and the platform's
+own side is forgotten only for a customer the gateway confirmed gone, so a run that stops halfway
+leaves nothing at a gateway that nobody remembers. It keeps its customer number, its legal name,
+its tax identifiers, the checks of its VAT id and its tax origin. What its documents carry stays
+with them, the address each was delivered to included.
+
+How long a payment can be reversed depends on how it was made and is not something SaaSiCat can
+observe, so the installation names it for each payment method in `config/saas.yaml`
+(`SC-CFG-039`), and each payment keeps the end of its period as the setting stood when it was
+recorded: shortening the period later never brings an earlier payment's end forward, and a newer
+payment with a shorter period never ends the claim an older one still holds. Nothing is forgotten
+in a database the installation did not mark as its own (`SC-PRIV-021`), and nothing while a
+customer is at a gateway account the file no longer names. A tenant linked or a claim arisen while
+a reduction is under way ends it, and what was not yet forgotten stays. Each reduction is recorded
+with the subscriber in numbers, and the subscriber's record shows what is still kept, which claim
+keeps it and what was forgotten when (`SC-ADM-021`). The reading errs towards keeping the data a
+little longer rather than losing a claim; a reversal that arrives after the period finds no contact
+data and is the operator's to reconcile (`SC-ADM-039`).
+
+_Source:_ #339 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/integration/rls-bypass.integration.test.js`
+    - under a forced tenant policy the run reduces every tenant’s former customer, and nobody else
+        - outside the bypass the policy hides every link: a subscriber with a tenant reads as one
+          without
+        - the run reduces the former customer of each tenant and leaves the one with a tenant whole
+        - the recipients of the notices of both former tenants are forgotten, each counted
+- `packages/core/tests/a-payment-is-reversible-to-the-end-of-its-last-day.test.js`
+    - the end of a payment’s reversal period
+        - ${what}: last day ${lastDay}
+        - ends with the last moment of the day it names, in the zone
+        - is counted in UTC by an installation whose file names no zone
+        - is refused for ${what}
+- `packages/core/tests/a-subscriber-keeps-its-data-while-a-claim-is-left.test.js`
+    - what is left between a subscriber and the operator
+        - is nothing where nothing is left
+        - a charge not yet on an invoice › is a claim until an invoice names it
+        - a charge not yet on an invoice › of nothing at all is none: a free plan never invoices it
+        - a charge not yet on an invoice › of nothing beside one of 49 € is one claim, for the
+          invoice they share
+        - a charge not yet on an invoice › booked at two moments is two claims, one per invoice to
+          come
+        - an invoice › open is owed by its total
+        - an invoice › paid in part is owed by what is left
+        - an invoice › whose payment was reversed is owed again
+        - an invoice › paid is none
+        - an invoice › of nothing is none
+        - an invoice › cancelled is none, its cancellation invoice too, and its open replacement
+          owes
+        - an invoice › open and owing ${owed} is ${claims} claim(s)
+        - an amount the subscriber is owed › by an invoice whose total is negative is to be refunded
+          before its credit exists
+        - an amount the subscriber is owed › by that invoice’s credit is the credit’s, never both
+        - an amount the subscriber is owed › as a credit with ${open} open is ${claims} claim(s)
+        - a payment › is a claim through the last moment of its last day
+        - a payment › is none ${what}
+        - a payment › made long ago by direct debit holds after a newer card payment has ended
+        - is named charges first, then invoices, credits and payments
+    - whether a subscriber is to be reduced
+        - with ${state}: ${expected.kind}
+    - where a subscriber’s reduction stands
+        - a subscriber with a live tenant is live, whatever the mark says
+        - a reduced subscriber says what it lost, whatever the mark says now
+        - one with nothing to forget, ${what}, holds nothing
+        - one reduced before that holds something again is due again
+        - a claim holds it, and names itself
+        - with no claim left it is due
+        - in a database ${what}, one ${verdict.kind} is halted
+        - a gateway account the file no longer names halts it
+        - the mark is named before the gateway account
+        - a begun reduction › runs, with the customers still to be forgotten at the gateway
+        - a begun reduction › a run let go after a failure still runs, and names the failure
+        - a begun reduction › runs on though a tenant was linked since: its close abandons it
+        - a begun reduction › is halted by ${what}
+    - what a reduced subscriber loses of its contact data
+        - is every contact field but the country, which its tax origin needs
+- `packages/core/tests/a-subscribers-reduction-as-the-operator-reads-it.test.js`
+    - a claim, as the operator reads it
+        - names an invoice that owes by its number, with what it owes and in which currency
+        - names an invoice to refund by its number, and a credit by what is open of it
+        - names charges on no invoice yet by the day they were booked on, in the installation’s zone
+        - names the day a payment’s reversal period ends on, in the installation’s zone and not in
+          UTC
+        - carries no identifier of the platform’s or of a gateway
+    - where a reduction stands, as the operator reads it
+        - is the status as decided, for a status that says nothing more
+        - writes the moments of one under way as text, with its last failure
+        - says what a reduced subscriber lost, and when
+    - the reductions of a subscriber, as the operator reads them
+        - are handed out in the order given, with their numbers and without a reference
+        - say why an abandoned one was abandoned
+- `packages/nest/tests/a-payment-keeps-the-end-of-its-reversal-period.test.js`
+    - a payment recorded in an installation in Berlin
+        - by card keeps midnight after the last of its 120 days there
+        - by direct debit keeps midnight after the last of its 397 days there
+        - keeps its end where the operator shortens the period afterwards
+    - the end of a reversal period
+        - is counted from the day the payment was recorded on in the installation’s zone
+        - is midnight there whatever the clocks did in between
+        - ends at midnight after a day the clocks made shorter or longer
+        - is counted in UTC where the installation names no zone
+        - is the same for every moment of the day the payment was recorded on
+    - a payment by a method the installation names no period for
+        - keeps the longest period the installation names, and the log names the key
+        - is never given a shorter period than another method’s
+        - keeps the longest period known where the installation names none at all
+- `packages/nest/tests/a-subscriber-is-reduced-once-no-claim-is-left.test.js`
+    - a subscriber with whom nothing is left
+        - is reduced by one run: at the gateway first, then its contact, its payment methods and the
+          recipients of its notices
+        - is recorded in the audit log once, by the run, in numbers and with no person
+        - is left alone by the next run: nothing is asked, begun or recorded again
+        - with no customer at any gateway is reduced without one being asked
+    - a subscriber something is still left with
+        - keeps everything to the last moment its payment can be reversed, and is reduced at the end
+          of it
+        - keeps everything while its invoice still owes, whatever the day
+        - is no candidate while a tenant is linked to it
+    - the installation's mark
+        - holds every reduction in a database that is not marked: nothing is begun, no gateway is
+          asked, and the log says so once a day
+        - holds them in a database marked as another installation
+        - changed between two customers stops before the second: the reduction stays open, let go
+          for the next run
+    - a gateway that does not confirm
+        - leaves the platform side as it is: the failure is kept as a code, and the next run asks
+          only what is left
+        - in time keeps the claim until its lease runs out, so no second run asks beside the call
+        - because its account is no longer configured holds the subscriber, and nothing of it is
+          forgotten
+    - what changed while the gateways were asked
+        - a tenant linked meanwhile abandons the reduction: the contact stays, and the audit log
+          says why
+        - a tenant linked between the last reading and the close keeps the recipients of its notices
+        - a claim that arose meanwhile abandons it: the contact stays
+    - what changed between two runs
+        - a tenant linked since abandons the reduction under way: no gateway is asked again, and
+          what it held is kept
+        - a claim arisen since abandons it the same way, and the subscriber is held from then on
+    - several runs
+        - at once reduce a subscriber once: each gateway customer is asked once, and one of them
+          closes
+        - take over a reduction a run died with once its claim is older than the lease, and not at
+          the lease itself
+        - go on with the other subscribers where one cannot be read
+- `packages/nest/tests/an-operator-reads-what-a-subscriber-still-keeps.test.js`
+    - what a subscriber without a tenant still keeps, as the operator reads it
+        - is kept by a payment that can still be reversed, named by the day its period ends on
+        - is kept by an invoice that still owes, named by its number, what it owes and its currency
+        - is due from the moment the last reversal period ends, as the run reads it
+        - says what was forgotten once the run reduced it, in numbers and with no reference
+        - is held in a database that is not marked as the installation’s, as the run holds it
+        - is held where a customer is at an account the installation no longer names
+        - is under way after a run a gateway failed in: since when, what is left, and the failure by
+          its code
+        - says nothing is kept where nothing is
+        - says a subscriber with a tenant is live, whatever it holds
+        - refuses a subscriber there is not, by code
+- `packages/nest/tests/an-operator-reads-where-a-deletion-stands.test.js`
+    - what a subscriber still keeps is served beside its deletions
+        - with the tenants and their billing, the route answers where the reduction stands
+        - a subscriber there is not is answered as not found, by code
+        - the subscriber is read outside the tenants' row-level policy
+- `packages/nest/tests/the-claims-of-a-subscriber-are-read-once-for-the-run-and-the-record.test.js`
+    - the verdict on a subscriber
+        - is none where there is no such subscriber
+        - is live while a tenant is linked, and its claims are read all the same
+        - is that it holds nothing to forget, whatever claim is left
+        - is held with the claims that keep it, and due once none is left
+    - what keeps a subscriber
+        - is a charge no invoice names yet, of its own and of no other subscriber under the
+          subscription
+        - is an invoice that still owes, with what it owes, and no longer its charges
+        - is a payment to the last moment before its reversal period ends, and not at its end
+        - is a credit still to be paid out, beside the payment that left it
+- `packages/payment-stripe/tests/a-customer-is-forgotten-at-stripe.test.js`
+    - a customer is forgotten at Stripe
+        - each payment method is detached, then the customer is deleted
+        - a customer with no payment method is deleted all the same
+    - what is gone already is done
+        - a payment method Stripe no longer knows is passed over
+        - a payment method that vanished between the read and the detaching is passed over
+        - a customer deleted already resolves, as a repeat after a lost answer finds it
+        - a run that stopped after the first payment method does the rest
+    - a payment method that is no longer this customer’s
+        - is not detached where it is ${what}
+    - what Stripe cannot confirm is thrown, and the customer is not reported gone
+        - where ${what}, with nothing asked after it
+- `packages/ui-vue/tests/component/subscriber-record-shows-what-it-still-keeps.test.ts`
+    - the subscriber’s record shows what the subscriber still keeps
+        - a subscriber kept by its claims: the invoice with what it owes, and the day a payment’s
+          period ends
+        - a subscriber that was reduced: when, what it lost, and the record of it
+        - a reduction held by the installation’s mark says what holds it
+        - a reduction under way says since when, what is left at the gateway, and what failed last
+        - a subscriber with a live tenant and no reduction recorded has no such section
+        - a subscriber that came back shows the reduction abandoned for it, and no state
+        - where the platform does not serve the deletions, nothing is asked and no section is shown
+        - a read that fails says so in the section, and reads again on request
+- `packages/ui-vue/tests/what-a-subscriber-still-keeps-is-worded.test.js`
+    - where a subscriber’s reduction stands, in words
+        - says nothing of a subscriber with a live tenant
+        - says in one sentence that nothing is kept, and that everything is due
+        - names every claim that keeps the data: the invoice and its amount, the day, never an
+          identifier
+        - says what holds a reduction, each reason in its own sentence
+        - says since when one is under way, and only then what is left and what failed
+        - says when a subscriber was reduced and what it lost, leaving out what it lost none of
+        - words each state in German as well, with the field names of the master data
+        - has a tone for every state it words
+    - the reductions of a subscriber, in words
+        - are none where none was begun
+        - say of one that closed when it began and closed, and what it forgot
+        - say of one under way only that it began
+        - say why one was abandoned, and that it forgot nothing where it forgot nothing
+        - keep the order they are given in
+- `examples/notesapp/tests/integration/a-subscriber-is-reduced-once-nothing-is-left.integration.test.mjs`
+    - a former customer of the notes app on PostgreSQL
+        - keeps everything to the last moment its payment can be reversed, and the record says which
+          day that is
+        - is reduced at the end of the period: the gateway first, then its contact but the country,
+          its payment method and the recipient of its notice
+        - keeps its commercial record, and each document the address it was delivered to
+        - says in its record what was forgotten, in numbers, and the next run finds nothing to do
+
+<!-- END proof -->
 
 ### SC-PRIV-014 — A tenant is deleted through the application, which first names what to keep
 
@@ -27682,7 +27983,8 @@ _Tested by:_
     - the beginning of a deletion
         - keeps what the tenant was told to keep, and stops at lines nobody can read
     - the quarter-hourly run
-        - sets the deletions off without waiting for them, and starts no second beside the first
+        - sets the deletions off without waiting for them, starts no second beside the first, and
+          reduces the subscribers once they are through
 - `packages/nest/tests/a-tenant-is-reminded-before-its-deletion.test.js`
     - what a reminder tells the tenant to keep
         - carries the application's lines, to the port and into the record
@@ -27723,6 +28025,10 @@ _Tested by:_
           port
         - with nowhere to record a deletion or to find its subscriber, the start is refused; the
           bundle's, or one named, is enough
+        - with nowhere to record the reduction of a subscriber, the start is refused, naming the
+          option and the bundle's member; either is enough
+        - where tenants are served, the run that reduces subscribers is composed, and the
+          quarter-hourly run is handed it
         - tenant billing wired by hand is refused the same way, naming each option it lacks
 - `packages/nest/tests/the-compiler-asks-for-what-serving-tenants-needs.test.js`
     - the options of an application that serves tenants
@@ -27902,7 +28208,7 @@ once the tenant is gone (`SC-PRIV-023`). When the deletion closes, every reason 
 open — an unpaid invoice, a suspension, the end of its subscription — is lifted by the run, and only
 the deletion's own stays open, since nobody acts in a deleted tenant again. Nothing is recorded
 against the tenant afterwards while its subscriber still owes: the claim itself stays in the
-subscriber's ledger (`SC-PRIV-013`) and is settled without a tenant (`SC-ADM-060`).
+subscriber's ledger (`SC-PRIV-028`) and is settled without a tenant (`SC-ADM-060`).
 
 _Source:_ #338 (decided 2026-11-16)
 
@@ -29200,6 +29506,25 @@ _Tested by:_
         - an installation without confirmations still gains the column on its invoices, and runs
           through
         - an installation without invoices still gains the column on its confirmations
+    - a payment recorded before it knew how long it can be reversed
+        - is given 399 days from the start of its day in UTC, and the column comes out required
+        - where the rule ends latest against it — half past midnight in Berlin — it is an hour later
+          still
+        - a second run leaves every end where it was, a payment recorded in between with its own
+          included
+        - is never given an earlier end than a payment recorded in ${zone} would keep, and at most
+          two days more
+        - a table whose rows the role cannot all see stops it, and nothing is filled
+        - once the column is required, a second run asks nothing of that role
+        - a payment that already carries an end keeps it, where the column was there and not
+          required
+        - an installation without payments is left alone
+    - a subscriber's reduction is recorded with it
+        - a database from before ends up with the schema the fragments declare, twice
+        - a reduction closes as ${what}, and the next one of its subscriber begins ${ground}
+        - a failure goes in as a code with its moment ${ground}
+        - ${what} is refused ${ground}
+        - an installation without subscribers is left without them, and runs through
 
 <!-- END proof -->
 
@@ -29456,6 +29781,25 @@ _Tested by:_
         - an installation without confirmations still gains the column on its invoices, and runs
           through
         - an installation without invoices still gains the column on its confirmations
+    - a payment recorded before it knew how long it can be reversed
+        - is given 399 days from the start of its day in UTC, and the column comes out required
+        - where the rule ends latest against it — half past midnight in Berlin — it is an hour later
+          still
+        - a second run leaves every end where it was, a payment recorded in between with its own
+          included
+        - is never given an earlier end than a payment recorded in ${zone} would keep, and at most
+          two days more
+        - a table whose rows the role cannot all see stops it, and nothing is filled
+        - once the column is required, a second run asks nothing of that role
+        - a payment that already carries an end keeps it, where the column was there and not
+          required
+        - an installation without payments is left alone
+    - a subscriber's reduction is recorded with it
+        - a database from before ends up with the schema the fragments declare, twice
+        - a reduction closes as ${what}, and the next one of its subscriber begins ${ground}
+        - a failure goes in as a code with its moment ${ground}
+        - ${what} is refused ${ground}
+        - an installation without subscribers is left without them, and runs through
 - `tests/build-stamp.test.js`
     - the build stamp
         - is stable across runs and changes with a source edit
@@ -30526,6 +30870,40 @@ _Tested by:_
         - stores a file by one insert, and compares one stored before by its checksum
         - reads a file back as it was archived, and nothing where none is
         - says what would let a kept confirmation change, from the enabled triggers
+- `packages/adapter-drizzle/tests/a-reduction-is-written-in-statements.test.js`
+    - a beginning
+        - locks the subscriber, asks for a linked tenant, then writes past a reduction already open
+        - writes nothing where a tenant is linked
+        - answers that one is under way where the unique key let no row through
+    - a claim
+        - is one update naming an open reduction no run holds freshly
+        - that changed nothing answers null
+        - is let go only where it is still the one taken
+    - a customer the gateway confirmed gone
+        - is marked under the lock of the reduction’s row
+        - is not written where ${what}
+    - what a run met and what is read
+        - a failure is one update of an open reduction that counts the attempt
+        - the open reduction is the one not closed, or none
+        - the subscribers whose reduction is under way are those with one not closed, a page after
+          the last
+        - a subscriber’s reductions are listed the latest begun first
+    - the candidates
+        - are asked for in one statement that names every contact field a reduction empties
+        - begin with the first where no page is named, and ask for no join where the schema keeps
+          none
+    - whether a subscriber holds something to forget
+        - is asked of that subscriber alone, by the lines of the candidates and whether a tenant is
+          linked or not
+    - the gateway customers of a subscriber
+        - are read from its payment methods and setups
+    - a close
+        - locks the subscriber, then the reduction, and shrinks: rows at the customers gone, then
+          the record
+        - forgets nothing where a tenant is linked by then, and says so
+        - abandons without asking for a tenant, and deletes no row where no customer was confirmed
+          gone
+        - answers null and writes nothing where ${what}
 - `packages/adapter-drizzle/tests/a-reversal-takes-its-turn-in-statements.test.js`
     - a reversal
         - takes the turn of every invoice its payment settles, in one order, then the credits, then
@@ -30722,6 +31100,44 @@ _Tested by:_
         - opening leaves the refusal to the index, under an id of its own
         - a move is guarded on the window being open and at the stage the caller read
         - a move that matched nothing answers null and reads nothing back
+- `packages/adapter-prisma/tests/prisma-subscriber-shrink.repository.test.js`
+    - a beginning
+        - locks the subscriber, asks for a linked tenant, then writes — all on the caller’s
+          transaction
+        - writes nothing where a tenant is linked
+        - answers that one is under way where the unique key let no row through
+    - a claim
+        - is one update naming an open reduction no run holds freshly, then reads it
+        - that changed nothing answers null, and reads nothing
+        - is let go only where it is still the one taken
+    - a customer the gateway confirmed gone
+        - is marked under the lock of the reduction’s row, in one transaction
+        - is not written where ${what}
+    - what a run met and what is read
+        - a failure is one update of an open reduction that counts the attempt
+        - the subscribers whose reduction is under way are the ones with one not closed, a page
+          after the last
+        - the open reduction is read on the transaction it is given
+        - a subscriber’s reductions are listed the latest begun first
+    - the candidates
+        - are asked for in one statement that names every contact field a reduction empties
+        - begin with the first where no page is named
+        - leave out a subscriber joined into another, and fill the page from what follows
+        - are a full page at most, and what a later page would hold is left to it
+        - ask for no join where the schema keeps none
+    - whether a subscriber holds something to forget
+        - is asked with the statement of the candidates, of that subscriber alone and whether a
+          tenant is linked or not
+    - the gateway customers of a subscriber
+        - are read from its payment methods and setups on the transaction given
+    - a close
+        - locks the subscriber, then the reduction, and shrinks: rows at the customers gone, the
+          contact, the record
+        - forgets nothing where a tenant is linked by then, and says so
+        - abandons without asking for a tenant or touching the contact
+        - deletes no row where no customer was confirmed gone, and writes no contact that is empty
+          already
+        - answers null and writes nothing where ${what}
 - `packages/adapter-prisma/tests/prisma-subscription-invoice.repository.test.js`
     - PrismaSubscriptionInvoiceRepository
         - issuing draws the year’s next number and writes the invoice with it, in one transaction
@@ -31224,6 +31640,14 @@ _Tested by:_
     - the vite config reads the ports from the file, not from the shell
     - ${variable}: the config fallback equals the compose default
     - .env.example documents the same defaults it tells people to override
+- `examples/notesapp/tests/integration/a-subscriber-is-reduced-once-nothing-is-left.integration.test.mjs`
+    - a former customer of the notes app on PostgreSQL
+        - keeps everything to the last moment its payment can be reversed, and the record says which
+          day that is
+        - is reduced at the end of the period: the gateway first, then its contact but the country,
+          its payment method and the recipient of its notice
+        - keeps its commercial record, and each document the address it was delivered to
+        - says in its record what was forgotten, in numbers, and the next run finds nothing to do
 - `examples/notesapp/tests/integration/a-tenant-comes-back-before-its-deletion-day.integration.test.mjs`
     - a tenant of the notes app comes back before its deletion day, on PostgreSQL
         - its trial ended, it comes back on STARTER, and the end of the new subscription has a day

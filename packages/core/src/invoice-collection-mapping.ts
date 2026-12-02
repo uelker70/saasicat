@@ -14,8 +14,15 @@ import type {
     PlannedInvoiceCollection,
 } from './invoice-collection.types.js';
 import { collectionAttemptKey, collectionStatusOf } from './invoice-collection.types.js';
-import type { CollectionFailureReason, CollectionOutcome } from './payment-gateway.types.js';
-import { PAYMENT_METHOD_TYPES } from './subscriber-payment-method-mapping.js';
+import type {
+    CollectionFailureReason,
+    CollectionOutcome,
+    PaymentMethodType,
+} from './payment-gateway.types.js';
+import {
+    PAYMENT_METHOD_TYPES,
+    paymentMethodTypesInUseOf,
+} from './subscriber-payment-method-mapping.js';
 
 const TABLE = 'subscription_invoice_collections';
 
@@ -39,16 +46,30 @@ export const UNSETTLED_COLLECTION_STATUSES: readonly InvoiceCollectionStatus[] =
     'PENDING',
 ];
 
-/**
- * The statuses that keep an invoice from another attempt: one open — planned,
- * or sent and not settled — or one that succeeded. An invoice has one at most,
- * which `sql/constraints.postgres.sql` holds as well.
- */
-export const BLOCKING_COLLECTION_STATUSES: readonly InvoiceCollectionStatus[] = [
+/** The statuses of an attempt that is open: planned, or sent and not settled. */
+export const OPEN_COLLECTION_STATUSES: readonly InvoiceCollectionStatus[] = [
     'SCHEDULED',
     ...UNSETTLED_COLLECTION_STATUSES,
+];
+
+/**
+ * The statuses that keep an invoice from another attempt: one open or one that
+ * succeeded. An invoice has one at most, which `sql/constraints.postgres.sql`
+ * holds as well.
+ */
+export const BLOCKING_COLLECTION_STATUSES: readonly InvoiceCollectionStatus[] = [
+    ...OPEN_COLLECTION_STATUSES,
     'SUCCEEDED',
 ];
+
+/**
+ * The payment method types a store found among the open attempts, each once,
+ * in the order `PAYMENT_METHOD_TYPES` names them; a type none of them is
+ * refused, as `paymentMethodTypesInUseOf` refuses it.
+ */
+export function openCollectionTypesOf(found: readonly string[]): PaymentMethodType[] {
+    return paymentMethodTypesInUseOf(found, TABLE);
+}
 
 /** The attempts what follows is decided for: a failure, and a reversal that opened the invoice again. */
 export const FOLLOWED_UP_COLLECTION_STATUSES: readonly InvoiceCollectionStatus[] = [

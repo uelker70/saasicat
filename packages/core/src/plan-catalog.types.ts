@@ -248,6 +248,12 @@ export interface PlanCatalogPayments {
     newPaymentMethods?: string;
     /** The origins a gateway's form may send a person back to, such as `https://app.example.com`. */
     returnUrlOrigins: string[];
+    /**
+     * For each payment method, the calendar days a payment by it can still be
+     * reversed, from the day it was recorded (`reversalPeriodOf`). No default:
+     * one the start needs and finds missing refuses it.
+     */
+    reversalDays: Partial<Record<PaymentMethodType, number>>;
     /** Every account taking new payment methods or holding a reference in use. */
     accounts: Record<string, PlanCatalogPaymentAccount>;
 }

@@ -1024,6 +1024,13 @@ export const SUBSCRIBER_ERROR_CODES = {
      */
     SUBSCRIBER_JOIN_DELETION_UNDER_WAY: 'SUBSCRIBER_JOIN_DELETION_UNDER_WAY',
     /**
+     * The subscriber to join is being reduced to what its documents need: the
+     * record of that reduction moves with the join, and the subscriber it is
+     * joined into can have one open at most. A reduction closes within a run
+     * or two. Carries `customerNumber`.
+     */
+    SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY: 'SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY',
+    /**
      * What the join would do changed since the preview the operator confirmed.
      * Carries the new `preview`.
      */

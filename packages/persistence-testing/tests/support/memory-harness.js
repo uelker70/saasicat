@@ -60,7 +60,9 @@ import {
     refusesPlannedAttempt,
     sentCollectionOf,
     collectionOutcomeColumns,
+    OPEN_COLLECTION_STATUSES,
     UNSETTLED_COLLECTION_STATUSES,
+    openCollectionTypesOf,
     FOLLOWED_UP_COLLECTION_STATUSES,
     REVERSIBLE_COLLECTION_STATUSES,
     COLLECTION_NOT_SENT_PAID,
@@ -97,7 +99,15 @@ import {
     toSubscriberCreditEntryRecord,
     toSubscriberCreditRecord,
     toSubscriberPaymentRecord,
+    toSubscriberShrinkRecord,
+    contactHeldBy,
+    forgottenCustomersOf,
+    gatewayCustomersColumn,
+    gatewayCustomersToForget,
+    shrinkForgottenColumn,
+    withCustomerForgotten,
     toSubscriberRefundRecord,
+    paymentMethodTypesInUseOf,
     subscriberPaymentMethodColumns,
     toSubscriberChargeRecord,
     subscriptionBundleAlreadyCancelled,
@@ -150,6 +160,7 @@ export const MEMORY_ROWS_OF_TABLE = {
     subscriber_reversals: 'reversals',
     subscriber_reconciliation_cases: 'cases',
     subscriber_tenant_deletions: 'tenantDeletions',
+    subscriber_shrinks: 'subscriberShrinks',
 };
 
 export function createMemoryHarness() {
@@ -214,6 +225,7 @@ export function createMemoryHarness() {
         bundleVersionRetirements: [],
         featureWithdrawals: [],
         tenantDeletions: [],
+        subscriberShrinks: [],
     });
 
     let transactionCounter = 0;
@@ -1370,6 +1382,9 @@ export function createMemoryHarness() {
             deletionsUnderWay: state.tenantDeletions.filter(
                 (deletion) => deletion.subscriberId === subscriberId && deletion.closedAt === null,
             ).length,
+            reductionUnderWay: state.subscriberShrinks.some(
+                (shrink) => shrink.subscriberId === subscriberId && shrink.closedAt === null,
+            ),
         };
     };
     // A join as the adapters write it, the tables in the same order and the
@@ -1428,8 +1443,10 @@ export function createMemoryHarness() {
                 earlier.currentVatIdCheckId = null;
                 earlier.vatIdSince = joinedAt;
             }
-            // Its check went with the rest, and counts for the other subscriber now.
+            // Its check went with the rest, and counts for the other subscriber
+            // now; its contact is emptied but the country.
             joined.currentVatIdCheckId = null;
+            for (const field of contactHeldBy(joined)) joined[field] = null;
             if (plan.identity) {
                 refuseARowForAJoinedSubscriber('subscriber_corrections', into);
                 state.subscriberCorrections.push({
@@ -1828,6 +1845,12 @@ export function createMemoryHarness() {
                 .map((row) => row.gatewayAccount);
             return [...new Set(accounts)].sort();
         },
+        async typesInUse() {
+            const types = state.paymentMethods
+                .filter((row) => row.status === 'ACTIVE')
+                .map((row) => row.type);
+            return paymentMethodTypesInUseOf(types);
+        },
     };
 
     const seed = {
@@ -1849,6 +1872,12 @@ export function createMemoryHarness() {
                 customerSequence: state.nextCustomerSequence++,
                 customerNumberPrefix: '',
                 tenantId: null,
+                // The contact a database row holds as NULL where none was given.
+                addressLine1: null,
+                addressLine2: null,
+                postalCode: null,
+                city: null,
+                invoiceEmail: null,
             };
             state.subscribers.push(row);
             return { subscriberId: row.id };
@@ -2402,6 +2431,164 @@ export function createMemoryHarness() {
         state.tenantDeletions
             .find((row) => row.id === id)
             ?.stores.find((store) => store.store === name);
+    // The reductions of a subscriber, kept as the rows a database holds, so
+    // they read back through the mapping both adapters use.
+    const openShrink = (id) =>
+        state.subscriberShrinks.find((row) => row.id === id && row.closedAt === null);
+    const shrinkRecordOf = (row) => toSubscriberShrinkRecord(structuredClone(row));
+    const liveLinkOf = (subscriberId) =>
+        state.subscriberTenants.some(
+            (link) => link.subscriberId === subscriberId && link.unlinkedAt === null,
+        );
+    /** Whether a notice delivered to a tenant the subscriber was linked to keeps its recipients. */
+    const keepsRecipientsFor = (subscriberId) =>
+        state.subscriberTenants
+            .filter((link) => link.subscriberId === subscriberId)
+            .some((link) =>
+                state.subscriptionNotices.some(
+                    (notice) =>
+                        notice.tenantId === link.tenantId &&
+                        notice.deliveredAt !== null &&
+                        notice.recipientsForgottenAt === null,
+                ),
+            );
+    const holdsSomething = (row) =>
+        contactHeldBy(row).length > 0 ||
+        state.paymentMethods.some((method) => method.subscriberId === row.id) ||
+        state.paymentMethodSetups.some((setup) => setup.subscriberId === row.id) ||
+        keepsRecipientsFor(row.id);
+    const subscriberShrinks = {
+        async listCandidates({ limit, after }) {
+            return state.subscribers
+                .filter((row) => after === undefined || row.id > after)
+                .filter((row) => !liveLinkOf(row.id) && !joinedAlready(row.id))
+                .filter(holdsSomething)
+                .map((row) => row.id)
+                .sort()
+                .slice(0, limit);
+        },
+        async listUnderWay({ limit, after }) {
+            return state.subscriberShrinks
+                .filter((row) => row.closedAt === null)
+                .map((row) => row.subscriberId)
+                .filter((id) => after === undefined || id > after)
+                .sort()
+                .slice(0, limit);
+        },
+        async holdsSomethingToForget(subscriberId) {
+            return state.subscribers.some((row) => row.id === subscriberId && holdsSomething(row));
+        },
+        async gatewayCustomersOf(subscriberId) {
+            return gatewayCustomersToForget(
+                state.paymentMethods.filter((method) => method.subscriberId === subscriberId),
+                state.paymentMethodSetups.filter((setup) => setup.subscriberId === subscriberId),
+            );
+        },
+        async close(id, close, at) {
+            const row = openShrink(id);
+            if (!row) return null;
+            const shrinks = close.outcome === 'shrunk';
+            if (shrinks && liveLinkOf(row.subscriberId)) return 'tenant-linked';
+            const { customers } = shrinkRecordOf(row);
+            const gone = forgottenCustomersOf(customers);
+            const theirs = (kept) =>
+                kept.subscriberId === row.subscriberId &&
+                gone.some(
+                    (customer) =>
+                        customer.gatewayAccount === kept.gatewayAccount &&
+                        customer.customerRef === kept.customerRef,
+                );
+            const paymentMethods = state.paymentMethods.filter(theirs).length;
+            const paymentMethodSetups = state.paymentMethodSetups.filter(theirs).length;
+            state.paymentMethods = state.paymentMethods.filter((kept) => !theirs(kept));
+            state.paymentMethodSetups = state.paymentMethodSetups.filter((kept) => !theirs(kept));
+            const subscriber = state.subscribers.find((kept) => kept.id === row.subscriberId);
+            const contact = shrinks ? contactHeldBy(subscriber) : [];
+            for (const field of contact) subscriber[field] = null;
+            Object.assign(row, {
+                closedAt: at,
+                claimedAt: null,
+                outcome: close.outcome,
+                abandonedBecause: shrinks ? null : close.because,
+                customers: [],
+                forgotten: shrinkForgottenColumn({
+                    contact,
+                    paymentMethods,
+                    paymentMethodSetups,
+                    notices: shrinks ? close.notices : 0,
+                    customers,
+                }),
+            });
+            return shrinkRecordOf(row);
+        },
+        async begin(subscriberId, customers, at) {
+            if (liveLinkOf(subscriberId)) return 'tenant-linked';
+            const open = state.subscriberShrinks.some(
+                (row) => row.subscriberId === subscriberId && row.closedAt === null,
+            );
+            if (open) return 'under-way';
+            const row = {
+                id: nextId('shrink'),
+                subscriberId,
+                startedAt: at,
+                claimedAt: null,
+                closedAt: null,
+                outcome: null,
+                abandonedBecause: null,
+                customers: gatewayCustomersColumn(customers),
+                forgotten: null,
+                attempts: 0,
+                lastFailureCode: null,
+                lastFailureAt: null,
+            };
+            refuseARowForAJoinedSubscriber('subscriber_shrinks', subscriberId);
+            state.subscriberShrinks.push(row);
+            return shrinkRecordOf(row);
+        },
+        async claim(id, at, staleBefore) {
+            const row = openShrink(id);
+            if (!row || (row.claimedAt !== null && row.claimedAt >= staleBefore)) return null;
+            row.claimedAt = at;
+            return shrinkRecordOf(row);
+        },
+        async release(id, claimedAt) {
+            const row = openShrink(id);
+            if (row?.claimedAt?.getTime() === claimedAt.getTime()) row.claimedAt = null;
+        },
+        async markCustomerForgotten(id, gatewayAccount, customerRef, at) {
+            const row = openShrink(id);
+            if (!row) return;
+            const customers = withCustomerForgotten(
+                shrinkRecordOf(row).customers,
+                gatewayAccount,
+                customerRef,
+                at,
+            );
+            if (customers) row.customers = gatewayCustomersColumn(customers);
+        },
+        async recordFailure(id, failure) {
+            const row = openShrink(id);
+            if (!row) return;
+            Object.assign(row, {
+                lastFailureCode: failure.code,
+                lastFailureAt: failure.at,
+                attempts: row.attempts + 1,
+            });
+        },
+        async findOpen(subscriberId) {
+            const row = state.subscriberShrinks.find(
+                (candidate) =>
+                    candidate.subscriberId === subscriberId && candidate.closedAt === null,
+            );
+            return row ? shrinkRecordOf(row) : null;
+        },
+        async listFor(subscriberId) {
+            return state.subscriberShrinks
+                .filter((row) => row.subscriberId === subscriberId)
+                .sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? 1 : -1))
+                .map(shrinkRecordOf);
+        },
+    };
     const tenantDeletions = {
         async begin(record) {
             if (state.tenantDeletions.some((row) => row.tenantId === record.tenantId)) return null;
@@ -3527,6 +3714,13 @@ export function createMemoryHarness() {
                 ),
             ].sort();
         },
+        async typesInUse() {
+            return openCollectionTypesOf(
+                state.invoiceCollections
+                    .filter((row) => OPEN_COLLECTION_STATUSES.includes(row.status))
+                    .map((row) => row.paymentMethodType),
+            );
+        },
         async listByInvoice(invoiceId) {
             return state.invoiceCollections
                 .filter((row) => row.invoiceId === invoiceId)
@@ -3970,6 +4164,9 @@ export function createMemoryHarness() {
             ) {
                 return null;
             }
+            if (!(payment.reversibleUntil instanceof Date)) {
+                throw new Error('subscriber_payments."reversibleUntil" is required');
+            }
             const row = { id: nextId('payment'), ...subscriberPaymentColumns(payment, invoice) };
             // It settles the invoice that stands in the chain: a replacement,
             // where the invoice it was collected for was cancelled, or none.
@@ -4182,6 +4379,12 @@ export function createMemoryHarness() {
                 .filter((row) => row.invoiceId === invoiceId)
                 .map((row) => toSubscriberPaymentRecord(structuredClone(row)));
         },
+        async listBySubscriber(subscriberId) {
+            return state.payments
+                .filter((row) => row.subscriberId === subscriberId)
+                .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1))
+                .map((row) => toSubscriberPaymentRecord(structuredClone(row)));
+        },
         async owedBy(invoiceId) {
             const invoice = state.invoices.find((row) => row.id === invoiceId);
             return invoice ? owedOnInvoice(invoice) : null;
@@ -4345,6 +4548,7 @@ export function createMemoryHarness() {
             subscriptionEnds,
             subscriptionNotices,
             tenantDeletions,
+            subscriberShrinks,
             versionRetirements,
             bundleVersionRetirements,
             featureWithdrawals,

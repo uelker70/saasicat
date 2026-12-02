@@ -341,7 +341,7 @@
         "payments": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["accounts", "returnUrlOrigins"],
+            "required": ["accounts", "returnUrlOrigins", "reversalDays"],
             "description": "The payment gateway accounts this installation takes payment methods through. SaaSiCat keeps the gateway's reference to a payment method and its masked details, never a card number or an IBAN. The keys and the webhook secret of each account are bound in the application's code from the environment and never written here.",
             "properties": {
                 "newPaymentMethods": {
@@ -358,6 +358,21 @@
                         "pattern": "^https?://[^/?#\\s]+$"
                     },
                     "description": "The origins a gateway's form may send a person back to, e.g. `https://app.example.com`: the scheme, the host and a port, no path. A sign-up or a tenant naming a success or cancel URL at any other origin is refused, so the operator's own payment form cannot be made to forward somebody to a page of a stranger's choosing."
+                },
+                "reversalDays": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "card": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "sepa_debit": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    "description": "For each payment method, how many calendar days a payment made by it can still be taken back — a returned direct debit, a chargeback — counted in the installation's `timeZone` from the day the payment was recorded, the last day whole. A subscriber whose tenants are all deleted keeps its contact data and payment methods until every one of its payments is past its period. SaaSiCat cannot observe the period, so the operator names it, without a default: a SEPA direct debit can be disputed for thirteen months where the mandate is contested, which `sepa_debit: 397` covers; how long a card payment can be charged back is the card scheme's and the operator's acquirer's to say. Each payment keeps the end its period had when it was recorded. A start is refused while a payment method the account `newPaymentMethods` names offers, or one in use, has no period here."
                 },
                 "accounts": {
                     "type": "object",

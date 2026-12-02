@@ -504,6 +504,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Vertragspartner {customerNumber} hat noch einen aktiven Mandanten ({tenantId}), und ein Vertragspartner hat höchstens einen. Die Verknüpfung endet, sobald die Löschung dieses Mandanten abgeschlossen ist.',
     SUBSCRIBER_JOIN_DELETION_UNDER_WAY:
         'Ein Mandant von Vertragspartner {customerNumber} wird gerade gelöscht. Der Vertragspartner lässt sich zusammenführen, sobald diese Löschung abgeschlossen ist.',
+    SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY:
+        'Die Daten von Vertragspartner {customerNumber} werden gerade auf das reduziert, was seine Belege brauchen. Der Vertragspartner lässt sich zusammenführen, sobald das abgeschlossen ist, in der Regel nach wenigen Minuten.',
     SUBSCRIBER_JOIN_PREVIEW_CHANGED:
         'Was die Zusammenführung bewirken würde, hat sich seit der Anzeige geändert. Bitte vor dem Zusammenführen noch einmal ansehen.',
     SUBSCRIBER_JOINED:

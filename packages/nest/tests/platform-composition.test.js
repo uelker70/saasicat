@@ -21,6 +21,7 @@ import { CONTRACT_TRANSACTION_RUNNER_TOKEN } from '../dist/subscription-contract
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
 } from '../dist/testing/index.js';
 import { aDeletion } from './helpers/installation-mark.js';
@@ -80,6 +81,7 @@ const PERSISTENCE = {
     core: {
         installationMark: new FakeInstallationMarkRepository(),
         tenantDeletions: new FakeTenantDeletionRepository(),
+        subscriberShrinks: new FakeSubscriberShrinkRepository(),
     },
     catalog: {
         planRepository: REPO,

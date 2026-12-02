@@ -39,6 +39,9 @@ interface DevConfirmation {
  * and is kept in memory under its key, so a repeat of the request answers what
  * the first one did and asking about it finds it — until the process restarts.
  *
+ * It keeps nothing about a customer but the reference it handed out, so one is
+ * forgotten as soon as it is asked to be.
+ *
  * It takes no means of payment and charges nothing, which is why it refuses to
  * be constructed with `NODE_ENV=production`.
  */
@@ -119,6 +122,10 @@ export class DevPaymentGateway implements PaymentGateway {
 
     async findCollection(input: FindCollectionInput): Promise<CollectionOutcome | null> {
         return this.collections.get(input.attemptKey) ?? null;
+    }
+
+    async forgetCustomer(): Promise<void> {
+        // Nothing is kept under a customer's reference, so nothing is left of it.
     }
 
     private sign(body: string): string {

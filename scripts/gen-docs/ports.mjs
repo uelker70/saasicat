@@ -34,6 +34,7 @@ const AREA = {
     'subscription-end-ports.types.ts': 'Subscription ends',
     'installation-mark-ports.types.ts': 'Installation mark',
     'tenant-deletion-ports.types.ts': 'Tenant deletion',
+    'subscriber-shrink-ports.types.ts': 'Subscriber reduction',
 };
 
 /**

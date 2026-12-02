@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
     CanonicalSubscriberPaymentMethodRow,
+    PaymentMethodType,
     RecordSubscriberPaymentMethodData,
     RecordSubscriberPaymentMethodResult,
     SubscriberPaymentMethodRecord,
@@ -12,6 +13,7 @@ import type {
 } from '@saasicat/core';
 import {
     ForeignPaymentMethodReferenceError,
+    paymentMethodTypesInUseOf,
     refuseForeignPaymentMethodReference,
     subscriberPaymentMethodColumns,
     toSubscriberPaymentMethodRecord,
@@ -223,6 +225,15 @@ export class PrismaSubscriberPaymentMethodRepository implements SubscriberPaymen
             orderBy: { gatewayAccount: 'asc' },
         });
         return rows.map((row) => row.gatewayAccount);
+    }
+
+    async typesInUse(): Promise<PaymentMethodType[]> {
+        const rows = await this.db().subscriberPaymentMethod.findMany({
+            where: { status: 'ACTIVE' },
+            distinct: ['type'],
+            select: { type: true },
+        });
+        return paymentMethodTypesInUseOf(rows.map((row) => row.type));
     }
 
     async recordSetup(

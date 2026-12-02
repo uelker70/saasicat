@@ -897,12 +897,16 @@ webhook route, and the account `newPaymentMethods` names is where new payment me
 with the `methods` its form offers. `returnUrlOrigins` names where the form may send a person back
 to — the **browser's** origin, not your API's, because that is where the person lands. A success or
 cancel URL at any other origin is refused with `PAYMENT_RETURN_URL_NOT_ALLOWED`, which is what a
-front end on a different port than `APP_URL` runs into first:
+front end on a different port than `APP_URL` runs into first. `reversalDays` names, for each payment
+method, how many calendar days a payment by it can still be returned or charged back, counted from
+the day it was recorded; there is no default, and a start where a method the form offers, or one a
+subscriber still pays by, has none is refused with a sentence naming the key:
 
 ```yaml
 payments:
     newPaymentMethods: main
     returnUrlOrigins: [https://app.example.com]
+    reversalDays: { card: 120, sepa_debit: 397 }
     accounts:
         main:
             provider: dev
@@ -3080,6 +3084,84 @@ before and after with a part that fell marked, the reminders with their lead tim
 recorded and delivered, its channel and how many it reached (`SC-CANC-022`), and each download of the
 export with its day, its size and the role of whoever took it. It names no person, also while the
 deletion is under way and the rows it is read from still do (`SC-PRIV-023`).
+
+#### What the subscriber keeps afterwards
+
+The deletion of a tenant leaves its subscriber's commercial record whole, and with it the
+subscriber's invoice email, its address and its payment methods — for as long as something is still
+left between the subscriber and you, and no longer (`SC-PRIV-028`). A claim is left while a charge
+is not yet on an invoice, while an invoice is open or still to be refunded, while a credit is still
+to be paid out, and while a payment can still be reversed: each payment holds until the end of its
+own period, counted from the day it was recorded by `payments.reversalDays` as the setting stood
+that day, so an older direct debit holds after a newer card payment has ended.
+
+Once no claim is left and no tenant is linked, the quarter-hourly run reduces the subscriber, after
+the deletions (`SubscriberShrinkService.shrinkDue`):
+
+1. It writes down the subscriber's customers at the gateways, one for each account a payment method
+   or a setup of one names, in `subscriber_shrinks`.
+2. It asks each gateway to forget its customer (`PaymentGateway.forgetCustomer`): every payment
+   method detached, then the customer deleted. One that is gone already counts as done.
+3. In one transaction it decides anew, and then empties the invoice email and the address but the
+   country, deletes the payment methods and setups at the customers the gateway confirmed gone,
+   forgets the recipients of the notices the subscriber's former tenants were sent, and closes the
+   record with what it forgot, in numbers.
+
+The subscriber keeps its customer number, its legal name, its tax identifiers, the checks of its VAT
+id and its tax origin; every contract and invoice keeps its own copy of the details it was made
+with, the address it was delivered to included.
+
+What stops a reduction, and what you do about it:
+
+- **The installation's mark.** Nothing is forgotten in a database that is not marked as this
+  installation's, as nothing is deleted there
+  ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion));
+  the mark is asked again before every call to a gateway, so a database copied while a run is under
+  way deletes no customer of the original.
+- **A gateway that does not confirm.** The failure is kept by its code, the platform's side stays
+  as it is, and the next run asks only for the customers still left.
+- **An account `config/saas.yaml` no longer names.** Its customer cannot be deleted, so the
+  subscriber is kept whole until the account is named again.
+- **A tenant linked or a claim arisen meanwhile.** The reduction is closed as abandoned, with the
+  customers already gone forgotten and everything else kept.
+
+Wherever tenants are served, the start asks for a place to record the reductions
+(`subscription-ends.requires-subscriber-shrinks`): `persistence.core.subscriberShrinks` of a shipped
+bundle, from the `SubscriberShrink` model, or `tenantBilling.subscriptionEnds.deletion.shrinks`
+where you wire it by hand. A `PaymentGateway` of your own implements `forgetCustomer`, and an
+application that runs its own scheduler instead of `SubscriptionEndCron` calls `shrinkDue(new
+Date())` after `deleteDue`.
+
+The operator reads all of it in the subscriber's record, served beside the deletions and announced
+by the same `deletions.read`: `GET admin/subscribers/:id/shrink` answers `{ status, records }`, and
+`SubscriberRecordPage` shows it as the section "Personal data after the deletion". The status is
+decided by the functions the run decides by (`subscriberClaimsOf`, `subscriberShrinkStatusOf` in
+`@saasicat/core`):
+
+| State        | When                                             | What the page says                                                    |
+| ------------ | ------------------------------------------------ | --------------------------------------------------------------------- |
+| Kept         | A claim is left                                  | Every claim: the invoice and what it owes, the day a period ends on   |
+| Due          | No claim is left, nothing holds it               | That the next run forgets the data                                    |
+| Held         | The mark, or an account no longer named          | Which of the two                                                      |
+| Under way    | A reduction has begun and not closed             | Since when, how many customers are left, the last failure by its code |
+| Forgotten    | The last reduction closed and nothing is held    | When, and what was forgotten, in numbers                              |
+| Nothing kept | Nothing is on record and none was ever forgotten | That there is nothing to forget                                       |
+
+A subscriber with a live tenant has no such section, unless a reduction was recorded before the
+tenant came. A claim is named by what the subscriber's documents name — an invoice's number, an
+amount, a day — and no answer carries an identifier of a gateway, so it can be read out to the
+person it is about.
+
+Three limits, so that nobody finds them by surprise:
+
+- **A reversal after the period.** A direct debit returned after the days you named finds no
+  contact data; the reconciliation case is yours to settle from the invoice (`SC-ADM-039`). Name
+  the period your bank and your gateway actually give.
+- **A changed time zone.** The day a period ends on is read from the stored moment in the
+  installation's zone of today; after a change of `timeZone` it can differ by a day from what was
+  shown before.
+- **A subscriber joined into another before this release** keeps the contact data it had: a join
+  now empties them, and no run looks at a subscriber that was joined.
 
 ## Telling Subscribers of a Newer Version
 

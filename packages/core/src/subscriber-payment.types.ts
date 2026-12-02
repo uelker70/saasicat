@@ -35,6 +35,14 @@ export interface SubscriberPaymentRecord {
     amount: number;
     currency: string;
     recordedAt: Date;
+    /**
+     * The first moment the payment can no longer be reversed: midnight after
+     * the last day of its payment method's reversal period, in the
+     * installation's zone, as `reversalPeriodOf` decided it when it was
+     * recorded. Never changed: a later change of the period or the zone leaves
+     * it as it was decided.
+     */
+    reversibleUntil: Date;
 }
 
 /** A payment to record: what the gateway reported for an attempt. */
@@ -47,6 +55,8 @@ export interface NewSubscriberPayment {
     amount: number;
     currency: string;
     at: Date;
+    /** The end of its reversal period, decided from `at` (`reversalPeriodOf`). */
+    reversibleUntil: Date;
 }
 
 /** What recording a payment did: what it settles of its invoice, and the credit it left. */

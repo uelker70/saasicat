@@ -27,6 +27,7 @@ import {
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
@@ -67,6 +68,7 @@ const PERSISTENCE = {
         subscriptionEnds: new FakeSubscriptionEndRepository(),
         installationMark: new FakeInstallationMarkRepository(),
         tenantDeletions: new FakeTenantDeletionRepository(),
+        subscriberShrinks: new FakeSubscriberShrinkRepository(),
         mfa: spec,
         audit: spec,
         rlsBypass: spec,

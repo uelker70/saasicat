@@ -6316,6 +6316,103 @@ of the answer to `POST billing/cancel` and of a `CANCELLATION_TERMS_CHANGED` ref
   deadline is a decision about each place, not a rename. The compiler names the query and every
   `CancellationInput` that lacks the field.
 
+### A payment method needs its reversal period
+
+New, and required wherever `payments` names an account: how long a payment can still be returned
+or charged back is the installation's agreement with its bank and its gateway, and SaaSiCat reads
+it from `config/saas.yaml` instead of guessing it (`SC-CFG-039`). The period decides how long a
+subscriber without a tenant keeps its contact data
+([What the subscriber keeps afterwards](wire-the-backend.md#what-the-subscriber-keeps-afterwards)).
+
+1. **Name `payments.reversalDays`** for every payment method an account offers and every one an
+   open collection still uses, in whole calendar days:
+
+    ```yaml
+    payments:
+        reversalDays: { card: 120, sepa_debit: 397 }
+    ```
+
+    There is no default. A start without the period of a method in use is refused with a sentence
+    naming the key. 397 days is how long a direct debit without a valid mandate can be returned; a
+    card's period is your acquirer's.
+
+2. **Adopt the changed `prisma-fragments/24-subscriber-payments.prisma`** — `reversibleUntil` on
+   `SubscriberPayment` — and run the migration once, before `db push`:
+
+    ```bash
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-a-payment-knows-how-long-it-can-be-reversed.postgres.sql
+    ```
+
+    It adds the column, gives every payment recorded before it 399 days from the start of its day
+    in UTC, and only then makes the column required. The file reads neither your configuration nor
+    your zone, so it writes the longest period there is plus the two days no zone can exceed: an
+    earlier payment keeps its subscriber's data somewhat longer than your setting would, never
+    shorter. A second run changes nothing.
+
+What it means for code of your own:
+
+- **A `SubscriberPaymentRepository` of your own** takes `reversibleUntil` in `recordPayment` and
+  adds `listBySubscriber`, `typesInUse` and `listSettlements`; a `SubscriberLedgerRepository` adds
+  `listBySubscriber`. The compiler names each.
+- **A payment keeps the period of the day it was recorded on.** Changing `reversalDays` later moves
+  no earlier payment's end.
+- **Requirement identifiers** you wrote down: `SC-CFG-039` is new.
+- **No codemod step**: the days are your agreement with your bank, and no part of it is a rename.
+
+### A subscriber is reduced once no claim is left
+
+New, and required wherever `tenantBilling.subscriptionEnds` is on: a subscriber with no tenant left
+and no claim open loses its invoice email, its address but the country, its payment methods and
+the recipients of the notices it was sent, and its customer at the gateway is deleted first
+(`SC-PRIV-028`, which supersedes `SC-PRIV-013`). What happens, what stops it and what the operator
+sees: [What the subscriber keeps afterwards](wire-the-backend.md#what-the-subscriber-keeps-afterwards).
+
+1. **Add `SubscriberShrink` from `prisma-fragments/34-subscriber-shrink.prisma`** to your schema,
+   with `shrinks` on `Subscriber` from `13-subscriber.prisma`, and run the migration once, before
+   `db push` where you use one — then the join's migration again:
+
+    ```bash
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-a-subscriber-keeps-only-what-its-documents-need.postgres.sql
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-a-subscriber-is-joined.postgres.sql
+    ```
+
+    The first creates `subscriber_shrinks` with its index that allows one open reduction for each
+    subscriber. The second gives the new table the trigger that guards every table naming a
+    subscriber against a join; until it has run again, a join is refused, naming the table. Both
+    shipped adapters provide `persistence.core.subscriberShrinks`; a start with no place to record
+    a reduction is refused by `subscription-ends.requires-subscriber-shrinks`.
+
+2. **Mark the installation**, if you have not for the deletions: nothing is forgotten in a database
+   that is not marked as this installation's
+   ([Mark the installation before the first deletion](wire-the-backend.md#mark-the-installation-before-the-first-deletion)).
+   Until then the subscriber's record says for each subscriber that it is held, and why.
+
+What it means for code of your own:
+
+- **A `PaymentGateway` of your own** implements `forgetCustomer({ customerRef, paymentMethodRefs })`:
+  every payment method detached, then the customer deleted, and a customer or a method that is gone
+  already counted as done. It throws where the gateway does not confirm; the platform keeps the
+  failure by its code and asks again at the next run. `@saasicat/payment-stripe` reads whose a
+  payment method is before it detaches it, so a method that moved to another customer is left
+  alone.
+- **A scheduler of your own**, where you do not run `SubscriptionEndCron`, calls
+  `SubscriberShrinkService.shrinkDue(new Date())` after `TenantDeletionService.deleteDue`.
+- **`TenantBillingModule` wired by hand** takes `subscriptionEnds.deletion.shrinks`, a
+  `SubscriberShrinkRepository`, and a `TenantDeletionAdminModule` mounted by hand needs
+  `SubscriberShrinkReadingService` in scope, which `TenantBillingModule` exports.
+- **A join of two subscribers** empties the contact data of the subscriber joined into the other,
+  and is refused with `SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY` while that subscriber is being reduced.
+  A subscriber joined before this release keeps the contact data it had.
+- **The audit log** gains `SUBSCRIBER_SHRUNK` and `SUBSCRIBER_SHRINK_ABANDONED`, written by the run
+  with what was forgotten, in numbers and with no person.
+- **The administration** gains `GET admin/subscribers/:id/shrink` and the section "Personal data
+  after the deletion" in `SubscriberRecordPage`, both under `deletions.read`. A record page of your
+  own reads the route through `useSubscriberShrink` and words it with `subscriberShrinkWording`,
+  both from `@saasicat/ui-vue`.
+- **Requirement identifiers** you wrote down: `SC-PRIV-013` is superseded by `SC-PRIV-028`.
+- **No codemod step**: your gateway, your scheduler and your schema are your application's, and
+  none of them is a rename.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

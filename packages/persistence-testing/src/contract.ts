@@ -21,6 +21,12 @@ import type {
     NewTenantAccessHold,
     NewTenantDeletionRecord,
     TenantDeletionRecordPort,
+    GatewayCustomerToForget,
+    SubscriberRepository,
+    SubscriberShrinkClose,
+    SubscriberShrinkNotBegun,
+    SubscriberShrinkRecord,
+    SubscriberShrinkRepository,
     NewSubscriptionEnd,
     NewSubscriptionEndAnnouncement,
     NewTenantExportDownload,
@@ -689,6 +695,16 @@ const CONTRACT_GAPS: Record<
         reason: 'adapter provides no TenantDeletionRecordPort, or no subscriber seed for it',
         present: ({ adapter, seed }) =>
             Boolean(adapter.tenantDeletions && typeof seed.createSubscriber === 'function'),
+    },
+    subscriberShrinks: {
+        reason: 'adapter provides no SubscriberShrinkRepository, or no subscriber and link seed for it',
+        present: ({ adapter, seed }) =>
+            Boolean(
+                adapter.subscriberShrinks &&
+                adapter.subscriberRepository &&
+                typeof seed.createSubscriber === 'function' &&
+                typeof seed.closeTenantLink === 'function',
+            ),
     },
     versionRetirements: {
         reason: 'adapter provides no VersionRetirementRepository',
@@ -7420,6 +7436,63 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await methods.accountsInUse(), ['stripe-main']);
         });
 
+        test('the types in use are those of a payment method in use, each once', async (t) => {
+            const methods = harness.adapter.subscriberPaymentMethodRepository;
+            const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
+            if (!methods || !createSubscriber) {
+                missing(t, 'subscriberPaymentMethods');
+                return;
+            }
+            assert.deepEqual(await methods.typesInUse(), []);
+            const debitOf = (
+                subscriberId: string,
+                paymentMethodRef: string,
+                confirmedAt: string,
+            ) => ({
+                ...paymentMethodFor(subscriberId, paymentMethodRef, confirmedAt, 'stripe-old'),
+                type: 'sepa_debit' as const,
+                brand: null,
+                expiryMonth: null,
+                expiryYear: null,
+                country: 'DE',
+                bankCode: '37040044',
+                mandateReference: `MANDATE-${paymentMethodRef}`,
+            });
+            const first = await createSubscriber({ legalName: 'Lastschrift Eins GmbH' });
+            const second = await createSubscriber({ legalName: 'Lastschrift Zwei GmbH' });
+            const switched = await createSubscriber({ legalName: 'Gewechselt GmbH' });
+            await methods.recordConfirmed(
+                debitOf(first.subscriberId, 'pm_debit_1', '2026-09-01T10:00:00.000Z'),
+            );
+            await methods.recordConfirmed(
+                debitOf(second.subscriberId, 'pm_debit_2', '2026-09-01T10:00:00.000Z'),
+            );
+
+            // Two direct debits in use are one type.
+            assert.deepEqual(await methods.typesInUse(), ['sepa_debit']);
+
+            await methods.recordConfirmed(
+                paymentMethodFor(
+                    switched.subscriberId,
+                    'pm_card_before',
+                    '2026-09-01T10:00:00.000Z',
+                ),
+            );
+            await methods.recordConfirmed(
+                debitOf(switched.subscriberId, 'pm_debit_after', '2026-09-02T10:00:00.000Z'),
+            );
+
+            // The card a direct debit replaced is no longer in use.
+            assert.deepEqual(await methods.typesInUse(), ['sepa_debit']);
+
+            const carded = await createSubscriber({ legalName: 'Karte GmbH' });
+            await methods.recordConfirmed(
+                paymentMethodFor(carded.subscriberId, 'pm_card_now', '2026-09-03T10:00:00.000Z'),
+            );
+
+            assert.deepEqual(await methods.typesInUse(), ['card', 'sepa_debit']);
+        });
+
         test('a setup is completed once, and only by the account, session and subscriber it was started with', async (t) => {
             const methods = harness.adapter.subscriberPaymentMethodRepository;
             const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
@@ -9433,6 +9506,47 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await collections.accountsInUse(), ['stripe-main', 'stripe-old']);
         });
 
+        test('the payment method types of attempts that are open are listed, each once — planned or sent —, and a settled one is not', async (t) => {
+            const account = await collectable(t, 'tenant-collect-types', [{}, {}, {}, {}, {}]);
+            if (!account) return;
+            const { collections, ids } = account;
+            const [first, second, third, fourth, fifth] = ids;
+            const byDebit = (invoiceId: string): NewInvoiceCollection => ({
+                ...attemptOf(invoiceId),
+                paymentMethodId: 'payment-method-debit',
+                paymentMethodType: 'sepa_debit',
+                paymentMethodRef: 'pm_debit',
+            });
+
+            assert.deepEqual(await collections.typesInUse(), []);
+
+            // Two direct debits that are settled — one paid, one failed — and
+            // two card attempts on their way.
+            const settled = await collections.startAttempt(byDebit(first!));
+            await collections.recordOutcome(
+                settled!.id,
+                { status: 'succeeded', paymentRef: 'pi_1', amountCents: 2368, currency: 'EUR' },
+                STARTED_AT,
+            );
+            const failed = await collections.startAttempt(byDebit(fifth!));
+            await collections.recordOutcome(failed!.id, FAILURE, STARTED_AT);
+            const pending = await collections.startAttempt(attemptOf(second!));
+            await collections.recordOutcome(
+                pending!.id,
+                { status: 'pending', paymentRef: 'pi_2' },
+                STARTED_AT,
+            );
+            await collections.startAttempt(attemptOf(third!));
+
+            assert.deepEqual(await collections.typesInUse(), ['card']);
+
+            // A direct debit planned for the day it announced, not sent yet:
+            // the payment it brings is still to come.
+            await collections.plan(planOf(fourth!, { paymentMethodType: 'sepa_debit' }));
+
+            assert.deepEqual(await collections.typesInUse(), ['card', 'sepa_debit']);
+        });
+
         // @requirement SC-PRIC-034
         test('an attempt not settled is taken on again once its hold is old enough, by one run, and listed until then', async (t) => {
             const account = await collectable(t, 'tenant-collect-hold', [{}, {}, {}]);
@@ -10360,6 +10474,12 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         // -------------------------------------------------------------
 
         const PAID_AT = new Date('2026-02-01T05:30:00.000Z');
+        /**
+         * The end of a payment's reversal period as its recorder decided it:
+         * midnight in Berlin after 120 days from the day `PAID_AT` falls on
+         * there (1 February 2026 → through 1 June).
+         */
+        const REVERSIBLE_UNTIL = new Date('2026-06-01T22:00:00.000Z');
 
         /** A treatment without tax, so an invoice totals what its lines do. */
         const UNTAXED: TaxTreatment = {
@@ -10417,6 +10537,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 amount,
                 currency: 'EUR',
                 at: PAID_AT,
+                reversibleUntil: REVERSIBLE_UNTIL,
                 ...overrides,
             });
             return { ...account, payments, attempts, grosses, paymentOf };
@@ -10480,6 +10601,137 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await payments.findPaymentById(first.payment.id), first.payment);
             assert.equal(await payments.findPaymentById(NO_SUCH_VERSION), null);
             assert.equal(await payments.findPaymentByRef('stripe-other', 'pi_1'), null);
+        });
+
+        test('a payment keeps the end of its reversal period as it was recorded, and a second report leaves it', async (t) => {
+            const account = await payable(t, 'tenant-pay-reversible');
+            if (!account) return;
+            const { payments, attempts, grosses, paymentOf, ids } = account;
+
+            const first = await payments.recordPayment(
+                paymentOf(attempts[0]!, 'pi_1', grosses[0]!),
+            );
+            assert.ok(first, 'the payment was not recorded');
+            assert.deepEqual(first.payment.reversibleUntil, REVERSIBLE_UNTIL);
+
+            // The same payment reported again, by a recorder that would decide
+            // another end: the one it was recorded with stands.
+            assert.equal(
+                await payments.recordPayment(
+                    paymentOf(attempts[0]!, 'pi_1', grosses[0]!, {
+                        reversibleUntil: new Date('2027-03-05T23:00:00.000Z'),
+                    }),
+                ),
+                null,
+            );
+            assert.deepEqual(
+                [
+                    (await payments.findPaymentById(first.payment.id))?.reversibleUntil,
+                    (await payments.findPaymentByRef('stripe-main', 'pi_1'))?.reversibleUntil,
+                    ...(await payments.listPaymentsByInvoice(ids[0]!)).map(
+                        (each) => each.reversibleUntil,
+                    ),
+                ],
+                [REVERSIBLE_UNTIL, REVERSIBLE_UNTIL, REVERSIBLE_UNTIL],
+            );
+        });
+
+        test('the payments of a subscriber are listed, the first first, and no other subscriber’s', async (t) => {
+            const account = await payable(t, 'tenant-pay-listed', 2);
+            if (!account) return;
+            const other = await payable(t, 'tenant-pay-listed-other');
+            if (!other) return;
+            const { payments, attempts, grosses, paymentOf } = account;
+
+            assert.deepEqual(await payments.listBySubscriber(account.subscriberId), []);
+
+            // Recorded out of order: the later payment first.
+            const later = new Date(PAID_AT.getTime() + 60_000);
+            const laterEnd = new Date('2027-03-05T23:00:00.000Z');
+            await payments.recordPayment(
+                paymentOf(attempts[1]!, 'pi_later', grosses[1]!, {
+                    at: later,
+                    reversibleUntil: laterEnd,
+                }),
+            );
+            await payments.recordPayment(paymentOf(attempts[0]!, 'pi_first', grosses[0]!));
+            await other.payments.recordPayment(
+                other.paymentOf(other.attempts[0]!, 'pi_other', other.grosses[0]!),
+            );
+
+            assert.deepEqual(
+                (await payments.listBySubscriber(account.subscriberId)).map((each) => [
+                    each.gatewayRef,
+                    each.reversibleUntil,
+                ]),
+                [
+                    ['pi_first', REVERSIBLE_UNTIL],
+                    ['pi_later', laterEnd],
+                ],
+            );
+            assert.deepEqual(
+                (await payments.listBySubscriber(other.subscriberId)).map(
+                    (each) => each.gatewayRef,
+                ),
+                ['pi_other'],
+            );
+        });
+
+        test('the settlements of an invoice and the charges of its subscriber are read on the transaction that wrote them', async (t) => {
+            // Reducing a subscriber decides on the transaction that holds it
+            // whether a claim arose; what that transaction wrote is part of it.
+            if (!harness.adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const account = await payable(t, 'tenant-pay-standing-on-its-transaction');
+            if (!account) return;
+            const { payments, attempts, grosses, paymentOf, ids, subscriberId } = account;
+            const before = (await account.ledger.listBySubscriber(subscriberId)).length;
+
+            const read = await harness.adapter.transactionRunner.run(async (tx) => {
+                await payments.recordPayment(paymentOf(attempts[0]!, 'pi_1', grosses[0]!), tx);
+                await account.ledger.recordCharges([account.charge(monthly(6))], tx);
+                return {
+                    settlements: await payments.listSettlements([ids[0]!], tx),
+                    charges: await account.ledger.listBySubscriber(subscriberId, tx),
+                };
+            });
+
+            assert.deepEqual(
+                read.settlements.map((each) => [each.invoiceId, each.kind]),
+                [[ids[0], 'PAYMENT']],
+                'the read did not see the settlement its transaction wrote',
+            );
+            assert.equal(
+                read.charges.length,
+                before + 1,
+                'the read did not see the charge its transaction wrote',
+            );
+        });
+
+        test('the payments of a subscriber are read on the transaction that recorded one', async (t) => {
+            // Reducing a subscriber reads its payments on the transaction that
+            // holds it; a read beside it runs on another connection, where
+            // nothing the transaction wrote is seen.
+            if (!harness.adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const account = await payable(t, 'tenant-pay-listed-on-its-transaction');
+            if (!account) return;
+            const { payments, attempts, grosses, paymentOf, subscriberId } = account;
+
+            const read = await harness.adapter.transactionRunner.run(async (tx) => {
+                await payments.recordPayment(paymentOf(attempts[0]!, 'pi_1', grosses[0]!), tx);
+                return payments.listBySubscriber(subscriberId, tx);
+            });
+
+            assert.deepEqual(
+                read.map((each) => each.gatewayRef),
+                ['pi_1'],
+                'the read did not see what its transaction wrote',
+            );
         });
 
         // @requirement SC-PRIC-029
@@ -13363,6 +13615,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     // Apart, so the credits they leave arise one after the
                     // other rather than at one moment ordered by their ids.
                     at: new Date(PAID_AT.getTime() + index * 60_000),
+                    reversibleUntil: REVERSIBLE_UNTIL,
                 });
                 assert.ok(recorded, 'a payment was not recorded');
                 return recorded;
@@ -18926,6 +19179,16 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const active = await methods.findActive(earlier.id);
             assert.equal(active?.paymentMethodRef, 'pm_tenant-join-move_new');
             assert.equal(after.into.paymentMethodsInUse, 1);
+            // Its payment is listed for the subscriber it was joined into,
+            // with the end of its reversal period, and no longer for itself.
+            assert.deepEqual(
+                (await account.payments.listBySubscriber(earlier.id)).map((each) => [
+                    each.gatewayRef,
+                    each.reversibleUntil,
+                ]),
+                [['pi_tenant-join-move', REVERSIBLE_UNTIL]],
+            );
+            assert.deepEqual(await account.payments.listBySubscriber(returning.id), []);
             // The gateway's form opened before the join is completed for the
             // subscriber it was joined into, and no longer for the one it was opened for.
             const setup = { gatewayAccount: 'stripe-main', sessionRef: 'cs_tenant-join-move' };
@@ -18944,6 +19207,21 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(
                 [into?.addressLine1, into?.city, into?.invoiceEmail, into?.business, into?.vatId],
                 ['Neue Straße 1', 'Berlin', 'billing@muster.example', true, 'DE123456789'],
+            );
+            // The subscriber joined keeps no contact but the country: nothing
+            // could reduce it to what its documents need afterwards.
+            const from = await subscribers.findById(returning.id);
+            assert.deepEqual(
+                [
+                    from?.addressLine1,
+                    from?.addressLine2,
+                    from?.postalCode,
+                    from?.city,
+                    from?.invoiceEmail,
+                    from?.country,
+                    from?.legalName,
+                ],
+                [null, null, null, null, null, 'DE', 'Muster GmbH'],
             );
             const [correction] = await subscribers.listCorrections(earlier.id);
             assert.deepEqual(
@@ -19049,7 +19327,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 subscribers.updateContact(returning.id, { city: 'Potsdam' }, TENANT_USER),
                 refusedAsJoined,
             );
-            assert.equal((await subscribers.findById(returning.id))?.city, 'Berlin');
+            // The join left it no contact, and the refused change wrote none.
+            assert.equal((await subscribers.findById(returning.id))?.city, null);
         });
 
         // @requirement SC-ADM-027
@@ -19095,7 +19374,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     (await subscribers.findById(returning.id))?.city,
                     (await subscribers.findById(earlier.id))?.city,
                 ],
-                ['Berlin', 'Berlin'],
+                [null, 'Berlin'],
                 'a change of the address landed on the subscriber joined',
             );
         });
@@ -19139,6 +19418,1058 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 return;
             }
             assert.equal(await joins.protectionProblem(), null);
+        });
+
+        // @requirement SC-ADM-027
+        test('a join reads whether a reduction of either subscriber is under way, and leaves the earlier one its own', async (t) => {
+            const shrinks = harness.adapter.subscriberShrinks;
+            if (!shrinks || !CONTRACT_GAPS.subscriberShrinks.present(harness)) {
+                missing(t, 'subscriberShrinks');
+                return;
+            }
+            const customer = await aReturningCustomer(t, 'tenant-join-reducing');
+            if (!customer) return;
+            const { joins, earlier, returning, writeOf } = customer;
+            const begun = await harness.adapter.transactionRunner.run((tx) =>
+                shrinks.begin(earlier.id, [], new Date('2026-11-03T08:00:00.000Z'), tx),
+            );
+            assert.ok(
+                typeof begun !== 'string',
+                'the reduction of the earlier subscriber did not begin',
+            );
+
+            await harness.adapter.transactionRunner.run(async (tx) => {
+                const state = await joins.hold(returning.id, earlier.id, tx);
+                assert.ok(state);
+                assert.deepEqual(
+                    [state.from.reductionUnderWay, state.into.reductionUnderWay],
+                    [false, true],
+                );
+                assert.equal(state.moving.subscriber_shrinks, 0);
+                await joins.join(writeOf(state), tx);
+            });
+
+            // It gained the tenant: its reduction forgets nothing any more, says
+            // so, and stays open for the run to abandon.
+            assert.equal(
+                await harness.adapter.transactionRunner.run((tx) =>
+                    shrinks.close(begun.id, { outcome: 'shrunk', notices: 0 }, new Date(), tx),
+                ),
+                'tenant-linked',
+            );
+            assert.equal((await shrinks.findOpen(earlier.id))?.id, begun.id);
+            assert.equal(
+                (await customer.subscribers.findById(earlier.id))?.invoiceEmail,
+                'billing@muster.example',
+            );
+            assert.ok(await customer.methods.findActive(earlier.id), 'its payment method is gone');
+            // No candidate with its tenant, and still found by the run that closes it.
+            assert.equal(
+                (await shrinks.listCandidates({ limit: 50 })).includes(earlier.id),
+                false,
+                'a subscriber with a tenant is listed as a candidate',
+            );
+            assert.deepEqual(await shrinks.listUnderWay({ limit: 50 }), [earlier.id]);
+        });
+
+        // @requirement SC-ADM-027
+        test('a reduction that begins or closes while a join holds its subscriber waits for the join, and finds the tenant linked', async (t) => {
+            const shrinks = harness.adapter.subscriberShrinks;
+            if (!shrinks || !CONTRACT_GAPS.subscriberShrinks.present(harness)) {
+                missing(t, 'subscriberShrinks');
+                return;
+            }
+            if (!harness.adapter.capabilities.pessimisticLocking) {
+                t.skip('adapter declares no pessimistic-locking capability');
+                return;
+            }
+            const run = harness.adapter.transactionRunner;
+            const at = new Date('2026-11-03T08:00:00.000Z');
+            for (const [key, step] of [
+                ['tenant-join-while-beginning', 'begin'],
+                ['tenant-join-while-closing', 'close'],
+            ] as const) {
+                const customer = await aReturningCustomer(t, key);
+                if (!customer) return;
+                const { joins, subscribers, earlier, returning, writeOf } = customer;
+                // A reduction to close is begun before the join; one to begin
+                // is begun while the join holds the subscriber.
+                const open =
+                    step === 'close'
+                        ? await run.run((tx) => shrinks.begin(earlier.id, [], at, tx))
+                        : null;
+                let late: Promise<unknown> = Promise.resolve(null);
+                let ended = false;
+
+                await run.run(async (tx) => {
+                    const state = await joins.hold(returning.id, earlier.id, tx);
+                    assert.ok(state);
+                    late =
+                        open && typeof open !== 'string'
+                            ? run.run((other) =>
+                                  shrinks.close(
+                                      open.id,
+                                      { outcome: 'shrunk', notices: 0 },
+                                      at,
+                                      other,
+                                  ),
+                              )
+                            : run.run((other) => shrinks.begin(earlier.id, [], at, other));
+                    void late.then(
+                        () => (ended = true),
+                        () => (ended = true),
+                    );
+                    await sleep(300);
+                    assert.equal(
+                        ended,
+                        false,
+                        `a ${step} of the reduction did not wait for the join`,
+                    );
+                    await joins.join(writeOf(state), tx);
+                });
+
+                assert.equal(await late, 'tenant-linked', `the ${step} went ahead beside the join`);
+                // What the join gave the subscriber is still there.
+                assert.equal(
+                    (await subscribers.findById(earlier.id))?.invoiceEmail,
+                    'billing@muster.example',
+                );
+            }
+        });
+
+        // @requirement SC-ADM-027
+        test('a subscriber joined is given no reduction afterwards', async (t) => {
+            const shrinks = harness.adapter.subscriberShrinks;
+            if (!shrinks || !CONTRACT_GAPS.subscriberShrinks.present(harness)) {
+                missing(t, 'subscriberShrinks');
+                return;
+            }
+            const customer = await aReturningCustomer(t, 'tenant-join-shrink');
+            if (!customer) return;
+            const { joins, earlier, returning, writeOf } = customer;
+            await harness.adapter.transactionRunner.run(async (tx) => {
+                const state = await joins.hold(returning.id, earlier.id, tx);
+                assert.ok(state);
+                await joins.join(writeOf(state), tx);
+            });
+
+            // Its link went with the join, so nothing but the guard refuses it.
+            await assert.rejects(
+                harness.adapter.transactionRunner.run((tx) =>
+                    shrinks.begin(returning.id, [], new Date('2027-03-08T02:15:00.000Z'), tx),
+                ),
+                refusedAsJoined,
+            );
+            assert.deepEqual(await shrinks.listFor(returning.id), []);
+        });
+
+        // @requirement SC-PRIV-028
+        describe("the record of a subscriber's reduction", () => {
+            const BEGUN_AT = new Date('2027-03-08T02:15:00.000Z');
+            const CLAIMED_AT = new Date('2027-03-08T02:15:01.000Z');
+            const FORGOTTEN_AT = new Date('2027-03-08T02:15:04.000Z');
+            /** How long a claim holds a reduction before another run may take it on. */
+            const LEASE_MS = 15 * 60_000;
+            const staleBefore = (now: Date): Date => new Date(now.getTime() - LEASE_MS);
+
+            /** A customer at the gateway a reduction sets out to forget. */
+            const customer = (
+                customerRef: string,
+                overrides: Partial<GatewayCustomerToForget> = {},
+            ): GatewayCustomerToForget => ({
+                gatewayAccount: 'stripe-main',
+                customerRef,
+                paymentMethodRefs: [`pm_${customerRef}`],
+                forgottenAt: null,
+                ...overrides,
+            });
+
+            /** The record a beginning answered with; fails where it did not begin, saying why. */
+            function begunOf(
+                answer: SubscriberShrinkRecord | SubscriberShrinkNotBegun,
+            ): SubscriberShrinkRecord {
+                if (typeof answer === 'string')
+                    assert.fail(`the reduction did not begin: ${answer}`);
+                return answer;
+            }
+
+            /** The record port, and a subscriber with no tenant linked to reduce. */
+            async function aSubscriberToReduce(t: TestContext) {
+                const shrinks = harness.adapter.subscriberShrinks;
+                const subscribers = harness.adapter.subscriberRepository;
+                const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
+                const closeTenantLink = harness.seed.closeTenantLink?.bind(harness.seed);
+                if (
+                    !shrinks ||
+                    !subscribers ||
+                    !createSubscriber ||
+                    !closeTenantLink ||
+                    !CONTRACT_GAPS.subscriberShrinks.present(harness)
+                ) {
+                    missing(t, 'subscriberShrinks');
+                    return null;
+                }
+                const { subscriberId } = await createSubscriber({ legalName: 'Reduziert GmbH' });
+                /** Begins a reduction of `id` in a transaction of its own. */
+                const begin = (
+                    id: string = subscriberId,
+                    customers: readonly GatewayCustomerToForget[] = [customer('cus_1')],
+                    at: Date = BEGUN_AT,
+                ) =>
+                    harness.adapter.transactionRunner.run((tx) =>
+                        shrinks.begin(id, customers, at, tx),
+                    );
+                /** A reduction of the subscriber, begun. */
+                const begun = async (customers?: readonly GatewayCustomerToForget[]) =>
+                    begunOf(await begin(subscriberId, customers));
+                return {
+                    shrinks,
+                    subscribers,
+                    subscriberId,
+                    createSubscriber,
+                    closeTenantLink,
+                    begin,
+                    begun,
+                };
+            }
+
+            test('a reduction begins open, naming the customers to forget, and is read back', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, begin } = store;
+                const customers = [
+                    customer('cus_1', { paymentMethodRefs: ['pm_card', 'pm_debit'] }),
+                    customer('cus_2', { gatewayAccount: 'stripe-old', paymentMethodRefs: [] }),
+                ];
+                assert.equal(await shrinks.findOpen(subscriberId), null);
+                assert.deepEqual(await shrinks.listFor(subscriberId), []);
+
+                const record = begunOf(await begin(subscriberId, customers));
+
+                assert.deepEqual(record, {
+                    id: record.id,
+                    subscriberId,
+                    startedAt: BEGUN_AT,
+                    closedAt: null,
+                    outcome: null,
+                    abandonedBecause: null,
+                    customers,
+                    forgotten: null,
+                    attempts: 0,
+                    claimedAt: null,
+                    lastFailure: null,
+                });
+                assert.deepEqual(await shrinks.findOpen(subscriberId), record);
+                assert.deepEqual(await shrinks.listFor(subscriberId), [record]);
+            });
+
+            test('a reduction with no customer at any gateway begins with none to forget', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+
+                assert.deepEqual((await store.begun([])).customers, []);
+            });
+
+            test('a second reduction of a subscriber is not begun while one is open', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, begin, begun, createSubscriber } = store;
+                const first = await begun();
+
+                assert.equal(
+                    await begin(
+                        subscriberId,
+                        [customer('cus_2')],
+                        new Date(BEGUN_AT.getTime() + 60_000),
+                    ),
+                    'under-way',
+                );
+
+                assert.deepEqual(await shrinks.listFor(subscriberId), [first]);
+                // Another subscriber's begins beside it, and neither lists the other's.
+                const other = await createSubscriber({ legalName: 'Andere GmbH' });
+                const others = begunOf(await begin(other.subscriberId));
+                assert.deepEqual(await shrinks.listFor(other.subscriberId), [others]);
+                assert.deepEqual(await shrinks.findOpen(subscriberId), first);
+            });
+
+            test('of two reductions of a subscriber begun at once, one begins', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, begin } = store;
+
+                const answers = await Promise.all([begin(), begin(), begin()]);
+
+                assert.equal(answers.filter((answer) => answer === 'under-way').length, 2);
+                assert.equal((await shrinks.listFor(subscriberId)).length, 1);
+            });
+
+            test('no reduction begins while a tenant is linked, and one begins once the link has ended', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscribers, begin, closeTenantLink } = store;
+                const linked = await subscribers.createForTenant(
+                    subscriberFor('tenant-shrink-linked', 'Verbunden GmbH'),
+                );
+                assert.ok(linked);
+
+                assert.equal(await begin(linked.id), 'tenant-linked');
+                assert.deepEqual(await shrinks.listFor(linked.id), []);
+
+                await closeTenantLink(linked.id, new Date('2027-03-01T00:00:00.000Z'));
+                const record = begunOf(await begin(linked.id));
+
+                assert.deepEqual(await shrinks.findOpen(linked.id), record);
+            });
+
+            test('a reduction is read on the transaction that began it, and is gone with it', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                if (!harness.adapter.capabilities.transactions) {
+                    t.skip('adapter declares no transaction capability');
+                    return;
+                }
+                const { shrinks, subscriberId } = store;
+                let read: unknown = null;
+
+                await assert.rejects(
+                    harness.adapter.transactionRunner.run(async (tx) => {
+                        await shrinks.begin(subscriberId, [customer('cus_1')], BEGUN_AT, tx);
+                        read = await shrinks.findOpen(subscriberId, tx);
+                        throw new Error('the gateway customers could not be read');
+                    }),
+                    /could not be read/,
+                );
+
+                assert.ok(read, 'the read did not see what its transaction wrote');
+                assert.equal(await shrinks.findOpen(subscriberId), null);
+                assert.deepEqual(await shrinks.listFor(subscriberId), []);
+            });
+
+            test('the subscribers whose reduction is under way come a page at a time, each once, and none once it closed', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, createSubscriber, begin, begun } = store;
+                const first = await begun();
+                const others = [];
+                for (const legalName of ['Zweite GmbH', 'Dritte GmbH']) {
+                    const other = await createSubscriber({ legalName });
+                    begunOf(await begin(other.subscriberId));
+                    others.push(other.subscriberId);
+                }
+                // One that never began is none of them.
+                await createSubscriber({ legalName: 'Unberührt GmbH' });
+                const underWay = [subscriberId, ...others].sort();
+
+                const firstPage = await shrinks.listUnderWay({ limit: 2 });
+                const secondPage = await shrinks.listUnderWay({
+                    limit: 2,
+                    after: firstPage.at(-1),
+                });
+
+                assert.deepEqual(
+                    [firstPage, secondPage],
+                    [underWay.slice(0, 2), underWay.slice(2)],
+                );
+                assert.deepEqual(
+                    await shrinks.listUnderWay({ limit: 2, after: underWay.at(-1) }),
+                    [],
+                );
+
+                await harness.adapter.transactionRunner.run((tx) =>
+                    shrinks.close(
+                        first.id,
+                        { outcome: 'abandoned', because: 'claim-arose' },
+                        new Date('2027-03-08T02:16:00.000Z'),
+                        tx,
+                    ),
+                );
+
+                assert.deepEqual(await shrinks.listUnderWay({ limit: 50 }), [...others].sort());
+            });
+
+            test('a run takes a reduction on, a second one does not while the claim is fresh', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, begun } = store;
+                const record = await begun();
+
+                const claimed = await shrinks.claim(record.id, CLAIMED_AT, staleBefore(CLAIMED_AT));
+
+                assert.deepEqual(claimed, { ...record, claimedAt: CLAIMED_AT });
+                const later = new Date(CLAIMED_AT.getTime() + 60_000);
+                assert.equal(await shrinks.claim(record.id, later, staleBefore(later)), null);
+                assert.deepEqual((await shrinks.findOpen(subscriberId))?.claimedAt, CLAIMED_AT);
+                assert.equal(
+                    await shrinks.claim('no-such-reduction', later, staleBefore(later)),
+                    null,
+                );
+            });
+
+            test('a claim is taken over once it is older than the lease, and not at the lease itself', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, begun } = store;
+                const record = await begun();
+                await shrinks.claim(record.id, CLAIMED_AT, staleBefore(CLAIMED_AT));
+
+                // Exactly the lease later the claim is not stale yet.
+                const atTheLease = new Date(CLAIMED_AT.getTime() + LEASE_MS);
+                assert.equal(
+                    await shrinks.claim(record.id, atTheLease, staleBefore(atTheLease)),
+                    null,
+                );
+
+                const pastIt = new Date(atTheLease.getTime() + 1);
+                const taken = await shrinks.claim(record.id, pastIt, staleBefore(pastIt));
+                assert.deepEqual(taken?.claimedAt, pastIt);
+            });
+
+            test('of two runs that take a reduction on at once, one does', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, begun } = store;
+                const record = await begun();
+
+                const claims = await Promise.all(
+                    Array.from({ length: 4 }, () =>
+                        shrinks.claim(record.id, CLAIMED_AT, staleBefore(CLAIMED_AT)),
+                    ),
+                );
+
+                assert.equal(claims.filter((claim) => claim !== null).length, 1);
+            });
+
+            test('a run lets its claim go, and not the claim another run took since', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, begun } = store;
+                const record = await begun();
+                await shrinks.claim(record.id, CLAIMED_AT, staleBefore(CLAIMED_AT));
+                const takenOver = new Date(CLAIMED_AT.getTime() + LEASE_MS + 1);
+                await shrinks.claim(record.id, takenOver, staleBefore(takenOver));
+
+                // The first run stops late and lets go of the claim it took.
+                await shrinks.release(record.id, CLAIMED_AT);
+                assert.deepEqual((await shrinks.findOpen(subscriberId))?.claimedAt, takenOver);
+
+                await shrinks.release(record.id, takenOver);
+                assert.equal((await shrinks.findOpen(subscriberId))?.claimedAt, null);
+                const next = new Date(takenOver.getTime() + 1000);
+                assert.ok(await shrinks.claim(record.id, next, staleBefore(next)));
+            });
+
+            test('a customer the gateway confirmed gone carries the first moment, and no other customer does', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, begun } = store;
+                const customers = [
+                    customer('cus_1'),
+                    customer('cus_1', { gatewayAccount: 'stripe-old' }),
+                    customer('cus_2'),
+                ];
+                const record = await begun(customers);
+
+                await shrinks.markCustomerForgotten(
+                    record.id,
+                    'stripe-main',
+                    'cus_1',
+                    FORGOTTEN_AT,
+                );
+                // Confirmed again, and a customer the reduction does not name.
+                const again = new Date(FORGOTTEN_AT.getTime() + 60_000);
+                await shrinks.markCustomerForgotten(record.id, 'stripe-main', 'cus_1', again);
+                await shrinks.markCustomerForgotten(record.id, 'stripe-main', 'cus_9', again);
+                await shrinks.markCustomerForgotten(
+                    'no-such-reduction',
+                    'stripe-main',
+                    'cus_1',
+                    again,
+                );
+
+                assert.deepEqual((await shrinks.findOpen(subscriberId))?.customers, [
+                    customer('cus_1', { forgottenAt: FORGOTTEN_AT }),
+                    customer('cus_1', { gatewayAccount: 'stripe-old' }),
+                    customer('cus_2'),
+                ]);
+            });
+
+            test('two customers confirmed gone at once are both recorded', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, begun } = store;
+                const refs = ['cus_1', 'cus_2', 'cus_3', 'cus_4'];
+                const record = await begun(refs.map((ref) => customer(ref)));
+
+                await Promise.all(
+                    refs.map((ref) =>
+                        shrinks.markCustomerForgotten(record.id, 'stripe-main', ref, FORGOTTEN_AT),
+                    ),
+                );
+
+                assert.deepEqual(
+                    (await shrinks.findOpen(subscriberId))?.customers,
+                    refs.map((ref) => customer(ref, { forgottenAt: FORGOTTEN_AT })),
+                );
+            });
+
+            test('a failure is kept as its code and moment, and every failure counts an attempt', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscriberId, begun } = store;
+                const record = await begun();
+                const failedAt = new Date(BEGUN_AT.getTime() + 5000);
+
+                await shrinks.recordFailure(record.id, {
+                    code: 'gateway-unreachable',
+                    at: failedAt,
+                });
+                assert.deepEqual(
+                    [
+                        (await shrinks.findOpen(subscriberId))?.attempts,
+                        (await shrinks.findOpen(subscriberId))?.lastFailure,
+                    ],
+                    [1, { code: 'gateway-unreachable', at: failedAt }],
+                );
+
+                const later = new Date(failedAt.getTime() + 60_000);
+                await Promise.all([
+                    shrinks.recordFailure(record.id, { code: 'gateway-refused', at: later }),
+                    shrinks.recordFailure(record.id, { code: 'gateway-refused', at: later }),
+                ]);
+                const after = await shrinks.findOpen(subscriberId);
+                assert.deepEqual(
+                    [after?.attempts, after?.lastFailure],
+                    [3, { code: 'gateway-refused', at: later }],
+                );
+                // What the run met does not touch what it set out to forget.
+                assert.deepEqual(after?.customers, record.customers);
+            });
+
+            const CLOSED_AT = new Date('2027-03-08T02:16:00.000Z');
+            const NOTICE_RUN = new Date('2027-03-01T09:00:00.000Z');
+
+            /** Every candidate there is, read a page of `limit` at a time. */
+            async function candidates(shrinks: SubscriberShrinkRepository, limit = 50) {
+                const found: string[] = [];
+                for (;;) {
+                    const page = await shrinks.listCandidates({ limit, after: found.at(-1) });
+                    assert.ok(
+                        page.length <= limit,
+                        `a page of ${page.length} for a limit of ${limit}`,
+                    );
+                    found.push(...page);
+                    if (page.length < limit) return found;
+                }
+            }
+
+            /** Closes the reduction `id` in a transaction of its own. */
+            const closing = (
+                shrinks: SubscriberShrinkRepository,
+                id: string,
+                close: SubscriberShrinkClose,
+                at: Date = CLOSED_AT,
+            ) => harness.adapter.transactionRunner.run((tx) => shrinks.close(id, close, at, tx));
+
+            /** The payment methods port, where the adapter provides one. */
+            function paymentMethodsOf(t: TestContext) {
+                const methods = harness.adapter.subscriberPaymentMethodRepository;
+                if (!methods) missing(t, 'subscriberPaymentMethods');
+                return methods ?? null;
+            }
+
+            /** A subscriber whose tenant link has ended, with `details` as its contact. */
+            async function aFormerCustomer(
+                store: NonNullable<Awaited<ReturnType<typeof aSubscriberToReduce>>>,
+                tenantId: string,
+                details: Partial<CreateSubscriberData> = {},
+            ) {
+                const created = await store.subscribers.createForTenant({
+                    ...subscriberFor(tenantId, 'Ehemals GmbH'),
+                    country: 'DE',
+                    ...details,
+                });
+                assert.ok(created, 'the subscriber was not created');
+                await store.closeTenantLink(created.id, new Date('2027-02-28T00:00:00.000Z'));
+                return created;
+            }
+
+            test('a subscriber with nothing but its name and country is no candidate, and one is for each contact field alone', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks } = store;
+                const bare = await aFormerCustomer(store, 'tenant-candidate-bare');
+                const holding = [];
+                for (const [index, details] of [
+                    { addressLine1: 'Hauptstraße 1' },
+                    { addressLine2: 'Hinterhaus' },
+                    { postalCode: '10115' },
+                    { city: 'Berlin' },
+                    { invoiceEmail: 'billing@ehemals.example' },
+                ].entries()) {
+                    holding.push(
+                        await aFormerCustomer(store, `tenant-candidate-${index}`, details),
+                    );
+                }
+
+                const found = await candidates(shrinks);
+
+                assert.equal(
+                    found.includes(bare.id),
+                    false,
+                    'a subscriber holding nothing is listed',
+                );
+                assert.deepEqual(
+                    holding.map((each) => found.includes(each.id)),
+                    [true, true, true, true, true],
+                );
+                // The one the store was given holds nothing either.
+                assert.equal(found.includes(store.subscriberId), false);
+            });
+
+            test('a subscriber is asked whether it holds something to forget, tenant linked or not', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const { shrinks, subscribers } = store;
+                const linked = await subscribers.createForTenant({
+                    ...subscriberFor('tenant-holding-linked', 'Verbunden GmbH'),
+                    invoiceEmail: 'billing@verbunden.example',
+                });
+                const bare = await subscribers.createForTenant(
+                    subscriberFor('tenant-holding-nothing', 'Leer GmbH'),
+                );
+                assert.ok(linked && bare);
+
+                assert.deepEqual(
+                    [
+                        await shrinks.holdsSomethingToForget(linked.id),
+                        await shrinks.holdsSomethingToForget(bare.id),
+                        await shrinks.holdsSomethingToForget(store.subscriberId),
+                        await shrinks.holdsSomethingToForget('no-such-subscriber'),
+                    ],
+                    [true, false, false, false],
+                );
+                // Asked on the transaction that changed it.
+                assert.equal(
+                    await harness.adapter.transactionRunner.run(async (tx) => {
+                        await subscribers.updateContact(
+                            bare.id,
+                            { city: 'Berlin' },
+                            TENANT_USER,
+                            tx,
+                        );
+                        return shrinks.holdsSomethingToForget(bare.id, tx);
+                    }),
+                    true,
+                );
+            });
+
+            test('a subscriber with a tenant linked is no candidate, whatever it holds', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const linked = await store.subscribers.createForTenant({
+                    ...subscriberFor('tenant-candidate-linked', 'Verbunden GmbH'),
+                    invoiceEmail: 'billing@verbunden.example',
+                });
+                assert.ok(linked);
+
+                assert.equal((await candidates(store.shrinks)).includes(linked.id), false);
+
+                await store.closeTenantLink(linked.id, new Date('2027-02-28T00:00:00.000Z'));
+                assert.equal((await candidates(store.shrinks)).includes(linked.id), true);
+            });
+
+            test('a payment method alone makes a candidate, and so does a setup that led to none', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                const methods = paymentMethodsOf(t);
+                if (!store || !methods) return;
+                const paying = await aFormerCustomer(store, 'tenant-candidate-method');
+                const started = await aFormerCustomer(store, 'tenant-candidate-setup');
+                await methods.recordConfirmed(
+                    paymentMethodFor(paying.id, 'pm_candidate', '2026-06-01T00:00:00.000Z'),
+                );
+                await methods.recordSetup({
+                    subscriberId: started.id,
+                    gatewayAccount: 'stripe-main',
+                    sessionRef: 'cs_candidate',
+                    customerRef: 'cus_candidate',
+                    startedAt: new Date('2026-06-01T00:00:00.000Z'),
+                });
+
+                const found = await candidates(store.shrinks);
+
+                assert.deepEqual(
+                    [found.includes(paying.id), found.includes(started.id)],
+                    [true, true],
+                );
+            });
+
+            test('a notice delivered to a former tenant makes a candidate while its recipients are kept', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                const notices = harness.adapter.subscriptionNotices;
+                if (!notices) missing(t, 'subscriptionNotices');
+                if (!store || !notices) return;
+                const told = await aFormerCustomer(store, 'tenant-candidate-told');
+                const held = await aFormerCustomer(store, 'tenant-candidate-held');
+                const noticeOf = (tenantId: string): SubscriptionNoticeKey => ({
+                    tenantId,
+                    subscriptionId: `sub-${tenantId}`,
+                    kind: 'version-offered',
+                    subject: 'pv-standard-2',
+                });
+                const delivered = await notices.claim(
+                    noticeOf('tenant-candidate-told'),
+                    { kind: 'version-offered' },
+                    NOTICE_RUN,
+                    NOTICE_RUN,
+                );
+                assert.ok(delivered?.claimedAt, 'a notice was not claimed');
+                await notices.confirm(
+                    delivered.id,
+                    delivered.claimedAt,
+                    { recipients: ['owner@ehemals.example'], channel: 'email' },
+                    NOTICE_RUN,
+                );
+                // Claimed and never delivered: it went to nobody.
+                await notices.claim(
+                    noticeOf('tenant-candidate-held'),
+                    { kind: 'version-offered' },
+                    NOTICE_RUN,
+                    NOTICE_RUN,
+                );
+
+                const found = await candidates(store.shrinks);
+                assert.deepEqual([found.includes(told.id), found.includes(held.id)], [true, false]);
+
+                await notices.forgetRecipients('tenant-candidate-told', CLOSED_AT);
+                assert.equal((await candidates(store.shrinks)).includes(told.id), false);
+            });
+
+            test('the candidates come a page at a time, each once, and none after the last', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                if (!store) return;
+                const five = [];
+                for (let index = 0; index < 5; index += 1) {
+                    five.push(
+                        (
+                            await aFormerCustomer(store, `tenant-candidate-page-${index}`, {
+                                city: 'Berlin',
+                            })
+                        ).id,
+                    );
+                }
+
+                const paged = await candidates(store.shrinks, 2);
+
+                assert.equal(new Set(paged).size, paged.length, 'a candidate was listed twice');
+                assert.deepEqual([...paged].sort(), [...five].sort());
+                assert.deepEqual(
+                    await store.shrinks.listCandidates({ limit: 2, after: paged.at(-1) }),
+                    [],
+                );
+                assert.deepEqual(
+                    [...(await candidates(store.shrinks, 5))].sort(),
+                    [...five].sort(),
+                );
+            });
+
+            test('the gateway customers of a subscriber are named once per account, with their payment methods', async (t) => {
+                const store = await aSubscriberToReduce(t);
+                const methods = paymentMethodsOf(t);
+                if (!store || !methods) return;
+                const { shrinks, subscriberId, createSubscriber } = store;
+                assert.deepEqual(await shrinks.gatewayCustomersOf(subscriberId), []);
+
+                // A direct debit, the card that replaced it at the same customer,
+                // a card at an account from before, and a setup that led to none.
+                await methods.recordConfirmed({
+                    ...paymentMethodFor(subscriberId, 'pm_debit', '2026-01-01T00:00:00.000Z'),
+                    type: 'sepa_debit',
+                });
+                await methods.recordConfirmed(
+                    paymentMethodFor(subscriberId, 'pm_card', '2026-06-01T00:00:00.000Z'),
+                );
+                await methods.recordConfirmed({
+                    ...paymentMethodFor(
+                        subscriberId,
+                        'pm_old',
+                        '2025-01-01T00:00:00.000Z',
+                        'stripe-old',
+                    ),
+                    customerRef: 'cus_old',
+                });
+                await methods.recordSetup({
+                    subscriberId,
+                    gatewayAccount: 'stripe-main',
+                    sessionRef: 'cs_abandoned',
+                    customerRef: 'cus_setup',
+                    startedAt: new Date('2026-07-01T00:00:00.000Z'),
+                });
+                const other = await createSubscriber({ legalName: 'Andere GmbH' });
+                await methods.recordConfirmed({
+                    ...paymentMethodFor(other.subscriberId, 'pm_other', '2026-06-01T00:00:00.000Z'),
+                    customerRef: 'cus_other',
+                });
+
+                assert.deepEqual(
+                    await harness.adapter.transactionRunner.run((tx) =>
+                        shrinks.gatewayCustomersOf(subscriberId, tx),
+                    ),
+                    [
+                        customer('cus_1', { paymentMethodRefs: ['pm_card', 'pm_debit'] }),
+                        customer('cus_setup', { paymentMethodRefs: [] }),
+                        customer('cus_old', {
+                            gatewayAccount: 'stripe-old',
+                            paymentMethodRefs: ['pm_old'],
+                        }),
+                    ],
+                );
+            });
+
+            /** A former customer with its contact, a card, and a reduction begun for what it holds. */
+            async function aReductionOfAFormerCustomer(t: TestContext, tenantId: string) {
+                const store = await aSubscriberToReduce(t);
+                const methods = paymentMethodsOf(t);
+                if (!store || !methods) return null;
+                const former = await aFormerCustomer(store, tenantId, {
+                    addressLine1: 'Hauptstraße 1',
+                    postalCode: '10115',
+                    city: 'Berlin',
+                    invoiceEmail: 'billing@ehemals.example',
+                });
+                await methods.recordConfirmed(
+                    paymentMethodFor(former.id, `pm_${tenantId}`, '2026-06-01T00:00:00.000Z'),
+                );
+                await methods.recordSetup({
+                    subscriberId: former.id,
+                    gatewayAccount: 'stripe-main',
+                    sessionRef: `cs_${tenantId}`,
+                    customerRef: 'cus_1',
+                    startedAt: new Date('2026-05-01T00:00:00.000Z'),
+                });
+                const customers = await store.shrinks.gatewayCustomersOf(former.id);
+                const record = begunOf(await store.begin(former.id, customers));
+                /** Every customer of the reduction confirmed gone at the gateway. */
+                const forgetEvery = async () => {
+                    for (const each of customers) {
+                        await store.shrinks.markCustomerForgotten(
+                            record.id,
+                            each.gatewayAccount,
+                            each.customerRef,
+                            FORGOTTEN_AT,
+                        );
+                    }
+                };
+                return { ...store, methods, former, record, customers, forgetEvery };
+            }
+
+            const contactOf = async (subscribers: SubscriberRepository, id: string) => {
+                const kept = await subscribers.findById(id);
+                return [
+                    kept?.addressLine1,
+                    kept?.postalCode,
+                    kept?.city,
+                    kept?.invoiceEmail,
+                    kept?.country,
+                    kept?.legalName,
+                ];
+            };
+
+            test('a reduction closes as shrunk: the contact is emptied but the country, the payment methods are gone, and the record says it in numbers', async (t) => {
+                const reduction = await aReductionOfAFormerCustomer(t, 'tenant-shrunk');
+                if (!reduction) return;
+                const { shrinks, subscribers, methods, former, record, forgetEvery } = reduction;
+                await shrinks.claim(record.id, CLAIMED_AT, staleBefore(CLAIMED_AT));
+                await forgetEvery();
+
+                const closed = await closing(shrinks, record.id, { outcome: 'shrunk', notices: 4 });
+
+                assert.deepEqual(closed, {
+                    ...record,
+                    closedAt: CLOSED_AT,
+                    outcome: 'shrunk',
+                    customers: [],
+                    forgotten: {
+                        contact: ['addressLine1', 'postalCode', 'city', 'invoiceEmail'],
+                        paymentMethods: 1,
+                        paymentMethodSetups: 1,
+                        notices: 4,
+                        gatewayCustomers: [{ gatewayAccount: 'stripe-main', count: 1 }],
+                    },
+                });
+                assert.deepEqual(await contactOf(subscribers, former.id), [
+                    null,
+                    null,
+                    null,
+                    null,
+                    'DE',
+                    'Ehemals GmbH',
+                ]);
+                assert.equal(await methods.findActive(former.id), null);
+                assert.deepEqual(await shrinks.gatewayCustomersOf(former.id), []);
+                assert.equal(await shrinks.findOpen(former.id), null);
+                assert.deepEqual(await shrinks.listFor(former.id), [closed]);
+                assert.equal((await candidates(shrinks)).includes(former.id), false);
+                assert.equal(await shrinks.holdsSomethingToForget(former.id), false);
+            });
+
+            test('a closed reduction is closed once, and takes no claim, no failure and no customer afterwards', async (t) => {
+                const reduction = await aReductionOfAFormerCustomer(t, 'tenant-closed-once');
+                if (!reduction) return;
+                const { shrinks, former, record, forgetEvery } = reduction;
+                await forgetEvery();
+                const closed = await closing(shrinks, record.id, { outcome: 'shrunk', notices: 0 });
+
+                const later = new Date(CLOSED_AT.getTime() + 60_000);
+                assert.equal(
+                    await closing(
+                        shrinks,
+                        record.id,
+                        { outcome: 'abandoned', because: 'claim-arose' },
+                        later,
+                    ),
+                    null,
+                );
+                assert.equal(await shrinks.claim(record.id, later, staleBefore(later)), null);
+                await shrinks.recordFailure(record.id, { code: 'gateway-unreachable', at: later });
+                await shrinks.markCustomerForgotten(record.id, 'stripe-main', 'cus_1', later);
+                assert.equal(
+                    await closing(shrinks, 'no-such-reduction', { outcome: 'shrunk', notices: 0 }),
+                    null,
+                );
+
+                assert.deepEqual(await shrinks.listFor(former.id), [closed]);
+            });
+
+            test('a subscriber given new details after it was reduced is reduced again, and its reductions are listed the latest first', async (t) => {
+                const reduction = await aReductionOfAFormerCustomer(t, 'tenant-reduced-again');
+                if (!reduction) return;
+                const { shrinks, subscribers, former, record, forgetEvery, begin } = reduction;
+                await forgetEvery();
+                const first = await closing(shrinks, record.id, { outcome: 'shrunk', notices: 0 });
+                assert.ok(first && typeof first !== 'string');
+
+                await subscribers.updateContact(former.id, { city: 'Potsdam' }, TENANT_USER);
+                assert.equal((await candidates(shrinks)).includes(former.id), true);
+                const second = begunOf(
+                    await begin(former.id, [], new Date(CLOSED_AT.getTime() + 60_000)),
+                );
+
+                assert.deepEqual(await shrinks.listFor(former.id), [second, first]);
+                assert.deepEqual(await shrinks.findOpen(former.id), second);
+            });
+
+            for (const because of ['tenant-linked', 'claim-arose'] as const) {
+                test(`a reduction abandoned because ${because} keeps the contact, and deletes only what was at the customers confirmed gone`, async (t) => {
+                    const reduction = await aReductionOfAFormerCustomer(
+                        t,
+                        `tenant-abandoned-${because}`,
+                    );
+                    if (!reduction) return;
+                    const { shrinks, subscribers, methods, former, record, forgetEvery } =
+                        reduction;
+                    // A payment method at another account, whose customer the
+                    // reduction does not name: it can still be collected with.
+                    await methods.recordConfirmed({
+                        ...paymentMethodFor(
+                            former.id,
+                            'pm_new',
+                            '2027-03-08T02:15:30.000Z',
+                            'stripe-new',
+                        ),
+                        customerRef: 'cus_new',
+                    });
+                    await forgetEvery();
+
+                    const closed = await closing(shrinks, record.id, {
+                        outcome: 'abandoned',
+                        because,
+                    });
+
+                    assert.ok(closed && typeof closed !== 'string');
+                    assert.deepEqual(
+                        [
+                            closed.outcome,
+                            closed.abandonedBecause,
+                            closed.customers,
+                            closed.forgotten,
+                        ],
+                        [
+                            'abandoned',
+                            because,
+                            [],
+                            {
+                                contact: [],
+                                paymentMethods: 1,
+                                paymentMethodSetups: 1,
+                                notices: 0,
+                                gatewayCustomers: [{ gatewayAccount: 'stripe-main', count: 1 }],
+                            },
+                        ],
+                    );
+                    assert.equal(
+                        (await contactOf(subscribers, former.id))[3],
+                        'billing@ehemals.example',
+                    );
+                    assert.deepEqual(await shrinks.gatewayCustomersOf(former.id), [
+                        customer('cus_new', {
+                            gatewayAccount: 'stripe-new',
+                            paymentMethodRefs: ['pm_new'],
+                        }),
+                    ]);
+                });
+            }
+
+            test('a customer not confirmed gone keeps its payment methods through the close, and the subscriber stays a candidate for them', async (t) => {
+                const reduction = await aReductionOfAFormerCustomer(t, 'tenant-customer-left');
+                if (!reduction) return;
+                const { shrinks, subscribers, former, record, customers } = reduction;
+
+                const closed = await closing(shrinks, record.id, { outcome: 'shrunk', notices: 0 });
+
+                assert.ok(closed && typeof closed !== 'string');
+                assert.deepEqual(closed.forgotten, {
+                    contact: ['addressLine1', 'postalCode', 'city', 'invoiceEmail'],
+                    paymentMethods: 0,
+                    paymentMethodSetups: 0,
+                    notices: 0,
+                    gatewayCustomers: [],
+                });
+                assert.equal((await contactOf(subscribers, former.id))[3], null);
+                assert.deepEqual(await shrinks.gatewayCustomersOf(former.id), customers);
+                assert.equal((await candidates(shrinks)).includes(former.id), true);
+            });
+
+            test('a close that is rolled back leaves the reduction open and everything in place', async (t) => {
+                const reduction = await aReductionOfAFormerCustomer(t, 'tenant-close-rolled-back');
+                if (!reduction) return;
+                if (!harness.adapter.capabilities.transactions) {
+                    t.skip('adapter declares no transaction capability');
+                    return;
+                }
+                const { shrinks, subscribers, methods, former, record, forgetEvery } = reduction;
+                await forgetEvery();
+
+                await assert.rejects(
+                    harness.adapter.transactionRunner.run(async (tx) => {
+                        await shrinks.close(
+                            record.id,
+                            { outcome: 'shrunk', notices: 0 },
+                            CLOSED_AT,
+                            tx,
+                        );
+                        throw new Error('the notices could not be forgotten');
+                    }),
+                    /could not be forgotten/,
+                );
+
+                assert.equal((await shrinks.findOpen(former.id))?.id, record.id);
+                assert.equal(
+                    (await contactOf(subscribers, former.id))[3],
+                    'billing@ehemals.example',
+                );
+                assert.ok(await methods.findActive(former.id), 'its payment method was deleted');
+            });
         });
     });
 }

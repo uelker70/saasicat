@@ -414,6 +414,16 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
                 severity: 'high',
             },
             {
+                key: 'SUBSCRIBER_SHRUNK',
+                label: 'Subscriber with whom nothing is left reduced to what its documents need: its gateway customers, contact data and payment methods forgotten',
+                severity: 'high',
+            },
+            {
+                key: 'SUBSCRIBER_SHRINK_ABANDONED',
+                label: "Subscriber's reduction abandoned: a tenant was linked or a claim arose before it closed",
+                severity: 'medium',
+            },
+            {
                 key: 'TENANT_EXPORT_DOWNLOAD',
                 label: "Tenant's full export downloaded by its administrator after its subscription ended",
                 severity: 'medium',

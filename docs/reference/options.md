@@ -9,7 +9,7 @@ A failing boot names each rule by id and links back to this page.
 This file is generated from `PLATFORM_RULES` in
 `@saasicat/nest/platform`. Change the rule, not the page.
 
-There are 41 rules, in 18 areas.
+There are 42 rules, in 18 areas.
 
 ## core
 
@@ -189,6 +189,17 @@ TenantBilling is on, but there is nowhere to record the deletion of a tenant
 `tenantBilling.subscriptionEnds.deletion.records` or use a bundle providing
 `persistence.core.tenantDeletions` — both shipped adapters do, from the
 `SubscriberTenantDeletion` models of `@saasicat/spec`.
+
+### subscription-ends.requires-subscriber-shrinks
+
+TenantBilling is on, but there is nowhere to record the reduction of a
+subscriber to what its documents need: a subscriber with whom nothing is left
+loses its contact data and payment methods, and a reduction that is not recorded
+would delete its customer at the gateway from two runs at once. Set
+`tenantBilling.subscriptionEnds.deletion.shrinks` or use a bundle providing
+`persistence.core.subscriberShrinks` — both shipped adapters do, from the
+`SubscriberShrink` model of `@saasicat/spec`, together with
+`SubscriptionNotice`.
 
 ### subscription-ends.requires-subscribers
 

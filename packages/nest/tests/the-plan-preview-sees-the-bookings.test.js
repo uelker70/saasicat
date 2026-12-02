@@ -8,6 +8,7 @@ import { PlanChangePreviewService, TenantBillingModule } from '../dist/billing/i
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
@@ -198,6 +199,7 @@ function persistenceWith(repo) {
             subscriptionEnds: new FakeSubscriptionEndRepository(),
             installationMark: new FakeInstallationMarkRepository(),
             tenantDeletions: new FakeTenantDeletionRepository(),
+            subscriberShrinks: new FakeSubscriberShrinkRepository(),
             mfa: spec,
             audit: spec,
             // What an installation without row policies binds: the preview's

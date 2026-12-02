@@ -1,5 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { PaymentGateway, PaymentMethodType, PlanCatalogSettings } from '@saasicat/core';
+import {
+    installationZoneOf,
+    reversalDaysOf,
+    reversalPeriodOf,
+    type PaymentGateway,
+    type PaymentMethodType,
+    type PaymentReversalDays,
+    type PlanCatalogPayments,
+    type PlanCatalogSettings,
+} from '@saasicat/core';
 
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../billing/plan-catalog.module.js';
 import { paymentAccountProblems } from './payment-accounts.js';
@@ -52,6 +61,31 @@ export class PaymentGatewayRegistry {
     /** The accounts among `held` that are not configured, each once — references nothing can reach any more. */
     unconfigured(held: readonly string[]): string[] {
         return [...new Set(held)].filter((name) => !this.accounts.has(name));
+    }
+
+    /** The reversal period of each payment method, in days, as `config/saas.yaml` names them. */
+    reversalDays(): PlanCatalogPayments['reversalDays'] {
+        return this.settings.payments!.reversalDays;
+    }
+
+    /**
+     * The end of the reversal period of a payment by `type` recorded at
+     * `recordedAt`: midnight after the last of the method's days, counted in
+     * the installation's zone, and where the number of days came from. A
+     * payment keeps that moment, so it is decided once, here, when it is
+     * recorded.
+     */
+    reversalPeriodEndOf(
+        type: PaymentMethodType,
+        recordedAt: Date,
+    ): { reversibleUntil: Date; period: PaymentReversalDays } {
+        const period = reversalDaysOf(type, this.reversalDays());
+        const { reversibleUntil } = reversalPeriodOf(
+            recordedAt,
+            period.days,
+            installationZoneOf(this.settings),
+        );
+        return { reversibleUntil, period };
     }
 
     /** The origins a gateway's form may send a person back to. */

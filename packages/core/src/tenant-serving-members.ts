@@ -79,6 +79,12 @@ export const TENANT_SERVING_MEMBERS = {
             'SubscriberTenantDeletionCount',
         ],
     },
+    'core.subscriberShrinks': {
+        refusedBy: 'subscription-ends.requires-subscriber-shrinks',
+        neededWith: ['tenantBilling'],
+        orOption: 'tenantBilling.subscriptionEnds.deletion.shrinks',
+        models: ['SubscriberShrink'],
+    },
     'entitlement.subscriberRepository': {
         refusedBy: 'subscription-ends.requires-subscribers',
         neededWith: ['tenantBilling'],

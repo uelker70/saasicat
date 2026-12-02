@@ -5,6 +5,7 @@ import type {
     CollectionFailureReason,
     CollectionOutcome,
     FindCollectionInput,
+    ForgetGatewayCustomerInput,
     GatewayRefund,
     MaskedPaymentMethod,
     PaymentGateway,
@@ -511,6 +512,26 @@ export class StripePaymentGateway implements PaymentGateway {
         return null;
     }
 
+    /**
+     * Each payment method that is still this customer's is detached, then the
+     * customer is deleted: Stripe's deletion says nothing of the payment
+     * methods attached to it, and names detaching them as a step of its own.
+     * Whose a payment method is, is read rather than taken from an error —
+     * one detached already, or attached to another customer since, is left
+     * alone. A reference Stripe no longer knows is gone, which is what was
+     * asked for.
+     */
+    async forgetCustomer(input: ForgetGatewayCustomerInput): Promise<void> {
+        for (const paymentMethodRef of input.paymentMethodRefs) {
+            const method = await unlessGone(() =>
+                this.stripe.paymentMethods.retrieve(paymentMethodRef),
+            );
+            if (!method || idOf(method.customer) !== input.customerRef) continue;
+            await unlessGone(() => this.stripe.paymentMethods.detach(paymentMethodRef));
+        }
+        await unlessGone(() => this.stripe.customers.del(input.customerRef));
+    }
+
     private async createCustomer(input: StartPaymentMethodSetupInput): Promise<string> {
         const { holder, subject } = input;
         const params: Stripe.CustomerCreateParams = {
@@ -806,6 +827,22 @@ function refusalOf(error: unknown): CollectionOutcome {
  * The masked details of a payment method Stripe confirmed, by its type, or
  * `null` where SaaSiCat has no shape for what came back.
  */
+/**
+ * What `ask` answers, or `null` where Stripe no longer knows what it was asked
+ * about (`resource_missing`): for something to be forgotten, that is done.
+ * Anything else it refuses or cannot answer is thrown.
+ */
+async function unlessGone<T>(ask: () => Promise<T>): Promise<T | null> {
+    try {
+        return await ask();
+    } catch (error) {
+        if (error instanceof Stripe.errors.StripeError && error.code === 'resource_missing') {
+            return null;
+        }
+        throw error;
+    }
+}
+
 function maskedDetailsOf(
     paymentMethod: Stripe.PaymentMethod,
     mandate: Stripe.Mandate | null,
