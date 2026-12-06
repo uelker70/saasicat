@@ -99,6 +99,23 @@ const addOnLine = (version) =>
         featuresSnapshot: version.features,
     });
 
+/** The add-on line a source hands the freeze for a booking of `version`, before its money is recorded. */
+const pricedLine = (version) => ({
+    kind: 'bundle',
+    sourceKey: version.bundleKey,
+    sourceVersionId: version.id,
+    titleSnapshot: version.label,
+    descriptionSnapshot: null,
+    quantity: 1,
+    unit: null,
+    priceNet: Number(version.monthlyNet),
+    billingCycle: 'monthly',
+    minimumTermUntil: null,
+    featuresSnapshot: version.features,
+    quotaEffectsSnapshot: {},
+    metadata: null,
+});
+
 /**
  * The bookings of the account, as a booking store keeps them. Without
  * `endNow`, a booking cancelled for later cannot be ended sooner; without
@@ -213,12 +230,8 @@ function contractFreezeOver(account, store, entitlements, { fails = 0 } = {}) {
                 (one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > new Date(),
             );
             return {
-                lineItems: running.map((one) => {
-                    const { currency, taxRate, priceGross, taxAmount, ...priced } = addOnLine(
-                        versionOf(one.bundleVersionId),
-                    );
-                    return priced;
-                }),
+                // Priced as a source hands them over; the freeze records the money.
+                lineItems: running.map((one) => pricedLine(versionOf(one.bundleVersionId))),
                 bundleVersionIds: running.map((one) => one.bundleVersionId),
             };
         },
@@ -407,9 +420,6 @@ const addOnHints = (preview) =>
     preview.warnings
         .filter((warning) => warning.code.startsWith('ADD_ON_'))
         .map((warning) => [warning.code, warning.params]);
-
-const bookingOf = (account, versionId) =>
-    account.bookings.find((one) => one.bundleVersionId === versionId);
 
 /** The invoice the charges booked at `at` under `contract`: each charge, and the total. */
 function invoiceAt(account, contract, at) {
