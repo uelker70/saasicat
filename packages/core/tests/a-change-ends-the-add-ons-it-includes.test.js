@@ -1,7 +1,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { addOnsABookingEnds, addOnsAChangeEnds } from '../dist/index.js';
+import {
+    addOnsABookingEnds,
+    addOnsAChangeEnds,
+    addOnsAChangeKeepsForTheirQuota,
+} from '../dist/index.js';
 
 // Which running add-ons end because something newly holds every feature of
 // them: a change of plan, or the booking of another add-on. Each is weighed in
@@ -204,6 +208,72 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
             ),
             ['Archive v2'],
         );
+    });
+});
+
+describe('a change of plan keeps an add-on for its quota, though the new plan holds its features', () => {
+    const keptFor = (running, target = BUSINESS) =>
+        addOnsAChangeKeepsForTheirQuota({ target, keepsVersion: false, running });
+
+    test('an add-on whose features the new plan holds whole stays for its quota, named against the plan', () => {
+        const dmsPlus = running('DMS plus', ['DMS'], 20, { quotas: { storageGb: 10 } });
+        const kept = keptFor([dmsPlus]);
+
+        assert.deepEqual(labels(kept), ['DMS plus']);
+        assert.equal(kept[0].addOn, dmsPlus);
+        assert.equal(kept[0].coverage.covered, true);
+        assert.deepEqual(holders(kept[0].coverage), ['plan']);
+        assert.deepEqual(
+            labels(addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [dmsPlus] })),
+            [],
+            'it does not end',
+        );
+    });
+
+    test('one that brings no feature, and one the new plan holds only in part, are not named', () => {
+        const storage = running('Storage', [], 5, { quotas: { storageGb: 50 } });
+        const archivePlus = running('Archive plus', ['DMS', 'ARCHIVE_EXPORT'], 12, {
+            quotas: { storageGb: 5 },
+        });
+        assert.deepEqual(labels(keptFor([storage, archivePlus])), []);
+    });
+
+    test('one whose quota adds nothing ends rather than stays, and is not named', () => {
+        const zero = running('DMS zero', ['DMS'], 15, { quotas: { users: 0 } });
+        assert.deepEqual(labels(keptFor([zero])), []);
+    });
+
+    test('a change of rhythm alone, which keeps the version, names none', () => {
+        const dmsPlus = running('DMS plus', ['DMS'], 20, { quotas: { storageGb: 10 } });
+        assert.deepEqual(
+            labels(
+                addOnsAChangeKeepsForTheirQuota({
+                    target: BUSINESS,
+                    keepsVersion: true,
+                    running: [dmsPlus],
+                }),
+            ),
+            [],
+        );
+    });
+
+    test('what holds it is the plan and the add-ons that stay, never one that ends', () => {
+        // A {DMS, ONLINE} adds to a quota and stays. B {ONLINE} ends, held by
+        // BUSINESS and A. With B gone, ONLINE is A's own, so A is not held whole.
+        const a = running('A', ['DMS', 'ONLINE'], 20, { quotas: { storageGb: 10 } });
+        const b = running('B', ['ONLINE'], 10);
+        assert.deepEqual(
+            labels(addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [a, b] })),
+            ['B'],
+        );
+        assert.deepEqual(labels(keptFor([a, b])), []);
+
+        // C {ONLINE} with a quota stays too, and holds ONLINE for A, as A does for C.
+        const c = running('C', ['ONLINE'], 8, { quotas: { storageGb: 1 } });
+        const kept = keptFor([a, c]);
+        assert.deepEqual(labels(kept), ['A', 'C']);
+        assert.deepEqual(holders(kept[0].coverage), ['plan', 'C']);
+        assert.deepEqual(holders(kept[1].coverage), ['A']);
     });
 });
 

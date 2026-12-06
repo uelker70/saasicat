@@ -296,6 +296,14 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     NO_CHANGE: 'Zielpaket und Abrechnungsrhythmus entsprechen bereits dem aktuellen Stand.',
     CANCELLATION_LOCKS_THE_CYCLE:
         'Dieses Abonnement ist gekündigt, sein Abrechnungsrhythmus kann daher nicht wechseln. Das Paket schon — behalten Sie den aktuellen Rhythmus, um es heute zu wechseln.',
+    ADD_ON_ENDS_WITH_CHANGE:
+        '{bundleName} ist in {coveredBy} enthalten. Ihr Add-on endet mit diesem Wechsel, und {creditNet} {currency} des schon Bezahlten rechnen wir Ihnen an.',
+    ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
+        '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Add-on mit diesem Wechsel.',
+    ADD_ON_OVERLAPS_UNTIL:
+        '{bundleName} ist gekündigt und läuft bis {lastDay}; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in {coveredBy}.',
+    ADD_ON_FEATURES_IN_PLAN:
+        '{coveredBy} enthält bereits alle Funktionen von {bundleName}. {bundleName} läuft wegen seines Kontingents weiter.',
     CYCLE_SHORTENS_AT_TERM_END:
         'Ein monatlich abgerechnetes {planName} kann nicht innerhalb der laufenden Jahreslaufzeit beginnen. Das Upgrade greift zum Ende dieser Laufzeit; wer es sofort möchte, behält den jährlichen Rhythmus.',
     BUNDLE_BOOKING_OUTLASTS_TARGET_CYCLE:

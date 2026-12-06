@@ -57,6 +57,37 @@ export function addOnsAChangeEnds<A extends RunningAddOn>(change: {
     );
 }
 
+/** A booking a change keeps for what it adds to a quota, and what holds every feature of it. */
+export interface AddOnKeptForItsQuota<A> {
+    readonly addOn: A;
+    readonly coverage: BundleCoverage<A>;
+}
+
+/**
+ * The running add-ons a change to the plan with the features `target` keeps
+ * only for their quota, in the order `addOnsAChangeEnds` weighs them: each
+ * the target and the add-ons that stay hold every feature of. Ending one would
+ * take away a quota that was paid for, so it stays, and the subscriber can be
+ * told its features are in the plan already. What holds them is what stays —
+ * never an add-on the change ends. Empty where the change `keepsVersion`, as
+ * nothing ends there either.
+ */
+export function addOnsAChangeKeepsForTheirQuota<A extends RunningAddOn>(change: {
+    readonly target: { readonly features: readonly string[] };
+    readonly keepsVersion: boolean;
+    readonly running: readonly A[];
+}): AddOnKeptForItsQuota<A>[] {
+    if (change.keepsVersion) return [];
+    const ended = new Set(addOnsAChangeEnds(change).map((ending) => ending.addOn));
+    const staying = change.running.filter((addOn) => !ended.has(addOn));
+    return [...staying].sort(dearerThenOlder).flatMap((addOn) => {
+        if (!addsToAQuota(addOn)) return [];
+        const others = staying.filter((other) => other !== addOn);
+        const coverage = resolveBundleCoverage(addOn, change.target.features, others);
+        return coverage.covered ? [{ addOn, coverage }] : [];
+    });
+}
+
 /**
  * The running add-ons the booking of `added` ends, in the order they end:
  * each the plan with the features `plan`, `added` and the add-ons that stay
