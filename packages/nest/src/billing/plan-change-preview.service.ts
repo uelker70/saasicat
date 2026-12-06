@@ -634,7 +634,10 @@ export class PlanChangePreviewService {
         // the end of the term is not one made now.
         const chargeNet = proration?.prorataDeltaNet ?? 0;
         const addOns =
-            blockers.length === 0 && (isImmediate || options.appliedAt) && this.subscriptionBundles && sub.id
+            blockers.length === 0 &&
+            (isImmediate || options.appliedAt) &&
+            this.subscriptionBundles &&
+            sub.id
                 ? await addOnsOfAPlanChange(
                       {
                           bookings: this.subscriptionBundles,
@@ -643,7 +646,11 @@ export class PlanChangePreviewService {
                       },
                       {
                           tenantId,
-                          subscription: { id: sub.id, plan: sub.plan, billingCycle: sub.billingCycle },
+                          subscription: {
+                              id: sub.id,
+                              plan: sub.plan,
+                              billingCycle: sub.billingCycle,
+                          },
                           target: { name: targetSnap.name, features: target.features },
                           // The route keeps the version bound wherever the plan stays.
                           keepsVersion: targetPlan === sub.plan,

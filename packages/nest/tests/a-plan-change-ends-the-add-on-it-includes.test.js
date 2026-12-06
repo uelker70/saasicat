@@ -124,7 +124,10 @@ function bookingStore(account, { endNow = true, restore = true, moved = [] } = {
     if (endNow) {
         store.endNow = async (id, { at, expectedCanceledEffectiveAt }) => {
             const booking = find(id);
-            if (moved.includes(id) || !same(booking.canceledEffectiveAt, expectedCanceledEffectiveAt)) {
+            if (
+                moved.includes(id) ||
+                !same(booking.canceledEffectiveAt, expectedCanceledEffectiveAt)
+            ) {
                 return null;
             }
             Object.assign(booking, { canceledAt: at, canceledEffectiveAt: at });
@@ -743,7 +746,9 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
         assert.deepEqual(ends(tenant.account), [[dms.id, CHANGE.toISOString()]]);
         const contract = await tenant.account.contracts.findActiveByTenantId('t1', new Date());
         assert.ok(
-            contract.lineItems.some((item) => item.sourceKey.startsWith(`covered-add-on:${dms.id}`)),
+            contract.lineItems.some((item) =>
+                item.sourceKey.startsWith(`covered-add-on:${dms.id}`),
+            ),
             'the contract the journal wrote does not name the end',
         );
         assert.deepEqual(credits(tenant.account), [[dms.id, -7.5]]);
@@ -809,7 +814,9 @@ describe('an activation ends the add-ons its plan includes', () => {
         const contract = await account.contracts.findActiveByTenantId('t1', CHANGE);
         assert.equal(contract.effectiveFrom.getTime(), CHANGE.getTime());
         assert.ok(
-            contract.lineItems.some((item) => item.sourceKey.startsWith(`covered-add-on:${dms.id}`)),
+            contract.lineItems.some((item) =>
+                item.sourceKey.startsWith(`covered-add-on:${dms.id}`),
+            ),
             'the contract does not name the end',
         );
         assert.deepEqual(credits(account), [[dms.id, -7.5]]);

@@ -115,7 +115,11 @@ export class CoveredAddOnEndService {
      * names it; its end is recorded, so the account credits it once a
      * contract names it.
      */
-    async putBack(tenantId: string, ended: readonly BookingCancellation[], at: Date): Promise<void> {
+    async putBack(
+        tenantId: string,
+        ended: readonly BookingCancellation[],
+        at: Date,
+    ): Promise<void> {
         for (const read of ended) {
             const why = await putBookingBack(this.bookings, read, at);
             if (why === true) continue;

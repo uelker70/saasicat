@@ -224,7 +224,9 @@ describe('a change of plan keeps an add-on for its quota, though the new plan ho
         assert.equal(kept[0].coverage.covered, true);
         assert.deepEqual(holders(kept[0].coverage), ['plan']);
         assert.deepEqual(
-            labels(addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [dmsPlus] })),
+            labels(
+                addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [dmsPlus] }),
+            ),
             [],
             'it does not end',
         );
