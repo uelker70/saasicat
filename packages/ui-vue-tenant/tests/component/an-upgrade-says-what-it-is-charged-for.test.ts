@@ -7,6 +7,7 @@ import { defaultTenantPlanSectionI18n, planChangeWizardI18n } from '../../src/de
 import { DEFAULT_SA_LOCALE } from '@saasicat/ui-vue';
 import type { BillingCycleStr, CatalogPlan, PlanChangePreviewShape } from '@saasicat/ui-vue';
 import { addOnCredits } from '../../src/plan/add-on-credits';
+import { dayAsInstant } from '../../src/day-as-instant.js';
 import type { MessagePart } from '../../src/message-parts';
 import { IMMEDIATE_UPGRADE, addOnEnding, endsWithChange } from './support/plan-change-previews.js';
 
@@ -297,7 +298,6 @@ describe('a change says which add-ons it ends and what it credits for them', () 
         expect(panel.querySelector('.sp-addon-credits__total')).toBeNull();
     });
 
-    // @requirement SC-UI-028
     test('cancelled for later in a store that cannot end it sooner (Example P): its last day, paid twice', async () => {
         const { panel } = await atThePreview({
             ...IMMEDIATE_UPGRADE,
@@ -424,6 +424,31 @@ describe('what the add-on lines read, from the amounts the server named', () => 
         expect(lines.map((line) => textOf(line.parts))).toEqual([
             A_ENDS,
             'Calendar is included in Business, so your add-on ends with this change.',
+        ]);
+    });
+
+    // @requirement SC-UI-028
+    test('the last day reaches the application’s formatter as the day the server named', () => {
+        const { lines } = addOnCredits(
+            {
+                addOnsOverlapping: [
+                    {
+                        subscriptionBundleId: 'booking-DMS',
+                        bundleName: 'DMS',
+                        coveredBy: 'Business',
+                        lastDay: '2026-11-30',
+                    },
+                ],
+            },
+            strings,
+            {
+                ...formats,
+                formatDate: (iso: string) =>
+                    iso === dayAsInstant('2026-11-30') ? '30 November 2026' : `not the day: ${iso}`,
+            },
+        );
+        expect(lines.map((line) => textOf(line.parts))).toEqual([
+            'DMS is cancelled and runs until 30 November 2026; until then you pay for its features twice, once in Business.',
         ]);
     });
 
