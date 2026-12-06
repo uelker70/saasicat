@@ -1,0 +1,134 @@
+// Which running add-ons end because something newly holds them whole: a
+// change of plan, or the booking of another add-on. Pure: the caller reads the
+// bookings and the features each version grants, and this decides which end —
+// by the same coverage a booking is refused by (`resolveBundleCoverage`).
+
+import type { BundleCoverage, BundleFeatureShape } from './feature-requires.js';
+import { resolveBundleCoverage } from './feature-requires.js';
+import { toCents } from './money.js';
+import type { BillingCycle } from './promo-code.types.js';
+
+const MONTHS_PER_YEAR = 12;
+
+/** A booking running on the subscription, as the rule weighs it. */
+export interface RunningAddOn extends BundleFeatureShape {
+    readonly subscriptionBundleId: string;
+    /**
+     * The features of the version the booking runs on when the change takes
+     * effect — the version a switch scheduled by then moves it onto, not the
+     * one it is on today.
+     */
+    readonly features: readonly string[];
+    /** What it adds to the quotas. An add-on that adds to any never ends. */
+    readonly quotas: Readonly<Record<string, number>>;
+    /** Its price for one period of its own rhythm, net. */
+    readonly priceNet: number;
+    readonly billingCycle: BillingCycle;
+    readonly startedAt: Date;
+}
+
+/** A booking that ends, and what holds every feature of it once it has. */
+export interface AddOnEnding<A, H = A> {
+    readonly addOn: A;
+    readonly coverage: BundleCoverage<H>;
+}
+
+/**
+ * The running add-ons a change to the plan with the features `target` ends,
+ * in the order they end: each the target and the add-ons that stay hold
+ * whole — also one that was held twice before the change.
+ *
+ * Nothing ends where the change `keepsVersion`, a change of rhythm alone: it
+ * brings no feature, and ending what was held twice before would be a choice
+ * nobody made. The dearer add-on is weighed first, per month, and the older
+ * where two cost the same, each against the target and the add-ons not ended
+ * yet — so two add-ons that hold each other's features with the target never
+ * both end, and no feature is lost. An add-on that adds to a quota, or holds a
+ * feature nothing else does, stays.
+ */
+export function addOnsAChangeEnds<A extends RunningAddOn>(change: {
+    readonly target: { readonly features: readonly string[] };
+    readonly keepsVersion: boolean;
+    readonly running: readonly A[];
+}): AddOnEnding<A>[] {
+    if (change.keepsVersion) return [];
+    return endingInTurn(change.running, (addOn, staying) =>
+        resolveBundleCoverage(addOn, change.target.features, staying),
+    );
+}
+
+/**
+ * The running add-ons the booking of `added` ends, in the order they end:
+ * each the plan with the features `plan`, `added` and the add-ons that stay
+ * hold whole, and that the plan and the other running add-ons did not hold
+ * whole without `added`. The booking is what ends them; an add-on held twice
+ * before it stays as it was.
+ *
+ * Whether `added` itself is held whole is not asked here: such a booking is
+ * refused before anything ends (`addOnCovered`). A running booking of the
+ * same add-on — the one whose cancellation is undone — is never one of them.
+ * Weighed in the order `addOnsAChangeEnds` weighs them.
+ */
+export function addOnsABookingEnds<
+    A extends RunningAddOn,
+    Z extends BundleFeatureShape & { readonly subscriptionBundleId?: string },
+>(booking: {
+    readonly plan: { readonly features: readonly string[] };
+    readonly added: Z;
+    readonly running: readonly A[];
+}): AddOnEnding<A, A | Z>[] {
+    const { plan, added } = booking;
+    const running = booking.running.filter(
+        (addOn) => addOn.subscriptionBundleId !== added.subscriptionBundleId,
+    );
+    return endingInTurn(running, (addOn, staying) => {
+        const others = running.filter((other) => other !== addOn);
+        if (resolveBundleCoverage(addOn, plan.features, others).covered) return null;
+        return resolveBundleCoverage<A | Z>(addOn, plan.features, [added, ...staying]);
+    });
+}
+
+/**
+ * Weighs each add-on in turn against those not ended yet, and ends it where
+ * `coverageOf` finds it held whole; `null` keeps it whatever holds it.
+ */
+function endingInTurn<A extends RunningAddOn, H>(
+    running: readonly A[],
+    coverageOf: (addOn: A, staying: readonly A[]) => BundleCoverage<H> | null,
+): AddOnEnding<A, H>[] {
+    const ending: AddOnEnding<A, H>[] = [];
+    const ended = new Set<A>();
+    for (const addOn of [...running].sort(dearerThenOlder)) {
+        if (addsToAQuota(addOn)) continue;
+        const staying = running.filter((other) => other !== addOn && !ended.has(other));
+        const coverage = coverageOf(addOn, staying);
+        if (!coverage?.covered) continue;
+        ended.add(addOn);
+        ending.push({ addOn, coverage });
+    }
+    return ending;
+}
+
+/**
+ * The dearer per month first — a yearly price counted as twelve months, in
+ * whole cents so that 180 a year and 15 a month weigh the same — then the
+ * older, then the booking's id, so the order never depends on how the
+ * bookings were read.
+ */
+function dearerThenOlder(a: RunningAddOn, b: RunningAddOn): number {
+    return (
+        centsPerYear(b) - centsPerYear(a) ||
+        a.startedAt.getTime() - b.startedAt.getTime() ||
+        a.subscriptionBundleId.localeCompare(b.subscriptionBundleId)
+    );
+}
+
+function centsPerYear(addOn: RunningAddOn): number {
+    const cents = toCents(addOn.priceNet);
+    return addOn.billingCycle === 'YEARLY' ? cents : cents * MONTHS_PER_YEAR;
+}
+
+/** Quotas add up rather than duplicate, so ending one would take away what was paid for. */
+function addsToAQuota(addOn: RunningAddOn): boolean {
+    return Object.values(addOn.quotas).some((amount) => amount !== 0);
+}

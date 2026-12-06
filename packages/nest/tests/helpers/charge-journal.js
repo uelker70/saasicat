@@ -332,6 +332,37 @@ export function anAccount({
                 },
             });
         },
+        /**
+         * Records that a change ended the booking `subscriptionBundleId` at
+         * `at` because something now holds it whole, and ends it there, as the
+         * change writes both. With `{ ends: false }` it is recorded and the
+         * booking runs on — an attempt that was taken back.
+         */
+        endedByChange(at, subscriptionBundleId, { ends = true, ...content } = {}) {
+            const booking = bookings.find((one) => one.id === subscriptionBundleId);
+            if (ends) {
+                booking.canceledAt = at;
+                booking.canceledEffectiveAt = at;
+            }
+            told.push({
+                kind: 'add-on-ended-by-change',
+                subject: `${subscriptionBundleId}@${at.toISOString()}`,
+                subscriptionId: subscription.id,
+                delivery: null,
+                content: {
+                    kind: 'add-on-ended-by-change',
+                    tenantId: 't1',
+                    subscriptionId: subscription.id,
+                    subscriptionBundleId,
+                    bundleVersionId: booking.bundleVersionId,
+                    bundleName: 'DMS',
+                    coveredBy: 'BUSINESS',
+                    endedAt: at.toISOString(),
+                    by: { kind: 'plan-change', planKey: 'BUSINESS' },
+                    ...content,
+                },
+            });
+        },
         /** Moves the plan's window, as a renewal job does. */
         roll(start, end) {
             subscription.currentPeriodStart = start;

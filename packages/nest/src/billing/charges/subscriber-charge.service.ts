@@ -37,9 +37,16 @@ import {
     bookingsTheContractMisses,
     contractMissingTheBoundVersion,
     deriveDueCharges,
+    endsNoContractNames,
     type ChargeDerivationInput,
 } from './charge-derivation.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './subscriber-charge.tokens.js';
+import type { EndedAt } from './unused-rest-credits.js';
+import {
+    coveredAddOnEndOf,
+    coveredAddOnLineOf,
+    type CoveredAddOnEnd,
+} from '../covered-add-on-lines.js';
 import { latestAgreementOf } from '../../subscription-contract/contract-agreement.js';
 
 /**
@@ -134,36 +141,38 @@ export class SubscriberChargeService {
     }
 
     /**
-     * What ending the subscription — or, with a booking's id, that booking —
-     * at once at `at` would credit, worked out by the derivation that writes it
-     * and written nowhere: the unused rest of what was charged, net of the
-     * reductions taken back with it, as a positive amount.
+     * What ending the subscription — named as null — or the bookings named at
+     * `at` would credit, worked out by the derivation that writes it and
+     * written nowhere: the unused rest of what was charged, net of the
+     * reductions taken back with it, as a positive amount. The same for an end
+     * at once and for an end because something now holds a booking whole:
+     * where the credit is written changes nothing of how much it is.
      */
-    async creditOfEndingAtOnce(
+    async creditOfEnding(
         tenantId: string,
-        subscriptionBundleId: string | null,
+        ending: readonly (string | null)[],
         at: Date,
     ): Promise<{ creditNet: number; currency: string | null }> {
         const input = await this.inputOf(tenantId, at, {
             writesContracts: false,
-            endsAtOnce: { subscriptionBundleId, at },
+            ends: { ending, at },
         });
         return creditAt(input ? deriveDueCharges(input) : [], at);
     }
 
     /**
      * Everything the derivation reads, or null where nothing can be charged.
-     * Contracts a booking or a reduction lacks are written first where
-     * `writesContracts` says so; a preview writes nothing. `endsAtOnce` reads
-     * the account as it would stand had the subscription or the booking ended
-     * at once at that moment.
+     * Contracts a booking, a reduction or a booking's end by a change lacks are
+     * written first where `writesContracts` says so; a preview writes nothing.
+     * `ends` reads the account as it would stand had the subscription (null)
+     * or the bookings named ended at that moment.
      */
     private async inputOf(
         tenantId: string,
         now: Date,
         options: {
             writesContracts: boolean;
-            endsAtOnce?: { subscriptionBundleId: string | null; at: Date };
+            ends?: { ending: readonly (string | null)[]; at: Date };
         },
     ): Promise<ChargeDerivationInput | null> {
         const subscription = await this.subscriptions.findForTenant(tenantId);
@@ -178,14 +187,26 @@ export class SubscriberChargeService {
         let contracts: SubscriptionContractRecord[];
         if (options.writesContracts) {
             await this.recordWithdrawalReductions(tenantId, told, now);
-            contracts = await this.contractsNamingWhatRuns(tenantId, subscription, bookings, now);
+            contracts = await this.contractsNamingWhatRuns(
+                tenantId,
+                subscription,
+                bookings,
+                told,
+                now,
+            );
         } else {
             contracts = await this.contracts.list({ tenantId });
         }
-        const end = options.endsAtOnce;
+        const end = options.ends;
         const endedHere = (bookingId: string | null) =>
-            end !== undefined && end.subscriptionBundleId === bookingId;
+            end !== undefined && end.ending.includes(bookingId);
         const withdrawalInputs = await this.withdrawalInputsOf(told);
+        const ended = [
+            ...(withdrawalInputs.ended ?? []),
+            ...changeEndsOf(told, contracts),
+            ...(end?.ending.map((subscriptionBundleId) => ({ subscriptionBundleId, at: end.at })) ??
+                []),
+        ];
         return {
             now,
             subscriberId: subscriber.id,
@@ -211,7 +232,7 @@ export class SubscriberChargeService {
             retired: retiredVersionsOf(told),
             retiredAddOns: retiredBundleVersionsOf(told),
             ...withdrawalInputs,
-            ...(end ? { endedAtOnce: [...(withdrawalInputs.endedAtOnce ?? []), end] } : {}),
+            ended,
         };
     }
 
@@ -246,7 +267,7 @@ export class SubscriberChargeService {
      */
     private async withdrawalInputsOf(
         told: readonly SubscriptionNoticeRecord[],
-    ): Promise<Pick<ChargeDerivationInput, 'withdrawals' | 'endedAtOnce' | 'lineGrants'>> {
+    ): Promise<Pick<ChargeDerivationInput, 'withdrawals' | 'ended' | 'lineGrants'>> {
         const reachedBy = new Set(
             told
                 .filter((record) => record.kind === 'feature-withdrawn')
@@ -271,7 +292,7 @@ export class SubscriberChargeService {
         const entitlements = this.entitlements;
         return {
             withdrawals,
-            endedAtOnce,
+            ended: endedAtOnce,
             ...(entitlements
                 ? {
                       lineGrants: (line, featureKey) =>
@@ -285,14 +306,17 @@ export class SubscriberChargeService {
 
     /**
      * The tenant's contracts, written once more where the one in force misses
-     * a running booking, or names another plan version than the one bound.
+     * a running booking, names another plan version than the one bound, or
+     * took effect before a booking a change ended and no contract names that
+     * end.
      *
      * A booking writes its contract after it is saved, and a failure there does
      * not undo the booking; an onboarding whose contract the store failed to
      * write stands as well, and so does a plan change that could not be put
      * back. The booking would then stay uncharged for good, since a charge
-     * points at a contract line, and the plan would be charged at the version
-     * left (`SC-PRIC-105`) — so the journal writes the contract the way the
+     * points at a contract line, the plan would be charged at the version
+     * left (`SC-PRIC-105`), and an add-on the change ended would never be
+     * credited its rest — so the journal writes the contract the way the
      * change would have. A failure here is logged and the rest is charged: the
      * next call tries again.
      */
@@ -300,6 +324,7 @@ export class SubscriberChargeService {
         tenantId: string,
         subscription: SubscriptionUsageRecord,
         bookings: readonly SubscriptionBundleRecord[],
+        told: readonly SubscriptionNoticeRecord[],
         now: Date,
     ): Promise<SubscriptionContractRecord[]> {
         const contracts = await this.contracts.list({ tenantId });
@@ -309,8 +334,9 @@ export class SubscriberChargeService {
             subscription.planVersion?.id ?? null,
             now,
         );
+        const uncredited = endsNoContractNames(contracts, bookings, endsByChangeOf(told), now);
         if (
-            (missed.length === 0 && !stale) ||
+            (missed.length === 0 && !stale && uncredited.length === 0) ||
             !this.freeze ||
             subscription.status === 'TRIAL' ||
             cancellationHasLanded(subscription, now)
@@ -330,7 +356,8 @@ export class SubscriberChargeService {
                 agreed: latestAgreementOf(missed),
             },
             `what the contract in force misses (${missed.length} booking(s)` +
-                `${stale ? ', the plan version bound' : ''})`,
+                `${stale ? ', the plan version bound' : ''}` +
+                `${uncredited.length > 0 ? `, ${uncredited.length} add-on(s) a change ended` : ''})`,
             this.logger,
         );
         return this.contracts.list({ tenantId });
@@ -353,14 +380,49 @@ function changeMissedFrom(
     return opened !== null && opened > stale.effectiveFrom && opened <= now ? opened : now;
 }
 
-/** What the entries ending at once at `at` credit, net, as a positive amount, and in which currency. */
+/**
+ * The ends of bookings a change recorded, each with the earliest contract line
+ * that names it — where the account credits it. An end no contract names yet
+ * is left out: it is credited once one does (`endsNoContractNames`).
+ */
+function changeEndsOf(
+    told: readonly SubscriptionNoticeRecord[],
+    contracts: readonly SubscriptionContractRecord[],
+): EndedAt[] {
+    return endsByChangeOf(told).flatMap((end) => {
+        const under = coveredAddOnLineOf(contracts, end.subscriptionBundleId, end.endedAt);
+        return under
+            ? [
+                  {
+                      subscriptionBundleId: end.subscriptionBundleId,
+                      at: end.endedAt,
+                      creditedUnder: { contractId: under.contract.id, lineId: under.line.id },
+                  },
+              ]
+            : [];
+    });
+}
+
+/** The ends of bookings a change recorded, as their records can be read. */
+function endsByChangeOf(told: readonly SubscriptionNoticeRecord[]): CoveredAddOnEnd[] {
+    return told
+        .filter((record) => record.kind === 'add-on-ended-by-change')
+        .flatMap((record) => {
+            const end = coveredAddOnEndOf(record.content);
+            return end ? [end] : [];
+        });
+}
+
+/** What the entries of an end at `at` credit, net, as a positive amount, and in which currency. */
 function creditAt(
     charges: readonly NewSubscriberCharge[],
     at: Date,
 ): { creditNet: number; currency: string | null } {
+    // Booked at the end, whatever period each credits: a period charged that
+    // starts after the end is credited whole, from its own start.
     const credits = charges.filter(
         (charge) =>
-            charge.periodStart.getTime() === at.getTime() &&
+            charge.bookedAt.getTime() === at.getTime() &&
             (charge.origin === 'credit' || charge.origin === 'reductionTakenBack'),
     );
     const cents = credits.reduce((sum, charge) => sum + toCents(charge.amountNet), 0);

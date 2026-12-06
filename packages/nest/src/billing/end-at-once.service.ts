@@ -663,7 +663,7 @@ export class EndAtOnceService {
         at: Date,
     ): Promise<{ creditNet: number; currency: string | null }> {
         if (!this.charges) return { creditNet: 0, currency: null };
-        return this.charges.creditOfEndingAtOnce(tenantId, subscriptionBundleId, at);
+        return this.charges.creditOfEnding(tenantId, [subscriptionBundleId], at);
     }
 }
 

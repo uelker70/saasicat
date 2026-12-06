@@ -249,7 +249,7 @@ async function ending({
             ...freezeFields,
         },
         {
-            creditOfEndingAtOnce: async (tenantId, subscriptionBundleId, at) => {
+            creditOfEnding: async (tenantId, [subscriptionBundleId], at) => {
                 calls.push(['credit', at.toISOString()]);
                 return { creditNet: subscriptionBundleId ? 6.67 : 39.34, currency: 'EUR' };
             },

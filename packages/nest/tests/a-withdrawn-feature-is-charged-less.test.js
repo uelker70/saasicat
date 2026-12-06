@@ -555,7 +555,7 @@ describe('ending at once while the feature is withdrawn', () => {
             }
             if (creditedBetween) await account.charge(utc('2026-04-05'));
 
-            const shown = await account.service.creditOfEndingAtOnce('t1', null, utc('2026-04-11'));
+            const shown = await account.service.creditOfEnding('t1', [null], utc('2026-04-11'));
             account.endAtOnce(utc('2026-04-11'));
             const atTheEnd = (await account.charge(utc('2026-04-11'))).filter(
                 (entry) => entry.periodStart.getTime() === utc('2026-04-11').getTime(),
@@ -691,7 +691,7 @@ describe('ending at once while the feature is withdrawn', () => {
     test('shows first the credit it then writes, and writes nothing to show it', async () => {
         const account = await withAnAddOn();
         const before = account.entries().length;
-        const shown = await account.service.creditOfEndingAtOnce('t1', null, utc('2026-04-11'));
+        const shown = await account.service.creditOfEnding('t1', [null], utc('2026-04-11'));
         assert.equal(account.entries().length, before, 'the preview writes nothing');
 
         account.endAtOnce(utc('2026-04-11'));

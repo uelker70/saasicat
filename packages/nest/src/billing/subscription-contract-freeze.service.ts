@@ -5,8 +5,10 @@ import type {
     CreateSubscriptionContractData,
     PlanRepository,
     PlanVersionRow,
+    SubscriptionBundleRepository,
     SubscriptionContractPriceSnapshot,
     SubscriptionContractRecord,
+    SubscriptionNoticeRepository,
     SubscriptionUsagePort,
     TenantSubscriptionWritePort,
 } from '@saasicat/core';
@@ -25,9 +27,12 @@ import type { SuccessorAgreement } from '../subscription-contract/contract-agree
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import {
+    SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
     SUBSCRIPTION_WRITE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
+import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
+import { coveredAddOnEndOf, coveredAddOnLines } from './covered-add-on-lines.js';
 import { generatedDiscountLine } from '../checkout-offer/discount-line-items.js';
 import { buildLabel, promoCodeDiscountNet } from '../promo/calculator.js';
 import { PromoCodesService } from '../promo/promo.service.js';
@@ -45,6 +50,7 @@ import {
     type ContractFreezePort,
     type ContractFreezeSourcePort,
     type ContractTarget,
+    type EndsAddOnsContractTerms,
     type RetirementContractTerms,
 } from './contract-freeze.tokens.js';
 import {
@@ -90,6 +96,31 @@ function addOnOfLine(line: PricedContractLineItem): ChosenAddOn {
 /** What a contract that books no add-on carries of them. */
 const NOTHING_BOOKED: ContractFreezeBundleSnapshot = { lineItems: [], bundleVersionIds: [] };
 
+/** What the bookings a change ended give a contract. */
+interface CoveredAddOns {
+    /** The add-on versions of the bookings the change ends as the contract takes effect. */
+    readonly ending: ReadonlySet<string>;
+    /** A line for each end the contract records. */
+    readonly lines: readonly PricedContractLineItem[];
+}
+
+/** What a contract that no change ended a booking for carries of them. */
+const NOTHING_COVERED: CoveredAddOns = { ending: new Set(), lines: [] };
+
+/** The add-ons booked, less the lines of the bookings a change ends (`ending`, by version). */
+function withoutEnding(
+    bundles: ContractFreezeBundleSnapshot,
+    ending: ReadonlySet<string>,
+): ContractFreezeBundleSnapshot {
+    if (ending.size === 0) return bundles;
+    return {
+        lineItems: bundles.lineItems.filter(
+            (line) => line.sourceVersionId == null || !ending.has(line.sourceVersionId),
+        ),
+        bundleVersionIds: bundles.bundleVersionIds.filter((id) => !ending.has(id)),
+    };
+}
+
 @Injectable()
 export class SubscriptionContractFreezeService implements ContractFreezePort {
     constructor(
@@ -122,6 +153,14 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         @Optional()
         @Inject(PLAN_REPOSITORY_TOKEN)
         private readonly plans: PlanRepository | null = null,
+        // Both optional: a booking a change ended is read from its record and
+        // the booking itself, and without either no change ends one.
+        @Optional()
+        @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
+        private readonly notices: SubscriptionNoticeRepository | null = null,
+        @Optional()
+        @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
+        private readonly bookings: SubscriptionBundleRepository | null = null,
     ) {
         // Said once, at start. A write that does not bind is wrong for every
         // tenant at once, and each freeze would refuse on its own — every plan
@@ -145,8 +184,11 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         tenantId: string,
         target: ContractTarget,
         intended: IntendedContract | null,
+        terms?: EndsAddOnsContractTerms,
     ): Promise<void> {
-        const composed = intended ? await this.composeFor(tenantId, target, intended) : null;
+        const composed = intended
+            ? await this.composeFor(tenantId, target, intended, terms)
+            : null;
         if (!composed) await this.contracts.assertPartyFor(tenantId, intended);
     }
 
@@ -154,6 +196,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         tenantId: string,
         target: ContractTarget,
         intended: IntendedContract,
+        terms?: EndsAddOnsContractTerms,
     ): Promise<CreateSubscriptionContractData | null> {
         assertBillingCycle(intended.cycle, `The contract for tenant ${tenantId}`);
         const version = await this.versionToBind(tenantId, target);
@@ -165,7 +208,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             intended.cycle,
             intended.effectiveFrom,
             intended.endsAt,
-            undefined,
+            terms,
             target.startsAgain === true,
         );
     }
@@ -330,9 +373,12 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ),
             )) as number);
 
+        const covered = startsAgain
+            ? NOTHING_COVERED
+            : await this.coveredAddOnsOf(tenantId, effectiveFrom, cycle, terms?.endsAddOns ?? []);
         const bundles = startsAgain
             ? NOTHING_BOOKED
-            : await this.source.loadBookedBundles(tenantId, cycle);
+            : withoutEnding(await this.source.loadBookedBundles(tenantId, cycle), covered.ending);
         assertTheMovedBookingHasItsLine(
             tenantId,
             bundles.lineItems,
@@ -350,14 +396,14 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             catalog,
             startsAgain ? bound : undefined,
         );
-        const covered = await this.addedLineCovered(
+        const refusal = await this.addedLineCovered(
             tenantId,
             { key: newPlan, features: planDef.features },
             bundles.lineItems,
             new Set(leftOutBundleVersionIds),
             effectiveFrom,
         );
-        if (covered) throw new UnprocessableEntityException(covered);
+        if (refusal) throw new UnprocessableEntityException(refusal);
 
         const planPriceNet = listPriceNet(planDef, billingCycle) ?? 0;
 
@@ -410,6 +456,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 ...(redeemed ? [redeemed.line] : []),
                 ...(held ? [held] : []),
                 ...reductions,
+                ...covered.lines,
             ],
             { currency: catalog.currency, taxRate: vatRate },
         );
@@ -454,6 +501,43 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             lineItems,
         };
         return data;
+    }
+
+    /**
+     * What the bookings a change ended give this contract: a line for each end
+     * recorded by `effectiveFrom` that no contract of the tenant records yet,
+     * and the versions of the bookings `endsAddOns` names, whose lines a
+     * contract composed before they end leaves out. Nothing where the
+     * installation keeps no record of them or has no bookings.
+     */
+    private async coveredAddOnsOf(
+        tenantId: string,
+        effectiveFrom: Date,
+        cycle: 'monthly' | 'yearly',
+        endsAddOns: readonly string[],
+    ): Promise<CoveredAddOns> {
+        const subscription = await this.subscriptions?.findForTenant(tenantId);
+        if (!subscription?.id || !this.bookings) return NOTHING_COVERED;
+        const [bookings, told, contracts] = await Promise.all([
+            this.bookings.listBySubscription(subscription.id),
+            this.notices?.listForSubscription(subscription.id) ?? [],
+            this.contracts.list({ tenantId }),
+        ]);
+        const ends = told.flatMap((record) => {
+            const end = coveredAddOnEndOf(record.content);
+            return end ? [end] : [];
+        });
+        const recorded = new Set(
+            contracts.flatMap((contract) => contract.lineItems.map((line) => line.sourceKey)),
+        );
+        return {
+            ending: new Set(
+                bookings
+                    .filter((booking) => endsAddOns.includes(booking.id))
+                    .map((booking) => booking.bundleVersionId),
+            ),
+            lines: coveredAddOnLines(ends, bookings, recorded, effectiveFrom, cycle),
+        };
     }
 
     /**
@@ -584,7 +668,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
 function agreementOfChange(terms: ContractChangeTerms | undefined): SuccessorAgreement | undefined {
     if (terms === undefined) return undefined;
     if ('retirementId' in terms) return terms.kind === 'move' ? 'kept' : undefined;
-    return terms.agreed ?? undefined;
+    return 'agreed' in terms ? terms.agreed : undefined;
 }
 
 function recordsPromoCode(contract: SubscriptionContractRecord, code: string): boolean {
