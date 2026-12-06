@@ -347,11 +347,19 @@ async function aTenant(
     const charges = journal ? account.service : null;
     // A reading, as a store hands one out: the route keeps what it read.
     const usage = { findForTenant: async () => ({ ...account.subscription }) };
+    // Reading usage takes a millisecond too, so a moment read after the
+    // route's own is a different one, as it is between two statements.
+    const usageSnapshot = {
+        async snapshot() {
+            t.mock.timers.tick(1);
+            return {};
+        },
+    };
     const planPreview = new PlanChangePreviewService(
         givenPlanCatalogSource(CATALOG),
         entitlements,
         usage,
-        { snapshot: async () => ({}) },
+        usageSnapshot,
         null,
         null,
         bookings ? store : null,
@@ -367,7 +375,7 @@ async function aTenant(
         entitlements,
         planPreview,
         subscriptionUsage: usage,
-        usageSnapshot: { snapshot: async () => ({}) },
+        usageSnapshot,
         subscriptionWrite: writes,
         tenantIdResolver: () => 't1',
         userIdResolver: () => 'u1',
