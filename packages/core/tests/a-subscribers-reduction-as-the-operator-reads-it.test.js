@@ -63,19 +63,23 @@ describe('a claim, as the operator reads it', () => {
         );
     });
 
-    test('names the day a payment’s reversal period ends on, in the installation’s zone and not in UTC', () => {
-        const until = (iso) =>
+    test('names the last whole day a payment can be reversed on, in the installation’s zone', () => {
+        const lastDay = (iso) =>
             claimOf({ kind: 'payment-reversible', paymentId: 'pay-1', until: at(iso) });
 
         assert.deepEqual(
             [
-                // One minute before midnight in Berlin, and midnight itself.
-                until('2027-05-03T21:59:00.000Z'),
-                until('2027-05-03T22:00:00.000Z'),
+                // The period ends at midnight in Berlin after 3 May: 3 May counts in full.
+                lastDay('2027-05-03T22:00:00.000Z'),
+                // A minute earlier 3 May is not held to its end, so 2 May is the last.
+                lastDay('2027-05-03T21:59:00.000Z'),
+                // An end written in UTC, two in the morning of 4 May in Berlin.
+                lastDay('2027-05-04T00:00:00.000Z'),
             ],
             [
-                { kind: 'payment-reversible', until: '2027-05-03' },
-                { kind: 'payment-reversible', until: '2027-05-04' },
+                { kind: 'payment-reversible', lastDay: '2027-05-03' },
+                { kind: 'payment-reversible', lastDay: '2027-05-02' },
+                { kind: 'payment-reversible', lastDay: '2027-05-03' },
             ],
         );
     });

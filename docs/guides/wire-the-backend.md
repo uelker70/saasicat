@@ -3140,7 +3140,7 @@ decided by the functions the run decides by (`subscriberClaimsOf`, `subscriberSh
 
 | State        | When                                             | What the page says                                                    |
 | ------------ | ------------------------------------------------ | --------------------------------------------------------------------- |
-| Kept         | A claim is left                                  | Every claim: the invoice and what it owes, the day a period ends on   |
+| Kept         | A claim is left                                  | Every claim: the invoice and what it owes, a period's last day        |
 | Due          | No claim is left, nothing holds it               | That the next run forgets the data                                    |
 | Held         | The mark, or an account no longer named          | Which of the two                                                      |
 | Under way    | A reduction has begun and not closed             | Since when, how many customers are left, the last failure by its code |
@@ -3157,7 +3157,7 @@ Three limits, so that nobody finds them by surprise:
 - **A reversal after the period.** A direct debit returned after the days you named finds no
   contact data; the reconciliation case is yours to settle from the invoice (`SC-ADM-039`). Name
   the period your bank and your gateway actually give.
-- **A changed time zone.** The day a period ends on is read from the stored moment in the
+- **A changed time zone.** The last day of a period is read from the stored moment in the
   installation's zone of today; after a change of `timeZone` it can differ by a day from what was
   shown before.
 - **A subscriber joined into another before this release** keeps the contact data it had: a join

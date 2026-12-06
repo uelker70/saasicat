@@ -1,8 +1,9 @@
 // A subscriber's reduction as the operator reads it: the status the run
 // decides by (`subscriberShrinkStatusOf`) and the records kept of it, with
 // every moment as text and every claim reduced to what the subscriber's
-// documents name. A day is the installation's: the day a payment's reversal
-// period ends on is the day the operator tells the subscriber.
+// documents name. A day is the installation's, and a day named counts in
+// full: of a payment's reversal period it is the last whole day, the one the
+// operator tells the subscriber.
 
 import type { SubscriberClaim } from './subscriber-claims.js';
 import type { SubscriberShrinkStatus } from './subscriber-shrink-status.js';
@@ -14,7 +15,16 @@ import type {
     AdminSubscriberShrinkRecord,
     AdminSubscriberShrinkStatus,
 } from './subscriber-shrink-view.types.js';
-import { dayInZone } from './zoned-day.js';
+import { addDaysToDay, dayInZone, type CalendarDay } from './zoned-day.js';
+
+/**
+ * The last day in `timeZone` that lies whole before `end`. A reversal period
+ * ends at midnight after its last day, so naming the day `end` falls on would
+ * name one on which the data may be gone from the first minute.
+ */
+function lastWholeDayBefore(end: Date, timeZone: string): CalendarDay {
+    return addDaysToDay(dayInZone(end, timeZone), -1);
+}
 
 function claimOf(claim: SubscriberClaim, timeZone: string): AdminSubscriberClaim {
     switch (claim.kind) {
@@ -32,7 +42,7 @@ function claimOf(claim: SubscriberClaim, timeZone: string): AdminSubscriberClaim
         case 'credit-to-refund':
             return { kind: claim.kind, open: claim.open, currency: claim.currency };
         case 'payment-reversible':
-            return { kind: claim.kind, until: dayInZone(claim.until, timeZone) };
+            return { kind: claim.kind, lastDay: lastWholeDayBefore(claim.until, timeZone) };
     }
 }
 

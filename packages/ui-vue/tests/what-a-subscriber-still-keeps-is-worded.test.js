@@ -75,7 +75,7 @@ describe('where a subscriber’s reduction stands, in words', () => {
             kind: 'held',
             claims: [
                 { kind: 'invoice-owed', number: 'RE-2026-0012', owed: 119, currency: 'EUR' },
-                { kind: 'payment-reversible', until: '2027-05-04' },
+                { kind: 'payment-reversible', lastDay: '2027-05-03' },
                 { kind: 'charge-to-invoice', bookedOn: '2026-12-01' },
                 { kind: 'invoice-to-refund', number: 'RE-2026-0013' },
                 { kind: 'credit-to-refund', open: 20, currency: 'CHF' },
@@ -86,7 +86,7 @@ describe('where a subscriber’s reduction stands, in words', () => {
         assert.deepEqual(wording.lines, [EN.held]);
         assert.deepEqual(wording.items, [
             'Invoice RE-2026-0012 still owes 119 EUR.',
-            'A payment can still be reversed; its period ends on [2027-05-04].',
+            'A payment can still be reversed; the last day of its period is [2027-05-03].',
             'Charges of [2026-12-01] are on no invoice yet.',
             'Invoice RE-2026-0013 is still to be refunded.',
             'A credit of 20 CHF is still to be paid out.',

@@ -34,16 +34,20 @@ function readAt(customer, now = LATER, subscriberId = customer.id) {
 describe('what a subscriber without a tenant still keeps, as the operator reads it', () => {
     clockFrom(FIRST_RUN);
 
-    test('is kept by a payment that can still be reversed, named by the day its period ends on', async () => {
+    test('is kept by a payment that can still be reversed, named by the last whole day of its period', async () => {
         const customer = await aFormerCustomer();
         const end = customer.payment.reversibleUntil;
 
-        const read = await readAt(customer, new Date(end.getTime() - 1));
+        // The period ends at midnight in the installation's zone, so its
+        // last moment lies on its last day.
+        const lastMoment = new Date(end.getTime() - 1);
+
+        const read = await readAt(customer, lastMoment);
 
         assert.deepEqual(read, {
             status: {
                 kind: 'held',
-                claims: [{ kind: 'payment-reversible', until: dayInZone(end, ZONE) }],
+                claims: [{ kind: 'payment-reversible', lastDay: dayInZone(lastMoment, ZONE) }],
             },
             records: [],
         });

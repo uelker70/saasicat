@@ -17,14 +17,14 @@ import type {
 export type AdminSubscriberClaim =
     /** Charges booked on a day that no invoice names yet. */
     | { kind: 'charge-to-invoice'; bookedOn: CalendarDay }
-    /** An invoice that still owes `owed`, in minor units of `currency`. */
+    /** An invoice that still owes `owed` of `currency`, as the invoice carries its amounts. */
     | { kind: 'invoice-owed'; number: string; owed: number; currency: string }
     /** An invoice whose total is negative, before its credit is recorded. */
     | { kind: 'invoice-to-refund'; number: string }
-    /** A credit of which `open` is still to be paid out, in minor units of `currency`. */
+    /** A credit of which `open` of `currency` is still to be paid out. */
     | { kind: 'credit-to-refund'; open: number; currency: string }
-    /** A payment that can still be reversed; the day its period ends on. */
-    | { kind: 'payment-reversible'; until: CalendarDay };
+    /** A payment that can still be reversed; the last whole day of its period. */
+    | { kind: 'payment-reversible'; lastDay: CalendarDay };
 
 /** A failure a run met while it reduced the subscriber, its moment as ISO 8601 text. */
 export interface AdminSubscriberShrinkFailure {

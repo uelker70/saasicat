@@ -1491,8 +1491,8 @@ _Tested by:_
     - .env.example documents the same defaults it tells people to override
 - `examples/notesapp/tests/integration/a-subscriber-is-reduced-once-nothing-is-left.integration.test.mjs`
     - a former customer of the notes app on PostgreSQL
-        - keeps everything to the last moment its payment can be reversed, and the record says which
-          day that is
+        - keeps everything to the last moment its payment can be reversed, and the record names the
+          last day
         - is reduced at the end of the period: the gateway first, then its contact but the country,
           its payment method and the recipient of its notice
         - keeps its commercial record, and each document the address it was delivered to

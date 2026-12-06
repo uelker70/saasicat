@@ -1224,7 +1224,7 @@ const SUBSCRIBER_SHRINK_HELD: AdminSubscriberShrink = {
         kind: 'held',
         claims: [
             { kind: 'invoice-owed', number: 'AHP-2026-000124', owed: 119, currency: 'EUR' },
-            { kind: 'payment-reversible', until: '2027-02-01' },
+            { kind: 'payment-reversible', lastDay: '2027-01-31' },
         ],
     },
     records: [],

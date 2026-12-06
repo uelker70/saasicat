@@ -941,8 +941,8 @@ _Tested by:_
         - without the capability, nothing is asked and no section is shown
 - `packages/ui-vue/tests/component/subscriber-record-shows-what-it-still-keeps.test.ts`
     - the subscriber’s record shows what the subscriber still keeps
-        - a subscriber kept by its claims: the invoice with what it owes, and the day a payment’s
-          period ends
+        - a subscriber kept by its claims: the invoice with what it owes, and the last day of a
+          payment’s period
         - a subscriber that was reduced: when, what it lost, and the record of it
         - a reduction held by the installation’s mark says what holds it
         - a reduction under way says since when, what is left at the gateway, and what failed last

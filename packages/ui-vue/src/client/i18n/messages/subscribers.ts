@@ -128,7 +128,7 @@ export const subscribersMessages = defineMessages(
                     'invoice-to-refund': 'Rechnung {number} ist noch zu erstatten.',
                     'credit-to-refund': 'Ein Guthaben von {amount} ist noch auszuzahlen.',
                     'payment-reversible':
-                        'Eine Zahlung kann noch zurückgebucht werden; ihre Frist endet am {day}.',
+                        'Eine Zahlung kann noch zurückgebucht werden; der letzte Tag ihrer Frist ist der {day}.',
                 },
                 forgot: {
                     contact: 'Kontaktfelder: {fields}',
@@ -676,7 +676,7 @@ export const subscribersMessages = defineMessages(
                     'invoice-to-refund': 'Invoice {number} is still to be refunded.',
                     'credit-to-refund': 'A credit of {amount} is still to be paid out.',
                     'payment-reversible':
-                        'A payment can still be reversed; its period ends on {day}.',
+                        'A payment can still be reversed; the last day of its period is {day}.',
                 },
                 forgot: {
                     contact: 'Contact fields: {fields}',

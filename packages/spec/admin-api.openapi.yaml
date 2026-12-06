@@ -4432,13 +4432,16 @@ components:
                       open: { type: number }
                       currency: { type: string }
                 - type: object
-                  required: [kind, until]
+                  required: [kind, lastDay]
                   properties:
                       kind: { type: string, enum: [payment-reversible] }
-                      until:
+                      lastDay:
                           type: string
                           format: date
-                          description: The installation's day the payment's reversal period ends on.
+                          description: >-
+                              The last day in the installation's zone the
+                              payment can be reversed on to its end; the data
+                              is kept through it.
 
         AdminSubscriberShrinkFailure:
             type: object

@@ -18916,8 +18916,8 @@ _Tested by:_
         - without the capability, nothing is asked and no section is shown
 - `packages/ui-vue/tests/component/subscriber-record-shows-what-it-still-keeps.test.ts`
     - the subscriber’s record shows what the subscriber still keeps
-        - a subscriber kept by its claims: the invoice with what it owes, and the day a payment’s
-          period ends
+        - a subscriber kept by its claims: the invoice with what it owes, and the last day of a
+          payment’s period
         - a subscriber that was reduced: when, what it lost, and the record of it
         - a reduction held by the installation’s mark says what holds it
         - a reduction under way says since when, what is left at the gateway, and what failed last
@@ -27328,8 +27328,7 @@ _Tested by:_
         - names an invoice that owes by its number, with what it owes and in which currency
         - names an invoice to refund by its number, and a credit by what is open of it
         - names charges on no invoice yet by the day they were booked on, in the installation’s zone
-        - names the day a payment’s reversal period ends on, in the installation’s zone and not in
-          UTC
+        - names the last whole day a payment can be reversed on, in the installation’s zone
         - carries no identifier of the platform’s or of a gateway
     - where a reduction stands, as the operator reads it
         - is the status as decided, for a status that says nothing more
@@ -27375,6 +27374,9 @@ _Tested by:_
         - leaves the platform side as it is: the failure is kept as a code, and the next run asks
           only what is left
         - in time keeps the claim until its lease runs out, so no second run asks beside the call
+        - is waited for under a claim taken when the subscriber’s turn came, not when the run began:
+          a second run inside the lease finds it held
+        - lets go of the claim it took where it fails in a run that began long before
         - because its account is no longer configured holds the subscriber, and nothing of it is
           forgotten
     - what changed while the gateways were asked
@@ -27394,7 +27396,7 @@ _Tested by:_
         - go on with the other subscribers where one cannot be read
 - `packages/nest/tests/an-operator-reads-what-a-subscriber-still-keeps.test.js`
     - what a subscriber without a tenant still keeps, as the operator reads it
-        - is kept by a payment that can still be reversed, named by the day its period ends on
+        - is kept by a payment that can still be reversed, named by the last whole day of its period
         - is kept by an invoice that still owes, named by its number, what it owes and its currency
         - is due from the moment the last reversal period ends, as the run reads it
         - says what was forgotten once the run reduced it, in numbers and with no reference
@@ -27437,8 +27439,8 @@ _Tested by:_
         - where ${what}, with nothing asked after it
 - `packages/ui-vue/tests/component/subscriber-record-shows-what-it-still-keeps.test.ts`
     - the subscriber’s record shows what the subscriber still keeps
-        - a subscriber kept by its claims: the invoice with what it owes, and the day a payment’s
-          period ends
+        - a subscriber kept by its claims: the invoice with what it owes, and the last day of a
+          payment’s period
         - a subscriber that was reduced: when, what it lost, and the record of it
         - a reduction held by the installation’s mark says what holds it
         - a reduction under way says since when, what is left at the gateway, and what failed last
@@ -27465,8 +27467,8 @@ _Tested by:_
         - keep the order they are given in
 - `examples/notesapp/tests/integration/a-subscriber-is-reduced-once-nothing-is-left.integration.test.mjs`
     - a former customer of the notes app on PostgreSQL
-        - keeps everything to the last moment its payment can be reversed, and the record says which
-          day that is
+        - keeps everything to the last moment its payment can be reversed, and the record names the
+          last day
         - is reduced at the end of the period: the gateway first, then its contact but the country,
           its payment method and the recipient of its notice
         - keeps its commercial record, and each document the address it was delivered to
@@ -31642,8 +31644,8 @@ _Tested by:_
     - .env.example documents the same defaults it tells people to override
 - `examples/notesapp/tests/integration/a-subscriber-is-reduced-once-nothing-is-left.integration.test.mjs`
     - a former customer of the notes app on PostgreSQL
-        - keeps everything to the last moment its payment can be reversed, and the record says which
-          day that is
+        - keeps everything to the last moment its payment can be reversed, and the record names the
+          last day
         - is reduced at the end of the period: the gateway first, then its contact but the country,
           its payment method and the recipient of its notice
         - keeps its commercial record, and each document the address it was delivered to

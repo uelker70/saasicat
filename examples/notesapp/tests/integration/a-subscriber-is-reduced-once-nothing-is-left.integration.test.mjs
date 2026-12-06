@@ -279,7 +279,7 @@ describe('a former customer of the notes app on PostgreSQL', () => {
         await prisma.$disconnect();
     });
 
-    test('keeps everything to the last moment its payment can be reversed, and the record says which day that is', async () => {
+    test('keeps everything to the last moment its payment can be reversed, and the record names the last day', async () => {
         const lastMoment = new Date(PERIOD_ENDS.getTime() - 1);
 
         assert.deepEqual(await runAt(lastMoment), {
@@ -296,7 +296,7 @@ describe('a former customer of the notes app on PostgreSQL', () => {
         assert.deepEqual(await services().record.ofSubscriber(subscriberId, lastMoment), {
             status: {
                 kind: 'held',
-                claims: [{ kind: 'payment-reversible', until: '2027-01-30' }],
+                claims: [{ kind: 'payment-reversible', lastDay: '2027-01-29' }],
             },
             records: [],
         });

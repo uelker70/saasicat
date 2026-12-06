@@ -27,7 +27,7 @@ const HELD: AdminSubscriberShrink = {
         kind: 'held',
         claims: [
             { kind: 'invoice-owed', number: 'RE-2026-0012', owed: 119, currency: 'EUR' },
-            { kind: 'payment-reversible', until: '2027-05-04' },
+            { kind: 'payment-reversible', lastDay: '2027-05-03' },
         ],
     },
     records: [],
@@ -97,7 +97,7 @@ async function mountShrink({
 // @requirement SC-ADM-021 — An operator finds everything about a subscriber in one record
 // @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('the subscriber’s record shows what the subscriber still keeps', () => {
-    test('a subscriber kept by its claims: the invoice with what it owes, and the day a payment’s period ends', async () => {
+    test('a subscriber kept by its claims: the invoice with what it owes, and the last day of a payment’s period', async () => {
         const { asked, section, items } = await mountShrink();
 
         expect(asked).toEqual(['s-1']);
@@ -108,7 +108,7 @@ describe('the subscriber’s record shows what the subscriber still keeps', () =
         );
         expect(items()).toEqual([
             'Invoice RE-2026-0012 still owes €119.',
-            'A payment can still be reversed; its period ends on 05/04/2027.',
+            'A payment can still be reversed; the last day of its period is 05/03/2027.',
         ]);
         expect(section().text()).toContain('No record yet.');
     });
