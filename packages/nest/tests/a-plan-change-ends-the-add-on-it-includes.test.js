@@ -272,17 +272,16 @@ function subscriptionStore(account, t, { takeBackFails = false } = {}) {
                     id: `pv-${input.planId.toLowerCase()}`,
                     planId: input.planId,
                 },
-                ...(input.periodStart
-                    ? { currentPeriodStart: input.periodStart, currentPeriodEnd: input.periodEnd }
-                    : {}),
-                ...(putsBack
-                    ? {
-                          status: putsBack.status,
-                          currentPeriodStart: putsBack.currentPeriodStart,
-                          currentPeriodEnd: putsBack.currentPeriodEnd,
-                      }
-                    : {}),
             });
+            if (input.periodStart) {
+                account.subscription.currentPeriodStart = input.periodStart;
+                account.subscription.currentPeriodEnd = input.periodEnd;
+            }
+            if (putsBack) {
+                account.subscription.status = putsBack.status;
+                account.subscription.currentPeriodStart = putsBack.currentPeriodStart;
+                account.subscription.currentPeriodEnd = putsBack.currentPeriodEnd;
+            }
             t.mock.timers.tick(1);
             return { plan: input.planId, billingCycle: input.cycle, claimed: true };
         },
