@@ -916,6 +916,92 @@ export const FIXTURE_PLAN_CHANGE_PREVIEW: PlanChangePreviewShape = withDays(
     FIXTURE_ZONE,
 );
 
+/** The moment of an upgrade made now, on day 15 of a 31-day period. */
+const CHANGED_NOW = '2026-01-15T00:00:00.000Z';
+
+/** DMS, which Enterprise includes, as the hint of an upgrade that ends it names it. */
+const DMS_ENDS = { bundleName: 'DMS', coveredBy: 'Enterprise' };
+
+/**
+ * An upgrade made now that ends one add-on and runs into another: DMS, which
+ * Enterprise includes, ends with what is left of its period credited, and
+ * Archive, cancelled for the end of the month, runs on paid twice until then.
+ * The preview names both, sets the credit against the charge and says what is
+ * left to pay. The hints the add-on lines repeat come too, as the server sends
+ * them, so the case shows the wizard leaving them out of its list of hints.
+ */
+const PLAN_CHANGE_ENDING_ADD_ONS_READ: typeof PLAN_CHANGE_PREVIEW_READ = {
+    ...PLAN_CHANGE_PREVIEW_READ,
+    effectiveAt: CHANGED_NOW,
+    isImmediate: true,
+    addOnsEnding: [
+        { subscriptionBundleId: 'sb-dms', ...DMS_ENDS, endsAt: CHANGED_NOW, creditNet: 7.5 },
+    ],
+    addOnsOverlapping: [
+        {
+            subscriptionBundleId: 'sb-archive',
+            bundleName: 'Archive',
+            coveredBy: 'Enterprise',
+            lastDay: '2026-01-31',
+        },
+    ],
+    creditCurrency: 'EUR',
+    dueNet: 74.76,
+    creditToAccountNet: 0,
+    warnings: [
+        ...PLAN_CHANGE_PREVIEW_READ.warnings,
+        {
+            code: 'ADD_ON_ENDS_WITH_CHANGE',
+            message:
+                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 7.50 EUR of what you paid for it.',
+            params: { ...DMS_ENDS, creditNet: '7.50', currency: 'EUR' },
+        },
+        {
+            code: 'ADD_ON_OVERLAPS_UNTIL',
+            message:
+                'Archive is cancelled and runs until 2026-01-31; until then you pay for its features twice, once in Enterprise.',
+            params: { bundleName: 'Archive', coveredBy: 'Enterprise', lastDay: '2026-01-31' },
+            dayParams: ['lastDay'],
+        },
+    ],
+};
+
+export const FIXTURE_PLAN_CHANGE_ENDING_ADD_ONS: PlanChangePreviewShape = withDays(
+    PLAN_CHANGE_ENDING_ADD_ONS_READ,
+    ['effectiveAt', 'projectedTrialEndsAt'],
+    FIXTURE_ZONE,
+);
+
+/**
+ * An upgrade made now whose credit is larger than its charge: DMS, billed
+ * yearly, has 150.00 of its year left, and the change costs 82.26 to the end of
+ * the period. Nothing is left to pay today, and the rest goes to the account.
+ */
+const PLAN_CHANGE_CREDIT_OVER_THE_CHARGE_READ: typeof PLAN_CHANGE_PREVIEW_READ = {
+    ...PLAN_CHANGE_ENDING_ADD_ONS_READ,
+    addOnsEnding: [
+        { subscriptionBundleId: 'sb-dms', ...DMS_ENDS, endsAt: CHANGED_NOW, creditNet: 150 },
+    ],
+    addOnsOverlapping: [],
+    dueNet: 0,
+    creditToAccountNet: 67.74,
+    warnings: [
+        ...PLAN_CHANGE_PREVIEW_READ.warnings,
+        {
+            code: 'ADD_ON_ENDS_WITH_CHANGE',
+            message:
+                'DMS is included in Enterprise. Your add-on ends with this change, and we credit you 150.00 EUR of what you paid for it.',
+            params: { ...DMS_ENDS, creditNet: '150.00', currency: 'EUR' },
+        },
+    ],
+};
+
+export const FIXTURE_PLAN_CHANGE_CREDIT_OVER_THE_CHARGE: PlanChangePreviewShape = withDays(
+    PLAN_CHANGE_CREDIT_OVER_THE_CHARGE_READ,
+    ['effectiveAt', 'projectedTrialEndsAt'],
+    FIXTURE_ZONE,
+);
+
 // ─── Rows the PAGES fetch ────────────────────────────────────────────────────
 //
 // These used to be handed to a page as a prop by the case that rendered it.
