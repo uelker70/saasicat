@@ -262,7 +262,8 @@ describe('a booking ends the running add-ons it comes to hold whole', () => {
     });
 
     test('an add-on held in part by the booking stays, and so does one that adds to a quota', () => {
-        const archive = running('Archive v1', ['DMS', 'ARCHIVE_EXPORT'], 12);
+        const archive = running('Archive v1', ['CALENDAR', 'ARCHIVE_EXPORT'], 12);
+        // Nothing held DMS before the booking, so only the quota keeps DMS plus.
         const dmsPlus = running('DMS plus', ['DMS'], 20, { quotas: { storageGb: 10 } });
         assert.deepEqual(
             addOnsABookingEnds({ plan: STANDARD, added: PREMIUM, running: [archive, dmsPlus] }),
