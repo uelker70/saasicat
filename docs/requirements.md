@@ -6340,6 +6340,8 @@ _Tested by:_
         - delivered carries to whom and how, and nobody where nobody was told
         - whose recipients were forgotten keeps how many it went to, and since when
         - of every kind the platform sends is read back as that kind
+        - that a booking ended by a change is read back as that kind, under the booking and the
+          moment
         - of a kind the platform does not know is refused, naming the row
         - delivered without a readable delivery is refused, naming the row
 - `packages/nest/tests/a-subscriber-is-told-once.test.js`
