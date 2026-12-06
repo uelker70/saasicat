@@ -7726,6 +7726,8 @@ _Tested by:_
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
         - a body with no code and a list of messages falls back to the thrown text
+    - a change refused because the subscription moved meanwhile
+        - says nothing was changed and shows the preview as it stands now
 
 <!-- END proof -->
 
@@ -7768,6 +7770,8 @@ _Tested by:_
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
         - a body with no code and a list of messages falls back to the thrown text
+    - a change refused because the subscription moved meanwhile
+        - says nothing was changed and shows the preview as it stands now
 
 <!-- END proof -->
 
@@ -23714,6 +23718,9 @@ _Tested by:_
         - a cancelled one was cancelled on its day, and runs until the last day of it
     - an answer from a server that names no days yet
         - a switch it took is said as taken, with a dash for the day it does not name
+- `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
+    - what the add-on lines read, from the amounts the server named
+        - the last day reaches the application’s formatter as the day the server named
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a withdrawn feature beside an add-on
         - is marked with the first day the server names, written as the configurator writes days

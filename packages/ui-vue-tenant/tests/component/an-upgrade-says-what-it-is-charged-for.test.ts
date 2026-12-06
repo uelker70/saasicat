@@ -440,7 +440,7 @@ describe('what the add-on lines read, from the amounts the server named', () => 
         ]);
     });
 
-    // @requirement SC-UI-028
+    // @requirement SC-UI-028 — Every day a tenant is shown is the installation's day, named by the server
     test('the last day reaches the application’s formatter as the day the server named', () => {
         const { lines } = addOnCredits(
             {

@@ -245,6 +245,8 @@ _Tested by:_
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
         - a body with no code and a list of messages falls back to the thrown text
+    - a change refused because the subscription moved meanwhile
+        - says nothing was changed and shows the preview as it stands now
 
 <!-- END proof -->
 
@@ -287,6 +289,8 @@ _Tested by:_
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
         - a body with no code and a list of messages falls back to the thrown text
+    - a change refused because the subscription moved meanwhile
+        - says nothing was changed and shows the preview as it stands now
 
 <!-- END proof -->
 
