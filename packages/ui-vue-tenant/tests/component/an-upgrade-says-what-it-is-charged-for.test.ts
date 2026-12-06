@@ -151,6 +151,17 @@ describe('the preview names what an upgrade is charged for', () => {
 // account — before the click, in the amounts the server worked out.
 
 const de = planChangeWizardI18n(defaultTenantPlanSectionI18n('de'));
+const MONTHLY: BillingCycleStr = 'MONTHLY';
+
+/** The wizards these tests opened, each closed by the function that opened it. */
+const opened: Array<() => void> = [];
+
+function closeOpened(): void {
+    for (const unmount of opened.splice(0)) unmount();
+    document.body.innerHTML = '';
+}
+
+afterEach(closeOpened);
 
 interface Opened {
     panel: HTMLElement;
@@ -170,7 +181,7 @@ async function atThePreview(
             plans: PLANS,
             currentPlanId: 'pl-1',
             currentPlanName: 'Standard',
-            currentCycle: 'MONTHLY' as BillingCycleStr,
+            currentCycle: MONTHLY,
             currentStatus: options.status ?? 'ACTIVE',
             catalogQuotaKeys: [],
             formatCurrency: german
@@ -184,7 +195,7 @@ async function atThePreview(
             i18n: strings,
         },
     });
-    mounted.push(wrapper as VueWrapper);
+    opened.push(() => wrapper.unmount());
     await nextTick();
     wrapper.findComponent({ name: 'PlanGrid' }).vm.$emit('update:modelValue', 'pl-2');
     await nextTick();
@@ -385,8 +396,7 @@ describe('a change says which add-ons it ends and what it credits for them', () 
             expect(summary.querySelector('.sp-wizard__price-row')?.textContent).toContain(
                 '€ 25.00',
             );
-            for (const wrapper of mounted.splice(0)) wrapper.unmount();
-            document.body.innerHTML = '';
+            closeOpened();
         }
     });
 });
