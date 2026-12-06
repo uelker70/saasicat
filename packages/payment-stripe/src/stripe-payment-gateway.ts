@@ -824,10 +824,6 @@ function refusalOf(error: unknown): CollectionOutcome {
 }
 
 /**
- * The masked details of a payment method Stripe confirmed, by its type, or
- * `null` where SaaSiCat has no shape for what came back.
- */
-/**
  * What `ask` answers, or `null` where Stripe no longer knows what it was asked
  * about (`resource_missing`): for something to be forgotten, that is done.
  * Anything else it refuses or cannot answer is thrown.
@@ -843,6 +839,10 @@ async function unlessGone<T>(ask: () => Promise<T>): Promise<T | null> {
     }
 }
 
+/**
+ * The masked details of a payment method Stripe confirmed, by its type, or
+ * `null` where SaaSiCat has no shape for what came back.
+ */
 function maskedDetailsOf(
     paymentMethod: Stripe.PaymentMethod,
     mandate: Stripe.Mandate | null,
