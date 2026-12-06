@@ -535,15 +535,18 @@ async function aTenantCancelledToDecember(t, options = {}) {
 }
 
 describe('what a plan change made now leaves running', () => {
-    test('a change of rhythm alone, on the plan kept, ends nothing held twice', async (t) => {
-        const { preview, account } = await aTenant(t);
+    test('an activation on the plan it is on already keeps its version, and ends nothing held twice', async (t) => {
+        // A change of rhythm on the route is never made now (the plan does not
+        // go up), so the activation is the one way here that keeps the plan
+        // and is made now.
+        const { onboard, account } = await aTenant(t);
         account.subscription.plan = 'BUSINESS';
         account.subscription.planVersion = { id: 'pv-business', planId: 'BUSINESS' };
 
-        const quoted = await preview('BUSINESS', 'YEARLY');
+        await onboard('BUSINESS', 'YEARLY');
 
-        assert.deepEqual(endingIn(quoted), []);
-        assert.deepEqual(addOnHints(quoted), []);
+        assert.equal(account.bookings[0].canceledEffectiveAt, null, 'DMS ended');
+        assert.deepEqual(ends(account), []);
     });
 
     test('a downgrade, which waits for the end of the term, ends nothing', async (t) => {
