@@ -1,0 +1,121 @@
+import { BILLING_ERROR_CODES } from '@saasicat/core';
+import type { AddOnsOfAChangeShape } from '@saasicat/ui-vue';
+
+import { writeDay } from '../day-as-instant.js';
+import { messageParts, type MessagePart } from '../message-parts.js';
+
+/**
+ * The sentences that say what a change does to the add-ons beside it. The
+ * names are the catalogue's own, so the wizard's strings and the section's
+ * both fit without a mapping.
+ */
+export interface AddOnCreditsI18n {
+    /** `{bundleName}`, `{coveredBy}` — what includes it —, `{amount}` credited. */
+    addOnEnds: string;
+    /** `{bundleName}`, `{coveredBy}`: ends, and nothing was charged that could be credited. */
+    addOnEndsNothingToCredit: string;
+    /** `{bundleName}`, `{lastDay}`, `{coveredBy}`: cancelled for later, paid twice until then. */
+    addOnOverlaps: string;
+    /** The label beside what is left to pay once the add-ons are credited. */
+    addOnDueAfterCredit: string;
+    /** `{amount}`: what the credits leave over, credited to the account. */
+    addOnCreditedToAccount: string;
+}
+
+export interface AddOnCreditsFormats {
+    formatCurrency: (amount: number) => string;
+    formatDate: (iso: string) => string;
+}
+
+export interface AddOnCreditLine {
+    key: string;
+    parts: MessagePart[];
+}
+
+/** What is left after the credits: an amount to pay, or nothing and a rest for the account. */
+export type AddOnCreditTotal =
+    | { kind: 'due'; label: string; amount: string }
+    | { kind: 'toAccount'; parts: MessagePart[] };
+
+export interface AddOnCredits {
+    lines: AddOnCreditLine[];
+    /** Null where nothing is credited: the change's own amount is then all there is to pay. */
+    total: AddOnCreditTotal | null;
+}
+
+/**
+ * The hints the lines say themselves. A page that shows the lines leaves these
+ * out of its list of hints, so the reader meets each fact once — and with its
+ * amount written as the application writes money, which the hint's own
+ * sentence cannot do.
+ */
+export const HINTS_THE_ADD_ON_LINES_SAY: ReadonlySet<string> = new Set([
+    BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE,
+    BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    BILLING_ERROR_CODES.ADD_ON_OVERLAPS_UNTIL,
+]);
+
+/**
+ * One line for each add-on the change ends or cannot end sooner, and what is
+ * left to pay, from the amounts the server named. Nothing here adds or
+ * subtracts: the amounts are written, the comparisons with 0 only choose the
+ * sentence.
+ */
+export function addOnCredits(
+    change: AddOnsOfAChangeShape,
+    i18n: AddOnCreditsI18n,
+    formats: AddOnCreditsFormats,
+): AddOnCredits {
+    const ending = (change.addOnsEnding ?? []).map((addOn) => {
+        const named = { bundleName: addOn.bundleName, coveredBy: addOn.coveredBy };
+        return {
+            key: `ends:${addOn.subscriptionBundleId}`,
+            parts:
+                addOn.creditNet > 0
+                    ? messageParts(
+                          i18n.addOnEnds,
+                          { ...named, amount: formats.formatCurrency(addOn.creditNet) },
+                          ['amount'],
+                      )
+                    : messageParts(i18n.addOnEndsNothingToCredit, named, []),
+        };
+    });
+    const overlapping = (change.addOnsOverlapping ?? []).map((addOn) => ({
+        key: `overlaps:${addOn.subscriptionBundleId}`,
+        parts: messageParts(
+            i18n.addOnOverlaps,
+            {
+                bundleName: addOn.bundleName,
+                coveredBy: addOn.coveredBy,
+                lastDay: writeDay(formats.formatDate, addOn.lastDay),
+            },
+            ['lastDay'],
+        ),
+    }));
+    return { lines: [...ending, ...overlapping], total: totalOf(change, i18n, formats) };
+}
+
+function totalOf(
+    change: AddOnsOfAChangeShape,
+    i18n: AddOnCreditsI18n,
+    formats: AddOnCreditsFormats,
+): AddOnCreditTotal | null {
+    if (change.creditCurrency === null || change.creditCurrency === undefined) return null;
+    if (change.dueNet === undefined) return null;
+    const toAccount = change.creditToAccountNet ?? 0;
+    if (toAccount > 0) {
+        return {
+            kind: 'toAccount',
+            parts: messageParts(
+                i18n.addOnCreditedToAccount,
+                { amount: formats.formatCurrency(toAccount) },
+                ['amount'],
+            ),
+        };
+    }
+    return {
+        kind: 'due',
+        label: i18n.addOnDueAfterCredit,
+        amount: formats.formatCurrency(change.dueNet),
+    };
+}

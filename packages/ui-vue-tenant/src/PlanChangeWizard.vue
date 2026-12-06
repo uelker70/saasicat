@@ -114,6 +114,14 @@
                         </p>
                     </div>
 
+                    <AddOnCredits
+                        :change="preview"
+                        :format-currency="formatCurrency"
+                        :format-date="formatDate"
+                        :i18n="i18n"
+                        class="sp-wizard__add-ons"
+                    />
+
                     <h4 class="sp-wizard__limits-title">{{ i18n.limitsTitle }}</h4>
                     <table class="sp-wizard__limits">
                         <thead>
@@ -167,9 +175,9 @@
                         </ul>
                     </div>
 
-                    <div v-if="preview.warnings.length > 0" class="sp-wizard__warnings">
+                    <div v-if="hints.length > 0" class="sp-wizard__warnings">
                         <ul>
-                            <li v-for="(w, i) in preview.warnings" :key="issueKey(w, i)">
+                            <li v-for="(w, i) in hints" :key="issueKey(w, i)">
                                 {{ issueText(w) }}
                             </li>
                         </ul>
@@ -282,6 +290,12 @@
                         }}</span>
                         <strong>{{ formatCurrency(preview.proration.prorataDeltaNet) }}</strong>
                     </div>
+                    <AddOnCredits
+                        :change="preview"
+                        :format-currency="formatCurrency"
+                        :format-date="formatDate"
+                        :i18n="i18n"
+                    />
                     <div class="sp-wizard__price-row">
                         <span>{{ recurringFromLabel }}</span>
                         <strong>
@@ -324,9 +338,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { BILLING_ERROR_CODES, type DaysAround } from '@saasicat/core';
 import LimitsRow from './LimitsRow.vue';
 import { messageParts, type MessagePart } from './message-parts.js';
 import { writeDay } from './day-as-instant.js';
+import AddOnCredits from './plan/AddOnCredits.vue';
+import { HINTS_THE_ADD_ON_LINES_SAY } from './plan/add-on-credits.js';
 import PlanCycleToggle from './plan/PlanCycleToggle.vue';
 import PlanGrid from './plan/PlanGrid.vue';
 import TenantButton from './ui/TenantButton.vue';
@@ -342,7 +359,6 @@ import type {
     PlanChangePreviewShape,
 } from '@saasicat/ui-vue';
 import type { CatalogPlan } from '@saasicat/ui-vue';
-import type { DaysAround } from '@saasicat/core';
 import type { PlanChangeWizardI18n } from './default-i18n.js';
 
 // PlanChangeWizard — 3-step dialog for plan changes.
@@ -574,6 +590,11 @@ const recurringFromLabel = computed(() => {
     return props.i18n.confirmRecurringNext;
 });
 
+/** The preview's hints, less those the add-on lines above them say already. */
+const hints = computed(() =>
+    (preview.value?.warnings ?? []).filter((hint) => !HINTS_THE_ADD_ON_LINES_SAY.has(hint.code)),
+);
+
 const canAdvanceFromPreview = computed(
     () => !!preview.value && preview.value.blockers.length === 0,
 );
@@ -741,6 +762,16 @@ async function submit() {
         // the change binds today.
         if (body?.code === 'PLAN_CHANGE_QUOTE_CHANGED' && body.preview) {
             preview.value = body.preview as PlanChangePreviewShape;
+        }
+        // The subscription moved between the preview and the click, as when an
+        // add-on the preview ended was cancelled meanwhile. Nothing was
+        // changed; the preview is asked again, so what is confirmed next is
+        // what the change does now.
+        if (body?.code === BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED) {
+            submitError.value = props.i18n.subscriptionChanged;
+            submitBlockers.value = [];
+            void loadPreview();
+            return;
         }
         submitError.value = refusalMessage(err, props.i18n.issueMessages, props.formatDate);
         submitBlockers.value = refusalBlockersOf(err);
@@ -911,7 +942,10 @@ function issueText(issue: PlanChangePreviewIssueShape): string {
     gap: var(--sa-space-2);
     margin-bottom: var(--sa-space-4);
 }
-.sp-wizard__proration {
+/* What the change does to the add-ons beside it is part of what the change
+   costs, so it looks like the amount above it. */
+.sp-wizard__proration,
+.sp-wizard__add-ons {
     background: var(--sa-color-info-surface);
     padding: var(--sa-space-4) var(--sa-space-4);
     border-radius: var(--sa-radius-badge);
@@ -1009,6 +1043,9 @@ function issueText(issue: PlanChangePreviewIssueShape): string {
     align-items: baseline;
     gap: var(--sa-space-5);
     padding: var(--sa-space-1) 0;
+}
+.sp-wizard__price-summary > .sp-addon-credits {
+    padding: var(--sa-space-1) 0 var(--sa-space-2);
 }
 .sp-wizard__price-note {
     color: var(--sp-wiz-text-muted);

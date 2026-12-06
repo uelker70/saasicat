@@ -321,6 +321,27 @@ export interface TenantPlanSectionI18n {
     wizardChangeTypeDowngrade: string;
     wizardChangeTypeCycle: string;
     wizardChangeTypeNoop: string;
+    /**
+     * At the confirmation, where the subscription changed between the preview
+     * and the click: nothing was changed, and the preview is asked again.
+     */
+    wizardSubscriptionChanged: string;
+    /**
+     * An add-on a change ends, with what of its paid period is credited:
+     * `{bundleName}`, `{coveredBy}` (what includes it) and `{amount}`.
+     */
+    addOnEnds: string;
+    /** An add-on a change ends where nothing paid is left to credit: `{bundleName}`, `{coveredBy}`. */
+    addOnEndsNothingToCredit: string;
+    /**
+     * An add-on cancelled for a later day that a change cannot end sooner:
+     * `{bundleName}`, `{lastDay}`, `{coveredBy}`.
+     */
+    addOnOverlaps: string;
+    /** Beside what is left to pay once the add-ons are credited. */
+    addOnDueAfterCredit: string;
+    /** Where the credits exceed the change: `{amount}` goes to the account. */
+    addOnCreditedToAccount: string;
     /** P11.4: read-only display of the package snapshot. */
     packageSnapshotTitle: string;
     packageSnapshotSubtitle: string;
@@ -923,6 +944,15 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     wizardChangeTypeDowngrade: 'Downgrade',
     wizardChangeTypeCycle: 'Zyklus-Wechsel',
     wizardChangeTypeNoop: 'Keine Änderung',
+    wizardSubscriptionChanged:
+        'Ihr Abonnement hat sich inzwischen geändert, deshalb wurde nichts gewechselt. Wir haben die Vorschau neu berechnet; bitte prüfen Sie sie, bevor Sie bestätigen.',
+    addOnEnds:
+        '{bundleName} ist in {coveredBy} enthalten. Ihr Add-on endet mit diesem Wechsel, und {amount} des schon Bezahlten rechnen wir Ihnen an.',
+    addOnEndsNothingToCredit: ERROR_MESSAGES_DE.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    addOnOverlaps: ERROR_MESSAGES_DE.ADD_ON_OVERLAPS_UNTIL,
+    addOnDueAfterCredit: 'Nach der Anrechnung heute zu zahlen',
+    addOnCreditedToAccount:
+        'Nach der Anrechnung zahlen Sie heute nichts; {amount} werden Ihrem Konto gutgeschrieben.',
     packageSnapshotTitle: 'Gebuchtes Paket (Snapshot)',
     packageSnapshotSubtitle:
         'Schreibgeschützte Kopie des Pakets, wie es beim Abschluss vermarktet wurde.',
@@ -1386,6 +1416,15 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     wizardChangeTypeDowngrade: 'Downgrade',
     wizardChangeTypeCycle: 'Cycle change',
     wizardChangeTypeNoop: 'No change',
+    wizardSubscriptionChanged:
+        'Your subscription changed in the meantime, so nothing was changed. We have worked out the preview again; please check it before you confirm.',
+    addOnEnds:
+        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {amount} of what you paid for it.',
+    addOnEndsNothingToCredit: ERROR_MESSAGES_EN.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    addOnOverlaps: ERROR_MESSAGES_EN.ADD_ON_OVERLAPS_UNTIL,
+    addOnDueAfterCredit: 'Due today after the credit',
+    addOnCreditedToAccount:
+        'After the credit you pay nothing today; {amount} is credited to your account.',
     packageSnapshotTitle: 'Booked plan (snapshot)',
     packageSnapshotSubtitle:
         'Read-only copy of the plan as it was marketed at the time of purchase.',
@@ -1647,6 +1686,13 @@ export interface PlanChangeWizardI18n {
     changeTypeDowngrade: string;
     changeTypeCycle: string;
     changeTypeNoop: string;
+    /** Refused with `SUBSCRIPTION_CHANGED` at the confirmation; the preview is asked again. */
+    subscriptionChanged: string;
+    addOnEnds: string;
+    addOnEndsNothingToCredit: string;
+    addOnOverlaps: string;
+    addOnDueAfterCredit: string;
+    addOnCreditedToAccount: string;
     /** See `TenantPlanSectionI18n.issueMessages`. */
     issueMessages: Partial<Record<string, string>>;
 }
@@ -1656,8 +1702,7 @@ export interface PlanChangeWizardI18n {
  *
  * Here rather than inline in `TenantPlanSection.vue`, because the wizard is an
  * exported component: a consumer who mounts it directly would otherwise have to
- * reproduce all 44 keys of this mapping by hand, and a visual fixture had to do
- * exactly that before it moved.
+ * reproduce every key of this mapping by hand.
  */
 export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWizardI18n {
     return {
@@ -1723,6 +1768,12 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         changeTypeDowngrade: i18n.wizardChangeTypeDowngrade,
         changeTypeCycle: i18n.wizardChangeTypeCycle,
         changeTypeNoop: i18n.wizardChangeTypeNoop,
+        subscriptionChanged: i18n.wizardSubscriptionChanged,
+        addOnEnds: i18n.addOnEnds,
+        addOnEndsNothingToCredit: i18n.addOnEndsNothingToCredit,
+        addOnOverlaps: i18n.addOnOverlaps,
+        addOnDueAfterCredit: i18n.addOnDueAfterCredit,
+        addOnCreditedToAccount: i18n.addOnCreditedToAccount,
         issueMessages: i18n.issueMessages,
     };
 }
