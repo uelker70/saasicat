@@ -426,6 +426,31 @@ paths:
                 '404':
                     description: No subscriber under this id (`SUBSCRIBER_NOT_FOUND`)
 
+    /subscribers/{id}/shrink:
+        parameters:
+            - $ref: '#/components/parameters/SubscriberId'
+        get:
+            tags: [tenants]
+            summary: What the subscriber still keeps once its tenants are gone, why, and every reduction recorded of it
+            description: >-
+                Served beside `/subscribers/{id}/deletions`; the manifest
+                announces both as `deletions.read`. Decided as the run that
+                reduces a subscriber decides it, at the moment it is read:
+                whether a claim still keeps its contact data and payment
+                methods, whether it is due, held, under way or reduced. A
+                claim is named by what the subscriber's documents name — an
+                invoice's number, an amount, a day in the installation's zone
+                — and a record by numbers, never by an identifier of the
+                platform's or of a gateway.
+            responses:
+                '200':
+                    description: Where the reduction stands, and every reduction of the subscriber
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/AdminSubscriberShrink' }
+                '404':
+                    description: No subscriber under this id (`SUBSCRIBER_NOT_FOUND`)
+
     /subscribers/{id}/credits:
         parameters:
             - $ref: '#/components/parameters/SubscriberId'
@@ -4373,6 +4398,175 @@ components:
                     type: array
                     description: Those still to begin first, then the begun ones, the most recently begun first.
                     items: { $ref: '#/components/schemas/AdminTenantDeletion' }
+
+        AdminSubscriberClaim:
+            description: >-
+                One thing that keeps a subscriber's contact data and payment
+                methods, keyed by `kind`. Amounts are in the unit the invoice
+                carries them in.
+            oneOf:
+                - type: object
+                  required: [kind, bookedOn]
+                  properties:
+                      kind: { type: string, enum: [charge-to-invoice] }
+                      bookedOn:
+                          type: string
+                          format: date
+                          description: The installation's day the charges were booked on; no invoice names them yet.
+                - type: object
+                  required: [kind, number, owed, currency]
+                  properties:
+                      kind: { type: string, enum: [invoice-owed] }
+                      number: { type: string }
+                      owed: { type: number }
+                      currency: { type: string }
+                - type: object
+                  required: [kind, number]
+                  properties:
+                      kind: { type: string, enum: [invoice-to-refund] }
+                      number: { type: string }
+                - type: object
+                  required: [kind, open, currency]
+                  properties:
+                      kind: { type: string, enum: [credit-to-refund] }
+                      open: { type: number }
+                      currency: { type: string }
+                - type: object
+                  required: [kind, amount, currency]
+                  description: A refund the payment gateway has not settled yet.
+                  properties:
+                      kind: { type: string, enum: [refund-pending] }
+                      amount: { type: number }
+                      currency: { type: string }
+                - type: object
+                  required: [kind, lastDay]
+                  properties:
+                      kind: { type: string, enum: [payment-reversible] }
+                      lastDay:
+                          type: string
+                          format: date
+                          description: >-
+                              The last day in the installation's zone the
+                              payment can be reversed on to its end; the data
+                              is kept through it.
+
+        AdminSubscriberShrinkFailure:
+            type: object
+            required: [code, at]
+            properties:
+                code: { type: string }
+                at: { type: string, format: date-time }
+
+        AdminSubscriberShrinkForgotten:
+            type: object
+            description: What a reduction forgot, in numbers.
+            required: [contact, paymentMethods, paymentMethodSetups, notices, gatewayCustomers]
+            properties:
+                contact:
+                    type: array
+                    items:
+                        type: string
+                        enum: [addressLine1, addressLine2, postalCode, city, invoiceEmail]
+                paymentMethods: { type: integer, minimum: 0 }
+                paymentMethodSetups: { type: integer, minimum: 0 }
+                notices:
+                    type: integer
+                    minimum: 0
+                    description: The notices whose recipient was forgotten.
+                gatewayCustomers:
+                    type: array
+                    items:
+                        type: object
+                        required: [gatewayAccount, count]
+                        properties:
+                            gatewayAccount: { type: string }
+                            count: { type: integer, minimum: 0 }
+
+        AdminSubscriberShrinkStatus:
+            description: Where a subscriber's reduction stands, keyed by `kind`.
+            oneOf:
+                - type: object
+                  required: [kind]
+                  properties:
+                      kind:
+                          type: string
+                          enum: [live, nothing-held, due]
+                          description: >-
+                              `live`: a tenant is linked, nothing is reduced.
+                              `nothing-held`: nothing is left to forget. `due`:
+                              no claim is left, and the next run reduces it.
+                - type: object
+                  required: [kind, claims]
+                  properties:
+                      kind: { type: string, enum: [held] }
+                      claims:
+                          type: array
+                          minItems: 1
+                          items: { $ref: '#/components/schemas/AdminSubscriberClaim' }
+                - type: object
+                  required: [kind, halt]
+                  properties:
+                      kind: { type: string, enum: [halted] }
+                      halt:
+                          type: string
+                          enum:
+                              [
+                                  installation-unmarked,
+                                  installation-differs,
+                                  gateway-account-unconfigured,
+                              ]
+                - type: object
+                  required: [kind, startedAt, customersLeft, lastFailure]
+                  properties:
+                      kind: { type: string, enum: [running] }
+                      startedAt: { type: string, format: date-time }
+                      customersLeft:
+                          type: integer
+                          minimum: 0
+                          description: The customers at gateways not yet confirmed gone.
+                      lastFailure:
+                          oneOf:
+                              - $ref: '#/components/schemas/AdminSubscriberShrinkFailure'
+                              - type: 'null'
+                - type: object
+                  required: [kind, closedAt, forgotten]
+                  properties:
+                      kind: { type: string, enum: [shrunk] }
+                      closedAt: { type: string, format: date-time }
+                      forgotten: { $ref: '#/components/schemas/AdminSubscriberShrinkForgotten' }
+
+        AdminSubscriberShrinkRecord:
+            type: object
+            description: One reduction of the subscriber, as its record keeps it — numbers, and no reference.
+            required:
+                [startedAt, closedAt, outcome, abandonedBecause, forgotten, attempts, lastFailure]
+            properties:
+                startedAt: { type: string, format: date-time }
+                closedAt: { type: [string, 'null'], format: date-time }
+                outcome: { type: [string, 'null'], enum: [shrunk, abandoned, null] }
+                abandonedBecause:
+                    type: [string, 'null']
+                    enum: [tenant-linked, claim-arose, null]
+                forgotten:
+                    description: What it forgot; `null` while it is under way.
+                    oneOf:
+                        - $ref: '#/components/schemas/AdminSubscriberShrinkForgotten'
+                        - type: 'null'
+                attempts: { type: integer, minimum: 0 }
+                lastFailure:
+                    oneOf:
+                        - $ref: '#/components/schemas/AdminSubscriberShrinkFailure'
+                        - type: 'null'
+
+        AdminSubscriberShrink:
+            type: object
+            required: [status, records]
+            properties:
+                status: { $ref: '#/components/schemas/AdminSubscriberShrinkStatus' }
+                records:
+                    type: array
+                    description: The latest begun first.
+                    items: { $ref: '#/components/schemas/AdminSubscriberShrinkRecord' }
 
         AdminSubscriberCreditEntry:
             type: object

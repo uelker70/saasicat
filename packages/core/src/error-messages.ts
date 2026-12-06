@@ -491,6 +491,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'Subscriber {customerNumber} still has a live tenant ({tenantId}), and a subscriber has at most one. The link closes when the deletion of that tenant closes.',
     SUBSCRIBER_JOIN_DELETION_UNDER_WAY:
         'A tenant of subscriber {customerNumber} is being deleted. The subscriber can be joined once that deletion has closed.',
+    SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY:
+        'The details of subscriber {customerNumber} are being reduced to what its documents need. The subscriber can be joined once that has closed, which takes a few minutes as a rule.',
     SUBSCRIBER_JOIN_PREVIEW_CHANGED:
         'What the join would do changed since it was shown. Look at it again before joining.',
     SUBSCRIBER_JOINED:

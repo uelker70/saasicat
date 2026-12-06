@@ -8,6 +8,7 @@ import { SaaSiCatModule } from '../dist/platform/index.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
@@ -58,6 +59,7 @@ function persistenceWithoutPlanCatalogue({ bundleRepository = {} } = {}) {
             subscriptionEnds: new FakeSubscriptionEndRepository(),
             installationMark: new FakeInstallationMarkRepository(),
             tenantDeletions: new FakeTenantDeletionRepository(),
+            subscriberShrinks: new FakeSubscriberShrinkRepository(),
             mfa: spec,
             audit: spec,
             rlsBypass: spec,

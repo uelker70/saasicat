@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type {
+    PaymentMethodType,
     RecordSubscriberPaymentMethodData,
     RecordSubscriberPaymentMethodResult,
     SubscriberPaymentMethodRecord,
@@ -13,6 +14,7 @@ import type {
 } from '@saasicat/core';
 import {
     ForeignPaymentMethodReferenceError,
+    paymentMethodTypesInUseOf,
     refuseForeignPaymentMethodReference,
     subscriberPaymentMethodColumns,
     toSubscriberPaymentMethodRecord,
@@ -183,6 +185,14 @@ export class DrizzleSubscriberPaymentMethodRepository implements SubscriberPayme
             .where(eq(subscriberPaymentMethods.status, 'ACTIVE'))
             .orderBy(asc(subscriberPaymentMethods.gatewayAccount));
         return rows.map((row) => row.gatewayAccount);
+    }
+
+    async typesInUse(): Promise<PaymentMethodType[]> {
+        const rows = await this.db
+            .selectDistinct({ type: subscriberPaymentMethods.type })
+            .from(subscriberPaymentMethods)
+            .where(eq(subscriberPaymentMethods.status, 'ACTIVE'));
+        return paymentMethodTypesInUseOf(rows.map((row) => row.type));
     }
 
     async recordSetup(

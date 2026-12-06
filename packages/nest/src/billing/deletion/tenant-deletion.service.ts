@@ -110,6 +110,7 @@ import {
     TENANT_KEEP_REPORT_PORT_TOKEN,
 } from '../tenant-billing.tokens.js';
 import { DeletionLogThrottle } from './deletion-log-throttle.js';
+import { failureCodeOf } from './failure-code.js';
 import { rolesInsteadOfPersons } from './forget-persons.js';
 import { InstallationMarkService } from './installation-mark.service.js';
 import { whatATenantKeeps } from './keep-report.js';
@@ -118,6 +119,7 @@ import {
     keepReportNotWired,
     tenantErasersProblem,
 } from './tenant-deletion-option.js';
+import { whyTheMarkHolds } from './why-the-mark-holds.js';
 
 /**
  * How long a run's claim on a deletion holds. Renewed before each store, so it
@@ -140,9 +142,6 @@ const RUN_ROLE: DeletionActorRole = 'run';
 
 /** What the audit log names a deletion under. */
 const AUDITED_ENTITY = 'TenantDeletion';
-
-/** The longest code a failure keeps. */
-const FAILURE_CODE_MAX_LENGTH = 64;
 
 /** What a line about a held deletion ends with, so that its reader knows why it does not repeat. */
 const SAID_AGAIN = 'This is said again when it changes, and otherwise once a day.';
@@ -888,21 +887,6 @@ function suspendedBetween(holds: readonly TenantAccessHold[], endsAt: Date, now:
     );
 }
 
-/** Why the installation's mark holds every deletion, and the line that lets them go on. */
-function whyTheMarkHolds(halt: TenantDeletionMarkHalt): string {
-    if (halt.reason === 'installation-unmarked') {
-        return (
-            "the database is not marked as this installation's own (SC-PRIV-021). Once it is " +
-            `the one to delete in, mark it with \`<app> installation mark ${halt.expected}\`.`
-        );
-    }
-    return (
-        `the database is marked as installation ${halt.marked}, and this process runs as ` +
-        `${halt.expected} (SC-PRIV-021). Where it is ${halt.expected}'s database, as after ` +
-        `restoring a backup, mark it with \`<app> installation mark ${halt.expected} --replace\`.`
-    );
-}
-
 /** Why `reason` holds the deletion of `end`'s tenant before it begins; `contract` is the one that runs past it. */
 function whyItHolds(
     reason: TenantDeletionHeldBeforeBeginning,
@@ -921,32 +905,6 @@ function whyItHolds(
                 `${end.endsAt.toISOString()} (SC-PRIV-026)`
             );
     }
-}
-
-/** Whether `character` may stand in a failure's code. */
-function isCodeCharacter(character: string): boolean {
-    return /^[A-Za-z0-9_.-]$/.test(character);
-}
-
-/**
- * The code a failure is kept under: the error's own `code`, or its name,
- * stripped to letters, digits, `_`, `.` and `-` and cut to
- * `FAILURE_CODE_MAX_LENGTH`. Never the message, which may name anybody.
- */
-function failureCodeOf(error: unknown): string {
-    const candidates = [
-        typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined,
-        error instanceof Error ? error.name : undefined,
-    ];
-    for (const candidate of candidates) {
-        if (typeof candidate !== 'string') continue;
-        const code = [...candidate]
-            .filter(isCodeCharacter)
-            .join('')
-            .slice(0, FAILURE_CODE_MAX_LENGTH);
-        if (code !== '') return code;
-    }
-    return 'unknown' satisfies TenantDeletionPlatformFailureCode;
 }
 
 function stackOf(error: unknown): string {

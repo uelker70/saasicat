@@ -27,6 +27,7 @@ import {
     quietLog,
     sinceHeld,
 } from './helpers/invoice-collection.js';
+import { reversibleUntilOf } from './helpers/subscriber-payments.js';
 import { collectionReported, refundReported, succeeded } from './helpers/money-events.js';
 import {
     MAIN_ACCOUNT,
@@ -475,6 +476,7 @@ describe('an invoice a late payment covered', () => {
             amount: invoice.totalGross,
             currency: 'EUR',
             at: FIRST_RUN,
+            reversibleUntil: reversibleUntilOf(FIRST_RUN),
         });
 
         clockAt(after(FIRST_RUN, { days: 8 }));

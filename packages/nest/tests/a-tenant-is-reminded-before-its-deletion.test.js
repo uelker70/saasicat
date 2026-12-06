@@ -941,6 +941,10 @@ describe('the quarter-hourly run', () => {
                 return remindDue ? remindDue() : { told: 0, failed: 0 };
             },
         };
+        /** The reductions after the deletions, which none of these cases is about. */
+        const NO_REDUCTIONS = {
+            shrinkDue: async () => ({ shrunk: 0, held: 0, halted: 0, failed: 0, abandoned: 0 }),
+        };
         const deletions = {
             deleteDue: async () => {
                 asked.push('delete');
@@ -949,7 +953,9 @@ describe('the quarter-hourly run', () => {
         };
         return {
             asked,
-            cron: quietly(new SubscriptionEndCron(ends, reminders, deletions, maintenance)),
+            cron: quietly(
+                new SubscriptionEndCron(ends, reminders, deletions, NO_REDUCTIONS, maintenance),
+            ),
         };
     }
 
@@ -984,6 +990,9 @@ describe('the quarter-hourly run', () => {
 
         await cron.recordAndRemind();
         failing = false;
+        // The deletions and reductions the first run set off are through
+        // before the next quarter of an hour.
+        await new Promise((resolve) => setImmediate(resolve));
         await cron.recordAndRemind();
 
         assert.deepEqual(asked, ['record', 'remind', 'delete', 'record', 'remind', 'delete']);

@@ -13,6 +13,7 @@ import {
 } from '../../dist/platform/index.js';
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
@@ -67,6 +68,7 @@ export function everythingOnOptions(guards = [SignedInGuard]) {
             subscriptionEnds: new FakeSubscriptionEndRepository(),
             installationMark: new FakeInstallationMarkRepository(),
             tenantDeletions: new FakeTenantDeletionRepository(),
+            subscriberShrinks: new FakeSubscriberShrinkRepository(),
             appliedSettings: PORT,
             termsArchive: PORT,
         },

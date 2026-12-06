@@ -11,6 +11,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
     PaymentCallbackRejectedError,
+    paymentMethodTypesInUseOf,
     refuseForeignPaymentMethodReference,
     subscriberPaymentMethodColumns,
 } from '@saasicat/core';
@@ -31,6 +32,7 @@ import {
     FakeSubscriberRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
 } from '../../dist/testing/index.js';
 import { aDeletion } from './installation-mark.js';
@@ -43,6 +45,9 @@ export const MAIN_ACCOUNT = 'stripe-main';
 
 /** The origin the tests' applications run at, and the only one they return to. */
 export const APP_ORIGIN = 'https://app.example';
+
+/** The reversal periods every test's file names, unless it names others. */
+export const REVERSAL_DAYS = { card: 120, sepa_debit: 397 };
 
 /** A catalogue with `payments`, and nothing else a payment test reads. */
 export function paymentsCatalog(
@@ -59,7 +64,7 @@ export function paymentsCatalog(
         plans: [],
         // A sign-up concludes a contract, which names the issuer.
         issuer: ISSUER,
-        payments: { returnUrlOrigins: [APP_ORIGIN], ...payments },
+        payments: { returnUrlOrigins: [APP_ORIGIN], reversalDays: REVERSAL_DAYS, ...payments },
     };
 }
 
@@ -88,6 +93,9 @@ export class ScriptedGateway {
         this.answers = [];
         /** What the gateway holds, by attempt key, which a question finds. */
         this.held = new Map();
+        /** The customers forgotten, and the answers the next calls to forget get, in turn. */
+        this.forgotten = [];
+        this.forgetAnswers = [];
     }
 
     async collect(input) {
@@ -115,6 +123,16 @@ export class ScriptedGateway {
     async findCollection(input) {
         this.asked.push(structuredClone(input));
         return this.held.get(input.attemptKey) ?? null;
+    }
+
+    /**
+     * Forgets a customer: recorded in `forgotten`, unless `forgetAnswers` holds
+     * an error for this call, which is thrown and leaves the customer there.
+     */
+    async forgetCustomer(input) {
+        const answer = this.forgetAnswers.shift();
+        if (answer instanceof Error) throw answer;
+        this.forgotten.push(structuredClone(input));
     }
 
     async startPaymentMethodSetup(input) {
@@ -334,6 +352,12 @@ export class MemoryPaymentMethods {
             ...new Set(this.rows.filter((r) => r.status === 'ACTIVE').map((r) => r.gatewayAccount)),
         ];
     }
+
+    async typesInUse() {
+        return paymentMethodTypesInUseOf(
+            this.rows.filter((r) => r.status === 'ACTIVE').map((r) => r.type),
+        );
+    }
 }
 
 /** A transaction runner that puts the stores it was given back when its callback throws. */
@@ -483,6 +507,7 @@ export function composablePersistence() {
             subscriptionEnds: new FakeSubscriptionEndRepository(),
             installationMark: new FakeInstallationMarkRepository(),
             tenantDeletions: new FakeTenantDeletionRepository(),
+            subscriberShrinks: new FakeSubscriberShrinkRepository(),
             mfa: {},
             audit: {},
             rlsBypass: {},

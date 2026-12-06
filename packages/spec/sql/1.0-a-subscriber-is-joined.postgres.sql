@@ -146,7 +146,8 @@ BEGIN
         'subscriber_refunds',
         'subscriber_reversals',
         'subscriber_reconciliation_cases',
-        'subscriber_tenant_deletions'
+        'subscriber_tenant_deletions',
+        'subscriber_shrinks'
     ] LOOP
         IF to_regclass(owned) IS NULL THEN
             CONTINUE;

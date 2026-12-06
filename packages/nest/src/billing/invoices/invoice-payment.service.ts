@@ -277,12 +277,37 @@ export class InvoicePaymentService
                           amount: outcome.amountCents / 100,
                           currency: outcome.currency,
                           at,
+                          reversibleUntil: this.reversibleUntilOf(attempt, at),
                       },
                       tx,
                   )
                 : null;
         const settled = await this.collections.recordOutcome(attempt.id, outcome, at, tx);
         return { settled, payment };
+    }
+
+    /**
+     * The first moment a payment `attempt` brings at `at` can no longer be
+     * reversed, by the period of the payment method the attempt collected
+     * with. The start refuses an installation whose methods in use lack their
+     * period, so a method without one here is an exception; its payment is
+     * given the longest period there is rather than none, and the log names
+     * the key to set.
+     */
+    private reversibleUntilOf(attempt: InvoiceCollectionRecord, at: Date): Date {
+        const { reversibleUntil, period } = this.gateways!.reversalPeriodEndOf(
+            attempt.paymentMethodType,
+            at,
+        );
+        if (period.source !== 'configured') {
+            this.logger.warn(
+                `[${GATEWAY}] A payment by '${attempt.paymentMethodType}' was recorded for attempt ` +
+                    `${attempt.id}, and config/saas.yaml#payments.reversalDays.` +
+                    `${attempt.paymentMethodType} names no reversal period: it keeps the longest ` +
+                    `one, ${period.days} days.`,
+            );
+        }
+        return reversibleUntil;
     }
 
     /**

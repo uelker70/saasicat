@@ -17,6 +17,7 @@ import { DrizzleInstallationMarkRepository } from './drizzle-installation-mark.r
 import { DrizzleMaintenanceWindowRepository } from './drizzle-maintenance-window.repository.js';
 import { DrizzleTenantAccessHoldRepository } from './drizzle-tenant-access-hold.repository.js';
 import { DrizzleSubscriptionEndRepository } from './drizzle-subscription-end.repository.js';
+import { DrizzleSubscriberShrinkRepository } from './drizzle-subscriber-shrink.repository.js';
 import { DrizzleTenantDeletionRepository } from './drizzle-tenant-deletion.repository.js';
 import { DrizzleSubscriptionNoticeRepository } from './drizzle-subscription-notice.repository.js';
 import { DrizzleVersionRetirementRepository } from './drizzle-version-retirement.repository.js';
@@ -165,6 +166,15 @@ export function drizzlePersistence(options: DrizzlePersistenceOptions): SaaSiCat
             // the commercial record it counts leaves out what is not adopted.
             tenantDeletions: provide(
                 (client) => new DrizzleTenantDeletionRepository(client, options.notAdopted),
+            ),
+            // The record of each reduction of a subscriber, kept with it. A
+            // reduction forgets the recipients of notices, so a schema without
+            // the notices has none.
+            subscriberShrinks: unless(
+                'core.subscriberShrinks',
+                provide(
+                    (client) => new DrizzleSubscriberShrinkRepository(client, options.notAdopted),
+                ),
             ),
             termsArchive: unless(
                 'core.termsArchive',

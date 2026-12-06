@@ -372,6 +372,36 @@ describe('a join is refused', () => {
     });
 });
 
+describe('a join while the subscriber to join is being reduced to what its documents need', () => {
+    test('is refused, naming it, and nothing moves', async () => {
+        const admin = await anAdministration();
+        admin.reducing.add(admin.idOf('wien'));
+        const wien = await admin.record('wien');
+
+        await assert.rejects(
+            admin.join('wien', 'fabrikam'),
+            refusedWith('SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY', {
+                customerNumber: wien.subscriber.customerNumber,
+            }),
+        );
+        await assert.rejects(
+            admin.preview('wien', 'fabrikam'),
+            refusedWith('SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY'),
+        );
+        assert.equal((await admin.record('wien')).joins.into, null, 'the join was written');
+        assert.deepEqual(admin.auditedActions(), []);
+    });
+
+    test('is made into a subscriber that is being reduced: it gains the tenant, and its reduction is abandoned for it', async () => {
+        const admin = await anAdministration();
+        admin.reducing.add(admin.idOf('fabrikam'));
+
+        await admin.join('wien', 'fabrikam');
+
+        assert.deepEqual(admin.auditedActions(), ['SUBSCRIBER_JOINED']);
+    });
+});
+
 /** Begins the deletion of a tenant of the subscriber `slug` names, as the deletion run does. */
 function deletionBegun(admin, slug, tenantId = `t-${slug}-old`) {
     return admin.tenantDeletions.begin({
@@ -665,7 +695,8 @@ describe('a change of a subscriber that waited for its join', () => {
                     (await admin.repo.findById(admin.idOf('fabrikam'))).city,
                     (await admin.repo.findById(admin.idOf('wien'))).city,
                 ],
-                ['Graz', 'Hamburg'],
+                // The subscriber joined keeps no contact: the join emptied it.
+                ['Graz', null],
             );
         });
     }

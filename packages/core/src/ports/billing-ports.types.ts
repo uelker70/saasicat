@@ -60,7 +60,7 @@ import type {
     PlannedInvoiceCollection,
     SubmittedInvoiceCollection,
 } from '../invoice-collection.types.js';
-import type { CollectionOutcome } from '../payment-gateway.types.js';
+import type { CollectionOutcome, PaymentMethodType } from '../payment-gateway.types.js';
 import type {
     NewSubscriberPayment,
     NewSubscriberPayout,
@@ -74,6 +74,7 @@ import type {
     SubscriberCreditRecord,
     SubscriberCreditStanding,
     SubscriberPaymentRecord,
+    SubscriberRefundRecord,
 } from '../subscriber-payment.types.js';
 import type {
     ClosedReconciliationCase,
@@ -815,7 +816,10 @@ export interface SubscriberLedgerRepository {
      * oldest period first — the account its record shows, also once the
      * tenant it arose for is gone.
      */
-    listBySubscriber(subscriberId: string): Promise<SubscriberChargeRecord[]>;
+    listBySubscriber(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberChargeRecord[]>;
 }
 
 /**
@@ -1292,6 +1296,15 @@ export interface InvoiceCollectionRepository {
      * served, through `RlsBypassPort`.
      */
     accountsInUse(tx?: TransactionContext): Promise<string[]>;
+
+    /**
+     * Every payment method type an attempt that is open — planned, or sent and
+     * not settled — collects with, each once, in the order of
+     * `PAYMENT_METHOD_TYPES`: a payment it brings has to be told its reversal
+     * period, though the payment method it names may have been replaced
+     * meanwhile. Platform-wide, as `accountsInUse`.
+     */
+    typesInUse(tx?: TransactionContext): Promise<PaymentMethodType[]>;
 }
 
 /**
@@ -1418,6 +1431,27 @@ export interface SubscriberPaymentRepository {
         tx?: TransactionContext,
     ): Promise<SubscriberPaymentRecord[]>;
 
+    /**
+     * Every payment recorded for the subscriber, whichever of its tenants and
+     * invoices it was for, the first first — those a join moved onto it
+     * included —, each with the end of its reversal period: what keeps the
+     * subscriber's contact data while a payment can still be reversed.
+     */
+    listBySubscriber(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberPaymentRecord[]>;
+
+    /**
+     * Every refund recorded against any of `paymentIds`, whatever its status,
+     * the first first, in one read: what keeps the subscriber's contact data
+     * while a refund is not settled at the gateway.
+     */
+    listRefundsByPayments(
+        paymentIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<SubscriberRefundRecord[]>;
+
     /** What an invoice still owes after what is settled against it; `null` where it does not exist. */
     owedBy(invoiceId: string, tx?: TransactionContext): Promise<number | null>;
 
@@ -1436,7 +1470,10 @@ export interface SubscriberPaymentRepository {
      * reinstates, in one read and in no order (`SC-ADM-043`). Platform-wide:
      * the platform wraps the call in `RlsBypassPort`.
      */
-    listSettlements(invoiceIds: readonly string[]): Promise<InvoiceSettlementRecord[]>;
+    listSettlements(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceSettlementRecord[]>;
 
     /**
      * One page of the invoices that still owe something, whichever subscriber

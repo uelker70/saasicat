@@ -512,6 +512,31 @@ export class DrizzleSubscriberPaymentRepository implements SubscriberPaymentRepo
         return rows.map(toSubscriberPaymentRecord);
     }
 
+    async listBySubscriber(
+        subscriberId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriberPaymentRecord[]> {
+        const rows = await resolveDb(this.db, tx)
+            .select()
+            .from(subscriberPayments)
+            .where(eq(subscriberPayments.subscriberId, subscriberId))
+            .orderBy(asc(subscriberPayments.recordedAt), asc(subscriberPayments.id));
+        return rows.map(toSubscriberPaymentRecord);
+    }
+
+    async listRefundsByPayments(
+        paymentIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<SubscriberRefundRecord[]> {
+        if (paymentIds.length === 0) return [];
+        const rows = await resolveDb(this.db, tx)
+            .select()
+            .from(subscriberRefunds)
+            .where(inArray(subscriberRefunds.paymentId, [...paymentIds]))
+            .orderBy(asc(subscriberRefunds.recordedAt), asc(subscriberRefunds.id));
+        return rows.map(toSubscriberRefundRecord);
+    }
+
     async owedBy(invoiceId: string, tx?: TransactionContext): Promise<number | null> {
         const db = resolveDb(this.db, tx);
         const invoice = await readInvoice(db, invoiceId);
@@ -548,9 +573,12 @@ export class DrizzleSubscriberPaymentRepository implements SubscriberPaymentRepo
         }));
     }
 
-    async listSettlements(invoiceIds: readonly string[]): Promise<InvoiceSettlementRecord[]> {
+    async listSettlements(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceSettlementRecord[]> {
         if (invoiceIds.length === 0) return [];
-        const db = resolveDb(this.db);
+        const db = resolveDb(this.db, tx);
         const rows = await db
             .select()
             .from(subscriptionInvoiceSettlements)

@@ -112,6 +112,7 @@ export * from './vue/use-tenant-subscriber.js';
 export * from './vue/use-tenant-deletion.js';
 export * from './vue/use-tenant-deletion-writers.js';
 export * from './vue/use-subscriber-deletions.js';
+export * from './vue/use-subscriber-shrink.js';
 export * from './vue/use-subscriber-attention.js';
 export * from './vue/use-subscriber-corrections.js';
 export * from './vue/use-subscriber-join.js';

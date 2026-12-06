@@ -243,12 +243,15 @@ export interface SaaSiCatTenantBillingOptions extends Omit<
      * `persistence.core.tenantDeletions` unless `deletion.records` names
      * another place, with the subscriber `persistence.entitlement.subscriberRepository`
      * finds unless `deletion.subscribers` names another; a start with neither
-     * is refused.
+     * is refused. Each reduction of a subscriber with whom nothing is left is
+     * recorded in `persistence.core.subscriberShrinks` unless
+     * `deletion.shrinks` names another place, and a start with neither is
+     * refused too.
      */
     subscriptionEnds: Partial<Omit<SubscriptionEndsOptions, 'export' | 'deletion'>> &
         Pick<SubscriptionEndsOptions, 'export'> & {
             deletion: Partial<
-                Pick<SubscriptionDeletionOptions, 'marks' | 'records' | 'subscribers'>
+                Pick<SubscriptionDeletionOptions, 'marks' | 'records' | 'shrinks' | 'subscribers'>
             > &
                 Pick<SubscriptionDeletionOptions, 'installation' | 'erasers' | 'keep'>;
         };

@@ -1,0 +1,62 @@
+// =============================================================================
+// SaaS platform Prisma fragment: SubscriberShrink
+// =============================================================================
+//
+// REFERENCE SNIPPET — see 01-subscription.prisma for conventions.
+//
+// The record of a subscriber's reduction to what its documents need: when it
+// began, the gateway customers it set out to forget, the run that holds it,
+// the last failure, and how it closed — reduced, or abandoned because a tenant
+// was linked or a claim arose in between —, with what was forgotten as numbers.
+//
+// A reduction calls the gateway between its beginning and its close, so it may
+// take longer than one run, and several instances may run at once: a run
+// claims the record by setting `claimedAt` and lets it go when it stops. A
+// claim older than its lease counts as abandoned, so a run that died does not
+// hold the reduction for ever.
+//
+// At most one reduction of a subscriber is open at a time. Prisma cannot say
+// that — it is a unique key over the rows that are not closed — so the partial
+// index is in sql/constraints.postgres.sql, together with the checks of what a
+// closed record carries.
+//
+// It names no person once it is closed. While it is open, `customers` holds
+// the gateway's references of the customers still to forget: [{ gatewayAccount,
+// customerRef, paymentMethodRefs, forgottenAt }]. The close replaces them by an
+// empty list and writes `forgotten`, numbers only: { contact, paymentMethods,
+// paymentMethodSetups, notices, gatewayCustomers: [{ gatewayAccount, count }] }.
+// A failure is a code, never a gateway's message.
+//
+// It is kept with the subscriber, as the record of a tenant's deletion is
+// (33-subscriber-tenant-deletion.prisma), and the key restricts: a subscriber
+// with a reduction cannot be deleted from under it.
+//
+// Contract: @saasicat/core (SubscriberShrinkRepository).
+
+model SubscriberShrink {
+    id               String    @id @default(uuid())
+    subscriberId     String
+    startedAt        DateTime
+    // When the run that holds it took it on; null where none does.
+    claimedAt        DateTime?
+    // When it closed; null while it is under way.
+    closedAt         DateTime?
+    // shrunk | abandoned; null while it is under way.
+    outcome          String?
+    // tenant-linked | claim-arose, for an abandoned one.
+    abandonedBecause String?
+    // The gateway customers to forget; empty once it is closed.
+    customers        Json
+    // What was forgotten, once it is closed; an abandoned one what it had
+    // forgotten by then.
+    forgotten        Json?
+    attempts         Int       @default(0)
+    // The last failure a run met, as a code, and when.
+    lastFailureCode  String?
+    lastFailureAt    DateTime?
+
+    subscriber Subscriber @relation(fields: [subscriberId], references: [id], onDelete: Restrict)
+
+    @@index([subscriberId])
+    @@map("subscriber_shrinks")
+}

@@ -256,6 +256,13 @@ export interface PlanCatalog {
          */
         returnUrlOrigins: [string, ...string[]];
         /**
+         * For each payment method, how many calendar days a payment made by it can still be taken back — a returned direct debit, a chargeback — counted in the installation's `timeZone` from the day the payment was recorded, the last day whole. A subscriber whose tenants are all deleted keeps its contact data and payment methods until every one of its payments is past its period. SaaSiCat cannot observe the period, so the operator names it, without a default: a SEPA direct debit can be disputed for thirteen months where the mandate is contested, which `sepa_debit: 397` covers; how long a card payment can be charged back is the card scheme's and the operator's acquirer's to say. Each payment keeps the end its period had when it was recorded. A start is refused while a payment method the account `newPaymentMethods` names offers, or one in use, has no period here.
+         */
+        reversalDays: {
+            card?: number;
+            sepa_debit?: number;
+        };
+        /**
          * Every gateway account by the name its webhook route carries: `/webhooks/payment/<name>`. An account that still holds a payment method in use stays listed after another takes the new ones, so its callbacks keep being handled; a start that finds a stored reference to an account missing here refuses, naming the account.
          */
         accounts: {

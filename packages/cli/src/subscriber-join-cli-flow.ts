@@ -50,6 +50,7 @@ const MOVING_LABELS: Record<SubscriberOwnedTable, string> = {
     subscriber_reversals: 'reversals',
     subscriber_reconciliation_cases: 'cases to reconcile',
     subscriber_tenant_deletions: 'deletion records',
+    subscriber_shrinks: 'reduction records',
 };
 
 export interface SubscriberJoinOptions {

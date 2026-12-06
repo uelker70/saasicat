@@ -31,6 +31,15 @@
 // nothing — a refund no credit takes, a reversal that meets a credit already
 // paid out — is a case for the operator to reconcile, closed with a note.
 //
+// A payment keeps the end of its reversal period, `reversibleUntil`: the first
+// moment it can no longer be returned or charged back — midnight after the
+// last calendar day its payment method allows
+// (`config/saas.yaml#payments.reversalDays`), counted in the installation's
+// zone from the day it was recorded on. It is decided when the payment is
+// recorded and never changed, so a later change of the period or the zone
+// leaves it as it was; until then the subscriber's contact data stays
+// (`SC-PRIV-028`).
+//
 // Nothing here is updated but a refund's status, what a reversal withdrew and
 // was given back, and a case's closing: every other change is a new row.
 // `kind` and `status` are text holding closed sets, checked when a row is read
@@ -47,19 +56,21 @@
 // Contract: @saasicat/core (SubscriberPaymentRepository).
 
 model SubscriberPayment {
-    id             String   @id @default(uuid())
-    subscriberId   String
+    id              String   @id @default(uuid())
+    subscriberId    String
     // The tenant the invoice was for, as a trace; no relation to it.
-    tenantId       String
-    invoiceId      String
-    collectionId   String
-    gatewayAccount String
-    provider       String
+    tenantId        String
+    invoiceId       String
+    collectionId    String
+    gatewayAccount  String
+    provider        String
     // The gateway's own reference to the payment, unique within its account.
-    gatewayRef     String
-    amount         Decimal  @db.Decimal(12, 2)
-    currency       String
-    recordedAt     DateTime @default(now())
+    gatewayRef      String
+    amount          Decimal  @db.Decimal(12, 2)
+    currency        String
+    recordedAt      DateTime @default(now())
+    // The first moment it can no longer be reversed; see above.
+    reversibleUntil DateTime
 
     subscriber  Subscriber                    @relation(fields: [subscriberId], references: [id], onDelete: Restrict)
     invoice     SubscriptionInvoice           @relation(fields: [invoiceId], references: [id], onDelete: Restrict)

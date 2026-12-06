@@ -39,6 +39,26 @@ export interface CanonicalSubscriberPaymentMethodRow {
 }
 
 /**
+ * The types a store found among the payment methods in use in `table`, each
+ * once, in the order `PAYMENT_METHOD_TYPES` names them. A type none of them is
+ * refused rather than passed over: the start that asks would otherwise not ask
+ * for its reversal period.
+ */
+export function paymentMethodTypesInUseOf(
+    found: readonly string[],
+    table: string = TABLE,
+): PaymentMethodType[] {
+    const unknown = found.find((type) => !PAYMENT_METHOD_TYPES.some((known) => known === type));
+    if (unknown !== undefined) {
+        throw new Error(
+            `${table} holds a payment method in use of type '${unknown}', ` +
+                `which is none of ${PAYMENT_METHOD_TYPES.join(', ')}.`,
+        );
+    }
+    return PAYMENT_METHOD_TYPES.filter((type) => found.includes(type));
+}
+
+/**
  * Reads a row back as a record.
  *
  * The two text columns with a closed set of values are checked rather than

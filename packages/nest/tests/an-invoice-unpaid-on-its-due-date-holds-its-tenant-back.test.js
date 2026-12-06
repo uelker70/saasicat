@@ -28,6 +28,7 @@ import {
     paymentMethodOf,
     quietLog,
 } from './helpers/invoice-collection.js';
+import { reversibleUntilOf } from './helpers/subscriber-payments.js';
 import { reversalReported, succeeded } from './helpers/money-events.js';
 import { MAIN_ACCOUNT, signedCallback } from './helpers/payments.js';
 
@@ -183,6 +184,7 @@ describe('an invoice left unpaid', () => {
             amount: invoices[1].totalGross,
             currency: 'EUR',
             at: BEFORE_DUE_DAY,
+            reversibleUntil: reversibleUntilOf(BEFORE_DUE_DAY),
         });
 
         await overdue.holdBackDue(clockAt(DUE_DAY));
@@ -347,6 +349,7 @@ describe('settling an overdue invoice', () => {
             amount: invoices[0].totalGross,
             currency: 'EUR',
             at: AFTER_REPLACING,
+            reversibleUntil: reversibleUntilOf(AFTER_REPLACING),
         });
 
         const run = await overdue.holdBackDue(clockAt(AFTER_REPLACING));
@@ -819,6 +822,7 @@ describe('a payment that lands while the run compares', () => {
                 amount: invoices[0].totalGross,
                 currency: 'EUR',
                 at: DUE_DAY,
+                reversibleUntil: reversibleUntilOf(DUE_DAY),
             });
             await overdue.liftSettled(invoices[0].id, DUE_DAY, PAYMENT_TAG);
         };
@@ -904,6 +908,7 @@ describe('a tenant whose deletion has begun', () => {
             amount: invoices[0].totalGross,
             currency: 'EUR',
             at: later(DUE_DAY, 10),
+            reversibleUntil: reversibleUntilOf(later(DUE_DAY, 10)),
         });
 
         const run = await overdue.holdBackDue(clockAt(later(DUE_DAY, 15)));

@@ -30,6 +30,7 @@ import { settingsSubtreeOf } from '@saasicat/core';
 import { FakeAppliedSettingsPort } from './helpers/applied-settings-port.js';
 import {
     FakeInstallationMarkRepository,
+    FakeSubscriberShrinkRepository,
     FakeTenantDeletionRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
@@ -74,6 +75,7 @@ const persistenceWith = (appliedSettings) => ({
         subscriptionEnds: new FakeSubscriptionEndRepository(),
         installationMark: new FakeInstallationMarkRepository(),
         tenantDeletions: new FakeTenantDeletionRepository(),
+        subscriberShrinks: new FakeSubscriberShrinkRepository(),
         mfa: spec,
         audit: spec,
         rlsBypass: spec,

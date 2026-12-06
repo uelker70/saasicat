@@ -939,6 +939,17 @@ _Tested by:_
         - a read that fails says so, and asks again on retry
         - a subscriber the platform does not have shows nothing to delete
         - without the capability, nothing is asked and no section is shown
+- `packages/ui-vue/tests/component/subscriber-record-shows-what-it-still-keeps.test.ts`
+    - the subscriber’s record shows what the subscriber still keeps
+        - a subscriber kept by its claims: the invoice with what it owes, and the last day of a
+          payment’s period
+        - a subscriber that was reduced: when, what it lost, and the record of it
+        - a reduction held by the installation’s mark says what holds it
+        - a reduction under way says since when, what is left at the gateway, and what failed last
+        - a subscriber with a live tenant and no reduction recorded has no such section
+        - a subscriber that came back shows the reduction abandoned for it, and no state
+        - where the platform does not serve the deletions, nothing is asked and no section is shown
+        - a read that fails says so in the section, and reads again on request
 - `packages/ui-vue/tests/subscriber-record-resource.test.js`
     - subscribersResource.record
         - asks for the subscriber's record by its id, escaped
@@ -1058,7 +1069,7 @@ stay possible on a suspended tenant; that access requires the second factor and 
 Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
 invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
-subscription (`SC-PRIV-013`) and nobody else can pay it. The second is leaving: the tenant's
+subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
 add-on (`SC-BUN-063`), and end either at once while a feature it holds is withdrawn
 (`SC-CANC-024`, `SC-BUN-062`), because a tenant is never told it may not leave and refusing would
@@ -1069,7 +1080,7 @@ subscription (`SC-CANC-034`), because a tenant that wants to stay is not held to
 else is let through: reinstating an add-on, booking one or changing the plan stays refused. A
 suspended tenant has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`).
 Once the tenant is deleted nobody is left to act in it, so an invoice still open is settled through
-a payment page of the gateway that the operator sends to the contact address `SC-PRIV-013` keeps,
+a payment page of the gateway that the operator sends to the contact address `SC-PRIV-028` keeps,
 where the subscriber can pay it with a new payment method and needs no tenant.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #339
@@ -1336,7 +1347,7 @@ _Tested by:_
           policy
         - without ${without}, neither route nor the capability exists
     - who reads a tenant's deletion
-        - both routes are mounted where everything is on
+        - the routes are mounted where everything is on
         - a signed-in tenant user is refused by name, the platform's administrator passes
     - mounted by hand
         - without the bypass port, it refuses to start rather than read in a tenant scope
@@ -1785,6 +1796,10 @@ _Tested by:_
         - for a subscriber joined already, either way
         - for a subscriber nobody keeps
         - where what it would do changed since the preview, with the preview as it stands
+    - a join while the subscriber to join is being reduced to what its documents need
+        - is refused, naming it, and nothing moves
+        - is made into a subscriber that is being reduced: it gains the tenant, and its reduction is
+          abandoned for it
     - a join while a deletion of either subscriber's tenants is under way
         - is refused into a subscriber whose tenant is being deleted, naming it, and nothing moves
         - is refused from a subscriber whose tenant is being deleted, naming it
@@ -3190,6 +3205,8 @@ _Tested by:_
     - a join is refused, the first that holds in this order
         - label
         - none where the two can be joined, and a preview asks nothing of the request
+        - none where the earlier subscriber is being reduced: its reduction is abandoned for the
+          tenant it gains
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - the operator joins a returning customer's subscriber into the one it had
         - the preview puts both side by side and says what moves, is replaced and corrected

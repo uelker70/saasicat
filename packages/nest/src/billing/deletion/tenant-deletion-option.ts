@@ -122,6 +122,21 @@ export function deletionRecordsNotWired(option: string): string {
 
 /**
  * Why `TenantBillingModule` wired by hand is refused where the ends of
+ * subscriptions are kept and nothing says where each reduction of a
+ * subscriber is recorded.
+ */
+export function shrinkRecordsNotWired(option: string): string {
+    return (
+        `${option} is missing: wherever the end of a subscription is kept, a subscriber with ` +
+        'whom nothing is left is reduced to what its documents need, and a reduction that is ' +
+        'not recorded would delete its customer at the gateway from two runs at once — pass a ' +
+        'SubscriberShrinkRepository, which both shipped persistence adapters provide from the ' +
+        '`SubscriberShrink` model of `@saasicat/spec`.'
+    );
+}
+
+/**
+ * Why `TenantBillingModule` wired by hand is refused where the ends of
  * subscriptions are kept and nothing finds a tenant's subscriber.
  */
 export function deletionSubscribersNotWired(option: string): string {

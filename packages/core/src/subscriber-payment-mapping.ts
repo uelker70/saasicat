@@ -110,6 +110,7 @@ export interface CanonicalSubscriberPaymentRow {
     amount: unknown;
     currency: string;
     recordedAt: Date;
+    reversibleUntil: Date;
 }
 
 export function toSubscriberPaymentRecord(
@@ -127,6 +128,7 @@ export function toSubscriberPaymentRecord(
         amount: columnAmountOf(row.amount, { table: PAYMENTS, column: 'amount', id: row.id }),
         currency: row.currency,
         recordedAt: row.recordedAt,
+        reversibleUntil: row.reversibleUntil,
     };
 }
 
@@ -146,6 +148,7 @@ export function subscriberPaymentColumns(
         amount: toDecimalString(payment.amount),
         currency: payment.currency,
         recordedAt: payment.at,
+        reversibleUntil: payment.reversibleUntil,
     };
 }
 

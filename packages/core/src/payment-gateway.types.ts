@@ -300,6 +300,13 @@ export interface FindCollectionInput {
     submittedAt: Date;
 }
 
+/** A customer at the gateway to forget. */
+export interface ForgetGatewayCustomerInput {
+    readonly customerRef: string;
+    /** Every payment method of the customer SaaSiCat knows, detached before the customer goes. */
+    readonly paymentMethodRefs: readonly string[];
+}
+
 /**
  * One account at a payment gateway: its keys, its form and its callbacks.
  *
@@ -349,6 +356,18 @@ export interface PaymentGateway {
      * gateway's own report could still record a payment it took after all.
      */
     findCollection(input: FindCollectionInput): Promise<CollectionOutcome | null>;
+    /**
+     * Deletes a customer at the gateway, for a subscriber reduced to what its
+     * documents need: each of its payment methods is detached first, then the
+     * customer goes. What is gone already counts as done, so a repeat after a
+     * lost answer or a run that stopped halfway resolves, and a payment method
+     * that is no longer this customer's is left alone.
+     *
+     * Throws where the gateway cannot say it is gone. The platform records
+     * that as a code, forgets nothing of the customer on its own side, and
+     * asks again on its next run.
+     */
+    forgetCustomer(input: ForgetGatewayCustomerInput): Promise<void>;
 }
 
 /** The reasons a second try can pass on: a balance that changes, a refusal without a cause. */

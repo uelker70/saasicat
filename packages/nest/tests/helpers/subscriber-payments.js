@@ -29,10 +29,55 @@ import {
     refundParts,
     reinstatementParts,
     reopenedByStanding,
+    reversalPeriodOf,
     reversibleCreditsOf,
     toCents,
     withdrawalParts,
 } from '@saasicat/core';
+
+/**
+ * The end of the reversal period a test's payment recorded at `at` keeps where
+ * the test asks nothing of it: 120 days, counted in Berlin.
+ */
+export const reversibleUntilOf = (at) => reversalPeriodOf(at, 120, 'Europe/Berlin').reversibleUntil;
+
+/**
+ * `invoice`, paid already by `payment`, paid a second time at `at` by
+ * `pi_twice` of the same account: nothing is owed any more, so all of the
+ * second payment is a credit. Returns that payment.
+ */
+export async function paidASecondTime(installation, { invoice, payment }, at) {
+    const recorded = await installation.payments.recordPayment({
+        invoiceId: invoice.id,
+        collectionId: installation.collections.attempts[0].id,
+        gatewayAccount: payment.gatewayAccount,
+        provider: 'stripe',
+        gatewayRef: 'pi_twice',
+        amount: invoice.totalGross,
+        currency: invoice.currency,
+        at,
+        reversibleUntil: reversibleUntilOf(at),
+    });
+    return recorded.payment;
+}
+
+/** A refund at the gateway of all of `payment`, reported as `status` at `at`. */
+export const refundOfAll = (payment, status, at) => ({
+    gatewayAccount: payment.gatewayAccount,
+    gatewayRef: `re_${payment.gatewayRef}`,
+    paymentRef: payment.gatewayRef,
+    amount: payment.amount,
+    currency: payment.currency,
+    status,
+    at,
+});
+
+/** A payment is written with the end of its reversal period, as the column requires it. */
+function refuseAPaymentWithoutItsReversalEnd(payment) {
+    if (!(payment.reversibleUntil instanceof Date)) {
+        throw new Error('subscriber_payments."reversibleUntil" is required');
+    }
+}
 
 /** What a settlement takes off what its invoice owes: a reversal adds to it. */
 const signed = (each) =>
@@ -215,6 +260,7 @@ export class MemorySubscriberPayments {
                 each.gatewayRef === payment.gatewayRef,
         );
         if (taken) return null;
+        refuseAPaymentWithoutItsReversalEnd(payment);
         const { at, ...rest } = payment;
         const recorded = {
             id: this.#id('payment'),
@@ -466,6 +512,22 @@ export class MemorySubscriberPayments {
 
     async listPaymentsByInvoice(invoiceId) {
         return structuredClone(this.payments.filter((each) => each.invoiceId === invoiceId));
+    }
+
+    async listBySubscriber(subscriberId) {
+        return structuredClone(
+            this.payments
+                .filter((each) => each.subscriberId === subscriberId)
+                .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1)),
+        );
+    }
+
+    async listRefundsByPayments(paymentIds) {
+        return structuredClone(
+            this.refunds
+                .filter((each) => paymentIds.includes(each.paymentId))
+                .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1)),
+        );
     }
 
     /** Whether the invoice still owes something, as the attempts' turn reads it. */

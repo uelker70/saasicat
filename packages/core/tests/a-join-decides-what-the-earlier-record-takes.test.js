@@ -58,6 +58,7 @@ const stateOf = (from, into, overrides = {}) => ({
         countingVatIdCheck: null,
         paymentMethodsInUse: 1,
         deletionsUnderWay: 0,
+        reductionUnderWay: false,
         ...overrides.from,
     },
     into: {
@@ -67,6 +68,7 @@ const stateOf = (from, into, overrides = {}) => ({
         countingVatIdCheck: null,
         paymentMethodsInUse: 1,
         deletionsUnderWay: 0,
+        reductionUnderWay: false,
         ...overrides.into,
     },
     moving: { subscriber_tenants: 1 },
@@ -269,6 +271,12 @@ describe('a join is refused, the first that holds in this order', () => {
             'SUBSCRIBER_JOIN_DELETION_UNDER_WAY',
         ],
         [
+            'a subscriber to join whose reduction is under way',
+            stateOf({}, {}, { from: { reductionUnderWay: true } }),
+            SAME,
+            'SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY',
+        ],
+        [
             'a subscriber to join without a live tenant',
             stateOf({}, {}, { from: { links: CLOSED } }),
             SAME,
@@ -289,5 +297,12 @@ describe('a join is refused, the first that holds in this order', () => {
     test('none where the two can be joined, and a preview asks nothing of the request', () => {
         assert.equal(subscriberJoinRefusal(stateOf({}, {}), SAME), null);
         assert.equal(subscriberJoinRefusal(stateOf({}, {})), null);
+    });
+
+    test('none where the earlier subscriber is being reduced: its reduction is abandoned for the tenant it gains', () => {
+        assert.equal(
+            subscriberJoinRefusal(stateOf({}, {}, { into: { reductionUnderWay: true } }), SAME),
+            null,
+        );
     });
 });

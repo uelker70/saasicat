@@ -14,6 +14,7 @@ import type {
     AdminSubscriberContractDossier,
     AdminSubscriberContracts,
     AdminSubscriberDeletions,
+    AdminSubscriberShrink,
     AdminSubscriberInvoice,
     AdminTenantDeletion,
     BundleRow,
@@ -1191,6 +1192,90 @@ const SUBSCRIBER_RECORD = {
     ],
 };
 
+/** The record of a subscriber whose only tenant is deleted, as a former customer's reads. */
+const FORMER_CUSTOMER_RECORD = {
+    ...SUBSCRIBER_RECORD,
+    tenants: SUBSCRIBER_RECORD.tenants.filter((tenant) => tenant.unlinkedAt !== null),
+};
+
+/** What a reduction forgot of a subscriber with one card at one gateway account. */
+const FORGOTTEN_BY_A_REDUCTION = {
+    contact: ['addressLine1', 'postalCode', 'city', 'invoiceEmail'],
+    paymentMethods: 1,
+    paymentMethodSetups: 0,
+    notices: 2,
+    gatewayCustomers: [{ gatewayAccount: 'main', count: 1 }],
+} satisfies AdminSubscriberShrinkOf<'shrunk'>['forgotten'];
+
+type AdminSubscriberShrinkOf<Kind extends AdminSubscriberShrink['status']['kind']> = Extract<
+    AdminSubscriberShrink['status'],
+    { kind: Kind }
+>;
+
+// What three subscribers still keep. The one of the record with a live tenant
+// keeps everything and has no such section. A former customer kept by an
+// invoice that owes and a payment that can still come back: every kind of
+// claim an operator is asked about most. And one reduced, after a reduction
+// that was abandoned when its tenant came back for a while: the state with
+// its numbers, and both kinds of record.
+const SUBSCRIBER_SHRINK_LIVE: AdminSubscriberShrink = { status: { kind: 'live' }, records: [] };
+const SUBSCRIBER_SHRINK_HELD: AdminSubscriberShrink = {
+    status: {
+        kind: 'held',
+        claims: [
+            { kind: 'invoice-owed', number: 'AHP-2026-000124', owed: 119, currency: 'EUR' },
+            { kind: 'payment-reversible', lastDay: '2027-01-31' },
+        ],
+    },
+    records: [],
+};
+const SUBSCRIBER_SHRINK_FORGOTTEN: AdminSubscriberShrink = {
+    status: {
+        kind: 'shrunk',
+        closedAt: '2027-02-01T00:15:00.000Z',
+        forgotten: FORGOTTEN_BY_A_REDUCTION,
+    },
+    records: [
+        {
+            startedAt: '2027-02-01T00:15:00.000Z',
+            closedAt: '2027-02-01T00:15:00.000Z',
+            outcome: 'shrunk',
+            abandonedBecause: null,
+            forgotten: FORGOTTEN_BY_A_REDUCTION,
+            attempts: 0,
+            lastFailure: null,
+        },
+        {
+            startedAt: '2026-06-01T00:15:00.000Z',
+            closedAt: '2026-06-01T00:30:00.000Z',
+            outcome: 'abandoned',
+            abandonedBecause: 'tenant-linked',
+            forgotten: {
+                contact: [],
+                paymentMethods: 0,
+                paymentMethodSetups: 0,
+                notices: 0,
+                gatewayCustomers: [],
+            },
+            attempts: 1,
+            lastFailure: null,
+        },
+    ],
+};
+
+/**
+ * Every route the record of a former customer asks: its commercial record as
+ * the first subscriber's, no deletion left to show, and what it still keeps.
+ */
+const formerCustomerRoutes = (id: string, shrink: AdminSubscriberShrink): [string, unknown][] => [
+    [`/api/admin/subscribers/${id}`, FORMER_CUSTOMER_RECORD],
+    [`/api/admin/subscribers/${id}/charges`, TENANT_ACCOUNT],
+    [`/api/admin/subscribers/${id}/payments`, TENANT_PAYMENTS],
+    [`/api/admin/subscribers/${id}/contracts`, SUBSCRIBER_CONTRACTS],
+    [`/api/admin/subscribers/${id}/deletions`, { deletions: [] }],
+    [`/api/admin/subscribers/${id}/shrink`, shrink],
+];
+
 /** The subscriber's commercial record as a deletion counts it, with `invoices` as given. */
 const commercialRecord = (invoices: number) => ({
     subscriber: 1,
@@ -2232,6 +2317,9 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
     ['/api/admin/subscribers/s-0001/contracts', SUBSCRIBER_CONTRACTS],
     ['/api/admin/subscribers/s-0001/contracts/c-0003', SUBSCRIBER_CONTRACT_DOSSIER],
     ['/api/admin/subscribers/s-0001/deletions', SUBSCRIBER_DELETIONS],
+    ['/api/admin/subscribers/s-0001/shrink', SUBSCRIBER_SHRINK_LIVE],
+    ...formerCustomerRoutes('s-0002', SUBSCRIBER_SHRINK_HELD),
+    ...formerCustomerRoutes('s-0003', SUBSCRIBER_SHRINK_FORGOTTEN),
     ['/api/admin/invoices/inv-124', INVOICE_TO_CANCEL],
     ['/api/admin/invoices', INVOICE_REGISTER],
     ['/api/admin/invoice-totals', INVOICE_REGISTER_TOTALS],

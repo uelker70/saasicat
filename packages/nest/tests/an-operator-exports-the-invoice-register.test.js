@@ -28,7 +28,7 @@ import {
     throughThePipe,
 } from './helpers/invoice-register.js';
 import { invoicingPlatform } from './helpers/invoicing-platform.js';
-import { MemorySubscriberPayments } from './helpers/subscriber-payments.js';
+import { MemorySubscriberPayments, reversibleUntilOf } from './helpers/subscriber-payments.js';
 
 const EXPORT_ROUTE = 'GET admin/invoice-export';
 const EXPORTED = 'SUBSCRIPTION_INVOICES_EXPORTED';
@@ -121,6 +121,7 @@ async function aFebruary() {
             amount: invoice.totalGross,
             currency: 'EUR',
             at,
+            reversibleUntil: reversibleUntilOf(at),
         });
     await pay(paid, new Date('2026-02-11T10:00:00.000Z'), 'pi_paid');
     return { installation, payments, paid, cancelled, cancellation, pay };

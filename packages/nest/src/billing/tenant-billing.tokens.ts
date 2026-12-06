@@ -205,6 +205,11 @@ export const TENANT_DELETION_RECORD_PORT_TOKEN = Symbol.for(
     'saasicat/nest/TenantDeletionRecordPort',
 );
 
+/** Adapter token: where each reduction of a subscriber is recorded (`SubscriberShrinkRepository`). */
+export const SUBSCRIBER_SHRINK_REPOSITORY_TOKEN = Symbol.for(
+    'saasicat/nest/SubscriberShrinkRepository',
+);
+
 /** Begins a deletion — its record and the `deleting` reason — in one transaction (`TransactionRunner`). */
 export const TENANT_DELETION_TRANSACTION_RUNNER_TOKEN = Symbol.for(
     'saasicat/nest/TenantDeletionTransactionRunner',

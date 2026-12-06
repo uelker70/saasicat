@@ -16,6 +16,7 @@ import type {
     SubscriberPaymentRepository,
     MaintenanceWindowPort,
     TenantAccessHoldPort,
+    SubscriberShrinkRepository,
     TenantDeletionRecordPort,
     SubscriptionEndPort,
     MfaPort,
@@ -282,6 +283,17 @@ export interface ContractAdapterInstances {
      */
     tenantDeletions?: TenantDeletionRecordPort;
     /**
+     * Enables the scenarios of a subscriber's reduction: begun once per
+     * subscriber and never while a tenant is linked, claimed by one of two
+     * runs and by another once the claim is stale, each gateway customer
+     * marked forgotten once, and each failure counted. A reduction that could
+     * begin twice would delete a subscriber's gateway customers from two runs
+     * at once. A record names its subscriber, so they also need
+     * `subscriberRepository`, `seed.createSubscriber` and
+     * `seed.closeTenantLink`.
+     */
+    subscriberShrinks?: SubscriberShrinkRepository;
+    /**
      * Enables the retirement announcement scenarios: an announcement kept with
      * both versions, when and by whom, and written in one transaction with the
      * notices that say what it means for each subscription. A retirement whose
@@ -503,6 +515,7 @@ export type ContractGap =
     | 'subscriptionNotices'
     | 'uncountedNoticeSeed'
     | 'tenantDeletions'
+    | 'subscriberShrinks'
     | 'versionRetirements'
     | 'subscriptionUsage'
     | 'boundSubscriptions'

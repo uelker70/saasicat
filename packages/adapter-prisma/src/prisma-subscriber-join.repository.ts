@@ -1,5 +1,6 @@
 import {
     SUBSCRIBER_JOIN_TABLE,
+    contactHeldBy,
     subscriberJoinGuardsOf,
     subscriberJoinMovedOtherwise,
     subscriberJoinProtectionProblem,
@@ -59,6 +60,7 @@ const DELEGATE_OF = {
     subscriber_reversals: 'subscriberReversal',
     subscriber_reconciliation_cases: 'subscriberReconciliationCase',
     subscriber_tenant_deletions: 'subscriberTenantDeletion',
+    subscriber_shrinks: 'subscriberShrink',
 } as const satisfies Record<SubscriberOwnedTable, string>;
 
 type OwnedDelegates = {
@@ -162,6 +164,10 @@ export class PrismaSubscriberJoinRepository implements SubscriberJoinRepository 
                       where: { subscriberId, closedAt: null },
                   })
                 : 0,
+            // Nor one without the reductions any to be under way.
+            reductionUnderWay:
+                this.tables.includes('subscriber_shrinks') &&
+                (await db.subscriberShrink.count({ where: { subscriberId, closedAt: null } })) > 0,
         };
     }
 
@@ -207,12 +213,15 @@ export class PrismaSubscriberJoinRepository implements SubscriberJoinRepository 
         if (Object.keys(details).length > 0) {
             await db.subscriber.update({ where: { id: into }, data: details });
         }
-        // Its check went with the rest, and counts for the other subscriber now.
-        if (joined?.currentVatIdCheckId) {
-            await db.subscriber.update({
-                where: { id: from },
-                data: { currentVatIdCheckId: null },
-            });
+        // Its check went with the rest, and counts for the other subscriber
+        // now. Its contact is emptied but the country: what the other one
+        // takes of it is there, and a subscriber joined takes no change
+        // afterwards, so nothing could reduce it to what its documents need.
+        const leaves: Record<string, null> = {};
+        for (const field of joined ? contactHeldBy(joined) : []) leaves[field] = null;
+        if (joined?.currentVatIdCheckId) leaves.currentVatIdCheckId = null;
+        if (Object.keys(leaves).length > 0) {
+            await db.subscriber.update({ where: { id: from }, data: leaves });
         }
         if (plan.identity) {
             await db.subscriberCorrection.create({

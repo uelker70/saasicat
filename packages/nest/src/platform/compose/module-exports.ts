@@ -76,9 +76,10 @@ function optionalExports({ options, requiresFullEntitlement }: CompositionContex
  * application asks `SubscriberService` for a subscriber's standing and makes
  * its corrections there, from the module it already imports.
  *
- * `TenantDeletionAdminModule` is the operator's two routes about a tenant's
- * deletion and provides nothing: the service they read through,
- * `TenantDeletionReadingService`, is `TenantBillingModule`'s, which is
+ * `TenantDeletionAdminModule` is the operator's routes about a tenant's
+ * deletion and about what its subscriber keeps afterwards, and provides
+ * nothing: the services they read through, `TenantDeletionReadingService` and
+ * `SubscriberShrinkReadingService`, are `TenantBillingModule`'s, which is
  * exported.
  *
  * `TenantBillingDetailsModule` is the tenant's two routes about whom it is
