@@ -200,11 +200,11 @@ export class SubscriberShrinkService {
         try {
             const verdict = (await this.claims.read(subscriberId, now))?.verdict.kind;
             const underWay = await this.shrinks.findOpen(subscriberId);
-            if (underWay) return await this.carryOn(underWay, now, overtakenBy(verdict));
+            if (underWay) return await this.carryOn(underWay, overtakenBy(verdict));
             if (verdict === 'held') return 'held';
             if (verdict !== 'due') return null;
             const begun = await this.begin(subscriberId, now);
-            return begun ? await this.carryOn(begun, now, null) : null;
+            return begun ? await this.carryOn(begun, null) : null;
         } catch (error) {
             this.logger.error(
                 `The reduction of subscriber ${subscriberId} could not go on ` +
@@ -236,21 +236,26 @@ export class SubscriberShrinkService {
     /**
      * Takes an open reduction on and, unless something overtook it, forgets
      * what is left at the gateways and closes it.
+     *
+     * The claim is taken at the moment the subscriber's turn comes, not at the
+     * moment the run began: a run works through its subscribers one after the
+     * other, and a claim dated to its beginning would have run out before the
+     * gateway of a late one is asked.
      */
     private async carryOn(
         open: SubscriberShrinkRecord,
-        now: Date,
         overtaken: SubscriberShrinkAbandonedBecause | null,
     ): Promise<Outcome> {
+        const takenAt = new Date();
         const claimed = await this.shrinks.claim(
             open.id,
-            now,
-            new Date(now.getTime() - SHRINK_CLAIM_LEASE_MS),
+            takenAt,
+            new Date(takenAt.getTime() - SHRINK_CLAIM_LEASE_MS),
         );
         // Another run holds it, or closed it since it was read.
         if (!claimed) return null;
         if (overtaken) return this.abandon(claimed, overtaken);
-        const stopped = await this.forgetAtTheGateways(claimed, now);
+        const stopped = await this.forgetAtTheGateways(claimed, claimed.claimedAt ?? takenAt);
         if (stopped) return stopped;
         return this.close(claimed);
     }
@@ -262,9 +267,9 @@ export class SubscriberShrinkService {
      */
     private async forgetAtTheGateways(
         claimed: SubscriberShrinkRecord,
-        now: Date,
+        heldSince: Date,
     ): Promise<Outcome> {
-        const letGo = () => this.shrinks.release(claimed.id, now);
+        const letGo = () => this.shrinks.release(claimed.id, heldSince);
         for (const customer of claimed.customers) {
             if (customer.forgottenAt !== null) continue;
             // Asked again before every call: a database copied since the run

@@ -281,6 +281,54 @@ describe('a gateway that does not confirm', () => {
         assert.equal(customer.asked.length, 1);
     });
 
+    test('is waited for under a claim taken when the subscriber’s turn came, not when the run began: a second run inside the lease finds it held', async () => {
+        let unanswered = true;
+        const customer = await aFormerCustomer({
+            answers: {
+                [MAIN_ACCOUNT]: () => {
+                    if (!unanswered) return Promise.resolve();
+                    unanswered = false;
+                    return new Promise(() => {});
+                },
+            },
+        });
+        // The run began twenty minutes ago and reaches this subscriber only now.
+        const turn = new Date(LATER.getTime() + 20 * 60_000);
+        mock.timers.reset();
+        mock.timers.enable({ apis: ['Date', 'setTimeout'], now: turn });
+
+        const running = customer.service.shrinkDue(LATER);
+        for (let wait = 0; wait < 20; wait += 1)
+            await new Promise((resolve) => setImmediate(resolve));
+
+        const [held] = await customer.reductions();
+        assert.deepEqual(held.claimedAt, turn);
+        // A second instance a minute later is inside the lease of that claim.
+        mock.timers.tick(60_000);
+        const second = customer.anInstance();
+        assert.deepEqual(await second.shrinkDue(new Date(turn.getTime() + 60_000)), NOTHING);
+        assert.equal(customer.asked.length, 1);
+
+        mock.timers.tick(SHRINK_GATEWAY_TIMEOUT_MS);
+        assert.deepEqual(await running, { ...NOTHING, failed: 1 });
+    });
+
+    test('lets go of the claim it took where it fails in a run that began long before', async () => {
+        const customer = await aFormerCustomer({
+            answers: {
+                [MAIN_ACCOUNT]: async () => {
+                    throw Object.assign(new Error('unreachable'), { code: 'api_connection_error' });
+                },
+            },
+        });
+        clockAt(new Date(LATER.getTime() + 20 * 60_000));
+
+        assert.deepEqual(await customer.service.shrinkDue(LATER), { ...NOTHING, failed: 1 });
+
+        const [open] = await customer.reductions();
+        assert.deepEqual([open.closedAt, open.claimedAt], [null, null]);
+    });
+
     test('because its account is no longer configured holds the subscriber, and nothing of it is forgotten', async () => {
         const customer = await aFormerCustomer({ accounts: [OLD_ACCOUNT] });
 
