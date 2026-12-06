@@ -17,6 +17,7 @@ import type {
 } from '@saasicat/core';
 
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
+import { isRecord } from './charges/charge-entries.js';
 
 /** What `metadata.source` says of a line a booking's end by a change generated. */
 export const COVERED_ADD_ON_LINE_SOURCE = 'covered-add-on';
@@ -166,8 +167,4 @@ function dateOf(value: unknown): Date | null {
     if (typeof value !== 'string') return null;
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
