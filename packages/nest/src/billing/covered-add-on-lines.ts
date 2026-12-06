@@ -121,7 +121,10 @@ function coveredAddOnLine(
 }
 
 /** The mark a line for a booking's end carries, or null for any other line. */
-export function coveredAddOnOf(line: { kind: string; metadata?: unknown }): CoveredAddOnMark | null {
+export function coveredAddOnOf(line: {
+    kind: string;
+    metadata?: unknown;
+}): CoveredAddOnMark | null {
     const metadata = line.metadata;
     if (line.kind !== 'discount' || !isRecord(metadata)) return null;
     if (metadata.generated !== true || metadata.source !== COVERED_ADD_ON_LINE_SOURCE) return null;

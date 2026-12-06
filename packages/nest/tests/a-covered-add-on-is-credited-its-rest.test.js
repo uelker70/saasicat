@@ -33,7 +33,8 @@ const calendar = () => line('bundle', 'CALENDAR', 10, { sourceVersionId: 'bv-cal
 /** The line a change writes into its contract for a booking it ended at `at`. */
 const coveredLine = (subscriptionBundleId, at, bundleVersionId = 'bv-dms', overrides = {}) =>
     line('discount', `covered-add-on:${subscriptionBundleId}:${at.toISOString()}`, 0, {
-        titleSnapshot: 'DMS is now included in BUSINESS: we credit you the unused rest you paid for it',
+        titleSnapshot:
+            'DMS is now included in BUSINESS: we credit you the unused rest you paid for it',
         metadata: {
             generated: true,
             source: 'covered-add-on',
@@ -349,7 +350,10 @@ describe('where the rest of an add-on a change ended is credited, at the edges',
         await account.charge(utc('2026-11-01'));
 
         assert.deepEqual(credits(account), [['2026-11-01', '2026-12-01', DMS, -15]]);
-        assert.equal(account.ledger.rows.find((row) => row.origin === 'credit').contractId, changed.id);
+        assert.equal(
+            account.ledger.rows.find((row) => row.origin === 'credit').contractId,
+            changed.id,
+        );
     });
 
     test('ended on its last day, one day is credited', async () => {
@@ -547,7 +551,10 @@ describe('an end no contract names yet', () => {
             },
             freeze,
         });
-        await account.contract({ effectiveFrom: utc('2026-11-01'), lineItems: [standard(), dms()] });
+        await account.contract({
+            effectiveFrom: utc('2026-11-01'),
+            lineItems: [standard(), dms()],
+        });
         account.book({
             bundleVersionId: 'bv-dms',
             startedAt: utc('2026-11-01'),
@@ -622,7 +629,11 @@ describe('what ending would credit, before anything ends', () => {
             creditNet: 0,
             currency: null,
         });
-        assert.deepEqual(account.ledger.rows.filter((row) => row.origin === 'credit'), [], 'nothing written');
+        assert.deepEqual(
+            account.ledger.rows.filter((row) => row.origin === 'credit'),
+            [],
+            'nothing written',
+        );
     });
 
     test('a period already charged that starts at the end is credited whole', async () => {

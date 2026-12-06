@@ -32,7 +32,11 @@ const holders = (coverage) => [
 describe('a change of plan ends the add-ons the new plan holds whole', () => {
     test('an add-on the new plan holds whole ends, named against the plan', () => {
         const dms = running('DMS', ['DMS'], 15);
-        const endings = addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [dms] });
+        const endings = addOnsAChangeEnds({
+            target: BUSINESS,
+            keepsVersion: false,
+            running: [dms],
+        });
 
         assert.deepEqual(labels(endings), ['DMS']);
         assert.equal(endings[0].addOn, dms);
@@ -41,7 +45,10 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
     });
 
     test('nothing ends where nothing runs', () => {
-        assert.deepEqual(addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [] }), []);
+        assert.deepEqual(
+            addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [] }),
+            [],
+        );
     });
 
     test('an add-on held twice already before the change ends with it as well', () => {
@@ -85,7 +92,11 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
     test('of two that hold each other with the plan, the dearer ends and the other stays (Example N)', () => {
         const a = running('A', ['DMS', 'ONLINE'], 20);
         const b = running('B', ['ONLINE', 'CALENDAR'], 10);
-        const endings = addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [b, a] });
+        const endings = addOnsAChangeEnds({
+            target: BUSINESS,
+            keepsVersion: false,
+            running: [b, a],
+        });
 
         assert.deepEqual(labels(endings), ['A']);
         assert.deepEqual(holders(endings[0].coverage), ['plan', 'B']);
@@ -144,7 +155,9 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
             [second, first],
         ]) {
             assert.deepEqual(
-                labels(addOnsAChangeEnds({ target: STANDARD, keepsVersion: false, running: order })),
+                labels(
+                    addOnsAChangeEnds({ target: STANDARD, keepsVersion: false, running: order }),
+                ),
                 ['first'],
             );
         }
@@ -182,7 +195,13 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
         // caller hands over v2's features, and BUSINESS holds them whole.
         const archiveOnV2 = running('Archive v2', ['DMS'], 12);
         assert.deepEqual(
-            labels(addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [archiveOnV2] })),
+            labels(
+                addOnsAChangeEnds({
+                    target: BUSINESS,
+                    keepsVersion: false,
+                    running: [archiveOnV2],
+                }),
+            ),
             ['Archive v2'],
         );
     });
@@ -255,7 +274,9 @@ describe('a booking ends the running add-ons it comes to hold whole', () => {
         const calendar = running('Calendar', ['CALENDAR'], 10);
         const dms = running('DMS', ['DMS'], 15);
         assert.deepEqual(
-            labels(addOnsABookingEnds({ plan: STANDARD, added: PREMIUM, running: [calendar, dms] })),
+            labels(
+                addOnsABookingEnds({ plan: STANDARD, added: PREMIUM, running: [calendar, dms] }),
+            ),
             ['DMS', 'Calendar'],
         );
     });

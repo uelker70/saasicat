@@ -1201,7 +1201,12 @@ describe('what the subscriber agreed to, on a contract a change writes', () => {
             AGREED,
             'hands on what they agreed to then',
         ],
-        ['a change that ends add-ons', { endsAddOns: ['sb-dms'] }, undefined, 'reads it from the file'],
+        [
+            'a change that ends add-ons',
+            { endsAddOns: ['sb-dms'] },
+            undefined,
+            'reads it from the file',
+        ],
     ]) {
         test(`${what} ${said}`, async () => {
             const { calls, service } = makeService();
@@ -1296,7 +1301,11 @@ describe('the line for an add-on a change ended', () => {
         );
         const { calls: without, service: plain } = makeService();
         await plain.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', ENDED);
-        assert.deepEqual(written.priceSnapshot, without.created[0].priceSnapshot, 'totals unchanged');
+        assert.deepEqual(
+            written.priceSnapshot,
+            without.created[0].priceSnapshot,
+            'totals unchanged',
+        );
     });
 
     test('is written once per tenant: not where a contract records it already', async () => {
@@ -1304,7 +1313,12 @@ describe('the line for an add-on a change ended', () => {
             recordedContracts: [{ lineItems: [{ sourceKey: KEY }] }],
         });
 
-        await service.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', new Date('2026-11-20T00:00:00.000Z'));
+        await service.freezeOnPlanChange(
+            't1',
+            'STANDARD',
+            'MONTHLY',
+            new Date('2026-11-20T00:00:00.000Z'),
+        );
 
         assert.deepEqual(coveredLines(calls.created[0]), []);
     });
@@ -1312,9 +1326,17 @@ describe('the line for an add-on a change ended', () => {
     test('is not written for an end that was taken back, nor into a contract that begins before the end', async () => {
         for (const [what, options, at] of [
             ['taken back', { bookings: [booking('sb-dms', 'bv-dms', null)] }, ENDED],
-            ['ended at another moment', { bookings: [booking('sb-dms', 'bv-dms', new Date('2026-11-17T00:00:00.000Z'))] }, ENDED],
+            [
+                'ended at another moment',
+                { bookings: [booking('sb-dms', 'bv-dms', new Date('2026-11-17T00:00:00.000Z'))] },
+                ENDED,
+            ],
             ['before the end', {}, new Date('2026-11-15T00:00:00.000Z')],
-            ['another kind of record', { told: [{ ...endedByChange(), content: { kind: 'ended-at-once' } }] }, ENDED],
+            [
+                'another kind of record',
+                { told: [{ ...endedByChange(), content: { kind: 'ended-at-once' } }] },
+                ENDED,
+            ],
         ]) {
             const { calls, service } = withEnds(options);
 
@@ -1337,7 +1359,9 @@ describe('the line for an add-on a change ended', () => {
         const running = await service.composeFor('t1', target, intended);
 
         const addOns = (contract) =>
-            contract.lineItems.filter((line) => line.kind === 'bundle').map((line) => line.sourceKey);
+            contract.lineItems
+                .filter((line) => line.kind === 'bundle')
+                .map((line) => line.sourceKey);
         assert.deepEqual(addOns(ending), ['CALENDAR']);
         assert.deepEqual(ending.originalBundleVersionIds, ['bv-cal']);
         assert.deepEqual(addOns(running), ['DMS', 'CALENDAR']);

@@ -186,9 +186,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         intended: IntendedContract | null,
         terms?: EndsAddOnsContractTerms,
     ): Promise<void> {
-        const composed = intended
-            ? await this.composeFor(tenantId, target, intended, terms)
-            : null;
+        const composed = intended ? await this.composeFor(tenantId, target, intended, terms) : null;
         if (!composed) await this.contracts.assertPartyFor(tenantId, intended);
     }
 

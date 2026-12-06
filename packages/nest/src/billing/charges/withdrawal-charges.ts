@@ -42,7 +42,13 @@ import {
     type LinePeriod,
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
-import { chargeOf, entryKeyOf, lineById, sameInstant, type AccountEntry } from './charge-entries.js';
+import {
+    chargeOf,
+    entryKeyOf,
+    lineById,
+    sameInstant,
+    type AccountEntry,
+} from './charge-entries.js';
 import {
     creditedUnderOf,
     endingOf,
