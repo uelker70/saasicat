@@ -369,7 +369,8 @@ describe('a change refused because the subscription moved meanwhile', () => {
         const refusal = Object.assign(new Error('409'), {
             body: {
                 code: 'SUBSCRIPTION_CHANGED',
-                message: 'This subscription changed while the request was being decided. Reload it.',
+                message:
+                    'This subscription changed while the request was being decided. Reload it.',
             },
         });
         const wrapper = openWizard({

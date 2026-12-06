@@ -34,8 +34,7 @@ export interface AddOnCreditLine {
 
 /** What is left after the credits: an amount to pay, or nothing and a rest for the account. */
 export type AddOnCreditTotal =
-    | { kind: 'due'; label: string; amount: string }
-    | { kind: 'toAccount'; parts: MessagePart[] };
+    { kind: 'due'; label: string; amount: string } | { kind: 'toAccount'; parts: MessagePart[] };
 
 export interface AddOnCredits {
     lines: AddOnCreditLine[];

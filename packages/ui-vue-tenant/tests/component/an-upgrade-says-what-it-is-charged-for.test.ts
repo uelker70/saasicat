@@ -283,7 +283,8 @@ describe('a change says which add-ons it ends and what it credits for them', () 
                 warnings: [
                     {
                         code: 'ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT',
-                        message: 'DMS is included in Business, so your add-on ends with this change.',
+                        message:
+                            'DMS is included in Business, so your add-on ends with this change.',
                         params: { bundleName: 'DMS', coveredBy: 'Business' },
                     },
                 ],
@@ -381,7 +382,9 @@ describe('a change says which add-ons it ends and what it credits for them', () 
             expect(panel.querySelector('.sp-addon-credits')).toBeNull();
             const summary = await toConfirmation();
             expect(summary.querySelector('.sp-addon-credits')).toBeNull();
-            expect(summary.querySelector('.sp-wizard__price-row')?.textContent).toContain('€ 25.00');
+            expect(summary.querySelector('.sp-wizard__price-row')?.textContent).toContain(
+                '€ 25.00',
+            );
             for (const wrapper of mounted.splice(0)) wrapper.unmount();
             document.body.innerHTML = '';
         }

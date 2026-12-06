@@ -59,7 +59,7 @@ const credits = computed(() =>
 }
 .sp-addon-credits__total {
     margin: var(--sa-space-3) 0 0;
-    font-weight: 600;
+    font-weight: var(--sa-weight-semibold);
 }
 .sp-addon-credits__total--due {
     display: flex;

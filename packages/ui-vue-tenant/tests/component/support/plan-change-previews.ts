@@ -52,7 +52,11 @@ export const IMMEDIATE_UPGRADE: PlanChangePreviewShape = {
     planDirection: 'UP',
     cycleDirection: 'SAME',
     current: { plan: plan('pl-1', 'Standard', 49, 5), billingCycle: 'MONTHLY' },
-    target: { plan: plan('pl-2', 'Business', 99, 50), billingCycle: 'MONTHLY', planVersionId: 'plv-2' },
+    target: {
+        plan: plan('pl-2', 'Business', 99, 50),
+        billingCycle: 'MONTHLY',
+        planVersionId: 'plv-2',
+    },
     isImmediate: true,
     ...answered({ effectiveAt: null, projectedTrialEndsAt: null }, [
         'effectiveAt',
