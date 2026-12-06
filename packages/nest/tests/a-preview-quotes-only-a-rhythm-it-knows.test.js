@@ -72,11 +72,11 @@ describe('a plan change is previewed only in a rhythm BillingCycle names', () =>
         assert.deepEqual(reads, { subscription: 0, catalog: 0, usage: 0 });
     });
 
-    test('the check before a change refuses an empty rhythm as the preview does', async () => {
+    test('a change asked for in no rhythm at all is not quoted as a month', async () => {
         const { reads, service } = previewing();
 
         await assert.rejects(
-            () => service.assertChangeAllowed('t1', 'STANDARD', '', NOW),
+            () => service.preview('t1', 'STANDARD', '', NOW),
             refusalNaming('A change of tenant t1 to STANDARD', "''"),
         );
 

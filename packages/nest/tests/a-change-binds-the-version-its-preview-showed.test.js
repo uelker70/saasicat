@@ -43,9 +43,6 @@ function previewNaming(planVersionId, { isImmediate = true } = {}) {
         async preview() {
             return decision;
         },
-        async assertChangeAllowed() {
-            return [];
-        },
     };
 }
 

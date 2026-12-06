@@ -644,15 +644,10 @@ export class TenantBillingController {
         }
 
         // The same preview the wizard renders, and for the same reason: this
-        // route decides what happens, not the caller.
-        //
-        // It used to ask `assertChangeAllowed` for the blockers only, under a
-        // comment promising it "prevents bypass via a direct API call" — and
-        // then took the timing from `dto.effectiveImmediately`. A direct POST
-        // with that flag entered the immediate branch, reset the period from
-        // today, and ended a yearly commitment the customer was still inside.
-        // The blockers were checked; the one decision that carries money was
-        // handed to whoever was calling.
+        // route decides what happens, not the caller. Its blockers alone would
+        // not be enough: when the change lands — now, resetting the period, or
+        // at the end of a commitment the customer is still inside — carries
+        // money too, and a caller's flag would hand that to whoever calls.
         const decision = await this.planPreview.preview(tenantId, dto.plan, dto.billingCycle, at);
         if (decision.blockers.length > 0) {
             throw new BadRequestException({

@@ -704,9 +704,8 @@ export class PlanChangePreviewService {
      * on sale, which starting again binds. Nothing of the subscription that
      * ended is asked — its end is what starting again lifts, its add-ons end
      * with it, and the plan it was on, a special contract's included, is over
-     * rather than left. `preview` and `assertChangeAllowed` read the
-     * subscription as it stands, which for one that ended refuses every
-     * change.
+     * rather than left. `preview` reads the subscription as it stands,
+     * which for one that ended refuses every change.
      */
     async blockersOfStartingAgain(
         tenantId: string,
@@ -732,19 +731,6 @@ export class PlanChangePreviewService {
                 targetMax: soldAs.quotas[quotaKey] ?? 0,
             })),
         );
-    }
-
-    /** Like `preview`, but only the blocker list — for a server-side
-     * pre-check before the `changePlan` mutation (defense-in-depth). */
-    async assertChangeAllowed(
-        tenantId: string,
-        targetPlan: string,
-        targetCycle: string,
-        now = new Date(),
-        options: PlanChangeAsked = {},
-    ): Promise<PlanChangePreviewIssue[]> {
-        const dto = await this.preview(tenantId, targetPlan, targetCycle, now, options);
-        return dto.blockers;
     }
 
     /**

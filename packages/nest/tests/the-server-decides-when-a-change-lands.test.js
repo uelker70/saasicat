@@ -48,9 +48,6 @@ function previewSaying({
                 target: { planVersionId },
             };
         },
-        async assertChangeAllowed() {
-            return [];
-        },
     };
 }
 

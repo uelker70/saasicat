@@ -648,6 +648,23 @@ describe('what a plan change made now leaves running', () => {
 });
 
 describe('the route ends the add-ons the plan includes at the moment it changes it', () => {
+    test('refuses a change its preview blocks, with the blockers of the preview, and ends nothing', async (t) => {
+        const { change, account } = await aTenant(t, { addOns: [ADD_ONS.dmsStandardOnly] });
+
+        await assert.rejects(change('BUSINESS'), (error) => {
+            assert.equal(error.response?.code, 'PLAN_CHANGE_BLOCKED');
+            assert.deepEqual(
+                error.response.blockers.map((blocker) => blocker.code),
+                ['BUNDLE_BOOKING_DOES_NOT_FIT_TARGET_PLAN'],
+            );
+            return true;
+        });
+
+        assert.equal(account.subscription.plan, 'STANDARD');
+        assert.equal(account.bookings[0].canceledEffectiveAt, null);
+        assert.deepEqual(ends(account), []);
+    });
+
     test('DMS ends, its end is recorded, the contract names it, and its rest is set off on one invoice (Example A)', async (t) => {
         const { change, account, checked } = await aTenant(t);
         const dms = account.bookings[0];

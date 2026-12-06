@@ -351,16 +351,6 @@ describe('a plan without a price for the rhythm asked for', () => {
         );
     });
 
-    test('is the refusal the change routes enforce', async () => {
-        const blockers = await previewService().assertChangeAllowed(
-            't1',
-            'BASIC',
-            'YEARLY',
-            new Date('2026-05-15'),
-        );
-        assert.equal(notSold(blockers).length, 1);
-    });
-
     test('is not blocked in the rhythm it does carry a price for', async () => {
         const dto = await previewService().preview(
             't1',
