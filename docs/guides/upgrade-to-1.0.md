@@ -6081,8 +6081,9 @@ An add-on every feature of which the tenant already held — through its plan, t
 running, or through the two together — was sold with a warning (`REDUNDANT_FEATURES`), and the
 tenant paid for the same features twice while gaining nothing. It is now refused with
 `BUNDLE_ALREADY_COVERED`, which carries the add-on's name (`bundleName`) and what covers it
-(`coveredBy`: the plan's key where the plan holds any of the features, then the names of the add-ons
-holding the rest, joined by commas) (`SC-BUN-068`). The platform refuses it on a booking, on undoing
+(`coveredBy`: the plan's name in the catalogue, or its key where the catalogue names none, where the
+plan holds any of the features, then the names of the add-ons holding the rest, joined by commas)
+(`SC-BUN-068`). The platform refuses it on a booking, on undoing
 the cancellation of one, in the booking's preview as a blocker, when a checkout offer is created,
 changed or priced, when one is concluded or consumed, and when a contract would be written with an
 add-on line the contract in force does not carry. The platform's onboarding route books the other

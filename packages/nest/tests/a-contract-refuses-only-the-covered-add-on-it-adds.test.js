@@ -141,7 +141,7 @@ describe('a first contract, with no contract in force', () => {
             lines: [addOn('ALLROUND', ['DMS', 'CALENDAR'], { title: 'Premium Allround' })],
         });
 
-        await refusedAsCovered(freeze(), 'Premium Allround', 'STANDARD');
+        await refusedAsCovered(freeze(), 'Premium Allround', 'Standard');
         assert.deepEqual(written, []);
     });
 
@@ -155,7 +155,7 @@ describe('a first contract, with no contract in force', () => {
                 { effectiveFrom: FROM, cycle: 'MONTHLY', endsAt: null },
             ),
             'ALLROUND',
-            'STANDARD',
+            'Standard',
         );
     });
 
@@ -199,7 +199,7 @@ describe('a first contract, with no contract in force', () => {
             ],
         });
 
-        await refusedAsCovered(freeze(), 'SUITE', 'STANDARD, Archive');
+        await refusedAsCovered(freeze(), 'SUITE', 'Standard, Archive');
     });
 
     for (const order of [
@@ -222,7 +222,7 @@ describe('a successor, beside the contract in force', () => {
             inForce: () => carrying('ARCHIVE'),
         });
 
-        await refusedAsCovered(freeze(), 'ALLROUND', 'STANDARD');
+        await refusedAsCovered(freeze(), 'ALLROUND', 'Standard');
         assert.deepEqual(written, []);
     });
 
@@ -338,7 +338,7 @@ describe('a successor, beside the contract in force', () => {
             inForce: () => carrying(),
         });
 
-        await refusedAsCovered(freeze(), 'AUDITOR', 'BUSINESS');
+        await refusedAsCovered(freeze(), 'AUDITOR', 'Business');
     });
 });
 
@@ -381,7 +381,7 @@ describe('a covered add-on whose cancellation is declared', () => {
             cancelled: ['bv-archive-1'],
         });
 
-        await refusedAsCovered(freeze(), 'Premium Allround', 'STANDARD');
+        await refusedAsCovered(freeze(), 'Premium Allround', 'Standard');
     });
 
     test('still covers another add-on the contract adds, because it runs until its date', async () => {

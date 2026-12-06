@@ -58,7 +58,7 @@ import {
 import { resolveBundlePriceNet } from './bundle-price.js';
 import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
 import { addOnAlreadyBooked, runningBundleVersions } from './add-on-already-booked.js';
-import { addOnCoverage, coveredRefusal } from './add-on-covered.js';
+import { addOnCoverage, coveredRefusal, planNamed } from './add-on-covered.js';
 import {
     addOnMisfits,
     misfitRefusal,
@@ -72,7 +72,8 @@ import {
     DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS,
 } from './bundle-period.js';
 import type { BillingCalendar } from './billing-period.js';
-import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { computeProration, type ProrationDto } from './proration.js';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
@@ -243,6 +244,11 @@ export class SubscriptionBundlePreviewService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // Where a refusal reads the name of the plan, as the booking does; by
+        // its key without (`planNamed`).
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly catalogs: PlanCatalogSource | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -302,7 +308,8 @@ export class SubscriptionBundlePreviewService {
         // what holds each feature either way.
         const coverage = addOnCoverage(bundleVersion, plan, activeBundleVersions);
         if (coverage.covered) {
-            blockers.push(coveredRefusal(bundleVersion.label, plan.planKey, coverage));
+            const planName = await planNamed(this.catalogs, plan.planKey);
+            blockers.push(coveredRefusal(bundleVersion.label, planName, coverage));
         }
         blockers.push(
             ...plansAheadRefusals(

@@ -66,7 +66,7 @@ import {
 } from '../subscription-contract/contract-refusals.js';
 import { contractTaxPeriod, rateOfTheFile } from '../tax/tax-treatments.js';
 import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.service.js';
-import { firstCoveredInSelection, type ChosenAddOn } from './add-on-covered.js';
+import { firstCoveredInSelection, type ChosenAddOn, type PlanNamed } from './add-on-covered.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
 // SubscriptionContractFreezeService (#18) — on a plan change, freezes the
@@ -396,7 +396,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         );
         const refusal = await this.addedLineCovered(
             tenantId,
-            { key: newPlan, features: planDef.features },
+            { name: planDef.name ?? newPlan, features: planDef.features },
             bundles.lineItems,
             new Set(leftOutBundleVersionIds),
             effectiveFrom,
@@ -559,7 +559,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      */
     private async addedLineCovered(
         tenantId: string,
-        plan: { key: string; features: readonly string[] },
+        plan: PlanNamed,
         lines: readonly PricedContractLineItem[],
         cancelled: ReadonlySet<string>,
         effectiveFrom: Date,
@@ -578,7 +578,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         const judged = addOns.filter(isJudged);
         if (judged.length === 0) return null;
         return firstCoveredInSelection(
-            plan.key,
+            plan.name,
             plan.features,
             judged.map(addOnOfLine),
             addOns.filter((line) => !isJudged(line)).map(addOnOfLine),

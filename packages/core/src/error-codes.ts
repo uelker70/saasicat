@@ -175,8 +175,9 @@ export const BILLING_ERROR_CODES = {
      * the other add-ons are the offer's — and on a contract that would add
      * its line; the preview carries it as a blocker. An add-on that overlaps
      * only in part is a warning (`REDUNDANT_FEATURES`). Carries the add-on's name (`bundleName`) and
-     * what covers it (`coveredBy`): the plan's key where the plan holds one of
-     * the features, then the names of the add-ons that hold the rest, joined by
+     * what covers it (`coveredBy`): the plan's name in the catalogue — its key
+     * where the catalogue names none — where the plan holds one of the
+     * features, then the names of the add-ons that hold the rest, joined by
      * commas. Its own code rather than `BUNDLE_INCOMPATIBLE_WITH_PLAN`: the
      * add-on can run beside the plan, it would only add nothing.
      */

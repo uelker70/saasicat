@@ -18,6 +18,7 @@ import 'reflect-metadata';
 import {
     CoveredAddOnEndService,
     PlanChangePreviewService,
+    SubscriptionBundlePreviewService,
     SubscriptionContractFreezeService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
@@ -397,6 +398,7 @@ async function aTenant(
     const request = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
     return {
         account,
+        store,
         writes,
         checked,
         preview: (planKey, cycle = 'MONTHLY') =>
@@ -838,5 +840,49 @@ describe('an activation ends the add-ons its plan includes', () => {
 
         assert.equal(account.bookings[0].canceledEffectiveAt.getTime(), CHANGE.getTime());
         assert.deepEqual(ends(account), []);
+    });
+});
+
+describe('a plan is named alike where a change ends an add-on and where a booking is refused', () => {
+    test('after the change to BUSINESS, booking DMS is refused naming Business, as the change said (Example A)', async (t) => {
+        const tenant = await aTenant(t);
+        const said = (await tenant.preview('BUSINESS')).warnings.find(
+            (warning) => warning.code === 'ADD_ON_ENDS_WITH_CHANGE',
+        );
+        await tenant.change('BUSINESS');
+        const bookings = new SubscriptionBundlePreviewService(
+            tenant.store,
+            {
+                findVersionById: async (id) => versionOf(id),
+                findById: async () => ({ deletedAt: null }),
+            },
+            null,
+            null,
+            {},
+            null,
+            givenPlanCatalogSource(CATALOG),
+        );
+
+        const asked = await bookings.previewAdd(
+            {
+                subscriptionId: 'sub-1',
+                currentPlanKey: 'BUSINESS',
+                planFeatures: PLANS.BUSINESS.features,
+                billingCycle: 'MONTHLY',
+                status: 'ACTIVE',
+                startedAt: NOVEMBER,
+                currentPeriodStart: CHANGE,
+                currentPeriodEnd: utc('2026-12-16'),
+                parentEndsAt: null,
+                planCalendar: { timeZone: 'UTC', anchorDay: 16 },
+                plansAhead: [],
+            },
+            { bundleVersionId: ADD_ONS.dms.id },
+            new Date(),
+        );
+
+        const refusal = asked.blockers.find((blocker) => blocker.code === 'BUNDLE_ALREADY_COVERED');
+        assert.equal(said.params.coveredBy, 'Business');
+        assert.equal(refusal?.params.coveredBy, said.params.coveredBy);
     });
 });

@@ -13,10 +13,36 @@ import {
 import { sameAddOn } from './add-on-already-booked.js';
 import type { PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
+import { findPlan } from './plan-helpers.js';
 
 /** Something that covers an add-on's features and is named for it: another add-on. */
 interface Named {
     readonly label: string;
+}
+
+/**
+ * A plan an add-on is judged beside: the name a subscriber knows it by, which
+ * a refusal names it by (`planNamed`), and the features of the version the
+ * subscription is bound to (`PlanBeside.features`).
+ */
+export interface PlanNamed extends Pick<PlanBeside, 'features'> {
+    readonly name: string;
+}
+
+/**
+ * The name a subscriber knows the plan `planKey` by — its name in the
+ * catalogue as it stands, which the plan-change preview, the contract's plan
+ * line and the checkout name it by too — or its key where no catalogue is
+ * bound or the catalogue gives it no name. A refusal and a hint that named the
+ * same plan by two words would read as two plans.
+ */
+export async function planNamed(
+    catalogs: PlanCatalogSource | null,
+    planKey: string,
+): Promise<string> {
+    if (!catalogs) return planKey;
+    return findPlan(await catalogs.current(), planKey)?.name ?? planKey;
 }
 
 /** An add-on of a selection judged together, named for a refusal. */
@@ -44,17 +70,16 @@ export function addOnCoverage(
 
 /**
  * The refusal for an add-on named `bundleName` that `coverage` says is covered
- * beside the plan `planKey`: one sentence naming what covers it — the plan
- * first, where it holds any of the features, then each add-on holding the
- * rest. The names are joined by commas rather than words, because the value
- * is filled into every locale's sentence.
+ * beside the plan named `planName`: one sentence naming what covers it — the
+ * plan first, where it holds any of the features, then each add-on holding the
+ * rest (`holdersNamed`).
  */
 export function coveredRefusal(
     bundleName: string,
-    planKey: string,
+    planName: string,
     coverage: Pick<BundleCoverage<Named>, 'byPlan' | 'byBundles'>,
 ): BundleBookingRefusal {
-    const coveredBy = holdersNamed(planKey, coverage);
+    const coveredBy = holdersNamed(planName, coverage);
     return {
         code: BILLING_ERROR_CODES.BUNDLE_ALREADY_COVERED,
         message:
@@ -64,13 +89,18 @@ export function coveredRefusal(
     };
 }
 
-/** What holds an add-on's features, named: the plan's key first, then each add-on's name. */
-function holdersNamed(
-    planKey: string,
+/**
+ * What holds an add-on's features, named: the plan named `planName` first,
+ * where it holds any of them, then each add-on's name. The names are joined by
+ * commas rather than words, because the value is filled into every locale's
+ * sentence. One wording for a refusal, the store and a plan change's hints.
+ */
+export function holdersNamed(
+    planName: string,
     coverage: Pick<BundleCoverage<Named>, 'byPlan' | 'byBundles'>,
 ): string {
     return [
-        ...(coverage.byPlan ? [planKey] : []),
+        ...(coverage.byPlan ? [planName] : []),
         ...coverage.byBundles.map((bundle) => bundle.label),
     ].join(', ');
 }
@@ -82,12 +112,12 @@ function holdersNamed(
  */
 export function addOnStanding(
     version: BundleVersionRow,
-    plan: Pick<PlanBeside, 'planKey' | 'features'>,
+    plan: PlanNamed,
     running: readonly BundleVersionRow[],
 ): BundleStanding {
     const coverage = addOnCoverage(version, plan, running);
     if (coverage.heldFeatures.length === 0) return { state: 'bookable' };
-    const coveredBy = holdersNamed(plan.planKey, coverage);
+    const coveredBy = holdersNamed(plan.name, coverage);
     if (coverage.covered) return { state: 'covered', coveredBy };
     return {
         state: 'overlaps',
@@ -104,16 +134,16 @@ export function addOnStanding(
  */
 export function addOnCovered(
     version: BundleVersionRow,
-    plan: PlanBeside,
+    plan: PlanNamed,
     running: readonly BundleVersionRow[],
 ): BundleBookingRefusal | null {
     const coverage = addOnCoverage(version, plan, running);
-    return coverage.covered ? coveredRefusal(version.label, plan.planKey, coverage) : null;
+    return coverage.covered ? coveredRefusal(version.label, plan.name, coverage) : null;
 }
 
 /**
- * The refusal for the first add-on of `chosen` that the plan `planKey`, with
- * the features `planFeatures`, the other add-ons chosen and the add-ons
+ * The refusal for the first add-on of `chosen` that the plan named `planName`,
+ * with the features `planFeatures`, the other add-ons chosen and the add-ons
  * standing `besides` hold already, or null.
  *
  * The chosen add-ons are judged together, by the rule a browser drops them by
@@ -125,7 +155,7 @@ export function addOnCovered(
  * features if it were left out.
  */
 export function firstCoveredInSelection(
-    planKey: string,
+    planName: string,
     planFeatures: readonly string[],
     chosen: readonly ChosenAddOn[],
     besides: readonly AddOnBeside[],
@@ -136,7 +166,7 @@ export function firstCoveredInSelection(
     const kept = selectChargeableBundles(held, chosen);
     return coveredRefusal(
         first.bundle.label,
-        planKey,
+        planName,
         resolveBundleCoverage(first.bundle, planFeatures, [...kept, ...besides]),
     );
 }

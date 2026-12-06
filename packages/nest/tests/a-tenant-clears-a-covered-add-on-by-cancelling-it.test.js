@@ -154,7 +154,7 @@ test('the first contract is refused while the covered add-on runs uncancelled', 
         assert.equal(error.getResponse().code, 'BUNDLE_ALREADY_COVERED');
         assert.deepEqual(error.getResponse().params, {
             bundleName: 'Premium Allround',
-            coveredBy: 'BUSINESS',
+            coveredBy: 'Business',
         });
         return true;
     });

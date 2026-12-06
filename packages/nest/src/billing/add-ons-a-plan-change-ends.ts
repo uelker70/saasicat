@@ -13,7 +13,6 @@ import {
     sumToCents,
     toCents,
     type BillingCycle,
-    type BundleCoverage,
     type BundleRepository,
     type BundleVersionRow,
     type RunningAddOn,
@@ -21,6 +20,7 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import { holdersNamed } from './add-on-covered.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
@@ -213,14 +213,6 @@ function runningOf(
         billingCycle,
         startedAt: booking.startedAt,
     };
-}
-
-/** What includes an add-on's features, named: the plan first, then each add-on that stays. */
-function holdersNamed(planName: string, coverage: BundleCoverage<Running>): string {
-    return [
-        ...(coverage.byPlan ? [planName] : []),
-        ...coverage.byBundles.map((bundle) => bundle.label),
-    ].join(', ');
 }
 
 /** The hint for an add-on that ends: with what it credits, or that nothing is left to credit. */

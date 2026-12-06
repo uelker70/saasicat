@@ -109,7 +109,7 @@ describe('an offer is not made with an add-on it already holds', () => {
         const { create, repo } = offers();
         assert.deepEqual(
             await refusalOf(create([DASHBOARD.id])),
-            covered('Dashboard Plus', 'STANDARD'),
+            covered('Dashboard Plus', 'Standard'),
         );
         assert.equal(repo.rows.size, 0);
     });
@@ -125,7 +125,7 @@ describe('an offer is not made with an add-on it already holds', () => {
                 locale: 'de',
             }),
         );
-        assert.deepEqual(refusal, covered('Dashboard Plus', 'STANDARD'));
+        assert.deepEqual(refusal, covered('Dashboard Plus', 'Standard'));
     });
 
     test('where another add-on of the offer holds it, the one the browser leaves out — in either order', async () => {
@@ -146,7 +146,7 @@ describe('an offer is not made with an add-on it already holds', () => {
         const { create } = offers();
         assert.deepEqual(
             await refusalOf(create([REPORTS.id, DASH_REPORTS.id])),
-            covered('Dashboard Reports', 'STANDARD, Reports'),
+            covered('Dashboard Reports', 'Standard, Reports'),
         );
     });
 
@@ -174,7 +174,7 @@ describe('an offer is not changed to hold an add-on it already holds', () => {
             await refusalOf(
                 service.update(offer.id, { bundleVersionIds: [REPORTS.id, DASHBOARD.id] }),
             ),
-            covered('Dashboard Plus', 'STANDARD'),
+            covered('Dashboard Plus', 'Standard'),
         );
         assert.deepEqual((await service.getById(offer.id)).bundleVersionIds, [REPORTS.id]);
     });
@@ -230,11 +230,11 @@ describe('an offer is not concluded with an add-on the tenant already holds', ()
 
         assert.deepEqual(
             await refusalOf(service.conclude(offer.id, OPTIONS)),
-            covered('Reports', 'STANDARD'),
+            covered('Reports', 'Standard'),
         );
         assert.deepEqual(
             await refusalOf(service.consume(offer.id)),
-            covered('Reports', 'STANDARD'),
+            covered('Reports', 'Standard'),
         );
         assert.equal((await service.getById(offer.id)).status, 'open');
     });

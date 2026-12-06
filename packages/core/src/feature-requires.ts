@@ -196,9 +196,10 @@ export interface BundleCoverage<B> {
  * - `covered` — every feature is held, and a booking is refused with
  *   `BUNDLE_ALREADY_COVERED`.
  *
- * `coveredBy` names what holds them as that refusal does: the plan's key where
- * the plan holds any of them, then the name of each add-on holding the rest,
- * joined by commas.
+ * `coveredBy` names what holds them as that refusal does: the plan's name in
+ * the catalogue — its key where the catalogue names none — where the plan
+ * holds any of them, then the name of each add-on holding the rest, joined by
+ * commas.
  */
 export type BundleStanding =
     | { readonly state: 'bookable' }
