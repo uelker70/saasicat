@@ -99,11 +99,11 @@ export class CoveredAddOnEndService {
         const ended: BookingCancellation[] = [];
         const changed: string[] = [];
         for (const { addOn, booking } of found) {
-            if (booking && (await this.endOne(booking, asked.at))) {
-                ended.push(bookingCancellationOf(booking));
-            } else {
-                changed.push(addOn.subscriptionBundleId);
-            }
+            // Read before it ends: what it is put back to.
+            const read = booking ? bookingCancellationOf(booking) : null;
+            const endedNow = booking !== null && (await this.endOne(booking, asked.at));
+            if (read && endedNow) ended.push(read);
+            else changed.push(addOn.subscriptionBundleId);
         }
         return { ended, changed };
     }

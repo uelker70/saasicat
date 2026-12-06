@@ -109,6 +109,23 @@ test('preview returns UPGRADE STARTER→STANDARD with proration and feature diff
     assert.equal(dto.blockers.length, 0);
 });
 
+test('a preview with no add-on beside the change ends none, and leaves the whole charge to pay', async () => {
+    const svc = new PlanChangePreviewService(
+        givenPlanCatalogSource(CATALOG),
+        buildEntitlement({ users: 3, members: 250, storageGb: 2 }, ['CORE_IDENTITY']),
+        buildSubPort(),
+        { snapshot: async () => ({ users: 2, members: 100, storageGb: 0.5 }) },
+        null,
+    );
+    const dto = await svc.preview('t1', 'STANDARD', 'MONTHLY', new Date('2026-05-15'));
+    assert.deepEqual(dto.addOnsEnding, []);
+    assert.deepEqual(dto.addOnsOverlapping, []);
+    assert.equal(dto.creditCurrency, null);
+    assert.equal(dto.dueNet, dto.proration?.prorataDeltaNet);
+    assert.ok(dto.dueNet > 0);
+    assert.equal(dto.creditToAccountNet, 0);
+});
+
 // @requirement SC-PLAN-026 — A version is sold from the moment it is published, not from the next start
 describe('a plan the operator publishes after the service was built', () => {
     const now = new Date('2026-05-15');

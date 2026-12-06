@@ -4,7 +4,11 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 
 import { SaaSiCatModule } from '../dist/platform/index.js';
-import { PlanChangePreviewService, TenantBillingModule } from '../dist/billing/index.js';
+import {
+    CoveredAddOnEndService,
+    PlanChangePreviewService,
+    TenantBillingModule,
+} from '../dist/billing/index.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
 import {
     FakeInstallationMarkRepository,
@@ -69,6 +73,17 @@ const CATALOG = {
             yearlyNet: 490,
             quotas: { users: 8 },
             features: ['CORE'],
+        },
+        // Ranked above Pro, and includes the feature every add-on here brings.
+        {
+            id: 'MAX',
+            name: 'Max',
+            tagline: '',
+            marketed: true,
+            monthlyNet: 99,
+            yearlyNet: 990,
+            quotas: { users: 8 },
+            features: ['CORE', 'EXTRA'],
         },
     ],
 };
@@ -345,6 +360,23 @@ const addOnBlockers = (dto) =>
     );
 
 // @requirement SC-CHG-024 — A plan change is refused while a booked add-on cannot run on the target plan
+describe('a plan change that includes an add-on, in a real container', () => {
+    test('the preview names the add-on it ends, and the module holds what ends it', async () => {
+        const { moduleRef } = await bootWithBookings([YEARLY_BOOKING]);
+        const preview = moduleRef.get(PlanChangePreviewService);
+
+        const dto = await preview.preview('t1', 'MAX', 'YEARLY', new Date('2026-06-15'));
+
+        assert.deepEqual(dto.blockers, []);
+        assert.deepEqual(
+            dto.addOnsEnding.map((ending) => [ending.subscriptionBundleId, ending.coveredBy]),
+            [['sb-1', 'Max']],
+        );
+        assert.ok(moduleRef.get(CoveredAddOnEndService), 'nothing in the module ends it');
+        await moduleRef.close();
+    });
+});
+
 describe('a plan change, and the add-ons booked, in a real container', () => {
     test('an add-on sold for Pro only blocks a move to Basic', async () => {
         const { moduleRef } = await bootWithBookings([PRO_ONLY_BOOKING]);
