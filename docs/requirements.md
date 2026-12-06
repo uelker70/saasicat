@@ -7784,6 +7784,7 @@ _Tested by:_
 
 - `packages/nest/tests/plan-change-preview.test.js`
     - preview returns UPGRADE STARTER→STANDARD with proration and feature diff
+    - a preview with no add-on beside the change ends none, and leaves the whole charge to pay
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
@@ -7887,6 +7888,7 @@ _Tested by:_
 
 - `packages/nest/tests/plan-change-preview.test.js`
     - preview returns UPGRADE STARTER→STANDARD with proration and feature diff
+    - a preview with no add-on beside the change ends none, and leaves the whole charge to pay
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
@@ -10496,6 +10498,7 @@ _Tested by:_
 
 - `packages/nest/tests/plan-change-preview.test.js`
     - preview returns UPGRADE STARTER→STANDARD with proration and feature diff
+    - a preview with no add-on beside the change ends none, and leaves the whole charge to pay
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
