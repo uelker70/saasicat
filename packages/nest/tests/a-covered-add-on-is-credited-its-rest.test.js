@@ -11,9 +11,9 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { invoiceGroupsOf, toCents } from '@saasicat/core';
+import { invoiceGroupsOf } from '@saasicat/core';
 
-import { anAccount, line, utc } from './helpers/charge-journal.js';
+import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
 
 const DMS = 'booking-1';
 const CHANGE = utc('2026-11-16');
@@ -88,18 +88,6 @@ const credits = (account) =>
             row.sourceRef,
             row.amountNet,
         ]);
-
-/** The invoice the charges booked at `at` under `contract` make: what each charges, and the total. */
-function invoiceAt(account, contract, at) {
-    const group = invoiceGroupsOf(account.ledger.rows).find(
-        (one) => one.contractId === contract.id && one.bookedAt.getTime() === at.getTime(),
-    );
-    if (!group) return null;
-    return {
-        charges: group.charges.map((charge) => [charge.origin, charge.source, charge.amountNet]),
-        totalNet: group.charges.reduce((sum, charge) => sum + toCents(charge.amountNet), 0) / 100,
-    };
-}
 
 describe('an add-on a change ends is credited its rest on the invoice of the change', () => {
     test('day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)', async () => {

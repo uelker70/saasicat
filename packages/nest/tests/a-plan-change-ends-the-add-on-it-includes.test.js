@@ -15,15 +15,13 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
-import { invoiceGroupsOf, toCents } from '@saasicat/core';
-
 import {
     CoveredAddOnEndService,
     PlanChangePreviewService,
     SubscriptionContractFreezeService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
-import { PARTIES, anAccount, line, utc } from './helpers/charge-journal.js';
+import { PARTIES, anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
@@ -419,18 +417,6 @@ const addOnHints = (preview) =>
     preview.warnings
         .filter((warning) => warning.code.startsWith('ADD_ON_'))
         .map((warning) => [warning.code, warning.params]);
-
-/** The invoice the charges booked at `at` under `contract`: each charge, and the total. */
-function invoiceAt(account, contract, at) {
-    const group = invoiceGroupsOf(account.ledger.rows).find(
-        (one) => one.contractId === contract.id && one.bookedAt.getTime() === at.getTime(),
-    );
-    if (!group) return null;
-    return {
-        charges: group.charges.map((charge) => [charge.origin, charge.source, charge.amountNet]),
-        totalNet: group.charges.reduce((sum, charge) => sum + toCents(charge.amountNet), 0) / 100,
-    };
-}
 
 const credits = (account) =>
     account.ledger.rows

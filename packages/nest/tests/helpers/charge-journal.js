@@ -7,7 +7,9 @@
 import {
     assertCorrectionsFitTheirCharges,
     correctedChargeIdsOf,
+    invoiceGroupsOf,
     subscriberChargeColumns,
+    toCents,
 } from '@saasicat/core';
 import { SubscriberAccountService, SubscriberChargeService } from '../../dist/billing/index.js';
 import { FakeSubscriptionContractRepository } from '../../dist/testing/index.js';
@@ -54,6 +56,22 @@ export function line(kind, sourceKey, priceNet, overrides = {}) {
         quotaEffectsSnapshot: {},
         metadata: null,
         ...overrides,
+    };
+}
+
+/**
+ * The invoice the charges of `account` booked at `at` under `contract` make,
+ * as `invoiceGroupsOf` groups them: each charge as `[origin, source, amount]`,
+ * and the total — or null where they make none.
+ */
+export function invoiceAt(account, contract, at) {
+    const group = invoiceGroupsOf(account.ledger.rows).find(
+        (one) => one.contractId === contract.id && one.bookedAt.getTime() === at.getTime(),
+    );
+    if (!group) return null;
+    return {
+        charges: group.charges.map((charge) => [charge.origin, charge.source, charge.amountNet]),
+        totalNet: group.charges.reduce((sum, charge) => sum + toCents(charge.amountNet), 0) / 100,
     };
 }
 
