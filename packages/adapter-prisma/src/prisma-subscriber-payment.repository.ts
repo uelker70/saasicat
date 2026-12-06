@@ -512,6 +512,18 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
         return rows.map(toSubscriberPaymentRecord);
     }
 
+    async listRefundsByPayments(
+        paymentIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<SubscriberRefundRecord[]> {
+        if (paymentIds.length === 0) return [];
+        const rows = await this.db(tx).subscriberRefund.findMany({
+            where: { paymentId: { in: [...paymentIds] } },
+            orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+        });
+        return rows.map(toSubscriberRefundRecord);
+    }
+
     async owedBy(invoiceId: string, tx?: TransactionContext): Promise<number | null> {
         const db = this.db(tx);
         const invoice = await readInvoice(db, invoiceId);

@@ -1,7 +1,8 @@
 // Whether a subscriber with no tenant left still keeps its contact data and
 // payment methods is decided from what is left between it and the operator: a
 // charge no invoice names yet, an invoice that still owes, a credit still to be
-// paid out, a payment that can still be reversed. One service reads that, for
+// paid out, a refund the gateway has not settled, a payment that can still be
+// reversed. One service reads that, for
 // the run that reduces a subscriber and for the record that shows why it has
 // not been — read twice, the record would one day call a subscriber due that
 // the run keeps. The run decides in the transaction that closes a reduction,
@@ -20,7 +21,7 @@ import {
     clockAt,
     clockFrom,
 } from './helpers/invoice-collection.js';
-import { reversibleUntilOf } from './helpers/subscriber-payments.js';
+import { paidASecondTime, refundOfAll } from './helpers/subscriber-payments.js';
 import { TransactionsHeldToTheirConnection } from './helpers/transactions-held-to-their-connection.js';
 
 /** When the tenant of the subscriber was deleted and its link ended. */
@@ -69,6 +70,16 @@ async function aFormerSubscriber({ holds = true, linked = false, without = [] } 
             const [payment] = await installation.payments.listPaymentsByInvoice(invoice.id);
             assert.ok(payment, 'the invoice was not paid');
             return { invoice, payment };
+        },
+        /**
+         * The February invoice paid by the card, and paid a second time by
+         * `pi_twice`: nothing is owed any more, so all of the second is a
+         * credit.
+         */
+        async paidTwice() {
+            const paid = await this.paid();
+            const at = after(FIRST_RUN, { minutes: 45 });
+            return { ...paid, twice: await paidASecondTime(installation, paid, at) };
         },
     };
 }
@@ -182,20 +193,7 @@ describe('what keeps a subscriber', () => {
 
     test('is a credit still to be paid out, beside the payment that left it', async () => {
         const subscriber = await aFormerSubscriber();
-        const { invoice, payment } = await subscriber.paid();
-        // Paid a second time: nothing is owed any more, so all of it is a credit.
-        const at = after(FIRST_RUN, { minutes: 45 });
-        await subscriber.payments.recordPayment({
-            invoiceId: invoice.id,
-            collectionId: subscriber.collections.attempts[0].id,
-            gatewayAccount: payment.gatewayAccount,
-            provider: 'stripe',
-            gatewayRef: 'pi_twice',
-            amount: invoice.totalGross,
-            currency: 'EUR',
-            at,
-            reversibleUntil: reversibleUntilOf(at),
-        });
+        const { invoice } = await subscriber.paidTwice();
 
         const reading = await subscriber.read(after(FIRST_RUN, { minutes: 50 }));
 
@@ -207,6 +205,83 @@ describe('what keeps a subscriber', () => {
         const [credit] = reading.claims;
         assert.deepEqual([credit.open, credit.currency], [invoice.totalGross, 'EUR']);
     });
+});
+
+// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+describe('a refund of a credit', () => {
+    clockFrom(FIRST_RUN);
+
+    /**
+     * A former subscriber that paid twice, with all of its credit refunded at
+     * the gateway, reported as `status`, and a moment after the reversal
+     * period of either payment has ended. The refund pays back the second
+     * payment, which left the credit, unless `ofTheFirst` says otherwise.
+     */
+    async function refunded(status, { ofTheFirst = false } = {}) {
+        const subscriber = await aFormerSubscriber();
+        const { invoice, payment, twice } = await subscriber.paidTwice();
+        const paidBack = ofTheFirst ? payment : twice;
+        const at = after(FIRST_RUN, { hours: 1 });
+        const recorded = await subscriber.payments.recordRefund(
+            refundOfAll(paidBack, 'PENDING', at),
+        );
+        if (status !== 'PENDING') {
+            await subscriber.payments.recordRefund(
+                refundOfAll(paidBack, status, after(at, { days: 3 })),
+            );
+        }
+        const ended = new Date(
+            Math.max(payment.reversibleUntil.getTime(), twice.reversibleUntil.getTime()),
+        );
+        return { ...subscriber, invoice, refund: recorded.refund, ended };
+    }
+
+    test('not yet settled at the gateway keeps the subscriber after every payment’s period, by its amount', async () => {
+        const { read, invoice, refund, ended } = await refunded('PENDING');
+
+        const reading = await read(ended);
+
+        const claims = [
+            {
+                kind: 'refund-pending',
+                refundId: refund.id,
+                amount: invoice.totalGross,
+                currency: 'EUR',
+            },
+        ];
+        assert.deepEqual(reading, { verdict: { kind: 'held', claims }, claims });
+    });
+
+    test('of the first payment keeps it just as one of the payment that left the credit', async () => {
+        const { read, refund, ended } = await refunded('PENDING', { ofTheFirst: true });
+
+        const reading = await read(ended);
+
+        assert.deepEqual(
+            reading.claims.map((claim) => [claim.kind, claim.refundId]),
+            [['refund-pending', refund.id]],
+        );
+    });
+
+    test('that succeeded keeps nothing', async () => {
+        const { read, ended } = await refunded('SUCCEEDED');
+
+        assert.deepEqual(await read(ended), { verdict: { kind: 'due' }, claims: [] });
+    });
+
+    for (const [status, what] of [
+        ['FAILED', 'failed'],
+        ['CANCELED', 'was canceled'],
+    ]) {
+        test(`that ${what} keeps the subscriber by the credit it opened again, and by nothing else`, async () => {
+            const { read, invoice, ended } = await refunded(status);
+
+            const reading = await read(ended);
+
+            assert.deepEqual(kindsOf(reading), ['credit-to-refund']);
+            assert.equal(reading.claims[0].open, invoice.totalGross);
+        });
+    }
 });
 
 describe('a schema that does not adopt a store', () => {

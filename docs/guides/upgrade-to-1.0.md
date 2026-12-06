@@ -6352,8 +6352,8 @@ subscriber without a tenant keeps its contact data
 What it means for code of your own:
 
 - **A `SubscriberPaymentRepository` of your own** takes `reversibleUntil` in `recordPayment` and
-  adds `listBySubscriber`, `typesInUse` and `listSettlements`; a `SubscriberLedgerRepository` adds
-  `listBySubscriber`. The compiler names each.
+  adds `listBySubscriber`, `listRefundsByPayments`, `typesInUse` and `listSettlements`; a
+  `SubscriberLedgerRepository` adds `listBySubscriber`. The compiler names each.
 - **A payment keeps the period of the day it was recorded on.** Changing `reversalDays` later moves
   no earlier payment's end.
 - **Requirement identifiers** you wrote down: `SC-CFG-039` is new.

@@ -11119,6 +11119,89 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
+        // @requirement SC-PRIV-028
+        test('the refunds of payments are listed whatever their status, the first first, and none of a payment not asked for', async (t) => {
+            const account = await withTwoCredits(t, 'tenant-refund-listed');
+            if (!account) return;
+            const other = await payable(t, 'tenant-refund-listed-other');
+            if (!other) return;
+            const { payments } = account;
+            const over = await payments.findPaymentByRef('stripe-main', 'pi_over');
+            assert.ok(over, 'the payment that left the newer credit was not recorded');
+            const elsewhere = await other.payments.recordPayment(
+                other.paymentOf(other.attempts[0]!, 'pi_other', other.grosses[0]!),
+            );
+            assert.ok(elsewhere, 'the other subscriber’s payment was not recorded');
+
+            assert.deepEqual(await payments.listRefundsByPayments([over.id]), []);
+            assert.deepEqual(await payments.listRefundsByPayments([]), []);
+
+            // Recorded out of order: the later refund first.
+            const day = (iso: string) => new Date(`2026-02-${iso}.000Z`);
+            await payments.recordRefund(
+                refundOf('re_later', 'pi_over', 2, 'PENDING', day('11T09:00:00')),
+            );
+            await payments.recordRefund(
+                refundOf('re_first', 'pi_over', 1, 'PENDING', day('10T09:00:00')),
+            );
+            await payments.recordRefund(
+                refundOf('re_first', 'pi_over', 1, 'SUCCEEDED', day('12T09:00:00')),
+            );
+            await payments.recordRefund(
+                refundOf('re_failed', 'pi_over', 3, 'FAILED', day('11T10:00:00')),
+            );
+            await other.payments.recordRefund(
+                refundOf('re_other', 'pi_other', 1, 'PENDING', day('13T09:00:00')),
+            );
+
+            assert.deepEqual(
+                (await payments.listRefundsByPayments([over.id])).map((each) => [
+                    each.gatewayRef,
+                    each.paymentId,
+                    each.amount,
+                    each.currency,
+                    each.status,
+                ]),
+                [
+                    ['re_first', over.id, 1, 'EUR', 'SUCCEEDED'],
+                    ['re_later', over.id, 2, 'EUR', 'PENDING'],
+                    ['re_failed', over.id, 3, 'EUR', 'FAILED'],
+                ],
+            );
+            assert.deepEqual(
+                (await payments.listRefundsByPayments([elsewhere.payment.id, over.id])).map(
+                    (each) => each.gatewayRef,
+                ),
+                ['re_first', 're_later', 're_failed', 're_other'],
+            );
+        });
+
+        test('the refunds of payments are read on the transaction that recorded one', async (t) => {
+            // Reducing a subscriber reads its refunds on the transaction that
+            // holds it; a read beside it runs on another connection, where
+            // nothing the transaction wrote is seen.
+            if (!harness.adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const account = await withTwoCredits(t, 'tenant-refund-listed-on-its-transaction');
+            if (!account) return;
+            const { payments } = account;
+            const over = await payments.findPaymentByRef('stripe-main', 'pi_over');
+            assert.ok(over, 'the payment that left the newer credit was not recorded');
+
+            const read = await harness.adapter.transactionRunner.run(async (tx) => {
+                await payments.recordRefund(refundOf('re_1', 'pi_over', 3), tx);
+                return payments.listRefundsByPayments([over.id], tx);
+            });
+
+            assert.deepEqual(
+                read.map((each) => [each.gatewayRef, each.status]),
+                [['re_1', 'PENDING']],
+                'the read did not see what its transaction wrote',
+            );
+        });
+
         // @requirement SC-PRIC-083
         test('two refunds at the same moment never pay one credit out twice', async (t) => {
             const account = await withTwoCredits(t, 'tenant-refund-race');

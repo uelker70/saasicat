@@ -76,6 +76,10 @@ function claimLine(
             return formatMessage(template, { number: claim.number });
         case 'credit-to-refund':
             return formatMessage(template, { amount: writers.money(claim.open, claim.currency) });
+        case 'refund-pending':
+            return formatMessage(template, {
+                amount: writers.money(claim.amount, claim.currency),
+            });
         case 'payment-reversible':
             return formatMessage(template, { day: writers.day(claim.lastDay) });
     }

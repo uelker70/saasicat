@@ -4385,6 +4385,12 @@ export function createMemoryHarness() {
                 .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1))
                 .map((row) => toSubscriberPaymentRecord(structuredClone(row)));
         },
+        async listRefundsByPayments(paymentIds) {
+            return state.refunds
+                .filter((row) => paymentIds.includes(row.paymentId))
+                .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1))
+                .map((row) => toSubscriberRefundRecord(structuredClone(row)));
+        },
         async owedBy(invoiceId) {
             const invoice = state.invoices.find((row) => row.id === invoiceId);
             return invoice ? owedOnInvoice(invoice) : null;

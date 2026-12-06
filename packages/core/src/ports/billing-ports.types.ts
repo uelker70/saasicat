@@ -74,6 +74,7 @@ import type {
     SubscriberCreditRecord,
     SubscriberCreditStanding,
     SubscriberPaymentRecord,
+    SubscriberRefundRecord,
 } from '../subscriber-payment.types.js';
 import type {
     ClosedReconciliationCase,
@@ -1440,6 +1441,16 @@ export interface SubscriberPaymentRepository {
         subscriberId: string,
         tx?: TransactionContext,
     ): Promise<SubscriberPaymentRecord[]>;
+
+    /**
+     * Every refund recorded against any of `paymentIds`, whatever its status,
+     * the first first, in one read: what keeps the subscriber's contact data
+     * while a refund is not settled at the gateway.
+     */
+    listRefundsByPayments(
+        paymentIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<SubscriberRefundRecord[]>;
 
     /** What an invoice still owes after what is settled against it; `null` where it does not exist. */
     owedBy(invoiceId: string, tx?: TransactionContext): Promise<number | null>;

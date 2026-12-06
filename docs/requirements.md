@@ -27301,10 +27301,15 @@ _Tested by:_
           before its credit exists
         - an amount the subscriber is owed › by that invoice’s credit is the credit’s, never both
         - an amount the subscriber is owed › as a credit with ${open} open is ${claims} claim(s)
+        - a refund › ${status.toLowerCase()} at the gateway is ${claims} claim(s)
+        - a refund › not yet settled is a claim of its whole amount
+        - a refund › that failed holds by the credit it opened again, and by nothing else
+        - a refund › of a credit already refunded once holds while it is not settled, the first not
+        - a refund › of part of a credit holds beside what is still open of it
         - a payment › is a claim through the last moment of its last day
         - a payment › is none ${what}
         - a payment › made long ago by direct debit holds after a newer card payment has ended
-        - is named charges first, then invoices, credits and payments
+        - is named charges first, then invoices, credits, refunds and payments
     - whether a subscriber is to be reduced
         - with ${state}: ${expected.kind}
     - where a subscriber’s reduction stands
@@ -27327,6 +27332,7 @@ _Tested by:_
     - a claim, as the operator reads it
         - names an invoice that owes by its number, with what it owes and in which currency
         - names an invoice to refund by its number, and a credit by what is open of it
+        - names a refund the gateway has not settled by its amount and currency
         - names charges on no invoice yet by the day they were booked on, in the installation’s zone
         - names the last whole day a payment can be reversed on, in the installation’s zone
         - carries no identifier of the platform’s or of a gateway
@@ -27363,6 +27369,8 @@ _Tested by:_
         - keeps everything to the last moment its payment can be reversed, and is reduced at the end
           of it
         - keeps everything while its invoice still owes, whatever the day
+        - keeps everything while a refund of its credit is not settled at the gateway, and is
+          reduced once it succeeded
         - is no candidate while a tenant is linked to it
     - the installation's mark
         - holds every reduction in a database that is not marked: nothing is begun, no gateway is
@@ -27398,6 +27406,7 @@ _Tested by:_
     - what a subscriber without a tenant still keeps, as the operator reads it
         - is kept by a payment that can still be reversed, named by the last whole day of its period
         - is kept by an invoice that still owes, named by its number, what it owes and its currency
+        - is kept by a refund the gateway has not settled, named by its amount and currency
         - is due from the moment the last reversal period ends, as the run reads it
         - says what was forgotten once the run reduced it, in numbers and with no reference
         - is held in a database that is not marked as the installation’s, as the run holds it
@@ -27424,6 +27433,12 @@ _Tested by:_
         - is an invoice that still owes, with what it owes, and no longer its charges
         - is a payment to the last moment before its reversal period ends, and not at its end
         - is a credit still to be paid out, beside the payment that left it
+    - a refund of a credit
+        - not yet settled at the gateway keeps the subscriber after every payment’s period, by its
+          amount
+        - of the first payment keeps it just as one of the payment that left the credit
+        - that succeeded keeps nothing
+        - that ${what} keeps the subscriber by the credit it opened again, and by nothing else
 - `packages/payment-stripe/tests/a-customer-is-forgotten-at-stripe.test.js`
     - a customer is forgotten at Stripe
         - each payment method is detached, then the customer is deleted

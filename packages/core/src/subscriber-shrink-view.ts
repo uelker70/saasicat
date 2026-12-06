@@ -41,6 +41,8 @@ function claimOf(claim: SubscriberClaim, timeZone: string): AdminSubscriberClaim
             return { kind: claim.kind, number: claim.number };
         case 'credit-to-refund':
             return { kind: claim.kind, open: claim.open, currency: claim.currency };
+        case 'refund-pending':
+            return { kind: claim.kind, amount: claim.amount, currency: claim.currency };
         case 'payment-reversible':
             return { kind: claim.kind, lastDay: lastWholeDayBefore(claim.until, timeZone) };
     }

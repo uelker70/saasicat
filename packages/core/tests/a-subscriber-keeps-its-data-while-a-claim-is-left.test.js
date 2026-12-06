@@ -1,8 +1,9 @@
 // Whether a subscriber with no live tenant still keeps its contact data and
 // payment methods: decided once from what is left between it and the
 // operator — a charge not yet on an invoice, an invoice that still owes, an
-// amount still to be refunded, a payment that can still be reversed — for the
-// run that reduces the subscriber and for the record that shows why it has not.
+// amount still to be refunded, a refund the gateway has not settled, a payment
+// that can still be reversed — for the run that reduces the subscriber and for
+// the record that shows why it has not.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,6 +79,10 @@ function credit(id, open, origin = { kind: 'payment', paymentId: 'pay-1' }) {
     };
 }
 
+function refund(id, amount, status = 'PENDING') {
+    return { id, amount, currency: 'EUR', status };
+}
+
 function payment(id, reversibleUntil) {
     return { id, reversibleUntil: at(reversibleUntil) };
 }
@@ -88,6 +93,7 @@ function claimsOf({
     invoices = [],
     settlements = [],
     credits = [],
+    refunds = [],
     payments = [],
     now = NOW,
 } = {}) {
@@ -95,6 +101,7 @@ function claimsOf({
         uninvoicedCharges: charges,
         invoices: invoiceStandingsOf({ invoices, settlements, credits }, CLOCK),
         credits,
+        refunds,
         payments,
         now,
     });
@@ -198,6 +205,7 @@ describe('what is left between a subscriber and the operator', () => {
                     uninvoicedCharges: [],
                     invoices: [{ invoice: invoice('1', 59), standing }],
                     credits: [],
+                    refunds: [],
                     payments: [],
                     now: NOW,
                 });
@@ -228,6 +236,59 @@ describe('what is left between a subscriber and the operator', () => {
                 assert.equal(claimsOf({ credits: [credit('cr-1', open)] }).length, claims);
             });
         }
+    });
+
+    describe('a refund', () => {
+        // A refund pays its credits out when it is reported, whatever its
+        // status, and gives them back when it fails or is canceled: while the
+        // gateway has not settled it, nothing open on a credit shows it.
+        for (const [status, claims] of [
+            ['PENDING', 1],
+            ['SUCCEEDED', 0],
+            ['FAILED', 0],
+            ['CANCELED', 0],
+        ]) {
+            test(`${status.toLowerCase()} at the gateway is ${claims} claim(s)`, () => {
+                assert.equal(claimsOf({ refunds: [refund('re-1', 40, status)] }).length, claims);
+            });
+        }
+
+        test('not yet settled is a claim of its whole amount', () => {
+            assert.deepEqual(claimsOf({ refunds: [refund('re-1', 40)] }), [
+                { kind: 'refund-pending', refundId: 're-1', amount: 40, currency: 'EUR' },
+            ]);
+        });
+
+        test('that failed holds by the credit it opened again, and by nothing else', () => {
+            const read = claimsOf({
+                credits: [credit('cr-1', 40)],
+                refunds: [refund('re-1', 40, 'FAILED')],
+            });
+            assert.deepEqual(read, [
+                { kind: 'credit-to-refund', creditId: 'cr-1', open: 40, currency: 'EUR' },
+            ]);
+        });
+
+        test('of a credit already refunded once holds while it is not settled, the first not', () => {
+            const read = claimsOf({
+                refunds: [refund('re-1', 25, 'SUCCEEDED'), refund('re-2', 15)],
+            });
+            assert.deepEqual(
+                read.map(({ kind, refundId }) => [kind, refundId]),
+                [['refund-pending', 're-2']],
+            );
+        });
+
+        test('of part of a credit holds beside what is still open of it', () => {
+            const read = claimsOf({
+                credits: [credit('cr-1', 10)],
+                refunds: [refund('re-1', 30)],
+            });
+            assert.deepEqual(read, [
+                { kind: 'credit-to-refund', creditId: 'cr-1', open: 10, currency: 'EUR' },
+                { kind: 'refund-pending', refundId: 're-1', amount: 30, currency: 'EUR' },
+            ]);
+        });
     });
 
     describe('a payment', () => {
@@ -266,16 +327,23 @@ describe('what is left between a subscriber and the operator', () => {
         });
     });
 
-    test('is named charges first, then invoices, credits and payments', () => {
+    test('is named charges first, then invoices, credits, refunds and payments', () => {
         const read = claimsOf({
             payments: [payment('pay-9', '2027-01-01T00:00:00Z')],
+            refunds: [refund('re-1', 5)],
             credits: [credit('cr-1', 5)],
             invoices: [invoice('1', 59)],
             charges: [charge('ch-1', 49)],
         });
         assert.deepEqual(
             read.map(({ kind }) => kind),
-            ['charge-to-invoice', 'invoice-owed', 'credit-to-refund', 'payment-reversible'],
+            [
+                'charge-to-invoice',
+                'invoice-owed',
+                'credit-to-refund',
+                'refund-pending',
+                'payment-reversible',
+            ],
         );
     });
 });

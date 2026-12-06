@@ -5,8 +5,12 @@
 // time would one day call a subscriber due that the run keeps.
 //
 // A claim is left while a charge is not yet on an invoice, while an invoice
-// still owes, while the subscriber is still to be refunded and while a payment
-// can still be reversed. Each payment holds until the end of its own period,
+// still owes, while the subscriber is still to be refunded, while a refund is
+// not settled at the gateway and while a payment can still be reversed. A
+// refund pays its credits out as soon as it is reported and gives them back
+// only if it fails or is canceled, so while it is pending no credit shows what
+// may still come back: the refund holds by itself until the gateway settles
+// it. Each payment holds until the end of its own period,
 // so an older direct debit with a long period holds after a newer card payment
 // with a short one has ended. The reading errs towards keeping the data a
 // little longer rather than losing a claim: whatever is reported later, after
@@ -14,7 +18,10 @@
 
 import type { InvoiceStanding, StandingInvoice } from './invoice-standing.js';
 import type { SubscriberChargeRecord } from './subscriber-ledger.types.js';
-import type { SubscriberCreditStanding } from './subscriber-payment.types.js';
+import type {
+    SubscriberCreditStanding,
+    SubscriberRefundRecord,
+} from './subscriber-payment.types.js';
 import { invoiceGroupsOf } from './subscription-invoice-draft.js';
 
 /** One thing that keeps a subscriber's contact data and payment methods. */
@@ -42,6 +49,13 @@ export type SubscriberClaim =
           readonly open: number;
           readonly currency: string;
       }
+    /** A refund of `amount`, of `currency`, that the gateway has not settled yet. */
+    | {
+          readonly kind: 'refund-pending';
+          readonly refundId: string;
+          readonly amount: number;
+          readonly currency: string;
+      }
     /** A payment that can be reversed before `until` (`reversalPeriodOf`). */
     | { readonly kind: 'payment-reversible'; readonly paymentId: string; readonly until: Date };
 
@@ -66,6 +80,11 @@ export interface SubscriberClaimInputs {
     }[];
     /** Every credit of the subscriber's with what is still open of it. */
     readonly credits: readonly SubscriberCreditStanding[];
+    /** Every refund of the subscriber's payments, with where it stands at the gateway. */
+    readonly refunds: readonly Pick<
+        SubscriberRefundRecord,
+        'id' | 'amount' | 'currency' | 'status'
+    >[];
     /** Every payment of the subscriber's. */
     readonly payments: readonly ReversiblePayment[];
     readonly now: Date;
@@ -73,8 +92,8 @@ export interface SubscriberClaimInputs {
 
 /**
  * What is still left between the subscriber and the operator at `now`:
- * charges first, then invoices, credits and payments, each in the order
- * given. An invoice whose total is negative counts by its own amount until
+ * charges first, then invoices, credits, refunds and payments, each in the
+ * order given. An invoice whose total is negative counts by its own amount until
  * the credit it gives rise to is recorded, and by that credit afterwards,
  * never both. A cancelled invoice, a cancellation invoice and an invoice of
  * nothing owe nothing.
@@ -106,6 +125,11 @@ export function subscriberClaimsOf(inputs: SubscriberClaimInputs): SubscriberCla
                           currency: credit.currency,
                       },
                   ]
+                : [],
+        ),
+        ...inputs.refunds.flatMap(({ id, amount, currency, status }): SubscriberClaim[] =>
+            status === 'PENDING'
+                ? [{ kind: 'refund-pending', refundId: id, amount, currency }]
                 : [],
         ),
         ...inputs.payments.flatMap(({ id, reversibleUntil }): SubscriberClaim[] =>

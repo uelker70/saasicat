@@ -18,12 +18,13 @@ address but the country, its payment methods and the recipients of the notices
 it was sent, and deletes its customer at the payment gateway first
 (`SC-PRIV-028`, which supersedes `SC-PRIV-013`). A claim keeps everything
 until then: a charge not yet on an invoice, an invoice that is open or still
-to be refunded, a credit still to be paid out, and every payment until the end
-of its own reversal period. The quarter-hourly run does it after the
-deletions, in a database marked as the installation's only, records each
-reduction with the subscriber in numbers, and goes on where a run stopped. The
-subscriber's record shows what is still kept, which claim keeps it — by the
-invoice, the amount and the day — and what was forgotten when.
+to be refunded, a credit still to be paid out, a refund the gateway has not
+settled yet, and every payment until the end of its own reversal period. The
+quarter-hourly run does it after the deletions, in a database marked as the
+installation's only, records each reduction with the subscriber in numbers,
+and goes on where a run stopped. The subscriber's record shows what is still
+kept, which claim keeps it — by the invoice, the amount and the day — and what
+was forgotten when.
 
 Breaking, each step in the upgrade guide under "A payment method needs its
 reversal period" and "A subscriber is reduced once no claim is left":

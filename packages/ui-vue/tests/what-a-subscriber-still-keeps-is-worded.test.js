@@ -79,6 +79,7 @@ describe('where a subscriber’s reduction stands, in words', () => {
                 { kind: 'charge-to-invoice', bookedOn: '2026-12-01' },
                 { kind: 'invoice-to-refund', number: 'RE-2026-0013' },
                 { kind: 'credit-to-refund', open: 20, currency: 'CHF' },
+                { kind: 'refund-pending', amount: 40, currency: 'EUR' },
             ],
         });
 
@@ -90,6 +91,7 @@ describe('where a subscriber’s reduction stands, in words', () => {
             'Charges of [2026-12-01] are on no invoice yet.',
             'Invoice RE-2026-0013 is still to be refunded.',
             'A credit of 20 CHF is still to be paid out.',
+            'A refund of 40 EUR is not yet completed at the payment gateway.',
         ]);
     });
 
@@ -166,6 +168,14 @@ describe('where a subscriber’s reduction stands, in words', () => {
                 LABELS_DE,
             ).items[0],
             'Rechnung RE-1 ist mit 5 EUR offen.',
+        );
+        assert.equal(
+            wordingOf(
+                { kind: 'held', claims: [{ kind: 'refund-pending', amount: 40, currency: 'EUR' }] },
+                DE,
+                LABELS_DE,
+            ).items[0],
+            'Eine Erstattung von 40 EUR ist beim Zahlungsdienst noch nicht abgeschlossen.',
         );
     });
 

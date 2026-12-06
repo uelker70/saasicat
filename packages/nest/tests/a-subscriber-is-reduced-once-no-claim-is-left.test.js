@@ -14,6 +14,7 @@ import { SHRINK_CLAIM_LEASE_MS, SHRINK_GATEWAY_TIMEOUT_MS } from '../dist/billin
 import { FakeTransactionRunner } from '../dist/testing/index.js';
 import { FIRST_RUN, after, clockAt, clockFrom } from './helpers/invoice-collection.js';
 import { MAIN_ACCOUNT } from './helpers/payments.js';
+import { paidASecondTime, refundOfAll } from './helpers/subscriber-payments.js';
 import { LATER, OLD_ACCOUNT, UNLINKED, aFormerCustomer } from './helpers/subscriber-shrinks.js';
 
 const NOTHING = { shrunk: 0, held: 0, halted: 0, failed: 0, abandoned: 0 };
@@ -125,6 +126,26 @@ describe('a subscriber something is still left with', () => {
         assert.deepEqual(customer.asked, []);
         assert.equal(customer.methods().length, 1);
         assert.deepEqual(customer.audits, []);
+    });
+
+    test('keeps everything while a refund of its credit is not settled at the gateway, and is reduced once it succeeded', async () => {
+        const customer = await aFormerCustomer();
+        // All of the second payment is a credit, refunded at the gateway:
+        // reported pending first.
+        const twice = await paidASecondTime(customer, customer, after(FIRST_RUN, { minutes: 45 }));
+        const refund = (status, at) =>
+            customer.payments.recordRefund(refundOfAll(twice, status, at));
+        await refund('PENDING', after(FIRST_RUN, { hours: 1 }));
+
+        assert.deepEqual(await customer.run(), { ...NOTHING, held: 1 });
+        assert.deepEqual(customer.asked, []);
+        assert.ok((await customer.kept()).invoiceEmail);
+
+        await refund('SUCCEEDED', after(FIRST_RUN, { days: 3 }));
+        assert.deepEqual(await customer.run(after(LATER, { minutes: 15 })), {
+            ...NOTHING,
+            shrunk: 1,
+        });
     });
 
     test('is no candidate while a tenant is linked to it', async () => {

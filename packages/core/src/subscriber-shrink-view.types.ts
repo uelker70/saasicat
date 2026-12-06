@@ -23,6 +23,8 @@ export type AdminSubscriberClaim =
     | { kind: 'invoice-to-refund'; number: string }
     /** A credit of which `open` of `currency` is still to be paid out. */
     | { kind: 'credit-to-refund'; open: number; currency: string }
+    /** A refund of `amount` of `currency` that the gateway has not settled yet. */
+    | { kind: 'refund-pending'; amount: number; currency: string }
     /** A payment that can still be reversed; the last whole day of its period. */
     | { kind: 'payment-reversible'; lastDay: CalendarDay };
 

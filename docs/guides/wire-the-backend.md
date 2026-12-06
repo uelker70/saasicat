@@ -3091,9 +3091,10 @@ The deletion of a tenant leaves its subscriber's commercial record whole, and wi
 subscriber's invoice email, its address and its payment methods — for as long as something is still
 left between the subscriber and you, and no longer (`SC-PRIV-028`). A claim is left while a charge
 is not yet on an invoice, while an invoice is open or still to be refunded, while a credit is still
-to be paid out, and while a payment can still be reversed: each payment holds until the end of its
-own period, counted from the day it was recorded by `payments.reversalDays` as the setting stood
-that day, so an older direct debit holds after a newer card payment has ended.
+to be paid out or a refund of it is not yet settled at the gateway, and while a payment can still be
+reversed: each payment holds until the end of its own period, counted from the day it was recorded
+by `payments.reversalDays` as the setting stood that day, so an older direct debit holds after a
+newer card payment has ended.
 
 Once no claim is left and no tenant is linked, the quarter-hourly run reduces the subscriber, after
 the deletions (`SubscriberShrinkService.shrinkDue`):

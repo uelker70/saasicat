@@ -37,11 +37,11 @@ export interface SubscriberClaimsReading {
  * Reads what the rule of a subscriber's claims is decided from
  * (`subscriberClaimsOf`), for the run that reduces a subscriber and for the
  * record that shows why it has not been: its charges on no invoice yet, its
- * invoices with their standings, its credits and its payments.
+ * invoices with their standings, its credits, its payments and their refunds.
  *
  * A store the schema does not adopt holds nothing for any subscriber: without
  * a charge journal there is no charge to invoice, without invoices none owes,
- * without payments none can be reversed.
+ * without payments none can be reversed or refunded.
  */
 @Injectable()
 export class SubscriberClaimsReadingService {
@@ -63,7 +63,7 @@ export class SubscriberClaimsReadingService {
         @Inject(SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN)
         private readonly payments: Pick<
             SubscriberPaymentRepository,
-            'listSettlements' | 'listCredits' | 'listBySubscriber'
+            'listSettlements' | 'listCredits' | 'listBySubscriber' | 'listRefundsByPayments'
         > | null = null,
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
@@ -92,11 +92,18 @@ export class SubscriberClaimsReadingService {
                       tx,
                   )
                 : { standings: [], credits: [] };
+        const payments = (await this.payments?.listBySubscriber(subscriberId, tx)) ?? [];
+        const refunds =
+            (await this.payments?.listRefundsByPayments(
+                payments.map((payment) => payment.id),
+                tx,
+            )) ?? [];
         const claims = subscriberClaimsOf({
             uninvoicedCharges: await this.uninvoicedChargesOf(subscriberId, tx),
             invoices: standings,
             credits,
-            payments: (await this.payments?.listBySubscriber(subscriberId, tx)) ?? [],
+            refunds,
+            payments,
             now,
         });
         const verdict = subscriberShrinkVerdict({

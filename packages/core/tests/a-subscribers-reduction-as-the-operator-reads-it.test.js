@@ -51,6 +51,13 @@ describe('a claim, as the operator reads it', () => {
         );
     });
 
+    test('names a refund the gateway has not settled by its amount and currency', () => {
+        assert.deepEqual(
+            claimOf({ kind: 'refund-pending', refundId: 're-1', amount: 40, currency: 'EUR' }),
+            { kind: 'refund-pending', amount: 40, currency: 'EUR' },
+        );
+    });
+
     test('names charges on no invoice yet by the day they were booked on, in the installation’s zone', () => {
         assert.deepEqual(
             claimOf({
@@ -92,12 +99,13 @@ describe('a claim, as the operator reads it', () => {
                 { kind: 'invoice-owed', invoiceId: 'inv-1', number: 'N', owed: 1, currency: 'EUR' },
                 { kind: 'invoice-to-refund', invoiceId: 'inv-2', number: 'M' },
                 { kind: 'credit-to-refund', creditId: 'cr-1', open: 1, currency: 'EUR' },
+                { kind: 'refund-pending', refundId: 're-1', amount: 1, currency: 'EUR' },
                 { kind: 'payment-reversible', paymentId: 'pay-1', until: at('2027-05-03') },
             ],
         }).claims;
 
         const keys = new Set(claims.flatMap((claim) => Object.keys(claim)));
-        for (const key of ['subscriptionId', 'invoiceId', 'creditId', 'paymentId']) {
+        for (const key of ['subscriptionId', 'invoiceId', 'creditId', 'refundId', 'paymentId']) {
             assert.equal(keys.has(key), false, `${key} is handed out`);
         }
     });

@@ -4432,6 +4432,13 @@ components:
                       open: { type: number }
                       currency: { type: string }
                 - type: object
+                  required: [kind, amount, currency]
+                  description: A refund the payment gateway has not settled yet.
+                  properties:
+                      kind: { type: string, enum: [refund-pending] }
+                      amount: { type: number }
+                      currency: { type: string }
+                - type: object
                   required: [kind, lastDay]
                   properties:
                       kind: { type: string, enum: [payment-reversible] }

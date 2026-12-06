@@ -14,6 +14,7 @@ import { InstallationMarkService, SubscriberShrinkReadingService } from '../dist
 import { THIS_INSTALLATION } from './helpers/installation-mark.js';
 import { COLLECTING_SETTINGS, FIRST_RUN, after, clockFrom } from './helpers/invoice-collection.js';
 import { MAIN_ACCOUNT } from './helpers/payments.js';
+import { paidASecondTime, refundOfAll } from './helpers/subscriber-payments.js';
 import { LATER, OLD_ACCOUNT, aFormerCustomer } from './helpers/subscriber-shrinks.js';
 
 const ZONE = installationZoneOf(COLLECTING_SETTINGS);
@@ -65,6 +66,21 @@ describe('what a subscriber without a tenant still keeps, as the operator reads 
             ['invoice-owed', customer.invoice.number, customer.invoice.currency, true],
         );
         assert.deepEqual(Object.keys(claim).sort(), ['currency', 'kind', 'number', 'owed']);
+    });
+
+    test('is kept by a refund the gateway has not settled, named by its amount and currency', async () => {
+        const customer = await aFormerCustomer();
+        const twice = await paidASecondTime(customer, customer, after(FIRST_RUN, { minutes: 45 }));
+        await customer.payments.recordRefund(
+            refundOfAll(twice, 'PENDING', after(FIRST_RUN, { hours: 1 })),
+        );
+
+        const read = await readAt(customer);
+
+        assert.deepEqual(read.status, {
+            kind: 'held',
+            claims: [{ kind: 'refund-pending', amount: twice.amount, currency: twice.currency }],
+        });
     });
 
     test('is due from the moment the last reversal period ends, as the run reads it', async () => {
