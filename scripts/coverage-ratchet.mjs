@@ -206,6 +206,10 @@ function measure(pkg, { withDatabase = false } = {}) {
     }
     if (result.status !== 0) {
         const reason = result.signal ? `killed by ${result.signal}` : `exit code ${result.status}`;
+        // The whole output, not only the tail the error carries into the
+        // report: where many tests fail the first is usually the cause, and
+        // this run is the only one that prints it.
+        process.stderr.write(output);
         throw new Error(
             `Coverage run for ${pkg} failed (${reason}) — its numbers describe a partial run, so ` +
                 `they are not a measurement.\n${output.slice(-4000)}`,
