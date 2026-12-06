@@ -50,12 +50,14 @@ not in this repository?**
 ## What CI covers — and what it does not
 
 `ci.yml` is thorough. Its checks are `duplication`, `build-and-test` (build,
-unit tests, `test:repo`, component tests, ESLint, Prettier, typecheck, the
-coverage ratchet, schema drift against the NotesApp example),
-`persistence-contract` (the Prisma and Drizzle adapters against real
+unit tests under the coverage ratchet, `test:repo`, the requirements guard,
+component tests), `static-checks` (ESLint, oxlint, Stylelint, markdownlint,
+Prettier, typecheck, the shipped source at its language floor, the anti-slop
+ratchet, schema drift against the NotesApp example), `persistence-contract`
+(every migration twice, and the Prisma and Drizzle adapters against real
 PostgreSQL), `invoice-format` (sample invoices rendered and validated with
-Mustang) and `e2e` (Playwright). A sixth job, `tested-before`, decides whether
-they run: on a push to `main` they are skipped where a successful run of the
+Mustang) and `e2e` (Playwright). A seventh job, `tested-before`, decides
+whether they run: on a push to `main` they are skipped where a successful run of the
 pull request tested the same tree, so the run that counts is the pull
 request's.
 

@@ -199,6 +199,36 @@ jobs:
             # test surface; nothing else in the workspace reaches its tests.
             - name: Run component tests (tenant package)
               run: pnpm --filter @saasicat/ui-vue-tenant test:component
+
+    # Everything that reads the sources without running them, beside the job
+    # that runs the suites: the two take about as long, so neither waits for
+    # the other.
+    static-checks:
+        needs: tested-before
+        if: ${{ !cancelled() && needs.tested-before.outputs.tested != 'true' }}
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+              with:
+                  # The anti-slop ratchet compares each changed file with where
+                  # the branch left `main`, and a shallow clone has no `main`.
+                  fetch-depth: 0
+            # pnpm from its own action, not from `corepack enable` — see the
+            # duplication job for why.
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v6
+            - name: Setup Node
+              uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+            # The typecheck and the rules with types read each package's
+            # `dist/`, so the sources are built before they are read.
+            - name: Build packages
+              run: pnpm -r build
             # Eight ui-vue subpaths ship .vue/.ts as source, so the consumer's
             # tsconfig compiles them — not ours. This holds them to the oldest
             # lib a consumer uses.
@@ -297,14 +327,6 @@ jobs:
               env:
                   SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
               run: pnpm --filter "@saasicat/spec" test:integration
-            - name: Run persistence contract against PostgreSQL (adapter-prisma)
-              env:
-                  SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
-              run: pnpm --filter "@saasicat/adapter-prisma" test:integration
-            - name: Run persistence contract against PostgreSQL (adapter-drizzle)
-              env:
-                  SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
-              run: pnpm --filter "@saasicat/adapter-drizzle" test:integration
             # What a deletion takes is decided by the `ON DELETE` of every
             # foreign key on the reference integration's schema: its eraser
             # deletes a tenant's row, and the subscriber's commercial record has
@@ -317,17 +339,24 @@ jobs:
                   SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
               run: pnpm --filter notesapp-example test:integration
 
-            # The ratchet's other half. The coverage step in `build-and-test`
-            # has no database, so for these two packages it measures the suites
-            # that exercise everything EXCEPT the repository layer they exist to
-            # provide — `adapter-drizzle` reads 60.33% there and 75.42% here.
-            # Both numbers are in coverage-baseline.json and both are checked;
-            # this is the job that can check the second one.
+            # The persistence contract against PostgreSQL, for both adapters,
+            # run ONCE and under coverage: with a database the ratchet runs
+            # each adapter's unit suite and every file under
+            # `tests/integration/`, one file at a time, and fails on a red test
+            # before it compares a number — a plain run before it would repeat
+            # the same files and cost four minutes.
+            #
+            # It is also the ratchet's other half. The coverage step in
+            # `build-and-test` has no database, so for these two packages it
+            # measures the suites that exercise everything EXCEPT the repository
+            # layer they exist to provide — `adapter-drizzle` reads 60.33% there
+            # and 75.42% here. Both numbers are in coverage-baseline.json and
+            # both are checked; this is the job that can check the second one.
             #
             # `--only` because this job builds the adapters and what the notes
             # app needs, not every package, and measuring a package whose
             # `dist/` was never built describes a program nobody is running.
-            - name: Coverage of the contract run
+            - name: Run the persistence contract against PostgreSQL, under coverage
               env:
                   SAASICAT_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/saasicat_test
               run: >
