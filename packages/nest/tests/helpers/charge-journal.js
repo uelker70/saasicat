@@ -168,6 +168,14 @@ export function anAccount({
         findById: async (id) => (subscriber?.id === id ? subscriber : null),
     };
     const subscriptions = { findForTenant: async () => subscription };
+    // The notice store, as a change that ends a booking records into it.
+    const notices = {
+        listForSubscription: async () => told,
+        async record(records) {
+            for (const record of records) told.push({ ...record, delivery: null });
+            return records.length;
+        },
+    };
     const service = new SubscriberChargeService(
         ledger,
         contracts,
@@ -175,7 +183,7 @@ export function anAccount({
         subscriptions,
         { listBySubscription: async () => bookings },
         freeze,
-        { listForSubscription: async () => told },
+        notices,
         { list: async () => withdrawals },
         null,
         reductions,
@@ -186,6 +194,9 @@ export function anAccount({
         bookings,
         ledger,
         service,
+        contracts,
+        notices,
+        told,
         /**
          * Writes a contract for the tenant, with the lines given. A freeze
          * writes the version the subscription is bound to, so a plan line

@@ -114,6 +114,7 @@ import {
     intendedContractOf,
 } from './freeze-contract-after.js';
 import { freezeOrTakeBack } from './contract-or-take-back.js';
+import { CoveredAddOnEndService, endWithThePlanChange } from './end-covered-add-ons.js';
 import {
     agreementNamed,
     type AgreementSettings,
@@ -337,6 +338,11 @@ export class TenantBillingController {
         // `TenantBillingModule` always registers it.
         @Inject(SubscriptionCancellationService)
         private readonly cancellations: SubscriptionCancellationService,
+        // Appended last for the same reason. Ends the add-ons a plan change
+        // includes; optional only so a test can build the controller directly.
+        @Optional()
+        @Inject(CoveredAddOnEndService)
+        private readonly coveredAddOnEnds: CoveredAddOnEndService | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -593,13 +599,18 @@ export class TenantBillingController {
         if (!sub) {
             throw subscriptionNotFound(tenantId);
         }
+        // The moment a change made now takes effect, once for all it writes:
+        // its window, its contract, the add-ons it ends and the account read
+        // them at the same instant, so the charge and the credits stand on one
+        // invoice.
+        const at = new Date();
 
         // A contract that is over cannot be changed, only started again — and
         // there is no route for that yet, deliberately. Without this the
         // immediate branch would prorate an upgrade and charge for it while
         // entitlement resolution grants nothing, because the cancellation it
         // reads has already landed.
-        if (cancellationHasLanded(sub, new Date())) {
+        if (cancellationHasLanded(sub, at)) {
             throw new ConflictException({
                 code: 'SUBSCRIPTION_ENDED',
                 message: 'This subscription has ended. Its plan can no longer be changed.',
@@ -642,7 +653,7 @@ export class TenantBillingController {
         // today, and ended a yearly commitment the customer was still inside.
         // The blockers were checked; the one decision that carries money was
         // handed to whoever was calling.
-        const decision = await this.planPreview.preview(tenantId, dto.plan, dto.billingCycle);
+        const decision = await this.planPreview.preview(tenantId, dto.plan, dto.billingCycle, at);
         if (decision.blockers.length > 0) {
             throw new BadRequestException({
                 code: BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED,
@@ -652,7 +663,7 @@ export class TenantBillingController {
         }
         // The preview already resolved this against the trial, the period and
         // the term; recomputing it here is a second answer waiting to differ.
-        const scheduledAt = decision.effectiveAt ?? sub.currentPeriodEnd ?? new Date();
+        const scheduledAt = decision.effectiveAt ?? sub.currentPeriodEnd ?? at;
 
         // Where contracts are frozen, a plan change ends in one naming the
         // tenant's subscriber, at the tax decided for it. Refused here, while
@@ -667,7 +678,8 @@ export class TenantBillingController {
             await this.contractFreeze?.assertContractFor(
                 tenantId,
                 { plan: dto.plan, planVersionId: decision.target.planVersionId },
-                contractUnlessTrialOf(sub, new Date(), cycle),
+                contractUnlessTrialOf(sub, at, cycle),
+                { endsAddOns: decision.addOnsEnding.map((ending) => ending.subscriptionBundleId) },
             );
         } else {
             await this.contractFreeze?.assertPartyFor(
@@ -740,7 +752,7 @@ export class TenantBillingController {
             const period =
                 wasTrial || cancellationOutstanding || !opensPeriod
                     ? null
-                    : initialPeriodWindow(new Date(), dto.billingCycle, this.zone());
+                    : initialPeriodWindow(at, dto.billingCycle, this.zone());
             // #17: in trial, carry the remaining time over to the target package
             // (via the existing TrialProjectionPort — the same one that feeds the
             // wizard preview). `null` → target without trial: trial end stays unchanged.
@@ -751,7 +763,7 @@ export class TenantBillingController {
                           targetPlan: dto.plan,
                           currentTrialEndsAt: sub.trialEndsAt,
                           status: sub.status,
-                          now: new Date(),
+                          now: at,
                       })
                     : undefined;
             const change: ImmediatePlanChangeInput = {
@@ -787,6 +799,34 @@ export class TenantBillingController {
                 throw new ConflictException(changedUnderneath);
             }
             this.entitlements.invalidateTenant(tenantId);
+            const made = {
+                read: sub,
+                wrote: change,
+                boundAfter: decision.target.planVersionId,
+                what: 'a plan change',
+            };
+            const takeBackPorts = {
+                contractFreeze: this.contractFreeze,
+                writes: this.subscriptionWrite,
+                entitlements: this.entitlements,
+                logger: this.logger,
+            };
+            // The add-ons the target includes end with it, after the change
+            // and before its contract, which credits them (`SC-CHG-025`).
+            const endedAddOns = await endWithThePlanChange(
+                this.coveredAddOnEnds,
+                takeBackPorts,
+                {
+                    tenantId,
+                    subscriptionId: sub.id ?? null,
+                    addOns: decision.addOnsEnding,
+                    at,
+                    by: { kind: 'plan-change', planKey: dto.plan },
+                    recorded: !wasTrial,
+                },
+                made,
+            );
+            this.entitlements.invalidateTenant(tenantId);
             // What a change that stands records, with its contract or without it.
             const recordChange = async (noted: { contractWritten?: false } = {}): Promise<void> => {
                 await recordChargesAfter(this.charges, tenantId, 'a plan change', this.logger);
@@ -803,27 +843,22 @@ export class TenantBillingController {
             // converts.
             if (!wasTrial) {
                 await freezeOrTakeBack(
-                    {
-                        contractFreeze: this.contractFreeze,
-                        writes: this.subscriptionWrite,
-                        entitlements: this.entitlements,
-                        logger: this.logger,
-                    },
+                    takeBackPorts,
                     tenantId,
                     {
                         plan: dto.plan,
                         cycle,
-                        effectiveFrom: new Date(),
+                        effectiveFrom: at,
                         // A plan change on a cancelled subscription is allowed;
                         // the contract it freezes still ends when the
                         // subscription does.
                         endsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                     },
                     {
-                        read: sub,
-                        wrote: change,
-                        boundAfter: decision.target.planVersionId,
-                        what: 'a plan change',
+                        ...made,
+                        putsBackWithIt: () =>
+                            this.coveredAddOnEnds?.putBack(tenantId, endedAddOns, at) ??
+                            Promise.resolve(),
                     },
                     () => recordChange({ contractWritten: false }),
                 );
@@ -849,7 +884,7 @@ export class TenantBillingController {
                     pendingChangeVersionId: quotedVersionId,
                     // What the subscriber agrees to by scheduling it, which the
                     // contract it ends in records unless they agree to newer since.
-                    pendingAgreement: agreementNamed(this.settings, dto.billingCycle, new Date()),
+                    pendingAgreement: agreementNamed(this.settings, dto.billingCycle, at),
                 }),
             {},
             this.zone(),
@@ -910,10 +945,14 @@ export class TenantBillingController {
             throw subscriptionNotFound(tenantId);
         }
 
+        // The moment the activation takes effect, once for all it writes, as
+        // on the plan route.
+        const appliedAt = new Date();
+
         // Onboarding is a first activation, and a subscription that has ended
         // is not one. Its own guard rather than the plan route's: they are two
         // routes, and only one of them was checked.
-        if (cancellationHasLanded(sub, new Date())) {
+        if (cancellationHasLanded(sub, appliedAt)) {
             throw new ConflictException({
                 code: 'SUBSCRIPTION_ENDED',
                 message: 'This subscription has ended and cannot be activated again.',
@@ -924,14 +963,14 @@ export class TenantBillingController {
         // Plan-change blockers (defense-in-depth, as in changePlan). Asked
         // about today: onboarding sets the plan at once, whatever day the
         // preview would schedule the same change for.
-        const appliedAt = new Date();
-        const blockers = await this.planPreview.assertChangeAllowed(
+        const decision = await this.planPreview.preview(
             tenantId,
             dto.plan,
             dto.billingCycle,
             appliedAt,
             { appliedAt },
         );
+        const { blockers } = decision;
         if (blockers.length > 0) {
             throw new BadRequestException({
                 code: BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED,
@@ -943,7 +982,7 @@ export class TenantBillingController {
         const wasTrial = sub.status === 'TRIAL';
         // Opened in the installation's zone, which the row records with it.
         const zone = this.zone();
-        const period = wasTrial ? null : initialPeriodWindow(new Date(), dto.billingCycle, zone);
+        const period = wasTrial ? null : initialPeriodWindow(appliedAt, dto.billingCycle, zone);
 
         // Outside a trial the activation ends in a contract: asked whole here,
         // while nothing has moved, at the version on sale it binds, as the plan
@@ -957,6 +996,7 @@ export class TenantBillingController {
                     planVersionId: await this.planPreview.versionOnSaleOf(dto.plan, appliedAt),
                 },
                 { effectiveFrom: appliedAt, cycle: dto.billingCycle, endsAt: null },
+                { endsAddOns: decision.addOnsEnding.map((ending) => ending.subscriptionBundleId) },
             );
         }
 
@@ -1101,6 +1141,22 @@ export class TenantBillingController {
             }
         }
 
+        // The add-ons the plan includes end with the activation. Its contract
+        // is not taken back (below), so neither are they; one that moved since
+        // it was decided keeps running, and is named.
+        const { changed } = (await this.coveredAddOnEnds?.end({
+            tenantId,
+            subscriptionId: sub.id ?? null,
+            addOns: decision.addOnsEnding,
+            at: appliedAt,
+            by: { kind: 'onboarding', planKey: dto.plan },
+            recorded: !wasTrial,
+        })) ?? { changed: [] };
+        for (const subscriptionBundleId of changed) {
+            warnings.push(
+                `Booking '${subscriptionBundleId}' changed while onboarding was applied, and keeps running.`,
+            );
+        }
         this.entitlements.invalidateTenant(tenantId);
 
         await this.auditLog(
@@ -1210,7 +1266,7 @@ export class TenantBillingController {
                 {
                     plan: dto.plan,
                     cycle: dto.billingCycle,
-                    effectiveFrom: new Date(),
+                    effectiveFrom: appliedAt,
                     endsAt: null,
                 },
                 'onboarding',

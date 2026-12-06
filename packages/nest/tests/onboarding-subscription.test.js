@@ -51,14 +51,11 @@ const ON_SALE = 'pv-sport-2';
 
 function buildPlanPreview({ blockers = [] } = {}) {
     return {
-        async assertChangeAllowed() {
-            return blockers;
-        },
         async versionOnSaleOf() {
             return ON_SALE;
         },
         async preview() {
-            return null;
+            return { blockers, addOnsEnding: [] };
         },
     };
 }

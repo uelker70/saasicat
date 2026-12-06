@@ -243,6 +243,7 @@ function billingOver(
         effectiveAt: null,
         blockers: [],
         target: { planVersionId: 'pv-quoted' },
+        addOnsEnding: [],
     },
     settings = null,
 ) {
@@ -251,7 +252,7 @@ function billingOver(
             computeLimits: async () => ({ plan: 'STANDARD', quotas: {}, features: new Set() }),
             invalidateTenant() {},
         },
-        planPreview: { preview: async () => decision, assertChangeAllowed: async () => [] },
+        planPreview: { preview: async () => decision },
         subscriptionUsage: { findForTenant: async () => SUBSCRIPTION },
         usageSnapshot: { snapshot: async () => ({}) },
         subscriptionWrite: port,

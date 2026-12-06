@@ -153,10 +153,7 @@ function routes(subscription) {
             entitlements: FLAT_ENTITLEMENTS,
             planPreview: {
                 async preview() {
-                    return { isImmediate: false, effectiveAt: null, blockers: [] };
-                },
-                async assertChangeAllowed() {
-                    return [];
+                    return { isImmediate: false, effectiveAt: null, blockers: [], addOnsEnding: [] };
                 },
             },
             subscriptionUsage: { findForTenant: async () => subscription },

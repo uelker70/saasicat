@@ -650,7 +650,10 @@ describe('a sign-up choosing add-ons together', () => {
                 computeLimits: async () => ({ plan: 'PRO', quotas: {}, features: new Set() }),
                 invalidateTenant() {},
             },
-            planPreview: { assertChangeAllowed: async () => [], versionOnSaleOf: async () => null },
+            planPreview: {
+                preview: async () => ({ blockers: [], addOnsEnding: [] }),
+                versionOnSaleOf: async () => null,
+            },
             subscriptionUsage: { findForTenant: async () => subscription },
             usageSnapshot: { snapshot: async () => ({}) },
             subscriptionWrite: {

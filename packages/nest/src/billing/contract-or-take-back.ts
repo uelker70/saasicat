@@ -45,6 +45,12 @@ export interface PlanChangeMade {
     readonly boundAfter: string | null;
     /** Named in the log, as `a plan change` or `a version switch`. */
     readonly what: string;
+    /**
+     * What else the change wrote that goes back with it — the add-ons it
+     * ended — called once the subscription is written back. Where the
+     * subscription cannot be written back, the change stands and so does this.
+     */
+    readonly putsBackWithIt?: () => Promise<void>;
 }
 
 /** The contract a plan change ends in: the plan and rhythm, from when, until when. */
@@ -134,7 +140,8 @@ export async function freezeOrPutBack(
         );
         return { written: true };
     } catch (error) {
-        const takenBack = await takeBack(ports, tenantId, change);
+        const takenBack = await takeBackPlanChange(ports, tenantId, change);
+        if (takenBack) await change.putsBackWithIt?.();
         ports.entitlements.invalidateTenant(tenantId);
         ports.logger.error(
             `The contract for ${change.what} of tenant ${tenantId} could not be written` +
@@ -145,9 +152,13 @@ export async function freezeOrPutBack(
     }
 }
 
-/** Writes the subscription back as `change.read` held it; whether that was written. */
-async function takeBack(
-    ports: ContractOrTakeBackPorts,
+/**
+ * Writes the subscription back as `change.read` held it; whether that was
+ * written. Not what the change wrote beside it (`putsBackWithIt`): the caller
+ * puts that back.
+ */
+export async function takeBackPlanChange(
+    ports: Pick<ContractOrTakeBackPorts, 'writes' | 'logger'>,
     tenantId: string,
     change: PlanChangeMade,
 ): Promise<boolean> {
