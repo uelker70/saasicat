@@ -3424,6 +3424,7 @@ _Tested by:_
         - of quotas alone, it is bookable
         - an add-on cancelled and still running covers it; one that has ended does not
         - a version of the same add-on running does not cover the next one
+        - where nothing names the plan, it names the plan by its key, as the booking does
         - asked about nothing, it says nothing
         - is covered exactly where the booking is refused as covered, naming the same
     - its preview
@@ -7801,7 +7802,6 @@ _Tested by:_
         - a retired plan is refused as not in the catalogue
     - a plan without a price for the rhythm asked for
         - is blocked, naming the plan and the rhythm, in words both languages can build
-        - is the refusal the change routes enforce
         - is not blocked in the rhythm it does carry a price for
         - a plan on request is blocked in either rhythm
         - a plan that is not marketed is left to the special contract that prices it
@@ -7905,7 +7905,6 @@ _Tested by:_
         - a retired plan is refused as not in the catalogue
     - a plan without a price for the rhythm asked for
         - is blocked, naming the plan and the rhythm, in words both languages can build
-        - is the refusal the change routes enforce
         - is not blocked in the rhythm it does carry a price for
         - a plan on request is blocked in either rhythm
         - a plan that is not marketed is left to the special contract that prices it
@@ -8036,7 +8035,6 @@ _Tested by:_
 - `packages/nest/tests/plan-change-preview.test.js`
     - a plan without a price for the rhythm asked for
         - is blocked, naming the plan and the rhythm, in words both languages can build
-        - is the refusal the change routes enforce
         - is not blocked in the rhythm it does carry a price for
         - a plan on request is blocked in either rhythm
         - a plan that is not marketed is left to the special contract that prices it
@@ -10515,7 +10513,6 @@ _Tested by:_
         - a retired plan is refused as not in the catalogue
     - a plan without a price for the rhythm asked for
         - is blocked, naming the plan and the rhythm, in words both languages can build
-        - is the refusal the change routes enforce
         - is not blocked in the rhythm it does carry a price for
         - a plan on request is blocked in either rhythm
         - a plan that is not marketed is left to the special contract that prices it
@@ -10769,7 +10766,7 @@ _Tested by:_
 - `packages/nest/tests/a-preview-quotes-only-a-rhythm-it-knows.test.js`
     - a plan change is previewed only in a rhythm BillingCycle names
         - a change asked for in a lower-case rhythm is not quoted as a month
-        - the check before a change refuses an empty rhythm as the preview does
+        - a change asked for in no rhythm at all is not quoted as a month
         - a subscription that holds a misspelt rhythm is quoted no change
         - starting again is told no blockers in an unknown rhythm
     - an add-on is previewed only in a rhythm BillingCycle names

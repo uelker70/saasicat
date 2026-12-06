@@ -945,6 +945,7 @@ _Tested by:_
         - of quotas alone, it is bookable
         - an add-on cancelled and still running covers it; one that has ended does not
         - a version of the same add-on running does not cover the next one
+        - where nothing names the plan, it names the plan by its key, as the booking does
         - asked about nothing, it says nothing
         - is covered exactly where the booking is refused as covered, naming the same
     - its preview

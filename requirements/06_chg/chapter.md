@@ -320,7 +320,6 @@ _Tested by:_
         - a retired plan is refused as not in the catalogue
     - a plan without a price for the rhythm asked for
         - is blocked, naming the plan and the rhythm, in words both languages can build
-        - is the refusal the change routes enforce
         - is not blocked in the rhythm it does carry a price for
         - a plan on request is blocked in either rhythm
         - a plan that is not marketed is left to the special contract that prices it
@@ -424,7 +423,6 @@ _Tested by:_
         - a retired plan is refused as not in the catalogue
     - a plan without a price for the rhythm asked for
         - is blocked, naming the plan and the rhythm, in words both languages can build
-        - is the refusal the change routes enforce
         - is not blocked in the rhythm it does carry a price for
         - a plan on request is blocked in either rhythm
         - a plan that is not marketed is left to the special contract that prices it
@@ -555,7 +553,6 @@ _Tested by:_
 - `packages/nest/tests/plan-change-preview.test.js`
     - a plan without a price for the rhythm asked for
         - is blocked, naming the plan and the rhythm, in words both languages can build
-        - is the refusal the change routes enforce
         - is not blocked in the rhythm it does carry a price for
         - a plan on request is blocked in either rhythm
         - a plan that is not marketed is left to the special contract that prices it
