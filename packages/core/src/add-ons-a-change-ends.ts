@@ -71,6 +71,10 @@ export interface AddOnKeptForItsQuota<A> {
  * told its features are in the plan already. What holds them is what stays —
  * never an add-on the change ends. Empty where the change `keepsVersion`, as
  * nothing ends there either.
+ *
+ * Every add-on still held whole once the others have ended is one that adds
+ * to a quota: `addOnsAChangeEnds` weighs each against at least what stays, so
+ * any other held whole has ended.
  */
 export function addOnsAChangeKeepsForTheirQuota<A extends RunningAddOn>(change: {
     readonly target: { readonly features: readonly string[] };
@@ -81,7 +85,6 @@ export function addOnsAChangeKeepsForTheirQuota<A extends RunningAddOn>(change: 
     const ended = new Set(addOnsAChangeEnds(change).map((ending) => ending.addOn));
     const staying = change.running.filter((addOn) => !ended.has(addOn));
     return [...staying].sort(dearerThenOlder).flatMap((addOn) => {
-        if (!addsToAQuota(addOn)) return [];
         const others = staying.filter((other) => other !== addOn);
         const coverage = resolveBundleCoverage(addOn, change.target.features, others);
         return coverage.covered ? [{ addOn, coverage }] : [];
