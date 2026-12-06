@@ -182,6 +182,9 @@ const tenantPlanProps = (http: HttpClient, apiPrefix: string) => ({
     featureLabel: (key: string) => key,
 });
 
+/** The rhythm the tenant of the wizard's cases is billed in. */
+const MONTHLY: BillingCycleStr = 'MONTHLY';
+
 /**
  * What the plan-change wizard is handed on each of its cases: open, beside the
  * tenant's catalogue, with its preview answered by `preview`.
@@ -200,7 +203,7 @@ function planChangeWizardProps(preview: PlanChangePreviewShape) {
         // prop to render at all, and it measured 1.48:1 in dark.
         currentPlanId: 'pl-1',
         currentPlanName: 'Pro',
-        currentCycle: 'MONTHLY' as BillingCycleStr,
+        currentCycle: MONTHLY,
         currentStatus: 'TRIAL',
         trialEndsDays: FIXTURE_TRIAL_ENDS_DAYS,
         catalogQuotaKeys: ['users', 'storage', 'projects'],
