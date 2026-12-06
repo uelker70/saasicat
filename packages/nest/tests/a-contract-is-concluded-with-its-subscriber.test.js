@@ -325,6 +325,7 @@ describe('a change that ends in a contract asks for the subscriber before it is 
                         effectiveAt: null,
                         blockers: [],
                         target: { planVersionId: 'pv-1' },
+                        addOnsEnding: [],
                     };
                 },
             },
