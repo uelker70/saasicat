@@ -43,7 +43,9 @@ than its key.
   `endNow`; without it the add-on runs to its day and the preview names that
   day. Its `cancel` throws `subscriptionBundleAlreadyCancelled` or
   `subscriptionBundleGone` for a booking another request cancelled or removed
-  first, as both shipped adapters do, for the change to answer 409. A
+  first, as both shipped adapters do, for the change to answer 409; an add-on
+  ended at once after a feature withdrawal is then refused with
+  `CANCELLATION_TERMS_CHANGED` too, where it failed before. A
   `ContractFreezePort` of your own leaves out the lines of the bookings in the
   new optional `endsAddOns`.
 - A path of your own that changes a plan asks `addOnsAChangeEnds` from

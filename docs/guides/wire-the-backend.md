@@ -1534,11 +1534,12 @@ run on, and the answer's `warnings` says that not every add-on the plan includes
 
 **What your booking store needs.** `cancel` ends an add-on that is not cancelled; for one another
 request cancelled or removed first, it throws `subscriptionBundleAlreadyCancelled` or
-`subscriptionBundleGone` from `@saasicat/core`, which the change reads as an add-on that moved, and
-any other error as a store that failed. One cancelled for a later date needs `endNow` to end sooner;
-without it, the add-on runs to its day, nothing is credited for the days in between, and the preview
-names its last day in `addOnsOverlapping`, with the hint `ADD_ON_OVERLAPS_UNTIL`. Both shipped
-adapters implement `cancel`, `endNow` and `restoreCancellation`.
+`subscriptionBundleGone` from `@saasicat/core`: every path that ends a booking early reads those as
+a booking that moved, and the change reads any other error as a store that failed. One cancelled for
+a later date needs `endNow` to end sooner; without it, the add-on runs to its day, nothing is
+credited for the days in between, and the preview names its last day in `addOnsOverlapping`, with
+the hint `ADD_ON_OVERLAPS_UNTIL`. Both shipped adapters implement `cancel`, `endNow` and
+`restoreCancellation`.
 
 **Where nothing is credited.** In a trial the add-on ends, nothing is recorded and nothing is
 credited, because nothing was charged; the preview says so with
@@ -3599,10 +3600,13 @@ manifest carries no `features.withdraw` capability and the routes answer
 `FEATURE_WITHDRAWAL_UNAVAILABLE`. Ending at once a subscription or a booking already cancelled for a
 later date needs `endNow` on your `TenantSubscriptionWritePort` and `SubscriptionBundleRepository`;
 without it that end is refused with `FEATURE_WITHDRAWAL_END_NOW_UNSUPPORTED` and the cancellation
-stands, and everything else works. A booking ended at once whose contract cannot be written is put
-back through `restoreCancellation` on your `SubscriptionBundleRepository` and the end is refused
-with `503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` (`SC-BUN-067`); without it that end stands,
-and the log names the booking.
+stands, and everything else works. A booking another request cancelled or removed first is
+refused with `409 CANCELLATION_TERMS_CHANGED`, provided your repository's `cancel` throws
+`subscriptionBundleAlreadyCancelled` or `subscriptionBundleGone` from `@saasicat/core` for it, as
+both shipped adapters do. A booking ended at once whose contract cannot be written is put back
+through `restoreCancellation` on your `SubscriptionBundleRepository` and the end is refused with
+`503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` (`SC-BUN-067`); without it that end stands, and
+the log names the booking.
 
 **What the operator does.** The administration's page "Withdrawn features" lists every withdrawal
 with how many subscriptions it reached, how many were told and how many ended at once. "Withdraw a

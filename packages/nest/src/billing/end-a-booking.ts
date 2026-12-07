@@ -3,7 +3,12 @@
 // booking before its term: a feature withdrawal's end at once, and a change
 // that holds every feature of the add-on.
 
-import type { SubscriptionBundleRecord, SubscriptionBundleRepository } from '@saasicat/core';
+import {
+    BILLING_ERROR_CODES,
+    isPersistenceRefusal,
+    type SubscriptionBundleRecord,
+    type SubscriptionBundleRepository,
+} from '@saasicat/core';
 
 /** A booking's cancellation as read before it was ended: none, or one for a later date. */
 export interface BookingCancellation {
@@ -40,10 +45,26 @@ export function canBringForward(
 }
 
 /**
+ * The refusals a store's `cancel` throws for a booking another request
+ * cancelled or removed since it was read: the booking moved, as one whose
+ * guarded `endNow` claims nothing.
+ */
+const MOVED_MEANWHILE: readonly string[] = [
+    BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED,
+    BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND,
+];
+
+function movedMeanwhile(error: unknown): boolean {
+    return isPersistenceRefusal(error) && MOVED_MEANWHILE.includes(error.code);
+}
+
+/**
  * Ends `booking` at `at`: one with no cancellation is cancelled to that
  * moment; one cancelled for `declared` has that end brought forward, and only
  * while it still lands then. Whether it ended — false where the cancellation
- * moved since it was read, and nothing was written. The caller has asked
+ * moved since it was read, and nothing was written: `endNow` claims nothing,
+ * or `cancel` refuses a booking another request cancelled or removed first.
+ * Any other failure of the store is thrown. The caller has asked
  * `canBringForward` for a declared end.
  */
 export async function endBookingAt(
@@ -59,7 +80,12 @@ export async function endBookingAt(
         });
         return Boolean(ended);
     }
-    await bookings.cancel(booking.id, { canceledAt: at, canceledEffectiveAt: at });
+    try {
+        await bookings.cancel(booking.id, { canceledAt: at, canceledEffectiveAt: at });
+    } catch (error) {
+        if (movedMeanwhile(error)) return false;
+        throw error;
+    }
     return true;
 }
 

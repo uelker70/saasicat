@@ -5320,6 +5320,10 @@ _Tested by:_
         - brings forward a booking cancelled for a later date
         - is refused for a booking it did not reach, or whose version no longer grants it
         - is refused once the booking has ended
+        - is refused to look again where another request cancelled the booking first, and nothing
+          follows
+        - is refused to look again where another request removed the booking first, and nothing
+          follows
 
 <!-- END proof -->
 

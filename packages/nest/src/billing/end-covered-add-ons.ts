@@ -14,7 +14,6 @@ import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs
 import {
     BILLING_ERROR_CODES,
     addOnEndedByChangeSubjectOf,
-    isPersistenceRefusal,
     type AddOnEndedBy,
     type AddOnEndedByChangeNotice,
     type SubscriptionBundleRecord,
@@ -84,20 +83,6 @@ export interface CoveredAddOnsEnded {
 
 const NOTHING_ENDED: CoveredAddOnsEnded = { ended: [], changed: [], stoppedBy: null };
 
-/**
- * The refusals a store's `cancel` throws for a booking another request
- * cancelled or removed since it was read: the booking moved, as one whose
- * guarded `endNow` claims nothing.
- */
-const MOVED_MEANWHILE: readonly string[] = [
-    BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED,
-    BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND,
-];
-
-function movedMeanwhile(error: unknown): boolean {
-    return isPersistenceRefusal(error) && MOVED_MEANWHILE.includes(error.code);
-}
-
 @Injectable()
 export class CoveredAddOnEndService {
     private readonly logger = new Logger(CoveredAddOnEndService.name);
@@ -122,9 +107,10 @@ export class CoveredAddOnEndService {
      * do with the ones that did end is the caller's — the change is one whole.
      *
      * Never throws for a store. Where reading the bookings or recording the
-     * ends fails, nothing is ended; where ending one fails otherwise than for
-     * a booking that moved, the ones after it are not tried. Either way the
-     * failure is in `stoppedBy`, beside the bookings ended up to then.
+     * ends fails, nothing is ended; where ending one fails (`endBookingAt`
+     * answers a booking that moved, and throws only otherwise), the ones after
+     * it are not tried. Either way the failure is in `stoppedBy`, beside the
+     * bookings ended up to then.
      */
     async end(asked: CoveredAddOnsToEnd): Promise<CoveredAddOnsEnded> {
         const { subscriptionId } = asked;
@@ -145,8 +131,7 @@ export class CoveredAddOnEndService {
             try {
                 endedNow = booking !== null && (await this.endOne(booking, asked.at));
             } catch (error) {
-                if (!movedMeanwhile(error)) return { ended, changed, stoppedBy: { error } };
-                endedNow = false;
+                return { ended, changed, stoppedBy: { error } };
             }
             if (read && endedNow) ended.push(read);
             else changed.push(addOn.subscriptionBundleId);

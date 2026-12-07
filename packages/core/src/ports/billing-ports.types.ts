@@ -263,9 +263,11 @@ export interface SubscriptionBundleRepository {
     /**
      * Sets `canceledAt` + `canceledEffectiveAt`, only while the booking is
      * not cancelled. Throws `subscriptionBundleAlreadyCancelled` on a booking
-     * cancelled already and `subscriptionBundleGone` on one that is gone: a
-     * plan change that ends the booking reads both as one another request
-     * changed first, and answers `SUBSCRIPTION_CHANGED`.
+     * cancelled already and `subscriptionBundleGone` on one that is gone:
+     * every path that ends a booking before its term reads both as one
+     * another request changed first — a plan change answers
+     * `SUBSCRIPTION_CHANGED`, an end at once after a feature withdrawal
+     * `CANCELLATION_TERMS_CHANGED`.
      */
     cancel(
         subscriptionBundleId: string,
