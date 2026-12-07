@@ -351,7 +351,7 @@ function periodReplacedBy(
  * The new period an upgrade into a longer rhythm opens: charged in full, less
  * what is left of the period it replaces at the price that was paid for it,
  * and never below nothing — the arithmetic the preview quoted (`SC-CHG-021`,
- * `SC-PRIC-076`). The renewals after it run on from its end.
+ * `SC-PRIC-108`). The renewals after it run on from its end.
  */
 function newPeriodAfterChange(
     input: ChargeDerivationInput,
@@ -406,7 +406,7 @@ function pricePaidBefore(
  * period's rhythm than the one before it, the difference for what is left of
  * the period (`SC-CHG-020`). A contract written again at the same price — an
  * add-on booked, a code recorded — adds nothing, and nothing is ever given
- * back (`SC-PRIC-076`).
+ * back (`SC-PRIC-108`).
  */
 function deriveUpgradeDifferences(
     input: ChargeDerivationInput,
@@ -678,7 +678,7 @@ function switchesOf(
  * the line its contract marks and the booking's line in force just before it,
  * for the rest of the period the switch falls in (`SC-BUN-058`) — and nothing
  * where the new line is not dearer, since nothing is paid back
- * (`SC-PRIC-076`). A switch at the start of a period adds nothing: that period
+ * (`SC-PRIC-108`). A switch at the start of a period adds nothing: that period
  * is priced from the new line whole.
  */
 function switchDifferences(

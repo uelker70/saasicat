@@ -170,7 +170,12 @@ interface Opened {
 
 async function atThePreview(
     preview: PlanChangePreviewShape,
-    options: { status?: string; locale?: 'de' } = {},
+    options: {
+        status?: string;
+        locale?: 'de';
+        previewPlanChange?: () => Promise<PlanChangePreviewShape>;
+        changePlan?: () => Promise<void>;
+    } = {},
 ): Promise<Opened> {
     const german = options.locale === 'de';
     const strings = german ? de : i18n;
@@ -190,8 +195,8 @@ async function atThePreview(
             formatDate: (iso: string) => iso.slice(0, 10),
             quotaLabel: (key: string) => key,
             featureLabel: (key: string) => key,
-            previewPlanChange: () => Promise.resolve(preview),
-            changePlan: () => Promise.resolve(),
+            previewPlanChange: options.previewPlanChange ?? (() => Promise.resolve(preview)),
+            changePlan: options.changePlan ?? (() => Promise.resolve()),
             i18n: strings,
         },
     });
@@ -215,6 +220,12 @@ async function atThePreview(
     };
 }
 
+/** Lets a promise the wizard awaits settle, and the wizard render what it brought. */
+async function settled(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTick();
+}
+
 /** How often `sentence` stands in `text`: a fact said twice is read as two facts. */
 function timesSaid(text: string, sentence: string): number {
     return text.split(sentence).length - 1;
@@ -223,6 +234,7 @@ function timesSaid(text: string, sentence: string): number {
 const A_ENDS =
     'DMS is included in Business. Your add-on ends with this change, and we credit you € 7.50 of what you paid for it.';
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('a change says which add-ons it ends and what it credits for them', () => {
     test('one add-on (Example A): what it is credited, and what is left to pay today', async () => {
         const { panel, toConfirmation } = await atThePreview({
@@ -401,6 +413,49 @@ describe('a change says which add-ons it ends and what it credits for them', () 
     });
 });
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
+describe('a change refused because the subscription moved meanwhile', () => {
+    // An add-on the preview said would end was cancelled, or ended, between the
+    // preview and the click. The server changes nothing and answers
+    // `SUBSCRIPTION_CHANGED`; the wizard asks again, so what the reader confirms
+    // next is what the change does now.
+    test('says nothing was changed and shows the preview as it stands now', async () => {
+        const before: PlanChangePreviewShape = {
+            ...IMMEDIATE_UPGRADE,
+            addOnsEnding: [addOnEnding('DMS', 7.5)],
+            creditCurrency: 'EUR',
+            dueNet: 17.5,
+        };
+        let asked = 0;
+        const refusal = Object.assign(new Error('409'), {
+            body: {
+                code: 'SUBSCRIPTION_CHANGED',
+                message:
+                    'This subscription changed while the request was being decided. Reload it.',
+            },
+        });
+        const { panel, toConfirmation } = await atThePreview(before, {
+            previewPlanChange: () => Promise.resolve(asked++ === 0 ? before : IMMEDIATE_UPGRADE),
+            changePlan: () => Promise.reject(refusal),
+        });
+        await toConfirmation();
+        expect(panel.querySelector('.sp-addon-credits')).not.toBeNull();
+
+        [...panel.querySelectorAll('button')]
+            .find((button) => button.textContent?.trim() === i18n.confirmAction)!
+            .click();
+        await settled();
+        await settled();
+
+        expect(asked).toBe(2);
+        const error = panel.querySelector('.sp-wizard__error--spaced');
+        expect(error?.textContent?.trim()).toBe(i18n.subscriptionChanged);
+        expect(panel.querySelector('.sp-addon-credits')).toBeNull();
+        expect(panel.querySelector('.sp-wizard__price-row')?.textContent).toContain('€ 25.00');
+    });
+});
+
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('what the add-on lines read, from the amounts the server named', () => {
     const strings = i18n;
     const formats = {

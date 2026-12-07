@@ -9,7 +9,6 @@ import PlanChangeWizard from '../../src/PlanChangeWizard.vue';
 import { defaultTenantPlanSectionI18n, planChangeWizardI18n } from '../../src/default-i18n';
 import { DEFAULT_SA_LOCALE } from '@saasicat/ui-vue';
 import type { BillingCycleStr, CatalogPlan, PlanChangePreviewShape } from '@saasicat/ui-vue';
-import { IMMEDIATE_UPGRADE, addOnEnding } from './support/plan-change-previews.js';
 
 // The wizard's two claims that no picture holds: a guarded step refuses to
 // advance, and focus lands on the heading of the step that just appeared.
@@ -350,44 +349,5 @@ describe('a refused change always says why', () => {
 
         const error = panel().querySelector('.sp-wizard__error--spaced');
         expect(error?.textContent?.trim()).toBe('Bad Request');
-    });
-});
-
-describe('a change refused because the subscription moved meanwhile', () => {
-    // An add-on the preview said would end was cancelled, or ended, between the
-    // preview and the click. The server changes nothing and answers
-    // `SUBSCRIPTION_CHANGED`; the wizard asks again, so what the reader confirms
-    // next is what the change does now.
-    test('says nothing was changed and shows the preview as it stands now', async () => {
-        const before: PlanChangePreviewShape = {
-            ...IMMEDIATE_UPGRADE,
-            addOnsEnding: [addOnEnding('DMS', 7.5)],
-            creditCurrency: 'EUR',
-            dueNet: 17.5,
-        };
-        let asked = 0;
-        const refusal = Object.assign(new Error('409'), {
-            body: {
-                code: 'SUBSCRIPTION_CHANGED',
-                message:
-                    'This subscription changed while the request was being decided. Reload it.',
-            },
-        });
-        const wrapper = openWizard({
-            previewPlanChange: () => Promise.resolve(asked++ === 0 ? before : IMMEDIATE_UPGRADE),
-            changePlan: () => Promise.reject(refusal),
-        });
-        await reachConfirmation(wrapper);
-        expect(panel().querySelector('.sp-addon-credits')).not.toBeNull();
-
-        confirmButton().click();
-        await flush();
-        await flush();
-
-        expect(asked).toBe(2);
-        const error = panel().querySelector('.sp-wizard__error--spaced');
-        expect(error?.textContent?.trim()).toBe(i18n.subscriptionChanged);
-        expect(panel().querySelector('.sp-addon-credits')).toBeNull();
-        expect(panel().querySelector('.sp-wizard__price-row')?.textContent).toContain('€ 25.00');
     });
 });

@@ -432,6 +432,7 @@ const ends = (account) =>
 
 const refusedWith = (code) => (error) => error.response?.code === code;
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('the preview of a plan change made now names the add-ons it ends, and what each credits', () => {
     test('day 15 of 30: DMS ends with 7.50 credited, and 17.50 of the 25.00 is left to pay (Example A)', async (t) => {
         const { preview, account } = await aTenant(t);
@@ -531,6 +532,7 @@ async function aTenantCancelledToDecember(t, options = {}) {
     return tenant;
 }
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('what a plan change made now leaves running', () => {
     test('an activation on the plan it is on already keeps its version, and ends nothing held twice', async (t) => {
         // A change of rhythm on the route is never made now (the plan does not
@@ -647,6 +649,7 @@ describe('what a plan change made now leaves running', () => {
     });
 });
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('the route ends the add-ons the plan includes at the moment it changes it', () => {
     test('refuses a change its preview blocks, with the blockers of the preview, and ends nothing', async (t) => {
         const { change, account } = await aTenant(t, { addOns: [ADD_ONS.dmsStandardOnly] });
@@ -827,6 +830,7 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
     });
 });
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('an activation ends the add-ons its plan includes', () => {
     test('outside a trial, DMS ends with the activation, its end is recorded and credited', async (t) => {
         const { onboard, account } = await aTenant(t);
@@ -860,6 +864,7 @@ describe('an activation ends the add-ons its plan includes', () => {
     });
 });
 
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('a plan is named alike where a change ends an add-on and where a booking is refused', () => {
     test('after the change to BUSINESS, booking DMS is refused naming Business, as the change said (Example A)', async (t) => {
         const tenant = await aTenant(t);

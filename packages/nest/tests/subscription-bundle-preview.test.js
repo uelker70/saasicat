@@ -82,7 +82,7 @@ async function createPublishedBundle({
     });
 }
 
-// @requirement SC-BUN-065 — A tenant reads what a booking commits to before confirming it
+// @requirement SC-BUN-070 — A tenant reads what a booking commits to before confirming it
 // @requirement SC-BUN-021 — An add-on whose own dependencies nothing covers cannot be booked
 // @requirement SC-BUN-026 — An add-on that is not sold self-service says so and says who to ask
 // @requirement SC-PRIC-002 — A part-period is charged by days
@@ -170,7 +170,7 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
         assert.equal(dto.minimumTermEndsAt.toISOString(), '2026-06-29T22:30:00.000Z');
     });
 
-    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    // @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('redundancy (AK-13): feature already in plan → hint + warning', async () => {
         const bv = await createPublishedBundle({ key: 'B1', features: ['WHATSAPP', 'NEU'] });
         const dto = await buildService().previewAdd(CTX, { bundleVersionId: bv.id }, NOW);
@@ -181,7 +181,7 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
         assert.ok(dto.warnings.some((w) => w.code === 'REDUNDANT_FEATURES'));
     });
 
-    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    // @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('redundancy: feature already in another active bundle → hint with bundleKey + warning', async () => {
         const existing = await createPublishedBundle({ key: 'ALT', features: ['CAMPAIGNS'] });
         await subBundleRepo.add({
@@ -292,7 +292,7 @@ describe('SubscriptionBundlePreviewService — previewAdd', () => {
     });
 });
 
-// @requirement SC-BUN-063 — An add-on can be cancelled at any time and ends with the period it is in
+// @requirement SC-BUN-069 — An add-on can be cancelled at any time and ends with the period it is in
 // @requirement SC-BUN-028 — A cancelled booking can be reinstated only before its cancellation takes effect
 describe('SubscriptionBundlePreviewService — previewCancel', () => {
     test('effectiveAt = period end when minimum term expired', async () => {

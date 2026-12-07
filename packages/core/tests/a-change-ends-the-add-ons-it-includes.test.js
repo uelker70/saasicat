@@ -33,6 +33,7 @@ const holders = (coverage) => [
     ...coverage.byBundles.map((bundle) => bundle.label),
 ];
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('a change of plan ends the add-ons the new plan holds whole', () => {
     test('an add-on the new plan holds whole ends, named against the plan', () => {
         const dms = running('DMS', ['DMS'], 15);
@@ -211,6 +212,7 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
     });
 });
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('a change of plan keeps an add-on for its quota, though the new plan holds its features', () => {
     const keptFor = (running, target = BUSINESS) =>
         addOnsAChangeKeepsForTheirQuota({ target, keepsVersion: false, running });

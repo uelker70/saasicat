@@ -103,7 +103,7 @@ function offers({ running = [], plans = fakePlanRepo() } = {}) {
     return { ...built, contractRepo, create };
 }
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an offer is not made with an add-on it already holds', () => {
     test('where the plan version it binds holds it, naming the plan, and nothing is stored', async () => {
         const { create, repo } = offers();
@@ -164,7 +164,7 @@ describe('an offer is not made with an add-on it already holds', () => {
     });
 });
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an offer is not changed to hold an add-on it already holds', () => {
     test('and stays as it was', async () => {
         const { create, service } = offers();
@@ -180,7 +180,7 @@ describe('an offer is not changed to hold an add-on it already holds', () => {
     });
 });
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an offer is not concluded with an add-on the tenant already holds', () => {
     test('where an add-on the tenant has running holds it, naming that add-on, and the offer stays open', async () => {
         const { create, service, contractRepo } = offers({ running: [EXPORT_Z.id] });

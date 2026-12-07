@@ -101,7 +101,7 @@ const offered = (wrapper: Shows) => card(wrapper).find('.sp-bundle-store__card-a
 const badge = (wrapper: Shows) => card(wrapper).find('.sp-bundle-store__card-badge');
 const reason = (wrapper: Shows) => card(wrapper).find('.sp-bundle-store__card-reason');
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an add-on the server says is covered', () => {
     test('offers no booking, and says in words that it is included in the plan', () => {
         const wrapper = storeShowing({ standing: { state: 'covered', coveredBy: 'PRO' } });
@@ -164,7 +164,7 @@ describe('an add-on the server says is covered', () => {
     });
 });
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an add-on the server says overlaps in part', () => {
     test('is offered, and names the features that would be paid for twice and what holds them', () => {
         const wrapper = storeShowing({
@@ -191,7 +191,7 @@ describe('an add-on the server says overlaps in part', () => {
     });
 });
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an add-on the server says nothing of the tenant holds', () => {
     test('is offered, with no reason beside it', () => {
         const wrapper = storeShowing({ standing: { state: 'bookable' } });
@@ -249,7 +249,7 @@ describe('what the server judgement does not change', () => {
     });
 });
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('the plan section', () => {
     /**
      * A server selling Reports, which it judges covered by Pro, and booking

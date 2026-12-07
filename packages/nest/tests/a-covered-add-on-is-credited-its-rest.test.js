@@ -90,6 +90,8 @@ const credits = (account) =>
         ]);
 
 describe('an add-on a change ends is credited its rest on the invoice of the change', () => {
+    // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
+    // @requirement SC-PRIC-108 — No charge is paid back, except the unused rest of what ends at once
     test('day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)', async () => {
         const { account } = await chargedInNovember();
         const changed = await changedAt(account, CHANGE, [business(), coveredLine(DMS, CHANGE)]);
@@ -112,6 +114,7 @@ describe('an add-on a change ends is credited its rest on the invoice of the cha
         });
     });
 
+    // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
     test('two add-ons are credited one entry each, on the one invoice (Example B)', async () => {
         const { account } = await chargedInNovember({ addOns: [dms(), calendar()] });
         const changed = await changedAt(account, CHANGE, [
@@ -132,6 +135,7 @@ describe('an add-on a change ends is credited its rest on the invoice of the cha
         assert.equal(invoiceGroupsOf(account.ledger.rows).length, 2, 'November, and the change');
     });
 
+    // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
     test('a monthly add-on beside a yearly plan is credited the rest of its month', async () => {
         const { account } = await chargedInNovember({
             subscription: { billingCycle: 'YEARLY', currentPeriodEnd: utc('2027-11-01') },
@@ -148,6 +152,7 @@ describe('an add-on a change ends is credited its rest on the invoice of the cha
         assert.deepEqual(credits(account), [['2026-11-16', '2026-12-01', DMS, -7.5]]);
     });
 
+    // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
     test('a yearly add-on is credited its rest by the day, and a rest above the change is a credit (Example F)', async () => {
         const account = anAccount({
             subscription: {
@@ -192,6 +197,7 @@ describe('an add-on a change ends is credited its rest on the invoice of the cha
         });
     });
 
+    // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
     test('a short first period is credited its rest as a share of what it was charged', async () => {
         const { account } = await chargedInNovember({ addOns: [] });
         await changedAt(account, utc('2026-11-10'), [standard(), dms()]);
@@ -213,6 +219,7 @@ describe('an add-on a change ends is credited its rest on the invoice of the cha
         assert.deepEqual(credits(account), [['2026-11-16', '2026-12-01', DMS, -7.5]]);
     });
 
+    // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
     test('a price held for the add-on is credited at what was charged: (18 − 3) × 15/30 (Example K)', async () => {
         const held = line('discount', 'retirement-hold:bret-1', -3, {
             metadata: {
@@ -236,6 +243,7 @@ describe('an add-on a change ends is credited its rest on the invoice of the cha
         assert.deepEqual(credits(account), [['2026-11-16', '2026-12-01', DMS, -7.5]]);
     });
 
+    // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
     test('an add-on reduced by a withdrawal is credited its rest net, and the reduction is taken back beside it', async () => {
         const reduction = line('discount', `feature-withdrawal:fw-1:${DMS}`, -5, {
             metadata: {
@@ -326,6 +334,7 @@ describe('an add-on a change ends is credited its rest on the invoice of the cha
     });
 });
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('where the rest of an add-on a change ended is credited, at the edges', () => {
     test('ended as its period begins, a period already charged is credited whole', async () => {
         const { account } = await chargedInNovember();
@@ -468,6 +477,7 @@ describe('where the rest of an add-on a change ended is credited, at the edges',
     });
 });
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('what is not credited, and is credited once', () => {
     test('nothing charged — a trial without a contract — nothing credited', async () => {
         const account = anAccount({ subscription: { status: 'TRIAL' } });
@@ -511,6 +521,7 @@ describe('what is not credited, and is credited once', () => {
     });
 });
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('an end no contract names yet', () => {
     /** A freeze that writes the contract with the line for the end, as the platform's does. */
     function freezingWithTheLine(accountOf) {
@@ -601,6 +612,7 @@ describe('an end no contract names yet', () => {
     });
 });
 
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('what ending would credit, before anything ends', () => {
     test('is what the end credits: one add-on, several, and the subscription', async () => {
         const { account } = await chargedInNovember({ addOns: [dms(), calendar()] });
