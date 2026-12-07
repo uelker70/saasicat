@@ -66,6 +66,13 @@ import {
     type QuotaAgainstTarget,
 } from './quota-over-target.js';
 import { versionOnSale } from './version-on-sale.js';
+import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import {
+    addOnsOfAPlanChange,
+    noAddOnsOf,
+    type AddOnEndingWithChange,
+    type AddOnOverlapping,
+} from './add-ons-a-plan-change-ends.js';
 
 // PlanChangePreviewService — platform variant (data-driven).
 //
@@ -172,6 +179,23 @@ export interface PlanChangePreviewDto {
     blockers: PlanChangePreviewIssue[];
     /** Non-blocking hints — e.g. feature loss. */
     warnings: PlanChangePreviewIssue[];
+    /**
+     * The add-ons a change made now ends because the plan it binds includes
+     * every feature of them, each with the unused rest credited for it. Empty
+     * for a change that waits for the end of the term, and for one refused.
+     */
+    addOnsEnding: AddOnEndingWithChange[];
+    /**
+     * The add-ons the plan includes that are cancelled for a later day the
+     * store cannot bring forward: they run on, paid twice, until their last day.
+     */
+    addOnsOverlapping: AddOnOverlapping[];
+    /** The currency of the credits; null where nothing is credited. */
+    creditCurrency: string | null;
+    /** What the change costs, net, less what it credits — never below 0. */
+    dueNet: number;
+    /** What the credits leave over once the change is paid, net: credited to the account. */
+    creditToAccountNet: number;
 }
 
 export interface PlanChangeContext {
@@ -289,6 +313,12 @@ export class PlanChangePreviewService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // Where the journal keeps the account, an add-on a change ends is
+        // credited what is left of its period, and the preview says how much.
+        // Appended last: tests build this service by position.
+        @Optional()
+        @Inject(SubscriberChargeService)
+        private readonly charges: SubscriberChargeService | null = null,
     ) {}
 
     async preview(
@@ -598,6 +628,40 @@ export class PlanChangePreviewService {
             );
         }
 
+        // The add-ons the target holds whole end with a change made now, and
+        // their rest is set off against what it costs — "does not fit" is
+        // asked first, and a change refused ends nothing. One that waits for
+        // the end of the term is not one made now.
+        const chargeNet = proration?.prorataDeltaNet ?? 0;
+        const addOns =
+            blockers.length === 0 &&
+            (isImmediate || options.appliedAt) &&
+            this.subscriptionBundles &&
+            sub.id
+                ? await addOnsOfAPlanChange(
+                      {
+                          bookings: this.subscriptionBundles,
+                          bundles: this.bundles,
+                          charges: this.charges,
+                      },
+                      {
+                          tenantId,
+                          subscription: {
+                              id: sub.id,
+                              plan: sub.plan,
+                              billingCycle: sub.billingCycle,
+                          },
+                          target: { name: targetSnap.name, features: target.features },
+                          // The route keeps the version bound wherever the plan stays.
+                          keepsVersion: targetPlan === sub.plan,
+                          at: changeLandsAt,
+                          chargeNet,
+                          zone: installationZoneOf(this.settings),
+                      },
+                  )
+                : noAddOnsOf(chargeNet);
+        warnings.push(...addOns.warnings);
+
         // Trial projection (app-specific) — only relevant during an active trial.
         const projectedTrialEndsAt =
             this.trialProjection && sub.status === 'TRIAL'
@@ -625,6 +689,11 @@ export class PlanChangePreviewService {
             featuresGained,
             blockers,
             warnings,
+            addOnsEnding: addOns.addOnsEnding,
+            addOnsOverlapping: addOns.addOnsOverlapping,
+            creditCurrency: addOns.creditCurrency,
+            dueNet: addOns.dueNet,
+            creditToAccountNet: addOns.creditToAccountNet,
         };
     }
 
@@ -635,9 +704,8 @@ export class PlanChangePreviewService {
      * on sale, which starting again binds. Nothing of the subscription that
      * ended is asked — its end is what starting again lifts, its add-ons end
      * with it, and the plan it was on, a special contract's included, is over
-     * rather than left. `preview` and `assertChangeAllowed` read the
-     * subscription as it stands, which for one that ended refuses every
-     * change.
+     * rather than left. `preview` reads the subscription as it stands,
+     * which for one that ended refuses every change.
      */
     async blockersOfStartingAgain(
         tenantId: string,
@@ -663,19 +731,6 @@ export class PlanChangePreviewService {
                 targetMax: soldAs.quotas[quotaKey] ?? 0,
             })),
         );
-    }
-
-    /** Like `preview`, but only the blocker list — for a server-side
-     * pre-check before the `changePlan` mutation (defense-in-depth). */
-    async assertChangeAllowed(
-        tenantId: string,
-        targetPlan: string,
-        targetCycle: string,
-        now = new Date(),
-        options: PlanChangeAsked = {},
-    ): Promise<PlanChangePreviewIssue[]> {
-        const dto = await this.preview(tenantId, targetPlan, targetCycle, now, options);
-        return dto.blockers;
     }
 
     /**

@@ -7,7 +7,9 @@
 import {
     assertCorrectionsFitTheirCharges,
     correctedChargeIdsOf,
+    invoiceGroupsOf,
     subscriberChargeColumns,
+    toCents,
 } from '@saasicat/core';
 import { SubscriberAccountService, SubscriberChargeService } from '../../dist/billing/index.js';
 import { FakeSubscriptionContractRepository } from '../../dist/testing/index.js';
@@ -54,6 +56,22 @@ export function line(kind, sourceKey, priceNet, overrides = {}) {
         quotaEffectsSnapshot: {},
         metadata: null,
         ...overrides,
+    };
+}
+
+/**
+ * The invoice the charges of `account` booked at `at` under `contract` make,
+ * as `invoiceGroupsOf` groups them: each charge as `[origin, source, amount]`,
+ * and the total — or null where they make none.
+ */
+export function invoiceAt(account, contract, at) {
+    const group = invoiceGroupsOf(account.ledger.rows).find(
+        (one) => one.contractId === contract.id && one.bookedAt.getTime() === at.getTime(),
+    );
+    if (!group) return null;
+    return {
+        charges: group.charges.map((charge) => [charge.origin, charge.source, charge.amountNet]),
+        totalNet: group.charges.reduce((sum, charge) => sum + toCents(charge.amountNet), 0) / 100,
     };
 }
 
@@ -168,6 +186,14 @@ export function anAccount({
         findById: async (id) => (subscriber?.id === id ? subscriber : null),
     };
     const subscriptions = { findForTenant: async () => subscription };
+    // The notice store, as a change that ends a booking records into it.
+    const notices = {
+        listForSubscription: async () => told,
+        async record(records) {
+            for (const record of records) told.push({ ...record, delivery: null });
+            return records.length;
+        },
+    };
     const service = new SubscriberChargeService(
         ledger,
         contracts,
@@ -175,7 +201,7 @@ export function anAccount({
         subscriptions,
         { listBySubscription: async () => bookings },
         freeze,
-        { listForSubscription: async () => told },
+        notices,
         { list: async () => withdrawals },
         null,
         reductions,
@@ -186,6 +212,9 @@ export function anAccount({
         bookings,
         ledger,
         service,
+        contracts,
+        notices,
+        told,
         /**
          * Writes a contract for the tenant, with the lines given. A freeze
          * writes the version the subscription is bound to, so a plan line
@@ -329,6 +358,37 @@ export function anAccount({
                     withdrawalId: 'fw-1',
                     subscriptionBundleId,
                     endedAt: at.toISOString(),
+                },
+            });
+        },
+        /**
+         * Records that a change ended the booking `subscriptionBundleId` at
+         * `at` because something now holds it whole, and ends it there, as the
+         * change writes both. With `{ ends: false }` it is recorded and the
+         * booking runs on — an attempt that was taken back.
+         */
+        endedByChange(at, subscriptionBundleId, { ends = true, ...content } = {}) {
+            const booking = bookings.find((one) => one.id === subscriptionBundleId);
+            if (ends) {
+                booking.canceledAt = at;
+                booking.canceledEffectiveAt = at;
+            }
+            told.push({
+                kind: 'add-on-ended-by-change',
+                subject: `${subscriptionBundleId}@${at.toISOString()}`,
+                subscriptionId: subscription.id,
+                delivery: null,
+                content: {
+                    kind: 'add-on-ended-by-change',
+                    tenantId: 't1',
+                    subscriptionId: subscription.id,
+                    subscriptionBundleId,
+                    bundleVersionId: booking.bundleVersionId,
+                    bundleName: 'DMS',
+                    coveredBy: 'BUSINESS',
+                    endedAt: at.toISOString(),
+                    by: { kind: 'plan-change', planKey: 'BUSINESS' },
+                    ...content,
                 },
             });
         },

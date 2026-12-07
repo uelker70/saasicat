@@ -60,14 +60,16 @@ export interface ContractFreezePort {
      * can refuse — the subscriber, the tax, a plan not sold in the rhythm, the
      * catalogue's rate — is asked before the change is written, so the change
      * is refused rather than written and taken back. The add-ons booked are
-     * priced by the source as it reads them before the change. `null` where
-     * the change ends in no contract now — a change in a trial — asks for the
-     * party alone, as `assertPartyFor` does.
+     * priced by the source as it reads them before the change, less those
+     * `terms` says the change ends. `null` where the change ends in no
+     * contract now — a change in a trial — asks for the party alone, as
+     * `assertPartyFor` does.
      */
     assertContractFor(
         tenantId: string,
         target: ContractTarget,
         intended: IntendedContract | null,
+        terms?: EndsAddOnsContractTerms,
     ): Promise<void>;
 
     /**
@@ -81,6 +83,7 @@ export interface ContractFreezePort {
         tenantId: string,
         target: ContractTarget,
         intended: IntendedContract,
+        terms?: EndsAddOnsContractTerms,
     ): Promise<CreateSubscriptionContractData | null>;
 
     /**
@@ -232,9 +235,24 @@ export interface AgreedChangeContractTerms {
     readonly agreed: ContractAgreement;
 }
 
+/**
+ * The bookings a change ends as it takes effect, because what it binds holds
+ * every feature of them — by id. A contract composed for the change before
+ * they end, to ask what it would refuse, leaves their lines out, as the
+ * contract written once they have ended does.
+ */
+export interface EndsAddOnsContractTerms {
+    readonly endsAddOns: readonly string[];
+}
+
 /** What a contract a change writes carries beside the plan and the add-ons booked. */
-export type ContractChangeTerms =
-    RetirementContractTerms | AddOnSwitchContractTerms | AgreedChangeContractTerms;
+export type ContractChangeTerms = (
+    | RetirementContractTerms
+    | AddOnSwitchContractTerms
+    | AgreedChangeContractTerms
+    | EndsAddOnsContractTerms
+) &
+    Partial<EndsAddOnsContractTerms>;
 
 /** Frozen bundle line items + their version ids (trace). */
 export interface ContractFreezeBundleSnapshot {

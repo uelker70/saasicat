@@ -5,7 +5,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { toSubscriptionNoticeRecord } from '../dist/index.js';
+import { addOnEndedByChangeSubjectOf, toSubscriptionNoticeRecord } from '../dist/index.js';
 
 const ROW = {
     id: 'n-1',
@@ -72,6 +72,19 @@ describe('a notice read back', () => {
         ]) {
             assert.equal(toSubscriptionNoticeRecord({ ...ROW, kind }).kind, kind);
         }
+    });
+
+    test('that a booking ended by a change is read back as that kind, under the booking and the moment', () => {
+        const endedAt = new Date('2026-11-16T00:00:00.000Z');
+        const subject = addOnEndedByChangeSubjectOf('sb-dms', endedAt);
+        assert.equal(subject, 'sb-dms@2026-11-16T00:00:00.000Z');
+        const record = toSubscriptionNoticeRecord({
+            ...ROW,
+            kind: 'add-on-ended-by-change',
+            subject,
+        });
+        assert.equal(record.kind, 'add-on-ended-by-change');
+        assert.equal(record.subject, subject);
     });
 
     test('of a kind the platform does not know is refused, naming the row', () => {

@@ -2297,6 +2297,9 @@ _Tested by:_
         - a cancelled one was cancelled on its day, and runs until the last day of it
     - an answer from a server that names no days yet
         - a switch it took is said as taken, with a dash for the day it does not name
+- `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
+    - what the add-on lines read, from the amounts the server named
+        - the last day reaches the application’s formatter as the day the server named
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a withdrawn feature beside an add-on
         - is marked with the first day the server names, written as the configurator writes days

@@ -48,6 +48,8 @@ function makeService({
     recordedContracts = [],
     subscriptions = null,
     promoCodes = null,
+    notices = null,
+    bookings = null,
 } = {}) {
     const calls = { terminated: [], created: [], invalidated: 0, limitsFrom: [], options: [] };
     const entitlements = {
@@ -112,6 +114,10 @@ function makeService({
         undefined,
         subscriptions,
         promoCodes,
+        null,
+        null,
+        notices,
+        bookings,
     );
     return { calls, service };
 }
@@ -1195,6 +1201,12 @@ describe('what the subscriber agreed to, on a contract a change writes', () => {
             AGREED,
             'hands on what they agreed to then',
         ],
+        [
+            'a change that ends add-ons',
+            { endsAddOns: ['sb-dms'] },
+            undefined,
+            'reads it from the file',
+        ],
     ]) {
         test(`${what} ${said}`, async () => {
             const { calls, service } = makeService();
@@ -1204,4 +1216,154 @@ describe('what the subscriber agreed to, on a contract a change writes', () => {
             assert.deepEqual(calls.options[0].agreement, expected);
         });
     }
+});
+
+// A booking a change ended because what it binds holds every feature of it:
+// the contract written from that moment names the end in a line of its own,
+// once per tenant, which the account credits the booking's rest under.
+describe('the line for an add-on a change ended', () => {
+    const ENDED = new Date('2026-11-16T00:00:00.000Z');
+    const KEY = `covered-add-on:sb-dms:${ENDED.toISOString()}`;
+    const dmsLine = { ...monthlyAddOn(15), sourceKey: 'DMS', sourceVersionId: 'bv-dms' };
+    const calendarLine = { ...monthlyAddOn(10), sourceKey: 'CALENDAR', sourceVersionId: 'bv-cal' };
+
+    /** The record a change writes before it ends the booking. */
+    const endedByChange = (fields = {}) => ({
+        kind: 'add-on-ended-by-change',
+        subject: `sb-dms@${ENDED.toISOString()}`,
+        content: {
+            kind: 'add-on-ended-by-change',
+            tenantId: 't1',
+            subscriptionId: 'sub-1',
+            subscriptionBundleId: 'sb-dms',
+            bundleVersionId: 'bv-dms',
+            bundleName: 'DMS',
+            coveredBy: 'STANDARD',
+            endedAt: ENDED.toISOString(),
+            by: { kind: 'plan-change', planKey: 'STANDARD' },
+            ...fields,
+        },
+    });
+    const booking = (id, bundleVersionId, canceledEffectiveAt = null) => ({
+        id,
+        bundleVersionId,
+        canceledAt: canceledEffectiveAt,
+        canceledEffectiveAt,
+    });
+
+    function withEnds({
+        told = [endedByChange()],
+        bookings = [booking('sb-dms', 'bv-dms', ENDED)],
+        recordedContracts = [],
+        bundles = { lineItems: [], bundleVersionIds: [] },
+    } = {}) {
+        return makeService({
+            bundles,
+            recordedContracts,
+            subscriptions: { findForTenant: async () => ({ id: 'sub-1' }) },
+            notices: { listForSubscription: async () => told },
+            bookings: { listBySubscription: async () => bookings },
+        });
+    }
+
+    const coveredLines = (contract) =>
+        contract.lineItems.filter((line) => line.metadata?.source === 'covered-add-on');
+
+    test('is written into the contract from the end, worth nothing, and says what the subscriber gains', async () => {
+        const { calls, service } = withEnds();
+
+        await service.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', ENDED);
+
+        const [written] = calls.created;
+        assert.deepEqual(
+            coveredLines(written).map((line) => [
+                line.kind,
+                line.sourceKey,
+                line.priceNet,
+                line.titleSnapshot,
+                line.metadata,
+            ]),
+            [
+                [
+                    'discount',
+                    KEY,
+                    0,
+                    'DMS is now included in STANDARD: we credit you the unused rest you paid for it',
+                    {
+                        generated: true,
+                        source: 'covered-add-on',
+                        subscriptionBundleId: 'sb-dms',
+                        bundleVersionId: 'bv-dms',
+                        endedAt: ENDED.toISOString(),
+                    },
+                ],
+            ],
+        );
+        const { calls: without, service: plain } = makeService();
+        await plain.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', ENDED);
+        assert.deepEqual(
+            written.priceSnapshot,
+            without.created[0].priceSnapshot,
+            'totals unchanged',
+        );
+    });
+
+    test('is written once per tenant: not where a contract records it already', async () => {
+        const { calls, service } = withEnds({
+            recordedContracts: [{ lineItems: [{ sourceKey: KEY }] }],
+        });
+
+        await service.freezeOnPlanChange(
+            't1',
+            'STANDARD',
+            'MONTHLY',
+            new Date('2026-11-20T00:00:00.000Z'),
+        );
+
+        assert.deepEqual(coveredLines(calls.created[0]), []);
+    });
+
+    test('is not written for an end that was taken back, nor into a contract that begins before the end', async () => {
+        for (const [what, options, at] of [
+            ['taken back', { bookings: [booking('sb-dms', 'bv-dms', null)] }, ENDED],
+            [
+                'ended at another moment',
+                { bookings: [booking('sb-dms', 'bv-dms', new Date('2026-11-17T00:00:00.000Z'))] },
+                ENDED,
+            ],
+            ['before the end', {}, new Date('2026-11-15T00:00:00.000Z')],
+            [
+                'another kind of record',
+                { told: [{ ...endedByChange(), content: { kind: 'ended-at-once' } }] },
+                ENDED,
+            ],
+        ]) {
+            const { calls, service } = withEnds(options);
+
+            await service.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', at);
+
+            assert.deepEqual(coveredLines(calls.created[0]), [], what);
+        }
+    });
+
+    test('the contract a change will write leaves out the add-on it ends, and keeps the rest', async () => {
+        const { service } = withEnds({
+            told: [],
+            bookings: [booking('sb-dms', 'bv-dms'), booking('sb-cal', 'bv-cal')],
+            bundles: { lineItems: [dmsLine, calendarLine], bundleVersionIds: ['bv-dms', 'bv-cal'] },
+        });
+        const target = { plan: 'STANDARD', planVersionId: null };
+        const intended = { effectiveFrom: ENDED, cycle: 'MONTHLY', endsAt: null };
+
+        const ending = await service.composeFor('t1', target, intended, { endsAddOns: ['sb-dms'] });
+        const running = await service.composeFor('t1', target, intended);
+
+        const addOns = (contract) =>
+            contract.lineItems
+                .filter((line) => line.kind === 'bundle')
+                .map((line) => line.sourceKey);
+        assert.deepEqual(addOns(ending), ['CALENDAR']);
+        assert.deepEqual(ending.originalBundleVersionIds, ['bv-cal']);
+        assert.deepEqual(addOns(running), ['DMS', 'CALENDAR']);
+    });
 });

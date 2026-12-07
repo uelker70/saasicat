@@ -292,6 +292,14 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     NO_CHANGE: 'Target plan and billing cycle already match the current state.',
     CANCELLATION_LOCKS_THE_CYCLE:
         'This subscription is cancelled, so its billing cycle cannot change. The plan can — keep the current cycle to change it today.',
+    ADD_ON_ENDS_WITH_CHANGE:
+        '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} of what you paid for it.',
+    ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
+        '{bundleName} is included in {coveredBy}, so your add-on ends with this change.',
+    ADD_ON_OVERLAPS_UNTIL:
+        '{bundleName} is cancelled and runs until {lastDay}; until then you pay for its features twice, once in {coveredBy}.',
+    ADD_ON_FEATURES_IN_PLAN:
+        '{coveredBy} already includes every feature of {bundleName}. {bundleName} carries on for the quota it adds.',
     CYCLE_SHORTENS_AT_TERM_END:
         'A monthly {planName} cannot start inside the yearly term you are in. The upgrade takes effect when that term ends; to have it today, keep the yearly cycle.',
     BUNDLE_BOOKING_OUTLASTS_TARGET_CYCLE:

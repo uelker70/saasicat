@@ -21,6 +21,7 @@ import { cancellationLandsAt } from '../../entitlement/landed-cancellation.js';
 import { advanceOneCycle, retreatOneCycle, type BillingCalendar } from '../billing-period.js';
 import { bundleFirstPeriodStart } from '../bundle-period.js';
 import { bookingOverBy } from '../bundle-retirement-reach.js';
+import { coveredAddOnLineOf, type CoveredAddOnEnd } from '../covered-add-on-lines.js';
 import { computeNewPeriodCharge, computeProration } from '../proration.js';
 import { toCents } from '@saasicat/core';
 import {
@@ -33,6 +34,7 @@ import {
     numberOr0,
     sameInstant,
 } from './charge-entries.js';
+import type { EndedAt } from './unused-rest-credits.js';
 import { deriveWithdrawalCharges } from './withdrawal-charges.js';
 
 /** A billing period, start inclusive, end exclusive. */
@@ -96,11 +98,13 @@ export interface ChargeDerivationInput {
      */
     withdrawals?: readonly WithdrawalDays[];
     /**
-     * What ended at once while a feature was withdrawn — the subscription, as
-     * null, or a booking — and when. Counted only where the end is the one the
-     * subscription or the booking records.
+     * What ended with its unused rest credited — the subscription, as null, or
+     * a booking — when, and under which contract line: ended at once while a
+     * feature was withdrawn, or a booking ended because something now holds
+     * it whole. Counted only where the end is the one the subscription or the
+     * booking records.
      */
-    endedAtOnce?: readonly EndedAtOnceAt[];
+    ended?: readonly EndedAt[];
     /**
      * Whether a contract line grants a feature, a `replaces` chain included.
      * Where left out, a line grants what its snapshot names.
@@ -114,12 +118,6 @@ export interface WithdrawalDays {
     featureKey: string;
     effectiveFrom: Date;
     liftedFrom: Date | null;
-}
-
-/** The subscription (null) or a booking, ended at once at `at`. */
-export interface EndedAtOnceAt {
-    subscriptionBundleId: string | null;
-    at: Date;
 }
 
 /** A plan version a retirement moves the subscription off, from the date it was told. */
@@ -235,6 +233,39 @@ export function bookingsTheContractMisses(
     );
 }
 
+/**
+ * The ends of bookings a change recorded (`ends`) that no contract names
+ * although they happened — the booking ended at that moment — after the
+ * contract in force at `now` took effect: what a change whose contract could
+ * not be written leaves behind. The rest of such a booking is credited under
+ * the line a contract names it with, so the journal writes one.
+ *
+ * Only an end after that contract took effect. A contract written at or
+ * after the end that still does not name it came from a freeze that does not
+ * write those lines, and writing it again would write the same contract on
+ * every call.
+ */
+export function endsNoContractNames(
+    contracts: readonly SubscriptionContractRecord[],
+    bookings: readonly SubscriptionBundleRecord[],
+    ends: readonly CoveredAddOnEnd[],
+    now: Date,
+): CoveredAddOnEnd[] {
+    const inForce = contractInForce(contracts, now);
+    if (!inForce) return [];
+    return ends.filter(
+        (end) =>
+            inForce.effectiveFrom < end.endedAt &&
+            end.endedAt <= now &&
+            sameInstant(
+                end.endedAt,
+                bookings.find((booking) => booking.id === end.subscriptionBundleId)
+                    ?.canceledEffectiveAt ?? null,
+            ) &&
+            !coveredAddOnLineOf(contracts, end.subscriptionBundleId, end.endedAt),
+    );
+}
+
 // ── The plan ─────────────────────────────────────────────────────────────
 
 /** A plan charge about to be written, and the period it is. */
@@ -320,7 +351,7 @@ function periodReplacedBy(
  * The new period an upgrade into a longer rhythm opens: charged in full, less
  * what is left of the period it replaces at the price that was paid for it,
  * and never below nothing — the arithmetic the preview quoted (`SC-CHG-021`,
- * `SC-PRIC-076`). The renewals after it run on from its end.
+ * `SC-PRIC-108`). The renewals after it run on from its end.
  */
 function newPeriodAfterChange(
     input: ChargeDerivationInput,
@@ -375,7 +406,7 @@ function pricePaidBefore(
  * period's rhythm than the one before it, the difference for what is left of
  * the period (`SC-CHG-020`). A contract written again at the same price — an
  * add-on booked, a code recorded — adds nothing, and nothing is ever given
- * back (`SC-PRIC-076`).
+ * back (`SC-PRIC-108`).
  */
 function deriveUpgradeDifferences(
     input: ChargeDerivationInput,
@@ -647,7 +678,7 @@ function switchesOf(
  * the line its contract marks and the booking's line in force just before it,
  * for the rest of the period the switch falls in (`SC-BUN-058`) — and nothing
  * where the new line is not dearer, since nothing is paid back
- * (`SC-PRIC-076`). A switch at the start of a period adds nothing: that period
+ * (`SC-PRIC-108`). A switch at the start of a period adds nothing: that period
  * is priced from the new line whole.
  */
 function switchDifferences(

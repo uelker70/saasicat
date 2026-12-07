@@ -182,7 +182,54 @@ export interface PlanChangePreviewIssueShape {
     dayParams?: readonly string[];
 }
 
-export interface PlanChangePreviewShape {
+/**
+ * An add-on a change made now ends, because what the subscription holds after
+ * it — the plan, with the add-ons that stay — includes every feature of it.
+ */
+export interface AddOnEndingShape {
+    subscriptionBundleId: string;
+    bundleName: string;
+    /** What includes it, named: the plan, then each add-on that stays, comma-separated. */
+    coveredBy: string;
+    /** The moment of the change (ISO), which is when the add-on ends. */
+    endsAt: string;
+    /** The unused rest of what was charged for it, net; 0 where nothing was. */
+    creditNet: number;
+}
+
+/**
+ * An add-on the change would end, but which is cancelled for a later day the
+ * store cannot bring forward: it runs on, and its features are paid twice,
+ * until its last day.
+ */
+export interface AddOnOverlappingShape {
+    subscriptionBundleId: string;
+    bundleName: string;
+    coveredBy: string;
+    /** The last day it runs, in the installation's zone. */
+    lastDay: CalendarDay;
+}
+
+/**
+ * What a change made now does to the add-ons beside it, with the amounts the
+ * server worked out: what each ending add-on is credited, what is left to pay
+ * and what is credited to the account. A page writes these, it never sums them.
+ *
+ * Optional because a server predating them answers without; a reader without
+ * an answer shows the change as it did before, with nothing ending.
+ */
+export interface AddOnsOfAChangeShape {
+    addOnsEnding?: AddOnEndingShape[];
+    addOnsOverlapping?: AddOnOverlappingShape[];
+    /** The currency of the credits; null where nothing is credited. */
+    creditCurrency?: string | null;
+    /** What the change costs, net, less what it credits — never below 0. */
+    dueNet?: number;
+    /** What the credits leave over once the change is paid, net: credited to the account. */
+    creditToAccountNet?: number;
+}
+
+export interface PlanChangePreviewShape extends AddOnsOfAChangeShape {
     changeType: 'UPGRADE' | 'DOWNGRADE' | 'CYCLE_CHANGE' | 'NOOP';
     /**
      * The two answers `changeType` collapses into one.

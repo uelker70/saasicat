@@ -181,6 +181,7 @@ export {
     type FeatureWithdrawalNoticeRun,
 } from './feature-withdrawal.service.js';
 export { EndAtOnceService, type EndAtOnceConfirmation } from './end-at-once.service.js';
+export { CoveredAddOnEndService } from './end-covered-add-ons.js';
 export { FeatureWithdrawalTenantController } from './feature-withdrawal-tenant.controller.js';
 export { TenantAccessStateController } from './tenant-access-state.controller.js';
 export { TenantDataExportController } from './tenant-data-export.controller.js';

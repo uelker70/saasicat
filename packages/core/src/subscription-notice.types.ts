@@ -34,6 +34,7 @@ export type SubscriptionNoticeKind =
     | 'feature-withdrawn'
     | 'feature-withdrawal-lifted'
     | 'ended-at-once'
+    | 'add-on-ended-by-change'
     | 'collection-failed'
     | 'collection-announced'
     | 'collection-reversed'
@@ -59,7 +60,9 @@ export interface SubscriptionNoticeKey {
      * booking is told of the version once. For `feature-withdrawn` and
      * `feature-withdrawal-lifted`, the id of the withdrawal: a subscription is
      * told of each once. For `ended-at-once`, the id of what ended — the
-     * subscription, or the booking — which ends once. For `collection-failed`,
+     * subscription, or the booking — which ends once. For
+     * `add-on-ended-by-change`, `addOnEndedByChangeSubjectOf`'s
+     * `<booking id>@<moment>`: a booking ends once. For `collection-failed`,
      * the key of the attempt that failed; for `collection-announced`, the key
      * of the attempt announced; for `collection-reversed`, the key of the
      * attempt whose payment was reversed: each is told once. For
@@ -130,6 +133,56 @@ export interface BundleVersionOfferedNotice {
     readonly subscriptionBundleId: string;
     /** The offer as the list of the tenant's bookings shows it at the moment the notice is due. */
     readonly offer: BundleVersionOfferView;
+}
+
+/** What ended a booking because it holds every feature of it now. */
+export type AddOnEndedBy =
+    | {
+          readonly kind:
+              | 'plan-change'
+              | 'onboarding'
+              | 'version-switch'
+              | 'retirement-switch'
+              | 'retirement-move'
+              | 'offer';
+          readonly planKey: string;
+      }
+    | { readonly kind: 'booking' | 'reactivation'; readonly bundleKey: string };
+
+/**
+ * A booking ended because something holds every feature of it now — a change
+ * of plan, or the booking of another add-on — and the unused rest of the
+ * period charged for it is credited. Recorded before the booking ends, where a
+ * contract is in force; the account credits from this record, under the
+ * contract line that names it, and only where the booking ended at `endedAt`.
+ * Kept, and never handed to the application to send: the contract the change
+ * writes says it, and the invoice of the change credits it.
+ */
+export interface AddOnEndedByChangeNotice {
+    readonly kind: 'add-on-ended-by-change';
+    readonly tenantId: string;
+    readonly subscriptionId: string;
+    readonly subscriptionBundleId: string;
+    /** The version the booking was on when it ended. */
+    readonly bundleVersionId: string;
+    readonly bundleName: string;
+    /**
+     * What holds its features now, as the subscriber knows them: the plan,
+     * then each add-on holding the rest, joined by commas.
+     */
+    readonly coveredBy: string;
+    /** ISO 8601. */
+    readonly endedAt: string;
+    readonly by: AddOnEndedBy;
+}
+
+/**
+ * The subject a booking's end by a change is recorded under: the booking and
+ * the moment, so an attempt that was taken back leaves its own record and a
+ * later one records its own moment.
+ */
+export function addOnEndedByChangeSubjectOf(subscriptionBundleId: string, at: Date): string {
+    return `${subscriptionBundleId}@${at.toISOString()}`;
 }
 
 /** A notice handed to the application to send. */

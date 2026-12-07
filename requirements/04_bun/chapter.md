@@ -383,11 +383,20 @@ _Source:_ #239 · #212
 
 ### SC-BUN-063 — An add-on can be cancelled at any time and ends with the period it is in
 
-🟢 Up to the moment its next period begins. Cancelling pays nothing back: the tenant pays for the
-period they are in, and it ends normally. Ending a booking at once is a different act, open only
-while a feature it grants is withdrawn (`SC-BUN-062`).
+🔵 _(Superseded on 2026-12-07 by `SC-BUN-069`.)_ Up to the moment its next period begins. Cancelling
+pays nothing back: the tenant pays for the period they are in, and it ends normally. Ending a
+booking at once is a different act, open only while a feature it grants is withdrawn (`SC-BUN-062`).
 
 _Source:_ #239 · #212 · #357
+
+### SC-BUN-069 — An add-on can be cancelled at any time and ends with the period it is in
+
+🟢 Up to the moment its next period begins. Cancelling pays nothing back: the tenant pays for the
+period they are in, and it ends normally. Ending a booking at once is a different act: open while a
+feature it grants is withdrawn (`SC-BUN-062`), and done by a plan change made now whose new plan
+includes the add-on (`SC-CHG-029`).
+
+_Source:_ #239 · #212 · #357 · #539
 
 <!-- BEGIN proof -->
 
@@ -674,14 +683,27 @@ _Source:_ #222
 
 ### SC-BUN-065 — A tenant reads what a booking commits to before confirming it
 
+🔵 _(Superseded on 2026-12-07 by `SC-BUN-070`.)_ When the first period ends, when the plan it hangs
+on ends, and plainly that a shortened booking is not refunded. The no-refund rule is fair only if it
+is read before the decision rather than discovered after it, and it is stated as a plain sentence
+rather than a warning, because it holds for every booking a tenant shortens by choice and a warning
+that always fires teaches people to skip warnings. The one shortening that is credited — ending at
+once while a feature the booking grants is withdrawn (`SC-BUN-062`) — is not a choice made when
+booking.
+
+_Source:_ #222 · #357
+
+### SC-BUN-070 — A tenant reads what a booking commits to before confirming it
+
 🟢 When the first period ends, when the plan it hangs on ends, and plainly that a shortened booking
 is not refunded. The no-refund rule is fair only if it is read before the decision rather than
 discovered after it, and it is stated as a plain sentence rather than a warning, because it holds
-for every booking a tenant shortens by choice and a warning that always fires teaches people to skip
-warnings. The one shortening that is credited — ending at once while a feature the booking grants is
-withdrawn (`SC-BUN-062`) — is not a choice made when booking.
+for every booking a tenant cancels and a warning that always fires teaches people to skip warnings.
+The two ends that are credited — ending at once while a feature the booking grants is withdrawn
+(`SC-BUN-062`), and the end a plan change made now brings to an add-on the new plan includes
+(`SC-CHG-029`) — are not choices made when booking.
 
-_Source:_ #222 · #357
+_Source:_ #222 · #357 · #539
 
 <!-- BEGIN proof -->
 
@@ -838,6 +860,24 @@ _Source:_ #212
 
 ### SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 
+🔵 _(Superseded on 2026-12-07 by `SC-BUN-071`.)_ 💰 An add-on every feature of which the tenant
+already holds — through the plan it booked or through another add-on that is running — is refused by
+the platform on every path of its own that would sell it: a booking, the withdrawal of a
+cancellation, a checkout offer when it is priced and when it is concluded, and a contract written
+with a line the contract in force does not carry. The refusal names what covers it, and the tenant's
+store shows the same judgement before anything is booked. It is refused as well where a plan the
+subscription is about to move to covers it, which the preview says before the booking is made.
+Covered is measured against the plan the subscription booked, in the version it is bound to, not
+against a plan a trial, a pilot or a wait on sales grants over it for the time being: an add-on
+needed once a trial ends can be booked during the trial. Quotas do not count, and an add-on without
+features is never covered. One that overlaps only in part is sold, and the tenant is told before
+they confirm which features they would pay for twice. An add-on that was running before stays in its
+contract and can be cancelled like any other, and the line of a cancelled add-on is never refused.
+
+_Source:_ #539
+
+### SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+
 🟢 💰 An add-on every feature of which the tenant already holds — through the plan it booked or
 through another add-on that is running — is refused by the platform on every path of its own that
 would sell it: a booking, the withdrawal of a cancellation, a checkout offer when it is priced and
@@ -849,8 +889,9 @@ booked, in the version it is bound to, not against a plan a trial, a pilot or a 
 over it for the time being: an add-on needed once a trial ends can be booked during the trial.
 Quotas do not count, and an add-on without features is never covered. One that overlaps only in part
 is sold, and the tenant is told before they confirm which features they would pay for twice. An
-add-on that was running before stays in its contract and can be cancelled like any other, and the
-line of a cancelled add-on is never refused.
+add-on that was running before stays in its contract and can be cancelled like any other, unless a
+plan change made now ends it because the new plan includes it (`SC-CHG-029`), and the line of a
+cancelled add-on is never refused.
 
 _Source:_ #539
 
@@ -945,6 +986,7 @@ _Tested by:_
         - of quotas alone, it is bookable
         - an add-on cancelled and still running covers it; one that has ended does not
         - a version of the same add-on running does not cover the next one
+        - where nothing names the plan, it names the plan by its key, as the booking does
         - asked about nothing, it says nothing
         - is covered exactly where the booking is refused as covered, naming the same
     - its preview
@@ -972,6 +1014,10 @@ _Tested by:_
         - lets one the booking refuses cover nothing — ${name}: the one it holds is booked
         - lets one the tenant holds already cover nothing: what holds both is named, not it
         - books every one where none covers another
+- `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
+    - a plan is named alike where a change ends an add-on and where a booking is refused
+        - after the change to BUSINESS, booking DMS is refused naming Business, as the change said
+          (Example A)
 - `packages/nest/tests/a-tenant-clears-a-covered-add-on-by-cancelling-it.test.js`
     - the first contract is refused while the covered add-on runs uncancelled
     - cancelled, the add-on lets the first contract through, billed until the end of its term
@@ -2534,7 +2580,7 @@ _Tested by:_
 improvement and more for more take effect at once and keep the booking — its period, its terms, its
 rhythm and its minimum term. They cost the difference for the rest of the booking's current period
 where the new version is dearer in the booking's rhythm, which the journal records as an add-on
-change, and nothing where it is not (`SC-PRIC-076`); from the booking's next period the new price
+change, and nothing where it is not (`SC-PRIC-108`); from the booking's next period the new price
 applies. In a trial the booking moves and nothing is charged. One that takes something away is
 scheduled for the end of the booking's running term — the later of the end of the period it is in
 and its minimum term, never after the subscription ends — and the booking stays on its version until
@@ -2791,6 +2837,10 @@ _Tested by:_
         - brings forward a booking cancelled for a later date
         - is refused for a booking it did not reach, or whose version no longer grants it
         - is refused once the booking has ended
+        - is refused to look again where another request cancelled the booking first, and nothing
+          follows
+        - is refused to look again where another request removed the booking first, and nothing
+          follows
 
 <!-- END proof -->
 

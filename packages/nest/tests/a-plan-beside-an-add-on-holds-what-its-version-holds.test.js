@@ -164,7 +164,7 @@ describe('an activation books its add-ons beside the version it bound', () => {
                 invalidateTenant() {},
             },
             planPreview: {
-                assertChangeAllowed: async () => [],
+                preview: async () => ({ blockers: [], addOnsEnding: [] }),
                 versionOnSaleOf: async () => null,
             },
             subscriptionUsage: {

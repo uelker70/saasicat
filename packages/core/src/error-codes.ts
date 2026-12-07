@@ -175,8 +175,9 @@ export const BILLING_ERROR_CODES = {
      * the other add-ons are the offer's — and on a contract that would add
      * its line; the preview carries it as a blocker. An add-on that overlaps
      * only in part is a warning (`REDUNDANT_FEATURES`). Carries the add-on's name (`bundleName`) and
-     * what covers it (`coveredBy`): the plan's key where the plan holds one of
-     * the features, then the names of the add-ons that hold the rest, joined by
+     * what covers it (`coveredBy`): the plan's name in the catalogue — its key
+     * where the catalogue names none — where the plan holds one of the
+     * features, then the names of the add-ons that hold the rest, joined by
      * commas. Its own code rather than `BUNDLE_INCOMPATIBLE_WITH_PLAN`: the
      * add-on can run beside the plan, it would only add nothing.
      */
@@ -587,6 +588,32 @@ export const BILLING_ERROR_CODES = {
     CYCLE_SHORTENS_AT_TERM_END: 'CYCLE_SHORTENS_AT_TERM_END',
     /** A cancelled subscription cannot change its billing cycle. */
     CANCELLATION_LOCKS_THE_CYCLE: 'CANCELLATION_LOCKS_THE_CYCLE',
+    /**
+     * A hint, not a refusal: the plan a change made now binds includes every
+     * feature of an add-on running beside it, so the add-on ends with the
+     * change and the unused rest of what was charged for it is credited.
+     * Carries the add-on, what includes it, and the credit with its currency.
+     */
+    ADD_ON_ENDS_WITH_CHANGE: 'ADD_ON_ENDS_WITH_CHANGE',
+    /**
+     * A hint, as `ADD_ON_ENDS_WITH_CHANGE`, where nothing charged for the
+     * add-on is left to credit — a trial, or an account the platform does not
+     * keep. Carries the add-on and what includes it.
+     */
+    ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT: 'ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT',
+    /**
+     * A hint: the plan a change made now binds includes every feature of an
+     * add-on that is cancelled for a later day and cannot be ended sooner
+     * here, so its features are paid twice until it ends. Carries the add-on,
+     * what includes it, and its last day.
+     */
+    ADD_ON_OVERLAPS_UNTIL: 'ADD_ON_OVERLAPS_UNTIL',
+    /**
+     * A hint: the plan a change made now binds includes every feature of an
+     * add-on that adds to a quota as well, and the add-on carries on for that
+     * quota. Carries the add-on and what includes its features.
+     */
+    ADD_ON_FEATURES_IN_PLAN: 'ADD_ON_FEATURES_IN_PLAN',
     /**
      * A bundle the tenant already holds runs past the cycle they are moving to.
      * Carries the bundle, the earliest day the booking can end, and the two

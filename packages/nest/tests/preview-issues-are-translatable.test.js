@@ -39,6 +39,7 @@ const PUSHED = ['blockers.push({', 'warnings.push({'];
 const RETURNED = ['return {'];
 const SERVICES = [
     ['plan-change-preview.service.ts', PUSHED],
+    ['add-ons-a-plan-change-ends.ts', [...PUSHED, ...RETURNED]],
     ['subscription-bundle-preview.service.ts', PUSHED],
     ['quota-over-target.ts', PUSHED],
     ['bundle-version-not-on-sale.ts', RETURNED],

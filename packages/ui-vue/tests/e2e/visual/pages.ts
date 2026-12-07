@@ -2,8 +2,13 @@ import type { Component } from 'vue';
 import { TENANT_DELETION_CAPABILITY } from '@saasicat/core';
 
 import type { HttpClient } from '../../../src/client/types.js';
-import type { BillingCycleStr } from '../../../src/vue/use-tenant-billing.js';
+import type {
+    BillingCycleStr,
+    PlanChangePreviewShape,
+} from '../../../src/vue/use-tenant-billing.js';
 import {
+    FIXTURE_PLAN_CHANGE_CREDIT_OVER_THE_CHARGE,
+    FIXTURE_PLAN_CHANGE_ENDING_ADD_ONS,
     FIXTURE_PLAN_CHANGE_PREVIEW,
     FIXTURE_TRIAL_ENDS_DAYS,
     TENANT_CATALOG_PLANS,
@@ -176,6 +181,51 @@ const tenantPlanProps = (http: HttpClient, apiPrefix: string) => ({
     quotaLabel: (key: string) => key,
     featureLabel: (key: string) => key,
 });
+
+/** The rhythm the tenant of the wizard's cases is billed in. */
+const MONTHLY: BillingCycleStr = 'MONTHLY';
+
+/**
+ * What the plan-change wizard is handed on each of its cases: open, beside the
+ * tenant's catalogue, with its preview answered by `preview`.
+ */
+function planChangeWizardProps(preview: PlanChangePreviewShape) {
+    return {
+        // Open from the start: the wizard is a dialog, so a closed one
+        // renders nothing and the case would be a snapshot of an empty div.
+        modelValue: true,
+        // No `http` and no `apiPrefix`: this wizard declares neither. It
+        // reaches the server through `previewPlanChange`/`changePlan`, so
+        // both were landing on the root element as stray attributes.
+        plans: TENANT_CATALOG_PLANS,
+        // The flag that reads "your current plan" is an INVERSION of the
+        // card — a foreground role painted as a surface. It needs this
+        // prop to render at all, and it measured 1.48:1 in dark.
+        currentPlanId: 'pl-1',
+        currentPlanName: 'Pro',
+        currentCycle: MONTHLY,
+        currentStatus: 'TRIAL',
+        trialEndsDays: FIXTURE_TRIAL_ENDS_DAYS,
+        catalogQuotaKeys: ['users', 'storage', 'projects'],
+        formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
+        formatDate: (iso: string) => iso.slice(0, 10),
+        quotaLabel: (key: string) => key,
+        featureLabel: (key: string) => key,
+        // The wizard is a controlled component: without these three it
+        // renders, warns, and hands its buttons `undefined`. That is
+        // defect L1's shape, which is why the spec now fails on a Vue
+        // warning instead of snapshotting past one.
+        previewPlanChange: async () => preview,
+        changePlan: async () => {},
+        i18n: planChangeWizardI18n(defaultTenantPlanSectionI18n('en')),
+    };
+}
+
+/**
+ * The wizard's preview step for an upgrade made now beside running add-ons:
+ * the Enterprise tile chosen, then the step after it.
+ */
+const PLAN_CHANGE_PREVIEW_STEP = ['.sp-models .sp-model:nth-child(3)', '.sp-wizard__nav .sp-btn'];
 
 export const VISUAL_CASES: readonly VisualCase[] = [
     visualCase({
@@ -535,35 +585,32 @@ export const VISUAL_CASES: readonly VisualCase[] = [
     visualCase({
         id: 'tenant-plan-change',
         load: () => import('@saasicat/ui-vue-tenant/PlanChangeWizard.vue'),
+        props: () => planChangeWizardProps(FIXTURE_PLAN_CHANGE_PREVIEW),
+    }),
+    // An upgrade made now that ends one add-on, credited, while another,
+    // cancelled for later, runs on paid twice: the box of add-on lines and the
+    // sum of what is left to pay, in the preview step.
+    visualCase({
+        id: 'tenant-plan-change-add-ons',
+        load: () => import('@saasicat/ui-vue-tenant/PlanChangeWizard.vue'),
         props: () => ({
-            // Open from the start: the wizard is a dialog, so a closed one
-            // renders nothing and the case would be a snapshot of an empty div.
-            modelValue: true,
-            // No `http` and no `apiPrefix`: this wizard declares neither. It
-            // reaches the server through `previewPlanChange`/`changePlan`, so
-            // both were landing on the root element as stray attributes.
-            plans: TENANT_CATALOG_PLANS,
-            // The flag that reads "your current plan" is an INVERSION of the
-            // card — a foreground role painted as a surface. It needs this
-            // prop to render at all, and it measured 1.48:1 in dark.
-            currentPlanId: 'pl-1',
-            currentPlanName: 'Pro',
-            currentCycle: 'MONTHLY' as BillingCycleStr,
-            currentStatus: 'TRIAL',
-            trialEndsDays: FIXTURE_TRIAL_ENDS_DAYS,
-            catalogQuotaKeys: ['users', 'storage', 'projects'],
-            formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
-            formatDate: (iso: string) => iso.slice(0, 10),
-            quotaLabel: (key: string) => key,
-            featureLabel: (key: string) => key,
-            // The wizard is a controlled component: without these three it
-            // renders, warns, and hands its buttons `undefined`. That is
-            // defect L1's shape, which is why the spec now fails on a Vue
-            // warning instead of snapshotting past one.
-            previewPlanChange: async () => FIXTURE_PLAN_CHANGE_PREVIEW,
-            changePlan: async () => {},
-            i18n: planChangeWizardI18n(defaultTenantPlanSectionI18n('en')),
+            ...planChangeWizardProps(FIXTURE_PLAN_CHANGE_ENDING_ADD_ONS),
+            currentStatus: 'ACTIVE',
+            trialEndsDays: null,
         }),
+        revealBy: PLAN_CHANGE_PREVIEW_STEP,
+    }),
+    // A credit larger than the charge: nothing to pay today, and the rest
+    // credited to the account — the other sentence the sum can say.
+    visualCase({
+        id: 'tenant-plan-change-credit-over',
+        load: () => import('@saasicat/ui-vue-tenant/PlanChangeWizard.vue'),
+        props: () => ({
+            ...planChangeWizardProps(FIXTURE_PLAN_CHANGE_CREDIT_OVER_THE_CHARGE),
+            currentStatus: 'ACTIVE',
+            trialEndsDays: null,
+        }),
+        revealBy: PLAN_CHANGE_PREVIEW_STEP,
     }),
 ];
 

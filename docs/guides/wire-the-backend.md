@@ -1471,6 +1471,92 @@ collected once it is [invoiced](#invoices) ([collecting an invoice](#collecting-
 tenant reads what its invoices still owe at `GET /billing/account`
 ([the tenant reads its account](#its-document-the-archive-and-the-mail)).
 
+### An add-on the new plan includes
+
+A tenant on Standard who pays for the DMS add-on and moves to Business, which includes DMS, does
+not pay for DMS twice and does not have to cancel it first. A plan change made now — through
+`POST billing/plan` or the plan chosen at onboarding — ends every add-on the new plan includes and
+sets off what is left of the period paid for it against what the change costs (`SC-CHG-029`):
+
+- **Standard at 49 a month to Business at 99, on day 15 of 30, with DMS at 15 a month.** The
+  change costs 25.00 for the rest of the period (`SC-CHG-020`). DMS ends at that moment, and 7.50
+  of what was paid for it is credited. The preview says both and that 17.50 is left to pay; the
+  invoice of the change carries Business at 25.00 and the unused rest of DMS at −7.50, 17.50 net.
+- **Standard at 49 to Standard Plus at 50, which includes DMS, on the same day.** The change costs
+  0.50 and DMS is credited 7.50, so the tenant pays nothing and 7.00 goes to their account: the
+  invoice of the change totals −7.00, which becomes a credit the operator pays out and is never
+  offset against a later invoice (`SC-PRIC-083`).
+
+**What the tenant sees.** `POST billing/plan/preview` lists each add-on that ends in `addOnsEnding`
+— `bundleName`, `coveredBy` (the plan's name, then any add-on that holds the rest), `endsAt` and
+`creditNet` —, the credit's currency in `creditCurrency`, what is left to pay in `dueNet` and what
+goes to the account in `creditToAccountNet`, beside the charge itself in `proration`. A page of
+your own shows `dueNet` as what is due today, not `proration.prorataDeltaNet`. `PlanChangeWizard`
+says one sentence for each add-on and the sum, in the preview and in the confirmation.
+
+**What the operator sees.** The contract of the change has no line for an add-on that ended, and a
+line of its own, priced at 0, that says why: "DMS is now included in Business: we credit you the
+unused rest you paid for it" (`kind: 'discount'`, `metadata.source: 'covered-add-on'`, the booking
+and the moment it ended). The account records the credit under that line with the origin `credit`,
+for the days from the change to the end of the add-on's period and booked at the moment of the
+change, so it lands on the same invoice as the charge for the change, as a deduction line with the
+same title. Where that period was charged in another currency than the contract of the change, it
+is credited under the contract that charged it, on an invoice of its own. The end itself is
+recorded once as a subscription notice of the kind `add-on-ended-by-change`, which nothing sends;
+the contract and the journal read it.
+
+**Which add-ons end.** Every add-on running beside the plan, cancelled for later or not and whatever
+its minimum term, that the new plan holds whole together with the add-ons that stay — also one the
+old plan already held twice. Of two add-ons the new plan holds whole only each with the other, the
+dearer per month ends and the other stays, the older ending where they cost the same. An add-on
+cancelled for later is not one that stays: it is gone on its day, so nothing ends because it holds a
+feature — Suite with a document store and a calendar runs on beside a plan that brings only the
+document store, though a Calendar add-on cancelled to the end of the month holds the rest until
+then. These run on:
+
+- an add-on that brings a feature the new plan lacks, with no hint;
+- an add-on that brings a quota, which the tenant keeps; where the new plan holds its features, the
+  preview says so with `ADD_ON_FEATURES_IN_PLAN`;
+- everything, where the change keeps the plan — a change of rhythm, or onboarding onto the plan the
+  subscription is on — or is refused, such as for an add-on that cannot run on the new plan
+  (`SC-CHG-024`), which is asked first;
+- everything, where the change is scheduled for later, a downgrade included.
+
+**Where something goes wrong.** The platform asks the contract of the change first, without the
+add-ons that end. Where an add-on's cancellation moved between the preview and the change, nothing
+changes and the route answers `409 SUBSCRIPTION_CHANGED`; `PlanChangeWizard` asks for the preview
+again. Where the contract cannot be written once the change is, the plan is put back as described
+above, and each add-on with it, through `restoreCancellation`, and nothing is credited. Where the
+change cannot be put back, the add-ons stay ended and the journal credits them under the contract
+it writes for the change; an add-on your booking store cannot put back stays ended as well, and is
+credited the same way. Where a store fails while the add-ons end — reading the bookings, recording
+the ends, or ending one — the ones already ended are put back, so is the plan, and the request fails
+with that error; where the plan cannot be put back, the change stands with every add-on running and
+nothing credited. An activation is not taken back: the add-ons already ended stay ended, the others
+run on, and the answer's `warnings` says that not every add-on the plan includes could be ended.
+
+**What your booking store needs.** `cancel` ends an add-on that is not cancelled; for one another
+request cancelled or removed first, it throws `subscriptionBundleAlreadyCancelled` or
+`subscriptionBundleGone` from `@saasicat/core`: every path that ends a booking early reads those as
+a booking that moved, and the change reads any other error as a store that failed. One cancelled for
+a later date needs `endNow` to end sooner; without it, the add-on runs to its day, nothing is
+credited for the days in between, and the preview names its last day in `addOnsOverlapping`, with
+the hint `ADD_ON_OVERLAPS_UNTIL`. Both shipped adapters implement `cancel`, `endNow` and
+`restoreCancellation`.
+
+**Where nothing is credited.** In a trial the add-on ends, nothing is recorded and nothing is
+credited, because nothing was charged; the preview says so with
+`ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT`. Without `chargeJournal` the add-on ends with a credit of
+0, since there is no account to credit. A `SubscriptionContractFreezeService` you construct by hand
+without the notice store and the booking store writes no line for an end, and the journal then
+credits nothing for it; `TenantBillingModule` provides both. The preview reckons the credit with the
+same rule the journal writes it by, so the two can differ only by a day's share at a rounding edge.
+
+A path of your own that changes the plan asks `addOnsAChangeEnds` from `@saasicat/core` which
+running add-ons the plan it binds holds whole, and ends them the same way. It says of each booking
+it hands over whether it is `cancelled` — `canceledAt !== null` — because one cancelled for later
+holds nothing for another add-on.
+
 ## Invoices
 
 The charges of the journal, issued as invoices: one invoice for the charges booked together under a
@@ -3519,10 +3605,13 @@ manifest carries no `features.withdraw` capability and the routes answer
 `FEATURE_WITHDRAWAL_UNAVAILABLE`. Ending at once a subscription or a booking already cancelled for a
 later date needs `endNow` on your `TenantSubscriptionWritePort` and `SubscriptionBundleRepository`;
 without it that end is refused with `FEATURE_WITHDRAWAL_END_NOW_UNSUPPORTED` and the cancellation
-stands, and everything else works. A booking ended at once whose contract cannot be written is put
-back through `restoreCancellation` on your `SubscriptionBundleRepository` and the end is refused
-with `503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` (`SC-BUN-067`); without it that end stands,
-and the log names the booking.
+stands, and everything else works. A booking another request cancelled or removed first is
+refused with `409 CANCELLATION_TERMS_CHANGED`, provided your repository's `cancel` throws
+`subscriptionBundleAlreadyCancelled` or `subscriptionBundleGone` from `@saasicat/core` for it, as
+both shipped adapters do. A booking ended at once whose contract cannot be written is put back
+through `restoreCancellation` on your `SubscriptionBundleRepository` and the end is refused with
+`503 FEATURE_WITHDRAWAL_END_CONTRACT_NOT_WRITTEN` (`SC-BUN-067`); without it that end stands, and
+the log names the booking.
 
 **What the operator does.** The administration's page "Withdrawn features" lists every withdrawal
 with how many subscriptions it reached, how many were told and how many ended at once. "Withdraw a

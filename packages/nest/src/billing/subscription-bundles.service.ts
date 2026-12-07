@@ -40,7 +40,14 @@ import type {
 import type { BillingCalendar } from './billing-period.js';
 import { bundleFirstPeriodEnd, DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS } from './bundle-period.js';
 import { addOnAlreadyBooked, runningBundleVersions } from './add-on-already-booked.js';
-import { addOnCovered, addOnStanding, coveredRefusal, type ChosenAddOn } from './add-on-covered.js';
+import {
+    addOnCovered,
+    addOnStanding,
+    coveredRefusal,
+    planNamed,
+    type ChosenAddOn,
+    type PlanNamed,
+} from './add-on-covered.js';
 import {
     addOnMisfits,
     misfitRefusal,
@@ -67,7 +74,8 @@ import {
     SUBSCRIPTION_BUNDLE_CONFIG_TOKEN,
     SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN,
 } from './subscription-bundles.tokens.js';
-import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
 import {
     agreementNamed,
     type AgreementSettings,
@@ -239,6 +247,11 @@ export class SubscriptionBundlesService {
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings:
             (AgreementSettings & Pick<PlanCatalogSettings, 'timeZone'>) | null = null,
+        // Where a refusal and the store read the name of the plan; by its key
+        // without (`planNamed`).
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly catalogs: PlanCatalogSource | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -307,6 +320,10 @@ export class SubscriptionBundlesService {
         bundleVersionIds: string[],
     ): Promise<Record<string, BundleOnThePlan>> {
         const running = await runningBundleVersions(this.repo, this.bundles, subscriptionId);
+        const named: PlanNamed = {
+            name: await planNamed(this.catalogs, plan.planKey),
+            features: plan.features,
+        };
         const entries = await Promise.all(
             bundleVersionIds.map(async (id) => {
                 const bv = await this.bundles.findVersionById(id);
@@ -321,7 +338,7 @@ export class SubscriptionBundlesService {
                 const entry: BundleOnThePlan = {
                     monthlyNet: resolveBundlePriceNet(bv, plan.planKey, 'MONTHLY'),
                     yearlyNet: resolveBundlePriceNet(bv, plan.planKey, 'YEARLY'),
-                    standing: addOnStanding(bv, plan, running),
+                    standing: addOnStanding(bv, named, running),
                 };
                 return [id, entry] as const;
             }),
@@ -341,7 +358,8 @@ export class SubscriptionBundlesService {
             });
         }
         const running = await runningBundleVersions(this.repo, this.bundles, input.subscriptionId);
-        const refusal = await this.bookingRefusal(bundleVersion, input, running);
+        const planName = await planNamed(this.catalogs, input.currentPlanKey);
+        const refusal = await this.bookingRefusal(bundleVersion, input, running, planName);
         if (refusal) throw new UnprocessableEntityException(refusal);
 
         const billingCycle = input.billingCycle ?? input.planCycle;
@@ -464,6 +482,7 @@ export class SubscriptionBundlesService {
             {
                 plan: {
                     planKey: input.currentPlanKey,
+                    name: await planNamed(this.catalogs, input.currentPlanKey),
                     billingCycle: input.planCycle,
                     features: input.planFeatures,
                 },
@@ -504,10 +523,13 @@ export class SubscriptionBundlesService {
             this.bundles,
             booking.subscriptionId,
         );
+        const planName = await planNamed(this.catalogs, booking.currentPlanKey);
         const chosen: ChosenAddOn[] = [];
         for (const id of bundleVersionIds) {
             const version = await this.bundles.findVersionById(id);
-            if (!version || (await this.bookingRefusal(version, booking, running))) continue;
+            if (!version || (await this.bookingRefusal(version, booking, running, planName))) {
+                continue;
+            }
             chosen.push({
                 bundleVersionId: version.id,
                 features: version.features,
@@ -517,7 +539,7 @@ export class SubscriptionBundlesService {
         return new Map(
             coveredBundlesInSelection(booking.planFeatures, chosen).map(({ bundle, coverage }) => [
                 bundle.bundleVersionId,
-                coveredRefusal(bundle.label, booking.currentPlanKey, coverage),
+                coveredRefusal(bundle.label, planName, coverage),
             ]),
         );
     }
@@ -540,6 +562,7 @@ export class SubscriptionBundlesService {
         version: BundleVersionRow,
         booking: AddOnSelectionInput,
         running: readonly BundleVersionRow[],
+        planName: string,
     ): Promise<BundleBookingRefusal | null> {
         const notOnSale = bundleVersionNotOnSale(
             version,
@@ -566,6 +589,7 @@ export class SubscriptionBundlesService {
             {
                 plan: {
                     planKey: booking.currentPlanKey,
+                    name: planName,
                     billingCycle: booking.planCycle,
                     features: booking.planFeatures,
                 },
@@ -600,9 +624,9 @@ export class SubscriptionBundlesService {
     }
 }
 
-/** What a booking runs beside: the plan, the add-ons running, and what lies ahead. */
+/** What a booking runs beside: the plan, by its name too, the add-ons running, and what lies ahead. */
 interface BookingSurroundings {
-    readonly plan: PlanBeside;
+    readonly plan: PlanBeside & PlanNamed;
     readonly running: readonly BundleVersionRow[];
     readonly plansAhead: readonly PlanAhead[];
     readonly parentEndsAt: Date | null;

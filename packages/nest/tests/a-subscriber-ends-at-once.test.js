@@ -4,7 +4,13 @@ import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
 import { UnprocessableEntityException } from '@nestjs/common';
-import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN, resolveErrorMessage } from '@saasicat/core';
+import {
+    ERROR_MESSAGES_DE,
+    ERROR_MESSAGES_EN,
+    resolveErrorMessage,
+    subscriptionBundleAlreadyCancelled,
+    subscriptionBundleGone,
+} from '@saasicat/core';
 import {
     EndAtOnceService,
     FeatureWithdrawalTenantController,
@@ -249,7 +255,7 @@ async function ending({
             ...freezeFields,
         },
         {
-            creditOfEndingAtOnce: async (tenantId, subscriptionBundleId, at) => {
+            creditOfEnding: async (tenantId, [subscriptionBundleId], at) => {
                 calls.push(['credit', at.toISOString()]);
                 return { creditNet: subscriptionBundleId ? 6.67 : 39.34, currency: 'EUR' };
             },
@@ -1035,6 +1041,30 @@ describe('ending a booking at once', () => {
             (await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED))).code,
             'FEATURE_WITHDRAWAL_ALREADY_ENDED',
         );
+    });
+
+    test('is refused to look again where another request cancelled the booking first, and nothing follows', async () => {
+        const { service, calls } = await ending({
+            bookingStore: {
+                cancel: async (id) => Promise.reject(subscriptionBundleAlreadyCancelled(id)),
+            },
+        });
+
+        const refusal = await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED));
+
+        assert.deepEqual([refusal.status, refusal.code], [409, 'CANCELLATION_TERMS_CHANGED']);
+        assert.deepEqual(kinds(calls), ['assertParty', 'credit'], 'something followed the end');
+    });
+
+    test('is refused to look again where another request removed the booking first, and nothing follows', async () => {
+        const { service, calls } = await ending({
+            bookingStore: { cancel: async (id) => Promise.reject(subscriptionBundleGone(id)) },
+        });
+
+        const refusal = await refusalOf(service.end('t1', 'fw-1', 'sb-t1', NOW, CONFIRMED));
+
+        assert.deepEqual([refusal.status, refusal.code], [409, 'CANCELLATION_TERMS_CHANGED']);
+        assert.deepEqual(kinds(calls), ['assertParty', 'credit'], 'something followed the end');
     });
 });
 

@@ -136,6 +136,7 @@ export * from './promo-code-refusals.js';
 export * from './subscription-refusals.js';
 export { refusalBodyIn, type RefusalBody } from './refusal.js';
 export * from './feature-requires.js';
+export * from './add-ons-a-change-ends.js';
 export * from './upsell.types.js';
 export * from './payment-gateway.types.js';
 export * from './registration.types.js';

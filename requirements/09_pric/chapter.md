@@ -63,18 +63,33 @@ _Source:_ #212 · release 1.0.0-rc.6
 
 ### SC-PRIC-076 — No charge is paid back, except the unused rest of what a withdrawal ends at once
 
-🟢 💰 A prorated fee is floored at zero. Where a change lowers the price, the upgrade is free rather
-than producing a credit, and a cancellation is never refunded pro rata — the booking stays active
-and paid to the end of its period. The one exception is a subscription or a booking ended at once
-while a feature it holds is withdrawn: the unused rest of what was charged is credited to the
-account (`SC-PRIC-075`). SaaSiCat itself never initiates a refund.
+🔵 _(Superseded on 2026-12-07 by `SC-PRIC-108`.)_ 💰 A prorated fee is floored at zero. Where a change
+lowers the price, the upgrade is free rather than producing a credit, and a cancellation is never
+refunded pro rata — the booking stays active and paid to the end of its period. The one exception is
+a subscription or a booking ended at once while a feature it holds is withdrawn: the unused rest of
+what was charged is credited to the account (`SC-PRIC-075`). SaaSiCat itself never initiates a
+refund.
 
 _Source:_ #212 · release 1.0.0-rc.6 · #357
+
+### SC-PRIC-108 — No charge is paid back, except the unused rest of what ends at once
+
+🟢 💰 A prorated fee is floored at zero. Where a change lowers the price of the plan, the plan's part
+of it is free rather than producing a credit, and a cancellation is never refunded pro rata. Two
+kinds of end credit the unused rest of what was charged: a subscription or a booking ended at once
+while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on a plan change made now ends
+because the new plan includes it (`SC-CHG-029`), whose rest is set off on the invoice of the change.
+SaaSiCat itself never initiates a refund.
+
+_Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-covered-add-on-is-credited-its-rest.test.js`
+    - an add-on a change ends is credited its rest on the invoice of the change
+        - day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)
 - `packages/nest/tests/an-immediate-change-may-not-shorten-the-term.test.js`
     - a prorated upgrade never asks for less than nothing
         - a cheaper target after a price cut is free rather than a credit
@@ -126,6 +141,7 @@ _Tested by:_
 
 - `packages/nest/tests/plan-change-preview.test.js`
     - preview returns UPGRADE STARTER→STANDARD with proration and feature diff
+    - a preview with no add-on beside the change ends none, and leaves the whole charge to pay
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
@@ -138,7 +154,6 @@ _Tested by:_
         - a retired plan is refused as not in the catalogue
     - a plan without a price for the rhythm asked for
         - is blocked, naming the plan and the rhythm, in words both languages can build
-        - is the refusal the change routes enforce
         - is not blocked in the rhythm it does carry a price for
         - a plan on request is blocked in either rhythm
         - a plan that is not marketed is left to the special contract that prices it
@@ -392,7 +407,7 @@ _Tested by:_
 - `packages/nest/tests/a-preview-quotes-only-a-rhythm-it-knows.test.js`
     - a plan change is previewed only in a rhythm BillingCycle names
         - a change asked for in a lower-case rhythm is not quoted as a month
-        - the check before a change refuses an empty rhythm as the preview does
+        - a change asked for in no rhythm at all is not quoted as a month
         - a subscription that holds a misspelt rhythm is quoted no change
         - starting again is told no blockers in an unknown rhythm
     - an add-on is previewed only in a rhythm BillingCycle names
@@ -845,7 +860,7 @@ of 30 is 25.00. A further upgrade in the same period is charged from the price b
 longer rhythm it is the new period in full, less the unused rest of the period it replaces, at the
 price in force just before the change: 990 − 24.50 = 965.50. That is never below nothing, and the
 renewals run on from the new period's end. A contract written again at the same price adds
-nothing, and nothing is paid out (`SC-PRIC-076`).
+nothing, and nothing is paid out (`SC-PRIC-108`).
 
 _Source:_ #318
 
@@ -1898,7 +1913,7 @@ operator pays it out: by a refund in the gateway, recorded against the credit wh
 reports it — the credit the refunded payment left first, then the oldest —, or, where the gateway
 can no longer refund, by a transfer the operator records with its reference (`SC-PRIC-084`). A
 refund that fails or is canceled gives back what it paid out. SaaSiCat initiates neither
-(`SC-PRIC-076`), and nothing is paid out beyond what a credit still owes: a payout over it is
+(`SC-PRIC-108`), and nothing is paid out beyond what a credit still owes: a payout over it is
 refused, and the part of a refund that no credit takes is recorded as matching none.
 
 _Source:_ #333 (decided 2026-10-14) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
@@ -2010,7 +2025,7 @@ first, so the operator is not left refunding what is owed again: the credit the 
 shrinks by what is still open of it; the part of that credit already refunded or paid out is shown
 to the operator to reconcile (`SC-ADM-039`); and only what remains opens again the invoices the
 payment settles, each by no more than the payment settles there. A refund is different: SaaSiCat
-never initiates one (`SC-PRIC-076`), and one the operator makes in the gateway is recorded against
+never initiates one (`SC-PRIC-108`), and one the operator makes in the gateway is recorded against
 the credit it pays out, reopening nothing; the part of a refund that no credit takes is shown to the
 operator to reconcile. A credit the gateway can no longer refund — its own refund period has
 passed, or the account at the provider refunds no more — is paid out by the operator outside the

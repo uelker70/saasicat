@@ -56,6 +56,14 @@ import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
+import {
+    bookingCancellationOf,
+    canBringForward,
+    declaredEndOf,
+    endBookingAt,
+    putBookingBack,
+    type BookingCancellation,
+} from './end-a-booking.js';
 import { FeatureWithdrawalService } from './feature-withdrawal.service.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -80,13 +88,6 @@ export interface EndAtOnceConfirmation {
     readonly by: string;
     /** The deletion day the page showed, where it showed one; checked, not trusted. */
     readonly expectedDeletesOn?: CalendarDay | null;
-}
-
-/** A booking's cancellation as read before it was ended at once: none, or one for a later date. */
-interface BookingCancellation {
-    readonly subscriptionBundleId: string;
-    readonly canceledAt: Date | null;
-    readonly canceledEffectiveAt: Date | null;
 }
 
 /** One withdrawal the subscription was told of, with the withdrawal as it stands. */
@@ -240,12 +241,10 @@ export class EndAtOnceService {
         );
         const at = now;
         if (booking) {
-            const read: BookingCancellation = {
-                subscriptionBundleId: booking.id,
-                canceledAt: booking.canceledAt,
-                canceledEffectiveAt: booking.canceledEffectiveAt,
-            };
-            await this.endBooking(booking, declared, at);
+            const read = bookingCancellationOf(booking);
+            if (!(await endBookingAt(this.bookings!, booking, declared, at))) {
+                throw changedMeanwhile();
+            }
             await this.freezeWithoutOrPutBack(tenantId, subscription, read, at);
         } else {
             await this.endSubscription(tenantId, declared, at);
@@ -426,11 +425,10 @@ export class EndAtOnceService {
     ): Date | null {
         const declared = booking ? declaredEndOf(booking) : cancellationLandsAt(subscription);
         if (!declared) return null;
-        const canStore = booking
-            ? typeof this.bookings?.endNow === 'function'
-            : typeof this.writes.endNow === 'function';
-        const recorded = (booking ?? subscription).canceledEffectiveAt;
-        if (canStore && recorded !== null) return declared;
+        const canBring = booking
+            ? this.bookings !== null && canBringForward(this.bookings, booking)
+            : typeof this.writes.endNow === 'function' && subscription.canceledEffectiveAt !== null;
+        if (canBring) return declared;
         // `date` is the day the cancellation lands, as the refusal has always
         // named it; `lastDay` the last day it still runs.
         const { until: lastDay, from: date } = daysAround(declared, this.zone());
@@ -511,22 +509,6 @@ export class EndAtOnceService {
         }
     }
 
-    private async endBooking(
-        booking: SubscriptionBundleRecord,
-        declared: Date | null,
-        at: Date,
-    ): Promise<void> {
-        if (declared) {
-            const ended = await this.bookings!.endNow!(booking.id, {
-                at,
-                expectedCanceledEffectiveAt: declared,
-            });
-            if (!ended) throw changedMeanwhile();
-            return;
-        }
-        await this.bookings!.cancel(booking.id, { canceledAt: at, canceledEffectiveAt: at });
-    }
-
     /**
      * Refuses ending the booking where the party of the contract without it
      * would be refused — no subscriber, or no tax treatment for them over that
@@ -587,32 +569,20 @@ export class EndAtOnceService {
      */
     private async putBack(
         tenantId: string,
-        { subscriptionBundleId, ...cancellation }: BookingCancellation,
+        read: BookingCancellation,
         at: Date,
         error: unknown,
     ): Promise<boolean> {
-        let why: string;
-        try {
-            const back = await this.bookings?.restoreCancellation?.(subscriptionBundleId, {
-                endedAt: at,
-                ...cancellation,
-            });
-            if (back) {
-                this.logger.error(
-                    `The contract without booking ${subscriptionBundleId} of tenant ${tenantId}, ` +
-                        'ended at once, could not be written, and the booking was put back: ' +
-                        String(error),
-                );
-                return true;
-            }
-            why =
-                back === undefined
-                    ? 'the booking store cannot put a booking back'
-                    : 'it ends otherwise by now';
-        } catch (putBackError) {
-            why = String(putBackError);
-        } finally {
-            this.entitlements.invalidateTenant(tenantId);
+        const { subscriptionBundleId } = read;
+        const why = await putBookingBack(this.bookings, read, at);
+        this.entitlements.invalidateTenant(tenantId);
+        if (why === true) {
+            this.logger.error(
+                `The contract without booking ${subscriptionBundleId} of tenant ${tenantId}, ` +
+                    'ended at once, could not be written, and the booking was put back: ' +
+                    String(error),
+            );
+            return true;
         }
         this.logger.error(
             `Booking ${subscriptionBundleId} of tenant ${tenantId} ended at once without its ` +
@@ -663,7 +633,7 @@ export class EndAtOnceService {
         at: Date,
     ): Promise<{ creditNet: number; currency: string | null }> {
         if (!this.charges) return { creditNet: 0, currency: null };
-        return this.charges.creditOfEndingAtOnce(tenantId, subscriptionBundleId, at);
+        return this.charges.creditOfEnding(tenantId, [subscriptionBundleId], at);
     }
 }
 
@@ -756,11 +726,6 @@ function subscriptionEndable({ notice, withdrawal }: Told, situation: Situation)
 
 function bookingEnded(booking: SubscriptionBundleRecord, now: Date): boolean {
     return booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= now;
-}
-
-/** When a booking's declared cancellation lands, or null where none is declared. */
-function declaredEndOf(booking: SubscriptionBundleRecord): Date | null {
-    return booking.canceledAt === null ? null : (booking.canceledEffectiveAt ?? booking.canceledAt);
 }
 
 function doesNotReach(): UnprocessableEntityException {

@@ -6,6 +6,10 @@ import PlanChangeWizard from '../../src/PlanChangeWizard.vue';
 import { defaultTenantPlanSectionI18n, planChangeWizardI18n } from '../../src/default-i18n';
 import { DEFAULT_SA_LOCALE } from '@saasicat/ui-vue';
 import type { BillingCycleStr, CatalogPlan, PlanChangePreviewShape } from '@saasicat/ui-vue';
+import { addOnCredits } from '../../src/plan/add-on-credits';
+import { dayAsInstant } from '../../src/day-as-instant.js';
+import type { MessagePart } from '../../src/message-parts';
+import { IMMEDIATE_UPGRADE, addOnEnding, endsWithChange } from './support/plan-change-previews.js';
 
 // An immediate upgrade is charged one of two ways, and the preview has to say
 // which. In the same rhythm it is the difference for what is left of the
@@ -138,5 +142,406 @@ describe('the preview names what an upgrade is charged for', () => {
         expect(text).toContain(i18n.prorationLine);
         expect(text).toContain('€ 25.00');
         expect(text).not.toContain(i18n.newPeriodLine);
+    });
+});
+
+// An add-on the new plan includes ends with the change, and what was paid for
+// the rest of its period is set against the change. The reader is told which
+// add-on ends, what it is credited, and what is left to pay or goes to their
+// account — before the click, in the amounts the server worked out.
+
+const de = planChangeWizardI18n(defaultTenantPlanSectionI18n('de'));
+const MONTHLY: BillingCycleStr = 'MONTHLY';
+
+/** The wizards these tests opened, each closed by the function that opened it. */
+const opened: Array<() => void> = [];
+
+function closeOpened(): void {
+    for (const unmount of opened.splice(0)) unmount();
+    document.body.innerHTML = '';
+}
+
+afterEach(closeOpened);
+
+interface Opened {
+    panel: HTMLElement;
+    toConfirmation: () => Promise<HTMLElement>;
+}
+
+async function atThePreview(
+    preview: PlanChangePreviewShape,
+    options: {
+        status?: string;
+        locale?: 'de';
+        previewPlanChange?: () => Promise<PlanChangePreviewShape>;
+        changePlan?: () => Promise<void>;
+    } = {},
+): Promise<Opened> {
+    const german = options.locale === 'de';
+    const strings = german ? de : i18n;
+    const wrapper = mount(PlanChangeWizard, {
+        attachTo: document.body,
+        props: {
+            modelValue: true,
+            plans: PLANS,
+            currentPlanId: 'pl-1',
+            currentPlanName: 'Standard',
+            currentCycle: MONTHLY,
+            currentStatus: options.status ?? 'ACTIVE',
+            catalogQuotaKeys: [],
+            formatCurrency: german
+                ? (n: number) => `${n.toFixed(2).replace('.', ',')} €`
+                : (n: number) => `€ ${n.toFixed(2)}`,
+            formatDate: (iso: string) => iso.slice(0, 10),
+            quotaLabel: (key: string) => key,
+            featureLabel: (key: string) => key,
+            previewPlanChange: options.previewPlanChange ?? (() => Promise.resolve(preview)),
+            changePlan: options.changePlan ?? (() => Promise.resolve()),
+            i18n: strings,
+        },
+    });
+    opened.push(() => wrapper.unmount());
+    await nextTick();
+    wrapper.findComponent({ name: 'PlanGrid' }).vm.$emit('update:modelValue', 'pl-2');
+    await nextTick();
+    const panel = document.body.querySelector<HTMLElement>('.sp-dialog__panel')!;
+    const next = () =>
+        [...panel.querySelectorAll('button')].find((b) => b.textContent?.trim() === strings.next)!;
+    next().click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTick();
+    return {
+        panel,
+        toConfirmation: async () => {
+            next().click();
+            await nextTick();
+            return panel.querySelector<HTMLElement>('.sp-wizard__price-summary')!;
+        },
+    };
+}
+
+/** Lets a promise the wizard awaits settle, and the wizard render what it brought. */
+async function settled(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTick();
+}
+
+/** How often `sentence` stands in `text`: a fact said twice is read as two facts. */
+function timesSaid(text: string, sentence: string): number {
+    return text.split(sentence).length - 1;
+}
+
+const A_ENDS =
+    'DMS is included in Business. Your add-on ends with this change, and we credit you € 7.50 of what you paid for it.';
+
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
+describe('a change says which add-ons it ends and what it credits for them', () => {
+    test('one add-on (Example A): what it is credited, and what is left to pay today', async () => {
+        const { panel, toConfirmation } = await atThePreview({
+            ...IMMEDIATE_UPGRADE,
+            addOnsEnding: [addOnEnding('DMS', 7.5)],
+            creditCurrency: 'EUR',
+            dueNet: 17.5,
+            warnings: [endsWithChange('DMS', '7.50')],
+        });
+
+        const text = panel.textContent ?? '';
+        expect(timesSaid(text, A_ENDS)).toBe(1);
+        expect(text).not.toContain('7.50 EUR');
+        const total = panel.querySelector('.sp-addon-credits__total')?.textContent ?? '';
+        expect(total).toContain(i18n.addOnDueAfterCredit);
+        expect(total).toContain('€ 17.50');
+
+        const summary = await toConfirmation();
+        expect(summary.textContent).toContain(A_ENDS);
+        expect(summary.querySelector('.sp-addon-credits__total')?.textContent).toContain('€ 17.50');
+    });
+
+    test('two add-ons (Example B): one sentence each, one amount left to pay', async () => {
+        const { panel } = await atThePreview({
+            ...IMMEDIATE_UPGRADE,
+            addOnsEnding: [addOnEnding('DMS', 7.5), addOnEnding('Calendar', 5)],
+            creditCurrency: 'EUR',
+            dueNet: 12.5,
+            warnings: [endsWithChange('DMS', '7.50'), endsWithChange('Calendar', '5.00')],
+        });
+
+        const lines = [...panel.querySelectorAll('.sp-addon-credits li')].map((li) =>
+            li.textContent?.trim(),
+        );
+        expect(lines).toEqual([
+            A_ENDS,
+            'Calendar is included in Business. Your add-on ends with this change, and we credit you € 5.00 of what you paid for it.',
+        ]);
+        expect(panel.querySelector('.sp-addon-credits__total')?.textContent).toContain('€ 12.50');
+    });
+
+    test('a credit above what the change costs (Example C): nothing to pay, the rest to the account', async () => {
+        const { panel } = await atThePreview({
+            ...IMMEDIATE_UPGRADE,
+            proration: IMMEDIATE_UPGRADE.proration && {
+                ...IMMEDIATE_UPGRADE.proration,
+                prorataDeltaNet: 3,
+            },
+            addOnsEnding: [addOnEnding('DMS', 7.5)],
+            creditCurrency: 'EUR',
+            dueNet: 0,
+            creditToAccountNet: 4.5,
+        });
+
+        const total = panel.querySelector('.sp-addon-credits__total')?.textContent ?? '';
+        expect(total.trim()).toBe(
+            'After the credit you pay nothing today; € 4.50 is credited to your account.',
+        );
+        expect(panel.textContent).not.toContain(i18n.addOnDueAfterCredit);
+    });
+
+    test('in a trial (Example I): the add-on ends, nothing is credited and no sum is shown', async () => {
+        const { panel } = await atThePreview(
+            {
+                ...IMMEDIATE_UPGRADE,
+                proration: null,
+                addOnsEnding: [addOnEnding('DMS', 0)],
+                dueNet: 0,
+                warnings: [
+                    {
+                        code: 'ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT',
+                        message:
+                            'DMS is included in Business, so your add-on ends with this change.',
+                        params: { bundleName: 'DMS', coveredBy: 'Business' },
+                    },
+                ],
+            },
+            { status: 'TRIAL' },
+        );
+
+        const text = panel.textContent ?? '';
+        expect(
+            timesSaid(text, 'DMS is included in Business, so your add-on ends with this change.'),
+        ).toBe(1);
+        expect(panel.querySelector('.sp-addon-credits__total')).toBeNull();
+    });
+
+    test('cancelled for later in a store that cannot end it sooner (Example P): its last day, paid twice', async () => {
+        const { panel } = await atThePreview({
+            ...IMMEDIATE_UPGRADE,
+            addOnsOverlapping: [
+                {
+                    subscriptionBundleId: 'booking-DMS',
+                    bundleName: 'DMS',
+                    coveredBy: 'Business',
+                    lastDay: '2026-11-30',
+                },
+            ],
+            warnings: [
+                {
+                    code: 'ADD_ON_OVERLAPS_UNTIL',
+                    message:
+                        'DMS is cancelled and runs until 2026-11-30; until then you pay for its features twice, once in Business.',
+                    params: { bundleName: 'DMS', coveredBy: 'Business', lastDay: '2026-11-30' },
+                    dayParams: ['lastDay'],
+                },
+            ],
+        });
+
+        const sentence =
+            'DMS is cancelled and runs until 2026-11-30; until then you pay for its features twice, once in Business.';
+        expect(timesSaid(panel.textContent ?? '', sentence)).toBe(1);
+        expect(panel.querySelector('.sp-addon-credits li')?.textContent?.trim()).toBe(sentence);
+        expect(panel.querySelector('.sp-addon-credits__total')).toBeNull();
+    });
+
+    test('an add-on kept for its quota is a hint among the others, in the reader’s language', async () => {
+        const { panel } = await atThePreview(
+            {
+                ...IMMEDIATE_UPGRADE,
+                warnings: [
+                    {
+                        code: 'ADD_ON_FEATURES_IN_PLAN',
+                        message:
+                            'Business already includes every feature of DMS plus. DMS plus carries on for the quota it adds.',
+                        params: { bundleName: 'DMS plus', coveredBy: 'Business' },
+                    },
+                ],
+            },
+            { locale: 'de' },
+        );
+
+        expect(panel.querySelector('.sp-wizard__warnings')?.textContent?.trim()).toBe(
+            'Business enthält bereits alle Funktionen von DMS plus. DMS plus läuft wegen seines Kontingents weiter.',
+        );
+        expect(panel.querySelector('.sp-addon-credits')).toBeNull();
+    });
+
+    test('in German, in the formal address, with the amount as the application writes it', async () => {
+        const { panel } = await atThePreview(
+            {
+                ...IMMEDIATE_UPGRADE,
+                addOnsEnding: [addOnEnding('DMS', 7.5)],
+                creditCurrency: 'EUR',
+                dueNet: 17.5,
+            },
+            { locale: 'de' },
+        );
+
+        expect(panel.querySelector('.sp-addon-credits li')?.textContent?.trim()).toBe(
+            'DMS ist in Business enthalten. Ihr Add-on endet mit diesem Wechsel, und 7,50 € des schon Bezahlten rechnen wir Ihnen an.',
+        );
+        const total = panel.querySelector('.sp-addon-credits__total')?.textContent ?? '';
+        expect(total).toContain('Nach der Anrechnung heute zu zahlen');
+        expect(total).toContain('17,50 €');
+    });
+
+    test('where nothing ends, the preview and the price overview are as they were', async () => {
+        // A server that predates the add-on fields answers without them.
+        const older: PlanChangePreviewShape = { ...IMMEDIATE_UPGRADE };
+        delete older.addOnsEnding;
+        delete older.addOnsOverlapping;
+        delete older.creditCurrency;
+        delete older.dueNet;
+        delete older.creditToAccountNet;
+        for (const preview of [IMMEDIATE_UPGRADE, older]) {
+            const { panel, toConfirmation } = await atThePreview(preview);
+            expect(panel.querySelector('.sp-addon-credits')).toBeNull();
+            const summary = await toConfirmation();
+            expect(summary.querySelector('.sp-addon-credits')).toBeNull();
+            expect(summary.querySelector('.sp-wizard__price-row')?.textContent).toContain(
+                '€ 25.00',
+            );
+            closeOpened();
+        }
+    });
+});
+
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
+describe('a change refused because the subscription moved meanwhile', () => {
+    // An add-on the preview said would end was cancelled, or ended, between the
+    // preview and the click. The server changes nothing and answers
+    // `SUBSCRIPTION_CHANGED`; the wizard asks again, so what the reader confirms
+    // next is what the change does now.
+    test('says nothing was changed and shows the preview as it stands now', async () => {
+        const before: PlanChangePreviewShape = {
+            ...IMMEDIATE_UPGRADE,
+            addOnsEnding: [addOnEnding('DMS', 7.5)],
+            creditCurrency: 'EUR',
+            dueNet: 17.5,
+        };
+        let asked = 0;
+        const refusal = Object.assign(new Error('409'), {
+            body: {
+                code: 'SUBSCRIPTION_CHANGED',
+                message:
+                    'This subscription changed while the request was being decided. Reload it.',
+            },
+        });
+        const { panel, toConfirmation } = await atThePreview(before, {
+            previewPlanChange: () => Promise.resolve(asked++ === 0 ? before : IMMEDIATE_UPGRADE),
+            changePlan: () => Promise.reject(refusal),
+        });
+        await toConfirmation();
+        expect(panel.querySelector('.sp-addon-credits')).not.toBeNull();
+
+        [...panel.querySelectorAll('button')]
+            .find((button) => button.textContent?.trim() === i18n.confirmAction)!
+            .click();
+        await settled();
+        await settled();
+
+        expect(asked).toBe(2);
+        const error = panel.querySelector('.sp-wizard__error--spaced');
+        expect(error?.textContent?.trim()).toBe(i18n.subscriptionChanged);
+        expect(panel.querySelector('.sp-addon-credits')).toBeNull();
+        expect(panel.querySelector('.sp-wizard__price-row')?.textContent).toContain('€ 25.00');
+    });
+});
+
+// @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
+describe('what the add-on lines read, from the amounts the server named', () => {
+    const strings = i18n;
+    const formats = {
+        formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
+        formatDate: (iso: string) => iso.slice(0, 10),
+    };
+    const textOf = (parts: readonly MessagePart[]) => parts.map((part) => part.text).join('');
+
+    test('a credit exactly as large as the change (Example D): 0.00 to pay, nothing to the account', () => {
+        const { total } = addOnCredits(
+            {
+                addOnsEnding: [addOnEnding('DMS', 7.5)],
+                creditCurrency: 'EUR',
+                dueNet: 0,
+                creditToAccountNet: 0,
+            },
+            strings,
+            formats,
+        );
+        expect(total).toEqual({ kind: 'due', label: i18n.addOnDueAfterCredit, amount: '€ 0.00' });
+    });
+
+    test('one add-on with a credit and one without: each line says its own', () => {
+        const { lines } = addOnCredits(
+            {
+                addOnsEnding: [addOnEnding('DMS', 7.5), addOnEnding('Calendar', 0)],
+                creditCurrency: 'EUR',
+                dueNet: 17.5,
+                creditToAccountNet: 0,
+            },
+            strings,
+            formats,
+        );
+        expect(lines.map((line) => textOf(line.parts))).toEqual([
+            A_ENDS,
+            'Calendar is included in Business, so your add-on ends with this change.',
+        ]);
+    });
+
+    // @requirement SC-UI-028 — Every day a tenant is shown is the installation's day, named by the server
+    test('the last day reaches the application’s formatter as the day the server named', () => {
+        const { lines } = addOnCredits(
+            {
+                addOnsOverlapping: [
+                    {
+                        subscriptionBundleId: 'booking-DMS',
+                        bundleName: 'DMS',
+                        coveredBy: 'Business',
+                        lastDay: '2026-11-30',
+                    },
+                ],
+            },
+            strings,
+            {
+                ...formats,
+                formatDate: (iso: string) =>
+                    iso === dayAsInstant('2026-11-30') ? '30 November 2026' : `not the day: ${iso}`,
+            },
+        );
+        expect(lines.map((line) => textOf(line.parts))).toEqual([
+            'DMS is cancelled and runs until 30 November 2026; until then you pay for its features twice, once in Business.',
+        ]);
+    });
+
+    test('the amount and the last day are what the reader’s eye lands on', () => {
+        const { lines } = addOnCredits(
+            {
+                addOnsEnding: [addOnEnding('DMS', 7.5)],
+                addOnsOverlapping: [
+                    {
+                        subscriptionBundleId: 'booking-Calendar',
+                        bundleName: 'Calendar',
+                        coveredBy: 'Business',
+                        lastDay: '2026-11-30',
+                    },
+                ],
+                creditCurrency: 'EUR',
+                dueNet: 17.5,
+                creditToAccountNet: 0,
+            },
+            strings,
+            formats,
+        );
+        expect(lines.map((line) => line.parts.filter((p) => p.strong).map((p) => p.text))).toEqual([
+            ['€ 7.50'],
+            ['2026-11-30'],
+        ]);
     });
 });

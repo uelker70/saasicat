@@ -106,6 +106,7 @@ import { BundleVersionRetirementService } from './bundle-version-retirement.serv
 import { FeatureWithdrawalService } from './feature-withdrawal.service.js';
 import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.service.js';
 import { EndAtOnceService } from './end-at-once.service.js';
+import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { FeatureWithdrawalTenantController } from './feature-withdrawal-tenant.controller.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import {
@@ -865,6 +866,8 @@ export class TenantBillingModule {
             ComposedTenantAuthGuard,
             TenantAdminGuard,
             PlanChangePreviewService,
+            // Ends the add-ons a plan change made now includes.
+            CoveredAddOnEndService,
             VersionOfferService,
             VersionSwitchService,
             // What the cancel route and the account read of ending the subscription.

@@ -13,48 +13,54 @@
 // taken back (`reductionTakenBack`). A reduction never takes a period below
 // nothing: it is held to what the period costs after its other discounts.
 //
-// One rule for ending at once: the unused rest of the period charged is
-// credited, net of the discounts it carried, for the plan and every add-on when
-// the subscription ends, and for the booking alone when only it does.
+// What ends with its unused rest credited — at once, or because something now
+// holds a booking whole — is credited by `unused-rest-credits.ts`, and the
+// reduction of the line that ended is taken back from that moment, under the
+// line the end is credited under.
 
 import type {
-    BillingCycle,
     ContractLineItemRecord,
     NewSubscriberCharge,
     SubscriptionContractRecord,
 } from '@saasicat/core';
-import { prorate, toCents } from '@saasicat/core';
+import { prorate } from '@saasicat/core';
 
-import { bundleFirstPeriodStart } from '../bundle-period.js';
 import {
     withdrawalReductionOf,
     type WithdrawalReductionMark,
 } from '../feature-withdrawal-lines.js';
-import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js';
 import {
-    addOnHoldOf,
+    belongsTo,
+    bookingPeriods,
+    cents,
+    earliestOf,
+    laterOf,
+    netOfOthers,
+    periodDays,
+    planPeriods,
+    remainingDays,
+    type LinePeriod,
+} from './account-periods.js';
+import type { ChargeDerivationInput } from './charge-derivation.js';
+import {
     chargeOf,
     entryKeyOf,
-    isWholePlanPeriod,
     lineById,
     sameInstant,
     type AccountEntry,
 } from './charge-entries.js';
+import {
+    creditedUnderOf,
+    endingOf,
+    unusedRestCredits,
+    type CreditedUnder,
+    type EndedAt,
+} from './unused-rest-credits.js';
 
-const DAY_MS = 86_400_000;
 const CENTS = 100;
 
 /** An entry as the account holds it or is about to: written, or due in this derivation. */
 type Entry = AccountEntry;
-
-/** A whole period of one line, and the charge that priced it. */
-interface LinePeriod extends ChargePeriod {
-    readonly charge: Entry;
-    /** Whether the charge is due in this derivation rather than already written. */
-    readonly due: boolean;
-    /** The days of the whole cycle the period is a share of, which a reduction is a share of too. */
-    readonly cycleDays: number;
-}
 
 /** A reduction line, read from the earliest contract that records it. */
 interface ReductionLine {
@@ -150,6 +156,8 @@ interface ReductionSlice {
     readonly to: Date;
     readonly days: number;
     readonly periodKey: string;
+    /** How the line ended where it did, cutting the days short; null where it runs on. */
+    readonly ending: EndedAt | null;
 }
 
 /** Each reduction over each period of the line it reduces, in the order they are capped. */
@@ -167,20 +175,20 @@ function reductionSlices(
             reduction.mark.subscriptionBundleId === null
                 ? planPeriods(input, entries, dueSet)
                 : bookingPeriods(input, entries, dueSet, reduction.mark.subscriptionBundleId);
-        const endedAt = endedAtOnceOf(input, reduction.mark.subscriptionBundleId);
+        const ending = endingOf(input, reduction.mark.subscriptionBundleId);
         for (const period of periods) {
             const priced = lineById(input.contracts, period.charge.contractLineItemId);
             if (!priced || !reduces(reduction, priced, withdrawal.featureKey, input)) continue;
             const until = earliestOf(
                 withdrawal.liftedFrom,
-                endedAt,
+                ending?.at ?? null,
                 replacedAt(period, periods, reduction),
             );
             const from = laterOf(period.start, withdrawal.effectiveFrom);
             const to = until && until < period.end ? until : period.end;
             const days = to > from ? remainingDays(from, period) - remainingDays(to, period) : 0;
             const periodKey = `${reduction.mark.subscriptionBundleId ?? 'plan'}@${period.start.getTime()}`;
-            slices.push({ reduction, period, from, to, days, periodKey });
+            slices.push({ reduction, period, from, to, days, periodKey, ending });
         }
     }
     return slices;
@@ -197,27 +205,15 @@ function writtenFor(slice: ReductionSlice, entries: readonly Entry[]): Entry[] {
 }
 
 /**
- * Whether an entry moves `period`: it starts inside the period and runs to
- * its end, as every entry of the period does. An entry of the period a change
- * into a longer rhythm replaced starts inside the new one too, and ends with
- * the old.
- */
-function belongsTo(entry: Entry, period: ChargePeriod): boolean {
-    return (
-        entry.periodStart >= period.start &&
-        entry.periodStart < period.end &&
-        entry.periodEnd.getTime() === period.end.getTime()
-    );
-}
-
-/**
  * The entry that moves a period's reduction by `difference` cents, or null
  * where it is not due yet: charged with the period where the period is charged
  * now, credited from the withdrawal's date where the period was charged
  * before, taken back from the moment the days without the feature end. A
  * credit that grows after its first is booked from the latest moment another
  * reduction of the period stopped by now: the account keeps one entry per
- * moment, and the first credit already holds the withdrawal's date.
+ * moment, and the first credit already holds the withdrawal's date. Taken
+ * back where the line ended, it is written under the line that end is credited
+ * under, so that it stands beside the credit it belongs with.
  */
 function reductionEntry(
     input: ChargeDerivationInput,
@@ -226,9 +222,17 @@ function reductionEntry(
     entries: readonly Entry[],
     endsInPeriod: readonly Date[],
 ): NewSubscriberCharge | null {
-    const { reduction, period, from, to } = slice;
-    const charge = (origin: NewSubscriberCharge['origin'], start: Date) =>
-        chargeOf(input, reduction.contract, reduction.line, {
+    const { reduction, period, from, to, ending } = slice;
+    const endedHere =
+        ending && sameInstant(to, ending.at)
+            ? creditedUnderOf(input, ending, reduction.line.currency)
+            : null;
+    const charge = (
+        origin: NewSubscriberCharge['origin'],
+        start: Date,
+        under: CreditedUnder = reduction,
+    ) =>
+        chargeOf(input, under.contract, under.line, {
             origin,
             source: 'discount',
             sourceRef: reduction.line.sourceKey,
@@ -249,74 +253,7 @@ function reductionEntry(
             .sort((a, b) => b.getTime() - a.getTime())[0];
         return charge('credit', freed ?? from);
     }
-    return to <= input.now ? charge('reductionTakenBack', to) : null;
-}
-
-/**
- * Credits the unused rest of each period that a line ending at once cuts
- * short: the plan and every booking where the subscription ended, the booking
- * alone where only it did. Net of every discount the period carried but a
- * withdrawal's reduction, which takes back its own days.
- */
-function unusedRestCredits(
-    input: ChargeDerivationInput,
-    entries: readonly Entry[],
-    dueSet: ReadonlySet<Entry>,
-): NewSubscriberCharge[] {
-    const credits: NewSubscriberCharge[] = [];
-    const subscriptionEnd = endedAtOnceOf(input, null);
-    const lines: Array<{ periods: LinePeriod[]; at: Date | null }> = [
-        { periods: planPeriods(input, entries, dueSet), at: subscriptionEnd },
-        ...input.bookings.map((booking) => ({
-            periods: bookingPeriods(input, entries, dueSet, booking.id),
-            at: endedAtOnceOf(input, booking.id),
-        })),
-    ];
-    for (const { periods, at } of lines) {
-        if (!at) continue;
-        // The latest period holding the moment: a change into a longer rhythm
-        // started one of its own inside the period it replaced.
-        const period = periods.filter((one) => one.start < at && at < one.end).at(-1);
-        if (!period) continue;
-        const rest = othersOf(period, entries, input).reduce(
-            (sum, entry) =>
-                sum +
-                cents(
-                    prorate(
-                        entry.amountNet,
-                        remainingDays(at, { ...period, start: entry.periodStart }),
-                        Math.max(1, remainingDays(entry.periodStart, period)),
-                    ),
-                ),
-            0,
-        );
-        // Never more than the period still costs once its reductions — those
-        // written and those this derivation takes back — are counted: the rest
-        // and the reduction are each rounded to the cent, and the two halves of
-        // one cent must not credit a cent nobody paid.
-        const stillCosts =
-            netOfOthers(period, entries, input) +
-            withdrawalReductionsIn(period, entries, input).reduce(
-                (sum, entry) => sum + cents(entry.amountNet),
-                0,
-            );
-        const credit = Math.min(rest, stillCosts);
-        if (credit <= 0) continue;
-        const line = lineById(input.contracts, period.charge.contractLineItemId);
-        const contract = input.contracts.find((one) => one.id === period.charge.contractId);
-        if (!line || !contract) continue;
-        credits.push(
-            chargeOf(input, contract, line, {
-                origin: 'credit',
-                source: period.charge.source,
-                sourceRef: period.charge.sourceRef,
-                period: { start: at, end: period.end },
-                amountNet: -credit / CENTS,
-                bookedAt: at,
-            }),
-        );
-    }
-    return credits;
+    return to <= input.now ? charge('reductionTakenBack', to, endedHere ?? reduction) : null;
 }
 
 /** Each reduction line, with the earliest contract that records it. */
@@ -359,58 +296,6 @@ function grantsByItsSnapshot(line: ContractLineItemRecord, featureKey: string): 
     return line.featuresSnapshot.includes(featureKey);
 }
 
-/** The whole plan periods the account holds or is about to, the earliest first. */
-function planPeriods(
-    input: ChargeDerivationInput,
-    entries: readonly Entry[],
-    dueSet: ReadonlySet<Entry>,
-): LinePeriod[] {
-    return entries
-        .filter((entry) => isWholePlanPeriod(entry, entries, input.subscription.id))
-        .map((entry) => ({
-            start: entry.periodStart,
-            end: entry.periodEnd,
-            charge: entry,
-            due: dueSet.has(entry),
-            cycleDays: daysBetween(entry.periodStart, entry.periodEnd),
-        }))
-        .sort((a, b) => a.start.getTime() - b.start.getTime());
-}
-
-/**
- * The whole periods of one booking the account holds or is about to: its
- * first, short one priced as a share of the whole cycle it ends, and each
- * renewal.
- */
-function bookingPeriods(
-    input: ChargeDerivationInput,
-    entries: readonly Entry[],
-    dueSet: ReadonlySet<Entry>,
-    subscriptionBundleId: string,
-): LinePeriod[] {
-    const booking = input.bookings.find((one) => one.id === subscriptionBundleId);
-    if (!booking) return [];
-    const cycle: BillingCycle = booking.billingCycle ?? input.subscription.billingCycle;
-    return entries
-        .filter(
-            (entry) =>
-                entry.source === 'bundle' &&
-                entry.sourceRef === subscriptionBundleId &&
-                (entry.origin === 'bundleBooking' || entry.origin === 'renewal'),
-        )
-        .map((entry) => ({
-            start: entry.periodStart,
-            end: entry.periodEnd,
-            charge: entry,
-            due: dueSet.has(entry),
-            cycleDays: daysBetween(
-                bundleFirstPeriodStart(entry.periodEnd, cycle, input.subscription.calendar),
-                entry.periodEnd,
-            ),
-        }))
-        .sort((a, b) => a.start.getTime() - b.start.getTime());
-}
-
 /**
  * The moment a plan period stopped being the subscription's own: a change into
  * a longer rhythm starts a period of its own inside it, and credits what is
@@ -426,120 +311,4 @@ function replacedAt(
         (other) => other.start > period.start && other.start < period.end,
     );
     return replacing?.start ?? null;
-}
-
-/**
- * When the subscription (null) or a booking ended at once, where the account
- * is told so and the end is the one recorded. A booking ends at once with its
- * subscription as well.
- */
-function endedAtOnceOf(
-    input: ChargeDerivationInput,
-    subscriptionBundleId: string | null,
-): Date | null {
-    const ended = input.endedAtOnce ?? [];
-    const subscriptionEnd =
-        ended.find(
-            (one) =>
-                one.subscriptionBundleId === null &&
-                input.subscription.endsAt?.getTime() === one.at.getTime(),
-        )?.at ?? null;
-    if (subscriptionBundleId === null) return subscriptionEnd;
-    const booking = input.bookings.find((one) => one.id === subscriptionBundleId);
-    const bookingEnd =
-        ended.find(
-            (one) =>
-                one.subscriptionBundleId === subscriptionBundleId &&
-                booking?.canceledEffectiveAt?.getTime() === one.at.getTime(),
-        )?.at ?? null;
-    return earliestOf(subscriptionEnd, bookingEnd);
-}
-
-/**
- * The entries of a period other than a withdrawal's: its charge, what a change
- * inside it added up to its end, and the discounts it carried — a held add-on
- * price on its booking, every other discount on the plan.
- */
-function othersOf(
-    period: LinePeriod,
-    entries: readonly Entry[],
-    input: ChargeDerivationInput,
-): Entry[] {
-    const { source, sourceRef } = period.charge;
-    return entries.filter((entry) => {
-        if (!belongsTo(entry, period)) return false;
-        if (entry.source === source && entry.sourceRef === sourceRef) {
-            // The period's own charge, and what a change inside it added up to
-            // its end; never a period of its own, nor a credit.
-            return (
-                entry === period.charge ||
-                ((entry.origin === 'planChange' || entry.origin === 'bundleChange') &&
-                    entry.periodStart > period.start)
-            );
-        }
-        if (entry.source !== 'discount') return false;
-        const line = lineById(input.contracts, entry.contractLineItemId);
-        if (!line || withdrawalReductionOf(line)) return false;
-        const hold = addOnHoldOf(line);
-        return source === 'bundle' ? hold?.subscriptionBundleId === sourceRef : !hold;
-    });
-}
-
-/** The reductions of withdrawals in a period of its line: written, or derived in this run. */
-function withdrawalReductionsIn(
-    period: LinePeriod,
-    entries: readonly Entry[],
-    input: ChargeDerivationInput,
-): Entry[] {
-    const { source, sourceRef } = period.charge;
-    return entries.filter((entry) => {
-        if (entry.source !== 'discount' || !belongsTo(entry, period)) return false;
-        const line = lineById(input.contracts, entry.contractLineItemId);
-        const reduction = line ? withdrawalReductionOf(line) : null;
-        if (!reduction) return false;
-        return source === 'bundle'
-            ? reduction.subscriptionBundleId === sourceRef
-            : reduction.subscriptionBundleId === null;
-    });
-}
-
-/** What a period costs after its other discounts, in cents. */
-function netOfOthers(
-    period: LinePeriod,
-    entries: readonly Entry[],
-    input: ChargeDerivationInput,
-): number {
-    return othersOf(period, entries, input).reduce((sum, entry) => sum + cents(entry.amountNet), 0);
-}
-
-/** Whole days from `at` to the period's end, as the platform's proration counts them. */
-function remainingDays(at: Date, period: ChargePeriod): number {
-    return Math.max(
-        0,
-        Math.min(periodDays(period), Math.round((period.end.getTime() - at.getTime()) / DAY_MS)),
-    );
-}
-
-function periodDays(period: ChargePeriod): number {
-    return daysBetween(period.start, period.end);
-}
-
-function daysBetween(from: Date, to: Date): number {
-    return Math.max(1, Math.round((to.getTime() - from.getTime()) / DAY_MS));
-}
-
-function cents(amount: number): number {
-    return toCents(amount);
-}
-
-function laterOf(a: Date, b: Date): Date {
-    return b > a ? b : a;
-}
-
-function earliestOf(...dates: Array<Date | null>): Date | null {
-    return dates.reduce<Date | null>(
-        (earliest, date) =>
-            date !== null && (earliest === null || date < earliest) ? date : earliest,
-        null,
-    );
 }

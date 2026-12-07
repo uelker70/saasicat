@@ -172,7 +172,12 @@ export class CheckoutOfferPricing {
         const bundleVersions = await this.bundleVersionsFor(input, asOf, true);
         // No tenant is known before an offer is concluded, so nothing it has
         // running is asked here.
-        const covered = coveredInOffer(input.planKey, planVersion, bundleVersions, []);
+        const covered = coveredInOffer(
+            await this.planNamed(input.planKey),
+            planVersion,
+            bundleVersions,
+            [],
+        );
         if (covered) throw new UnprocessableEntityException(covered);
         const priced = await this.compute(input, planVersion, bundleVersions, asOf);
         await this.assertFeatureDependenciesMet(planVersion, bundleVersions);
@@ -221,7 +226,12 @@ export class CheckoutOfferPricing {
         try {
             this.assertPlanPriced(planVersion, input.billingCycle);
             const bundleVersions = await this.bundleVersionsFor(input, pricedAt, false);
-            covered = coveredInOffer(offer.planKey, planVersion, bundleVersions, running);
+            covered = coveredInOffer(
+                await this.planNamed(offer.planKey),
+                planVersion,
+                bundleVersions,
+                running,
+            );
             if (!covered) {
                 repriced = await this.compute(input, planVersion, bundleVersions, pricedAt);
             }
@@ -235,6 +245,14 @@ export class CheckoutOfferPricing {
         }
         if (covered) throw new UnprocessableEntityException(covered);
         if (repriced === null || moneyOf(repriced) !== moneyOf(offer)) throw notCurrent();
+    }
+
+    /**
+     * The plan `planKey` by the name its line on the offer carries, which the
+     * catalogue names it by too; its key where the repository has no such plan.
+     */
+    private async planNamed(planKey: string): Promise<string> {
+        return (await this.plans.findByKey(planKey))?.label ?? planKey;
     }
 
     private async compute(
@@ -635,11 +653,12 @@ function planNotOffered(planKey: string, billingCycle: Cycle): UnprocessableEnti
 /**
  * The refusal for the first add-on of an offer that the plan version it binds,
  * its other add-ons and the add-ons `running` beside it hold already, or null
- * (`firstCoveredInSelection`). One running in a version of an add-on the offer
- * names is that add-on, and covers nothing beside it.
+ * (`firstCoveredInSelection`), naming the plan `planName`. One running in a
+ * version of an add-on the offer names is that add-on, and covers nothing
+ * beside it.
  */
 function coveredInOffer(
-    planKey: string,
+    planName: string,
     planVersion: PlanVersionRow,
     bundleVersions: readonly BundleVersionRow[],
     running: readonly BundleVersionRow[],
@@ -652,7 +671,7 @@ function coveredInOffer(
         features: version.features,
         label: version.label,
     }));
-    return firstCoveredInSelection(planKey, planVersion.features, chosen, besides);
+    return firstCoveredInSelection(planName, planVersion.features, chosen, besides);
 }
 
 /** The reason an offer names for an add-on that cannot run beside its plan. */

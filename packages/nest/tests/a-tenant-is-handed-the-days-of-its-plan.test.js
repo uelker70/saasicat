@@ -65,9 +65,6 @@ const DEFERRED_PREVIEW = {
             target: { planVersionId: 'pv-2' },
         };
     },
-    async assertChangeAllowed() {
-        return [];
-    },
 };
 
 /** The write port a scheduled change and a cancellation go through. */

@@ -5,7 +5,8 @@
 // cancellation, and the preview shows the same refusal before anybody
 // confirms. An add-on that overlaps only in part is sold, with a warning.
 //
-// The tenant is on Pro, whose bound version holds CORE, DMS and CALENDAR.
+// The tenant is on Pro, whose bound version holds CORE, DMS and CALENDAR. A
+// refusal names the plan as the catalogue does, "Pro", not by its key "PRO".
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +14,7 @@ import assert from 'node:assert/strict';
 import {
     SubscriptionBundlePreviewService,
     SubscriptionBundlesService,
+    givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { FakeBundleRepository, FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
@@ -103,6 +105,28 @@ function catalogue(versions = ADD_ONS) {
     return bundles;
 }
 
+/** A catalogue of `plans`: what names a plan to the tenant. */
+const catalogueOf = (plans) =>
+    givenPlanCatalogSource({
+        schemaVersion: 1,
+        app: { name: 'Test App' },
+        currency: 'EUR',
+        vatRate: 19,
+        plans,
+    });
+const plan = (id, name) => ({
+    id,
+    name,
+    tagline: '',
+    marketed: true,
+    monthlyNet: 49,
+    yearlyNet: 490,
+    quotas: {},
+    features: PRO_FEATURES,
+});
+/** Pro, by the name the tenant knows it by. */
+const NAMING_PRO = catalogueOf([plan('PRO', 'Pro')]);
+
 /** A plan the subscription is set to move to on 1 July. */
 const ahead = (planKey, features, fields = {}) => ({
     planKey,
@@ -116,9 +140,9 @@ const ahead = (planKey, features, fields = {}) => ({
 /**
  * Pro, monthly, with the bookings of `running` on it: each a version id, or
  * `{ id, endsAt }` for one cancelled to end then. Booking, reinstating and the
- * preview all read the same stores.
+ * preview all read the same stores, and name the plan from `catalogue`.
  */
-async function tenantOnPro(running = []) {
+async function tenantOnPro(running = [], { catalogue: plans = NAMING_PRO } = {}) {
     const bookings = new FakeSubscriptionBundleRepository();
     const bundles = catalogue();
     for (const entry of running) {
@@ -135,10 +159,23 @@ async function tenantOnPro(running = []) {
                 canceledEffectiveAt: endsAt,
             });
     }
-    const service = new SubscriptionBundlesService(bookings, bundles, {
-        defaultMinimumTermMonths: 0,
-    });
-    const preview = new SubscriptionBundlePreviewService(bookings, bundles);
+    const service = new SubscriptionBundlesService(
+        bookings,
+        bundles,
+        { defaultMinimumTermMonths: 0 },
+        null,
+        null,
+        plans,
+    );
+    const preview = new SubscriptionBundlePreviewService(
+        bookings,
+        bundles,
+        null,
+        null,
+        {},
+        null,
+        plans,
+    );
     const context = ({ planFeatures = PRO_FEATURES, plansAhead = [], parentEndsAt = null }) => ({
         currentPlanKey: 'PRO',
         planFeatures,
@@ -219,13 +256,13 @@ const covered = (bundleName, coveredBy) => ({
 const codes = (dto) => dto.blockers.map((blocker) => blocker.code);
 const warnings = (dto) => dto.warnings.map((warning) => warning.code);
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an add-on the tenant already holds', () => {
     test('is refused where the plan holds every feature of it, naming the plan', async () => {
         const tenant = await tenantOnPro();
         assert.deepEqual(
             await refusalOf(tenant.book(PREMIUM.id)),
-            covered('Premium Allround', 'PRO'),
+            covered('Premium Allround', 'Pro'),
         );
         assert.deepEqual(await tenant.booked(), []);
     });
@@ -243,7 +280,7 @@ describe('an add-on the tenant already holds', () => {
         const tenant = await tenantOnPro([ARCHIVE.id]);
         assert.deepEqual(
             await refusalOf(tenant.book(DMS_ARCHIVE.id)),
-            covered('DMS Archive', 'PRO, Archive'),
+            covered('DMS Archive', 'Pro, Archive'),
         );
     });
 
@@ -274,7 +311,7 @@ describe('an add-on the tenant already holds', () => {
     });
 });
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an add-on that overlaps the tenant’s in part', () => {
     test('is booked where one feature of it is new: the last one decides', async () => {
         const tenant = await tenantOnPro();
@@ -295,7 +332,7 @@ describe('an add-on that overlaps the tenant’s in part', () => {
     });
 });
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('what the store is told of an add-on', () => {
     /** What `tenant`'s store is told of `version`: how much of it is held already. */
     const standingOf = async (tenant, version, planFeatures) =>
@@ -305,7 +342,7 @@ describe('what the store is told of an add-on', () => {
         const tenant = await tenantOnPro();
         assert.deepEqual(await standingOf(tenant, PREMIUM.id), {
             state: 'covered',
-            coveredBy: 'PRO',
+            coveredBy: 'Pro',
         });
     });
 
@@ -321,7 +358,7 @@ describe('what the store is told of an add-on', () => {
         const tenant = await tenantOnPro([ARCHIVE.id]);
         assert.deepEqual(await standingOf(tenant, DMS_ARCHIVE.id), {
             state: 'covered',
-            coveredBy: 'PRO, Archive',
+            coveredBy: 'Pro, Archive',
         });
     });
 
@@ -329,7 +366,7 @@ describe('what the store is told of an add-on', () => {
         const tenant = await tenantOnPro();
         assert.deepEqual(await standingOf(tenant, MOSTLY.id), {
             state: 'overlaps',
-            coveredBy: 'PRO',
+            coveredBy: 'Pro',
             features: ['DMS', 'CALENDAR'],
         });
     });
@@ -356,6 +393,26 @@ describe('what the store is told of an add-on', () => {
         assert.deepEqual(await standingOf(tenant, PREMIUM_V2.id, ['CORE']), {
             state: 'bookable',
         });
+    });
+
+    test('where nothing names the plan, it names the plan by its key, as the booking does', async () => {
+        for (const [name, catalogue] of [
+            ['no catalogue', null],
+            ['a catalogue without the plan', catalogueOf([plan('BUSINESS', 'Business')])],
+            ['a plan without a name', catalogueOf([plan('PRO', undefined)])],
+        ]) {
+            const tenant = await tenantOnPro([], { catalogue });
+            assert.deepEqual(
+                await standingOf(tenant, PREMIUM.id),
+                { state: 'covered', coveredBy: 'PRO' },
+                name,
+            );
+            assert.deepEqual(
+                await refusalOf(tenant.book(PREMIUM.id)),
+                covered('Premium Allround', 'PRO'),
+                name,
+            );
+        }
     });
 
     test('asked about nothing, it says nothing', async () => {
@@ -385,11 +442,11 @@ describe('what the store is told of an add-on', () => {
 });
 
 describe('its preview', () => {
-    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    // @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('blocks a covered add-on with the refusal the booking gives, and names what holds each feature', async () => {
         const tenant = await tenantOnPro([ARCHIVE.id]);
         const dto = await tenant.preview(DMS_ARCHIVE.id);
-        assert.deepEqual(dto.blockers, [covered('DMS Archive', 'PRO, Archive')]);
+        assert.deepEqual(dto.blockers, [covered('DMS Archive', 'Pro, Archive')]);
         assert.deepEqual(dto.redundantFeatures, [
             { featureKey: 'DMS', coveredBy: 'PLAN', coveredByKey: 'PRO' },
             { featureKey: 'ARCHIVE', coveredBy: 'BUNDLE', coveredByKey: 'ARCHIVE' },
@@ -397,7 +454,7 @@ describe('its preview', () => {
         assert.deepEqual(warnings(dto), [], 'a refusal, not a warning');
     });
 
-    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    // @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('warns of an add-on that overlaps in part, and lets it be booked', async () => {
         const tenant = await tenantOnPro();
         const dto = await tenant.preview(MOSTLY.id);
@@ -409,7 +466,7 @@ describe('its preview', () => {
         );
     });
 
-    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    // @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('says nothing of an add-on of quotas alone', async () => {
         const tenant = await tenantOnPro();
         const dto = await tenant.preview(SEATS.id);
@@ -481,17 +538,17 @@ describe('undoing the cancellation of an add-on, which books it again', () => {
         return { ...tenant, id, stillCancelled };
     }
 
-    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    // @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('is refused where the plan has come to hold every feature of it', async () => {
         const tenant = await cancelled(PREMIUM.id);
         assert.deepEqual(
             await refusalOf(tenant.reinstate(tenant.id)),
-            covered('Premium Allround', 'PRO'),
+            covered('Premium Allround', 'Pro'),
         );
         assert.equal(await tenant.stillCancelled(), true);
     });
 
-    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    // @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('is refused where another add-on running holds it', async () => {
         const tenant = await cancelled(ARCHIVE_LITE.id, [ARCHIVE.id]);
         assert.deepEqual(
@@ -501,14 +558,14 @@ describe('undoing the cancellation of an add-on, which books it again', () => {
         assert.equal(await tenant.stillCancelled(), true);
     });
 
-    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    // @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('goes through where it overlaps in part', async () => {
         const tenant = await cancelled(MOSTLY.id);
         await tenant.reinstate(tenant.id);
         assert.equal(await tenant.stillCancelled(), false);
     });
 
-    // @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+    // @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('is not covered by the booking itself', async () => {
         const tenant = await cancelled(ARCHIVE.id);
         await tenant.reinstate(tenant.id);
@@ -525,7 +582,7 @@ describe('undoing the cancellation of an add-on, which books it again', () => {
     });
 });
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an add-on a plan the subscription is set to move to holds', () => {
     const coveredAhead = (planKey) => ({
         code: 'BUNDLE_COVERED_ON_UPCOMING_PLAN',
@@ -590,7 +647,7 @@ describe('an add-on a plan the subscription is set to move to holds', () => {
     });
 });
 
-// @requirement SC-BUN-068 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('a sign-up choosing add-ons together', () => {
     /** The two halves of the same feature. */
     const LEFT = addOn('aaa-left', 'Left', ['SHARED']);
@@ -650,7 +707,10 @@ describe('a sign-up choosing add-ons together', () => {
                 computeLimits: async () => ({ plan: 'PRO', quotas: {}, features: new Set() }),
                 invalidateTenant() {},
             },
-            planPreview: { assertChangeAllowed: async () => [], versionOnSaleOf: async () => null },
+            planPreview: {
+                preview: async () => ({ blockers: [], addOnsEnding: [] }),
+                versionOnSaleOf: async () => null,
+            },
             subscriptionUsage: { findForTenant: async () => subscription },
             usageSnapshot: { snapshot: async () => ({}) },
             subscriptionWrite: {
@@ -667,6 +727,8 @@ describe('a sign-up choosing add-ons together', () => {
                 bundles,
                 { defaultMinimumTermMonths: 0 },
                 { bundleKeys: salesOnly },
+                null,
+                NAMING_PRO,
             ),
         });
         const result = await routes.completeOnboardingSubscription(
@@ -711,7 +773,7 @@ describe('a sign-up choosing add-ons together', () => {
         assert.deepEqual(booked, [ARCHIVE.id]);
         assert.match(
             result.warnings[0],
-            /Every feature of Premium Allround is already included in PRO\./,
+            /Every feature of Premium Allround is already included in Pro\./,
         );
     });
 

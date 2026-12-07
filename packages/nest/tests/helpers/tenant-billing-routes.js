@@ -56,5 +56,6 @@ export function tenantBillingRoutes(ports) {
         ports.retirementSwitches,
         ports.settings,
         cancellations,
+        ports.coveredAddOnEnds,
     );
 }
