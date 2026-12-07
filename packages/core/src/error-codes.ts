@@ -602,6 +602,21 @@ export const BILLING_ERROR_CODES = {
      */
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT: 'ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT',
     /**
+     * A hint, not a refusal: the add-on a booking made now books includes,
+     * with the plan and the add-ons that stay, every feature of an add-on
+     * running beside it that nothing held whole before, so that add-on ends
+     * with the booking and the unused rest of what was charged for it is
+     * credited. Carries the add-on, what includes it, and the credit with its
+     * currency.
+     */
+    ADD_ON_ENDS_WITH_BOOKING: 'ADD_ON_ENDS_WITH_BOOKING',
+    /**
+     * A hint, as `ADD_ON_ENDS_WITH_BOOKING`, where nothing charged for the
+     * add-on is left to credit — a trial, or an account the platform does not
+     * keep. Carries the add-on and what includes it.
+     */
+    ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT: 'ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT',
+    /**
      * A hint: the plan a change made now binds includes every feature of an
      * add-on that is cancelled for a later day and cannot be ended sooner
      * here, so its features are paid twice until it ends. Carries the add-on,

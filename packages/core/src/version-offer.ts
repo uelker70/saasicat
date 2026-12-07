@@ -7,6 +7,7 @@
 import { classifyBundleVersionDiff, type BundleVersionFields } from './version-diff.js';
 import type { VersionChange } from './subscription.types.js';
 import type { WithDays } from './days-beside-moments.js';
+import type { AddOnsOfAChangeView } from './add-ons-a-change-ends.js';
 
 /**
  * - `improvement` — nothing dearer in any rhythm, no feature missing, no quota
@@ -54,7 +55,8 @@ export interface VersionOfferSide {
  * A newer version of the subscriber's plan, offered: the version bound and the
  * one offered side by side, what kind of offer it is, and when a switch taken
  * now would take effect — at once, or, for one that takes something away, at
- * the end of the running term. `GET billing/version-offer` answers with it.
+ * the end of the running term. A notice of the offer records it as it was
+ * read.
  */
 export interface VersionOfferView {
     readonly plan: string;
@@ -65,6 +67,16 @@ export interface VersionOfferView {
     /** ISO instant. */
     readonly takesEffectAt: string;
 }
+
+/**
+ * An offer as the subscriber takes it, read at the moment they would: beside
+ * the offer, what taking it now does to the add-ons running beside the plan —
+ * each one the version offered includes whole ends with the switch, and the
+ * unused rest of what was charged for it is set off against what the switch
+ * costs. Nothing ends for one that takes something away, which waits for the
+ * term. `GET billing/version-offer` answers with it.
+ */
+export interface VersionOfferTerms extends VersionOfferView, AddOnsOfAChangeView {}
 
 /**
  * What taking an offer did: the version left and the one taken, and whether it
@@ -81,7 +93,7 @@ export interface VersionSwitchResult {
 }
 
 /** An offer as the tenant reads it: with the days of when it would take effect. */
-export type VersionOfferWithDays = WithDays<VersionOfferView, 'takesEffectAt'>;
+export type VersionOfferWithDays = WithDays<VersionOfferTerms, 'takesEffectAt'>;
 
 /** A switch taken, as the tenant reads it: with the days of when it takes effect. */
 export type VersionSwitchWithDays = WithDays<VersionSwitchResult, 'takesEffectAt'>;

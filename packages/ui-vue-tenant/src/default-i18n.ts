@@ -7,6 +7,7 @@
 
 import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
 import type { SaLocale } from '@saasicat/ui-vue';
+import type { AddOnCreditsI18n } from './plan/add-on-credits.js';
 
 export interface TenantPlanSectionI18n {
     sectionTitle: string;
@@ -342,6 +343,21 @@ export interface TenantPlanSectionI18n {
     addOnDueAfterCredit: string;
     /** Where the credits exceed the change: `{amount}` goes to the account. */
     addOnCreditedToAccount: string;
+    /**
+     * An add-on that ends once the reader confirms a booking or the undoing of
+     * a cancellation, with what of its paid period is credited: `{bundleName}`,
+     * `{coveredBy}` (what includes it) and `{amount}`. Said for both, so it
+     * names neither: the undoing is no booking.
+     */
+    addOnEndsOnConfirming: string;
+    /** As `addOnEndsOnConfirming`, where nothing paid is left to credit: `{bundleName}`, `{coveredBy}`. */
+    addOnEndsOnConfirmingNothingToCredit: string;
+    /**
+     * Where a booking or the undoing of a cancellation was refused because the
+     * add-ons it ends moved since the dialog was read: nothing was done, and
+     * the dialog shows what confirming does now.
+     */
+    subscriptionChangedBeforeConfirming: string;
     /** P11.4: read-only display of the package snapshot. */
     packageSnapshotTitle: string;
     packageSnapshotSubtitle: string;
@@ -953,6 +969,12 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     addOnDueAfterCredit: 'Nach der Anrechnung heute zu zahlen',
     addOnCreditedToAccount:
         'Nach der Anrechnung zahlen Sie heute nichts; {amount} werden Ihrem Konto gutgeschrieben.',
+    addOnEndsOnConfirming:
+        '{coveredBy} enthält alle Funktionen von {bundleName}. {bundleName} endet, sobald Sie bestätigen, und {amount} des schon Bezahlten rechnen wir Ihnen an.',
+    addOnEndsOnConfirmingNothingToCredit:
+        '{coveredBy} enthält alle Funktionen von {bundleName}, deshalb endet {bundleName}, sobald Sie bestätigen.',
+    subscriptionChangedBeforeConfirming:
+        'Ihr Abonnement hat sich inzwischen geändert, deshalb wurde nichts übernommen. Wir haben neu berechnet, was Ihre Bestätigung bewirkt; bitte prüfen Sie es, bevor Sie bestätigen.',
     packageSnapshotTitle: 'Gebuchtes Paket (Snapshot)',
     packageSnapshotSubtitle:
         'Schreibgeschützte Kopie des Pakets, wie es beim Abschluss vermarktet wurde.',
@@ -1425,6 +1447,12 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     addOnDueAfterCredit: 'Due today after the credit',
     addOnCreditedToAccount:
         'After the credit you pay nothing today; {amount} is credited to your account.',
+    addOnEndsOnConfirming:
+        '{coveredBy} includes every feature of {bundleName}. {bundleName} ends once you confirm, and we credit you {amount} of what you paid for it.',
+    addOnEndsOnConfirmingNothingToCredit:
+        '{coveredBy} includes every feature of {bundleName}, so {bundleName} ends once you confirm.',
+    subscriptionChangedBeforeConfirming:
+        'Your subscription changed in the meantime, so nothing was done. We have worked out again what confirming does; please check it before you confirm.',
     packageSnapshotTitle: 'Booked plan (snapshot)',
     packageSnapshotSubtitle:
         'Read-only copy of the plan as it was marketed at the time of purchase.',
@@ -1695,6 +1723,22 @@ export interface PlanChangeWizardI18n {
     addOnCreditedToAccount: string;
     /** See `TenantPlanSectionI18n.issueMessages`. */
     issueMessages: Partial<Record<string, string>>;
+}
+
+/**
+ * The sentences a dialog says of the add-ons beside a booking or the undoing
+ * of a cancellation: an add-on that ends does so once the reader confirms,
+ * not "with this change" as on a plan change; the rest read the same.
+ */
+export function addOnCreditsOnConfirmingI18n(i18n: TenantPlanSectionI18n): AddOnCreditsI18n {
+    return {
+        addOnEnds: i18n.addOnEndsOnConfirming,
+        addOnEndsNothingToCredit: i18n.addOnEndsOnConfirmingNothingToCredit,
+        addOnOverlaps: i18n.addOnOverlaps,
+        addOnDueAfterCredit: i18n.addOnDueAfterCredit,
+        addOnCreditedToAccount: i18n.addOnCreditedToAccount,
+        issueMessages: i18n.issueMessages,
+    };
 }
 
 /**

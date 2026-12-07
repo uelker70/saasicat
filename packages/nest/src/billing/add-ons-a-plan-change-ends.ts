@@ -1,17 +1,22 @@
-// What a plan change made now does to the add-ons running beside it: those the
-// plan it binds holds whole end with it, and the unused rest of what was
-// charged for them is credited on the invoice of the change; one cancelled for
-// later that the store cannot end sooner runs on, paid twice; one that adds to
-// a quota stays for it. Read for the preview, which the route writes from, so
+// What a plan change or an add-on booking made now does to the add-ons running
+// beside it. Those the plan a change binds holds whole end with it, as do those
+// a booking is the occasion to hold whole (`addOnsABookingEnds`), and the
+// unused rest of what was charged for them is credited on the invoice of the
+// change; one cancelled for later that the store cannot end sooner runs on,
+// paid twice; one that adds to a quota stays for it. Read for the preview, which the route writes from, so
 // both name the same bookings — and credited by the derivation that writes.
 
 import {
     BILLING_ERROR_CODES,
+    addOnsABookingEnds,
     addOnsAChangeEnds,
     addOnsAChangeKeepsForTheirQuota,
     daysAround,
     sumToCents,
     toCents,
+    type AddOnEnding,
+    type AddOnKeptForItsQuotaView,
+    type AddOnsOfAChangeView,
     type BillingCycle,
     type BundleRepository,
     type BundleVersionRow,
@@ -20,7 +25,7 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
-import { holdersNamed } from './add-on-covered.js';
+import { holdersNamed, type Named } from './add-on-covered.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
@@ -50,6 +55,8 @@ export interface AddOnOverlapping {
 export interface AddOnsOfAPlanChange {
     readonly addOnsEnding: AddOnEndingWithChange[];
     readonly addOnsOverlapping: AddOnOverlapping[];
+    /** Those it leaves running only for what they add to a quota. */
+    readonly addOnsKeptForTheirQuota: AddOnKeptForItsQuotaView[];
     /** The currency of the credits; null where nothing is credited. */
     readonly creditCurrency: string | null;
     /** What the change costs less what it credits, never below 0. */
@@ -92,11 +99,40 @@ export function noAddOnsOf(chargeNet: number): AddOnsOfAPlanChange {
     return {
         addOnsEnding: [],
         addOnsOverlapping: [],
+        addOnsKeptForTheirQuota: [],
         creditCurrency: null,
         dueNet: chargeNet,
         creditToAccountNet: 0,
         warnings: [],
     };
+}
+
+/** The same, as an offer or a switch states it on the wire: each moment as an ISO instant. */
+export function addOnsViewOf(addOns: AddOnsOfAPlanChange): AddOnsOfAChangeView {
+    return {
+        addOnsEnding: addOns.addOnsEnding.map((ending) => ({
+            ...ending,
+            endsAt: ending.endsAt.toISOString(),
+        })),
+        addOnsOverlapping: addOns.addOnsOverlapping,
+        addOnsKeptForTheirQuota: addOns.addOnsKeptForTheirQuota,
+        creditCurrency: addOns.creditCurrency,
+        dueNet: addOns.dueNet,
+        creditToAccountNet: addOns.creditToAccountNet,
+    };
+}
+
+/**
+ * Whether a change ends exactly the bookings a page said it would, by id: the
+ * check before a switch is written, so that no subscriber is credited other
+ * than they were shown.
+ */
+export function endsTheAddOnsShown(
+    change: { readonly addOnsEnding: readonly { readonly subscriptionBundleId: string }[] },
+    shown: readonly string[],
+): boolean {
+    const ending = new Set(change.addOnsEnding.map((ending) => ending.subscriptionBundleId));
+    return ending.size === new Set(shown).size && shown.every((id) => ending.has(id));
 }
 
 interface Running extends RunningAddOn {
@@ -116,13 +152,105 @@ export async function addOnsOfAPlanChange(
 ): Promise<AddOnsOfAPlanChange> {
     const running = await runningAt(ports, change);
     const weighed = { target: change.target, keepsVersion: change.keepsVersion, running };
+    const addOnsKeptForTheirQuota = addOnsAChangeKeepsForTheirQuota(weighed).map(
+        ({ addOn, coverage }) => ({
+            subscriptionBundleId: addOn.subscriptionBundleId,
+            bundleName: addOn.label,
+            coveredBy: holdersNamed(change.target.name, coverage),
+        }),
+    );
+    return creditedEndings(ports, change, {
+        endings: addOnsAChangeEnds(weighed),
+        holderName: change.target.name,
+        addOnsKeptForTheirQuota,
+        endingHint: changeEndingHint,
+    });
+}
+
+/** A booking made now, as the add-ons running beside it are weighed against it. */
+export interface BookingBesideAddOns {
+    readonly tenantId: string;
+    readonly subscription: {
+        readonly id: string;
+        readonly plan: string;
+        readonly billingCycle: BillingCycle;
+    };
+    /** The plan the subscription is bound to, by the name the subscriber knows, with its features. */
+    readonly plan: { readonly name: string; readonly features: readonly string[] };
+    /**
+     * The add-on booked, by its name, with the features of its version; and
+     * its booking where one exists — the one whose cancellation is undone —
+     * which is never among those it ends.
+     */
+    readonly added: {
+        readonly label: string;
+        readonly features: readonly string[];
+        readonly subscriptionBundleId?: string;
+    };
+    readonly at: Date;
+    /** What the booking itself is charged now, net, before anything is credited. */
+    readonly chargeNet: number;
+    /** The zone the last day of an add-on is told in. */
+    readonly zone: string;
+}
+
+/**
+ * What a booking made now does to the add-ons running beside it
+ * (`addOnsABookingEnds`): which end, which run on paid twice, what each
+ * credits and what the booking then costs. Nothing is kept for its quota by
+ * a booking — it ends only what it is the occasion for.
+ */
+export async function addOnsOfABooking(
+    ports: AddOnsOfAPlanChangePorts,
+    booking: BookingBesideAddOns,
+): Promise<AddOnsOfAPlanChange> {
+    const running = await runningAt(ports, booking);
+    return creditedEndings(ports, booking, {
+        endings: addOnsABookingEnds({ plan: booking.plan, added: booking.added, running }),
+        holderName: booking.plan.name,
+        addOnsKeptForTheirQuota: [],
+        endingHint: bookingEndingHint,
+    });
+}
+
+/** The ends a change or a booking decided, and how they are named and said. */
+interface DecidedEndings {
+    readonly endings: readonly AddOnEnding<Running, Named>[];
+    /** What the plan in `coveredBy` is called. */
+    readonly holderName: string;
+    readonly addOnsKeptForTheirQuota: AddOnKeptForItsQuotaView[];
+    readonly endingHint: EndingHint;
+}
+
+type EndingHint = (
+    bundleName: string,
+    coveredBy: string,
+    credit: { creditNet: number; currency: string | null },
+) => PlanChangePreviewIssue;
+
+/**
+ * Each add-on decided to end, as it ends at the moment: one cancelled for
+ * later that the store cannot end sooner runs on paid twice, every other ends
+ * with its unused rest credited; and what is left to pay once the credits are
+ * set against what the change itself costs.
+ */
+async function creditedEndings(
+    ports: AddOnsOfAPlanChangePorts,
+    change: {
+        readonly tenantId: string;
+        readonly at: Date;
+        readonly chargeNet: number;
+        readonly zone: string;
+    },
+    decided: DecidedEndings,
+): Promise<AddOnsOfAPlanChange> {
     const addOnsEnding: AddOnEndingWithChange[] = [];
     const addOnsOverlapping: AddOnOverlapping[] = [];
     const warnings: PlanChangePreviewIssue[] = [];
     let currency: string | null = null;
-    for (const { addOn, coverage } of addOnsAChangeEnds(weighed)) {
+    for (const { addOn, coverage } of decided.endings) {
         const bundleName = addOn.label;
-        const coveredBy = holdersNamed(change.target.name, coverage);
+        const coveredBy = holdersNamed(decided.holderName, coverage);
         const declared = declaredEndOf(addOn.booking);
         if (declared && !canBringForward(ports.bookings, addOn.booking)) {
             const { until: lastDay } = daysAround(declared, change.zone);
@@ -153,17 +281,9 @@ export async function addOnsOfAPlanChange(
             endsAt: change.at,
             creditNet: credit.creditNet,
         });
-        warnings.push(endingHint(bundleName, coveredBy, credit));
+        warnings.push(decided.endingHint(bundleName, coveredBy, credit));
     }
-    for (const { addOn, coverage } of addOnsAChangeKeepsForTheirQuota(weighed)) {
-        const bundleName = addOn.label;
-        const coveredBy = holdersNamed(change.target.name, coverage);
-        warnings.push({
-            code: BILLING_ERROR_CODES.ADD_ON_FEATURES_IN_PLAN,
-            message: `${coveredBy} already includes every feature of ${bundleName}. ${bundleName} carries on for the quota it adds.`,
-            params: { bundleName, coveredBy },
-        });
-    }
+    warnings.push(...decided.addOnsKeptForTheirQuota.map(keptForItsQuotaHint));
     const balance = sumToCents(
         change.chargeNet,
         ...addOnsEnding.map((ending) => -ending.creditNet),
@@ -171,6 +291,7 @@ export async function addOnsOfAPlanChange(
     return {
         addOnsEnding,
         addOnsOverlapping,
+        addOnsKeptForTheirQuota: decided.addOnsKeptForTheirQuota,
         creditCurrency: currency,
         dueNet: Math.max(balance, 0),
         creditToAccountNet: Math.max(-balance, 0),
@@ -185,7 +306,7 @@ export async function addOnsOfAPlanChange(
  */
 async function runningAt(
     ports: AddOnsOfAPlanChangePorts,
-    { subscription, at }: PlanChangeBesideAddOns,
+    { subscription, at }: Pick<PlanChangeBesideAddOns, 'subscription' | 'at'>,
 ): Promise<Running[]> {
     const bookings = await ports.bookings.listActiveBySubscription(subscription.id, at);
     const running: Running[] = [];
@@ -216,24 +337,60 @@ function runningOf(
     };
 }
 
-/** The hint for an add-on that ends: with what it credits, or that nothing is left to credit. */
-function endingHint(
-    bundleName: string,
-    coveredBy: string,
-    credit: { creditNet: number; currency: string | null },
-): PlanChangePreviewIssue {
-    if (toCents(credit.creditNet) === 0 || credit.currency === null) {
-        return {
+/** The hint for an add-on that stays for its quota alone. */
+function keptForItsQuotaHint({
+    bundleName,
+    coveredBy,
+}: AddOnKeptForItsQuotaView): PlanChangePreviewIssue {
+    return {
+        code: BILLING_ERROR_CODES.ADD_ON_FEATURES_IN_PLAN,
+        message: `${coveredBy} already includes every feature of ${bundleName}. ${bundleName} carries on for the quota it adds.`,
+        params: { bundleName, coveredBy },
+    };
+}
+
+/** The hint for an add-on a change ends: with what it credits, or that nothing is left to credit. */
+const changeEndingHint: EndingHint = (bundleName, coveredBy, credit) =>
+    endingHint(credit, {
+        nothing: {
             code: BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
             message: `${bundleName} is included in ${coveredBy}, so your add-on ends with this change.`,
             params: { bundleName, coveredBy },
-        };
-    }
-    const creditNet = credit.creditNet.toFixed(2);
-    const { currency } = credit;
-    return {
-        code: BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE,
-        message: `${bundleName} is included in ${coveredBy}. Your add-on ends with this change, and we credit you ${creditNet} ${currency} of what you paid for it.`,
-        params: { bundleName, coveredBy, creditNet, currency },
-    };
+        },
+        credited: (creditNet, currency) => ({
+            code: BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE,
+            message: `${bundleName} is included in ${coveredBy}. Your add-on ends with this change, and we credit you ${creditNet} ${currency} of what you paid for it.`,
+            params: { bundleName, coveredBy, creditNet, currency },
+        }),
+    });
+
+/** The hint for an add-on a booking ends: with what it credits, or that nothing is left to credit. */
+const bookingEndingHint: EndingHint = (bundleName, coveredBy, credit) =>
+    endingHint(credit, {
+        nothing: {
+            code: BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT,
+            message: `${coveredBy} includes every feature of ${bundleName}, so ${bundleName} ends with this booking.`,
+            params: { bundleName, coveredBy },
+        },
+        credited: (creditNet, currency) => ({
+            code: BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_BOOKING,
+            message: `${coveredBy} includes every feature of ${bundleName}. ${bundleName} ends with this booking, and ${creditNet} ${currency} of what you paid for it is credited.`,
+            params: { bundleName, coveredBy, creditNet, currency },
+        }),
+    });
+
+/**
+ * The hint `credited` says with the credit written to the cent and its
+ * currency, or `nothing` where no cent of it is credited or no currency is
+ * known.
+ */
+function endingHint(
+    credit: { creditNet: number; currency: string | null },
+    hints: {
+        nothing: PlanChangePreviewIssue;
+        credited: (creditNet: string, currency: string) => PlanChangePreviewIssue;
+    },
+): PlanChangePreviewIssue {
+    if (toCents(credit.creditNet) === 0 || credit.currency === null) return hints.nothing;
+    return hints.credited(credit.creditNet.toFixed(2), credit.currency);
 }

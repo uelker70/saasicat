@@ -21,6 +21,7 @@ import type {
     ImmediatePlanChangeInput,
     PlanCatalogSettings,
     SubscriptionUsagePort,
+    SubscriptionBundleRecord,
     SubscriptionUsageRecord,
     TenantSubscriptionWritePort,
     UsageSnapshotPort,
@@ -85,8 +86,8 @@ import {
 import type {
     AdminActor,
     OnboardingSelectionResponse,
+    PlanRetirementSwitchTerms,
     RetirementSwitchResult,
-    RetirementSwitchTerms,
     VersionRetiredNotice,
 } from '@saasicat/core';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
@@ -113,8 +114,9 @@ import {
     freezeHealedByTheJournal,
     intendedContractOf,
 } from './freeze-contract-after.js';
-import { freezeOrTakeBack } from './contract-or-take-back.js';
-import { CoveredAddOnEndService, endWithThePlanChange } from './end-covered-add-ons.js';
+import { freezeOrTakeBack, takeBackPlanChange } from './contract-or-take-back.js';
+import { CoveredAddOnEndService, endWithTheChange } from './end-covered-add-ons.js';
+import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import {
     agreementNamed,
     type AgreementSettings,
@@ -210,11 +212,12 @@ interface UsageMomentsAnswer {
      */
     retirement: VersionRetiredNotice | null;
     /**
-     * What switching to the retirement's replacement now would cost, where the
-     * subscription could (`SC-SUB-032`). Null where it could not: no retirement
-     * pending, a trial, or something outstanding.
+     * What switching to the retirement's replacement now would cost, and what
+     * it would do to the add-ons beside the plan, where the subscription could
+     * (`SC-SUB-032`). Null where it could not: no retirement pending, a trial,
+     * or something outstanding.
      */
-    retirementSwitch: RetirementSwitchTerms | null;
+    retirementSwitch: PlanRetirementSwitchTerms | null;
     limits: ReturnType<typeof toEffectiveLimitsSnapshot>;
     usage: Record<string, number>;
     /**
@@ -343,6 +346,11 @@ export class TenantBillingController {
         @Optional()
         @Inject(CoveredAddOnEndService)
         private readonly coveredAddOnEnds: CoveredAddOnEndService | null = null,
+        // Ends the add-ons an add-on booked in onboarding includes. Provided
+        // by this module, so required in the container; null only in a
+        // controller constructed directly.
+        @Inject(AddOnsBesideAChangeService)
+        private readonly addOnBookings: AddOnsBesideAChangeService | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -386,7 +394,7 @@ export class TenantBillingController {
         const { cancellation, announcedDeletion, retirement } =
             await this.cancellations.projectionFor(tenantId, sub, now);
         const retirementSwitch = retirement
-            ? ((await this.retirementSwitches?.openFor(sub, now))?.terms ?? null)
+            ? ((await this.retirementSwitches?.termsFor(tenantId, sub, now)) ?? null)
             : null;
 
         const answer: UsageMomentsAnswer = {
@@ -458,8 +466,9 @@ export class TenantBillingController {
     /**
      * Takes the version offer (`SC-SUB-021`): at once for an improvement and
      * for more for more, at the end of the term for one that takes something
-     * away. The body names the version the page showed; the offer is read
-     * again, and a different one is refused with `VERSION_OFFER_CHANGED`.
+     * away. The body names the version the page showed, and may name the
+     * add-ons it said would end; the offer is read again, and a different one
+     * is refused with `VERSION_OFFER_CHANGED`.
      * Changes what the tenant pays, so it asks for the tenant's administrator.
      */
     @Post('version-offer/accept')
@@ -493,6 +502,7 @@ export class TenantBillingController {
             dto.planVersionId,
             new Date(),
             (standing) => recordSwitch(standing, { contractWritten: false }),
+            dto.addOnsEnding,
         );
         await recordSwitch(result);
         return withDays(result, ['takesEffectAt'], this.zone());
@@ -500,10 +510,12 @@ export class TenantBillingController {
 
     /**
      * Switches to the replacement a retirement names, before its date
-     * (`SC-SUB-032`). The body names the version the page showed; a different
-     * one is refused with `RETIREMENT_SWITCH_CHANGED` and the retirement as it
-     * stands. Changes what the tenant pays, so it asks for the tenant's
-     * administrator.
+     * (`SC-SUB-032`). The body names the version the page showed, and may name
+     * the add-ons it said would end; a different version, or other add-ons
+     * ending by now, is refused with `RETIREMENT_SWITCH_CHANGED` and the
+     * retirement — with the terms of the switch, where its version still
+     * stands — as it stands. Changes what the tenant pays, so it asks for the
+     * tenant's administrator.
      */
     @Post('retirement/switch')
     @UseGuards(TenantAdminGuard)
@@ -521,7 +533,12 @@ export class TenantBillingController {
                 params: {},
             });
         }
-        const result = await this.retirementSwitches.switchNow(tenantId, dto.planVersionId);
+        const result = await this.retirementSwitches.switchNow(
+            tenantId,
+            dto.planVersionId,
+            new Date(),
+            dto.addOnsEnding,
+        );
         await this.auditLog(
             req,
             userId,
@@ -808,7 +825,7 @@ export class TenantBillingController {
             };
             // The add-ons the target includes end with it, after the change
             // and before its contract, which credits them (`SC-CHG-025`).
-            const endedAddOns = await endWithThePlanChange(
+            const endedAddOns = await endWithTheChange(
                 this.coveredAddOnEnds,
                 takeBackPorts,
                 {
@@ -819,7 +836,10 @@ export class TenantBillingController {
                     by: { kind: 'plan-change', planKey: dto.plan },
                     recorded: !wasTrial,
                 },
-                made,
+                {
+                    what: made.what,
+                    takeBack: () => takeBackPlanChange(takeBackPorts, tenantId, made),
+                },
             );
             this.entitlements.invalidateTenant(tenantId);
             // What a change that stands records, with its contract or without it.
@@ -1236,10 +1256,14 @@ export class TenantBillingController {
                     );
                     continue;
                 }
+                let booked: SubscriptionBundleRecord;
                 try {
-                    await this.subscriptionBundles.addBundleToSubscription({
+                    booked = await this.subscriptionBundles.addBundleToSubscription({
                         ...booking,
                         bundleVersionId,
+                        // The activation's moment, which the contract below
+                        // takes effect at and the add-ons it ends end at.
+                        startedAt: appliedAt,
                     });
                     bundlesAdded += 1;
                 } catch (err) {
@@ -1247,7 +1271,24 @@ export class TenantBillingController {
                         `Bundle '${bundleVersionId}' could not be booked: ` +
                             (err instanceof Error ? err.message : String(err)),
                     );
+                    continue;
                 }
+                // The add-ons booked before that it holds whole end with it.
+                warnings.push(
+                    ...((await this.addOnBookings?.endBesideAnOnboardingBooking(
+                        {
+                            tenantId,
+                            subscriptionId: sub.id,
+                            planKey: planResult.plan,
+                            planFeatures,
+                            billingCycle: dto.billingCycle,
+                            at: appliedAt,
+                            zone,
+                        },
+                        booked,
+                        !wasTrial,
+                    )) ?? []),
+                );
             }
         } else if (bundleVersionIds.length > 0 && !this.subscriptionBundles) {
             warnings.push(

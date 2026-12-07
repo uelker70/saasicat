@@ -9,12 +9,22 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import type { CatalogPlan, HttpClient } from '@saasicat/ui-vue';
 import {
     ERROR_MESSAGES_DE,
+    type VersionOfferTerms,
     type VersionOfferView,
     type VersionOfferWithDays,
 } from '@saasicat/core';
 
 import TenantPlanSection from '../../src/TenantPlanSection.vue';
 import { DEFAULT_I18N_DE } from '../../src/default-i18n.js';
+import {
+    DMS_OVERLAPS,
+    DMS_PLUS_KEPT,
+    NO_ADD_ONS,
+    SAID,
+    addOnsSaidIn,
+    dmsEnds,
+    ending,
+} from './support/add-ons-of-a-switch.js';
 import { answered } from './support/server-days.js';
 
 const CATALOGUE_STANDARD: CatalogPlan = {
@@ -44,13 +54,15 @@ function anOffer(
     offered: Partial<VersionOfferView['offered']> = {},
     takesEffectAt = '2026-10-15T09:00:00.000Z',
 ): VersionOfferWithDays {
-    const offer: VersionOfferView = {
+    const offer: VersionOfferTerms = {
         plan: 'STANDARD',
         bound: BOUND_SIDE,
         offered: { ...BOUND_SIDE, planVersionId: 'pv-2', version: 2, ...offered },
         class: kind,
         changes: [],
         takesEffectAt,
+        // Taking it ends no add-on: none runs beside the plan.
+        ...NO_ADD_ONS,
     };
     return answered(offer, ['takesEffectAt']);
 }
@@ -306,7 +318,7 @@ describe('taking it', () => {
 
         expect(dialog()).toBeNull();
         expect(accepts(server).map((call) => [call.method, call.body])).toEqual([
-            ['POST', { planVersionId: 'pv-2' }],
+            ['POST', { planVersionId: 'pv-2', addOnsEnding: [] }],
         ]);
         expect(document.body.querySelector('[role="status"]')!.textContent!.trim()).toBe(
             'Sie nutzen jetzt Version 2.',
@@ -496,6 +508,113 @@ describe('the offer beside the plan, read by a user who may not take it', () => 
         expect(takeButton()).toBeTruthy();
         expect(document.body.textContent).not.toContain(
             DEFAULT_I18N_DE.subscriptionChangesByAdministration,
+        );
+    });
+});
+
+/** Takes the offer on the card, answering its question where it asks one. */
+async function takeIt(): Promise<void> {
+    takeButton().click();
+    await flushPromises();
+    const confirm = [...(dialog()?.querySelectorAll('button') ?? [])].find(
+        (button) => button.textContent!.trim() === DEFAULT_I18N_DE.versionOfferConfirmAction,
+    );
+    confirm?.click();
+    await flushPromises();
+}
+
+describe('what taking the offer now does to the add-ons beside the plan', () => {
+    test('names an add-on that ends with what it credits, and what goes to the account (Example C)', async () => {
+        await aSection(aServer({ offer: { ...MORE_FOR_MORE, ...dmsEnds(4.5) } }));
+
+        expect(addOnsSaidIn(card())).toEqual({
+            lines: [SAID.dmsEnds],
+            total: SAID.toAccount('€ 4.50'),
+        });
+    });
+
+    test('says what is left to pay where the credits do not cover the switch (Example M)', async () => {
+        const offer = {
+            ...MORE_FOR_MORE,
+            ...NO_ADD_ONS,
+            addOnsEnding: [ending('Premium Allround', 12.5), ending('DMS', 7.5)],
+            creditCurrency: 'EUR',
+            dueNet: 5,
+        };
+        await aSection(aServer({ offer }));
+
+        expect(addOnsSaidIn(card())).toEqual({
+            lines: [
+                'Premium Allround ist in Standard enthalten. Ihr Add-on endet mit diesem Wechsel, und € 12.50 des schon Bezahlten rechnen wir Ihnen an.',
+                SAID.dmsEnds,
+            ],
+            total: SAID.due('€ 5.00'),
+        });
+    });
+
+    test('names the last day of one cancelled for later that runs on beside it', async () => {
+        await aSection(aServer({ offer: { ...MORE_FOR_MORE, ...DMS_OVERLAPS } }));
+
+        expect(addOnsSaidIn(card())).toEqual({ lines: [SAID.dmsOverlaps], total: null });
+    });
+
+    test('says an add-on that stays for its quota in the words a plan change uses for it', async () => {
+        await aSection(aServer({ offer: { ...MORE_FOR_MORE, ...DMS_PLUS_KEPT } }));
+
+        expect(addOnsSaidIn(card())).toEqual({ lines: [SAID.dmsPlusKept], total: null });
+    });
+
+    test('says nothing of add-ons where taking it touches none', async () => {
+        await aSection(aServer({ offer: MORE_FOR_MORE }));
+
+        expect(card()).not.toBeNull();
+        expect(card()!.querySelector('.sp-addon-credits')).toBeNull();
+    });
+
+    test('taking it sends the add-ons the card said end, for the server to check', async () => {
+        const server = aServer({ offer: { ...MORE_FOR_MORE, ...dmsEnds(4.5) } });
+        await aSection(server);
+
+        await takeIt();
+
+        expect(accepts(server).map((call) => call.body)).toEqual([
+            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'] },
+        ]);
+    });
+
+    test('an offer that ends other add-ons by now is replaced by the one that stands, with what it ends', async () => {
+        const standing = {
+            ...MORE_FOR_MORE,
+            ...NO_ADD_ONS,
+            addOnsEnding: [ending('Calendar', 5)],
+            creditCurrency: 'EUR',
+            creditToAccountNet: 2,
+        };
+        await aSection(
+            aServer({
+                offer: { ...MORE_FOR_MORE, ...dmsEnds(4.5) },
+                accept: {
+                    status: 409,
+                    body: {
+                        code: 'VERSION_OFFER_CHANGED',
+                        message: 'The offer changed since it was shown.',
+                        params: { planVersionId: 'pv-2' },
+                        offer: standing,
+                    },
+                },
+            }),
+        );
+
+        await takeIt();
+
+        expect(addOnsSaidIn(card())).toEqual({
+            lines: [
+                'Calendar ist in Standard enthalten. Ihr Add-on endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
+            ],
+            total: SAID.toAccount('€ 2.00'),
+        });
+        expect(document.body.querySelector('[role="alert"]')!.textContent!.trim()).toBe(
+            ERROR_MESSAGES_DE.VERSION_OFFER_CHANGED,
         );
     });
 });

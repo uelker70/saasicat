@@ -23,6 +23,13 @@
         />
 
         <p class="sp-version-offer__effective">{{ effectiveText }}</p>
+        <AddOnCredits
+            v-if="addOnsOfTaking"
+            :change="addOnsOfTaking"
+            :format-currency="formatCurrency"
+            :format-date="formatDate"
+            :i18n="i18n"
+        />
         <p class="sp-version-offer__note">{{ i18n.versionOfferNoAction }}</p>
 
         <div v-if="mayChange" class="sp-version-offer__actions">
@@ -63,9 +70,10 @@
 <script setup lang="ts">
 // A newer version offered beside what the tenant has — of the plan, or of an
 // add-on booked: both versions side by side, the kind of offer, when a switch
-// would take effect, and the switch. What the card compares is read off the
-// offer by `version-offer-comparison`; taking it is the parent's, which owns
-// the request and says how it went.
+// would take effect, what taking a plan's offer now does to the add-ons beside
+// it, and the switch. What the card compares is read off the offer by
+// `version-offer-comparison`; taking it is the parent's, which owns the
+// request and says how it went.
 
 import { computed, ref, useId } from 'vue';
 import type { BundleVersionOfferWithDays, VersionOfferWithDays } from '@saasicat/core';
@@ -74,6 +82,7 @@ import { useTenantI18n } from '../tenant-i18n.js';
 import { useMayChangeSubscription } from '../may-change-subscription.js';
 import TenantButton from '../ui/TenantButton.vue';
 import TenantDialog from '../ui/TenantDialog.vue';
+import AddOnCredits from '../plan/AddOnCredits.vue';
 import VersionComparison from './VersionComparison.vue';
 import { offerAsksFirst, offerTone } from './version-offer-comparison.js';
 import { writeDay } from '../day-as-instant.js';
@@ -101,6 +110,11 @@ const headingId = useId();
 const confirming = ref(false);
 
 const offeredVersion = computed(() => String(props.offer.offered.version));
+/**
+ * What taking it now does to the add-ons beside the plan, as the offer states
+ * it; an add-on's offer has none beside it.
+ */
+const addOnsOfTaking = computed(() => ('addOnsEnding' in props.offer ? props.offer : null));
 const boundVersion = computed(() => String(props.offer.bound.version));
 const tone = computed(() => offerTone(props.offer.class));
 const addOn = computed(() => props.bundleLabel !== undefined);

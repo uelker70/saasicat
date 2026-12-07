@@ -2,6 +2,7 @@
 // (`SC-SUB-032`). One answer for the page that offers the switch and the
 // contract that records it.
 
+import type { AddOnsOfAChangeView } from './add-ons-a-change-ends.js';
 import { sumToCents } from './money.js';
 import type { RetirementSide } from './version-retirement.types.js';
 
@@ -21,6 +22,15 @@ export interface RetirementSwitchTerms {
         readonly lastDay: string;
     } | null;
 }
+
+/**
+ * Switching to a plan version's replacement now: what it costs, and what it
+ * does to the add-ons beside the plan — each one the replacement includes
+ * whole ends with the switch, and its unused rest is credited. The plan itself
+ * costs nothing more until the date (`SC-PRIC-062`), so all that is credited
+ * is left over for the account.
+ */
+export interface PlanRetirementSwitchTerms extends RetirementSwitchTerms, AddOnsOfAChangeView {}
 
 /**
  * A side of a retirement as its prices are compared: what it costs in each

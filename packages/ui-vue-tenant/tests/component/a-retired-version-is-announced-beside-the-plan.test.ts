@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import type { CatalogPlan, HttpClient } from '@saasicat/ui-vue';
+import type { AddOnsOfAChangeShape, CatalogPlan, HttpClient } from '@saasicat/ui-vue';
 import {
     ERROR_MESSAGES_DE,
     type RetirementSwitchTerms,
@@ -15,9 +15,20 @@ import {
 
 import TenantPlanSection from '../../src/TenantPlanSection.vue';
 import { DEFAULT_I18N_DE } from '../../src/default-i18n.js';
+import {
+    DMS_OVERLAPS,
+    DMS_PLUS_KEPT,
+    SAID,
+    addOnsSaidIn,
+    dmsEnds,
+    ending,
+} from './support/add-ons-of-a-switch.js';
 import { answeredUsage } from './support/server-days.js';
 
 const i18n = DEFAULT_I18N_DE;
+
+/** The switch as `GET billing/usage` names it: its price, and what it does to the add-ons. */
+type SwitchTerms = RetirementSwitchTerms & AddOnsOfAChangeShape;
 
 const plan = (id: string, name: string): CatalogPlan => ({
     id,
@@ -59,7 +70,7 @@ const RETIREMENT: VersionRetiredNotice = {
 
 function aSubscription(
     retirement: VersionRetiredNotice | null,
-    retirementSwitch: RetirementSwitchTerms | null = null,
+    retirementSwitch: SwitchTerms | null = null,
 ) {
     return answeredUsage({
         plan: 'STANDARD',
@@ -109,10 +120,12 @@ let reader: { mayChange?: boolean } = {};
 const switches: unknown[] = [];
 /** What the switch answers instead of switching, where the server refuses it. */
 let switchRefusal: { status: number; body: unknown } | null = null;
+/** The terms the usage answers once the switch was refused, where they moved meanwhile. */
+let termsAfterTheRefusal: SwitchTerms | null = null;
 
 function aServer(
     retirement: VersionRetiredNotice | null,
-    retirementSwitch: RetirementSwitchTerms | null = null,
+    retirementSwitch: SwitchTerms | null = null,
 ): HttpClient {
     const reply = (body: unknown, status = 200) => ({
         status,
@@ -123,7 +136,10 @@ function aServer(
     return async (url, init) => {
         if (url.endsWith('/retirement/switch')) {
             switches.push(JSON.parse(String(init?.body ?? 'null')));
-            if (switchRefusal) return reply(switchRefusal.body, switchRefusal.status);
+            if (switchRefusal) {
+                retirementSwitch = termsAfterTheRefusal ?? retirementSwitch;
+                return reply(switchRefusal.body, switchRefusal.status);
+            }
             retirement = null;
             retirementSwitch = null;
             return reply({ fromPlanVersionId: 'pv-1', planVersionId: 'pv-9', heldUntilDay: null });
@@ -143,12 +159,13 @@ afterEach(() => {
     document.body.innerHTML = '';
     switches.splice(0);
     switchRefusal = null;
+    termsAfterTheRefusal = null;
     reader = {};
 });
 
 async function aSection(
     retirement: VersionRetiredNotice | null,
-    retirementSwitch: RetirementSwitchTerms | null = null,
+    retirementSwitch: SwitchTerms | null = null,
 ) {
     const wrapper = mount(TenantPlanSection, {
         attachTo: document.body,
@@ -216,7 +233,7 @@ const HELD: RetirementSwitchTerms = {
 const buttonNamed = (wrapper: VueWrapper, label: string) =>
     wrapper.findAll('button').find((button) => button.text() === label);
 
-async function confirmingTheSwitch(retirementSwitch: RetirementSwitchTerms | null) {
+async function confirmingTheSwitch(retirementSwitch: SwitchTerms | null) {
     const wrapper = await aSection(RETIREMENT, retirementSwitch);
     await buttonNamed(wrapper, i18n.versionRetiredSwitch)!.trigger('click');
     await flushPromises();
@@ -298,6 +315,87 @@ describe('the switch to the replacement, before the date', () => {
         expect([...alert.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
             'Aktuelle Nutzung 6 überschreitet das Ziel-Limit 5 (users) im Paket Standard. Bitte zuerst die Nutzung reduzieren.',
         ]);
+    });
+});
+
+/** Confirms the switch in the open question. */
+async function confirmIt(): Promise<void> {
+    [...document.body.querySelectorAll('button')]
+        .find((button) => button.textContent?.trim() === i18n.versionRetiredSwitchConfirm)!
+        .click();
+    await flushPromises();
+}
+
+const confirmation = () => document.body.querySelector('.sp-dialog__panel');
+
+describe('what switching early does to the add-ons beside the plan, asked before it is confirmed', () => {
+    test('names an add-on that ends with what it credits, all of it to the account (Example G)', async () => {
+        await confirmingTheSwitch({ ...HELD, ...dmsEnds(7.5) });
+
+        expect(addOnsSaidIn(confirmation())).toEqual({
+            lines: [SAID.dmsEnds],
+            total: SAID.toAccount('€ 7.50'),
+        });
+    });
+
+    test('names the last day of one cancelled for later that runs on beside it', async () => {
+        await confirmingTheSwitch({ ...HELD, ...DMS_OVERLAPS });
+
+        expect(addOnsSaidIn(confirmation())).toEqual({ lines: [SAID.dmsOverlaps], total: null });
+    });
+
+    test('says an add-on that stays for its quota in the words a plan change uses for it', async () => {
+        await confirmingTheSwitch({ ...HELD, ...DMS_PLUS_KEPT });
+
+        expect(addOnsSaidIn(confirmation())).toEqual({ lines: [SAID.dmsPlusKept], total: null });
+    });
+
+    test('says nothing of add-ons where the switch touches none, or the server names none', async () => {
+        await confirmingTheSwitch(HELD);
+
+        expect(confirmation()).not.toBeNull();
+        expect(confirmation()!.querySelector('.sp-addon-credits')).toBeNull();
+    });
+
+    test('the switch sends the add-ons the question said end, for the server to check', async () => {
+        await confirmingTheSwitch({ ...HELD, ...dmsEnds(7.5) });
+
+        await confirmIt();
+
+        expect(switches).toEqual([{ planVersionId: 'pv-9', addOnsEnding: ['booking-dms'] }]);
+    });
+
+    test('refused because other add-ons end by now, the page reads the switch again and asks with what it ends now', async () => {
+        switchRefusal = {
+            status: 409,
+            body: {
+                code: 'RETIREMENT_SWITCH_CHANGED',
+                message: 'The retirement changed since it was shown.',
+                params: {},
+                retirement: RETIREMENT,
+            },
+        };
+        termsAfterTheRefusal = {
+            ...HELD,
+            ...dmsEnds(7.5),
+            addOnsEnding: [ending('Calendar', 5)],
+            creditToAccountNet: 5,
+        };
+        const wrapper = await confirmingTheSwitch({ ...HELD, ...dmsEnds(7.5) });
+        await confirmIt();
+        expect(document.body.querySelector('[role="alert"]')!.textContent).toContain(
+            ERROR_MESSAGES_DE.RETIREMENT_SWITCH_CHANGED,
+        );
+
+        await buttonNamed(wrapper, i18n.versionRetiredSwitch)!.trigger('click');
+        await flushPromises();
+
+        expect(addOnsSaidIn(confirmation())).toEqual({
+            lines: [
+                'Calendar ist in Standard enthalten. Ihr Add-on endet mit diesem Wechsel, und € 5.00 des schon Bezahlten rechnen wir Ihnen an.',
+            ],
+            total: SAID.toAccount('€ 5.00'),
+        });
     });
 });
 

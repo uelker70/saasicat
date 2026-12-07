@@ -114,11 +114,12 @@ export interface UsageSnapshotShape extends SubscriptionUsageDays {
      */
     retirement: VersionRetiredNoticeWithDays | null;
     /**
-     * What switching to the retirement's replacement now would cost, where the
-     * subscription could. Null where it could not: no retirement pending, a
-     * trial, or something outstanding.
+     * What switching to the retirement's replacement now would cost, and what
+     * it would do to the add-ons beside the plan, where the subscription
+     * could. Null where it could not: no retirement pending, a trial, or
+     * something outstanding.
      */
-    retirementSwitch: RetirementSwitchTerms | null;
+    retirementSwitch: (RetirementSwitchTerms & AddOnsOfAChangeShape) | null;
     limits: {
         plan: string;
         quotas: Record<string, number>;
@@ -211,16 +212,34 @@ export interface AddOnOverlappingShape {
 }
 
 /**
+ * An add-on the change leaves running only for what it adds to a quota: what
+ * holds it after the change includes every feature of it.
+ */
+export interface AddOnKeptForItsQuotaShape {
+    subscriptionBundleId: string;
+    bundleName: string;
+    /** What includes it, named: the plan, then each add-on that stays, comma-separated. */
+    coveredBy: string;
+}
+
+/**
  * What a change made now does to the add-ons beside it, with the amounts the
  * server worked out: what each ending add-on is credited, what is left to pay
  * and what is credited to the account. A page writes these, it never sums them.
+ * The lists are read-only, so the server's own answer types fit them.
  *
  * Optional because a server predating them answers without; a reader without
  * an answer shows the change as it did before, with nothing ending.
  */
 export interface AddOnsOfAChangeShape {
-    addOnsEnding?: AddOnEndingShape[];
-    addOnsOverlapping?: AddOnOverlappingShape[];
+    addOnsEnding?: readonly AddOnEndingShape[];
+    addOnsOverlapping?: readonly AddOnOverlappingShape[];
+    /**
+     * Those it leaves running for their quota alone. Only an offer and a
+     * retirement switch name them; a plan change's preview says each as a
+     * hint (`ADD_ON_FEATURES_IN_PLAN`).
+     */
+    addOnsKeptForTheirQuota?: readonly AddOnKeptForItsQuotaShape[];
     /** The currency of the credits; null where nothing is credited. */
     creditCurrency?: string | null;
     /** What the change costs, net, less what it credits — never below 0. */
@@ -397,6 +416,13 @@ export interface SubscriptionBundleShape extends SubscriptionBundleDays {
     pendingVersionEffectiveAt?: string | null;
     /** The number of the version scheduled; null where none is. */
     pendingVersion?: number | null;
+    /**
+     * What undoing this booking's cancellation now does to the add-ons beside
+     * it: which end, with what each credits — nothing is charged again, so
+     * the credits go to the account. Null where there is no cancellation still
+     * to land; optional because a server predating it answers without.
+     */
+    reactivation?: AddOnsOfAChangeShape | null;
 }
 
 /**
@@ -478,8 +504,10 @@ export interface RedundantFeatureHintShape {
  * Wire shape of `SubscriptionBundleAddPreviewDto` (#37,
  * `POST /billing/subscription-bundles/preview` with `bundleVersionId`).
  * `proration` is `null` during TRIAL or without a maintained list price.
+ * Beside it, what the booking does to the add-ons running: each it ends with
+ * what that credits, each that runs on paid twice, and what is left to pay.
  */
-export interface BundleAddPreviewShape {
+export interface BundleAddPreviewShape extends AddOnsOfAChangeShape {
     action: 'add';
     bundle: BundlePreviewSnapshotShape;
     billingCycle: string;
@@ -580,6 +608,17 @@ export interface BundleBookingOptions {
     billingCycle?: BillingCycleStr;
 }
 
+/** What a booking sends beyond what its preview was asked with. */
+export interface BundleBookingConfirmation extends BundleBookingOptions {
+    /**
+     * The ids of the add-ons the preview said end with the booking
+     * (`addOnsEnding`), for the server to check: where the booking ends
+     * others by now it is refused with `SUBSCRIPTION_CHANGED` and nothing is
+     * written. Omitted, the server compares nothing.
+     */
+    addOnsEnding?: readonly string[];
+}
+
 /** The request body both the preview and the booking send. */
 function bundleBookingBody(
     bundleVersionId: string,
@@ -594,6 +633,20 @@ function bundleBookingBody(
     }
     if (options.billingCycle !== undefined) body.billingCycle = options.billingCycle;
     return body;
+}
+
+/**
+ * The body taking an offer or a retirement's switch sends: the version shown,
+ * and the add-ons the page said end with it where it names them. Without them
+ * the server compares nothing, as for a page that predates them.
+ */
+function switchNaming(
+    planVersionId: string,
+    addOnsEnding: readonly string[] | undefined,
+): { planVersionId: string; addOnsEnding?: string[] } {
+    return addOnsEnding === undefined
+        ? { planVersionId }
+        : { planVersionId, addOnsEnding: [...addOnsEnding] };
 }
 
 export interface UseTenantBillingResult {
@@ -624,17 +677,29 @@ export interface UseTenantBillingResult {
     loadVersionOffer: () => Promise<VersionOfferWithDays | null>;
     /**
      * Takes the offer of `planVersionId` — the version the page showed — and
-     * reloads. Refused with `VERSION_OFFER_CHANGED` when that is no longer the
-     * version offered; the refusal carries the current offer.
+     * reloads. `addOnsEnding` are the ids of the add-ons the page said end
+     * with it (`offer.addOnsEnding`), sent for the server to check. Refused
+     * with `VERSION_OFFER_CHANGED` when that is no longer the version offered,
+     * or the offer ends other add-ons by now; the refusal carries the current
+     * offer.
      */
-    acceptVersionOffer: (planVersionId: string) => Promise<VersionSwitchWithDays>;
+    acceptVersionOffer: (
+        planVersionId: string,
+        addOnsEnding?: readonly string[],
+    ) => Promise<VersionSwitchWithDays>;
     /**
      * Switches to the replacement a retirement names — `planVersionId`, the
-     * version the page showed — before its date, and reloads. Refused with
-     * `RETIREMENT_SWITCH_CHANGED` when that is no longer the replacement; the
-     * refusal carries the retirement as it stands.
+     * version the page showed — before its date, and reloads. `addOnsEnding`
+     * are the ids of the add-ons the page said end with it
+     * (`retirementSwitch.addOnsEnding`), sent for the server to check.
+     * Refused with `RETIREMENT_SWITCH_CHANGED` when that is no longer the
+     * replacement, or the switch ends other add-ons by now; the refusal
+     * carries the retirement as it stands.
      */
-    switchToReplacement: (planVersionId: string) => Promise<RetirementSwitchResult>;
+    switchToReplacement: (
+        planVersionId: string,
+        addOnsEnding?: readonly string[],
+    ) => Promise<RetirementSwitchResult>;
     /**
      * Declares a cancellation, and reloads.
      *
@@ -672,11 +737,19 @@ export interface UseTenantBillingResult {
     /** Reloads only the booked bundles (non-fatal). */
     loadBundles: () => Promise<void>;
     /** Books a bundle via `bundleVersionId` + reloads the list. */
-    addBundle: (bundleVersionId: string, options?: BundleBookingOptions) => Promise<void>;
+    addBundle: (bundleVersionId: string, options?: BundleBookingConfirmation) => Promise<void>;
     /** Cancels a booked bundle via SubscriptionBundle PK + reloads. */
     cancelBundle: (subscriptionBundleId: string) => Promise<void>;
-    /** Reverses a cancellation that has not yet taken effect + reloads. */
-    reactivateBundle: (subscriptionBundleId: string) => Promise<void>;
+    /**
+     * Reverses a cancellation that has not yet taken effect + reloads.
+     * `addOnsEnding` are the ids of the add-ons the page said end with it
+     * (`reactivation.addOnsEnding`), sent for the server to check; refused
+     * with `SUBSCRIPTION_CHANGED` where it ends others by now.
+     */
+    reactivateBundle: (
+        subscriptionBundleId: string,
+        addOnsEnding?: readonly string[],
+    ) => Promise<void>;
     /**
      * Switches a booking to the replacement its retirement names —
      * `bundleVersionId`, the version the page showed — before the date, and
@@ -828,11 +901,10 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         }
     }
 
-    async function addBundle(bundleVersionId: string, options: BundleBookingOptions = {}) {
-        await fetchOrThrow('/subscription-bundles', {
-            method: 'POST',
-            body: bundleBookingBody(bundleVersionId, options),
-        });
+    async function addBundle(bundleVersionId: string, options: BundleBookingConfirmation = {}) {
+        const body = bundleBookingBody(bundleVersionId, options);
+        if (options.addOnsEnding !== undefined) body.addOnsEnding = [...options.addOnsEnding];
+        await fetchOrThrow('/subscription-bundles', { method: 'POST', body });
         await loadBundles();
     }
 
@@ -844,10 +916,13 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         await loadBundles();
     }
 
-    async function reactivateBundle(subscriptionBundleId: string) {
+    async function reactivateBundle(
+        subscriptionBundleId: string,
+        addOnsEnding?: readonly string[],
+    ) {
         await fetchOrThrow(`/subscription-bundles/${subscriptionBundleId}/reactivate`, {
             method: 'POST',
-            body: {},
+            body: addOnsEnding === undefined ? {} : { addOnsEnding: [...addOnsEnding] },
         });
         await loadBundles();
     }
@@ -931,19 +1006,25 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         return offer;
     }
 
-    async function acceptVersionOffer(planVersionId: string): Promise<VersionSwitchWithDays> {
+    async function acceptVersionOffer(
+        planVersionId: string,
+        addOnsEnding?: readonly string[],
+    ): Promise<VersionSwitchWithDays> {
         const result = await fetchOrThrow<VersionSwitchWithDays>('/version-offer/accept', {
             method: 'POST',
-            body: { planVersionId },
+            body: switchNaming(planVersionId, addOnsEnding),
         });
         await reload();
         return result;
     }
 
-    async function switchToReplacement(planVersionId: string): Promise<RetirementSwitchResult> {
+    async function switchToReplacement(
+        planVersionId: string,
+        addOnsEnding?: readonly string[],
+    ): Promise<RetirementSwitchResult> {
         const result = await fetchOrThrow<RetirementSwitchResult>('/retirement/switch', {
             method: 'POST',
-            body: { planVersionId },
+            body: switchNaming(planVersionId, addOnsEnding),
         });
         await reload();
         return result;

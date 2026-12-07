@@ -145,6 +145,25 @@ test('switchToReplacement posts the version shown to /billing/retirement/switch,
     );
 });
 
+test('taking an offer or switching early sends the add-ons the page said end, also where it said none', async () => {
+    const { client, calls } = makeRecordingHttp();
+    const billing = useTenantBilling({ http: client, autoLoad: false });
+
+    await billing.acceptVersionOffer('pv-2', ['booking-dms']);
+    await billing.switchToReplacement('pv-9', []);
+
+    assert.deepEqual(
+        calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]),
+        [
+            [
+                '/billing/version-offer/accept',
+                { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'] },
+            ],
+            ['/billing/retirement/switch', { planVersionId: 'pv-9', addOnsEnding: [] }],
+        ],
+    );
+});
+
 // @requirement SC-BUN-054 — A booking may switch to the replacement before its date, at no more than it paid
 test('switchBundleToReplacement posts the version shown to the booking’s switch, then reloads', async () => {
     const { client, calls } = makeRecordingHttp();
@@ -264,5 +283,62 @@ describe('a plan change names the version its preview showed', () => {
         await billing.changePlan('STARTER', 'YEARLY', null);
         const change = calls.find((c) => c.method === 'POST');
         assert.deepEqual(change.body, { plan: 'STARTER', billingCycle: 'YEARLY' });
+    });
+});
+
+describe('a booking or the undoing of a cancellation names the add-ons the page said end', () => {
+    test('a booking sends them beside the rhythm, and the preview never does', async () => {
+        const { client, calls } = makeRecordingHttp();
+        const billing = useTenantBilling({ http: client, autoLoad: false });
+
+        await billing.previewAddBundle('bv-premium', { billingCycle: 'MONTHLY' });
+        await billing.addBundle('bv-premium', {
+            billingCycle: 'MONTHLY',
+            addOnsEnding: ['booking-dms'],
+        });
+        await billing.addBundle('bv-reports', { addOnsEnding: [] });
+
+        assert.deepEqual(
+            calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]),
+            [
+                [
+                    '/billing/subscription-bundles/preview',
+                    { bundleVersionId: 'bv-premium', billingCycle: 'MONTHLY' },
+                ],
+                [
+                    '/billing/subscription-bundles',
+                    {
+                        bundleVersionId: 'bv-premium',
+                        billingCycle: 'MONTHLY',
+                        addOnsEnding: ['booking-dms'],
+                    },
+                ],
+                [
+                    '/billing/subscription-bundles',
+                    { bundleVersionId: 'bv-reports', addOnsEnding: [] },
+                ],
+            ],
+        );
+    });
+
+    test('undoing a cancellation sends them where the page named them, and an empty body where it did not', async () => {
+        const { client, calls } = makeRecordingHttp();
+        const billing = useTenantBilling({ http: client, autoLoad: false });
+
+        await billing.reactivateBundle('sb-premium', ['booking-dms']);
+        await billing.reactivateBundle('sb-reports', []);
+        await billing.reactivateBundle('sb-seats');
+
+        assert.deepEqual(
+            calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]),
+            [
+                [
+                    '/billing/subscription-bundles/sb-premium/reactivate',
+                    { addOnsEnding: ['booking-dms'] },
+                ],
+                ['/billing/subscription-bundles/sb-reports/reactivate', { addOnsEnding: [] }],
+                ['/billing/subscription-bundles/sb-seats/reactivate', {}],
+            ],
+        );
     });
 });

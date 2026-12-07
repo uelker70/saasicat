@@ -6,7 +6,9 @@ import {
     IsArray,
     IsIn,
     IsInt,
+    IsNotEmpty,
     IsOptional,
+    IsString,
     IsUUID,
     Matches,
     Max,
@@ -45,6 +47,19 @@ export class AddSubscriptionBundleDto {
     @IsOptional()
     @IsIn(['MONTHLY', 'YEARLY'])
     billingCycle?: 'MONTHLY' | 'YEARLY';
+
+    /**
+     * The bookings the page said end with this one (`addOnsEnding` of the
+     * preview it showed), by id. Optional, and checked rather than trusted:
+     * where the booking ends others by now, it is refused with
+     * `SUBSCRIPTION_CHANGED` and nothing is written — what the subscriber
+     * agreed to is what the page showed them.
+     */
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    @IsNotEmpty({ each: true })
+    addOnsEnding?: string[];
 }
 
 /**
@@ -107,6 +122,20 @@ export class CancelSubscriptionBundleDto {
         message: 'canceledAt must be an ISO date (YYYY-MM-DD)',
     })
     canceledAt?: string;
+}
+
+export class ReactivateSubscriptionBundleDto {
+    /**
+     * The bookings the page said end once the cancellation is undone
+     * (`reactivation.addOnsEnding` of the row it showed), by id. Optional, and
+     * checked rather than trusted: where undoing it ends others by now, it is
+     * refused with `SUBSCRIPTION_CHANGED` and nothing is written.
+     */
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    @IsNotEmpty({ each: true })
+    addOnsEnding?: string[];
 }
 
 /** Which bundles the store is showing, so their prices can be resolved. */

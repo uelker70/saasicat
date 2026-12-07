@@ -21,11 +21,7 @@ import {
     type SubscriptionNoticeRepository,
 } from '@saasicat/core';
 
-import {
-    takeBackPlanChange,
-    type ContractOrTakeBackPorts,
-    type PlanChangeMade,
-} from './contract-or-take-back.js';
+import type { ContractOrTakeBackPorts } from './contract-or-take-back.js';
 import {
     bookingCancellationOf,
     canBringForward,
@@ -214,26 +210,38 @@ export class CoveredAddOnEndService {
 }
 
 /**
- * Ends the add-ons a plan change made now holds whole, once the change is
- * written, and answers the bookings ended — to put back with the change where
- * its contract cannot be written. Where one of them moved since the change was
+ * A change written now, as the ending of its add-ons puts it back: what it is
+ * called in the log, and the write that takes it back — a plan change, a
+ * version switch, or the switch to a retirement's replacement.
+ */
+export interface ChangeToPutBack {
+    /** Named in the log, as `a plan change` or `a version switch`. */
+    readonly what: string;
+    /** Writes the subscription back as it was read; whether that was written. */
+    readonly takeBack: () => Promise<boolean>;
+}
+
+/**
+ * Ends the add-ons a change made now holds whole, once the change is written,
+ * and answers the bookings ended — to put back with the change where its
+ * contract cannot be written. Where one of them moved since the change was
  * decided, or a store failed while ending them, the ones ended are put back
  * and so is the change: the caller is told to look again for a booking that
  * moved, and gets the store's own error for a failure. Where the change cannot
  * be put back, it stands with every add-on running, as a change that ended
  * none, and its contract is written next.
  */
-export async function endWithThePlanChange(
+export async function endWithTheChange(
     service: CoveredAddOnEndService | null,
-    ports: Pick<ContractOrTakeBackPorts, 'writes' | 'logger' | 'entitlements'>,
+    ports: Pick<ContractOrTakeBackPorts, 'logger' | 'entitlements'>,
     asked: CoveredAddOnsToEnd,
-    change: PlanChangeMade,
+    change: ChangeToPutBack,
 ): Promise<readonly BookingCancellation[]> {
     if (!service) return [];
     const { ended, changed, stoppedBy } = await service.end(asked);
     if (!stoppedBy && changed.length === 0) return ended;
     await service.putBack(asked.tenantId, ended, asked.at);
-    const takenBack = await takeBackPlanChange(ports, asked.tenantId, change);
+    const takenBack = await change.takeBack();
     ports.entitlements.invalidateTenant(asked.tenantId);
     if (stoppedBy) {
         ports.logger.error(

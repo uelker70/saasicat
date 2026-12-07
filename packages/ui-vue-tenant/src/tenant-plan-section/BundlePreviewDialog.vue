@@ -16,6 +16,9 @@
         </div>
 
         <template v-else-if="preview">
+            <p v-if="changedMeanwhile" class="sp-bundle-preview__changed" role="alert">
+                {{ i18n.subscriptionChangedBeforeConfirming }}
+            </p>
             <!-- Blocker: booking/cancellation not possible -->
             <section v-if="preview.blockers.length > 0" class="sp-bundle-preview__blockers">
                 <h3 class="sp-bundle-preview__block-title">
@@ -62,6 +65,13 @@
                 <div v-else class="sp-bundle-preview__note">
                     {{ i18n.bundlePreviewNoPrice }}
                 </div>
+                <AddOnCredits
+                    :change="addPreview"
+                    :format-currency="formatCurrency"
+                    :format-date="formatDate"
+                    :i18n="addOnCreditsI18n"
+                    class="sp-bundle-preview__add-ons"
+                />
                 <div
                     v-if="addPreview.nextPeriodPriceNet !== null"
                     class="sp-bundle-preview__price-row"
@@ -178,6 +188,9 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { addOnCreditsOnConfirmingI18n } from '../default-i18n.js';
+import AddOnCredits from '../plan/AddOnCredits.vue';
+import { HINTS_THE_ADD_ON_LINES_SAY } from '../plan/add-on-credits.js';
 import { useTenantI18n } from '../tenant-i18n.js';
 import TenantButton from '../ui/TenantButton.vue';
 import TenantDialog from '../ui/TenantDialog.vue';
@@ -212,6 +225,11 @@ const props = defineProps<{
     submitting: boolean;
     /** Subscription status — during TRIAL there is deliberately no proration. */
     subscriptionStatus: string;
+    /**
+     * The confirmation was refused because the add-ons the booking ends moved
+     * meanwhile, and `preview` is the one asked again: said above it.
+     */
+    changedMeanwhile?: boolean;
     formatCurrency: (n: number) => string;
     formatDate: (iso: string) => string;
     featureLabel: (key: string) => string;
@@ -232,11 +250,16 @@ const cancelPreview = computed<BundleCancelPreviewShape | null>(() =>
     props.preview?.action === 'cancel' ? props.preview : null,
 );
 
-// REDUNDANT_FEATURES has its own feature-resolved section — the generic
-// warning for it would be a duplicate.
+// REDUNDANT_FEATURES has its own feature-resolved section, and an add-on the
+// booking ends is said in the add-on lines — the generic warning for either
+// would be a duplicate.
 const otherWarnings = computed(() =>
-    (props.preview?.warnings ?? []).filter((w) => w.code !== REDUNDANT_WARNING_CODE),
+    (props.preview?.warnings ?? []).filter(
+        (w) => w.code !== REDUNDANT_WARNING_CODE && !HINTS_THE_ADD_ON_LINES_SAY.has(w.code),
+    ),
 );
+
+const addOnCreditsI18n = computed(() => addOnCreditsOnConfirmingI18n(i18n.value));
 
 const canConfirm = computed(
     () =>
@@ -280,6 +303,16 @@ function issueText(issue: BundlePreviewIssueShape): string {
 }
 .sp-bundle-preview__error {
     color: var(--sa-color-negative);
+}
+.sp-bundle-preview__changed {
+    margin: 0 0 var(--sa-space-4);
+    padding: var(--sa-space-4);
+    border-radius: var(--sa-radius-badge);
+    background: var(--sa-color-warning-surface);
+    color: var(--sa-color-warning-fg);
+}
+.sp-bundle-preview__add-ons {
+    padding: var(--sa-space-2) 0;
 }
 .sp-bundle-preview__blockers,
 .sp-bundle-preview__warnings,

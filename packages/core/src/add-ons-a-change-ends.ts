@@ -33,6 +33,55 @@ export interface RunningAddOn extends BundleFeatureShape {
     readonly cancelled: boolean;
 }
 
+/** An add-on a change ends as it takes effect, as a page reads it. */
+export interface AddOnEndingView {
+    readonly subscriptionBundleId: string;
+    readonly bundleName: string;
+    /** What includes every feature of it now, by name: the plan, then each add-on that stays. */
+    readonly coveredBy: string;
+    /** ISO instant: the moment of the change. */
+    readonly endsAt: string;
+    /** The unused rest of what was charged for it, net; 0 where nothing was. */
+    readonly creditNet: number;
+}
+
+/** An add-on cancelled for later that the change cannot end sooner: paid twice until it ends. */
+export interface AddOnOverlappingView {
+    readonly subscriptionBundleId: string;
+    readonly bundleName: string;
+    readonly coveredBy: string;
+    /** The last day it runs, `YYYY-MM-DD` in the installation's zone. */
+    readonly lastDay: string;
+}
+
+/**
+ * An add-on the change leaves running only for what it adds to a quota: what
+ * holds every feature of it after the change would hold it whole otherwise.
+ */
+export interface AddOnKeptForItsQuotaView {
+    readonly subscriptionBundleId: string;
+    readonly bundleName: string;
+    /** What includes every feature of it, by name: the plan, then each add-on that stays. */
+    readonly coveredBy: string;
+}
+
+/**
+ * What a change made now does to the add-ons beside it, and what is left to
+ * pay once their rest is credited — as an offer or a switch states it before
+ * it is taken.
+ */
+export interface AddOnsOfAChangeView {
+    readonly addOnsEnding: readonly AddOnEndingView[];
+    readonly addOnsOverlapping: readonly AddOnOverlappingView[];
+    readonly addOnsKeptForTheirQuota: readonly AddOnKeptForItsQuotaView[];
+    /** The currency of the credits; null where nothing is credited. */
+    readonly creditCurrency: string | null;
+    /** What the change costs less what it credits, never below 0, net. */
+    readonly dueNet: number;
+    /** What the credits leave over once the change is paid: credited to the account, net. */
+    readonly creditToAccountNet: number;
+}
+
 /** A booking that ends, and what holds every feature of it once it has. */
 export interface AddOnEnding<A, H = A> {
     readonly addOn: A;

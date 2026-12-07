@@ -22,6 +22,13 @@
 // offered, and refused like one while today's usage would not fit — and where
 // that version stops being sold before the term ends, since it could not be
 // bound then.
+//
+// A switch made now ends the add-ons the version offered includes whole, as a
+// plan change made now does (`SC-CHG-029`): each end recorded and the booking
+// ended once the switch is written, the contract written after them naming
+// each, and the journal crediting their rest on the invoice of the switch.
+// The offer named them; the page that showed it may name the ones it showed,
+// and an offer that ends others by now is refused with the offer as it stands.
 
 import {
     BadRequestException,
@@ -39,7 +46,7 @@ import type {
     SubscriptionUsageRecord,
     TenantSubscriptionWritePort,
     UsageSnapshotPort,
-    VersionOfferView,
+    VersionOfferTerms,
     VersionSwitchResult,
 } from '@saasicat/core';
 import { BILLING_ERROR_CODES, installationZoneOf, isVersionActiveAt } from '@saasicat/core';
@@ -50,7 +57,9 @@ import { answeringRefusals } from '../errors/answering-refusals.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
-import { freezeOrTakeBack } from './contract-or-take-back.js';
+import { freezeOrTakeBack, takeBackPlanChange } from './contract-or-take-back.js';
+import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
+import { CoveredAddOnEndService, endWithTheChange } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
 import { quotaOverTargetBlockers } from './quota-over-target.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -91,6 +100,10 @@ export class VersionSwitchService {
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings:
             (AgreementSettings & Pick<PlanCatalogSettings, 'timeZone'>) | null = null,
+        // Ends the add-ons a switch made now includes; without it they run on.
+        @Optional()
+        @Inject(CoveredAddOnEndService)
+        private readonly addOnEnds: CoveredAddOnEndService | null = null,
     ) {}
 
     /**
@@ -98,19 +111,26 @@ export class VersionSwitchService {
      * `recordsWhatStands` is the caller's record of a switch made — its audit
      * entry — for a switch that stands without its contract, which is refused
      * once that is written (`PLAN_CHANGE_STANDS_WITHOUT_CONTRACT`).
+     * `addOnsShown` are the bookings the page said would end, where it names
+     * them: the switch goes ahead only while the offer ends those and no
+     * other, as it does the version.
      */
     async take(
         tenantId: string,
         planVersionId: string,
         now = new Date(),
         recordsWhatStands: (result: VersionSwitchResult) => Promise<void> = async () => {},
+        addOnsShown?: readonly string[],
     ): Promise<VersionSwitchResult> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub) {
             throw subscriptionNotFound(tenantId);
         }
-        const offer = await this.offers.offerForSubscription(sub, now);
-        if (offer?.offered.planVersionId !== planVersionId) {
+        const offer = await this.offers.termsFor(tenantId, sub, now);
+        if (
+            offer?.offered.planVersionId !== planVersionId ||
+            (addOnsShown && !endsTheAddOnsShown(offer, addOnsShown))
+        ) {
             throw offerChanged(planVersionId, offer);
         }
 
@@ -132,6 +152,7 @@ export class VersionSwitchService {
                 tenantId,
                 { plan: sub.plan, planVersionId: offer.offered.planVersionId },
                 contractUnlessTrialOf(sub, now),
+                { endsAddOns: offer.addOnsEnding.map((ending) => ending.subscriptionBundleId) },
             );
         }
 
@@ -143,7 +164,7 @@ export class VersionSwitchService {
     private async switchNow(
         tenantId: string,
         sub: SubscriptionUsageRecord,
-        offer: VersionOfferView,
+        offer: VersionOfferTerms,
         now: Date,
         recordsWhatStands: (result: VersionSwitchResult) => Promise<void>,
     ): Promise<VersionSwitchResult> {
@@ -171,19 +192,44 @@ export class VersionSwitchService {
         );
         if (!result.claimed) throw await this.refusedAfterTheRead(tenantId, offer, now);
         this.entitlements.invalidateTenant(tenantId);
+        const made = {
+            read: sub,
+            wrote: change,
+            boundAfter: offer.offered.planVersionId,
+            what: 'a version switch',
+        };
+        const ports = {
+            contractFreeze: this.contractFreeze,
+            writes: this.subscriptionWrite,
+            entitlements: this.entitlements,
+            logger: this.logger,
+        };
+        const wasTrial = sub.status === 'TRIAL';
+        // The add-ons the version offered includes end with it, after the
+        // switch and before its contract, which credits them. A trial was
+        // charged nothing, so their ends are not recorded.
+        const endedAddOns = await endWithTheChange(
+            this.addOnEnds,
+            ports,
+            {
+                tenantId,
+                subscriptionId: sub.id ?? null,
+                addOns: offer.addOnsEnding,
+                at: now,
+                by: { kind: 'version-switch', planKey: sub.plan },
+                recorded: !wasTrial,
+            },
+            { what: made.what, takeBack: () => takeBackPlanChange(ports, tenantId, made) },
+        );
+        if (endedAddOns.length > 0) this.entitlements.invalidateTenant(tenantId);
 
         // A trial commits to no period and is charged nothing; its contract is
         // frozen when it converts.
-        if (sub.status !== 'TRIAL') {
+        if (!wasTrial) {
             const recordCharges = (): Promise<void> =>
                 recordChargesAfter(this.charges, tenantId, 'a version switch', this.logger);
             await freezeOrTakeBack(
-                {
-                    contractFreeze: this.contractFreeze,
-                    writes: this.subscriptionWrite,
-                    entitlements: this.entitlements,
-                    logger: this.logger,
-                },
+                ports,
                 tenantId,
                 {
                     plan: sub.plan,
@@ -192,10 +238,9 @@ export class VersionSwitchService {
                     endsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 },
                 {
-                    read: sub,
-                    wrote: change,
-                    boundAfter: offer.offered.planVersionId,
-                    what: 'a version switch',
+                    ...made,
+                    putsBackWithIt: () =>
+                        this.addOnEnds?.putBack(tenantId, endedAddOns, now) ?? Promise.resolve(),
                 },
                 async () => {
                     await recordCharges();
@@ -210,7 +255,7 @@ export class VersionSwitchService {
     private async scheduleAtTermEnd(
         tenantId: string,
         sub: SubscriptionUsageRecord,
-        offer: VersionOfferView,
+        offer: VersionOfferTerms,
         now: Date,
     ): Promise<VersionSwitchResult> {
         const takesEffectAt = new Date(offer.takesEffectAt);
@@ -274,11 +319,11 @@ export class VersionSwitchService {
      */
     private async refusedAfterTheRead(
         tenantId: string,
-        taken: VersionOfferView,
+        taken: VersionOfferTerms,
         now: Date,
     ): Promise<ConflictException> {
         const sub = await this.subscriptions.findForTenant(tenantId);
-        const offer = sub ? await this.offers.offerForSubscription(sub, now) : null;
+        const offer = sub ? await this.offers.termsFor(tenantId, sub, now) : null;
         const named = taken.offered.planVersionId;
         return offer?.offered.planVersionId === named
             ? subscriptionChanged()
@@ -286,7 +331,7 @@ export class VersionSwitchService {
     }
 
     /** Refused like a downgrade: usage today that the version offered would not hold. */
-    private async refuseWhatWouldNotFit(tenantId: string, offer: VersionOfferView): Promise<void> {
+    private async refuseWhatWouldNotFit(tenantId: string, offer: VersionOfferTerms): Promise<void> {
         const used = await this.usage.snapshot(tenantId);
         const target = offer.offered.quotas;
         const keys = new Set([...Object.keys(offer.bound.quotas), ...Object.keys(target)]);
@@ -308,7 +353,7 @@ export class VersionSwitchService {
 }
 
 function resultOf(
-    offer: VersionOfferView,
+    offer: VersionOfferTerms,
     immediate: boolean,
     takesEffectAt: Date,
 ): VersionSwitchResult {
@@ -321,7 +366,7 @@ function resultOf(
     };
 }
 
-function offerChanged(planVersionId: string, offer: VersionOfferView | null): ConflictException {
+function offerChanged(planVersionId: string, offer: VersionOfferTerms | null): ConflictException {
     return new ConflictException({
         code: BILLING_ERROR_CODES.VERSION_OFFER_CHANGED,
         message: 'The offer changed since it was shown. Look at the current one before switching.',

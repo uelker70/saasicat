@@ -159,7 +159,7 @@
                     :note="bundleNote"
                     @buy="onBuyBundle"
                     @cancel="onCancelBundle"
-                    @reactivate="onReactivateBundle"
+                    @reactivate="askReactivation"
                     @switch="onSwitchBundle"
                     @take-offer="onTakeBundleOffer"
                 />
@@ -174,6 +174,7 @@
                 :error="bundlePreviewError"
                 :submitting="bundlePreviewSubmitting"
                 :subscription-status="usage.status"
+                :changed-meanwhile="bundlePreviewChanged"
                 :format-currency="formatCurrency"
                 :format-date="formatDate"
                 :feature-label="featureLabelResolved"
@@ -181,35 +182,20 @@
             />
 
             <!-- Reactivate confirmation (analogous to cancellation): deliberate action -->
-            <TenantDialog
+            <ReactivateBundleDialog
                 :model-value="reactivateConfirmId !== null"
-                :title="effectiveI18n.bundleReactivateConfirmTitle"
-                size="sm"
+                :booking="reactivateConfirmBooking"
+                :submitting="reactivatingBundleId !== null"
+                :changed-meanwhile="reactivationChanged"
+                :format-currency="formatCurrency"
+                :format-date="formatDate"
                 @update:model-value="
                     (open: boolean) => {
-                        if (!open) closeReactivateConfirm();
+                        if (!open) closeReactivation();
                     }
                 "
-            >
-                {{ effectiveI18n.bundleReactivateConfirmBody }}
-
-                <template #footer>
-                    <TenantButton
-                        :disabled="reactivatingBundleId !== null"
-                        @click="closeReactivateConfirm"
-                    >
-                        {{ effectiveI18n.bundlePreviewClose }}
-                    </TenantButton>
-                    <TenantButton
-                        variant="solid"
-                        tone="accent"
-                        :loading="reactivatingBundleId !== null"
-                        @click="confirmReactivateBundle"
-                    >
-                        {{ effectiveI18n.bundleReactivateAction }}
-                    </TenantButton>
-                </template>
-            </TenantDialog>
+                @confirm="confirmReactivation"
+            />
 
             <!-- The cancellation, confirmed on what it would do now. -->
             <CancelSubscriptionDialog
@@ -289,6 +275,8 @@ import {
     type TenantPlanSectionI18n,
 } from './default-i18n.js';
 import BundlePreviewDialog from './tenant-plan-section/BundlePreviewDialog.vue';
+import ReactivateBundleDialog from './tenant-plan-section/ReactivateBundleDialog.vue';
+import { useBundleReactivation } from './tenant-plan-section/use-bundle-reactivation.js';
 import CancelSubscriptionDialog, {
     type CancellationShown,
 } from './tenant-plan-section/CancelSubscriptionDialog.vue';
@@ -299,9 +287,7 @@ import TenantFeatureMatrix from './tenant-plan-section/TenantFeatureMatrix.vue';
 import TenantPlanCardHeader from './tenant-plan-section/TenantPlanCardHeader.vue';
 import TenantUsageGrid from './tenant-plan-section/TenantUsageGrid.vue';
 import type { BadgeTone } from './ui/badge-tone.js';
-import TenantButton from './ui/TenantButton.vue';
 import TenantCard from './ui/TenantCard.vue';
-import TenantDialog from './ui/TenantDialog.vue';
 import './ui/tenant-ui.css';
 import { useSubscriptionHasEnded } from './use-subscription-ended.js';
 import { latestAnswerWins } from './latest-answer-wins.js';
@@ -320,7 +306,11 @@ import {
 } from '@saasicat/ui-vue';
 import { useSuperAdminI18n } from '@saasicat/ui-vue';
 import type { HttpClient } from '@saasicat/ui-vue';
-import type { BundleStanding, VersionOfferWithDays } from '@saasicat/core';
+import {
+    BILLING_ERROR_CODES,
+    type BundleStanding,
+    type VersionOfferWithDays,
+} from '@saasicat/core';
 import { issueSentence, refusalBlockersOf, refusalMessage, refusalOf } from './refusal-of.js';
 import FeatureWithdrawnNotices from './tenant-plan-section/FeatureWithdrawnNotices.vue';
 import VersionOfferCard from './tenant-plan-section/VersionOfferCard.vue';
@@ -406,12 +396,10 @@ const showWizard = ref(false);
 // Bundle store state (#15)
 const buyingBundleId = ref<string | null>(null);
 const cancelingBundleId = ref<string | null>(null);
-const reactivatingBundleId = ref<string | null>(null);
 const switchingBundleId = ref<string | null>(null);
 const offeringBundleId = ref<string | null>(null);
 /** What the last add-on action did, where it says something. */
 const bundleNote = ref<string | null>(null);
-const reactivateConfirmId = ref<string | null>(null);
 
 const showCancelConfirm = ref(false);
 const canceling = ref(false);
@@ -458,6 +446,8 @@ const bundlePreview = ref<BundlePreviewShape | null>(null);
 const bundlePreviewLoading = ref(false);
 const bundlePreviewError = ref<string | null>(null);
 const bundlePreviewSubmitting = ref(false);
+/** The confirmation was refused because the add-ons it ends moved; the preview shown is asked anew. */
+const bundlePreviewChanged = ref(false);
 const pendingBundleAction = ref<PendingBundleAction | null>(null);
 
 const usage = computed(() => billing.usage.value);
@@ -566,6 +556,25 @@ function isSubscriptionBundleActive(b: SubscriptionBundleShape): boolean {
 const bookedBundles = computed<SubscriptionBundleShape[]>(() =>
     billing.subscriptionBundles.value.filter(isSubscriptionBundleActive),
 );
+
+// Reactivate = "undo cancellation" (un-cancel): a deliberate action, asked first.
+const {
+    askedId: reactivateConfirmId,
+    asked: reactivateConfirmBooking,
+    reactivatingId: reactivatingBundleId,
+    changedMeanwhile: reactivationChanged,
+    ask: askReactivation,
+    close: closeReactivation,
+    confirm: confirmReactivation,
+} = useBundleReactivation(billing, bookedBundles, {
+    cleared: () => {
+        bundleError.value = null;
+        bundleNote.value = null;
+    },
+    refused: (err) => {
+        bundleError.value = refusalText(err);
+    },
+});
 const hasBundleStore = computed(
     () => availableBundles.value.length > 0 || bookedBundles.value.length > 0,
 );
@@ -761,44 +770,17 @@ async function onBuyBundle(bundleVersionId: string, billingCycle?: 'MONTHLY' | '
     // whole point of holding it on the pending action rather than passing it
     // twice: a preview that quotes one contract while the booking writes
     // another is the one thing a preview may never do.
-    pendingBundleAction.value = { kind: 'add', bundleVersionId, billingCycle };
-    await openBundlePreview(() => billing.previewAddBundle(bundleVersionId, { billingCycle }));
+    await openBundlePreview({ kind: 'add', bundleVersionId, billingCycle });
 }
 
 async function onCancelBundle(subscriptionBundleId: string) {
-    pendingBundleAction.value = { kind: 'cancel', subscriptionBundleId };
-    await openBundlePreview(() => billing.previewCancelBundle(subscriptionBundleId));
+    await openBundlePreview({ kind: 'cancel', subscriptionBundleId });
 }
 
-// Reactivate = "undo cancellation" (un-cancel). No money flow/proration,
-// but a deliberate action → confirmation (analogous to cancellation) before
-// the mutation.
-function onReactivateBundle(subscriptionBundleId: string) {
-    bundleError.value = null;
-    bundleNote.value = null;
-    reactivateConfirmId.value = subscriptionBundleId;
-}
-
-function closeReactivateConfirm() {
-    if (reactivatingBundleId.value) return; // do not close while the mutation is running
-    reactivateConfirmId.value = null;
-}
-
-async function confirmReactivateBundle() {
-    const subscriptionBundleId = reactivateConfirmId.value;
-    if (!subscriptionBundleId) return;
-    reactivatingBundleId.value = subscriptionBundleId;
-    bundleError.value = null;
-    try {
-        await billing.reactivateBundle(subscriptionBundleId);
-        // Re-freeze server-side → reload features/quotas, not just the list.
-        await billing.reload();
-    } catch (err) {
-        bundleError.value = refusalText(err);
-    } finally {
-        reactivatingBundleId.value = null;
-        reactivateConfirmId.value = null;
-    }
+function previewOf(action: PendingBundleAction): Promise<BundlePreviewShape> {
+    return action.kind === 'add'
+        ? billing.previewAddBundle(action.bundleVersionId, { billingCycle: action.billingCycle })
+        : billing.previewCancelBundle(action.subscriptionBundleId);
 }
 
 // The early switch to the replacement an add-on retirement names. The notice
@@ -856,15 +838,17 @@ async function onTakeBundleOffer(subscriptionBundleId: string, bundleVersionId: 
     }
 }
 
-async function openBundlePreview(load: () => Promise<BundlePreviewShape>) {
+async function openBundlePreview(action: PendingBundleAction) {
+    pendingBundleAction.value = action;
     bundleError.value = null;
     bundleNote.value = null;
     bundlePreview.value = null;
     bundlePreviewError.value = null;
+    bundlePreviewChanged.value = false;
     bundlePreviewOpen.value = true;
     bundlePreviewLoading.value = true;
     try {
-        bundlePreview.value = await load();
+        bundlePreview.value = await previewOf(action);
     } catch (err) {
         bundlePreviewError.value = refusalText(err);
     } finally {
@@ -881,8 +865,15 @@ async function onConfirmBundlePreview() {
     else cancelingBundleId.value = action.subscriptionBundleId;
     try {
         if (action.kind === 'add') {
+            // The add-ons the dialog said end, for the server to check; none
+            // sent where the server named none, as one predating them.
+            const shown =
+                bundlePreview.value?.action === 'add'
+                    ? bundlePreview.value.addOnsEnding
+                    : undefined;
             await billing.addBundle(action.bundleVersionId, {
                 billingCycle: action.billingCycle,
+                addOnsEnding: shown?.map((addOn) => addOn.subscriptionBundleId),
             });
         } else {
             await billing.cancelBundle(action.subscriptionBundleId);
@@ -893,6 +884,14 @@ async function onConfirmBundlePreview() {
         // (re-freeze server-side), not just the bundle list.
         await billing.reload();
     } catch (err) {
+        // The booking ends other add-ons by now than the dialog said. Nothing
+        // was booked; the preview is asked again, so what is confirmed next is
+        // what the booking does now.
+        if (refusalOf(err)?.code === BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED) {
+            await openBundlePreview(action);
+            bundlePreviewChanged.value = true;
+            return;
+        }
         bundlePreviewError.value = refusalText(err);
     } finally {
         bundlePreviewSubmitting.value = false;
@@ -979,7 +978,11 @@ async function onTakeVersionOffer(planVersionId: string): Promise<void> {
     offerError.value = null;
     versionSwitchNote.value = null;
     try {
-        const result = await billing.acceptVersionOffer(planVersionId);
+        // The add-ons the card said end with it, for the server to check.
+        const result = await billing.acceptVersionOffer(
+            planVersionId,
+            taken.addOnsEnding.map((addOn) => addOn.subscriptionBundleId),
+        );
         const version = String(taken.offered.version);
         versionSwitchNote.value = result.immediate
             ? effectiveI18n.value.versionOfferSwitchedNow.replace('{version}', version)
@@ -1013,7 +1016,13 @@ async function onSwitchToReplacement(planVersionId: string): Promise<void> {
     offerError.value = null;
     versionSwitchNote.value = null;
     try {
-        await billing.switchToReplacement(planVersionId);
+        // The add-ons the confirmation said end with it, for the server to
+        // check; none sent where the server named none, as one predating them.
+        const shown = usage.value?.retirementSwitch?.addOnsEnding;
+        await billing.switchToReplacement(
+            planVersionId,
+            shown?.map((addOn) => addOn.subscriptionBundleId),
+        );
         versionSwitchNote.value = effectiveI18n.value.versionRetiredSwitched.replace(
             '{version}',
             version,

@@ -58,6 +58,7 @@ import {
     SELF_SERVICE_BLOCKED_PLANS_TOKEN,
     type SelfServiceBlockedPlans,
 } from './self-service-policy.js';
+import { planPricePaid } from './plan-price-paid.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from './proration.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import {
@@ -482,7 +483,13 @@ export class PlanChangePreviewService {
                 ? this.computeProration(
                       ctx,
                       now,
-                      (await this.planPricePaid(tenantId, sub.plan, sub.billingCycle, now)) ??
+                      (await planPricePaid(
+                          this.contracts,
+                          tenantId,
+                          sub.plan,
+                          sub.billingCycle,
+                          now,
+                      )) ??
                           priceForCycle(currentSnap, sub.billingCycle) ??
                           0,
                       priceForCycle(targetSnap, targetCycle) ?? 0,
@@ -946,27 +953,6 @@ export class PlanChangePreviewService {
             currentPriceNet,
             targetPriceNet,
         });
-    }
-
-    /**
-     * The net price of the plan line in the contract in force, when it is for
-     * `plan` billed in `cycle` — what the customer pays for the period they are
-     * in. Null without contracts, or where the line is for another plan or
-     * rhythm: a freeze is optional and does not stop the change it follows when
-     * it fails, so the contract in force can still describe the plan before.
-     * The caller then prices from the catalogue.
-     */
-    private async planPricePaid(
-        tenantId: string,
-        plan: string,
-        cycle: string,
-        now: Date,
-    ): Promise<number | null> {
-        const contract = await this.contracts?.findActiveByTenantId(tenantId, now);
-        const planLine = contract?.lineItems.find((line) => line.kind === 'plan');
-        if (!planLine || planLine.sourceKey !== plan) return null;
-        if (planLine.billingCycle !== cycle.toLowerCase()) return null;
-        return planLine.priceNet;
     }
 }
 

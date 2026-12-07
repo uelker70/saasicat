@@ -2,15 +2,24 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { computed, type App } from 'vue';
 
-import TenantPlanSection from '../../src/TenantPlanSection.vue';
 import BundlePreviewDialog from '../../src/tenant-plan-section/BundlePreviewDialog.vue';
 import TenantBundleStore from '../../src/tenant-plan-section/TenantBundleStore.vue';
-import { defaultTenantPlanSectionI18n } from '../../src/default-i18n.js';
+import { DEFAULT_I18N_EN, defaultTenantPlanSectionI18n } from '../../src/default-i18n.js';
 import { TENANT_I18N_KEY } from '../../src/tenant-i18n.js';
 import type { CatalogBundle, HttpClient, SubscriptionBundleShape } from '@saasicat/ui-vue';
 import type { BundleStanding } from '@saasicat/core';
 
 import { REPORTS, reply, seatsV1 } from './support/add-on-bookings.js';
+import {
+    PREMIUM,
+    aSectionOver,
+    aServerBesidePremium,
+    dmsEndsBesidePremium,
+    panel,
+    premiumPreview,
+    storeAsks,
+} from './support/add-ons-beside-a-booking.js';
+import { addOnsSaidIn } from './support/add-ons-of-a-switch.js';
 import { aRunningSubscription } from './support/running-subscription.js';
 
 // Whether the tenant holds an add-on already is the server's to say: it reads
@@ -287,23 +296,12 @@ describe('the plan section', () => {
         return { http, pricesAsked };
     }
 
-    async function aSectionOver(http: HttpClient) {
-        const wrapper = mount(TenantPlanSection, {
-            attachTo: document.body,
-            props: {
-                http,
-                formatCurrency: (value: number) => `€ ${value.toFixed(2)}`,
-                formatDate: (value: string | Date) => String(value).slice(0, 10),
-                showBundleStore: true,
-            },
-        });
-        mounted.push(wrapper);
-        await flushPromises();
-        return wrapper;
-    }
-
     test('hands the store what the server judged, and the store says it', async () => {
-        const wrapper = await aSectionOver(aServerJudgingReportsCovered().http);
+        const wrapper = await aSectionOver(
+            aServerJudgingReportsCovered().http,
+            mounted,
+            DEFAULT_I18N_EN,
+        );
 
         expect(offered(wrapper)).toBe(false);
         expect(reason(wrapper).text()).toBe(
@@ -313,7 +311,7 @@ describe('the plan section', () => {
 
     test('asks again once an add-on is booked, because a booking can cover another', async () => {
         const server = aServerJudgingReportsCovered();
-        const wrapper = await aSectionOver(server.http);
+        const wrapper = await aSectionOver(server.http, mounted, DEFAULT_I18N_EN);
         const before = server.pricesAsked();
 
         wrapper.findComponent(TenantBundleStore).vm.$emit('buy', 'bv-seats', 'MONTHLY');
@@ -323,5 +321,42 @@ describe('the plan section', () => {
 
         expect(before).toBe(1);
         expect(server.pricesAsked()).toBe(2);
+    });
+
+    test('offers an add-on whose booking ends one running as the server judges it, and leaves the ending to its preview', async () => {
+        // Premium holds every feature of DMS, which runs beside it. That is
+        // not the store's to weigh: the server judges Premium bookable, and
+        // the booking's preview names DMS as ending.
+        const server = aServerBesidePremium({
+            bookings: () => [
+                seatsV1({
+                    id: 'booking-dms',
+                    bundleVersionId: 'bv-dms',
+                    bundleKey: 'DMS',
+                    label: 'DMS',
+                }),
+            ],
+            prices: {
+                [PREMIUM.bundleVersionId]: {
+                    monthlyNet: 25,
+                    yearlyNet: 250,
+                    standing: { state: 'bookable' },
+                },
+            },
+            previews: [premiumPreview(dmsEndsBesidePremium(5, 0))],
+        });
+        const wrapper = await aSectionOver(server.http, mounted, DEFAULT_I18N_EN);
+        const premium = wrapper
+            .findAll('.sp-bundle-store__card')
+            .find((each) => each.text().includes('Premium'))!;
+
+        expect(premium.find('.sp-bundle-store__card-action').exists()).toBe(true);
+        expect(premium.find('.sp-bundle-store__card-reason').exists()).toBe(false);
+
+        await storeAsks(wrapper, 'buy', PREMIUM.bundleVersionId, 'MONTHLY');
+
+        expect(addOnsSaidIn(panel()).lines).toEqual([
+            'Premium includes every feature of DMS. DMS ends once you confirm, and we credit you € 7.50 of what you paid for it.',
+        ]);
     });
 });

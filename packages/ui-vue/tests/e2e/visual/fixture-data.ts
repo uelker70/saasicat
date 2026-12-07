@@ -28,7 +28,7 @@ import type {
     QuotaCatalogEntryRow,
     SubscriptionBundleDays,
     TenantKeepView,
-    VersionOfferView,
+    VersionOfferTerms,
     VersionOfferWithDays,
 } from '@saasicat/core';
 import {
@@ -723,7 +723,7 @@ const TENANT_USAGE_WITH_AN_OFFER: UsageSnapshotShape = withUsageDays(
  * the card shows its warning badge, what is removed, and the date the switch
  * would take effect, besides the comparison every offer has.
  */
-const TENANT_VERSION_OFFER_AS_DECIDED: VersionOfferView = {
+const TENANT_VERSION_OFFER_AS_DECIDED: VersionOfferTerms = {
     plan: 'PRO',
     bound: {
         planVersionId: 'pv-1',
@@ -748,6 +748,13 @@ const TENANT_VERSION_OFFER_AS_DECIDED: VersionOfferView = {
     class: 'takes-something-away',
     changes: [],
     takesEffectAt: '2026-12-31T00:00:00.000Z',
+    // Taking it ends no add-on: none runs beside the plan.
+    addOnsEnding: [],
+    addOnsOverlapping: [],
+    addOnsKeptForTheirQuota: [],
+    creditCurrency: null,
+    dueNet: 0,
+    creditToAccountNet: 0,
 };
 
 /** The offer as the server answers it: with the days of when it takes effect. */

@@ -40,6 +40,14 @@
             "
         >
             <p class="sp-version-retired__text">{{ switchText }}</p>
+            <AddOnCredits
+                v-if="switchTerms"
+                :change="switchTerms"
+                :format-currency="formatCurrency"
+                :format-date="formatDate"
+                :i18n="i18n"
+                class="sp-version-retired__add-ons"
+            />
             <p class="sp-version-retired__text">{{ i18n.versionRetiredSwitchCancelLapses }}</p>
 
             <template #footer>
@@ -59,7 +67,8 @@
 // to the replacement, what changes, and until when it may be cancelled without
 // notice. What it says is what the subscriber was told, read off the notice.
 // Where the subscription may switch before the date, the card offers it and
-// says what it costs; taking it is the section's, which owns the request.
+// says what it costs, and what it does to the add-ons beside the plan; taking
+// it is the section's, which owns the request.
 
 import { computed, ref, useId } from 'vue';
 import type {
@@ -67,11 +76,13 @@ import type {
     RetirementSwitchTerms,
     VersionRetiredNoticeWithDays,
 } from '@saasicat/core';
+import type { AddOnsOfAChangeShape } from '@saasicat/ui-vue';
 
 import { useTenantI18n } from '../tenant-i18n.js';
 import { useMayChangeSubscription } from '../may-change-subscription.js';
 import TenantButton from '../ui/TenantButton.vue';
 import TenantDialog from '../ui/TenantDialog.vue';
+import AddOnCredits from '../plan/AddOnCredits.vue';
 import VersionComparison from './VersionComparison.vue';
 import { writeDay } from '../day-as-instant.js';
 
@@ -79,8 +90,11 @@ const props = defineProps<{
     retirement: VersionRetiredNoticeWithDays;
     /** The display name of the plan the subscription continues on. */
     planName: string;
-    /** What switching now costs, where the subscription may; null where it may not. */
-    switchTerms?: RetirementSwitchTerms | null;
+    /**
+     * What switching now costs, and what it does to the add-ons beside the
+     * plan, where the subscription may; null where it may not.
+     */
+    switchTerms?: (RetirementSwitchTerms & AddOnsOfAChangeShape) | null;
     /** While the switch is being written. */
     busy?: boolean;
     /** The rhythm the prices are paid in. */
@@ -177,6 +191,9 @@ function confirm(): void {
 .sp-version-retired__text {
     margin: 0;
     color: var(--sa-color-fg-body);
+}
+.sp-version-retired__add-ons {
+    margin-block: var(--sa-space-3);
 }
 .sp-version-retired__actions {
     display: flex;

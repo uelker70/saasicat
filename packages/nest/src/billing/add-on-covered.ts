@@ -17,7 +17,7 @@ import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { findPlan } from './plan-helpers.js';
 
 /** Something that covers an add-on's features and is named for it: another add-on. */
-interface Named {
+export interface Named {
     readonly label: string;
 }
 
