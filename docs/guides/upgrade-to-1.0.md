@@ -6153,7 +6153,8 @@ paid for twice), or bookable. The judgement travels with the prices the store al
 
 2. **Look at the bookings you have.** A booking a contract in force carries goes on in every later
    contract, whatever covers it now — beside another booking, cancelled, moved to a newer version
-   or composed again by `<app> contracts refresh --full` — and can be cancelled like any other. A
+   or composed again by `<app> contracts refresh --full` — and can be cancelled like any other,
+   until a plan change made now ends it because the new plan includes it. A
    covered booking no contract carries — booked in a trial with no contract in force, written by
    your application, or from before this release — makes the next contract that would add it
    refuse with `BUNDLE_ALREADY_COVERED`: the first one when the trial converts, or a plan change's.
@@ -6189,9 +6190,11 @@ paid for twice), or bookable. The judgement travels with the prices the store al
    of `bundleIncompatible` is no longer read; a catalogue of your own for another language adds the
    three new keys.
 
-- **Not refused yet**: a plan change, a plan version's retirement or an early switch onto a plan
-  that includes an add-on running, a booking that includes one running, and a newer version of a
-  running add-on that the plan includes. The add-on runs on beside them, and is charged.
+- **Not refused**: a plan change, a plan version's retirement or an early switch onto a plan that
+  includes an add-on running, a booking that includes one running, and a newer version of a running
+  add-on that the plan includes. A plan change made now ends that add-on and credits its rest
+  ([A plan change made now ends the add-ons its plan includes](#a-plan-change-made-now-ends-the-add-ons-its-plan-includes));
+  on the other paths it runs on beside them, and is charged.
 - **What the store still reads itself**: whether an add-on's own requirements (`requiresFeatures`)
   are met is read against what the tenant is granted now, not against the plan booked. An add-on
   that a plan the subscription moves to includes reads as bookable there; its preview refuses it.
@@ -6413,6 +6416,97 @@ What it means for code of your own:
 - **Requirement identifiers** you wrote down: `SC-PRIV-013` is superseded by `SC-PRIV-028`.
 - **No codemod step**: your gateway, your scheduler and your schema are your application's, and
   none of them is a rename.
+
+### A plan change made now ends the add-ons its plan includes
+
+A tenant on Standard who paid for the DMS add-on and moved to Business, which includes DMS, went on
+paying for DMS beside it until they cancelled it, and then to the end of its period. A plan change
+made now — `POST billing/plan`, or the plan chosen at onboarding — now ends every add-on running
+beside the plan, cancelled for later or not and whatever its minimum term, that the new plan holds
+whole together with the add-ons that stay, and sets off what is left of the period paid for it
+against what the change costs, on the invoice of the change (`SC-CHG-029`). Standard at 49 to
+Business at 99 on day 15 of 30, with DMS at 15 a month, costs 25.00 less 7.50 for DMS; where the
+rest is more than the change costs, the difference becomes a credit the operator pays out
+(`SC-PRIC-083`). An add-on that brings a quota runs on. A change that keeps the plan, is refused or
+is scheduled for later ends nothing. What the tenant, the operator and the account see, and the
+limits: [An add-on the new plan includes](wire-the-backend.md#an-add-on-the-new-plan-includes).
+
+| before                                                                                     | after                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| an add-on the new plan includes runs on beside it, and is charged                          | ends at the moment of the change, its unused rest credited on the invoice of the change                                                                                                    |
+| `PlanChangePreviewDto`                                                                     | `+ addOnsEnding`, `addOnsOverlapping`, `creditCurrency`, `dueNet`, `creditToAccountNet`, always present                                                                                    |
+| `warnings[]` of the plan change preview                                                    | `+ ADD_ON_ENDS_WITH_CHANGE`, `ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT`, `ADD_ON_OVERLAPS_UNTIL` (`dayParams: ['lastDay']`), `ADD_ON_FEATURES_IN_PLAN`                                    |
+| `POST billing/plan`: `409 SUBSCRIPTION_CHANGED` where the subscription moved               | also where an add-on that would end was cancelled or ended between the preview and the change; nothing is changed                                                                          |
+| a contract written for a plan change                                                       | `+` a generated line for each add-on it ended, priced at 0: `kind: 'discount'`, `sourceKey` `covered-add-on:<booking>:<moment>`, `metadata.source: 'covered-add-on'`                       |
+| `SubscriptionNoticeKind`                                                                   | `+ 'add-on-ended-by-change'`, recorded and never sent                                                                                                                                      |
+| `SubscriberChargeService.creditOfEndingAtOnce(tenantId, subscriptionBundleId \| null, at)` | `creditOfEnding(tenantId, subscriptionBundleIds, at)`: an array of booking ids, `null` for the subscription; the sum of their credits                                                      |
+| `ContractFreezePort.assertContractFor(tenantId, target, intended)`, `composeFor(…)`        | an optional fourth argument `EndsAddOnsContractTerms` `{ endsAddOns }`: the bookings the change ends, whose lines the contract leaves out                                                  |
+| `PlanChangePreviewService.assertChangeAllowed(…)`                                          | gone: `preview(tenantId, plan, cycle, now, options)` and its `blockers`                                                                                                                    |
+| `coveredBy` of `BUNDLE_ALREADY_COVERED` and of `BundleStanding`                            | the plan's name in the catalogue (`Business`), its key (`BUSINESS`) only where the catalogue names none                                                                                    |
+| `new PlanChangePreviewService(…)`, `new TenantBillingController(…)`                        | an optional last argument: `SubscriberChargeService`, `CoveredAddOnEndService`                                                                                                             |
+| `new SubscriptionBundlesService(…)`, `new SubscriptionBundlePreviewService(…)`             | an optional last argument: the plan catalogue source (`PLAN_CATALOG_SOURCE_TOKEN`); without it a refusal names the plan by its key                                                         |
+| `SubscriptionContractFreezeService`                                                        | two optional injections, the notice store and the booking store; without them a contract names no add-on a change ended, and nothing is credited for it                                    |
+| `PlanChangePreviewShape` (`@saasicat/ui-vue`)                                              | `+` the five fields, optional, as `AddOnsOfAChangeShape`; `+ AddOnEndingShape`, `AddOnOverlappingShape`                                                                                    |
+| `TenantPlanSectionI18n`, `PlanChangeWizardI18n` (`@saasicat/ui-vue-tenant`)                | `+ addOnEnds`, `addOnEndsNothingToCredit`, `addOnOverlaps`, `addOnDueAfterCredit`, `addOnCreditedToAccount`, `wizardSubscriptionChanged` (`subscriptionChanged` in `PlanChangeWizardI18n`) |
+
+`addOnsAChangeEnds`, `addOnsAChangeKeepsForTheirQuota` and `addOnsABookingEnds` with the types they
+return are new in `@saasicat/core`; `CoveredAddOnEndService` is new in `@saasicat/nest/billing`,
+registered by `TenantBillingModule`. `PlanChangeWizard` shows the add-ons that end and the sum, in
+the preview and in the confirmation; on `409 SUBSCRIPTION_CHANGED` it says nothing was changed and
+asks for the preview again.
+
+1. **Where a page of your own shows the plan change preview**, show `dueNet` as what is due today
+   rather than `proration.prorataDeltaNet`, name each add-on in `addOnsEnding` with its `creditNet`
+   in `creditCurrency`, and say where `creditToAccountNet` goes to the account. A page that renders
+   every hint shows the four new ones with no change; a catalogue of your own that copies
+   `ERROR_MESSAGES_EN` or `ERROR_MESSAGES_DE` adds their sentences. `creditNet` in the hint's
+   `params` is a plain decimal, so a page that writes money takes it from `addOnsEnding` instead.
+2. **Where a client of yours calls `POST billing/plan`**, treat `409 SUBSCRIPTION_CHANGED` as a
+   change made meanwhile: ask for the preview again and let the tenant confirm what it says now.
+3. **Where you implement `SubscriptionBundleRepository` yourself**, `cancel` is enough to end an
+   add-on that is not cancelled. To end one cancelled for later, implement the optional `endNow`;
+   without it that add-on runs to its day, paid for twice until then, and the preview says so with
+   `ADD_ON_OVERLAPS_UNTIL`. Implement `restoreCancellation` so that an add-on goes back with the
+   plan when the contract of the change cannot be written; without it the add-on stays ended and
+   is credited once the journal has written the contract.
+4. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
+   accept the fourth argument of `assertContractFor` and `composeFor`, and leave the lines of the
+   bookings in `endsAddOns` out of the contract it composes. Where you construct
+   `SubscriptionContractFreezeService` by hand, pass the notice store and the booking store, or the
+   contract of a change names no add-on it ended and the journal credits nothing for it.
+5. **Where your application changes a plan or activates a subscription itself**, ask
+   `addOnsAChangeEnds({ target, keepsVersion, running })` which running add-ons the plan it binds
+   holds whole, end them at the moment of the change, and write the contract after they have ended.
+   Otherwise they run on beside the plan, and are charged.
+6. **Where your code calls `creditOfEndingAtOnce`**, call `creditOfEnding` with an array: the one
+   booking id, or `null` for the subscription. **Where it calls `assertChangeAllowed`**, call
+   `preview` and read its `blockers`. **Where it compares `coveredBy` with a plan key**, compare the
+   subscription's plan instead: `coveredBy` is text for the tenant.
+7. **Where you construct `PlanChangePreviewService`, `TenantBillingController`,
+   `SubscriptionBundlesService` or `SubscriptionBundlePreviewService` by hand**, pass the new last
+   argument or leave it out: without the account the preview credits 0; without the catalogue a
+   refusal names the plan by its key.
+8. **Where you write `TenantPlanSectionI18n` or `PlanChangeWizardI18n` whole**, add the six new
+   keys; the compiler names them. `defaultTenantPlanSectionI18n` carries them in German and English.
+
+- **What it does not reach yet**: taking a newer version of the plan, the early switch to a
+  retirement's replacement, booking an add-on that includes one running, a change scheduled for
+  later and a retirement's move on its date. On those the add-on runs on beside the plan, and is
+  charged.
+- **The other hints that name a plan** — `BUNDLE_COVERED_ON_UPCOMING_PLAN`,
+  `BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN`, `BUNDLE_INCOMPATIBLE_WITH_PLAN`,
+  `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` and the booking preview's `REDUNDANT_FEATURES` — still name it
+  by its key.
+- **Onboarding** names an add-on that should have ended but whose cancellation moved meanwhile as
+  English text in `warnings`, beside its other diagnostics; that add-on runs on.
+- **Requirement identifiers** you wrote down: `SC-PRIC-108` supersedes `SC-PRIC-076`, `SC-BUN-069`
+  supersedes `SC-BUN-063`, `SC-BUN-070` supersedes `SC-BUN-065` and `SC-BUN-071` supersedes
+  `SC-BUN-068`; each counted the end at once of a withdrawal as the only end that credits a rest, or
+  kept a running add-on in its contract whatever came to hold it. `SC-CHG-029` is new.
+- **No codemod step**: which add-ons your own paths end, how your store ends a booking and what
+  your page shows are behaviour, not names. The compiler names a `creditOfEndingAtOnce` or
+  `assertChangeAllowed` call and a catalogue missing a key; it does not name a `ContractFreezePort`
+  of your own that ignores `endsAddOns`, since the argument is optional.
 
 ## What the codemod leaves to you
 

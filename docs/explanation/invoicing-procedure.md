@@ -29,7 +29,10 @@ which a contract gives rise to: one invoice for the charges a billing period ope
 its own for a charge that arises later in the period, such as an add-on booked mid-period. Every
 charge is invoiced once (`SC-PRIC-096`), and a billing period whose charges are all zero issues no
 invoice (`SC-PRIC-048`). Each line names the charge and the contract line it came from
-(`SC-AUD-013`).
+(`SC-AUD-013`). A charge can be negative, such as the unused rest of an add-on a plan change ended,
+which stands as a deduction line on the invoice of the change (`SC-CHG-029`); an invoice whose total
+is negative is issued all the same, and what it owes the subscriber becomes a credit the operator
+pays out (`SC-PRIC-083`).
 
 An invoice is put together from what holds on its issue date: the subscriber as its record stands,
 with its customer number, the issuer, and the footer lines of the issuer's business letter
