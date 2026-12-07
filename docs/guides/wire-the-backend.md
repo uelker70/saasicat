@@ -1553,7 +1553,9 @@ credits nothing for it; `TenantBillingModule` provides both. The preview reckons
 same rule the journal writes it by, so the two can differ only by a day's share at a rounding edge.
 
 A path of your own that changes the plan asks `addOnsAChangeEnds` from `@saasicat/core` which
-running add-ons the plan it binds holds whole, and ends them the same way.
+running add-ons the plan it binds holds whole, and ends them the same way. It says of each booking
+it hands over whether it is `cancelled` — `canceledAt !== null` — because one cancelled for later
+holds nothing for another add-on.
 
 ## Invoices
 

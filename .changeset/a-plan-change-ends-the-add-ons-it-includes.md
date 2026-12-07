@@ -49,7 +49,8 @@ than its key.
   `ContractFreezePort` of your own leaves out the lines of the bookings in the
   new optional `endsAddOns`.
 - A path of your own that changes a plan asks `addOnsAChangeEnds` from
-  `@saasicat/core` which add-ons end.
+  `@saasicat/core` which add-ons end, and says of each running booking whether
+  it is `cancelled`: one cancelled for later holds nothing for another.
 - New: the preview fields `addOnsEnding`, `addOnsOverlapping`,
   `creditCurrency`, `dueNet` and `creditToAccountNet`, four hints, the notice
   kind `add-on-ended-by-change`, `CoveredAddOnEndService`.

@@ -6480,7 +6480,9 @@ asks for the preview again.
 5. **Where your application changes a plan or activates a subscription itself**, ask
    `addOnsAChangeEnds({ target, keepsVersion, running })` which running add-ons the plan it binds
    holds whole, end them at the moment of the change, and write the contract after they have ended.
-   Otherwise they run on beside the plan, and are charged.
+   Otherwise they run on beside the plan, and are charged. Fill `cancelled` of each entry of
+   `running` from the booking's `canceledAt !== null`: a booking cancelled for later holds nothing
+   for another add-on, and one left unsaid counts as running on.
 6. **Where your code calls `creditOfEndingAtOnce`**, call `creditOfEnding` with an array: the one
    booking id, or `null` for the subscription. **Where it calls `assertChangeAllowed`**, call
    `preview` and read its `blockers`. **Where it compares `coveredBy` with a plan key**, compare the
