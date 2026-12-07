@@ -4,11 +4,17 @@
 // unused rest from, under the line the contract of the change writes for it,
 // so it exists wherever the end does; one whose booking was put back credits
 // nothing, because the booking no longer ends at its moment.
+//
+// The ending never throws: a store that fails stops it, and what it ended up
+// to then is answered with the failure, so the caller can put those back with
+// the change. Thrown out of it, they would be lost — the change written, some
+// of its add-ons ended, and nothing left to say which.
 
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
     BILLING_ERROR_CODES,
     addOnEndedByChangeSubjectOf,
+    isPersistenceRefusal,
     type AddOnEndedBy,
     type AddOnEndedByChangeNotice,
     type SubscriptionBundleRecord,
@@ -39,6 +45,12 @@ export interface CoveredAddOn {
     readonly coveredBy: string;
 }
 
+/** An add-on asked for, and its booking as read, or null where the store holds none. */
+interface FoundAddOn {
+    readonly addOn: CoveredAddOn;
+    readonly booking: SubscriptionBundleRecord | null;
+}
+
 /** The ends a change asks for. */
 export interface CoveredAddOnsToEnd {
     readonly tenantId: string;
@@ -55,14 +67,36 @@ export interface CoveredAddOnsToEnd {
     readonly recorded: boolean;
 }
 
-/** What ending them did: the bookings ended, as read before, and those that had moved meanwhile. */
+/**
+ * What ending them did: the bookings ended, as read before, those that had
+ * moved meanwhile, and the failure that stopped the ending, if one did.
+ */
 export interface CoveredAddOnsEnded {
     readonly ended: readonly BookingCancellation[];
     /** Ids of the bookings not ended because their cancellation moved since the change was decided. */
     readonly changed: readonly string[];
+    /**
+     * What a store threw that stopped the ending, or null where nothing did.
+     * The bookings after it were not ended, and are in neither list.
+     */
+    readonly stoppedBy: { readonly error: unknown } | null;
 }
 
-const NOTHING_ENDED: CoveredAddOnsEnded = { ended: [], changed: [] };
+const NOTHING_ENDED: CoveredAddOnsEnded = { ended: [], changed: [], stoppedBy: null };
+
+/**
+ * The refusals a store's `cancel` throws for a booking another request
+ * cancelled or removed since it was read: the booking moved, as one whose
+ * guarded `endNow` claims nothing.
+ */
+const MOVED_MEANWHILE: readonly string[] = [
+    BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED,
+    BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND,
+];
+
+function movedMeanwhile(error: unknown): boolean {
+    return isPersistenceRefusal(error) && MOVED_MEANWHILE.includes(error.code);
+}
 
 @Injectable()
 export class CoveredAddOnEndService {
@@ -83,29 +117,41 @@ export class CoveredAddOnEndService {
     /**
      * Records each end, then ends each booking at `at`: one cancelled for a
      * later day by bringing that day forward, only while it still lands then.
-     * A booking ended meanwhile, cancelled since, or no longer one the store
-     * can bring forward is not ended and named in `changed`; what to do with
-     * the ones that did end is the caller's — the change is one whole.
+     * A booking ended meanwhile, cancelled or removed since, or no longer one
+     * the store can bring forward is not ended and named in `changed`; what to
+     * do with the ones that did end is the caller's — the change is one whole.
+     *
+     * Never throws for a store. Where reading the bookings or recording the
+     * ends fails, nothing is ended; where ending one fails otherwise than for
+     * a booking that moved, the ones after it are not tried. Either way the
+     * failure is in `stoppedBy`, beside the bookings ended up to then.
      */
     async end(asked: CoveredAddOnsToEnd): Promise<CoveredAddOnsEnded> {
         const { subscriptionId } = asked;
         if (!this.bookings || !subscriptionId || asked.addOns.length === 0) return NOTHING_ENDED;
-        const bookings = await this.bookings.listBySubscription(subscriptionId);
-        const found = asked.addOns.map((addOn) => ({
-            addOn,
-            booking: bookings.find((one) => one.id === addOn.subscriptionBundleId) ?? null,
-        }));
-        if (asked.recorded) await this.record({ ...asked, subscriptionId }, found);
+        let found: readonly FoundAddOn[];
+        try {
+            found = await this.find(asked.addOns, subscriptionId);
+            if (asked.recorded) await this.record({ ...asked, subscriptionId }, found);
+        } catch (error) {
+            return { ...NOTHING_ENDED, stoppedBy: { error } };
+        }
         const ended: BookingCancellation[] = [];
         const changed: string[] = [];
         for (const { addOn, booking } of found) {
             // Read before it ends: what it is put back to.
             const read = booking ? bookingCancellationOf(booking) : null;
-            const endedNow = booking !== null && (await this.endOne(booking, asked.at));
+            let endedNow: boolean;
+            try {
+                endedNow = booking !== null && (await this.endOne(booking, asked.at));
+            } catch (error) {
+                if (!movedMeanwhile(error)) return { ended, changed, stoppedBy: { error } };
+                endedNow = false;
+            }
             if (read && endedNow) ended.push(read);
             else changed.push(addOn.subscriptionBundleId);
         }
-        return { ended, changed };
+        return { ended, changed, stoppedBy: null };
     }
 
     /**
@@ -130,6 +176,18 @@ export class CoveredAddOnEndService {
         }
     }
 
+    /** Each add-on asked for, with its booking as the store holds it, or null where it holds none. */
+    private async find(
+        addOns: readonly CoveredAddOn[],
+        subscriptionId: string,
+    ): Promise<readonly FoundAddOn[]> {
+        const bookings = await this.bookings!.listBySubscription(subscriptionId);
+        return addOns.map((addOn) => ({
+            addOn,
+            booking: bookings.find((one) => one.id === addOn.subscriptionBundleId) ?? null,
+        }));
+    }
+
     private async endOne(booking: SubscriptionBundleRecord, at: Date): Promise<boolean> {
         if (booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= at) return false;
         const declared = declaredEndOf(booking);
@@ -140,7 +198,7 @@ export class CoveredAddOnEndService {
     /** Records the end of each booking found, before any ends. */
     private async record(
         asked: CoveredAddOnsToEnd & { readonly subscriptionId: string },
-        found: readonly { addOn: CoveredAddOn; booking: SubscriptionBundleRecord | null }[],
+        found: readonly FoundAddOn[],
     ): Promise<void> {
         if (!this.notices) return;
         const records = found.flatMap(({ addOn, booking }) => {
@@ -174,9 +232,11 @@ export class CoveredAddOnEndService {
  * Ends the add-ons a plan change made now holds whole, once the change is
  * written, and answers the bookings ended — to put back with the change where
  * its contract cannot be written. Where one of them moved since the change was
- * decided, the ones ended are put back and so is the change, and the caller is
- * told to look again; where the change cannot be put back, it stands with
- * every add-on running, as a change that ended none.
+ * decided, or a store failed while ending them, the ones ended are put back
+ * and so is the change: the caller is told to look again for a booking that
+ * moved, and gets the store's own error for a failure. Where the change cannot
+ * be put back, it stands with every add-on running, as a change that ended
+ * none, and its contract is written next.
  */
 export async function endWithThePlanChange(
     service: CoveredAddOnEndService | null,
@@ -185,12 +245,26 @@ export async function endWithThePlanChange(
     change: PlanChangeMade,
 ): Promise<readonly BookingCancellation[]> {
     if (!service) return [];
-    const { ended, changed } = await service.end(asked);
-    if (changed.length === 0) return ended;
+    const { ended, changed, stoppedBy } = await service.end(asked);
+    if (!stoppedBy && changed.length === 0) return ended;
     await service.putBack(asked.tenantId, ended, asked.at);
     const takenBack = await takeBackPlanChange(ports, asked.tenantId, change);
     ports.entitlements.invalidateTenant(asked.tenantId);
+    if (stoppedBy) {
+        ports.logger.error(
+            `The add-ons ${change.what} of tenant ${asked.tenantId} includes could not all be ` +
+                'ended' +
+                (takenBack
+                    ? ', and the change was taken back'
+                    : '; the change stands with every add-on running') +
+                `: ${String(stoppedBy.error)}`,
+        );
+    }
     if (!takenBack) return [];
+    // A failure answers before a booking that moved: the ending stopped at
+    // it, so whether the bookings after it moved is not known, and telling
+    // the caller to look again would hide a store that is down.
+    if (stoppedBy) throw stoppedBy.error;
     throw new ConflictException({
         code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
         message: 'This subscription changed while the request was being decided. Reload it.',

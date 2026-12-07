@@ -15,6 +15,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
+import { subscriptionBundleAlreadyCancelled, subscriptionBundleGone } from '@saasicat/core';
 import {
     CoveredAddOnEndService,
     PlanChangePreviewService,
@@ -120,9 +121,14 @@ const pricedLine = (version) => ({
  * `endNow`, a booking cancelled for later cannot be ended sooner; without
  * `restoreCancellation`, one ended cannot be put back. `moved` names bookings
  * whose cancellation moved meanwhile, which `endNow` then does not bring
- * forward.
+ * forward. `refused` maps a booking to the refusal its `cancel` throws, as an
+ * adapter's does where another request cancelled or removed it first; `fails`
+ * maps one to the error its `cancel` throws, as a store that is down does.
  */
-function bookingStore(account, { endNow = true, restore = true, moved = [] } = {}) {
+function bookingStore(
+    account,
+    { endNow = true, restore = true, moved = [], refused = {}, fails = {} } = {},
+) {
     const find = (id) => account.bookings.find((one) => one.id === id) ?? null;
     const same = (a, b) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
     const store = {
@@ -133,6 +139,8 @@ function bookingStore(account, { endNow = true, restore = true, moved = [] } = {
             ),
         findById: async (id) => find(id),
         async cancel(id, { canceledAt, canceledEffectiveAt }) {
+            if (refused[id]) throw refused[id](id);
+            if (fails[id]) throw fails[id];
             Object.assign(find(id), { canceledAt, canceledEffectiveAt });
             return find(id);
         },
@@ -290,7 +298,10 @@ function subscriptionStore(account, t, { takeBackFails = false } = {}) {
 /**
  * A tenant on STANDARD in November with `addOns` booked and charged from the
  * 1st, and the platform around it at `now`. `journal: false` keeps no account;
- * `bookings: false` installs no booking module.
+ * `bookings: false` installs no booking module. `ends.readFails` and
+ * `ends.recordFails` are the errors the bookings read and the record of the
+ * ends throw where the add-ons are ended, as a store that is down does; the
+ * preview still reads them.
  */
 async function aTenant(
     t,
@@ -301,6 +312,7 @@ async function aTenant(
         store: storeOptions = {},
         freeze: freezeOptions = {},
         writes: writeOptions = {},
+        ends = {},
         journal = true,
         bookings = true,
         charged = true,
@@ -392,7 +404,10 @@ async function aTenant(
         userIdResolver: () => 'u1',
         contractFreeze,
         charges,
-        coveredAddOnEnds: new CoveredAddOnEndService(bookings ? store : null, account.notices),
+        coveredAddOnEnds: new CoveredAddOnEndService(
+            bookings ? endingStoreOver(store, ends) : null,
+            ends.recordFails ? { record: () => Promise.reject(ends.recordFails) } : account.notices,
+        ),
     });
     t.mock.timers.setTime(now.getTime());
     const request = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
@@ -409,6 +424,10 @@ async function aTenant(
             routes.completeOnboardingSubscription(request, { plan: planKey, billingCycle }),
     };
 }
+
+/** The booking store the add-ons are ended through: `store`, whose read fails with `readFails`. */
+const endingStoreOver = (store, { readFails }) =>
+    readFails ? { ...store, listBySubscription: () => Promise.reject(readFails) } : store;
 
 /** The add-ons a preview ends, as `[name, what includes it, credit]`. */
 const endingIn = (preview) =>
@@ -431,6 +450,22 @@ const ends = (account) =>
         .map((record) => [record.content.subscriptionBundleId, record.content.endedAt]);
 
 const refusedWith = (code) => (error) => error.response?.code === code;
+
+/** The cancellation a booking holds, as `[declared, effective]`. */
+const cancellationOf = (booking) => [booking.canceledAt, booking.canceledEffectiveAt];
+
+/**
+ * That the plan change was taken back whole: the subscription is on STANDARD
+ * again, under the contract it had, and nothing is credited.
+ */
+async function assertTakenBack(account, writes) {
+    assert.equal(writes.calls.takenBack.length, 1, 'the change was not taken back');
+    assert.equal(account.subscription.plan, 'STANDARD');
+    const contract = await account.contracts.findActiveByTenantId('t1', new Date());
+    assert.equal(contract.lineItems[0].sourceKey, 'STANDARD', 'a contract was written');
+    await account.charge(CHANGE);
+    assert.deepEqual(credits(account), []);
+}
 
 // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
 describe('the preview of a plan change made now names the add-ons it ends, and what each credits', () => {
@@ -797,6 +832,127 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
         assert.equal(contract.lineItems[0].sourceKey, 'STANDARD', 'a contract was written');
     });
 
+    test('a booking another request cancelled first ends nothing: the plan goes back, and the caller is told to look again', async (t) => {
+        // The store's `cancel` finds DMS cancelled since it was read, and refuses as an adapter does.
+        const { change, account, writes } = await aTenant(t, {
+            store: { refused: { 'booking-1': subscriptionBundleAlreadyCancelled } },
+        });
+
+        await assert.rejects(change('BUSINESS'), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
+        await assertTakenBack(account, writes);
+    });
+
+    test('a booking another request removed ends nothing: the plan goes back, and the caller is told to look again', async (t) => {
+        const { change, account, writes } = await aTenant(t, {
+            store: { refused: { 'booking-1': subscriptionBundleGone } },
+        });
+
+        await assert.rejects(change('BUSINESS'), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
+        await assertTakenBack(account, writes);
+    });
+
+    test('where the store fails on the second add-on, the first goes back uncancelled, the plan goes back, and the request fails with that error', async (t) => {
+        const down = new Error('the booking store is down');
+        const { change, account, writes } = await aTenant(t, {
+            addOns: [ADD_ONS.dms, ADD_ONS.calendar],
+            store: { fails: { 'booking-2': down } },
+        });
+        const [dms, calendar] = account.bookings;
+
+        await assert.rejects(change('BUSINESS'), (error) => error === down);
+
+        assert.deepEqual(cancellationOf(dms), [null, null], 'DMS was not put back');
+        assert.deepEqual(cancellationOf(calendar), [null, null], 'Calendar ended');
+        await assertTakenBack(account, writes);
+    });
+
+    test('where the store fails on the second add-on, the first goes back to its cancellation for later, and the plan goes back', async (t) => {
+        const down = new Error('the booking store is down');
+        const { change, account, writes } = await aTenantCancelledToDecember(t, {
+            addOns: [ADD_ONS.dms, ADD_ONS.calendar],
+            store: { fails: { 'booking-2': down } },
+        });
+        const [dms, calendar] = account.bookings;
+
+        await assert.rejects(change('BUSINESS'), (error) => error === down);
+
+        assert.deepEqual(
+            cancellationOf(dms).map((day) => day?.toISOString()),
+            [utc('2026-11-10').toISOString(), DECEMBER.toISOString()],
+            'DMS was not put back',
+        );
+        assert.deepEqual(cancellationOf(calendar), [null, null], 'Calendar ended');
+        await assertTakenBack(account, writes);
+    });
+
+    test('where one booking moved and the store fails on the next, the request fails with the error of the store, not as a change to look at again', async (t) => {
+        const down = new Error('the booking store is down');
+        const { change, account, writes } = await aTenant(t, {
+            addOns: [ADD_ONS.dms, ADD_ONS.calendar],
+            store: {
+                refused: { 'booking-1': subscriptionBundleAlreadyCancelled },
+                fails: { 'booking-2': down },
+            },
+        });
+
+        await assert.rejects(change('BUSINESS'), (error) => error === down);
+
+        assert.deepEqual(cancellationOf(account.bookings[1]), [null, null], 'Calendar ended');
+        await assertTakenBack(account, writes);
+    });
+
+    test('where the ends cannot be recorded, nothing ends, the plan goes back, and the request fails with that error', async (t) => {
+        const down = new Error('the notice store is down');
+        const { change, account, writes } = await aTenant(t, { ends: { recordFails: down } });
+
+        await assert.rejects(change('BUSINESS'), (error) => error === down);
+
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
+        await assertTakenBack(account, writes);
+    });
+
+    test('where the bookings cannot be read, nothing ends, the plan goes back, and the request fails with that error', async (t) => {
+        const down = new Error('the booking store is down');
+        const { change, account, writes } = await aTenant(t, { ends: { readFails: down } });
+
+        await assert.rejects(change('BUSINESS'), (error) => error === down);
+
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
+        await assertTakenBack(account, writes);
+    });
+
+    test('where the store fails and the change cannot be taken back, it stands with every add-on running, and nothing is credited', async (t) => {
+        const down = new Error('the booking store is down');
+        const { change, account } = await aTenant(t, {
+            addOns: [ADD_ONS.dms, ADD_ONS.calendar],
+            store: { fails: { 'booking-2': down } },
+            writes: { takeBackFails: true },
+        });
+        const [dms, calendar] = account.bookings;
+
+        const changed = await change('BUSINESS');
+
+        assert.equal(changed.plan, 'BUSINESS');
+        assert.equal(account.subscription.plan, 'BUSINESS');
+        assert.deepEqual(cancellationOf(dms), [null, null], 'DMS was not put back');
+        assert.deepEqual(cancellationOf(calendar), [null, null], 'Calendar ended');
+        const contract = await account.contracts.findActiveByTenantId('t1', new Date());
+        assert.deepEqual(
+            contract.lineItems.map((item) => [item.kind, item.sourceKey]),
+            [
+                ['plan', 'BUSINESS'],
+                ['bundle', 'DMS'],
+                ['bundle', 'CALENDAR'],
+            ],
+        );
+        await account.charge(CHANGE);
+        assert.deepEqual(credits(account), []);
+    });
+
     test('on a subscription cancelled to the end of the term, DMS ends and is credited, and the contract ends with it', async (t) => {
         const { change, account } = await aTenant(t, {
             subscription: { canceledAt: utc('2026-11-05'), canceledEffectiveAt: DECEMBER },
@@ -861,6 +1017,41 @@ describe('an activation ends the add-ons its plan includes', () => {
 
         assert.equal(account.bookings[0].canceledEffectiveAt.getTime(), CHANGE.getTime());
         assert.deepEqual(ends(account), []);
+    });
+
+    test('where the store fails on the second add-on, the activation stands, the first stays ended and credited, and the second runs on with a warning', async (t) => {
+        const down = new Error('the booking store is down');
+        const { onboard, account } = await aTenant(t, {
+            addOns: [ADD_ONS.dms, ADD_ONS.calendar],
+            store: { fails: { 'booking-2': down } },
+        });
+        const [dms, calendar] = account.bookings;
+
+        const activated = await onboard('BUSINESS');
+
+        assert.equal(account.subscription.plan, 'BUSINESS');
+        assert.equal(dms.canceledEffectiveAt.getTime(), CHANGE.getTime(), 'DMS did not end');
+        assert.deepEqual(cancellationOf(calendar), [null, null], 'Calendar ended');
+        // The store's own message stays in the log.
+        assert.deepEqual(activated.warnings, [
+            'Not every add-on the plan includes could be ended with the activation; those not ended keep running.',
+        ]);
+        assert.deepEqual(credits(account), [[dms.id, -7.5]]);
+    });
+
+    test('a booking another request cancelled first runs on, and the activation names it', async (t) => {
+        const { onboard, account } = await aTenant(t, {
+            store: { refused: { 'booking-1': subscriptionBundleAlreadyCancelled } },
+        });
+
+        const activated = await onboard('BUSINESS');
+
+        assert.equal(account.subscription.plan, 'BUSINESS');
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
+        assert.deepEqual(activated.warnings, [
+            "Booking 'booking-1' changed while onboarding was applied, and keeps running.",
+        ]);
+        assert.deepEqual(credits(account), []);
     });
 });
 

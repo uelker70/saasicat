@@ -1138,18 +1138,29 @@ export class TenantBillingController {
 
         // The add-ons the plan includes end with the activation. Its contract
         // is not taken back (below), so neither are they; one that moved since
-        // it was decided keeps running, and is named.
-        const { changed } = (await this.coveredAddOnEnds?.end({
+        // it was decided keeps running, and is named. A store that fails while
+        // ending them leaves the activation standing too, with the ones not
+        // ended running: the store's own words stay in the log.
+        const { changed, stoppedBy } = (await this.coveredAddOnEnds?.end({
             tenantId,
             subscriptionId: sub.id ?? null,
             addOns: decision.addOnsEnding,
             at: appliedAt,
             by: { kind: 'onboarding', planKey: dto.plan },
             recorded: !wasTrial,
-        })) ?? { changed: [] };
+        })) ?? { changed: [], stoppedBy: null };
         for (const subscriptionBundleId of changed) {
             warnings.push(
                 `Booking '${subscriptionBundleId}' changed while onboarding was applied, and keeps running.`,
+            );
+        }
+        if (stoppedBy) {
+            this.logger.error(
+                `The add-ons the plan of tenant ${tenantId} includes could not all be ended with ` +
+                    `its activation, and those not ended keep running: ${String(stoppedBy.error)}`,
+            );
+            warnings.push(
+                'Not every add-on the plan includes could be ended with the activation; those not ended keep running.',
             );
         }
         this.entitlements.invalidateTenant(tenantId);

@@ -8357,12 +8357,31 @@ _Tested by:_
           under the contract it writes
         - a booking whose cancellation moved meanwhile ends nothing: the plan goes back, and the
           caller is told to look again
+        - a booking another request cancelled first ends nothing: the plan goes back, and the caller
+          is told to look again
+        - a booking another request removed ends nothing: the plan goes back, and the caller is told
+          to look again
+        - where the store fails on the second add-on, the first goes back uncancelled, the plan goes
+          back, and the request fails with that error
+        - where the store fails on the second add-on, the first goes back to its cancellation for
+          later, and the plan goes back
+        - where one booking moved and the store fails on the next, the request fails with the error
+          of the store, not as a change to look at again
+        - where the ends cannot be recorded, nothing ends, the plan goes back, and the request fails
+          with that error
+        - where the bookings cannot be read, nothing ends, the plan goes back, and the request fails
+          with that error
+        - where the store fails and the change cannot be taken back, it stands with every add-on
+          running, and nothing is credited
         - on a subscription cancelled to the end of the term, DMS ends and is credited, and the
           contract ends with it
         - in a trial, DMS ends, nothing is recorded, and no contract is written
     - an activation ends the add-ons its plan includes
         - outside a trial, DMS ends with the activation, its end is recorded and credited
         - in a trial, DMS ends with nothing recorded
+        - where the store fails on the second add-on, the activation stands, the first stays ended
+          and credited, and the second runs on with a warning
+        - a booking another request cancelled first runs on, and the activation names it
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - a change says which add-ons it ends and what it credits for them
         - one add-on (Example A): what it is credited, and what is left to pay today

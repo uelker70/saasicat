@@ -261,9 +261,11 @@ export interface SubscriptionBundleRepository {
     ): Promise<SubscriptionBundleRecord[]>;
     add(data: CreateSubscriptionBundleData): Promise<SubscriptionBundleRecord>;
     /**
-     * Sets `canceledAt` + `canceledEffectiveAt`. Throws on already
-     * canceled bookings — the service may offer "undo cancellation"
-     * as a separate path (not in this iteration).
+     * Sets `canceledAt` + `canceledEffectiveAt`, only while the booking is
+     * not cancelled. Throws `subscriptionBundleAlreadyCancelled` on a booking
+     * cancelled already and `subscriptionBundleGone` on one that is gone: a
+     * plan change that ends the booking reads both as one another request
+     * changed first, and answers `SUBSCRIPTION_CHANGED`.
      */
     cancel(
         subscriptionBundleId: string,
