@@ -6464,11 +6464,14 @@ asks for the preview again.
 2. **Where a client of yours calls `POST billing/plan`**, treat `409 SUBSCRIPTION_CHANGED` as a
    change made meanwhile: ask for the preview again and let the tenant confirm what it says now.
 3. **Where you implement `SubscriptionBundleRepository` yourself**, `cancel` is enough to end an
-   add-on that is not cancelled. To end one cancelled for later, implement the optional `endNow`;
-   without it that add-on runs to its day, paid for twice until then, and the preview says so with
-   `ADD_ON_OVERLAPS_UNTIL`. Implement `restoreCancellation` so that an add-on goes back with the
-   plan when the contract of the change cannot be written; without it the add-on stays ended and
-   is credited once the journal has written the contract.
+   add-on that is not cancelled. For one another request cancelled or removed first it throws
+   `subscriptionBundleAlreadyCancelled` or `subscriptionBundleGone` from `@saasicat/core`, as both
+   shipped adapters do: the change then answers `409 SUBSCRIPTION_CHANGED`, while any other error
+   takes the change back and fails the request with it. To end one cancelled for later, implement
+   the optional `endNow`; without it that add-on runs to its day, paid for twice until then, and the
+   preview says so with `ADD_ON_OVERLAPS_UNTIL`. Implement `restoreCancellation` so that an add-on
+   goes back with the plan when the contract of the change cannot be written; without it the add-on
+   stays ended and is credited once the journal has written the contract.
 4. **Where you implement `ContractFreezePort` yourself** — a stand-in in your tests included —
    accept the fourth argument of `assertContractFor` and `composeFor`, and leave the lines of the
    bookings in `endsAddOns` out of the contract it composes. Where you construct

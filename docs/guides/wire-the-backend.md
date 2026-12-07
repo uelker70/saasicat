@@ -1526,13 +1526,19 @@ again. Where the contract cannot be written once the change is, the plan is put 
 above, and each add-on with it, through `restoreCancellation`, and nothing is credited. Where the
 change cannot be put back, the add-ons stay ended and the journal credits them under the contract
 it writes for the change; an add-on your booking store cannot put back stays ended as well, and is
-credited the same way.
+credited the same way. Where a store fails while the add-ons end — reading the bookings, recording
+the ends, or ending one — the ones already ended are put back, so is the plan, and the request fails
+with that error; where the plan cannot be put back, the change stands with every add-on running and
+nothing credited. An activation is not taken back: the add-ons already ended stay ended, the others
+run on, and the answer's `warnings` says that not every add-on the plan includes could be ended.
 
-**What your booking store needs.** `cancel` ends an add-on that is not cancelled. One cancelled for
-a later date needs `endNow` to end sooner; without it, the add-on runs to its day, nothing is
-credited for the days in between, and the preview names its last day in `addOnsOverlapping`, with
-the hint `ADD_ON_OVERLAPS_UNTIL`. Both shipped adapters implement `cancel`, `endNow` and
-`restoreCancellation`.
+**What your booking store needs.** `cancel` ends an add-on that is not cancelled; for one another
+request cancelled or removed first, it throws `subscriptionBundleAlreadyCancelled` or
+`subscriptionBundleGone` from `@saasicat/core`, which the change reads as an add-on that moved, and
+any other error as a store that failed. One cancelled for a later date needs `endNow` to end sooner;
+without it, the add-on runs to its day, nothing is credited for the days in between, and the preview
+names its last day in `addOnsOverlapping`, with the hint `ADD_ON_OVERLAPS_UNTIL`. Both shipped
+adapters implement `cancel`, `endNow` and `restoreCancellation`.
 
 **Where nothing is credited.** In a trial the add-on ends, nothing is recorded and nothing is
 credited, because nothing was charged; the preview says so with

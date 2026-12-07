@@ -26,7 +26,10 @@ ended in a line priced at 0, and the account credits it under that line. Where
 an add-on that would end was cancelled or ended between the preview and the
 change, nothing is changed and the route answers 409; the wizard asks for the
 preview again. Where the contract cannot be written, the plan goes back, and the
-add-ons with it where the booking store can put them back. A refusal that an
+add-ons with it where the booking store can put them back. Where a store fails
+while the add-ons end, the plan and the add-ons already ended go back, and the
+request fails with that error; an activation stands, the add-ons not ended run
+on, and its `warnings` say so. A refusal that an
 add-on is already covered names the plan by its name in the catalogue rather
 than its key.
 
@@ -38,8 +41,11 @@ than its key.
   and `PlanChangeWizardI18n` require six new texts.
 - A booking store of your own ends an add-on cancelled for later only with
   `endNow`; without it the add-on runs to its day and the preview names that
-  day. A `ContractFreezePort` of your own leaves out the lines of the bookings
-  in the new optional `endsAddOns`.
+  day. Its `cancel` throws `subscriptionBundleAlreadyCancelled` or
+  `subscriptionBundleGone` for a booking another request cancelled or removed
+  first, as both shipped adapters do, for the change to answer 409. A
+  `ContractFreezePort` of your own leaves out the lines of the bookings in the
+  new optional `endsAddOns`.
 - A path of your own that changes a plan asks `addOnsAChangeEnds` from
   `@saasicat/core` which add-ons end.
 - New: the preview fields `addOnsEnding`, `addOnsOverlapping`,
