@@ -6192,8 +6192,10 @@ paid for twice), or bookable. The judgement travels with the prices the store al
 
 - **Not refused**: a plan change, a plan version's retirement or an early switch onto a plan that
   includes an add-on running, a booking that includes one running, and a newer version of a running
-  add-on that the plan includes. A plan change made now ends that add-on and credits its rest
-  ([A plan change made now ends the add-ons its plan includes](#a-plan-change-made-now-ends-the-add-ons-its-plan-includes));
+  add-on that the plan includes. A plan change made now, taking a newer plan version, the early
+  switch and a booking end that add-on and credit its rest
+  ([A plan change made now ends the add-ons its plan includes](#a-plan-change-made-now-ends-the-add-ons-its-plan-includes),
+  [Taking a newer version, switching early or booking ends the add-ons it includes](#taking-a-newer-version-switching-early-or-booking-ends-the-add-ons-it-includes));
   on the other paths it runs on beside them, and is charged.
 - **What the store still reads itself**: whether an add-on's own requirements (`requiresFeatures`)
   are met is read against what the tenant is granted now, not against the plan booked. An add-on
@@ -6429,7 +6431,7 @@ Business at 99 on day 15 of 30, with DMS at 15 a month, costs 25.00 less 7.50 fo
 rest is more than the change costs, the difference becomes a credit the operator pays out
 (`SC-PRIC-083`). An add-on that brings a quota runs on. A change that keeps the plan, is refused or
 is scheduled for later ends nothing. What the tenant, the operator and the account see, and the
-limits: [An add-on the new plan includes](wire-the-backend.md#an-add-on-the-new-plan-includes).
+limits: [An add-on a change or a booking comes to include](wire-the-backend.md#an-add-on-a-change-or-a-booking-comes-to-include).
 
 | before                                                                                     | after                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -6494,24 +6496,113 @@ asks for the preview again.
 8. **Where you write `TenantPlanSectionI18n` or `PlanChangeWizardI18n` whole**, add the six new
    keys; the compiler names them. `defaultTenantPlanSectionI18n` carries them in German and English.
 
-- **What it does not reach yet**: taking a newer version of the plan, the early switch to a
-  retirement's replacement, booking an add-on that includes one running, a change scheduled for
-  later and a retirement's move on its date. On those the add-on runs on beside the plan, and is
-  charged.
+- **What it does not reach**: taking a newer version of the plan, the early switch to a
+  retirement's replacement and booking an add-on that includes one running end it as well, with the
+  steps in the next section. A change scheduled for later and a retirement's move on its date leave
+  it running beside the plan, and it is charged.
 - **The other hints that name a plan** — `BUNDLE_COVERED_ON_UPCOMING_PLAN`,
   `BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN`, `BUNDLE_INCOMPATIBLE_WITH_PLAN`,
   `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` and the booking preview's `REDUNDANT_FEATURES` — still name it
   by its key.
 - **Onboarding** names an add-on that should have ended but whose cancellation moved meanwhile as
   English text in `warnings`, beside its other diagnostics; that add-on runs on.
-- **Requirement identifiers** you wrote down: `SC-PRIC-108` supersedes `SC-PRIC-076`, `SC-BUN-069`
-  supersedes `SC-BUN-063`, `SC-BUN-070` supersedes `SC-BUN-065` and `SC-BUN-071` supersedes
-  `SC-BUN-068`; each counted the end at once of a withdrawal as the only end that credits a rest, or
-  kept a running add-on in its contract whatever came to hold it. `SC-CHG-029` is new.
+- **Requirement identifiers** you wrote down: `SC-PRIC-076`, `SC-BUN-063`, `SC-BUN-065` and
+  `SC-BUN-068` are superseded; each counted the end at once of a withdrawal as the only end that
+  credits a rest, or kept a running add-on in its contract whatever came to hold it. Their
+  successors in this release are `SC-PRIC-109`, `SC-BUN-073`, `SC-BUN-074` and `SC-BUN-075`, by
+  way of `SC-PRIC-108` and `SC-BUN-069` to `SC-BUN-071`, which the next section supersedes in turn.
+  `SC-CHG-029` is new.
 - **No codemod step**: which add-ons your own paths end, how your store ends a booking and what
   your page shows are behaviour, not names. The compiler names a `creditOfEndingAtOnce` or
   `assertChangeAllowed` call and a catalogue missing a key; it does not name a `ContractFreezePort`
   of your own that ignores `endsAddOns`, since the argument is optional.
+
+### Taking a newer version, switching early or booking ends the add-ons it includes
+
+A tenant who paid for the DMS add-on and took a newer version of their plan that includes DMS, or
+switched early to a retired version's replacement that includes it, or booked a Premium add-on that
+includes it, went on paying for DMS beside it. Each of these now ends every add-on running beside it
+that the result holds whole, and sets off what is left of the period paid for it on the invoice of
+the step, as a plan change made now does: taking a newer version at once and the early switch
+(`SC-CHG-030`), a booking, the undoing of an add-on's cancellation and an add-on chosen at
+onboarding (`SC-BUN-072`). Version 1 at 49 to version 2 at 55 with DMS, taken on day 15 of 30 with
+7.50 left of DMS, costs 3.00 and leaves 4.50 for the account; Premium at 25 booked on that day costs
+12.50 less 7.50. A booking ends only an add-on nothing held whole without it, and an offer that
+takes something away still waits for the end of the term. What the tenant, the operator and the
+account see, and the limits:
+[An add-on a change or a booking comes to include](wire-the-backend.md#an-add-on-a-change-or-a-booking-comes-to-include).
+
+| before                                                                                                                                                         | after                                                                                                                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| an add-on the version taken or the add-on booked includes runs on beside it, and is charged                                                                    | ends at the moment of the step, its unused rest credited on the invoice of the step (the notice's `by.kind` is `version-switch`, `retirement-switch`, `booking` or `reactivation`)                                                                 |
+| a booking began a few milliseconds before or after its contract; at onboarding, when the service ran                                                           | begins at the moment its contract takes effect; at onboarding, at the moment of the activation                                                                                                                                                     |
+| `VersionOfferWithDays` (`@saasicat/core`), the answer of `GET billing/version-offer`                                                                           | `+ addOnsEnding`, `addOnsOverlapping`, `addOnsKeptForTheirQuota`, `creditCurrency`, `dueNet`, `creditToAccountNet`, required                                                                                                                       |
+| `retirementSwitch` of `GET billing/usage`                                                                                                                      | the same six fields, as `PlanRetirementSwitchTerms`                                                                                                                                                                                                |
+| the answer of `POST billing/subscription-bundles/preview`                                                                                                      | the same six fields, `addOnsKeptForTheirQuota` always empty; `warnings[]` `+ ADD_ON_ENDS_WITH_BOOKING`, `ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT`, `ADD_ON_OVERLAPS_UNTIL`; `REDUNDANT_FEATURES` leaves out the features of an add-on that ends |
+| a row of `GET billing/subscription-bundles`                                                                                                                    | `+ reactivation`: the six fields for undoing its cancellation, or `null`                                                                                                                                                                           |
+| `POST billing/version-offer/accept`, `POST billing/retirement/switch`, `POST billing/subscription-bundles`, `POST billing/subscription-bundles/:id/reactivate` | an optional `addOnsEnding: string[]` in the body; where the step ends others by now, nothing is written and it answers `409 VERSION_OFFER_CHANGED` (with `offer`), `409 RETIREMENT_SWITCH_CHANGED` or `409 SUBSCRIPTION_CHANGED`                   |
+| the same four routes                                                                                                                                           | also `409 SUBSCRIPTION_CHANGED` where an add-on that would end moved meanwhile, and the store's error where it fails while the add-ons end; nothing is changed                                                                                     |
+| `409 RETIREMENT_SWITCH_CHANGED` carries `retirement`                                                                                                           | `+ terms`: the switch as it stands, `null` where the replacement is no longer the one shown                                                                                                                                                        |
+| a booking whose add-ons could not end                                                                                                                          | is taken back: it ends at the moment it began, is never charged, is named in no contract, and stays in the list as a cancelled row                                                                                                                 |
+| `new VersionOfferService(…)`                                                                                                                                   | two last arguments, `AddOnsBesideAChangeService`, which Nest now requires, and the contract store; `+ termsFor(tenantId, subscription, now)`                                                                                                       |
+| `new VersionSwitchService(…)`, `take(…)`                                                                                                                       | an optional last argument, `CoveredAddOnEndService`; `take` an optional fifth argument, the ids the page showed ending                                                                                                                             |
+| `new RetirementSwitchService(…)`, `switchNow(…)`                                                                                                               | two last arguments, `AddOnsBesideAChangeService` and `CoveredAddOnEndService`; `switchNow` an optional fourth argument, the ids shown; `+ termsFor(tenantId, subscription, now)`                                                                   |
+| `new SubscriptionBundlePreviewService(…)`                                                                                                                      | an optional last argument, `AddOnsBesideAChangeService`, after the plan catalogue source; `SubscriptionBundlePreviewContext` `+ tenantId?`                                                                                                         |
+| `new TenantBillingController(…)`, the class `buildTenantSubscriptionBundlesController()` returns                                                               | a last argument, `AddOnsBesideAChangeService`, which Nest now requires                                                                                                                                                                             |
+| `UseTenantBillingResult` (`@saasicat/ui-vue`)                                                                                                                  | `acceptVersionOffer` and `switchToReplacement` an optional second argument `addOnsEnding`; `addBundle` takes `BundleBookingConfirmation` (`addOnsEnding?` beside the booking options); `reactivateBundle(id, addOnsEnding?)`                       |
+| `AddOnsOfAChangeShape`, `BundleAddPreviewShape`, `SubscriptionBundleShape`, `UsageSnapshotShape.retirementSwitch` (`@saasicat/ui-vue`)                         | lists `readonly`, `+ addOnsKeptForTheirQuota?` and `AddOnKeptForItsQuotaShape`; the booking preview extends `AddOnsOfAChangeShape`; a booking row `+ reactivation?`; `retirementSwitch` is `RetirementSwitchTerms & AddOnsOfAChangeShape`          |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                                                            | `+ addOnEndsOnConfirming`, `addOnEndsOnConfirmingNothingToCredit`, `subscriptionChangedBeforeConfirming`                                                                                                                                           |
+
+`AddOnEndingView`, `AddOnOverlappingView`, `AddOnKeptForItsQuotaView`, `AddOnsOfAChangeView`,
+`VersionOfferTerms` and `PlanRetirementSwitchTerms` are new in `@saasicat/core`;
+`AddOnsBesideAChangeService` is new in `@saasicat/nest/billing`, provided and exported by
+`TenantBillingModule`. `TenantPlanSection` shows the add-ons that end on the offer card, in the
+confirmation of the early switch, in the booking dialog and in the question before undoing a
+cancellation, sends the ids it showed, and on a refusal shows the step as it now stands and asks
+again.
+
+1. **Where a page of your own shows a version offer, the early switch, a booking preview or the
+   question before undoing a cancellation**, name each add-on in `addOnsEnding` with its
+   `creditNet`, the last day of each in `addOnsOverlapping`, and say `dueNet` as what is due today
+   and `creditToAccountNet` as what goes to the account. A catalogue of your own that copies
+   `ERROR_MESSAGES_EN` or `ERROR_MESSAGES_DE` adds the sentences of the two new hints.
+2. **Where a client of yours takes an offer, switches early, books or undoes a cancellation**, send
+   the ids of `addOnsEnding` it showed, and treat the 409 answers above as a step that moved: read
+   the offer, the usage, the preview or the list again and let the tenant confirm what it says now.
+   Without the field the step is taken as the server reads it then.
+3. **Where your code builds a `VersionOfferWithDays`, a `PlanRetirementSwitchTerms` or an
+   `AddOnsOfAChangeView`** — a fixture or a stand-in included —, set the six fields: `[]`, `[]`,
+   `[]`, `null`, `0`, `0` where nothing ends.
+4. **Where you construct `VersionOfferService`, `VersionSwitchService`, `RetirementSwitchService`,
+   `SubscriptionBundlePreviewService`, `TenantBillingController` or the add-on controller by hand**,
+   pass `AddOnsBesideAChangeService` and, where the table names it, `CoveredAddOnEndService`.
+   Without them nothing ends on that path and the offer names no add-on. Nest injects them;
+   `SaaSiCatModule.forRoot` puts them in scope, and a `SubscriptionBundleModule` you compose with
+   `TenantBillingModule` in scope has them as it has `PLANS_AHEAD_TOKEN`.
+5. **Where you implement `SubscriptionBundleRepository` yourself**, accept a `cancel` whose
+   cancellation takes effect the moment it is made — the platform takes a booking back that way —
+   and leave such a booking out of `listActiveBySubscription`. Both shipped adapters do.
+6. **Where your application books an add-on itself**, ask `addOnsABookingEnds` from
+   `@saasicat/core` which running add-ons the plan and the add-on it books hold whole, and end them
+   at the moment the booking starts, before the contract is written. Otherwise they run on, and are
+   charged.
+7. **Where you write `TenantPlanSectionI18n` whole**, add the three new keys; the compiler names
+   them. `defaultTenantPlanSectionI18n` carries them in German and English. **Where you implement
+   `UseTenantBillingResult` yourself**, accept the new optional arguments.
+
+- **A booking taken back stays visible**: in `GET billing/subscription-bundles` and on
+  `MySubscriptionBundlesPage` it is a cancelled row whose cancellation took effect when it began.
+  The add-on can be booked again.
+- **What it does not reach yet**: a change scheduled for later, a retirement's move on its date and
+  a newer version of a running add-on that comes to include another.
+- **Requirement identifiers** you wrote down: `SC-PRIC-109` supersedes `SC-PRIC-108`, `SC-BUN-073`
+  supersedes `SC-BUN-069`, `SC-BUN-074` supersedes `SC-BUN-070` and `SC-BUN-075` supersedes
+  `SC-BUN-071`; each named a plan change made now as the only step that ends an add-on it comes to
+  include. `SC-CHG-030` and `SC-BUN-072` are new.
+- **No codemod step**: the new fields, arguments and keys are additions, and which add-ons your own
+  paths end and what your pages show are behaviour, not names. The compiler names a fixture missing
+  a field and a catalogue missing a key; it does not name a constructor call without the new
+  arguments, since they are optional.
 
 ## What the codemod leaves to you
 
