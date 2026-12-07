@@ -78,12 +78,12 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 71      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 75      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 53      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 29      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 30      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 108     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 109     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 26      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 753 entries: 🟢 653 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
-🔵 72 superseded, 🔴 7 withdrawn.
+Of 759 entries: 🟢 655 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+🔵 76 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -128,11 +128,14 @@ Of 753 entries: 🟢 653 stand today, 🟡 21 decided but not yet delivered, ⚪
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
 [SC-BUN-009](#sc-bun-009--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-063](#sc-bun-063--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
+[SC-BUN-069](#sc-bun-069--an-add-on-can-be-cancelled-at-any-time-and-ends-with-the-period-it-is-in),
 [SC-BUN-015](#sc-bun-015--ending-with-the-plan-is-not-a-cancellation),
 [SC-BUN-016](#sc-bun-016--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
 [SC-BUN-065](#sc-bun-065--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
+[SC-BUN-070](#sc-bun-070--a-tenant-reads-what-a-booking-commits-to-before-confirming-it),
 [SC-BUN-020](#sc-bun-020--an-add-on-whose-contents-a-tenant-already-has-raises-a-warning-not-a-refusal),
 [SC-BUN-068](#sc-bun-068--a-covered-add-on-is-refused-and-one-that-overlaps-in-part-is-sold-with-a-warning),
+[SC-BUN-071](#sc-bun-071--a-covered-add-on-is-refused-and-one-that-overlaps-in-part-is-sold-with-a-warning),
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
 [SC-BUN-040](#sc-bun-040--an-add-on-retirements-date-is-an-end-of-the-bookings-own-period-three-months-on),
 [SC-BUN-047](#sc-bun-047--the-operator-sees-how-far-each-add-on-retirement-has-come),
@@ -149,6 +152,7 @@ Of 753 entries: 🟢 653 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-CANC-028](#sc-canc-028--a-new-subscription-before-the-deletion-day-keeps-the-tenant),
 [SC-PRIC-003](#sc-pric-003--this-platform-never-pays-money-back),
 [SC-PRIC-076](#sc-pric-076--no-charge-is-paid-back-except-the-unused-rest-of-what-a-withdrawal-ends-at-once),
+[SC-PRIC-108](#sc-pric-108--no-charge-is-paid-back-except-the-unused-rest-of-what-ends-at-once),
 [SC-PRIC-008](#sc-pric-008--gross-net-and-tax-are-one-calculation-stated-once),
 [SC-PRIC-009](#sc-pric-009--an-installation-sells-in-one-currency-and-applies-one-tax-rate-both-named-once),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),

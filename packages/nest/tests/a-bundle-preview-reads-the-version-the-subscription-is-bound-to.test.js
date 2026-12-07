@@ -138,7 +138,7 @@ const refusalOf = (attempt) =>
     );
 
 // @requirement SC-PLAN-030 — The catalogue, every price and every plan booking name the same version at once
-// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-075 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('what an add-on would add to the plan', () => {
     test('is read against the version bound where it holds the add-on and the version on sale does not', async () => {
         const routes = routesFor({
@@ -201,7 +201,7 @@ describe('what an add-on would add to the plan', () => {
     });
 });
 
-// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-075 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('what an add-on would add while an arrangement grants another plan', () => {
     test('in a trial, is read against the plan booked: an add-on needed once it ends can be booked', async () => {
         // The trial may grant a larger plan that holds Calendar and DMS; the

@@ -328,6 +328,7 @@ async function confirmIt(): Promise<void> {
 
 const confirmation = () => document.body.querySelector('.sp-dialog__panel');
 
+// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('what switching early does to the add-ons beside the plan, asked before it is confirmed', () => {
     test('names an add-on that ends with what it credits, all of it to the account (Example G)', async () => {
         await confirmingTheSwitch({ ...HELD, ...dmsEnds(7.5) });

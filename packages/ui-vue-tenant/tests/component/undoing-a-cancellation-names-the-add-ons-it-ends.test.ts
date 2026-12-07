@@ -61,6 +61,7 @@ async function undoingPremiumsCancellation(server: ReturnType<typeof aServerBesi
 const aServerUndoing = (reactivation: AddOnsOfAChangeView | null) =>
     aServerBesidePremium({ bookings: () => [cancelledPremium(reactivation)] });
 
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 describe('the question before undoing a cancellation names the add-ons it ends', () => {
     test('names an add-on that ends with what it credits, all of it to the account, and never a booking', async () => {
         await undoingPremiumsCancellation(aServerUndoing(dmsEndsBesidePremium(0, 7.5)));
@@ -112,6 +113,7 @@ describe('the question before undoing a cancellation names the add-ons it ends',
     });
 });
 
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 describe('undoing a cancellation names the add-ons its question said end', () => {
     test('sends their ids, for the server to check, also where it said none', async () => {
         const ending = aServerUndoing(dmsEndsBesidePremium(0, 7.5));

@@ -298,6 +298,7 @@ async function assertTakenBack(account) {
     assert.deepEqual(credits(account), []);
 }
 
+// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('the offer of a newer version names the add-ons taking it ends, and what each credits', () => {
     test('more for more: 3.00 to pay for the version, 7.50 credited for DMS, 4.50 to the account (Example C)', async (t) => {
         const { offer } = await aTenant(t);
@@ -453,7 +454,9 @@ function cancelledToDecember(booking) {
     Object.assign(booking, { canceledAt: utc('2026-11-10'), canceledEffectiveAt: DECEMBER });
 }
 
+// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('taking the offer ends the add-ons the version includes, at the moment it binds it', () => {
+    // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
     test('DMS ends, its end is recorded, the contract names it, and the invoice of the switch credits it (Example C)', async (t) => {
         const { take, account } = await aTenant(t);
         const dms = account.bookings[0];
@@ -568,6 +571,7 @@ describe('taking the offer ends the add-ons the version includes, at the moment 
     });
 });
 
+// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('a switch whose add-ons cannot end with it, or whose contract cannot be written, is taken back', () => {
     test('where the contract cannot be written, the version and DMS go back, and nothing is credited', async (t) => {
         const { take, account } = await aTenant(t, { freeze: { fails: Infinity } });
@@ -611,6 +615,7 @@ describe('a switch whose add-ons cannot end with it, or whose contract cannot be
     });
 });
 
+// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('switching to a retirement replacement early ends the add-ons it includes', () => {
     test('the card says DMS ends and its 7.50 go to the account, as the plan costs nothing more until the date (Example G)', async (t) => {
         const { retirementTerms } = await aTenant(t, { retirement: true });
@@ -681,6 +686,26 @@ describe('switching to a retirement replacement early ends the add-ons it includ
 
         assert.deepEqual(addOnsIn(terms).ending, []);
         assert.deepEqual(terms.addOnsKeptForTheirQuota, dmsPlusKeptOn(account));
+    });
+
+    test('the card names the last day of one cancelled for later that the store cannot bring forward, and the switch leaves it running', async (t) => {
+        const { retirementTerms, switchEarly, account } = await aTenant(t, {
+            retirement: true,
+            store: { endNow: false },
+        });
+        const dms = account.bookings[0];
+        cancelledToDecember(dms);
+
+        assert.deepEqual(addOnsIn(await retirementTerms()), {
+            ending: [],
+            overlapping: [['DMS', '2026-11-30']],
+            creditCurrency: null,
+            dueNet: 0,
+            creditToAccountNet: 0,
+        });
+        await switchEarly();
+        assert.equal(account.subscription.planVersion.id, 'pv-2');
+        assert.equal(dms.canceledEffectiveAt.getTime(), DECEMBER.getTime());
     });
 
     test('a page that showed the add-ons the switch ends switches', async (t) => {

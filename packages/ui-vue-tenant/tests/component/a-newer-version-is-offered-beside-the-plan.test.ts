@@ -523,6 +523,7 @@ async function takeIt(): Promise<void> {
     await flushPromises();
 }
 
+// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
 describe('what taking the offer now does to the add-ons beside the plan', () => {
     test('names an add-on that ends with what it credits, and what goes to the account (Example C)', async () => {
         await aSection(aServer({ offer: { ...MORE_FOR_MORE, ...dmsEnds(4.5) } }));

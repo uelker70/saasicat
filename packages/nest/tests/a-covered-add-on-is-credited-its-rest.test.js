@@ -91,7 +91,7 @@ const credits = (account) =>
 
 describe('an add-on a change ends is credited its rest on the invoice of the change', () => {
     // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
-    // @requirement SC-PRIC-108 — No charge is paid back, except the unused rest of what ends at once
+    // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
     test('day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)', async () => {
         const { account } = await chargedInNovember();
         const changed = await changedAt(account, CHANGE, [business(), coveredLine(DMS, CHANGE)]);

@@ -86,7 +86,8 @@ const versionIn = (id) => MORE.find((version) => version.id === id) ?? versionOf
  * A tenant on `planKey` in November with `addOns` booked and charged from the
  * 1st, and the add-on route around it at `now`. `store` configures the
  * booking store (`bookingStore`); `freeze.fails` fails that many contract
- * writes; `bookings: false` leaves the add-on reading out of the route.
+ * writes; `reading: false` leaves the add-on reading out of the route;
+ * `journal: false` leaves the account out of it.
  */
 async function aTenant(
     t,
@@ -99,6 +100,7 @@ async function aTenant(
         freeze: freezeOptions = {},
         charged = true,
         reading = true,
+        journal = true,
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: NOVEMBER.getTime() });
@@ -158,7 +160,7 @@ async function aTenant(
     const addOnBookings = new AddOnsBesideAChangeService(
         store,
         bundles,
-        account.service,
+        journal ? account.service : null,
         catalogs,
         new CoveredAddOnEndService(store, account.notices),
         entitlements,
@@ -239,6 +241,7 @@ async function assertTakenBack(account, version) {
     assert.deepEqual(credits(account), []);
 }
 
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 describe('the preview of a booking names the add-ons it ends, and what each credits', () => {
     test('day 15 of 30: DMS ends with 7.50 credited, and 5.00 of the 12.50 is left to pay (Example L)', async (t) => {
         const { preview, account } = await aTenant(t);
@@ -326,8 +329,9 @@ describe('the preview of a booking names the add-ons it ends, and what each cred
     });
 });
 
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 describe('what a booking leaves running', () => {
-    test('an add-on held whole itself is refused, and nothing ends that it would otherwise end (SC-BUN-068)', async (t) => {
+    test('an add-on held whole itself is refused, and nothing ends that it would otherwise end (SC-BUN-075)', async (t) => {
         // A holds DMS; booked, DMS would hold A's DMS and B its ONLINE.
         const { preview, book, account } = await aTenant(t, { addOns: [ADD_ONS.a, ADD_ONS.b] });
 
@@ -419,9 +423,20 @@ describe('what a booking leaves running', () => {
             ],
         ]);
     });
+    test('without the journal, DMS ends and nothing is credited', async (t) => {
+        const { preview } = await aTenant(t, { journal: false });
+
+        const quoted = await preview(ADD_ONS.premium);
+
+        assert.deepEqual(endingIn(quoted), [['DMS', 'Premium Allround', 0]]);
+        assert.equal(quoted.creditCurrency, null);
+        assert.equal(quoted.dueNet, 12.5);
+    });
 });
 
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 describe('the route ends the add-ons the booking holds whole at the moment it starts', () => {
+    // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
     test('DMS ends, its end is recorded, the contract names it, and its rest is set off on one invoice (Example L)', async (t) => {
         const { book, account } = await aTenant(t);
         const dms = account.bookings[0];
@@ -630,6 +645,7 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
     });
 });
 
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 describe('undoing the cancellation of an add-on ends those it holds whole', () => {
     /**
      * Premium cancelled to 1 December beside DMS, both charged for November:

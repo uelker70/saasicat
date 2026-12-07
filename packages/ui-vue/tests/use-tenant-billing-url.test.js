@@ -145,6 +145,7 @@ test('switchToReplacement posts the version shown to /billing/retirement/switch,
     );
 });
 
+// @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
 test('taking an offer or switching early sends the add-ons the page said end, also where it said none', async () => {
     const { client, calls } = makeRecordingHttp();
     const billing = useTenantBilling({ http: client, autoLoad: false });
@@ -286,6 +287,7 @@ describe('a plan change names the version its preview showed', () => {
     });
 });
 
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 describe('a booking or the undoing of a cancellation names the add-ons the page said end', () => {
     test('a booking sends them beside the rhythm, and the preview never does', async () => {
         const { client, calls } = makeRecordingHttp();

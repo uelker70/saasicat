@@ -841,7 +841,7 @@ describe('an activation ends the add-ons its plan includes', () => {
     });
 });
 
-// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 describe('an add-on chosen in onboarding ends the add-ons booked before it that it holds whole', () => {
     test('outside a trial, DMS ends with Premium, its end is recorded and credited on the invoice of the activation', async (t) => {
         const { onboard, account } = await aTenant(t);
@@ -887,6 +887,7 @@ describe('an add-on chosen in onboarding ends the add-ons booked before it that 
     });
 });
 
+// @requirement SC-BUN-075 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('a plan is named alike where a change ends an add-on and where a booking is refused', () => {
     test('after the change to BUSINESS, booking DMS is refused naming Business, as the change said (Example A)', async (t) => {
         const tenant = await aTenant(t);

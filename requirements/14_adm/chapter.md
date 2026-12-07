@@ -1071,7 +1071,7 @@ invoices is open, a user of the tenant holding the billing permission (`SC-UI-02
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
-add-on (`SC-BUN-069`), and end either at once while a feature it holds is withdrawn
+add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn
 (`SC-CANC-024`, `SC-BUN-062`), because a tenant is never told it may not leave and refusing would
 bill it for a period it does not want; whatever it owes stays owed, and it stays read-only for as
 long as its reason holds. The third is coming back: until the deletion day of its end, and while its

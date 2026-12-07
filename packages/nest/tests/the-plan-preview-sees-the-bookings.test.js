@@ -514,6 +514,7 @@ const DMS_BOOKING = { ...YEARLY_BOOKING, id: 'sb-dms', bundleVersionId: 'bv-dms'
 // add-ons a booking holds whole is `TenantBillingModule`'s — siblings in the
 // composition an integrator boots, so only a booted container says whether the
 // one reaches the other.
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 describe('an add-on booking that holds another whole, in a real container', () => {
     test('the preview names the add-on the booking ends', async () => {
         const { moduleRef } = await bootWithBookings([DMS_BOOKING]);
