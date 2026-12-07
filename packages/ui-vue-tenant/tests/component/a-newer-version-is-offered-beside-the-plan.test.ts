@@ -326,6 +326,24 @@ describe('taking it', () => {
         expect(card()).toBeNull();
     });
 
+    test('an offer from a server that names no add-ons is taken all the same, naming none', async () => {
+        const { addOnsEnding: _none, ...offerOfAnOlderServer } = IMPROVEMENT;
+        // SAFETY: a server predating the add-on fields answers with this shape; the type says
+        // what the current one sends.
+        const server = aServer({ offer: offerOfAnOlderServer as VersionOfferWithDays });
+        await aSection(server);
+
+        takeButton().click();
+        await flushPromises();
+
+        expect(accepts(server).map((call) => [call.method, call.body])).toEqual([
+            ['POST', { planVersionId: 'pv-2' }],
+        ]);
+        expect(document.body.querySelector('[role="status"]')!.textContent!.trim()).toBe(
+            'Sie nutzen jetzt Version 2.',
+        );
+    });
+
     test('more for more asks first, and closing the question takes nothing', async () => {
         const server = aServer({ offer: MORE_FOR_MORE });
         await aSection(server);

@@ -978,10 +978,11 @@ async function onTakeVersionOffer(planVersionId: string): Promise<void> {
     offerError.value = null;
     versionSwitchNote.value = null;
     try {
-        // The add-ons the card said end with it, for the server to check.
+        // What the card said ends, for the server to check; an older server names none.
+        const shown = 'addOnsEnding' in taken ? taken.addOnsEnding : undefined;
         const result = await billing.acceptVersionOffer(
             planVersionId,
-            taken.addOnsEnding.map((addOn) => addOn.subscriptionBundleId),
+            shown?.map((addOn) => addOn.subscriptionBundleId),
         );
         const version = String(taken.offered.version);
         versionSwitchNote.value = result.immediate
