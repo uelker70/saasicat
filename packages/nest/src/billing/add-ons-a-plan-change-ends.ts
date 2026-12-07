@@ -212,6 +212,7 @@ function runningOf(
         priceNet: resolveBundlePriceNet(version, subscription.plan, billingCycle) ?? 0,
         billingCycle,
         startedAt: booking.startedAt,
+        cancelled: booking.canceledAt !== null,
     };
 }
 

@@ -747,6 +747,11 @@ _Tested by:_
         - an add-on held in part stays, and so does one with no features at all
         - an add-on that adds to a quota stays, even where its features are held whole
         - the version a booking runs on by then is the one weighed
+        - an add-on cancelled for later holds nothing for another: the one it would complete the
+          plan for stays, so no feature is lost
+        - the same pair with neither cancelled: the dearer ends, held by the plan and the other
+        - an add-on cancelled for later ends like any other where the new plan holds it whole
+        - two cancelled for later that hold each other with the plan both run to their day
     - a change of plan keeps an add-on for its quota, though the new plan holds its features
         - an add-on whose features the new plan holds whole stays for its quota, named against the
           plan
@@ -754,6 +759,7 @@ _Tested by:_
         - one whose quota adds nothing ends rather than stays, and is not named
         - a change of rhythm alone, which keeps the version, names none
         - what holds it is the plan and the add-ons that stay, never one that ends
+        - an add-on cancelled for later is not what holds the features of one kept for its quota
 - `packages/nest/tests/a-covered-add-on-is-credited-its-rest.test.js`
     - an add-on a change ends is credited its rest on the invoice of the change
         - day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)
@@ -797,6 +803,8 @@ _Tested by:_
           (Example C)
         - an add-on held twice before the change ends with it too (Example M)
         - of two that hold each other with the plan, the dearer ends and the other stays (Example N)
+        - where the other of the two is cancelled for later, it holds nothing: the dearer stays, and
+          the cancelled one ends
         - one cancelled for later ends now where the store can bring it forward
         - one held by a minimum term still ends with the change
         - on its last day, one day is credited

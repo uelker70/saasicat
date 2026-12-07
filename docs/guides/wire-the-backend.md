@@ -1508,8 +1508,11 @@ the contract and the journal read it.
 **Which add-ons end.** Every add-on running beside the plan, cancelled for later or not and whatever
 its minimum term, that the new plan holds whole together with the add-ons that stay — also one the
 old plan already held twice. Of two add-ons the new plan holds whole only each with the other, the
-dearer per month ends and the other stays, the older ending where they cost the same. These run
-on:
+dearer per month ends and the other stays, the older ending where they cost the same. An add-on
+cancelled for later is not one that stays: it is gone on its day, so nothing ends because it holds a
+feature — Suite with a document store and a calendar runs on beside a plan that brings only the
+document store, though a Calendar add-on cancelled to the end of the month holds the rest until
+then. These run on:
 
 - an add-on that brings a feature the new plan lacks, with no hint;
 - an add-on that brings a quota, which the tenant keeps; where the new plan holds its features, the

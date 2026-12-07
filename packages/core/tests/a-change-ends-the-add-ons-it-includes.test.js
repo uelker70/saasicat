@@ -13,9 +13,10 @@ import {
 
 const BUSINESS = { features: ['DMS', 'CALENDAR', 'AUDIT'] };
 const STANDARD = { features: [] };
+const BUSINESS_WITHOUT_CALENDAR = { features: ['DMS', 'AUDIT'] };
 
 let bookingNumber = 0;
-/** A booking running on the subscription: monthly, started on 1 October unless said otherwise. */
+/** A booking running on the subscription: monthly, started on 1 October, not cancelled, unless said otherwise. */
 const running = (label, features, priceNet, overrides = {}) => ({
     subscriptionBundleId: `sb-${label}-${++bookingNumber}`,
     label,
@@ -24,6 +25,7 @@ const running = (label, features, priceNet, overrides = {}) => ({
     priceNet,
     billingCycle: 'MONTHLY',
     startedAt: new Date('2026-10-01T00:00:00.000Z'),
+    cancelled: false,
     ...overrides,
 });
 
@@ -210,6 +212,55 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
             ['Archive v2'],
         );
     });
+    test('an add-on cancelled for later holds nothing for another: the one it would complete the plan for stays, so no feature is lost', () => {
+        // The plan brings DMS. Suite also grants CALENDAR, which Calendar holds
+        // only until its cancellation lands.
+        const suite = running('Suite', ['DMS', 'CALENDAR'], 15);
+        const calendar = running('Calendar', ['CALENDAR'], 10, { cancelled: true });
+        const endings = addOnsAChangeEnds({
+            target: BUSINESS_WITHOUT_CALENDAR,
+            keepsVersion: false,
+            running: [suite, calendar],
+        });
+
+        // Suite stays and holds CALENDAR, so the cancelled Calendar ends now.
+        assert.deepEqual(labels(endings), ['Calendar']);
+        assert.deepEqual(holders(endings[0].coverage), ['Suite']);
+    });
+
+    test('the same pair with neither cancelled: the dearer ends, held by the plan and the other', () => {
+        const suite = running('Suite', ['DMS', 'CALENDAR'], 15);
+        const calendar = running('Calendar', ['CALENDAR'], 10);
+        const endings = addOnsAChangeEnds({
+            target: BUSINESS_WITHOUT_CALENDAR,
+            keepsVersion: false,
+            running: [suite, calendar],
+        });
+
+        assert.deepEqual(labels(endings), ['Suite']);
+        assert.deepEqual(holders(endings[0].coverage), ['plan', 'Calendar']);
+    });
+
+    test('an add-on cancelled for later ends like any other where the new plan holds it whole', () => {
+        const dms = running('DMS', ['DMS'], 15, { cancelled: true });
+
+        assert.deepEqual(
+            labels(addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [dms] })),
+            ['DMS'],
+        );
+    });
+
+    test('two cancelled for later that hold each other with the plan both run to their day', () => {
+        const suite = running('Suite', ['DMS', 'CALENDAR'], 15, { cancelled: true });
+        const calendar = running('Calendar', ['CALENDAR', 'ARCHIVE'], 10, { cancelled: true });
+        const endings = addOnsAChangeEnds({
+            target: BUSINESS_WITHOUT_CALENDAR,
+            keepsVersion: false,
+            running: [suite, calendar],
+        });
+
+        assert.deepEqual(labels(endings), []);
+    });
 });
 
 // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
@@ -278,6 +329,22 @@ describe('a change of plan keeps an add-on for its quota, though the new plan ho
         assert.deepEqual(labels(kept), ['A', 'C']);
         assert.deepEqual(holders(kept[0].coverage), ['plan', 'C']);
         assert.deepEqual(holders(kept[1].coverage), ['A']);
+    });
+    test('an add-on cancelled for later is not what holds the features of one kept for its quota', () => {
+        // The plan holds DMS; Calendar, which holds the rest, is gone on its day.
+        const seats = running('Suite Seats', ['DMS', 'CALENDAR'], 15, { quotas: { users: 5 } });
+        const calendar = running('Calendar', ['CALENDAR', 'ARCHIVE'], 10, { cancelled: true });
+        const change = { target: BUSINESS_WITHOUT_CALENDAR, keepsVersion: false };
+
+        assert.deepEqual(
+            addOnsAChangeKeepsForTheirQuota({ ...change, running: [seats, calendar] }),
+            [],
+        );
+        const stays = running('Calendar', ['CALENDAR', 'ARCHIVE'], 10);
+        assert.deepEqual(
+            labels(addOnsAChangeKeepsForTheirQuota({ ...change, running: [seats, stays] })),
+            ['Suite Seats'],
+        );
     });
 });
 
@@ -354,5 +421,33 @@ describe('a booking ends the running add-ons it comes to hold whole', () => {
             ),
             ['DMS', 'Calendar'],
         );
+    });
+    test('an add-on cancelled for later holds nothing for another: one it would complete the booking for stays', () => {
+        // The booking brings DMS, and Calendar — cancelled, gone on its day —
+        // would be what holds the rest of Suite.
+        const suite = running('Suite', ['DMS', 'CALENDAR'], 15);
+        const calendar = running('Calendar', ['CALENDAR', 'AUDIT'], 10, { cancelled: true });
+        const endings = addOnsABookingEnds({
+            plan: STANDARD,
+            added: { label: 'DMS Plus', features: ['DMS', 'ARCHIVE'] },
+            running: [suite, calendar],
+        });
+
+        assert.deepEqual(labels(endings), []);
+    });
+
+    test('an add-on only one cancelled for later held before the booking ends with it', () => {
+        // Calendar was held twice only until Calendar Old is gone: the booking
+        // is what holds it from then on.
+        const calendar = running('Calendar', ['CALENDAR'], 10);
+        const old = running('Calendar Old', ['CALENDAR', 'AUDIT'], 12, { cancelled: true });
+        const endings = addOnsABookingEnds({
+            plan: STANDARD,
+            added: { label: 'Office', features: ['CALENDAR', 'ARCHIVE'] },
+            running: [calendar, old],
+        });
+
+        assert.deepEqual(labels(endings), ['Calendar']);
+        assert.deepEqual(holders(endings[0].coverage), ['Office']);
     });
 });

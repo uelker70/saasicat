@@ -25,6 +25,12 @@ export interface RunningAddOn extends BundleFeatureShape {
     readonly priceNet: number;
     readonly billingCycle: BillingCycle;
     readonly startedAt: Date;
+    /**
+     * Whether a cancellation is declared for it. It ends like any other where
+     * it is held whole, but holds nothing for another add-on: it is gone on a
+     * day of its own, and what ended because of it would leave a gap then.
+     */
+    readonly cancelled: boolean;
 }
 
 /** A booking that ends, and what holds every feature of it once it has. */
@@ -44,7 +50,8 @@ export interface AddOnEnding<A, H = A> {
  * where two cost the same, each against the target and the add-ons not ended
  * yet — so two add-ons that hold each other's features with the target never
  * both end, and no feature is lost. An add-on that adds to a quota, or holds a
- * feature nothing else does, stays.
+ * feature nothing else does, stays; one cancelled for later is nothing else
+ * that holds a feature (`RunningAddOn.cancelled`).
  */
 export function addOnsAChangeEnds<A extends RunningAddOn>(change: {
     readonly target: { readonly features: readonly string[] };
@@ -85,7 +92,7 @@ export function addOnsAChangeKeepsForTheirQuota<A extends RunningAddOn>(change: 
     const ended = new Set(addOnsAChangeEnds(change).map((ending) => ending.addOn));
     const staying = change.running.filter((addOn) => !ended.has(addOn));
     return [...staying].sort(dearerThenOlder).flatMap((addOn) => {
-        const others = staying.filter((other) => other !== addOn);
+        const others = holding(staying.filter((other) => other !== addOn));
         const coverage = resolveBundleCoverage(addOn, change.target.features, others);
         return coverage.covered ? [{ addOn, coverage }] : [];
     });
@@ -96,7 +103,8 @@ export function addOnsAChangeKeepsForTheirQuota<A extends RunningAddOn>(change: 
  * each the plan with the features `plan`, `added` and the add-ons that stay
  * hold whole, and that the plan and the other running add-ons did not hold
  * whole without `added`. The booking is what ends them; an add-on held twice
- * before it stays as it was.
+ * before it stays as it was — unless what held it is cancelled for later, and
+ * so holds nothing (`RunningAddOn.cancelled`).
  *
  * Whether `added` itself is held whole is not asked here: such a booking is
  * refused before anything ends (`addOnCovered`). A running booking of the
@@ -116,15 +124,21 @@ export function addOnsABookingEnds<
         (addOn) => addOn.subscriptionBundleId !== added.subscriptionBundleId,
     );
     return endingInTurn(running, (addOn, staying) => {
-        const others = running.filter((other) => other !== addOn);
+        const others = holding(running.filter((other) => other !== addOn));
         if (resolveBundleCoverage(addOn, plan.features, others).covered) return null;
         return resolveBundleCoverage<A | Z>(addOn, plan.features, [added, ...staying]);
     });
 }
 
+/** The add-ons that hold features for another: those not cancelled for later. */
+function holding<A extends RunningAddOn>(addOns: readonly A[]): A[] {
+    return addOns.filter((addOn) => !addOn.cancelled);
+}
+
 /**
- * Weighs each add-on in turn against those not ended yet, and ends it where
- * `coverageOf` finds it held whole; `null` keeps it whatever holds it.
+ * Weighs each add-on in turn against those that stay — not ended yet, and not
+ * cancelled for later — and ends it where `coverageOf` finds it held whole;
+ * `null` keeps it whatever holds it.
  */
 function endingInTurn<A extends RunningAddOn, H>(
     running: readonly A[],
@@ -134,7 +148,7 @@ function endingInTurn<A extends RunningAddOn, H>(
     const ended = new Set<A>();
     for (const addOn of [...running].sort(dearerThenOlder)) {
         if (addsToAQuota(addOn)) continue;
-        const staying = running.filter((other) => other !== addOn && !ended.has(other));
+        const staying = holding(running.filter((other) => other !== addOn && !ended.has(other)));
         const coverage = coverageOf(addOn, staying);
         if (!coverage?.covered) continue;
         ended.add(addOn);

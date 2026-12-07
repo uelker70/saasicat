@@ -534,6 +534,19 @@ describe('the preview of a plan change made now names the add-ons it ends, and w
         assert.equal(quoted.dueNet, 15);
     });
 
+    test('where the other of the two is cancelled for later, it holds nothing: the dearer stays, and the cancelled one ends', async (t) => {
+        // B is gone on 1 December. A, ended because B held its ONLINE, would
+        // leave the tenant without ONLINE from then on.
+        const tenant = await aTenant(t, { addOns: [ADD_ONS.a, ADD_ONS.b] });
+        const b = tenant.account.bookings.find((one) => one.bundleVersionId === ADD_ONS.b.id);
+        Object.assign(b, { canceledAt: utc('2026-11-10'), canceledEffectiveAt: DECEMBER });
+
+        const quoted = await tenant.preview('BUSINESS');
+
+        assert.deepEqual(endingIn(quoted), [['B', 'Business, A', 5]]);
+        assert.equal(quoted.dueNet, 20);
+    });
+
     test('one cancelled for later ends now where the store can bring it forward', async (t) => {
         const { preview } = await aTenantCancelledToDecember(t);
 
