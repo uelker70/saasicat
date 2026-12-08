@@ -1667,6 +1667,12 @@ The platform has no checkout page. Yours reads beforehand what the conclusion wi
 would. Pass the ids you showed as `addOnsEnding` to `conclude`: where it would end others by now, it
 is refused with `409 CHECKOUT_OFFER_CHANGED`, and nothing is written.
 
+The conclusion reads the add-ons running once more on its transaction, just before it writes the
+contract. Where one was booked, ended or moved to another version since its checks — in a second
+tab, say —, it is refused with `409 CHECKOUT_OFFER_CHANGED` and nothing is written; concluded again,
+its contract names what runs then. A booking takes no lock the conclusion could wait for, so one
+that lands after that read and before the commit is not seen.
+
 **Where something goes wrong.** Where an add-on's cancellation moved between what the page showed
 and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the shipped pages
 ask again. Where a store fails while the add-ons end, the ones already ended are put back and the

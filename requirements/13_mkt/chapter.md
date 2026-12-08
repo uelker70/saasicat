@@ -916,6 +916,21 @@ _Tested by:_
         - of an offer concluded for another tenant, is refused before anything is weighed
         - the conclusion ends the add-ons shown
         - a conclusion that would end others than shown is refused, and nothing is written
+    - the add-ons running, changed while an offer is concluded
+        - an add-on booked in another tab refuses the conclusion, which stays open, and nothing is
+          written
+        - concluded again, its contract names the add-on booked meanwhile
+        - on the caller’s transaction, an add-on booked meanwhile refuses it before its contract is
+          written
+        - an add-on that ended meanwhile refuses the conclusion
+        - one it ends, cancelled meanwhile for a later day it cannot be brought forward from,
+          refuses the conclusion
+        - one that runs to its own day, moved meanwhile to another day, refuses the conclusion
+        - one it ends with a contract that takes effect later, cancelled meanwhile for a day before
+          then, refuses the conclusion
+        - the offer’s own add-on, booked meanwhile in another version, refuses the conclusion
+        - one cancelled for a later day meanwhile leaves the conclusion standing, and its contract
+          names it
     - an application that composes the platform
         - concludes through it an offer that ends the running add-on it includes
 

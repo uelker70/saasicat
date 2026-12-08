@@ -62,7 +62,7 @@ import { settleNewSubscriberDetails } from '../subscriber/subscriber-details.js'
 import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { codedError } from '../errors/coded-error.js';
 import { PromoCodesService } from '../promo/promo.service.js';
-import { CheckoutOfferPricing, wireCycle } from './checkout-offer-pricing.js';
+import { CheckoutOfferPricing, type HeldByAnOffer, wireCycle } from './checkout-offer-pricing.js';
 import {
     addOnsAnOfferEndsAt,
     addOnsBesideAnOffer,
@@ -524,8 +524,8 @@ export class CheckoutOfferService {
         await this.assertFirstContract(contracts, existing.id, contractOptions);
         await this.assertBookedVersionsAgree(existing, running);
         const holds = await this.pricing.heldByTheOffer(existing);
-        const beside = addOnsBesideAnOffer(existing, holds, running);
-        const { ending } = this.endingsOf(beside, holds.plan.name, now, contractOptions);
+        const weighed = this.weighBeside(existing, holds, running, now, contractOptions);
+        const { beside, ending } = weighed;
         if (addOnsShown && !endsTheAddOnsShown({ addOnsEnding: ending }, addOnsShown)) {
             throw offerChanged(id, 'the add-ons it ends were shown');
         }
@@ -581,6 +581,22 @@ export class CheckoutOfferService {
             // wrote since the check above would otherwise run beside this one.
             await this.assertFirstContract(contracts, id, contractOptions);
             if (subscriber) await subscribers.createForTenant(tenantId, subscriber, tx);
+            // Read again, as late as it can be before the contract names them:
+            // a booking made, ended or moved since the checks, from another
+            // tab or another request, would otherwise run beside a contract
+            // that does not say what it costs, or end an add-on the customer
+            // was not shown. The booking itself takes no lock this could wait
+            // on, so one landing between this read and the commit is not seen.
+            const again = this.weighBeside(
+                existing,
+                holds,
+                await this.runningAddOnsOf(tenantId, tx),
+                now,
+                contractOptions,
+            );
+            if (!isDeepStrictEqual(asWeighed(again), asWeighed(weighed))) {
+                throw offerChanged(id, 'the add-ons running beside it were weighed');
+            }
             const contract = await contracts.create(data, tx);
             const concluded = { offer, contract };
             const handedOver = (await this.promoCodes?.handOverCheckoutHold(id, tx)) ?? false;
@@ -738,6 +754,21 @@ export class CheckoutOfferService {
         }
     }
 
+    /**
+     * What concluding `offer` does to the add-ons `running` beside it: the
+     * lines its contract names, and those it ends or leaves to their day.
+     */
+    private weighBeside(
+        offer: CheckoutOfferRow,
+        holds: HeldByAnOffer,
+        running: readonly BookedAddOn[],
+        now: Date,
+        options: { readonly effectiveFrom: Date },
+    ): WeighedBeside {
+        const beside = addOnsBesideAnOffer(offer, holds, running);
+        return { running, beside, ...this.endingsOf(beside, holds.plan.name, now, options) };
+    }
+
     /** The add-ons `beside` an offer that its conclusion ends, as of `now` or its contract's start. */
     private endingsOf(
         beside: AddOnsBesideAnOffer,
@@ -812,17 +843,20 @@ export class CheckoutOfferService {
 
     /**
      * The add-ons `tenantId` has running now, each booking with the version it
-     * is on; none where tenant billing, its bookings or the catalogue are not
+     * is on, read on `tx` where given; none where tenant billing, its bookings or the catalogue are not
      * wired, or the tenant has no subscription. A booking whose version cannot
      * be read is left out: a booked version cannot be deleted, so the row is
      * broken, and the tenant cannot repair it.
      */
-    private async runningAddOnsOf(tenantId: string): Promise<BookedAddOn[]> {
+    private async runningAddOnsOf(
+        tenantId: string,
+        tx?: TransactionContext,
+    ): Promise<BookedAddOn[]> {
         const { bundles, subscriptions, bookings } = this;
         if (!bundles || !subscriptions || !bookings) return [];
         const sub = await subscriptions.findForTenant(tenantId);
         if (!sub?.id) return [];
-        const running = await bookings.listActiveBySubscription(sub.id, new Date());
+        const running = await bookings.listActiveBySubscription(sub.id, new Date(), tx);
         const read = await Promise.all(
             running.map(async (booking) => ({
                 booking,
@@ -1004,6 +1038,31 @@ export class CheckoutOfferService {
     private isExpired(row: CheckoutOfferRow): boolean {
         return isValidUntilExpired(row.validUntil, Date.now());
     }
+}
+
+/** What a conclusion weighed of the add-ons running beside an offer, and the bookings it read. */
+interface WeighedBeside extends AddOnsAnOfferEndsAt {
+    readonly running: readonly BookedAddOn[];
+    readonly beside: AddOnsBesideAnOffer;
+}
+
+/**
+ * `weighed` as two reads are compared: each booking on its version, and the
+ * add-ons ended or left to their day, each in one order, since a store need
+ * not list the bookings in the same order twice. The lines follow from the
+ * bookings and their versions, which a booking does not change.
+ */
+function asWeighed({ running, ending, overlapping }: WeighedBeside): unknown {
+    const ordered = <T>(items: readonly T[], key: (item: T) => string): T[] =>
+        [...items].sort((a, b) => key(a).localeCompare(key(b)));
+    return {
+        bookings: ordered(
+            running.map(({ booking }) => `${booking.id} ${booking.bundleVersionId}`),
+            (entry) => entry,
+        ),
+        ending: ordered(ending, (addOn) => addOn.subscriptionBundleId),
+        overlapping: ordered(overlapping, (addOn) => addOn.subscriptionBundleId),
+    };
 }
 
 /** The later of two moments. */

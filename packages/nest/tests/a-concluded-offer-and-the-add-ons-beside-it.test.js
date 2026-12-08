@@ -132,13 +132,34 @@ async function aTenantInItsTrial(
     freezeOfJournal.freeze = contractFreezeOver(account, store, entitlements, PLAN_WORLD);
 
     const subscribers = new SubscriberService(fakeSubscriberRepo(['t1']), OFFER_CATALOG);
-    const bundles = fakeBundleRepo([...Object.values(ADD_ONS), BUSINESS_ONLY]);
+    const bundles = fakeBundleRepo([...Object.values(ADD_ONS), BUSINESS_ONLY, CALENDAR_2]);
     const invalidated = [];
+    const offers = fakeOfferRepo();
+    // A throw puts the offer back, as a database rolls back its consume. The
+    // contract store is not put back: the cases that throw after a contract
+    // is written read nothing from it afterwards.
+    const transactions = {
+        /** Runs once, ahead of the next transaction: another call in between. */
+        before: null,
+        async run(fn) {
+            const before = transactions.before;
+            transactions.before = null;
+            if (before) await before();
+            const saved = offers.snapshot();
+            try {
+                return await fn({ id: 'tx-1' });
+            } catch (error) {
+                offers.restore(saved);
+                throw error;
+            }
+        },
+    };
     const { service } = buildOfferService({
+        repo: offers,
         plans: fakePlanRepo({ versions: [PLAN_VERSION], plans: [PLAN] }),
         bundles,
         contracts: new SubscriptionContractService(account.contracts, subscribers),
-        transactions: { run: (fn) => fn({ id: 'tx-1' }) },
+        transactions,
         subscribers,
         subscriptionUsage: {
             findForTenant: async (tenantId) => (tenantId === 't1' ? account.subscription : null),
@@ -173,13 +194,16 @@ async function aTenantInItsTrial(
             currentPeriodEnd: MONTH_END,
         });
     }
-    return { account, store, service, conclude, anOffer, invalidated };
+    return { account, store, service, conclude, anOffer, invalidated, transactions };
 }
 
 /** An add-on sold beside BUSINESS alone: it cannot run beside STANDARD. */
 const BUSINESS_ONLY = addOn('bv-business-only', 'Fleet', ['FLEET'], 8, {
     compatibility: { planIds: ['BUSINESS'] },
 });
+
+/** Calendar in a second version: the same add-on as `ADD_ONS.calendar`. */
+const CALENDAR_2 = { ...ADD_ONS.calendar, id: 'bv-calendar-2', version: 2 };
 
 /** Rolls the plan and every booking on to the month from 16 December, as a renewal does. */
 function rollToDecember(account) {
@@ -722,6 +746,172 @@ describe('what the customer reads before concluding', () => {
         );
         assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
         assert.deepEqual(store.writes, []);
+    });
+});
+
+/**
+ * Runs `change` once, right after the store's first read of the add-ons
+ * running: where a request from another tab lands, between the read the
+ * conclusion is checked on and the write of its contract.
+ */
+function meanwhile(store, change) {
+    const read = store.listActiveBySubscription;
+    let changed = false;
+    store.listActiveBySubscription = async (...args) => {
+        const running = await read(...args);
+        if (!changed) {
+            changed = true;
+            await change();
+        }
+        return running;
+    };
+}
+
+/** Books `version` on the account, as the customer does in another tab. */
+const bookInAnotherTab = (account, version) =>
+    account.book({
+        bundleVersionId: version.id,
+        startedAt: new Date(),
+        currentPeriodStart: CONCLUDED,
+        currentPeriodEnd: MONTH_END,
+        createdAt: new Date(),
+    });
+
+describe('the add-ons running, changed while an offer is concluded', () => {
+    test('an add-on booked in another tab refuses the conclusion, which stays open, and nothing is written', async (t) => {
+        const { account, store, service, conclude } = await aTenantInItsTrial(
+            t,
+            DMS_BESIDE_PREMIUM,
+        );
+        meanwhile(store, () => bookInAnotherTab(account, ADD_ONS.calendar));
+
+        await assert.rejects(conclude([ADD_ONS.premium.id]), refusedWith('CHECKOUT_OFFER_CHANGED'));
+
+        assert.deepEqual(
+            (await service.list({})).map((one) => one.status),
+            ['open'],
+        );
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
+        assert.deepEqual(store.writes, []);
+    });
+
+    test('concluded again, its contract names the add-on booked meanwhile', async (t) => {
+        const { account, store, service, anOffer } = await aTenantInItsTrial(t, { running: [] });
+        const offer = await anOffer();
+        const options = { tenantId: 't1', effectiveFrom: CONCLUDED };
+        meanwhile(store, () => bookInAnotherTab(account, ADD_ONS.calendar));
+        await assert.rejects(
+            service.conclude(offer.id, options),
+            refusedWith('CHECKOUT_OFFER_CHANGED'),
+        );
+
+        const { contract } = await service.conclude(offer.id, options);
+
+        assert.deepEqual(addOnLinesOf(contract), [[ADD_ONS.calendar.id, 10]]);
+    });
+
+    test('on the caller’s transaction, an add-on booked meanwhile refuses it before its contract is written', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
+        meanwhile(store, () => bookInAnotherTab(account, ADD_ONS.calendar));
+
+        await assert.rejects(
+            conclude([ADD_ONS.premium.id], { tx: { id: 'callers-tx' } }),
+            refusedWith('CHECKOUT_OFFER_CHANGED'),
+        );
+
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
+        assert.deepEqual(store.writes, []);
+    });
+
+    test('an add-on that ended meanwhile refuses the conclusion', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t);
+        meanwhile(store, () => {
+            Object.assign(bookingOf(account, ADD_ONS.calendar), {
+                canceledAt: CONCLUDED,
+                canceledEffectiveAt: CONCLUDED,
+            });
+        });
+
+        await assert.rejects(conclude(), refusedWith('CHECKOUT_OFFER_CHANGED'));
+
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
+    });
+
+    test('one it ends, cancelled meanwhile for a later day it cannot be brought forward from, refuses the conclusion', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t, {
+            ...DMS_BESIDE_PREMIUM,
+            store: { endNow: false },
+        });
+        meanwhile(store, () => {
+            Object.assign(bookingOf(account, ADD_ONS.dms), {
+                canceledAt: CONCLUDED,
+                canceledEffectiveAt: MONTH_END,
+            });
+        });
+
+        await assert.rejects(conclude([ADD_ONS.premium.id]), refusedWith('CHECKOUT_OFFER_CHANGED'));
+
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
+    });
+
+    test('one that runs to its own day, moved meanwhile to another day, refuses the conclusion', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t, {
+            ...DMS_BESIDE_PREMIUM,
+            cancelled: {
+                [ADD_ONS.dms.id]: { canceledAt: utc('2026-11-10'), canceledEffectiveAt: MONTH_END },
+            },
+            store: { endNow: false },
+        });
+        meanwhile(store, () => {
+            bookingOf(account, ADD_ONS.dms).canceledEffectiveAt = utc('2027-01-16');
+        });
+
+        await assert.rejects(conclude([ADD_ONS.premium.id]), refusedWith('CHECKOUT_OFFER_CHANGED'));
+
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
+    });
+
+    test('one it ends with a contract that takes effect later, cancelled meanwhile for a day before then, refuses the conclusion', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
+        meanwhile(store, () => {
+            Object.assign(bookingOf(account, ADD_ONS.dms), {
+                canceledAt: CONCLUDED,
+                canceledEffectiveAt: utc('2026-12-01'),
+            });
+        });
+
+        await assert.rejects(
+            conclude([ADD_ONS.premium.id], { effectiveFrom: MONTH_END }),
+            refusedWith('CHECKOUT_OFFER_CHANGED'),
+        );
+
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
+    });
+
+    test('the offer’s own add-on, booked meanwhile in another version, refuses the conclusion', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t, { running: [] });
+        meanwhile(store, () => bookInAnotherTab(account, CALENDAR_2));
+
+        await assert.rejects(
+            conclude([ADD_ONS.calendar.id]),
+            refusedWith('CHECKOUT_OFFER_CHANGED'),
+        );
+
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
+    });
+
+    test('one cancelled for a later day meanwhile leaves the conclusion standing, and its contract names it', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t);
+        meanwhile(store, () => {
+            Object.assign(bookingOf(account, ADD_ONS.calendar), {
+                canceledAt: CONCLUDED,
+                canceledEffectiveAt: MONTH_END,
+            });
+        });
+
+        const { contract } = await conclude();
+
+        assert.deepEqual(addOnLinesOf(contract), [[ADD_ONS.calendar.id, 10]]);
     });
 });
 

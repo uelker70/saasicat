@@ -101,15 +101,20 @@ export function bookingStore(
     { endNow = true, restore = true, moved = [], refused = {}, fails = {}, tick = () => {} } = {},
 ) {
     const find = (id) => account.bookings.find((one) => one.id === id) ?? null;
+    const ownedBy = (subscriptionId) =>
+        account.bookings.filter((one) => one.subscriptionId === subscriptionId);
     const same = (a, b) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
     const writes = [];
     const store = {
         writes,
-        listBySubscription: async () => account.bookings,
-        listActiveBySubscription: async (_id, asOf = new Date()) =>
-            account.bookings.filter(
-                (one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > asOf,
-            ),
+        // A subscription's own bookings, each a row of its own, as a database
+        // reads them: a change after the read does not reach what was read.
+        listBySubscription: async (subscriptionId) =>
+            ownedBy(subscriptionId).map((one) => ({ ...one })),
+        listActiveBySubscription: async (subscriptionId, asOf = new Date()) =>
+            ownedBy(subscriptionId)
+                .filter((one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > asOf)
+                .map((one) => ({ ...one })),
         findById: async (id) => find(id),
         async cancel(id, { canceledAt, canceledEffectiveAt }) {
             if (refused[id]) throw refused[id](id);
