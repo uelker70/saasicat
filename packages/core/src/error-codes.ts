@@ -346,6 +346,13 @@ export const BILLING_ERROR_CODES = {
      * Carries how many, and the replacement's plan key and version.
      */
     RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES: 'RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES',
+    /**
+     * A hint, not a blocker: some of the subscriptions the retirement reaches
+     * hold an add-on the replacement includes whole, together with the add-ons
+     * that stay, and the move ends it on the date. Carries how many, and the
+     * replacement's plan key and version.
+     */
+    RETIREMENT_REPLACEMENT_ENDS_ADD_ONS: 'RETIREMENT_REPLACEMENT_ENDS_ADD_ONS',
     /** The replacement named is the version being retired. */
     RETIREMENT_REPLACEMENT_IS_RETIRED: 'RETIREMENT_REPLACEMENT_IS_RETIRED',
     /** No running subscription is on the version: there is nobody to tell. Carries plan key and version. */
@@ -623,6 +630,15 @@ export const BILLING_ERROR_CODES = {
      * what includes it, and its last day.
      */
     ADD_ON_OVERLAPS_UNTIL: 'ADD_ON_OVERLAPS_UNTIL',
+    /**
+     * A hint, not a refusal: a change scheduled for a later day binds a plan
+     * that, with the add-ons that stay, includes every feature of an add-on
+     * running beside it, so the add-on ends on the day the change takes
+     * effect. Scheduling cancels nothing; the add-on runs, and is paid for,
+     * until the change is made. Carries the add-on, what includes it, and the
+     * day.
+     */
+    ADD_ON_ENDS_AT_SCHEDULED_CHANGE: 'ADD_ON_ENDS_AT_SCHEDULED_CHANGE',
     /**
      * A hint: the plan a change made now binds includes every feature of an
      * add-on that adds to a quota as well, and the add-on carries on for that

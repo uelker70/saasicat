@@ -8,6 +8,7 @@
 // replacement, at that version's price, from then on. A price increase is a
 // retirement whose replacement costs more.
 
+import type { AddOnOverlappingView } from './add-ons-a-change-ends.js';
 import type { WithDays } from './days-beside-moments.js';
 import type { RetirementSwitchTerms } from './retirement-switch.js';
 import type { VersionChange } from './subscription.types.js';
@@ -51,13 +52,35 @@ export interface RetirementSide extends VersionOfferSide {
     readonly planKey: string;
 }
 
+/** An add-on the replacement includes whole, which the move ends on the date. */
+export interface AddOnEndingAtRetirement {
+    readonly subscriptionBundleId: string;
+    readonly bundleName: string;
+    /** What includes every feature of it then, by name: the plan, then each add-on that stays. */
+    readonly coveredBy: string;
+}
+
+/**
+ * What the move at the date does to the add-ons running beside the plan, as
+ * it stands when this is said: those the replacement includes whole end on the
+ * date, and one cancelled for a later day that the application's booking store
+ * cannot end sooner runs to that day, paid twice. It is an announcement, not a
+ * promise: the move decides again on the date, from the add-ons running then —
+ * one cancelled meanwhile is not ended, one booked meanwhile may be.
+ */
+export interface AddOnsAtRetirement {
+    readonly addOnsEnding: readonly AddOnEndingAtRetirement[];
+    readonly addOnsOverlapping: readonly AddOnOverlappingView[];
+}
+
 /**
  * A plan version a subscription is on is being retired, and the subscription
  * continues on the named replacement from its effective date. Sent once per
  * subscription and retirement, when the retirement is announced, and kept as
- * it was sent: the record shows what the subscriber was told, prices included.
+ * it was sent: the record shows what the subscriber was told, prices and the
+ * add-ons that end on the date included.
  */
-export interface VersionRetiredNotice {
+export interface VersionRetiredNotice extends AddOnsAtRetirement {
     readonly kind: 'version-retired';
     readonly tenantId: string;
     readonly subscriptionId: string;
@@ -127,8 +150,14 @@ export interface RetirementBlocker {
     readonly dayParams?: readonly string[];
 }
 
-/** A subscription a retirement reaches, with what it means there. */
-export interface RetirementReachedRow {
+/** Something the operator should know before announcing, which refuses nothing: shaped as a blocker. */
+export type RetirementWarning = RetirementBlocker;
+
+/**
+ * A subscription a retirement reaches, with what it means there — the add-ons
+ * the move would end on its date among it, as they stand now.
+ */
+export interface RetirementReachedRow extends AddOnsAtRetirement {
     readonly tenantId: string;
     readonly subscriptionId: string;
     readonly status: string;
@@ -164,6 +193,8 @@ export interface RetirementPreview {
     readonly skipped: readonly RetirementSkippedRow[];
     /** Empty where it may be announced as it stands. */
     readonly blockers: readonly RetirementBlocker[];
+    /** What the announcement brings about that the operator should know; refuses nothing. */
+    readonly warnings: readonly RetirementWarning[];
 }
 
 /** What an announcement did. */

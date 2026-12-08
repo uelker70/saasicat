@@ -125,6 +125,12 @@ async activate(pending: PendingRegistration, { tx }: RegistrationActivation) {
 }
 ```
 
+A conclusion on a transaction of yours cannot end the add-ons the offer includes, since it cannot
+see the commit; a tenant that signs up has none running, so its answer's `addOnsIncluded` names
+none. A path of yours that concludes on its own transaction for a tenant with add-ons running calls
+`endTheAddOnsIncluded` once it has committed
+([A concluded offer](wire-the-backend.md#an-add-on-a-change-or-a-booking-comes-to-include)).
+
 `pendingRegistrationRepository` keeps `business` and `vatIdCheck` with the billing details, and
 gives them back on every read; a JSON column for the check is enough, since
 `subscriberFromRegistration` reads its date back from text. It finds a sign-up by the gateway

@@ -520,24 +520,34 @@ describe('its preview', () => {
     }
 });
 
-describe('undoing the cancellation of an add-on, which books it again', () => {
-    /** The tenant with `bundleVersionId` booked and cancelled to end in 2099, beside `running`. */
-    async function cancelled(bundleVersionId, running = []) {
-        const tenant = await tenantOnPro(running);
-        const { id } = await tenant.bookings.add({
-            subscriptionId: SUB,
-            bundleVersionId,
-            startedAt: at('2026-02-01'),
-            minimumTermEndsAt: null,
-        });
-        await tenant.bookings.cancel(id, {
-            canceledAt: at('2026-02-02'),
-            canceledEffectiveAt: at('2099-01-01'),
-        });
-        const stillCancelled = async () => (await tenant.bookings.findById(id)).canceledAt !== null;
-        return { ...tenant, id, stillCancelled };
-    }
+/** The tenant with `bundleVersionId` booked and cancelled to end in 2099, beside `running`. */
+async function cancelled(bundleVersionId, running = []) {
+    const tenant = await tenantOnPro(running);
+    const { id } = await tenant.bookings.add({
+        subscriptionId: SUB,
+        bundleVersionId,
+        startedAt: at('2026-02-01'),
+        minimumTermEndsAt: null,
+    });
+    await tenant.bookings.cancel(id, {
+        canceledAt: at('2026-02-02'),
+        canceledEffectiveAt: at('2099-01-01'),
+    });
+    const stillCancelled = async () => (await tenant.bookings.findById(id)).canceledAt !== null;
+    return { ...tenant, id, stillCancelled };
+}
 
+/** The refusal of `bundleName`, which `coveredBy` hold whole from the move on 1 July. */
+const coveredAhead = (bundleName, coveredBy) => ({
+    code: 'BUNDLE_COVERED_ON_UPCOMING_PLAN',
+    message:
+        `From 2026-07-01, when the subscription changes, every feature of ${bundleName} is ` +
+        `included in ${coveredBy}. Booking it would mean paying for them twice.`,
+    params: { bundleName, coveredBy, from: '2026-07-01' },
+    dayParams: ['from'],
+});
+
+describe('undoing the cancellation of an add-on, which books it again', () => {
     // @requirement SC-BUN-075 — A covered add-on is refused, and one that overlaps in part is sold with a warning
     test('is refused where the plan has come to hold every feature of it', async () => {
         const tenant = await cancelled(PREMIUM.id);
@@ -577,29 +587,100 @@ describe('undoing the cancellation of an add-on, which books it again', () => {
         const refusal = await refusalOf(
             tenant.reinstate(tenant.id, { plansAhead: [ahead('BUSINESS', ['ARCHIVE'])] }),
         );
-        assert.equal(refusal.code, 'BUNDLE_COVERED_ON_UPCOMING_PLAN');
+        assert.deepEqual(refusal, coveredAhead('Archive', 'BUSINESS'));
         assert.equal(await tenant.stillCancelled(), true);
+    });
+
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
+    test('goes through once the change it was cancelled for is replaced by one to a plan that does not hold it', async () => {
+        const tenant = await cancelled(ARCHIVE.id);
+        await tenant.reinstate(tenant.id, { plansAhead: [ahead('BUSINESS', ['CORE'])] });
+        assert.equal(await tenant.stillCancelled(), false);
+    });
+});
+
+/**
+ * A scheduled change ends, on its day, every add-on its plan holds whole
+ * together with the add-ons that stay, so undoing the cancellation of such an
+ * add-on, or booking it anew, would sell what ends with the change. Both are
+ * measured as the run that makes the change measures it: the plan ahead with
+ * the add-ons still running then, of which one cancelled holds nothing. Today
+ * the tenant holds CORE alone, and Archive runs beside it; the plan ahead
+ * holds DMS.
+ */
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
+describe('an add-on a plan ahead holds whole only with an add-on that stays', () => {
+    const TODAY = { planFeatures: ['CORE'] };
+    const HOLDS_DMS = { ...TODAY, plansAhead: [ahead('BUSINESS', ['CORE', 'DMS'])] };
+
+    test('cannot have its cancellation undone', async () => {
+        const tenant = await cancelled(DMS_ARCHIVE.id, [ARCHIVE.id]);
+        assert.deepEqual(
+            await refusalOf(tenant.reinstate(tenant.id, HOLDS_DMS)),
+            coveredAhead('DMS Archive', 'BUSINESS, Archive'),
+        );
+        assert.equal(await tenant.stillCancelled(), true);
+    });
+
+    test('is not booked, and its preview gives the same refusal', async () => {
+        const tenant = await tenantOnPro([ARCHIVE.id]);
+        assert.deepEqual(
+            await refusalOf(tenant.book(DMS_ARCHIVE.id, HOLDS_DMS)),
+            coveredAhead('DMS Archive', 'BUSINESS, Archive'),
+        );
+        assert.deepEqual(await tenant.booked(), [ARCHIVE.id]);
+        const dto = await tenant.preview(DMS_ARCHIVE.id, HOLDS_DMS);
+        assert.deepEqual(dto.blockers, [coveredAhead('DMS Archive', 'BUSINESS, Archive')]);
+    });
+
+    test('has its cancellation undone where the add-on beside it ends before the move', async (t) => {
+        // On 15 May, while the add-on beside it still runs.
+        t.mock.timers.enable({ apis: ['Date'], now: NOW.getTime() });
+        const tenant = await cancelled(DMS_ARCHIVE.id, [
+            { id: ARCHIVE.id, endsAt: at('2026-06-15') },
+        ]);
+        await tenant.reinstate(tenant.id, HOLDS_DMS);
+        assert.equal(await tenant.stillCancelled(), false);
+    });
+
+    test('has its cancellation undone where the add-on beside it is cancelled for after the move, and so holds nothing', async (t) => {
+        // On 15 May, while the add-on beside it still runs.
+        t.mock.timers.enable({ apis: ['Date'], now: NOW.getTime() });
+        const tenant = await cancelled(DMS_ARCHIVE.id, [
+            { id: ARCHIVE.id, endsAt: at('2026-09-01') },
+        ]);
+        await tenant.reinstate(tenant.id, HOLDS_DMS);
+        assert.equal(await tenant.stillCancelled(), false);
+    });
+
+    test('has its cancellation undone where the plan ahead and that add-on hold it in part', async () => {
+        const tenant = await cancelled(DMS_ARCHIVE.id, [ARCHIVE.id]);
+        await tenant.reinstate(tenant.id, {
+            ...TODAY,
+            plansAhead: [ahead('BUSINESS', ['CORE', 'CALENDAR'])],
+        });
+        assert.equal(await tenant.stillCancelled(), false);
+    });
+
+    test('has its cancellation undone, and is booked, where no change is scheduled', async () => {
+        const tenant = await cancelled(DMS_ARCHIVE.id, [ARCHIVE.id]);
+        await tenant.reinstate(tenant.id, TODAY);
+        assert.equal(await tenant.stillCancelled(), false);
+        const booking = await tenantOnPro([ARCHIVE.id]);
+        await booking.book(DMS_ARCHIVE.id, TODAY);
+        assert.deepEqual(await booking.booked(), [ARCHIVE.id, DMS_ARCHIVE.id].sort());
     });
 });
 
 // @requirement SC-BUN-075 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('an add-on a plan the subscription is set to move to holds', () => {
-    const coveredAhead = (planKey) => ({
-        code: 'BUNDLE_COVERED_ON_UPCOMING_PLAN',
-        message:
-            `Every feature of this bundle is included in the ${planKey} plan, which the ` +
-            'subscription moves to with effect from 2026-07-01.',
-        params: { planKey, from: '2026-07-01' },
-        dayParams: ['from'],
-    });
-
     test('is refused where a scheduled change moves it to that plan', async () => {
         const tenant = await tenantOnPro();
         assert.deepEqual(
             await refusalOf(
                 tenant.book(ARCHIVE.id, { plansAhead: [ahead('BUSINESS', ['CORE', 'ARCHIVE'])] }),
             ),
-            coveredAhead('BUSINESS'),
+            coveredAhead('Archive', 'BUSINESS'),
         );
         assert.deepEqual(await tenant.booked(), []);
     });
@@ -611,7 +692,7 @@ describe('an add-on a plan the subscription is set to move to holds', () => {
                 plansAhead: [ahead('PRO', ['CORE', 'ARCHIVE'], { by: 'retirement' })],
             }),
         );
-        assert.deepEqual(refusal, coveredAhead('PRO'));
+        assert.deepEqual(refusal, coveredAhead('Archive', 'Pro'));
     });
 
     test('is booked where that plan holds it in part', async () => {
@@ -643,7 +724,7 @@ describe('an add-on a plan the subscription is set to move to holds', () => {
     test('is shown in the preview with the refusal the booking gives', async () => {
         const plansAhead = [ahead('BUSINESS', ['CORE', 'ARCHIVE'])];
         const dto = await (await tenantOnPro()).preview(ARCHIVE.id, { plansAhead });
-        assert.deepEqual(dto.blockers, [coveredAhead('BUSINESS')]);
+        assert.deepEqual(dto.blockers, [coveredAhead('Archive', 'BUSINESS')]);
     });
 });
 

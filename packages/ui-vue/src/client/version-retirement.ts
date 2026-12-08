@@ -155,8 +155,9 @@ export function notToldReasonParts(
 }
 
 /**
- * A blocker in the operator's language: the catalogue's sentence for its code
- * where there is one, the server's English sentence otherwise.
+ * A blocker — or a warning, which has its shape — in the operator's language:
+ * the catalogue's sentence for its code where there is one, the server's
+ * English sentence otherwise.
  */
 export function blockerText(
     blocker: RetirementBlocker,

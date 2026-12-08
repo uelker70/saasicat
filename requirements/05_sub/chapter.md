@@ -1357,11 +1357,103 @@ _Tested by:_
           the version retired ${offSale}
         - a move put back takes the change of rhythm it scheduled back to the plan it left
         - a put-back that fails outright is recorded as one refused, and the run goes on
+        - a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run
+          goes on
+        - a tenant whose subscription store throws is not moved, and the run goes on
         - a move that cannot be put back either says so in the audit log
         - a change of rhythm scheduled between the read and the write is left to the next run
         - a subscription already on the replacement is left alone
         - runs across tenants: the write is made inside the bypass
         - the quarter-hour run moves what is due after the notices, and pauses under maintenance
+
+<!-- END proof -->
+
+### SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
+
+🟢 💰 Where a retirement moves a subscription onto the replacement on its date, every add-on running
+beside the plan that the replacement holds whole together with the add-ons that stay ends on that
+date — also where the run that moves it comes later, and never before the booking began — chosen as
+a plan change made now chooses them (`SC-CHG-029`). The contract of the move names each end, and a
+period already charged for the add-on from that date is credited on the invoice of the move, beside
+the plan's period from the date: DMS at 15 a month, charged for February before the move ran, leaves
+55.00 less 15.00, so 40.00, on one invoice. An add-on cancelled for later ends on the date where the
+booking store can bring its end forward, and runs to its own day where it cannot. The operator's
+preview of a retirement counts the subscriptions that hold such an add-on as a warning
+(`RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`), not as something that stops the announcement, and the
+notice names to the subscriber the add-ons that end on the date and those that run to a day of their
+own — as they stand when it is told; what ends is read again on the date. An add-on that cannot run
+beside the replacement still stops the announcement (`SC-SUB-037`). Where the add-ons cannot be read
+or ended, or the contract of the move cannot be written, the move goes back with the add-ons already
+ended and stays due for the next run, with the audit reason `add-ons-not-ended` where that was why;
+a failure for one subscription names it and leaves the others moving.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
+    - the move at the date ends the add-ons the replacement includes
+        - DMS ends on the date, its end is recorded and named in the contract, and nothing of it is
+          charged from the date (Example H)
+        - a period of DMS charged from the date before the move is credited whole, on one invoice
+          with the replacement’s first period (Example H)
+        - a run that comes days late ends DMS on the date all the same, and credits the whole period
+          charged from it
+        - an add-on held twice before ends as well, as does one under a minimum term (Example M)
+        - one cancelled for a later day ends on the date, brought forward
+        - one cancelled for a later day that the store cannot bring forward runs to that day, and
+          nothing is recorded (N4a)
+        - one booked after the date, before a run that comes late, ends when it began and never
+          before
+        - one that ends on the date or before is left as it is
+        - an add-on the replacement ${what} runs on
+        - an add-on set to continue, from the date, on a version the replacement includes only in
+          part runs on
+        - one set to continue on that version only after the date ends on the date
+        - an add-on whose version cannot be read runs on, and the subscription moves
+        - a trial moves with DMS ended on the date, and nothing recorded or credited
+        - a second run ends nothing more and records nothing more
+    - a move whose add-ons cannot all be ended stays due
+        - where the contract cannot be written, the move and DMS go back; the next run makes both,
+          recording the end once
+        - a booking another request cancelled first leaves the subscription on the version retired
+          for the next run
+        - a store that fails leaves the subscription on the version retired with DMS running, and
+          the failure is recorded
+- `packages/nest/tests/a-retirement-takes-effect.test.js`
+    - the move at the date
+        - a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run
+          goes on
+        - a tenant whose subscription store throws is not moved, and the run goes on
+- `packages/nest/tests/an-operator-announces-a-retirement.test.js`
+    - the add-ons the replacement includes whole
+        - are counted as a warning, not a blocker, and each subscription names its add-on
+        - warn of nothing where no add-on ends: one held in part, one kept for its quota, one ending
+          by the date
+        - name one cancelled for after the date that the store cannot end sooner, with its last day,
+          and count it not
+        - hold the announcement back for nothing, and the notice tells each subscription its add-on
+          ends
+        - a notice that waited names the add-ons as they stand when it is sent
+        - a notice whose add-ons cannot be read waits for the next run, and the others go out
+        - are no reason a waiting notice waits
+- `packages/ui-vue/tests/component/an-operator-retires-a-version-in-the-cockpit.test.ts`
+    - a retirement whose replacement includes an add-on some subscriptions hold
+        - says so as a warning, not a refusal, and the announcement still goes
+        - in German, in the cockpit’s words
+        - beside a blocker, says both apart, and the blocker alone holds the announcement back
+        - says nothing where no add-on ends, from this server and from one that names no warnings
+- `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
+    - what the move on the date does to the add-ons beside the plan, if the tenant does nothing
+        - names an add-on the replacement includes, with the date it ends on and no amount
+        - names the last day of one cancelled for after the date, which runs on to it
+        - names both, the one that ends first
+        - says nothing of add-ons where none ends, from this server and from one that names none
+        - in English, as the move, not as the switch the card offers
+        - stands apart from what switching now does: on the date by itself on the card, with its
+          credit in the question
 
 <!-- END proof -->
 

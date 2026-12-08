@@ -29,6 +29,7 @@
             :format-currency="formatCurrency"
             :format-date="formatDate"
             :i18n="i18n"
+            :ends-on="addOnsEndOn"
         />
         <p class="sp-version-offer__note">{{ i18n.versionOfferNoAction }}</p>
 
@@ -70,8 +71,8 @@
 <script setup lang="ts">
 // A newer version offered beside what the tenant has — of the plan, or of an
 // add-on booked: both versions side by side, the kind of offer, when a switch
-// would take effect, what taking a plan's offer now does to the add-ons beside
-// it, and the switch. What the card compares is read off the offer by
+// would take effect, what taking a plan's offer does to the add-ons beside it
+// — at once, or on that day —, and the switch. What the card compares is read off the offer by
 // `version-offer-comparison`; taking it is the parent's, which owns the
 // request and says how it went.
 
@@ -111,10 +112,17 @@ const confirming = ref(false);
 
 const offeredVersion = computed(() => String(props.offer.offered.version));
 /**
- * What taking it now does to the add-ons beside the plan, as the offer states
- * it; an add-on's offer has none beside it.
+ * What taking it does to the add-ons beside the plan, as the offer states it;
+ * an add-on's offer has none beside it.
  */
 const addOnsOfTaking = computed(() => ('addOnsEnding' in props.offer ? props.offer : null));
+/**
+ * The day the add-ons taking it ends do so, where the switch waits for the
+ * end of the term; one taken now ends them at once, with their credit.
+ */
+const addOnsEndOn = computed(() =>
+    props.offer.class === 'takes-something-away' ? props.offer.takesEffectDays?.from : undefined,
+);
 const boundVersion = computed(() => String(props.offer.bound.version));
 const tone = computed(() => offerTone(props.offer.class));
 const addOn = computed(() => props.bundleLabel !== undefined);

@@ -1427,9 +1427,11 @@ journal writes its contract (below), and the tenant is refused with
 whose contract cannot be written stays due, and every later call of
 `PendingPlanMaterializationService.materializeDuePlanChanges` tries it again (`SC-CHG-026`). The
 platform audits it once per change and reason as `SCHEDULED_PLAN_CHANGE_FAILED`, by the actor
-`job:platform:scheduled-plan-changes`, with `reason` `contract-refused` and the contract's code, or
-`contract-not-written`. An activation in onboarding is asked the same before it is written, and
-stands where only writing its contract fails afterwards (`SC-CHG-027`). However late
+`job:platform:scheduled-plan-changes`, with `reason` `contract-refused` and the contract's code,
+`contract-not-written`, or `add-ons-not-ended` where an add-on the change ends could not be read or
+ended ([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)).
+An activation in onboarding is asked the same before it is written, and stands where only writing
+its contract fails afterwards (`SC-CHG-027`). However late
 `materializeDuePlanChanges` is called, a scheduled change takes effect at the moment it was
 scheduled for: the window it opens and its contract begin there, so a job that runs nightly, hourly
 or after an outage moves no billing day, unless a contract began while the change was due
@@ -1475,9 +1477,9 @@ tenant reads what its invoices still owe at `GET /billing/account`
 
 A tenant on Standard who pays for the DMS add-on and moves to Business, which includes DMS, does
 not pay for DMS twice and does not have to cancel it first. The same holds wherever something the
-tenant takes comes to include an add-on they pay for. Each of these ends every add-on running beside
-it that the result holds whole, and sets off what is left of the period paid for it against what
-the step costs:
+tenant takes, or a change that comes on its date, comes to include an add-on they pay for. Each of
+these ends every add-on running beside it that the result holds whole, and sets off what is left of
+a period already paid for it on the invoice of the step:
 
 - a plan change made now — `POST billing/plan`, or the plan chosen at onboarding (`SC-CHG-029`);
 - taking a newer version of the plan at once — `POST billing/version-offer/accept` —, or switching
@@ -1485,7 +1487,12 @@ the step costs:
   (`SC-CHG-030`);
 - booking an add-on — `POST billing/subscription-bundles`, or an add-on chosen at onboarding —, and
   undoing an add-on's cancellation — `POST billing/subscription-bundles/:id/reactivate`
-  (`SC-BUN-072`).
+  (`SC-BUN-072`);
+- a change scheduled for later — a plan change to the end of the term, or a newer version that takes
+  something away — on the day it takes effect, once the run makes it (`SC-CHG-031`);
+- a retirement's move onto the replacement on its date (`SC-SUB-054`);
+- a checkout offer concluded for a tenant that has add-ons running, which also names in its contract
+  every add-on running beside it that it does not include (`SC-MKT-032`).
 
 Every example runs on day 15 of a 30-day month, with DMS at 15 a month running, so 7.50 of what was
 paid for DMS is left:
@@ -1509,6 +1516,23 @@ paid for DMS is left:
   booking starts, DMS ends and the contract takes effect at one moment.
 - **Premium cancelled for later, its cancellation undone.** Nothing is charged again, so the 7.50
   for DMS go to the account.
+
+A change on a date ends the add-on at the boundary of a period, so it leaves a rest only where a
+period from that day was charged before the change was made:
+
+- **A yearly Standard to a monthly Business, scheduled on 16 November 2026 for the end of the term on
+  1 November 2027.** Scheduling it cancels nothing: DMS runs, and is charged, until 1 November 2027,
+  and ends on that day when the change is made. Where the run comes two days late and the account
+  has charged DMS's November meanwhile, its 15.00 are credited on the invoice of the change.
+- **Version 1 retired onto version 2 at 55, which includes DMS, on 1 February.** DMS ends on the
+  date. The journal charges an add-on's period without waiting for the move, so DMS's February is
+  usually charged before the move runs; it is credited beside the plan's February: 55.00 less
+  15.00, so 40.00, on one invoice.
+- **An offer of Standard with Premium, which includes DMS, concluded in a trial with DMS and a
+  Calendar add-on at 10 a month running.** The contract names the offer's lines and Calendar at
+  10.00 beside them, and its totals count Calendar, so Calendar is charged from the contract on.
+  DMS gets no line and ends once the conclusion is committed; nothing is credited, since nothing
+  charged it without a contract.
 
 **What the tenant sees, before it is taken.** Each step states the same six fields:
 `addOnsEnding` — each add-on that ends, with `bundleName`, `coveredBy` (the plan's name in the
@@ -1574,8 +1598,91 @@ then. These run on:
   (`SC-CHG-024`), which is asked first;
 - everything, where a booking is refused: an add-on held whole itself is refused with
   `BUNDLE_ALREADY_COVERED` (`SC-BUN-075`) before anything ends;
-- everything, where the change is scheduled for later — a downgrade, a version offer that takes
-  something away, which waits for the end of the term, and a retirement's move on its date.
+- everything, until a change scheduled for later is made: scheduling it cancels nothing (below);
+- everything, where a checkout offer is refused, such as for an add-on that cannot run beside the
+  offer's plan.
+
+**A change on a date.** A plan change scheduled for the end of the term — `POST billing/plan` with a
+later effect — and a newer version that takes something away — `POST billing/version-offer/accept`
+— cancel nothing when they are scheduled. `PendingPlanMaterializationService`, which makes the
+change, ends the add-ons with the moment the change takes effect (`SC-CHG-028`), also where it runs
+days late, and never before a booking began; which add-ons end it reads from those running on that
+day, not from what the preview said when the change was scheduled. `RetirementMoveService` does the
+same with a retirement's date. A change of rhythm alone ends nothing.
+
+Before the change is scheduled, the preview and the version offer name each add-on that will end in
+`addOnsEnding`, with `endsAt` the day it takes effect and `creditNet` 0, and say it with the hint
+`ADD_ON_ENDS_AT_SCHEDULED_CHANGE` (`dayParams: ['date']`); `creditCurrency` is `null` and `dueNet`
+0, as nothing is charged now. One cancelled for later that your store cannot bring forward is in
+`addOnsOverlapping`, and one that brings a quota in `addOnsKeptForTheirQuota`. `PlanChangeWizard`
+and the offer card say one sentence for each, with the day and without an amount — "DMS is included
+in Business, so your add-on ends on 2027-11-01, when the change takes effect." —, and send the ids
+they showed: `POST billing/plan` takes `addOnsEnding` too, for a change made now or later, and a
+change that would end others by now is refused with `409 SUBSCRIPTION_CHANGED`. Until the change is
+made, an add-on the plan ahead will hold whole together with the add-ons that stay is not booked,
+and its cancellation is not undone: `BUNDLE_COVERED_ON_UPCOMING_PLAN`, with `bundleName`,
+`coveredBy` and `from`.
+
+For a retirement the operator reads it before the announcement: the preview
+(`GET /admin/catalog/plan-versions/:id/retirement`) counts the subscriptions that hold such an add-on
+in `warnings`, as `RETIREMENT_REPLACEMENT_ENDS_ADD_ONS` with `count`, `planKey` and `version`, which
+the plan cockpit shows as a warning beside the blockers; it does not hold the announcement back.
+Each row of `reached` names the add-ons in `addOnsEnding` and `addOnsOverlapping`, read at that
+subscription's date. The `version-retired` notice carries the same two lists, as they stand when it
+is sent, and the tenant's retirement card says them with the date. What ends is read again on the
+date.
+
+**A concluded offer.** A tenant who booked an add-on in a trial, before any contract, keeps it when
+it concludes a checkout offer. The contract names each add-on running beside the offer that the offer
+does not name itself, after the offer's own lines, priced beside the offer's plan in the booking's
+own rhythm, and its `priceSnapshot` counts them — a monthly add-on beside a yearly offer twelve
+times. One the offer's plan and add-ons hold whole, together with the add-ons that stay, gets no
+line, and ends once the conclusion is committed: at once, or cancelled for the moment the contract
+takes effect where that is later. One cancelled for later is brought forward where your store can.
+Nothing is recorded or credited. An add-on that cannot run beside the offer's plan refuses the
+conclusion with the code a booking gets — `BUNDLE_INCOMPATIBLE_WITH_PLAN`,
+`BUNDLE_NOT_PRICED_FOR_THIS_PLAN` or `BUNDLE_CYCLE_EXCEEDS_PLAN`, 422 — before anything is written.
+
+`CheckoutOfferService.conclude` answers a `CheckoutOfferConclusion`: the offer and the contract as
+before, `addOnsIncluded` — the bookings it includes, each with what includes it — and `addOnsEnded`,
+what ending them did, in `ended` and `notEnded`. On a transaction of its own it ends them itself. **On
+a transaction of yours** (`tx`) it cannot see your commit, so it ends nothing and `addOnsEnded` is
+`null`; once you have committed, end them:
+
+```ts
+const conclusion = await checkoutOffers.conclude(offerId, { tenantId, effectiveFrom, tx }, within);
+// … your transaction commits …
+await checkoutOffers.endTheAddOnsIncluded(conclusion.addOnsIncluded);
+```
+
+A second call writes nothing and answers the same; a call for a conclusion that was not committed
+throws and ends nothing. Left out, the add-ons run on with no line in the contract, and nothing
+charges them. A tenant that signs up has no add-ons running, so its `addOnsIncluded.addOns` is
+empty.
+
+**Concluding again** for the same tenant answers the conclusion that stands, and its
+`addOnsIncluded` names what it includes and has not ended yet, weighed again as the add-ons run
+now: where the first call's store failed (`addOnsEnded.notEnded`), its process stopped after the
+commit, or your `endTheAddOnsIncluded` failed, the retry names them once more. Without `tx` it ends
+them itself; with `tx`, `addOnsEnded` is `null` again and you call `endTheAddOnsIncluded` as before.
+An add-on booked after the conclusion is not one it includes, and a retry leaves it alone; where
+nothing is left to end, `addOnsIncluded.addOns` is empty. That is also the answer once the offer's
+contract no longer stands — a later contract took its place, it was terminated, or it ran out: that
+later contract may name and charge the add-on, so neither a retry nor a late
+`endTheAddOnsIncluded` ends it, and the latter answers it as `notEnded`.
+
+The platform has no checkout page. Yours reads beforehand what the conclusion will do with
+`checkoutOffers.addOnsBesideFor(offerId, tenantId, { effectiveFrom })`: `addOnsEnding` and
+`addOnsOverlapping` as above, `addOnsRunningOn` — the lines the contract will name them with — and
+`dueNet`, the offer with those lines. It refuses an offer that is concluded or expired as concluding
+would. Pass the ids you showed as `addOnsEnding` to `conclude`: where it would end others by now, it
+is refused with `409 CHECKOUT_OFFER_CHANGED`, and nothing is written.
+
+The conclusion reads the add-ons running once more on its transaction, just before it writes the
+contract. Where one was booked, ended or moved to another version since its checks — in a second
+tab, say —, it is refused with `409 CHECKOUT_OFFER_CHANGED` and nothing is written; concluded again,
+its contract names what runs then. A booking takes no lock the conclusion could wait for, so one
+that lands after that read and before the commit is not seen.
 
 **Where something goes wrong.** Where an add-on's cancellation moved between what the page showed
 and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the shipped pages
@@ -1599,6 +1706,17 @@ request fails with that error. What else goes back depends on the step:
 - **An activation or an add-on chosen at onboarding** is not taken back: the add-ons already ended
   stay ended, the others run on, and the answer's `warnings` say that not every add-on could be
   ended.
+- **A change scheduled for later, or a retirement's move,** goes back with every add-on it ended and
+  stays due for the next run, where an add-on cannot be read or ended or the contract cannot be
+  written: the tenant keeps the add-on and every feature it grants until a later run makes the
+  change with its add-ons and its contract together (`SC-CHG-026`, `SC-SUB-031`). The audit entry —
+  `SCHEDULED_PLAN_CHANGE_FAILED` or `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says
+  `reason: 'add-ons-not-ended'` with the `error` where that was why; a booking another request moved
+  meanwhile is not recorded, and the next run decides again. A move that fails for any other reason
+  for one subscription is recorded with `reason: 'failed'` and the error, and the run moves the
+  others.
+- **A concluded offer** stands: an add-on that cannot be ended runs on with no line in the contract,
+  uncharged, and `addOnsEnded.notEnded` and the server log name it.
 
 **What your booking store needs.** `cancel` ends an add-on that is not cancelled; for one another
 request cancelled or removed first, it throws `subscriptionBundleAlreadyCancelled` or
@@ -1620,12 +1738,19 @@ provides both. The previews reckon the credit with the same rule the journal wri
 two can differ only by a day's share at a rounding edge.
 
 **Wiring.** `TenantBillingModule` provides and exports `CoveredAddOnEndService` and
-`AddOnsBesideAChangeService`; the add-on routes, onboarding, the version offer and the early switch
-inject them, and `SaaSiCatModule.forRoot` puts them in scope. A path of your own that changes the
-plan asks `addOnsAChangeEnds` from `@saasicat/core` which running add-ons the plan it binds holds
-whole, and one that books an add-on asks `addOnsABookingEnds`; either ends them the same way. It
-says of each booking it hands over whether it is `cancelled` — `canceledAt !== null` — because one
-cancelled for later holds nothing for another add-on.
+`AddOnsBesideAChangeService`; the add-on routes, onboarding, the version offer, the early switch,
+`PendingPlanMaterializationService`, `RetirementMoveService` and `VersionRetirementService` inject
+them, and `SaaSiCatModule.forRoot` puts them in scope. `CheckoutOfferService` takes
+`AddOnsBesideAChangeService` where it is in scope: a `CheckoutOfferModule` composed without
+`TenantBillingModule` ends nothing a conclusion includes. `AddOnsBesideAChangeService` reads the
+version a scheduled change names from the plan repository (`PLAN_REPOSITORY_TOKEN`); without one, a
+change that names a version stays due while an add-on runs beside it.
+
+A path of your own that changes the plan asks `addOnsAChangeEnds` from `@saasicat/core` which
+running add-ons the plan it binds holds whole, and one that books an add-on asks
+`addOnsABookingEnds`; either ends them the same way. It says of each booking it hands over whether
+it is `cancelled` — `canceledAt !== null` — because one cancelled for later holds nothing for
+another add-on.
 
 ## Invoices
 
@@ -3396,7 +3521,9 @@ beside the retired version's, how many subscriptions move on which date, and the
 reach and why (`SC-SUB-026`). The announcement asks for the second factor, and it is refused where
 the version is still on sale, the replacement is not or has no price in the rhythm a subscription is
 billed in, nobody would be reached, or a subscription was reached by another retirement within
-twelve months (`SC-SUB-025`, `SC-SUB-028`). The routes are
+twelve months (`SC-SUB-025`, `SC-SUB-028`). Subscriptions that hold an add-on the replacement includes
+whole are counted in the preview's `warnings`, which hold nothing back: the move ends that add-on on
+the date (`SC-SUB-054`). The routes are
 `GET` and `POST /admin/catalog/plan-versions/:id/retirement` and `GET /admin/catalog/version-retirements`.
 
 **What your port is handed.** One `version-retired` notice per subscription, recorded with the
@@ -3405,7 +3532,9 @@ announcement in one transaction and then sent through the same `SubscriptionNoti
 (`retired`, `replacement`, `changes`), the `billingCycle` it is billed in when the retirement takes
 effect, the `effectiveAt` instant and `lastDayToCancel` — the last whole calendar day before that
 instant in the installation's zone (`config/saas.yaml#timeZone`, UTC where the file names none), on
-which it may cancel without notice. A notice your port could not send is
+which it may cancel without notice, and `addOnsEnding` and `addOnsOverlapping`: the add-ons the move
+ends on the date and those that run to a day of their own, as they stand when it is sent. A notice
+your port could not send is
 sent by the next quarter-hourly run. A subscription hears of a version's retirement once: a second
 announcement of the same version skips the ones the first one told. The tenant's plan section
 shows the same notice beside the plan (`SC-SUB-030`).
@@ -3442,18 +3571,21 @@ subscriptions beside the retired version.
 subscription whose date has come and that is still on the retired version onto the replacement,
 keeping its period and its term (`SC-SUB-031`). A run that did not happen is caught up by the next.
 A subscription that has ended by its date is left alone, and so is one whose own scheduled change
-takes it off the version by then; a change scheduled for later survives the move. The move writes a
-successor contract, and the charge journal charges every period from the date at the replacement's
-price once that contract exists, however late it comes (`SC-PRIC-062`). Each move is audited as
-`PLAN_VERSION_RETIREMENT_MOVE` by the actor `job:platform:retirement-moves`. A move and its contract
-are one: where the contract cannot be written, the move is put back. A move that cannot be made is
-audited once as `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, tried again by every run, and shown as
-overdue beside the retired version in the plan cockpit, with the ones moved, waiting and ended
-(`SC-SUB-033`); of the ones not told yet it says why each notice waits — the retirement no longer
-reaches them, the replacement's plan could not carry their add-ons at the date, the twelve-month
-limit, or nobody has been reached yet, each counted by the first that holds it back (`SC-SUB-039`).
-With `versionNotices.includeCron: false`, call
-`VersionRetirementService.sendUndelivered(new Date())`,
+takes it off the version by then; a change scheduled for later survives the move. The move ends
+every add-on the replacement holds whole together with the add-ons that stay, on the date, and
+credits a period of it already charged from then on the invoice of the move
+([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)).
+The move writes a successor contract, and the charge journal charges every period from the date at
+the replacement's price once that contract exists, however late it comes (`SC-PRIC-062`). Each move
+is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `addOnsEnded`, by the
+actor `job:platform:retirement-moves`. A move and its contract are one: where the contract cannot be
+written, the move is put back. A move that cannot be made is audited once as
+`PLAN_VERSION_RETIREMENT_MOVE_FAILED`, tried again by every run, and shown as overdue beside the
+retired version in the plan cockpit, with the ones moved, waiting and ended (`SC-SUB-033`); of the
+ones not told yet it says why each notice waits — the retirement no longer reaches them, the
+replacement's plan could not carry their add-ons at the date, the twelve-month limit, or nobody has
+been reached yet, each counted by the first that holds it back (`SC-SUB-039`). With
+`versionNotices.includeCron: false`, call `VersionRetirementService.sendUndelivered(new Date())`,
 `RetirementReminderService.remindDue(new Date())` and `RetirementMoveService.moveDue(new Date())`
 from your own scheduler, as you call `VersionNoticeService.sendDue`. The first sends the notices an
 announcement could not send at once; a scheduler without it leaves those retirements waiting for

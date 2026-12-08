@@ -53,6 +53,19 @@ export class ChangePlanDto extends PreviewPlanChangeDto {
     @IsString()
     @IsNotEmpty()
     planVersionId?: string;
+
+    /**
+     * The bookings the page said the change ends (`addOnsEnding` of the
+     * preview it showed) — at once, or for the moment a change that waits for
+     * the end of the term takes effect — by id. Optional, and checked rather
+     * than trusted: where the change ends others by now, it is refused with
+     * `SUBSCRIPTION_CHANGED` and nothing is written.
+     */
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    @IsNotEmpty({ each: true })
+    addOnsEnding?: string[];
 }
 
 /**

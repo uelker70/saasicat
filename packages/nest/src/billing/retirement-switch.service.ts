@@ -298,7 +298,7 @@ export class RetirementSwitchService {
             // stay ended, and the journal credits them under the contract it
             // writes for the switch.
             if (await this.putBack(tenantId, sub, notice)) {
-                await this.addOnEnds?.putBack(tenantId, endedAddOns, now);
+                await this.addOnEnds?.putBack(tenantId, endedAddOns);
             }
             throw error;
         }

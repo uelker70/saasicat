@@ -181,6 +181,7 @@ export function buildOfferService(overrides = {}) {
         bookings: null,
         returns: null,
         subscriptionRows: null,
+        addOnsBeside: null,
         ...overrides,
     };
     const pricing = new CheckoutOfferPricing(
@@ -205,6 +206,7 @@ export function buildOfferService(overrides = {}) {
         deps.bookings,
         deps.returns,
         deps.subscriptionRows,
+        deps.addOnsBeside,
     );
     return { service, pricing, ...deps };
 }

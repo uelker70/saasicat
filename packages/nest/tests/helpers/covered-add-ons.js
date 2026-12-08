@@ -4,6 +4,8 @@
 // subscription store that writes what a change binds. Shared by the tests of
 // each way a change ends the add-ons it includes.
 
+import { subscriptionBundleAlreadyCancelled, subscriptionBundleGone } from '@saasicat/core';
+
 import {
     SubscriptionContractFreezeService,
     givenPlanCatalogSource,
@@ -88,26 +90,40 @@ export const pricedLine = (version, cycle = 'monthly') => ({
  * forward. `refused` maps a booking to the refusal its `cancel` throws, as an
  * adapter's does where another request cancelled or removed it first; `fails`
  * maps one to the error its `cancel` throws, as a store that is down does.
- * `add` books, and `reactivate` undoes a cancellation, as an adapter writes
- * them; each write calls `tick`, as the clock moves on between two statements.
+ * `cancel` claims only a booking that is there and uncancelled, and refuses
+ * any other as the adapters do. `add` books, and `reactivate` undoes a
+ * cancellation, as an adapter writes them; each write calls `tick`, as the
+ * clock moves on between two statements. `writes` lists every cancellation
+ * and end written, in order.
  */
 export function bookingStore(
     account,
     { endNow = true, restore = true, moved = [], refused = {}, fails = {}, tick = () => {} } = {},
 ) {
     const find = (id) => account.bookings.find((one) => one.id === id) ?? null;
+    const ownedBy = (subscriptionId) =>
+        account.bookings.filter((one) => one.subscriptionId === subscriptionId);
     const same = (a, b) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
+    const writes = [];
     const store = {
-        listBySubscription: async () => account.bookings,
-        listActiveBySubscription: async (_id, asOf = new Date()) =>
-            account.bookings.filter(
-                (one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > asOf,
-            ),
+        writes,
+        // A subscription's own bookings, each a row of its own, as a database
+        // reads them: a change after the read does not reach what was read.
+        listBySubscription: async (subscriptionId) =>
+            ownedBy(subscriptionId).map((one) => ({ ...one })),
+        listActiveBySubscription: async (subscriptionId, asOf = new Date()) =>
+            ownedBy(subscriptionId)
+                .filter((one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > asOf)
+                .map((one) => ({ ...one })),
         findById: async (id) => find(id),
         async cancel(id, { canceledAt, canceledEffectiveAt }) {
             if (refused[id]) throw refused[id](id);
             if (fails[id]) throw fails[id];
+            // Claimed only while uncancelled, as the adapters claim it.
+            if (!find(id)) throw subscriptionBundleGone(id);
+            if (find(id).canceledAt !== null) throw subscriptionBundleAlreadyCancelled(id);
             Object.assign(find(id), { canceledAt, canceledEffectiveAt });
+            writes.push(['cancel', id, canceledAt, canceledEffectiveAt]);
             tick();
             return find(id);
         },
@@ -132,6 +148,7 @@ export function bookingStore(
                 return null;
             }
             Object.assign(booking, { canceledAt: at, canceledEffectiveAt: at });
+            writes.push(['endNow', id, at]);
             return booking;
         };
     }
@@ -245,16 +262,33 @@ export function contractFreezeOver(account, store, entitlements, plans, { fails 
  * write, as it does between two statements, so a second reading of it is a
  * different moment. `takeBackFails` fails every write that puts a change back
  * (`restoresQuotedVersion`), as a store that is down does; `versionIdOf` names
- * the version a write binds.
+ * the version a write binds. A change scheduled sets the pending fields, and
+ * claims nothing where `scheduleUnclaimed`, as a row moved meanwhile does.
  */
 export function subscriptionStore(
     account,
     t,
-    { takeBackFails = false, versionIdOf = (input) => `pv-${input.planId.toLowerCase()}` } = {},
+    {
+        takeBackFails = false,
+        scheduleUnclaimed = false,
+        versionIdOf = (input) => `pv-${input.planId.toLowerCase()}`,
+    } = {},
 ) {
-    const calls = { changes: [], takenBack: [] };
+    const calls = { changes: [], takenBack: [], scheduled: [] };
     return {
         calls,
+        async schedulePlanChange(_tenantId, input) {
+            if (scheduleUnclaimed) return { claimed: false };
+            calls.scheduled.push(input);
+            Object.assign(account.subscription, {
+                pendingPlan: input.pendingPlan,
+                pendingBillingCycle: input.pendingBillingCycle,
+                pendingEffectiveAt: input.pendingEffectiveAt,
+                pendingChangeVersionId: input.pendingChangeVersionId ?? null,
+            });
+            t.mock.timers.tick(1);
+            return { claimed: true };
+        },
         async changePlanImmediate(_tenantId, input) {
             const putsBack = input.putsBack ?? null;
             if (input.restoresQuotedVersion && takeBackFails) throw new Error('connection reset');
@@ -275,6 +309,25 @@ export function subscriptionStore(
             }
             t.mock.timers.tick(1);
             return { plan: input.planId, billingCycle: input.cycle, claimed: true };
+        },
+    };
+}
+
+/**
+ * The notice store a run reads and an end is recorded into: keyed as the
+ * adapters key it, so a record already there is kept and counts nothing.
+ */
+export function noticeStoreOver(account) {
+    const keyOf = (record) =>
+        [record.tenantId, record.subscriptionId, record.kind, record.subject].join('|');
+    return {
+        listForSubscription: account.notices.listForSubscription,
+        listOfKindSince: async (kind) => account.told.filter((record) => record.kind === kind),
+        async record(records) {
+            const kept = new Set(account.told.map(keyOf));
+            const fresh = records.filter((record) => !kept.has(keyOf(record)));
+            for (const record of fresh) account.told.push({ ...record, delivery: null });
+            return fresh.length;
         },
     };
 }

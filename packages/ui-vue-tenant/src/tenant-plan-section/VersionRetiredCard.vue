@@ -21,6 +21,13 @@
             {{ i18n.versionRetiredCancel.replace('{date}', lastDayToCancel) }}
         </p>
         <p class="sp-version-retired__note">{{ i18n.versionRetiredNoAction }}</p>
+        <AddOnCredits
+            :change="atTheDate"
+            :ends-on="retirement.effectiveDays?.from"
+            :format-currency="formatCurrency"
+            :format-date="formatDate"
+            :i18n="atTheDateI18n"
+        />
 
         <div v-if="switchTerms && mayChange" class="sp-version-retired__actions">
             <TenantButton variant="solid" tone="accent" :loading="busy" @click="confirming = true">
@@ -66,9 +73,11 @@
 // The version the tenant is on is being retired: when the subscription moves
 // to the replacement, what changes, and until when it may be cancelled without
 // notice. What it says is what the subscriber was told, read off the notice.
-// Where the subscription may switch before the date, the card offers it and
-// says what it costs, and what it does to the add-ons beside the plan; taking
-// it is the section's, which owns the request.
+// What the move on the date does to the add-ons beside the plan is said with
+// what happens if the tenant does nothing; where the subscription may switch
+// before the date, the card offers it and says, in its question, what it costs
+// and what it does to the add-ons now. Taking it is the section's, which owns
+// the request.
 
 import { computed, ref, useId } from 'vue';
 import type {
@@ -78,11 +87,13 @@ import type {
 } from '@saasicat/core';
 import type { AddOnsOfAChangeShape } from '@saasicat/ui-vue';
 
+import { addOnCreditsAtRetirementI18n } from '../default-i18n.js';
 import { useTenantI18n } from '../tenant-i18n.js';
 import { useMayChangeSubscription } from '../may-change-subscription.js';
 import TenantButton from '../ui/TenantButton.vue';
 import TenantDialog from '../ui/TenantDialog.vue';
 import AddOnCredits from '../plan/AddOnCredits.vue';
+import { addOnsAtRetirement } from './add-ons-at-retirement.js';
 import VersionComparison from './VersionComparison.vue';
 import { writeDay } from '../day-as-instant.js';
 
@@ -123,6 +134,9 @@ const effectiveDate = computed(() =>
 const lastDayToCancel = computed(() =>
     writeDay(props.formatDate, props.retirement.lastDayToCancel),
 );
+
+const atTheDate = computed(() => addOnsAtRetirement(props.retirement));
+const atTheDateI18n = computed(() => addOnCreditsAtRetirementI18n(i18n.value));
 
 const lead = computed(() =>
     i18n.value.versionRetiredLead

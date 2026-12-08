@@ -170,6 +170,10 @@ export const planDetailMessages = defineMessages(
                 RETIREMENT_WITHIN_TWELVE_MONTHS:
                     '{count} dieser Abonnements wurden in den letzten zwölf Monaten schon von einer Stilllegung erreicht. Ein Abonnement wird höchstens einmal im Jahr erreicht.',
             },
+            warnings: {
+                RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
+                    '{count} dieser Abonnements halten ein Add-on, das v{version} von {planKey} ganz enthält. Es endet am Tag ihres Wechsels — geprüft wird an diesem Tag noch einmal. Ankündigen kannst du trotzdem.',
+            },
             announce: 'Ankündigen',
             mfa: 'v{version} von {planKey} für laufende Abonnements stilllegen.',
             previewChanged:
@@ -343,6 +347,10 @@ export const planDetailMessages = defineMessages(
                     '{count} of these subscriptions hold a bundle that cannot run on v{version} of {planKey}, so they cannot continue on it.',
                 RETIREMENT_WITHIN_TWELVE_MONTHS:
                     '{count} of these subscriptions were reached by a retirement within the last twelve months. A subscription is reached at most once a year.',
+            },
+            warnings: {
+                RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
+                    '{count} of these subscriptions hold an add-on that v{version} of {planKey} includes whole. It ends on the day they move — checked again on that day. You can announce all the same.',
             },
             announce: 'Announce',
             mfa: 'Retire v{version} of {planKey} for running subscriptions.',

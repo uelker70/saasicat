@@ -209,6 +209,8 @@ describe('the confirmation of a cancellation', () => {
                 billingCycle: 'MONTHLY',
                 effectiveAt: AHEAD,
                 lastDayToCancel: '2099-06-14',
+                addOnsEnding: [],
+                addOnsOverlapping: [],
             },
         });
         await openTheCancellation(aPlanServer(usage));

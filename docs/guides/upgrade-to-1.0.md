@@ -6090,8 +6090,9 @@ add-on line the contract in force does not carry. The platform's onboarding rout
 add-ons chosen and reports the covered one under `warnings`, as it reports every add-on it could not
 book; of two chosen add-ons that cover each other it leaves out the one `selectChargeableBundles`
 leaves out of the price. An add-on that a plan the subscription is already set to move to — by a
-scheduled change, or by a retirement it has been told of — includes whole is refused with
-`BUNDLE_COVERED_ON_UPCOMING_PLAN` (`planKey`, `from`).
+scheduled change, or by a retirement it has been told of — includes whole, alone or together with
+the add-ons that stay, is refused with `BUNDLE_COVERED_ON_UPCOMING_PLAN` (`bundleName`, `coveredBy`,
+`from`).
 
 Covered is measured against the plan the subscription booked, in the version it is bound to
 (`SC-SUB-024`) — not the version on sale, and not a plan a trial, a pilot or a wait on sales grants
@@ -6195,8 +6196,10 @@ paid for twice), or bookable. The judgement travels with the prices the store al
   add-on that the plan includes. A plan change made now, taking a newer plan version, the early
   switch and a booking end that add-on and credit its rest
   ([A plan change made now ends the add-ons its plan includes](#a-plan-change-made-now-ends-the-add-ons-its-plan-includes),
-  [Taking a newer version, switching early or booking ends the add-ons it includes](#taking-a-newer-version-switching-early-or-booking-ends-the-add-ons-it-includes));
-  on the other paths it runs on beside them, and is charged.
+  [Taking a newer version, switching early or booking ends the add-ons it includes](#taking-a-newer-version-switching-early-or-booking-ends-the-add-ons-it-includes)),
+  and a change scheduled for later and a retirement's move end it on their day
+  ([A change on a date or a concluded offer ends the add-ons it includes](#a-change-on-a-date-or-a-concluded-offer-ends-the-add-ons-it-includes));
+  beside a newer version of a running add-on it runs on, and is charged.
 - **What the store still reads itself**: whether an add-on's own requirements (`requiresFeatures`)
   are met is read against what the tenant is granted now, not against the plan booked. An add-on
   that a plan the subscription moves to includes reads as bookable there; its preview refuses it.
@@ -6429,9 +6432,11 @@ whole together with the add-ons that stay, and sets off what is left of the peri
 against what the change costs, on the invoice of the change (`SC-CHG-029`). Standard at 49 to
 Business at 99 on day 15 of 30, with DMS at 15 a month, costs 25.00 less 7.50 for DMS; where the
 rest is more than the change costs, the difference becomes a credit the operator pays out
-(`SC-PRIC-083`). An add-on that brings a quota runs on. A change that keeps the plan, is refused or
-is scheduled for later ends nothing. What the tenant, the operator and the account see, and the
-limits: [An add-on a change or a booking comes to include](wire-the-backend.md#an-add-on-a-change-or-a-booking-comes-to-include).
+(`SC-PRIC-083`). An add-on that brings a quota runs on. A change that keeps the plan or is refused
+ends nothing, and one scheduled for later ends it on its day
+([A change on a date or a concluded offer ends the add-ons it includes](#a-change-on-a-date-or-a-concluded-offer-ends-the-add-ons-it-includes)).
+What the tenant, the operator and the account see, and the limits:
+[An add-on a change or a booking comes to include](wire-the-backend.md#an-add-on-a-change-or-a-booking-comes-to-include).
 
 | before                                                                                     | after                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -6498,10 +6503,11 @@ asks for the preview again.
 
 - **What it does not reach**: taking a newer version of the plan, the early switch to a
   retirement's replacement and booking an add-on that includes one running end it as well, with the
-  steps in the next section. A change scheduled for later and a retirement's move on its date leave
-  it running beside the plan, and it is charged.
-- **The other hints that name a plan** — `BUNDLE_COVERED_ON_UPCOMING_PLAN`,
-  `BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN`, `BUNDLE_INCOMPATIBLE_WITH_PLAN`,
+  steps in the next section. A change scheduled for later, a retirement's move on its date and a
+  concluded checkout offer end it too, with the steps in
+  [A change on a date or a concluded offer ends the add-ons it includes](#a-change-on-a-date-or-a-concluded-offer-ends-the-add-ons-it-includes).
+- **The other hints that name a plan** — `BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN`,
+  `BUNDLE_INCOMPATIBLE_WITH_PLAN`,
   `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` and the booking preview's `REDUNDANT_FEATURES` — still name it
   by its key.
 - **Onboarding** names an add-on that should have ended but whose cancellation moved meanwhile as
@@ -6593,8 +6599,9 @@ again.
 - **A booking taken back stays visible**: in `GET billing/subscription-bundles` and on
   `MySubscriptionBundlesPage` it is a cancelled row whose cancellation took effect when it began.
   The add-on can be booked again.
-- **What it does not reach yet**: a change scheduled for later, a retirement's move on its date and
-  a newer version of a running add-on that comes to include another.
+- **What it does not reach yet**: a newer version of a running add-on that comes to include
+  another. A change scheduled for later, a retirement's move on its date and a concluded checkout
+  offer end it with the steps in the next section.
 - **Requirement identifiers** you wrote down: `SC-PRIC-109` supersedes `SC-PRIC-108`, `SC-BUN-073`
   supersedes `SC-BUN-069`, `SC-BUN-074` supersedes `SC-BUN-070` and `SC-BUN-075` supersedes
   `SC-BUN-071`; each named a plan change made now as the only step that ends an add-on it comes to
@@ -6603,6 +6610,130 @@ again.
   paths end and what your pages show are behaviour, not names. The compiler names a fixture missing
   a field and a catalogue missing a key; it does not name a constructor call without the new
   arguments, since they are optional.
+
+### A change on a date or a concluded offer ends the add-ons it includes
+
+A tenant who paid for DMS and scheduled a change to a plan that includes it, or whose version was
+retired onto a replacement that includes it, went on paying for DMS beside the new plan. A tenant
+who booked an add-on in a trial and then concluded a checkout offer kept it running, but the
+offer's contract did not name it, so nothing charged it. Now:
+
+- **A change scheduled for later** — a plan change to the end of the term, or a newer version that
+  takes something away — cancels nothing when it is scheduled. The run that makes it ends every
+  add-on the target holds whole together with the add-ons that stay, with the moment the change
+  takes effect, however late it runs, and a period of it already charged from then is credited on
+  the invoice of the change (`SC-CHG-031`). Until then the add-on runs, and is charged; where it
+  cannot be ended, the change stays due with every add-on running.
+- **A retirement's move** ends the same add-ons on its date, and credits a period already charged
+  from the date on the invoice of the move: version 2 at 55 with DMS at 15 charged for February
+  before the move ran comes to 40.00 (`SC-SUB-054`). The operator's preview warns of them, and the
+  notice names them to the subscriber.
+- **A concluded checkout offer** names in its contract every add-on running beside it that the
+  offer does not name, priced beside its plan in the booking's own rhythm, and counts it in its
+  totals; one the offer includes whole gets no line and ends once the conclusion is committed,
+  with nothing credited (`SC-MKT-032`).
+
+What the tenant, the operator and the account see, and the limits:
+[An add-on a change or a booking comes to include](wire-the-backend.md#an-add-on-a-change-or-a-booking-comes-to-include).
+
+| before                                                                                                  | after                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| an add-on a change scheduled for later will include runs on beside the new plan, and is charged         | ends when the change takes effect, on its day however late the run; a period charged from then is credited on the invoice of the change (`by.kind` `plan-change` or `version-switch`)                                                 |
+| an add-on the replacement of a retired version includes runs on after the move                          | ends on the date; a period charged from then is credited on the invoice of the move (`by.kind: 'retirement-move'`)                                                                                                                    |
+| an add-on booked before a checkout offer is concluded runs on, named in no contract, charged by nothing | named in the offer's contract after its lines, and charged from it; one the offer includes whole ends once the conclusion is committed, and nothing is credited                                                                       |
+| `conclude` again, for a conclusion that stands: `addOnsIncluded.addOns` empty                           | `addOnsIncluded` names what it includes and has not ended yet, weighed again; without `tx` it ends them, with `tx` it names them only                                                                                                 |
+| `CheckoutOfferService.conclude(…)`: `Promise<ConcludedCheckoutOffer>`                                   | `Promise<CheckoutOfferConclusion>`: `+ addOnsIncluded`, `addOnsEnded` (`null` where it concluded on your `tx`)                                                                                                                        |
+| `ConcludeCheckoutOfferOptions`                                                                          | `+ addOnsEnding?`: the ids shown; where the conclusion would end others, `409 CHECKOUT_OFFER_CHANGED`, nothing written                                                                                                                |
+| an add-on booked, ended or moved to another version while an offer is concluded                         | refused with `409 CHECKOUT_OFFER_CHANGED` before the contract is written, nothing written; concluded again, the contract names what runs then                                                                                         |
+| concluding beside a running add-on that cannot run beside the offer's plan                              | refused with the booking's code — `BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_NOT_PRICED_FOR_THIS_PLAN`, `BUNDLE_CYCLE_EXCEEDS_PLAN` (422) —, the offer stays open                                                                       |
+| `priceSnapshot` of a contract an offer is concluded into                                                | the offer's totals with the lines beside it, each counted as often as it falls due in one period of the offer's rhythm                                                                                                                |
+| `SubscriptionContractService.prepareFromOffer(…)`, `createDataFromOffer(…)`                             | an optional fourth argument `beside`: the lines of the add-ons running beside the offer, named after its own                                                                                                                          |
+| `new CheckoutOfferService(…)`                                                                           | an optional last argument, `AddOnsBesideAChangeService`; `+ endTheAddOnsIncluded(included)`, `addOnsBesideFor(offerId, tenantId, { effectiveFrom? })`                                                                                 |
+| `PlanChangePreviewDto` of a change scheduled for later                                                  | `addOnsEnding` names the add-ons that end, `endsAt` the day and `creditNet` 0, with `addOnsOverlapping`; `warnings[]` `+ ADD_ON_ENDS_AT_SCHEDULED_CHANGE` (`dayParams: ['date']`), `ADD_ON_OVERLAPS_UNTIL`, `ADD_ON_FEATURES_IN_PLAN` |
+| `VersionOfferWithDays` of an offer that takes something away                                            | the six fields name the add-ons that end on `takesEffectAt`, where they were empty                                                                                                                                                    |
+| `POST billing/plan`                                                                                     | an optional `addOnsEnding: string[]` in the body, for a change made now or later; where it ends others by now, `409 SUBSCRIPTION_CHANGED`, nothing written                                                                            |
+| `BUNDLE_COVERED_ON_UPCOMING_PLAN` `{ planKey, from }`                                                   | `{ bundleName, coveredBy, from }`, and also where the plan ahead holds the add-on only together with the add-ons that stay                                                                                                            |
+| `RetirementPreview` (`@saasicat/core`)                                                                  | `+ warnings: RetirementWarning[]`, required: `RETIREMENT_REPLACEMENT_ENDS_ADD_ONS` `{ count, planKey, version }`                                                                                                                      |
+| `RetirementReachedRow`, `VersionRetiredNotice` (`@saasicat/core`)                                       | `+ addOnsEnding: AddOnEndingAtRetirement[]`, `addOnsOverlapping: AddOnOverlappingView[]`, required                                                                                                                                    |
+| `SCHEDULED_PLAN_CHANGE_FAILED`                                                                          | `reason` `+ 'add-ons-not-ended'`, with `error`                                                                                                                                                                                        |
+| `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, `PLAN_VERSION_RETIREMENT_MOVE`                                   | `reason` `+ 'add-ons-not-ended'` and `'failed'`, with `error`; the move `+ addOnsEnded`. A move that throws for one subscription no longer stops the run                                                                              |
+| `new PendingPlanMaterializationService(…)`, `new RetirementMoveService(…)`                              | two last arguments, `AddOnsBesideAChangeService` and `CoveredAddOnEndService`, which Nest requires                                                                                                                                    |
+| `new VersionRetirementService(…)`                                                                       | a last argument, `AddOnsBesideAChangeService`, which Nest requires                                                                                                                                                                    |
+| `new AddOnsBesideAChangeService(…)`                                                                     | an optional last argument, the plan repository (`PLAN_REPOSITORY_TOKEN`)                                                                                                                                                              |
+| `CoveredAddOnEndService.putBack(tenantId, ended, at)`                                                   | `putBack(tenantId, ended)`: each booking ended carries the moment it ended                                                                                                                                                            |
+| `UseTenantBillingResult.changePlan(plan, billingCycle, planVersionId)` (`@saasicat/ui-vue`)             | an optional fourth argument `addOnsEnding`, sent only where given; the prop `changePlan` of `PlanChangeWizard` likewise                                                                                                               |
+| `RetirePreviewView`, `RetireDialogTexts` of `VersionRetireDialog` (`@saasicat/ui-vue`)                  | `+ warnings?`; the catalogue `+ planDetail.retireDialog.warnings.RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`                                                                                                                                 |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                     | `+ addOnEndsWhenChangeTakesEffect`, `addOnEndsAtRetirement`                                                                                                                                                                           |
+| `PlanChangeWizardI18n`, `AddOnCreditsI18n` (`@saasicat/ui-vue-tenant`)                                  | `+ addOnEndsWhenChangeTakesEffect`                                                                                                                                                                                                    |
+
+`addOnsAnOfferEnds`, `AddOnsAtRetirement`, `AddOnEndingAtRetirement`, `RetirementWarning` and the
+hints `ADD_ON_ENDS_AT_SCHEDULED_CHANGE` and `RETIREMENT_REPLACEMENT_ENDS_ADD_ONS` are new in
+`@saasicat/core`; `CheckoutOfferConclusion`, `AddOnsAConclusionIncludes`, `AddOnAnOfferIncludes`
+and `AddOnsBesideAnOfferView` in `@saasicat/nest/checkout-offer`; `AddOnsToEndWithAConclusion` and
+`AddOnsEndedWithAConclusion` in `@saasicat/nest/billing`. `PlanChangeWizard` and the offer card name
+each add-on that ends with the day and no amount, and send the ids they showed; the retirement card
+in `TenantPlanSection` names the add-ons the move ends with the date; the plan cockpit shows the
+retirement's warning beside its blockers. `addOnCredits` and `AddOnCredits` take an optional
+`endsOn`, `addOnCreditsAtRetirementI18n` and `addOnsAtRetirement` are new, and
+`HINTS_THE_ADD_ON_LINES_SAY` holds `ADD_ON_ENDS_AT_SCHEDULED_CHANGE`.
+
+1. **Where you conclude a checkout offer on a transaction of your own** (`tx`), call
+   `checkoutOffers.endTheAddOnsIncluded(conclusion.addOnsIncluded)` once that transaction has
+   committed, and never after it rolled back — the call then throws and ends nothing. Without it
+   the add-ons the offer includes run on with no line in the contract, uncharged beside the plan
+   that holds them. A sign-up's activation concludes for a tenant that has no add-ons yet: there
+   `addOnsIncluded.addOns` is empty and the call does nothing, but a path of yours that concludes
+   for a tenant with bookings needs it. Concluded without `tx`, the platform ends them itself.
+   Where that call fails, or your process stops before it, call `conclude` again: the conclusion
+   that stands names in `addOnsIncluded` what is still to end, and you end it as before.
+2. **Where a page of yours shows a checkout offer to a tenant that may have add-ons running**, read
+   `checkoutOffers.addOnsBesideFor(offerId, tenantId, { effectiveFrom })`, name the add-ons that end
+   and the lines that run on, and pass the ids shown as `addOnsEnding` to `conclude`; treat
+   `409 CHECKOUT_OFFER_CHANGED` as an offer that changed, and read it again. Where you compare the
+   contract's price with what you showed, compare it with that read's `dueNet`: `priceSnapshot`
+   counts the add-ons running beside the offer.
+3. **Where you consume an offer and write its contract yourself** with `prepareFromOffer` or
+   `createDataFromOffer`, pass the lines of the add-ons running beside it — `addOnsRunningOn` of
+   `addOnsBesideFor` — as `beside`, and end the ones it includes; otherwise an add-on booked before
+   runs uncharged.
+4. **Where your code builds a `CheckoutOfferConclusion`, a `RetirementPreview`, a
+   `RetirementReachedRow` or a `VersionRetiredNotice`** — a stand-in or a fixture included —, add
+   `addOnsIncluded` and `addOnsEnded`, `warnings`, or `addOnsEnding` and `addOnsOverlapping`: `[]`
+   where nothing ends. A `version-retired` notice recorded before this release carries neither list.
+5. **Where a page of your own shows the preview of a change scheduled for later or an offer that
+   takes something away**, name each add-on in `addOnsEnding` with its `endsAt` as the day it ends
+   and no amount, and the last day of each in `addOnsOverlapping`; send the ids shown as
+   `addOnsEnding` with `POST billing/plan` and `POST billing/version-offer/accept`, and treat
+   `409 SUBSCRIPTION_CHANGED` or `409 VERSION_OFFER_CHANGED` as a change that moved. Where your
+   `SubscriptionNoticePort` writes the `version-retired` mail itself, name the add-ons in
+   `addOnsEnding` that end on the date and those in `addOnsOverlapping` with their last day.
+6. **Where a catalogue of yours copies `ERROR_MESSAGES_EN` or `ERROR_MESSAGES_DE`**, add the
+   sentences of `ADD_ON_ENDS_AT_SCHEDULED_CHANGE` and `RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`, and in
+   that of `BUNDLE_COVERED_ON_UPCOMING_PLAN` replace `{planKey}` by `{bundleName}` and `{coveredBy}`.
+   **Where you read the audit log** of scheduled changes or retirement moves, expect the new
+   reasons.
+7. **Where you construct `PendingPlanMaterializationService`, `RetirementMoveService`,
+   `VersionRetirementService`, `CheckoutOfferService` or `AddOnsBesideAChangeService` by hand**,
+   pass the new last arguments from the table. Without them nothing ends on that path, and without
+   the plan repository a scheduled change that names a version stays due while an add-on runs
+   beside it. Nest injects them; `SaaSiCatModule.forRoot` puts them in scope, and a
+   `CheckoutOfferModule` composed without `TenantBillingModule` ends nothing a conclusion includes.
+   **Where your code calls `CoveredAddOnEndService.putBack`**, leave out `at`.
+8. **Where you write `TenantPlanSectionI18n`, `PlanChangeWizardI18n` or `AddOnCreditsI18n` whole**,
+   add the new keys; the compiler names them. `defaultTenantPlanSectionI18n` carries them in German
+   and English. **Where you implement `UseTenantBillingResult` yourself**, accept the optional
+   fourth argument of `changePlan`.
+
+- **A change already scheduled** before the upgrade ends its add-ons when it takes effect, like one
+  scheduled after it: the run decides on the day.
+- **What it does not reach yet**: a newer version of a running add-on that comes to include
+  another.
+- **Requirement identifiers** you wrote down: `SC-CHG-031`, `SC-SUB-054` and `SC-MKT-032` are new.
+- **No codemod step**: the one mechanical change, the argument `putBack` no longer takes, is in code
+  few applications call; the rest is behaviour — when your own transaction commits, what your pages
+  show, how your stand-ins answer. The compiler names a fixture missing a field, a catalogue
+  missing a key and a `putBack` call with `at`; it does not name a conclusion on your `tx` that is
+  never followed by `endTheAddOnsIncluded`.
 
 ## What the codemod leaves to you
 

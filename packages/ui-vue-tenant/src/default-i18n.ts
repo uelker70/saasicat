@@ -335,6 +335,18 @@ export interface TenantPlanSectionI18n {
     /** An add-on a change ends where nothing paid is left to credit: `{bundleName}`, `{coveredBy}`. */
     addOnEndsNothingToCredit: string;
     /**
+     * An add-on a change scheduled for later ends on the day it takes effect,
+     * crediting nothing: `{bundleName}`, `{coveredBy}`, `{date}`.
+     */
+    addOnEndsWhenChangeTakesEffect: string;
+    /**
+     * An add-on the replacement of a retired version includes, which ends on
+     * the day the subscription moves to it — by itself, unlike a switch the
+     * tenant takes now: `{bundleName}`, `{coveredBy}`, `{date}`. Nothing is
+     * credited, as nothing is paid for it from that day.
+     */
+    addOnEndsAtRetirement: string;
+    /**
      * An add-on cancelled for a later day that a change cannot end sooner:
      * `{bundleName}`, `{lastDay}`, `{coveredBy}`.
      */
@@ -965,6 +977,10 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     addOnEnds:
         '{bundleName} ist in {coveredBy} enthalten. Ihr Add-on endet mit diesem Wechsel, und {amount} des schon Bezahlten rechnen wir Ihnen an.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_DE.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    addOnEndsWhenChangeTakesEffect:
+        '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Add-on am {date}, wenn der Wechsel wirksam wird.',
+    addOnEndsAtRetirement:
+        '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Add-on am {date}, wenn Ihr Abonnement auf die neue Version übergeht.',
     addOnOverlaps: ERROR_MESSAGES_DE.ADD_ON_OVERLAPS_UNTIL,
     addOnDueAfterCredit: 'Nach der Anrechnung heute zu zahlen',
     addOnCreditedToAccount:
@@ -1443,6 +1459,10 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     addOnEnds:
         '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {amount} of what you paid for it.',
     addOnEndsNothingToCredit: ERROR_MESSAGES_EN.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    addOnEndsWhenChangeTakesEffect:
+        '{bundleName} is included in {coveredBy}, so your add-on ends on {date}, when the change takes effect.',
+    addOnEndsAtRetirement:
+        '{bundleName} is included in {coveredBy}, so your add-on ends on {date}, when your subscription moves to the new version.',
     addOnOverlaps: ERROR_MESSAGES_EN.ADD_ON_OVERLAPS_UNTIL,
     addOnDueAfterCredit: 'Due today after the credit',
     addOnCreditedToAccount:
@@ -1718,6 +1738,7 @@ export interface PlanChangeWizardI18n {
     subscriptionChanged: string;
     addOnEnds: string;
     addOnEndsNothingToCredit: string;
+    addOnEndsWhenChangeTakesEffect: string;
     addOnOverlaps: string;
     addOnDueAfterCredit: string;
     addOnCreditedToAccount: string;
@@ -1734,11 +1755,21 @@ export function addOnCreditsOnConfirmingI18n(i18n: TenantPlanSectionI18n): AddOn
     return {
         addOnEnds: i18n.addOnEndsOnConfirming,
         addOnEndsNothingToCredit: i18n.addOnEndsOnConfirmingNothingToCredit,
+        addOnEndsWhenChangeTakesEffect: i18n.addOnEndsWhenChangeTakesEffect,
         addOnOverlaps: i18n.addOnOverlaps,
         addOnDueAfterCredit: i18n.addOnDueAfterCredit,
         addOnCreditedToAccount: i18n.addOnCreditedToAccount,
         issueMessages: i18n.issueMessages,
     };
+}
+
+/**
+ * The sentences a retirement's card says of the add-ons the move on its date
+ * ends: on that day, as the move does it by itself, not as "the change" — the
+ * card offers a switch of its own, which ends them now. The rest read the same.
+ */
+export function addOnCreditsAtRetirementI18n(i18n: TenantPlanSectionI18n): AddOnCreditsI18n {
+    return { ...i18n, addOnEndsWhenChangeTakesEffect: i18n.addOnEndsAtRetirement };
 }
 
 /**
@@ -1815,6 +1846,7 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         subscriptionChanged: i18n.wizardSubscriptionChanged,
         addOnEnds: i18n.addOnEnds,
         addOnEndsNothingToCredit: i18n.addOnEndsNothingToCredit,
+        addOnEndsWhenChangeTakesEffect: i18n.addOnEndsWhenChangeTakesEffect,
         addOnOverlaps: i18n.addOnOverlaps,
         addOnDueAfterCredit: i18n.addOnDueAfterCredit,
         addOnCreditedToAccount: i18n.addOnCreditedToAccount,

@@ -1,4 +1,11 @@
-import { HttpException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+    ConflictException,
+    HttpException,
+    Inject,
+    Injectable,
+    Logger,
+    Optional,
+} from '@nestjs/common';
 import {
     installationZoneOf,
     type ImmediatePlanChangeInput,
@@ -23,7 +30,20 @@ import {
     type PendingPlanQueryPort,
 } from './tenant-billing.tokens.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
-import { freezeOrPutBack, type PlanChangeTerms } from './contract-or-take-back.js';
+import {
+    freezeOrPutBack,
+    takeBackPlanChange,
+    type ContractOrTakeBackPorts,
+    type PlanChangeMade,
+    type PlanChangeTerms,
+} from './contract-or-take-back.js';
+import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
+import {
+    CoveredAddOnEndService,
+    endWithTheChange,
+    type EndedBooking,
+} from './end-covered-add-ons.js';
 import { rhythmTheChangeLandsIn } from './scheduled-change.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
@@ -45,6 +65,19 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 // back, its change still scheduled — so the change stays due, and the next run
 // makes both.
 //
+// An add-on the plan the change binds holds whole, together with the add-ons
+// that stay, ends when the change takes effect — at the moment it was
+// scheduled for, however late the run comes — and not before: scheduling
+// cancels nothing, so until the new plan is there the add-on runs, is paid
+// for, and nothing is lost where the change stays due. Which add-ons end is
+// decided here, from those running at that moment; what the preview said when
+// the change was scheduled was an announcement. Each end is recorded, the
+// contract of the change names it, and the journal credits a period of it
+// already charged from that moment on the invoice of the change. The change,
+// its add-ons and its contract are one: where an add-on cannot be ended — a
+// booking that moved meanwhile, a store that fails — or the contract cannot be
+// written, the change goes back with every add-on it ended, and stays due.
+//
 // The service is opt-in: it is only registered if the consumer provides a
 // `pendingPlanQueryPort`. The cron trigger (timing) is supplied by the
 // consumer — it calls `materializeDuePlanChanges()`.
@@ -59,6 +92,7 @@ type ChangeFailure =
           readonly code: string | null;
           readonly params?: unknown;
       }
+    | { readonly reason: 'add-ons-not-ended'; readonly error: string }
     | { readonly reason: 'contract-not-written'; readonly putBack: boolean };
 
 @Injectable()
@@ -98,6 +132,13 @@ export class PendingPlanMaterializationService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // Both provided by the module that provides this run, so required in
+        // the container: a change that weighs no add-on, or cannot end one,
+        // ends none. Null only in a service constructed directly.
+        @Inject(AddOnsBesideAChangeService)
+        private readonly addOns: AddOnsBesideAChangeService | null = null,
+        @Inject(CoveredAddOnEndService)
+        private readonly addOnEnds: CoveredAddOnEndService | null = null,
     ) {}
 
     /**
@@ -196,6 +237,13 @@ export class PendingPlanMaterializationService {
             await this.failed(change, read, refusalOf(error));
             return 'left-due';
         }
+        let addOns: AddOnsOfAPlanChange;
+        try {
+            addOns = await this.addOnsAt(change, read, from, timeZone);
+        } catch (error) {
+            await this.failed(change, read, { reason: 'add-ons-not-ended', error: String(error) });
+            return 'left-due';
+        }
         const write: ImmediatePlanChangeInput = {
             planId: change.pendingPlan,
             cycle,
@@ -220,28 +268,96 @@ export class PendingPlanMaterializationService {
         }
         this.entitlements.invalidateTenant(change.tenantId);
         if (!read) return 'applied';
-        const outcome = await freezeOrPutBack(
-            {
-                contractFreeze: this.contractFreeze,
-                writes: this.subscriptionWrite,
-                entitlements: this.entitlements,
-                logger: this.logger,
-            },
-            change.tenantId,
-            terms,
-            {
-                read,
-                wrote: write,
-                boundAfter: versionBoundBy(change, read),
-                what: 'a scheduled plan change',
-            },
-        );
+        const ports: ContractOrTakeBackPorts = {
+            contractFreeze: this.contractFreeze,
+            writes: this.subscriptionWrite,
+            entitlements: this.entitlements,
+            logger: this.logger,
+        };
+        const made: PlanChangeMade = {
+            read,
+            wrote: write,
+            boundAfter: versionBoundBy(change, read),
+            what: 'a scheduled plan change',
+        };
+        const ended = await this.endAddOns(change, read, addOns, from, ports, made);
+        if (ended === 'left-due') return 'left-due';
+        const outcome = await freezeOrPutBack(ports, change.tenantId, terms, {
+            ...made,
+            putsBackWithIt: () =>
+                this.addOnEnds?.putBack(change.tenantId, ended) ?? Promise.resolve(),
+        });
         if (outcome.written) return 'applied';
         await this.failed(change, read, {
             reason: 'contract-not-written',
             putBack: outcome.takenBack,
         });
         return 'left-due';
+    }
+
+    /**
+     * The add-ons the plan `change` binds holds whole at `at`, the moment it
+     * takes effect, with those that stay — read before anything is written.
+     * None where the subscription could not be read: then nothing could be
+     * put back either.
+     */
+    private async addOnsAt(
+        change: DuePendingPlanChange,
+        read: SubscriptionUsageRecord | null,
+        at: Date,
+        zone: string,
+    ): Promise<AddOnsOfAPlanChange> {
+        if (!this.addOns || !read) return noAddOnsOf(0);
+        return this.addOns.ofADueChange({
+            tenantId: change.tenantId,
+            subscription: read,
+            at,
+            zone,
+        });
+    }
+
+    /**
+     * Ends the add-ons `addOns` names at `at`, once the change is written, and
+     * answers the bookings ended — or, where one moved meanwhile or a store
+     * failed, puts those back and the change with them, and answers that it
+     * stays due: the next run decides a booking that moved afresh, and a
+     * failure is audited. Where the change cannot be put back, it stands with
+     * every add-on running, and its contract is written next.
+     */
+    private async endAddOns(
+        change: DuePendingPlanChange,
+        read: SubscriptionUsageRecord,
+        addOns: AddOnsOfAPlanChange,
+        at: Date,
+        ports: ContractOrTakeBackPorts,
+        made: PlanChangeMade,
+    ): Promise<readonly EndedBooking[] | 'left-due'> {
+        const planKey = change.pendingPlan;
+        try {
+            return await endWithTheChange(
+                this.addOnEnds,
+                ports,
+                {
+                    tenantId: change.tenantId,
+                    subscriptionId: read.id ?? null,
+                    addOns: addOns.addOnsEnding,
+                    at,
+                    by:
+                        planKey === read.plan
+                            ? { kind: 'version-switch', planKey }
+                            : { kind: 'plan-change', planKey },
+                    recorded: true,
+                },
+                {
+                    what: made.what,
+                    takeBack: () => takeBackPlanChange(ports, change.tenantId, made),
+                },
+            );
+        } catch (error) {
+            if (error instanceof ConflictException) return 'left-due';
+            await this.failed(change, read, { reason: 'add-ons-not-ended', error: String(error) });
+            return 'left-due';
+        }
     }
 
     /**
@@ -377,7 +493,11 @@ function auditKeyOf(
         change.pendingBillingCycle ?? null,
         read?.pendingEffectiveAt?.toISOString() ?? null,
         failure.reason,
-        failure.reason === 'contract-refused' ? failure.code : failure.putBack,
+        failure.reason === 'contract-refused'
+            ? failure.code
+            : failure.reason === 'contract-not-written'
+              ? failure.putBack
+              : null,
     ]);
 }
 

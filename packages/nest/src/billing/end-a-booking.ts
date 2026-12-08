@@ -65,13 +65,17 @@ function movedMeanwhile(error: unknown): boolean {
  * moved since it was read, and nothing was written: `endNow` claims nothing,
  * or `cancel` refuses a booking another request cancelled or removed first.
  * Any other failure of the store is thrown. The caller has asked
- * `canBringForward` for a declared end.
+ * `canBringForward` for a declared end. `canceledAt` is when a cancellation
+ * written now is declared: `at`, unless a booking is cancelled now for a
+ * later moment. An end brought forward is declared at `at`, as `endNow`
+ * writes both fields.
  */
 export async function endBookingAt(
     bookings: Pick<SubscriptionBundleRepository, 'cancel' | 'endNow'>,
     booking: SubscriptionBundleRecord,
     declared: Date | null,
     at: Date,
+    canceledAt: Date = at,
 ): Promise<boolean> {
     if (declared) {
         const ended = await bookings.endNow!(booking.id, {
@@ -81,7 +85,7 @@ export async function endBookingAt(
         return Boolean(ended);
     }
     try {
-        await bookings.cancel(booking.id, { canceledAt: at, canceledEffectiveAt: at });
+        await bookings.cancel(booking.id, { canceledAt, canceledEffectiveAt: at });
     } catch (error) {
         if (movedMeanwhile(error)) return false;
         throw error;

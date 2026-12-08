@@ -119,6 +119,7 @@
                         :format-currency="formatCurrency"
                         :format-date="formatDate"
                         :i18n="i18n"
+                        :ends-on="addOnsEndOn"
                         class="sp-wizard__add-ons"
                     />
 
@@ -295,6 +296,7 @@
                         :format-currency="formatCurrency"
                         :format-date="formatDate"
                         :i18n="i18n"
+                        :ends-on="addOnsEndOn"
                     />
                     <div class="sp-wizard__price-row">
                         <span>{{ recurringFromLabel }}</span>
@@ -405,11 +407,16 @@ interface Props {
     isFractionalQuota?: (key: string) => boolean;
     /** Preview caller (passed through from the consumer composable). */
     previewPlanChange: (plan: string, cycle: BillingCycleStr) => Promise<PlanChangePreviewShape>;
-    /** `planVersionId` is the shown preview's `target.planVersionId`. */
+    /**
+     * `planVersionId` is the shown preview's `target.planVersionId`;
+     * `addOnsEnding` the ids of the add-ons it said end, left out where it
+     * named none, as a server predating them does.
+     */
     changePlan: (
         plan: string,
         cycle: BillingCycleStr,
         planVersionId: string | null,
+        addOnsEnding?: readonly string[],
     ) => Promise<void>;
     i18n: PlanChangeWizardI18n;
 }
@@ -590,6 +597,15 @@ const recurringFromLabel = computed(() => {
     return props.i18n.confirmRecurringNext;
 });
 
+/**
+ * The day each add-on the change ends does so, where the change waits for one:
+ * the day it takes effect. A change made now ends them at once, with their
+ * credit.
+ */
+const addOnsEndOn = computed(() =>
+    preview.value && !preview.value.isImmediate ? preview.value.effectiveDays?.from : undefined,
+);
+
 /** The preview's hints, less those the add-on lines above them say already. */
 const hints = computed(() =>
     (preview.value?.warnings ?? []).filter((hint) => !HINTS_THE_ADD_ON_LINES_SAY.has(hint.code)),
@@ -748,11 +764,13 @@ async function submit() {
     submitting.value = true;
     submitError.value = null;
     try {
-        await props.changePlan(
-            targetPlan.value,
-            targetCycle.value,
-            preview.value.target.planVersionId ?? null,
-        );
+        const version = preview.value.target.planVersionId ?? null;
+        // The add-ons the preview said end, for the server to check; a preview
+        // that named none, as one of an older server, sends nothing.
+        const shown = preview.value.addOnsEnding?.map((addOn) => addOn.subscriptionBundleId);
+        await (shown === undefined
+            ? props.changePlan(targetPlan.value, targetCycle.value, version)
+            : props.changePlan(targetPlan.value, targetCycle.value, version, shown));
         emit('submitted');
         close();
     } catch (err) {

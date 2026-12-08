@@ -117,6 +117,7 @@ import {
 import { freezeOrTakeBack, takeBackPlanChange } from './contract-or-take-back.js';
 import { CoveredAddOnEndService, endWithTheChange } from './end-covered-add-ons.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
 import {
     agreementNamed,
     type AgreementSettings,
@@ -746,6 +747,11 @@ export class TenantBillingController {
             code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
             message: 'This subscription changed while the request was being decided. Reload it.',
         };
+        // What the subscriber agreed to is what the page showed them: a change
+        // that ends other add-ons by now is refused before anything is written.
+        if (dto.addOnsEnding && !endsTheAddOnsShown(decision, dto.addOnsEnding)) {
+            throw new ConflictException(changedUnderneath);
+        }
 
         if (decision.isImmediate) {
             const wasTrial = sub.status === 'TRIAL';
@@ -872,7 +878,7 @@ export class TenantBillingController {
                     {
                         ...made,
                         putsBackWithIt: () =>
-                            this.coveredAddOnEnds?.putBack(tenantId, endedAddOns, at) ??
+                            this.coveredAddOnEnds?.putBack(tenantId, endedAddOns) ??
                             Promise.resolve(),
                     },
                     () => recordChange({ contractWritten: false }),

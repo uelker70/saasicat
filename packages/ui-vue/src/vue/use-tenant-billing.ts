@@ -223,9 +223,10 @@ export interface AddOnKeptForItsQuotaShape {
 }
 
 /**
- * What a change made now does to the add-ons beside it, with the amounts the
- * server worked out: what each ending add-on is credited, what is left to pay
- * and what is credited to the account. A page writes these, it never sums them.
+ * What a change does to the add-ons beside it, with the amounts the server
+ * worked out: what each ending add-on is credited, what is left to pay and what
+ * is credited to the account. A change scheduled for later ends them on the day
+ * it takes effect and credits nothing. A page writes these, it never sums them.
  * The lists are read-only, so the server's own answer types fit them.
  *
  * Optional because a server predating them answers without; a reader without
@@ -662,12 +663,17 @@ export interface UseTenantBillingResult {
      * Changes the plan. `planVersionId` is the preview's `target.planVersionId`:
      * the server changes only while that is still the version on sale, and
      * refuses with `PLAN_CHANGE_QUOTE_CHANGED`, carrying the current
-     * `preview`, when it is not.
+     * `preview`, when it is not. `addOnsEnding` are the ids of the add-ons the
+     * preview said end with it (`preview.addOnsEnding`) — at once, or on the
+     * day a scheduled change takes effect — sent for the server to check;
+     * refused with `SUBSCRIPTION_CHANGED` when the change ends others by now.
+     * Left out where the preview named none, as one of a server predating them.
      */
     changePlan: (
         plan: string,
         billingCycle: BillingCycleStr,
         planVersionId: string | null,
+        addOnsEnding?: readonly string[],
     ) => Promise<void>;
     /**
      * A newer version of the tenant's plan, beside the one the subscription is
@@ -983,18 +989,19 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         plan: string,
         billingCycle: BillingCycleStr,
         planVersionId: string | null,
+        addOnsEnding?: readonly string[],
     ) {
         // No timing in the body. The server decides when a change lands from
         // the plan direction, the cycle direction and the minimum term — none
         // of which a browser can see, and all of which it used to be trusted to
         // report back. A caller that sent `effectiveImmediately: true` could
         // end a term it was inside.
+        const bound =
+            planVersionId === null ? { plan, billingCycle } : { plan, billingCycle, planVersionId };
         await fetchOrThrow('/plan', {
             method: 'POST',
             body:
-                planVersionId === null
-                    ? { plan, billingCycle }
-                    : { plan, billingCycle, planVersionId },
+                addOnsEnding === undefined ? bound : { ...bound, addOnsEnding: [...addOnsEnding] },
         });
         await reload();
     }

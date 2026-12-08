@@ -285,6 +285,26 @@ describe('a plan change names the version its preview showed', () => {
         const change = calls.find((c) => c.method === 'POST');
         assert.deepEqual(change.body, { plan: 'STARTER', billingCycle: 'YEARLY' });
     });
+
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
+    test('the add-ons the preview said end go beside it, an empty list too', async () => {
+        const { client, calls } = makeRecordingHttp();
+        const billing = useTenantBilling({ http: client, autoLoad: false });
+        await billing.changePlan('BUSINESS', 'MONTHLY', 'plv-2', ['booking-dms']);
+        await billing.changePlan('STARTER', 'YEARLY', null, []);
+        assert.deepEqual(
+            calls.filter((c) => c.method === 'POST').map((c) => c.body),
+            [
+                {
+                    plan: 'BUSINESS',
+                    billingCycle: 'MONTHLY',
+                    planVersionId: 'plv-2',
+                    addOnsEnding: ['booking-dms'],
+                },
+                { plan: 'STARTER', billingCycle: 'YEARLY', addOnsEnding: [] },
+            ],
+        );
+    });
 });
 
 // @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest

@@ -3,14 +3,18 @@
 // a booking is the occasion to hold whole (`addOnsABookingEnds`), and the
 // unused rest of what was charged for them is credited on the invoice of the
 // change; one cancelled for later that the store cannot end sooner runs on,
-// paid twice; one that adds to a quota stays for it. Read for the preview, which the route writes from, so
-// both name the same bookings — and credited by the derivation that writes.
+// paid twice; one that adds to a quota stays for it. A change scheduled for a
+// later moment names the add-ons that will end when it takes effect, and
+// credits nothing (`addOnsOfAScheduledChange`); the run that makes it reads
+// them again on that day. Read for the preview, which the route writes from,
+// so both name the same bookings — and credited by the derivation that writes.
 
 import {
     BILLING_ERROR_CODES,
     addOnsABookingEnds,
     addOnsAChangeEnds,
     addOnsAChangeKeepsForTheirQuota,
+    dayInZone,
     daysAround,
     sumToCents,
     toCents,
@@ -26,6 +30,7 @@ import {
 } from '@saasicat/core';
 
 import { holdersNamed, type Named } from './add-on-covered.js';
+import { scheduledSwitchOf } from './add-on-fits-plan.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
@@ -152,19 +157,64 @@ export async function addOnsOfAPlanChange(
 ): Promise<AddOnsOfAPlanChange> {
     const running = await runningAt(ports, change);
     const weighed = { target: change.target, keepsVersion: change.keepsVersion, running };
-    const addOnsKeptForTheirQuota = addOnsAChangeKeepsForTheirQuota(weighed).map(
-        ({ addOn, coverage }) => ({
-            subscriptionBundleId: addOn.subscriptionBundleId,
-            bundleName: addOn.label,
-            coveredBy: holdersNamed(change.target.name, coverage),
-        }),
-    );
     return creditedEndings(ports, change, {
         endings: addOnsAChangeEnds(weighed),
         holderName: change.target.name,
-        addOnsKeptForTheirQuota,
+        addOnsKeptForTheirQuota: keptForTheirQuota(weighed, change.target.name),
         endingHint: changeEndingHint,
     });
+}
+
+/** The add-ons a change leaves running for their quota alone, named against `targetName`. */
+function keptForTheirQuota(
+    weighed: {
+        readonly target: { readonly features: readonly string[] };
+        readonly keepsVersion: boolean;
+        readonly running: readonly Running[];
+    },
+    targetName: string,
+): AddOnKeptForItsQuotaView[] {
+    return addOnsAChangeKeepsForTheirQuota(weighed).map(({ addOn, coverage }) => ({
+        subscriptionBundleId: addOn.subscriptionBundleId,
+        bundleName: addOn.label,
+        coveredBy: holdersNamed(targetName, coverage),
+    }));
+}
+
+/**
+ * What a change scheduled for a later moment — `change.at`, when it takes
+ * effect — does to the add-ons that will run beside it then: those the plan it
+ * binds holds whole with the add-ons that stay end at that moment, one
+ * cancelled for later that the store cannot bring forward runs on to its own
+ * day, paid twice, and one that adds to a quota stays for it. An add-on
+ * cancelled for that moment or earlier is gone by then and is not named.
+ * Nothing is credited here: read ahead, for a preview or an offer, it is an
+ * announcement, and nothing is charged now; read on the day, by the run that
+ * makes the change, it names what that run ends, and the account credits a
+ * period already charged from then.
+ */
+export async function addOnsOfAScheduledChange(
+    ports: AddOnsOfAPlanChangePorts,
+    change: PlanChangeBesideAddOns,
+): Promise<AddOnsOfAPlanChange> {
+    const date = dayInZone(change.at, change.zone);
+    const running = await runningAt(ports, change);
+    const weighed = { target: change.target, keepsVersion: change.keepsVersion, running };
+    return creditedEndings(
+        { ...ports, charges: null },
+        { ...change, chargeNet: 0 },
+        {
+            endings: addOnsAChangeEnds(weighed),
+            holderName: change.target.name,
+            addOnsKeptForTheirQuota: keptForTheirQuota(weighed, change.target.name),
+            endingHint: (bundleName, coveredBy) => ({
+                code: BILLING_ERROR_CODES.ADD_ON_ENDS_AT_SCHEDULED_CHANGE,
+                message: `${coveredBy} includes every feature of ${bundleName}, so ${bundleName} ends on ${date}, when the change takes effect.`,
+                params: { bundleName, coveredBy, date },
+                dayParams: ['date'],
+            }),
+        },
+    );
 }
 
 /** A booking made now, as the add-ons running beside it are weighed against it. */
@@ -301,7 +351,7 @@ async function creditedEndings(
 
 /**
  * The bookings running at the change's moment, as the rule weighs them: the
- * version each is on, its price beside the plan it runs on now in its own
+ * version each is on then, its price beside the plan it runs on now in its own
  * rhythm — what weighs it against the others — and what it adds to quotas.
  */
 async function runningAt(
@@ -311,11 +361,24 @@ async function runningAt(
     const bookings = await ports.bookings.listActiveBySubscription(subscription.id, at);
     const running: Running[] = [];
     for (const booking of bookings) {
-        const version = await ports.bundles?.findVersionById(booking.bundleVersionId);
+        const version = await ports.bundles?.findVersionById(versionIdAt(booking, at));
         if (!version) continue;
         running.push(runningOf(booking, version, subscription));
     }
     return running;
+}
+
+/**
+ * The version `booking` runs on at `at`: the one a switch of its own, scheduled
+ * for that moment or earlier, moves it onto, and otherwise the one it is on.
+ * Weighed by the version it is leaving, an add-on would end for features it
+ * no longer brings, and never reach the ones it was switched for.
+ */
+function versionIdAt(booking: SubscriptionBundleRecord, at: Date): string {
+    const ahead = scheduledSwitchOf(booking);
+    return ahead && new Date(ahead.effectiveAt) <= at
+        ? ahead.replacementBundleVersionId
+        : booking.bundleVersionId;
 }
 
 function runningOf(

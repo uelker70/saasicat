@@ -637,3 +637,43 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
         );
     });
 });
+
+// A version that takes something away waits for the end of the term, and on
+// that day ends each add-on it will include. Nothing of them is credited, so
+// the card names the add-on and the day, and no amount.
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
+describe('what taking an offer that takes something away does to the add-ons beside the plan', () => {
+    const DMS_ENDS_ON_THE_DAY = {
+        ...TAKES_AWAY,
+        ...NO_ADD_ONS,
+        addOnsEnding: [{ ...ending('DMS', 0), endsAt: TAKES_AWAY.takesEffectAt }],
+    };
+
+    test('names the add-on that ends on the day the switch takes effect, and no amount', async () => {
+        await aSection(aServer({ offer: DMS_ENDS_ON_THE_DAY }));
+
+        expect(addOnsSaidIn(card())).toEqual({
+            lines: [
+                'DMS ist in Standard enthalten, deshalb endet Ihr Add-on am 2027-01-01, wenn der Wechsel wirksam wird.',
+            ],
+            total: null,
+        });
+    });
+
+    test('names the last day of one cancelled for after it, which runs on to that day', async () => {
+        await aSection(aServer({ offer: { ...TAKES_AWAY, ...DMS_OVERLAPS } }));
+
+        expect(addOnsSaidIn(card())).toEqual({ lines: [SAID.dmsOverlaps], total: null });
+    });
+
+    test('taking it sends the add-ons the card said end, for the server to check', async () => {
+        const server = aServer({ offer: DMS_ENDS_ON_THE_DAY });
+        await aSection(server);
+
+        await takeIt();
+
+        expect(accepts(server).map((call) => call.body)).toEqual([
+            { planVersionId: 'pv-2', addOnsEnding: ['booking-dms'] },
+        ]);
+    });
+});

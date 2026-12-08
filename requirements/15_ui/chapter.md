@@ -1107,6 +1107,7 @@ _Tested by:_
     - a plan change names the version its preview showed
         - the version goes into the body beside the plan and the rhythm
         - a change with no version to name sends none, rather than a null
+        - the add-ons the preview said end go beside it, an empty list too
     - a booking or the undoing of a cancellation names the add-ons the page said end
         - a booking sends them beside the rhythm, and the preview never does
         - undoing a cancellation sends them where the page named them, and an empty body where it
@@ -2306,6 +2307,9 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - what the add-on lines read, from the amounts the server named
         - the last day reaches the application’s formatter as the day the server named
+    - the day an add-on ends on, as the lines write it
+        - reaches the application’s formatter as the day the server named, and is what the eye lands
+          on
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a withdrawn feature beside an add-on
         - is marked with the first day the server names, written as the configurator writes days
