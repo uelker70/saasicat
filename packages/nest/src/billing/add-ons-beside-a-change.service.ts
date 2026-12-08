@@ -161,13 +161,17 @@ export class AddOnsBesideAChangeService {
     /**
      * What undoing the cancellation of the booking `subscriptionBundleId`
      * does to the add-ons beside it. Nothing is charged for it again, so
-     * whatever it credits goes to the account.
+     * whatever it credits goes to the account. A booking of another
+     * subscription is one that cannot be read: the id comes from the caller,
+     * and weighing a stranger's add-on against this tenant's would answer
+     * with something about it.
      */
     async ofReactivation(
         beside: SubscriptionBesideABooking,
         subscriptionBundleId: string,
     ): Promise<ReactivationBesideAddOns> {
-        const booking = await this.bookings?.findById(subscriptionBundleId);
+        const found = await this.bookings?.findById(subscriptionBundleId);
+        const booking = found?.subscriptionId === beside.subscriptionId ? found : null;
         const version = booking && (await this.bundles?.findVersionById(booking.bundleVersionId));
         if (!booking || !version) return { addOns: noAddOnsOf(0), undoes: null };
         return {

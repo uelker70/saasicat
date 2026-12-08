@@ -732,4 +732,20 @@ describe('undoing the cancellation of an add-on ends those it holds whole', () =
         assert.deepEqual(cancellationOf(dms), [null, null]);
         assert.deepEqual(ends(account), []);
     });
+
+    test('the booking of another subscription is not found, whatever add-ons the page names', async (t) => {
+        const { reactivate, account, premium, dms } = await aTenantUndoing(t);
+        Object.assign(premium, { subscriptionId: 'the-subscription-of-another-tenant' });
+
+        // Weighed against this tenant's add-ons it would end DMS, and naming
+        // none would then answer that the subscription changed.
+        await assert.rejects(
+            reactivate(premium.id, { addOnsEnding: [] }),
+            refusedWith('SUBSCRIPTION_BUNDLE_NOT_FOUND'),
+        );
+
+        assert.deepEqual(cancellationOf(premium), [utc('2026-11-05'), DECEMBER]);
+        assert.deepEqual(cancellationOf(dms), [null, null]);
+        assert.deepEqual(ends(account), []);
+    });
 });

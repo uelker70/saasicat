@@ -936,6 +936,7 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/a-newer-version-is-offered-beside-the-plan.test.ts`
     - taking it
         - an improvement is taken by one click, and the page says so
+        - an offer from a server that names no add-ons is taken all the same, naming none
         - more for more asks first, and closing the question takes nothing
         - one that takes something away asks first with the date, and is recorded for the term end
         - an offer that moved is replaced by the one that stands, and the refusal is in the app

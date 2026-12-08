@@ -3696,6 +3696,7 @@ _Tested by:_
         - a cancellation that has landed has nothing to undo, and says nothing
         - a page that showed the add-ons it ends undoes the cancellation
         - a page that showed other add-ons ending is refused, and nothing is written
+        - the booking of another subscription is not found, whatever add-ons the page names
 - `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
     - an add-on chosen in onboarding ends the add-ons booked before it that it holds whole
         - outside a trial, DMS ends with Premium, its end is recorded and credited on the invoice of
@@ -6508,6 +6509,7 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/a-newer-version-is-offered-beside-the-plan.test.ts`
     - taking it
         - an improvement is taken by one click, and the page says so
+        - an offer from a server that names no add-ons is taken all the same, naming none
         - more for more asks first, and closing the question takes nothing
         - one that takes something away asks first with the date, and is recorded for the term end
         - an offer that moved is replaced by the one that stands, and the refusal is in the app
