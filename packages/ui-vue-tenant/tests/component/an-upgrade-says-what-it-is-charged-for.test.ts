@@ -9,7 +9,13 @@ import type { BillingCycleStr, CatalogPlan, PlanChangePreviewShape } from '@saas
 import { addOnCredits } from '../../src/plan/add-on-credits';
 import { dayAsInstant } from '../../src/day-as-instant.js';
 import type { MessagePart } from '../../src/message-parts';
-import { IMMEDIATE_UPGRADE, addOnEnding, endsWithChange } from './support/plan-change-previews.js';
+import { addOnsSaidIn } from './support/add-ons-of-a-switch.js';
+import {
+    DEFERRED_UPGRADE,
+    IMMEDIATE_UPGRADE,
+    addOnEnding,
+    endsWithChange,
+} from './support/plan-change-previews.js';
 
 // An immediate upgrade is charged one of two ways, and the preview has to say
 // which. In the same rhythm it is the difference for what is left of the
@@ -174,7 +180,7 @@ async function atThePreview(
         status?: string;
         locale?: 'de';
         previewPlanChange?: () => Promise<PlanChangePreviewShape>;
-        changePlan?: () => Promise<void>;
+        changePlan?: (...args: unknown[]) => Promise<void>;
     } = {},
 ): Promise<Opened> {
     const german = options.locale === 'de';
@@ -543,5 +549,213 @@ describe('what the add-on lines read, from the amounts the server named', () => 
             ['€ 7.50'],
             ['2026-11-30'],
         ]);
+    });
+});
+
+// A change scheduled for later ends, on its day, each add-on the plan it moves
+// to will include. Nothing of them is credited — from that day nothing is paid
+// for them — so the reader is told which add-on ends and on which day, once,
+// and no amount. A change made now still says what it credits.
+
+/** Pro, monthly, from 1 January 2027: the yearly Standard subscriber's deferred upgrade. */
+const SCHEDULED: PlanChangePreviewShape = {
+    ...DEFERRED_UPGRADE,
+    addOnsEnding: [],
+    addOnsOverlapping: [],
+    creditCurrency: null,
+    dueNet: 0,
+    creditToAccountNet: 0,
+};
+
+/** `bundleName`, which Pro will include, ends as the change takes effect: nothing to credit. */
+const endsAtTheChange = (bundleName: string) => ({
+    ...addOnEnding(bundleName, 0),
+    coveredBy: 'Pro',
+    endsAt: '2027-01-01T00:00:00.000Z',
+});
+
+const DMS_ENDS_AT_THE_CHANGE: PlanChangePreviewShape = {
+    ...SCHEDULED,
+    addOnsEnding: [endsAtTheChange('DMS')],
+    warnings: [
+        {
+            code: 'ADD_ON_ENDS_AT_SCHEDULED_CHANGE',
+            message:
+                'Pro includes every feature of DMS, so DMS is cancelled for 2027-01-01, when the change takes effect.',
+            params: { bundleName: 'DMS', coveredBy: 'Pro', date: '2027-01-01' },
+            dayParams: ['date'],
+        },
+    ],
+};
+
+const DMS_ENDS_ON_THE_DAY =
+    'DMS is included in Pro, so your add-on ends on 2027-01-01, when the change takes effect.';
+
+/** Ticks the deferral the confirmation asks for, and confirms. */
+async function confirmed(panel: HTMLElement): Promise<void> {
+    panel.querySelector<HTMLInputElement>('.sp-wizard__deferred-ack input')!.click();
+    await nextTick();
+    [...panel.querySelectorAll('button')]
+        .find((button) => button.textContent?.trim() === i18n.confirmAction)!
+        .click();
+    await settled();
+    await settled();
+}
+
+describe('a change scheduled for later says which add-ons end on its day', () => {
+    test('an add-on the plan will include: one sentence with the day, said once, and no amount', async () => {
+        const { panel, toConfirmation } = await atThePreview(DMS_ENDS_AT_THE_CHANGE);
+
+        expect(addOnsSaidIn(panel)).toEqual({ lines: [DMS_ENDS_ON_THE_DAY], total: null });
+        expect(timesSaid(panel.textContent ?? '', 'DMS')).toBe(1);
+        expect(panel.querySelector('.sp-wizard__warnings')).toBeNull();
+
+        const summary = await toConfirmation();
+        expect(addOnsSaidIn(summary)).toEqual({ lines: [DMS_ENDS_ON_THE_DAY], total: null });
+    });
+
+    test('in German, in the formal address, with the day as the application writes it', async () => {
+        const { panel } = await atThePreview(DMS_ENDS_AT_THE_CHANGE, { locale: 'de' });
+
+        expect(addOnsSaidIn(panel).lines).toEqual([
+            'DMS ist in Pro enthalten, deshalb endet Ihr Add-on am 2027-01-01, wenn der Wechsel wirksam wird.',
+        ]);
+    });
+
+    test('one cancelled for a day after the change runs on to it, and says so once', async () => {
+        const sentence =
+            'DMS is cancelled and runs until 2027-01-31; until then you pay for its features twice, once in Pro.';
+        const { panel } = await atThePreview({
+            ...SCHEDULED,
+            addOnsOverlapping: [
+                {
+                    subscriptionBundleId: 'booking-DMS',
+                    bundleName: 'DMS',
+                    coveredBy: 'Pro',
+                    lastDay: '2027-01-31',
+                },
+            ],
+            warnings: [
+                {
+                    code: 'ADD_ON_OVERLAPS_UNTIL',
+                    message: sentence,
+                    params: { bundleName: 'DMS', coveredBy: 'Pro', lastDay: '2027-01-31' },
+                    dayParams: ['lastDay'],
+                },
+            ],
+        });
+
+        expect(addOnsSaidIn(panel)).toEqual({ lines: [sentence], total: null });
+        expect(timesSaid(panel.textContent ?? '', sentence)).toBe(1);
+    });
+
+    test('where no add-on ends, the preview reads as it did, from this server and an older one', async () => {
+        const older: PlanChangePreviewShape = { ...DEFERRED_UPGRADE };
+        for (const preview of [SCHEDULED, older]) {
+            const { panel, toConfirmation } = await atThePreview(preview);
+            expect(panel.querySelector('.sp-addon-credits')).toBeNull();
+            const summary = await toConfirmation();
+            expect(summary.querySelector('.sp-addon-credits')).toBeNull();
+            closeOpened();
+        }
+    });
+
+    test('a change made now with nothing to credit still ends the add-on with the change, not on a day', async () => {
+        const { panel } = await atThePreview(
+            {
+                ...IMMEDIATE_UPGRADE,
+                proration: null,
+                addOnsEnding: [addOnEnding('DMS', 0)],
+                dueNet: 0,
+            },
+            { status: 'TRIAL' },
+        );
+
+        expect(addOnsSaidIn(panel).lines).toEqual([
+            'DMS is included in Business, so your add-on ends with this change.',
+        ]);
+    });
+
+    test('confirming sends the add-ons the preview named, for the server to check', async () => {
+        const sent: unknown[][] = [];
+        const changePlan = (...args: unknown[]) => {
+            sent.push(args);
+            return Promise.resolve();
+        };
+        const shown = await atThePreview(DMS_ENDS_AT_THE_CHANGE, { changePlan });
+        await shown.toConfirmation();
+        await confirmed(shown.panel);
+        closeOpened();
+
+        const named = await atThePreview(IMMEDIATE_UPGRADE, { changePlan });
+        await named.toConfirmation();
+        [...named.panel.querySelectorAll('button')]
+            .find((button) => button.textContent?.trim() === i18n.confirmAction)!
+            .click();
+        await settled();
+
+        expect(sent).toEqual([
+            ['pl-2', 'MONTHLY', null, ['booking-DMS']],
+            ['pl-2', 'MONTHLY', 'plv-2', []],
+        ]);
+    });
+
+    test('a server that names no add-ons is sent none', async () => {
+        const sent: unknown[][] = [];
+        const { panel, toConfirmation } = await atThePreview(DEFERRED_UPGRADE, {
+            changePlan: (...args: unknown[]) => {
+                sent.push(args);
+                return Promise.resolve();
+            },
+        });
+        await toConfirmation();
+        await confirmed(panel);
+
+        expect(sent).toEqual([['pl-2', 'MONTHLY', null]]);
+    });
+
+    test('refused because the add-ons moved meanwhile: nothing was changed, and the preview is asked again', async () => {
+        let asked = 0;
+        const refusal = Object.assign(new Error('409'), {
+            body: {
+                code: 'SUBSCRIPTION_CHANGED',
+                message:
+                    'This subscription changed while the request was being decided. Reload it.',
+            },
+        });
+        const { panel, toConfirmation } = await atThePreview(DMS_ENDS_AT_THE_CHANGE, {
+            previewPlanChange: () =>
+                Promise.resolve(asked++ === 0 ? DMS_ENDS_AT_THE_CHANGE : SCHEDULED),
+            changePlan: () => Promise.reject(refusal),
+        });
+        const summary = await toConfirmation();
+        expect(addOnsSaidIn(summary).lines).toEqual([DMS_ENDS_ON_THE_DAY]);
+
+        await confirmed(panel);
+
+        expect(asked).toBe(2);
+        expect(panel.querySelector('.sp-wizard__error--spaced')?.textContent?.trim()).toBe(
+            i18n.subscriptionChanged,
+        );
+        expect(panel.querySelector('.sp-addon-credits')).toBeNull();
+    });
+});
+
+describe('the day an add-on ends on, as the lines write it', () => {
+    test('reaches the application’s formatter as the day the server named, and is what the eye lands on', () => {
+        const { lines, total } = addOnCredits(
+            { addOnsEnding: [endsAtTheChange('DMS')], creditCurrency: null, dueNet: 0 },
+            i18n,
+            {
+                formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
+                formatDate: (iso: string) =>
+                    iso === dayAsInstant('2027-01-01') ? '1 January 2027' : `not the day: ${iso}`,
+            },
+            '2027-01-01',
+        );
+        expect(lines.map((line) => line.parts.filter((p) => p.strong).map((p) => p.text))).toEqual([
+            ['1 January 2027'],
+        ]);
+        expect(total).toBeNull();
     });
 });

@@ -57,8 +57,12 @@ import {
 } from '../catalog/catalog.tokens.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
-import { addOnAlreadyBooked, runningBundleVersions } from './add-on-already-booked.js';
-import { addOnCoverage, coveredRefusal, planNamed } from './add-on-covered.js';
+import {
+    addOnAlreadyBooked,
+    runningBundleVersions,
+    stayingBundleVersions,
+} from './add-on-already-booked.js';
+import { addOnCoverage, coveredRefusal, planNamed, plansAheadNamed } from './add-on-covered.js';
 import {
     addOnMisfits,
     misfitRefusal,
@@ -334,9 +338,16 @@ export class SubscriptionBundlePreviewService {
         blockers.push(
             ...plansAheadRefusals(
                 bundleVersion,
-                ctx.plansAhead,
                 billingCycle,
-                ctx.parentEndsAt,
+                {
+                    plans: await plansAheadNamed(this.catalogs, ctx.plansAhead),
+                    staying: await stayingBundleVersions(
+                        this.subscriptionBundles,
+                        this.bundles,
+                        ctx.subscriptionId,
+                    ),
+                    parentEndsAt: ctx.parentEndsAt,
+                },
                 installationZoneOf(this.settings),
             ),
         );

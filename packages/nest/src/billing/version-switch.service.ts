@@ -29,6 +29,9 @@
 // each, and the journal crediting their rest on the invoice of the switch.
 // The offer named them; the page that showed it may name the ones it showed,
 // and an offer that ends others by now is refused with the offer as it stands.
+// A switch scheduled for the end of the term cancels nothing: the add-ons it
+// includes end when the run makes it (`PendingPlanMaterializationService`),
+// and until then they run and are paid for.
 
 import {
     BadRequestException,
@@ -240,7 +243,7 @@ export class VersionSwitchService {
                 {
                     ...made,
                     putsBackWithIt: () =>
-                        this.addOnEnds?.putBack(tenantId, endedAddOns, now) ?? Promise.resolve(),
+                        this.addOnEnds?.putBack(tenantId, endedAddOns) ?? Promise.resolve(),
                 },
                 async () => {
                     await recordCharges();

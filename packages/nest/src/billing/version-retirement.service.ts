@@ -10,6 +10,13 @@
 // calendar months away (`retirementReach`). The announcement and what it means
 // for each subscription are written in one transaction, before anybody is told,
 // so the cancellation right it opens exists exactly when the announcement does.
+//
+// An add-on the replacement includes whole, with the add-ons that stay, ends
+// with the move at the date (`SC-SUB-054`). That refuses nothing: the preview
+// counts the subscriptions it concerns as a warning, the operator announces
+// without settling bookings by hand first, and a notice that waits does not
+// wait for it. Each notice names the add-ons that end on its date, as they
+// stand when it is told; the move decides again on the date.
 
 import {
     ConflictException,
@@ -24,6 +31,7 @@ import {
 import {
     BILLING_ERROR_CODES,
     CATALOG_ERROR_CODES,
+    assertBillingCycle,
     calendarMonthsAfterInZone,
     installationZoneOf,
     pickedDayOf,
@@ -32,6 +40,7 @@ import {
     type BundleRepository,
     type PlanCatalogSettings,
     type PlanRepository,
+    type AddOnsAtRetirement,
     type PlanVersionRow,
     type RetiredVersionRef,
     type RetirementSide,
@@ -41,6 +50,7 @@ import {
     type RetirementPreview,
     type RetirementReachedRow,
     type RetirementSkippedRow,
+    type RetirementWarning,
     type RlsBypassPort,
     type SubscriptionBundleRepository,
     type SubscriptionNoticePort,
@@ -70,6 +80,7 @@ import {
     type PlanBeside,
 } from './add-on-fits-plan.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
+import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { actorTagOf } from '../core/web-audit.js';
 import {
@@ -166,6 +177,11 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         @Optional()
         @Inject(ADD_ONS_AHEAD_TOKEN)
         private readonly addOnsAhead: AddOnsAhead | null = null,
+        // Provided by the module that provides this service, so required in
+        // the container: a preview that weighs no add-on names none ending.
+        // Null only in a service constructed directly.
+        @Inject(AddOnsBesideAChangeService)
+        private readonly addOnsBeside: AddOnsBesideAChangeService | null = null,
     ) {
         // A retirement counts from its notice reaching somebody, so one the
         // application tells nobody of is tried again.
@@ -250,7 +266,24 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
             );
         }
 
-        const { reached, skipped, endsOf } = await this.reachOf(retired.id, now);
+        const reach = await this.reachOf(retired.id, now);
+        const { skipped, endsOf } = reach;
+        const replacementTarget = {
+            planKey: replacement.planId,
+            features: replacementPlan.features,
+        };
+        const reached: RetirementReachedRow[] = [];
+        for (const row of reach.reached) {
+            reached.push({
+                ...row,
+                ...(await this.addOnsAtTheDate(
+                    row,
+                    retired.planId,
+                    replacementTarget,
+                    new Date(row.effectiveAt),
+                )),
+            });
+        }
         if (reached.length === 0) {
             blockers.push(blocker(BILLING_ERROR_CODES.RETIREMENT_NOTHING_AFFECTED, retired));
         }
@@ -313,6 +346,7 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
             reached,
             skipped,
             blockers,
+            warnings: addOnsEndingWarning(reached, replacement),
         };
     }
 
@@ -473,21 +507,24 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
             for (const [retiredId, notices] of byVersion) {
                 const onIt = await this.boundTo(retiredId);
                 for (const stored of notices) {
-                    const at = sendingAt();
-                    const readiness = await this.readinessOf(
-                        stored,
-                        onIt.get(stored.subscriptionId),
-                        at,
-                    );
-                    if (!('ready' in readiness)) continue;
-                    const reach = readiness.ready;
+                    const sub = onIt.get(stored.subscriptionId);
+                    let notice: VersionRetiredNotice | null;
+                    try {
+                        notice = await this.noticeToSend(stored, sub, sendingAt());
+                    } catch (error) {
+                        // One subscription whose state cannot be read waits
+                        // for the next run; the others are told.
+                        this.logger.error(
+                            `The retirement notice to subscription ${stored.subscriptionId} of ` +
+                                `tenant ${stored.tenantId} could not be put together; the next ` +
+                                `run tries again: ${String(error)}`,
+                        );
+                        failed += 1;
+                        continue;
+                    }
+                    if (!notice) continue;
                     const outcome = await this.sender.tell(
-                        {
-                            ...stored,
-                            billingCycle: reach.billingCycle,
-                            effectiveAt: reach.effectiveAt.toISOString(),
-                            lastDayToCancel: reach.lastDayToCancel,
-                        },
+                        notice,
                         retiredId,
                         this.deliveryTimeoutMs,
                     );
@@ -497,6 +534,72 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
             }
             return { told, failed };
         });
+    }
+
+    /**
+     * The notice a waiting one goes out as at `at`, counted from then — its
+     * date, its last day to cancel and the add-ons that end on that date as
+     * they stand now — or null where it waits on (`readinessOf`).
+     */
+    private async noticeToSend(
+        stored: VersionRetiredNotice,
+        sub: SubscriptionUsageRecord | undefined,
+        at: Date,
+    ): Promise<VersionRetiredNotice | null> {
+        const readiness = await this.readinessOf(stored, sub, at);
+        if (!sub || !('ready' in readiness)) return null;
+        const reach = readiness.ready;
+        return {
+            ...stored,
+            billingCycle: reach.billingCycle,
+            effectiveAt: reach.effectiveAt.toISOString(),
+            lastDayToCancel: reach.lastDayToCancel,
+            ...(await this.addOnsAtTheDate(
+                {
+                    tenantId: stored.tenantId,
+                    subscriptionId: stored.subscriptionId,
+                    billingCycle: reach.billingCycle,
+                },
+                sub.plan,
+                stored.replacement,
+                reach.effectiveAt,
+            )),
+        };
+    }
+
+    /**
+     * The add-ons the replacement's plan includes whole at `at`, the date,
+     * with those that stay, as the move would end them then; and those
+     * cancelled for a later day that the store cannot bring forward. Read
+     * as a change scheduled for that date reads them (`SC-SUB-054`).
+     */
+    private async addOnsAtTheDate(
+        reached: Pick<RetirementReachedRow, 'tenantId' | 'subscriptionId' | 'billingCycle'>,
+        planKey: string,
+        replacement: { readonly planKey: string; readonly features: readonly string[] },
+        at: Date,
+    ): Promise<AddOnsAtRetirement> {
+        if (!this.addOnsBeside) return { addOnsEnding: [], addOnsOverlapping: [] };
+        const { billingCycle } = reached;
+        assertBillingCycle(billingCycle, `The subscription ${reached.subscriptionId}`);
+        const addOns = await this.addOnsBeside.ofScheduledVersionChange({
+            tenantId: reached.tenantId,
+            subscription: { id: reached.subscriptionId, plan: planKey, billingCycle },
+            target: { planKey: replacement.planKey, features: replacement.features },
+            at,
+            chargeNet: 0,
+            zone: this.zone(),
+        });
+        return {
+            addOnsEnding: addOns.addOnsEnding.map(
+                ({ subscriptionBundleId, bundleName, coveredBy }) => ({
+                    subscriptionBundleId,
+                    bundleName,
+                    coveredBy,
+                }),
+            ),
+            addOnsOverlapping: addOns.addOnsOverlapping,
+        };
     }
 
     /**
@@ -801,7 +904,8 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         planVersionId: string,
         now: Date,
     ): Promise<{
-        reached: RetirementReachedRow[];
+        /** Without the add-ons each holds: those are read against the replacement. */
+        reached: Omit<RetirementReachedRow, keyof AddOnsAtRetirement>[];
         skipped: RetirementSkippedRow[];
         /** When each subscription reached is cancelled to end, or null. */
         endsOf: ReadonlyMap<string, Date | null>;
@@ -821,7 +925,7 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
                 .filter((notice) => notice.subject === planVersionId)
                 .map((notice) => notice.subscriptionId),
         );
-        const reached: RetirementReachedRow[] = [];
+        const reached: Omit<RetirementReachedRow, keyof AddOnsAtRetirement>[] = [];
         const skipped: RetirementSkippedRow[] = [];
         const endsOf = new Map<string, Date | null>();
         for (const { tenantId, subscription } of bound) {
@@ -890,7 +994,31 @@ function noticeOf(
         billingCycle: row.billingCycle,
         effectiveAt: row.effectiveAt,
         lastDayToCancel: row.lastDayToCancel,
+        addOnsEnding: row.addOnsEnding,
+        addOnsOverlapping: row.addOnsOverlapping,
     };
+}
+
+/**
+ * The warning that the move ends an add-on for some of the subscriptions
+ * reached, counted; none where it ends none. It refuses nothing.
+ */
+function addOnsEndingWarning(
+    reached: readonly RetirementReachedRow[],
+    replacement: PlanVersionRow,
+): RetirementWarning[] {
+    const count = reached.filter((row) => row.addOnsEnding.length > 0).length;
+    if (count === 0) return [];
+    return [
+        {
+            code: BILLING_ERROR_CODES.RETIREMENT_REPLACEMENT_ENDS_ADD_ONS,
+            message:
+                `${count} of these subscriptions hold an add-on that version ` +
+                `${replacement.version} of ${replacement.planId} includes whole; it ends on ` +
+                'the date.',
+            params: { count, planKey: replacement.planId, version: replacement.version },
+        },
+    ];
 }
 
 /**

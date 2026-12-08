@@ -161,7 +161,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE:
         'A yearly bundle cannot run beside the monthly billing the subscription moves to with effect from {from}.',
     BUNDLE_COVERED_ON_UPCOMING_PLAN:
-        'Every feature of this bundle is included in the {planKey} plan, which the subscription moves to with effect from {from}.',
+        'From {from}, when the subscription changes, every feature of {bundleName} is included in {coveredBy}. Booking it would mean paying for them twice.',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'This bundle booking is already cancelled.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
         "SubscriptionBundle '{subscriptionBundleId}' is not cancelled.",
@@ -208,6 +208,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         '{count} of these subscriptions are billed in a rhythm version {version} of {planKey} has no price for, so they cannot continue on it.',
     RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
         '{count} of these subscriptions hold a bundle that cannot run on version {version} of {planKey}, so they cannot continue on it.',
+    RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
+        '{count} of these subscriptions hold an add-on that version {version} of {planKey} includes whole; it ends on the date.',
     RETIREMENT_REPLACEMENT_IS_RETIRED: 'A version cannot be its own replacement.',
     RETIREMENT_NOTHING_AFFECTED:
         'No running subscription is on version {version} of {planKey}, so there is nobody to tell.',
@@ -302,6 +304,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         '{coveredBy} includes every feature of {bundleName}, so {bundleName} ends with this booking.',
     ADD_ON_OVERLAPS_UNTIL:
         '{bundleName} is cancelled and runs until {lastDay}; until then you pay for its features twice, once in {coveredBy}.',
+    ADD_ON_ENDS_AT_SCHEDULED_CHANGE:
+        '{coveredBy} includes every feature of {bundleName}, so {bundleName} ends on {date}, when the change takes effect.',
     ADD_ON_FEATURES_IN_PLAN:
         '{coveredBy} already includes every feature of {bundleName}. {bundleName} carries on for the quota it adds.',
     CYCLE_SHORTENS_AT_TERM_END:

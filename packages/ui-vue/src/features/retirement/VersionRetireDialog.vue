@@ -78,6 +78,14 @@
                 >
                     {{ blockerText(blocker, texts.blockers) }}
                 </AdminBanner>
+                <AdminBanner
+                    v-for="warning in preview.warnings ?? []"
+                    :key="warning.code"
+                    tone="warning"
+                    class="q-mt-md"
+                >
+                    {{ blockerText(warning, texts.warnings ?? {}) }}
+                </AdminBanner>
             </template>
         </div>
 
@@ -110,10 +118,11 @@
 // whom it reaches and when, whom it misses, and what refuses it. The flow is
 // the area's composable and the words are the area's catalogue; this draws
 // both the same way. What only one of them asks — the plan to continue on — is
-// the default slot.
+// the default slot. A warning refuses nothing: it is said beside the blockers,
+// in its own tone, and leaves the announcement to the blockers alone.
 
 import { computed } from 'vue';
-import type { RetirementBlocker, VersionChange } from '@saasicat/core';
+import type { RetirementBlocker, RetirementWarning, VersionChange } from '@saasicat/core';
 
 import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatDay, formatMessage } from '../../client/i18n/format.js';
@@ -140,6 +149,11 @@ interface RetirePreviewView {
     readonly changes: readonly Pick<VersionChange, 'field'>[];
     readonly reached: readonly { readonly effectiveAt: string; readonly lastDayToCancel: string }[];
     readonly blockers: readonly RetirementBlocker[];
+    /**
+     * What the announcement brings about that the operator should know. Only
+     * a plan version's preview names any, and a server predating them none.
+     */
+    readonly warnings?: readonly RetirementWarning[];
 }
 
 /** The part of a retirement flow the dialog draws and drives. */
@@ -167,6 +181,8 @@ interface RetireDialogTexts {
     readonly dateRow: string;
     readonly skippedTitle: string;
     readonly blockers: Readonly<Record<string, string>>;
+    /** The sentences for the warnings by code, where the area's previews name any. */
+    readonly warnings?: Readonly<Record<string, string>>;
     readonly announce: string;
 }
 

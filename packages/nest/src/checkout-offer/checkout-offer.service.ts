@@ -16,14 +16,15 @@ import {
     ConflictException,
     Inject,
     Injectable,
+    Logger,
     NotFoundException,
     Optional,
     UnprocessableEntityException,
 } from '@nestjs/common';
 import type {
+    AddOnsOfAChangeView,
     BundleRepository,
     BundleVersionRow,
-    SubscriptionBundleRecord,
     SubscriptionBundleRepository,
     SubscriptionUsagePort,
     CheckoutOfferFilter,
@@ -38,12 +39,17 @@ import type {
     TransactionContext,
     TransactionRunner,
 } from '@saasicat/core';
-import { CONTRACT_ERROR_CODES, SUBSCRIBER_ERROR_CODES } from '@saasicat/core';
+import { CONTRACT_ERROR_CODES, SUBSCRIBER_ERROR_CODES, sumToCents } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { SUBSCRIPTION_REPOSITORY_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { sameAddOn } from '../billing/add-on-already-booked.js';
+import {
+    AddOnsBesideAChangeService,
+    type AddOnsEndedWithAConclusion,
+} from '../billing/add-ons-beside-a-change.service.js';
+import { endsTheAddOnsShown } from '../billing/add-ons-a-plan-change-ends.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../billing/subscription-bundles.tokens.js';
 import { SubscriptionReturnService } from '../billing/subscription-return.service.js';
 import { SUBSCRIPTION_USAGE_PORT_TOKEN } from '../billing/tenant-billing.tokens.js';
@@ -57,6 +63,15 @@ import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { codedError } from '../errors/coded-error.js';
 import { PromoCodesService } from '../promo/promo.service.js';
 import { CheckoutOfferPricing, wireCycle } from './checkout-offer-pricing.js';
+import {
+    addOnsAnOfferEndsAt,
+    addOnsBesideAnOffer,
+    type AddOnAnOfferIncludes,
+    type AddOnsAnOfferEndsAt,
+    type AddOnsBesideAnOffer,
+    type BookedAddOn,
+} from './add-ons-beside-an-offer.js';
+import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import {
     CHECKOUT_OFFER_REPOSITORY_TOKEN,
     CHECKOUT_OFFER_TRANSACTION_RUNNER_TOKEN,
@@ -87,8 +102,60 @@ export interface ConcludedCheckoutOffer {
     contract: SubscriptionContractRecord;
 }
 
+/**
+ * The running add-ons a conclusion includes whole, booked beside the offer —
+ * in a trial, before any contract — and held by its plan and add-ons. The
+ * contract names no line for them, and they end once the conclusion is
+ * committed (`CheckoutOfferService.endTheAddOnsIncluded`).
+ */
+export interface AddOnsAConclusionIncludes {
+    readonly offerId: string;
+    readonly tenantId: string;
+    /**
+     * When the offer's contract takes effect. They end then, where that is
+     * later than the ending: until then a contract that runs to that day may
+     * have charged them, and the subscriber keeps what was paid for.
+     */
+    readonly effectiveFrom: Date;
+    /** Each booking, by name, with what includes it; empty where none is included. */
+    readonly addOns: readonly AddOnAnOfferIncludes[];
+}
+
+/**
+ * What concluding an offer produced, and what became of the running add-ons
+ * it includes whole.
+ */
+export interface CheckoutOfferConclusion extends ConcludedCheckoutOffer {
+    readonly addOnsIncluded: AddOnsAConclusionIncludes;
+    /**
+     * What ending them did, once the conclusion committed on a transaction of
+     * its own. Null where it concluded on the caller's: the platform cannot
+     * see that commit, so the caller passes `addOnsIncluded` to
+     * `endTheAddOnsIncluded` once it has committed. Not called, they run on
+     * with no line in the contract, and nothing charges them.
+     */
+    readonly addOnsEnded: AddOnsEndedWithAConclusion | null;
+}
+
+/**
+ * What a customer reads before concluding an offer, of the add-ons running
+ * beside it: those it ends, those that run to a day of their own, and those
+ * that run on, each as the line the contract will name it with. Nothing is
+ * credited, since nothing was charged for them without a contract.
+ */
+export interface AddOnsBesideAnOfferView extends AddOnsOfAChangeView {
+    readonly addOnsRunningOn: readonly PricedContractLineItem[];
+}
+
 /** How an offer is concluded, and for whom. */
 export interface ConcludeCheckoutOfferOptions extends CreateContractFromOfferOptions {
+    /**
+     * The add-ons the customer was shown would end, by booking id
+     * (`addOnsBesideFor`). Where the conclusion would end others, it is
+     * refused with `CHECKOUT_OFFER_CHANGED` before anything is written. Left
+     * out, it ends what it includes unasked.
+     */
+    addOnsEnding?: readonly string[];
     /**
      * The subscriber of a tenant that does not have one yet, created on the
      * conclusion's transaction before its contract — what a sign-up passes,
@@ -127,12 +194,6 @@ export type ConcludeCheckoutOfferWithin = (
     concluded: ConcludedCheckoutOffer,
 ) => Promise<void>;
 
-/** A booking of the tenant's still running, and the version it is on. */
-interface RunningAddOn {
-    readonly booking: SubscriptionBundleRecord;
-    readonly version: BundleVersionRow;
-}
-
 /** A conclusion, and the end of the tenant it took back, where it took one back. */
 interface ConcludedTakingBack {
     readonly concluded: ConcludedCheckoutOffer;
@@ -141,6 +202,8 @@ interface ConcludedTakingBack {
 
 @Injectable()
 export class CheckoutOfferService {
+    private readonly logger = new Logger(CheckoutOfferService.name);
+
     constructor(
         @Inject(CHECKOUT_OFFER_REPOSITORY_TOKEN)
         private readonly repo: CheckoutOfferRepository,
@@ -191,6 +254,15 @@ export class CheckoutOfferService {
         private readonly subscriptionRows: Pick<
             SubscriptionRepository,
             'findByTenantIdLocked'
+        > | null = null,
+        // Where tenant billing is wired: the add-ons a conclusion includes
+        // whole end through it. A module standing alone ends none, and they
+        // run on with no line in the contract, charged by nothing.
+        @Optional()
+        @Inject(AddOnsBesideAChangeService)
+        private readonly addOnsBeside: Pick<
+            AddOnsBesideAChangeService,
+            'endWithAConclusion'
         > | null = null,
     ) {}
 
@@ -423,12 +495,22 @@ export class CheckoutOfferService {
         id: string,
         options: ConcludeCheckoutOfferOptions,
         within?: ConcludeCheckoutOfferWithin,
-    ): Promise<ConcludedCheckoutOffer> {
+    ): Promise<CheckoutOfferConclusion> {
         const { contracts, transactions, subscribers } = this.conclusionPorts();
-        const { subscriber, tx: callersTransaction, ...contractOptions } = options;
+        const {
+            subscriber,
+            tx: callersTransaction,
+            addOnsEnding: addOnsShown,
+            ...contractOptions
+        } = options;
         const { tenantId } = contractOptions;
+        const includingNone = (concluded: ConcludedCheckoutOffer): CheckoutOfferConclusion => ({
+            ...concluded,
+            addOnsIncluded: { ...this.includedBy(concluded, contractOptions), addOns: [] },
+            addOnsEnded: callersTransaction === undefined ? { ended: [], notEnded: [] } : null,
+        });
         const standing = await this.standingConclusion(await this.getById(id), contracts, tenantId);
-        if (standing) return standing;
+        if (standing) return includingNone(standing);
 
         // One moment for the check and the lift: the day it decides is the day
         // the end is lifted on.
@@ -441,6 +523,12 @@ export class CheckoutOfferService {
         );
         await this.assertFirstContract(contracts, existing.id, contractOptions);
         await this.assertBookedVersionsAgree(existing, running);
+        const holds = await this.pricing.heldByTheOffer(existing);
+        const beside = addOnsBesideAnOffer(existing, holds, running);
+        const { ending } = this.endingsOf(beside, holds.plan.name, now, contractOptions);
+        if (addOnsShown && !endsTheAddOnsShown({ addOnsEnding: ending }, addOnsShown)) {
+            throw offerChanged(id, 'the add-ons it ends were shown');
+        }
         // The party first: a subscriber that may not be created, or a tenant
         // without one, is refused as such before its tax is asked about.
         await this.assertParty(subscribers, tenantId, subscriber);
@@ -458,7 +546,7 @@ export class CheckoutOfferService {
                 contracts.installationZone,
             ),
         );
-        const checked = contracts.prepareFromOffer(existing, contractOptions, rate);
+        const checked = contracts.prepareFromOffer(existing, contractOptions, rate, beside.lines);
         let consumeFailed = false;
         const concludeOn = async (tx: TransactionContext): Promise<ConcludedTakingBack> => {
             // Per attempt: a runner may run this again, and a consume refused
@@ -480,7 +568,7 @@ export class CheckoutOfferService {
             // to exist to be compared: lines emptied in the window, or a
             // minimum term that stopped being a date. Either way nothing is
             // written.
-            const data = contracts.createDataFromOffer(offer, contractOptions, rate);
+            const data = contracts.createDataFromOffer(offer, contractOptions, rate, beside.lines);
             if (!isDeepStrictEqual(data, checked)) throw offerChanged(id);
             // Before the contract is asked about again, and before `within`
             // writes the application's subscription: the reason is locked
@@ -520,7 +608,7 @@ export class CheckoutOfferService {
                 contracts,
                 tenantId,
             ).catch(() => null);
-            if (concludedMeanwhile) return concludedMeanwhile;
+            if (concludedMeanwhile) return includingNone(concludedMeanwhile);
             throw error;
         }
         const { concluded, takenBack } = outcome;
@@ -533,7 +621,147 @@ export class CheckoutOfferService {
                 planVersionId: concluded.offer.planVersionId,
             });
         }
-        return concluded;
+        const addOnsIncluded = { ...this.includedBy(concluded, contractOptions), addOns: ending };
+        // After the commit, never before: ended ahead of a conclusion that is
+        // then undone, the add-ons would be gone without the contract that
+        // includes them. On the caller's transaction that commit is the
+        // caller's, and so is the ending.
+        const addOnsEnded =
+            callersTransaction === undefined ? await this.endTheIncludedOnce(addOnsIncluded) : null;
+        return { ...concluded, addOnsIncluded, addOnsEnded };
+    }
+
+    /**
+     * Ends the running add-ons a committed conclusion includes whole
+     * (`CheckoutOfferConclusion.addOnsIncluded`): at once, or — where the
+     * offer's contract takes effect later — cancelled for that moment, so
+     * the subscriber keeps until then what a contract running to it may have
+     * charged. Nothing is recorded and nothing credited: no contract charged
+     * them beside the offer's. `conclude` calls it itself on a transaction of
+     * its own; a caller that concludes on its own transaction calls it once
+     * that has committed.
+     *
+     * A second call writes nothing and answers the same. A booking that moved
+     * meanwhile, or a store that fails, leaves the add-on running with no line
+     * in the contract, uncharged, and the answer names it. Throws only for a
+     * conclusion that is not committed for that tenant, ending nothing.
+     */
+    async endTheAddOnsIncluded(
+        included: AddOnsAConclusionIncludes,
+    ): Promise<AddOnsEndedWithAConclusion> {
+        const ids = included.addOns.map((addOn) => addOn.subscriptionBundleId);
+        if (ids.length === 0) return { ended: [], notEnded: [] };
+        const { contracts } = this.conclusionPorts();
+        const offer = await this.repo.findById(included.offerId);
+        if (!(await this.standingConclusion(offer, contracts, included.tenantId))) {
+            throw new Error(
+                `Checkout offer '${included.offerId}' is not concluded for tenant ` +
+                    `'${included.tenantId}', and the add-ons it includes end only once its ` +
+                    'conclusion is committed. Nothing was ended.',
+            );
+        }
+        const subscription = await this.subscriptions?.findForTenant(included.tenantId);
+        if (!this.addOnsBeside || !subscription?.id) return { ended: [], notEnded: ids };
+        const now = new Date();
+        return this.addOnsBeside.endWithAConclusion({
+            tenantId: included.tenantId,
+            subscriptionId: subscription.id,
+            subscriptionBundleIds: ids,
+            at: laterOf(now, included.effectiveFrom),
+            now,
+        });
+    }
+
+    /**
+     * What concluding the open offer `offerId` would do to the add-ons
+     * `tenantId` has running: which it ends, at the moment of the conclusion
+     * or the later one its contract takes effect at (`effectiveFrom`, now
+     * where left out), which run to a day of their own, and which run on as
+     * lines of its contract — refused as the conclusion would refuse one that
+     * cannot run beside its plan. `dueNet` is the offer with those lines.
+     *
+     * An offer carries no tenant: an open one is anyone's who holds its link.
+     * One concluded — for this tenant or another — or expired is refused
+     * before any add-on is read, as concluding it would be.
+     */
+    async addOnsBesideFor(
+        offerId: string,
+        tenantId: string,
+        options: { effectiveFrom?: Date } = {},
+    ): Promise<AddOnsBesideAnOfferView> {
+        const offer = await this.getById(offerId);
+        this.assertOpen(offer, 'consumed');
+        const holds = await this.pricing.heldByTheOffer(offer);
+        const beside = addOnsBesideAnOffer(offer, holds, await this.runningAddOnsOf(tenantId));
+        const now = new Date();
+        const at = laterOf(now, options.effectiveFrom ?? now);
+        const { ending, overlapping } = this.endingsOf(beside, holds.plan.name, now, {
+            effectiveFrom: at,
+        });
+        return {
+            addOnsEnding: ending.map((addOn) => ({
+                ...addOn,
+                endsAt: at.toISOString(),
+                creditNet: 0,
+            })),
+            addOnsOverlapping: overlapping,
+            addOnsKeptForTheirQuota: [],
+            creditCurrency: null,
+            dueNet: sumToCents(
+                offer.priceBreakdown.effectiveNet,
+                ...beside.lines.map((line) => line.priceNet),
+            ),
+            creditToAccountNet: 0,
+            addOnsRunningOn: beside.lines,
+        };
+    }
+
+    /**
+     * `endTheAddOnsIncluded` within a conclusion that has committed: what it
+     * cannot do is logged and answered as not ended, never thrown, since the
+     * conclusion stands.
+     */
+    private async endTheIncludedOnce(
+        included: AddOnsAConclusionIncludes,
+    ): Promise<AddOnsEndedWithAConclusion> {
+        try {
+            return await this.endTheAddOnsIncluded(included);
+        } catch (error) {
+            this.logger.error(
+                `The add-ons checkout offer '${included.offerId}' includes were not ended for ` +
+                    `tenant ${included.tenantId}, and run on without being charged: ${String(error)}`,
+            );
+            return {
+                ended: [],
+                notEnded: included.addOns.map((addOn) => addOn.subscriptionBundleId),
+            };
+        }
+    }
+
+    /** The add-ons `beside` an offer that its conclusion ends, as of `now` or its contract's start. */
+    private endingsOf(
+        beside: AddOnsBesideAnOffer,
+        planName: string,
+        now: Date,
+        { effectiveFrom }: { readonly effectiveFrom: Date },
+    ): AddOnsAnOfferEndsAt {
+        return addOnsAnOfferEndsAt(beside.held, {
+            planName,
+            at: laterOf(now, effectiveFrom),
+            zone: this.conclusionPorts().contracts.installationZone,
+            bookings: this.bookings,
+        });
+    }
+
+    /** Who and what a conclusion's add-ons are ended for, before naming them. */
+    private includedBy(
+        concluded: ConcludedCheckoutOffer,
+        {
+            tenantId,
+            effectiveFrom,
+        }: Pick<CreateContractFromOfferOptions, 'tenantId' | 'effectiveFrom'>,
+    ): Omit<AddOnsAConclusionIncludes, 'addOns'> {
+        return { offerId: concluded.offer.id, tenantId, effectiveFrom };
     }
 
     /**
@@ -589,7 +817,7 @@ export class CheckoutOfferService {
      * be read is left out: a booked version cannot be deleted, so the row is
      * broken, and the tenant cannot repair it.
      */
-    private async runningAddOnsOf(tenantId: string): Promise<RunningAddOn[]> {
+    private async runningAddOnsOf(tenantId: string): Promise<BookedAddOn[]> {
         const { bundles, subscriptions, bookings } = this;
         if (!bundles || !subscriptions || !bookings) return [];
         const sub = await subscriptions.findForTenant(tenantId);
@@ -601,7 +829,7 @@ export class CheckoutOfferService {
                 version: await bundles.findVersionById(booking.bundleVersionId),
             })),
         );
-        return read.filter((entry): entry is RunningAddOn => entry.version !== null);
+        return read.filter((entry): entry is BookedAddOn => entry.version !== null);
     }
 
     /**
@@ -613,7 +841,7 @@ export class CheckoutOfferService {
      */
     private async assertBookedVersionsAgree(
         offer: CheckoutOfferRow,
-        running: readonly RunningAddOn[],
+        running: readonly BookedAddOn[],
     ): Promise<void> {
         const named = offer.bundleVersionIds ?? [];
         if (!this.bundles || named.length === 0) return;
@@ -776,6 +1004,11 @@ export class CheckoutOfferService {
     private isExpired(row: CheckoutOfferRow): boolean {
         return isValidUntilExpired(row.validUntil, Date.now());
     }
+}
+
+/** The later of two moments. */
+function laterOf(a: Date, b: Date): Date {
+    return a.getTime() >= b.getTime() ? a : b;
 }
 
 function offerChanged(offerId: string, during = 'it was being concluded'): ConflictException {

@@ -164,7 +164,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE:
         'Ein jährlich abgerechnetes Bundle kann nicht neben der monatlichen Abrechnung laufen, auf die das Abonnement mit Wirkung ab {from} wechselt.',
     BUNDLE_COVERED_ON_UPCOMING_PLAN:
-        'Alle Funktionen dieses Bundles sind im Plan {planKey} enthalten, in den das Abonnement mit Wirkung ab {from} wechselt.',
+        'Ab {from}, wenn Ihr Abonnement wechselt, sind alle Funktionen von {bundleName} in {coveredBy} enthalten. Mit der Buchung würden Sie sie doppelt bezahlen.',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'Diese Zusatzbuchung ist bereits gekündigt.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
         "SubscriptionBundle '{subscriptionBundleId}' ist nicht gekündigt.",
@@ -212,6 +212,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         '{count} dieser Abonnements werden in einem Rhythmus abgerechnet, für den Version {version} von {planKey} keinen Preis hat. Sie können nicht auf ihr weiterlaufen.',
     RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES:
         '{count} dieser Abonnements halten ein Bundle, das in Version {version} von {planKey} nicht laufen kann. Sie können nicht auf ihr weiterlaufen.',
+    RETIREMENT_REPLACEMENT_ENDS_ADD_ONS:
+        '{count} dieser Abonnements halten ein Add-on, das Version {version} von {planKey} ganz enthält; es endet am Datum.',
     RETIREMENT_REPLACEMENT_IS_RETIRED: 'Eine Version kann nicht ihr eigener Ersatz sein.',
     RETIREMENT_NOTHING_AFFECTED:
         'Kein laufendes Abonnement nutzt Version {version} von {planKey}. Es gibt niemanden zu benachrichtigen.',
@@ -306,6 +308,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         '{coveredBy} enthält alle Funktionen von {bundleName}, deshalb endet {bundleName} mit dieser Buchung.',
     ADD_ON_OVERLAPS_UNTIL:
         '{bundleName} ist gekündigt und läuft bis {lastDay}; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in {coveredBy}.',
+    ADD_ON_ENDS_AT_SCHEDULED_CHANGE:
+        '{coveredBy} enthält alle Funktionen von {bundleName}; {bundleName} endet deshalb am {date}, wenn der Wechsel wirksam wird.',
     ADD_ON_FEATURES_IN_PLAN:
         '{coveredBy} enthält bereits alle Funktionen von {bundleName}. {bundleName} läuft wegen seines Kontingents weiter.',
     CYCLE_SHORTENS_AT_TERM_END:

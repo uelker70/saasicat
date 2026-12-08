@@ -12,7 +12,11 @@ import {
     UnprocessableEntityException,
 } from '@nestjs/common';
 
-import { VersionNoticeCron, VersionRetirementService } from '../dist/billing/index.js';
+import {
+    AddOnsBesideAChangeService,
+    VersionNoticeCron,
+    VersionRetirementService,
+} from '../dist/billing/index.js';
 import { NOW, version } from './helpers/version-offers.js';
 import { usageRecord } from './helpers/subscription-fixtures.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
@@ -113,6 +117,7 @@ function retiring({
     bookings = null,
     addOns = null,
     addOnsAhead = null,
+    beside = null,
     timeZone,
 } = {}) {
     const retirements = retirementStore();
@@ -154,6 +159,7 @@ function retiring({
         bookings,
         addOns,
         addOnsAhead,
+        beside,
     );
     return { service, notices, port, retirements, audited, tx, reads, rolledBack };
 }
@@ -218,6 +224,7 @@ describe('the preview of a retirement', () => {
         assert.deepEqual(preview.changes, PRICE_CHANGES);
         assert.equal(preview.asOf, NOW.toISOString());
         assert.deepEqual(preview.blockers, []);
+        assert.deepEqual(preview.warnings, []);
         assert.deepEqual(preview.reached[0], {
             tenantId: 't1',
             subscriptionId: 'sub-t1',
@@ -227,6 +234,8 @@ describe('the preview of a retirement', () => {
             effectiveAt: '2027-02-01T00:00:00.000Z',
             lastDayToCancel: '2027-01-31',
             reachedRecently: false,
+            addOnsEnding: [],
+            addOnsOverlapping: [],
         });
         assert.deepEqual(idsOf(preview.reached), ['sub-t1', 'sub-t2']);
     });
@@ -638,6 +647,235 @@ describe('the preview of a retirement', () => {
 });
 
 // @requirement SC-SUB-028 — A subscription is reached by a retirement at most once in twelve months
+describe('the add-ons the replacement includes whole', () => {
+    /** Version 2 with DMS: an add-on of DMS ends with the move. */
+    const WITH_DMS = version({
+        id: 'pv-2',
+        version: 2,
+        monthlyNet: '59.00',
+        features: ['DASHBOARD', 'EXPORT', 'DMS'],
+    });
+    /** The add-on versions, each with the features and quotas it grants. */
+    const VERSIONS = {
+        'bv-dms': { label: 'DMS', features: ['DMS'], quotas: {} },
+        'bv-archive': { label: 'Archive', features: ['DMS', 'ARCHIVE'], quotas: {} },
+        'bv-dms-plus': { label: 'DMS plus', features: ['DMS'], quotas: { storageGb: 10 } },
+    };
+    const addOnVersions = {
+        async findVersionById(id) {
+            const granted = VERSIONS[id];
+            if (!granted) return null;
+            return {
+                id,
+                ...granted,
+                compatibility: { planIds: [] },
+                pricingOverrides: [],
+                monthlyNet: '15.00',
+                yearlyNet: '150.00',
+            };
+        },
+    };
+    /** The bookings, as the store keeps them; `endNow` where the store can bring an end forward. */
+    function storeOf(rows, { endNow = true, fails = null } = {}) {
+        const store = {
+            async listActiveBySubscription(subscriptionId, asOf) {
+                if (fails?.(subscriptionId)) throw new Error('database gone');
+                return rows.filter(
+                    (row) =>
+                        row.subscriptionId === subscriptionId &&
+                        (row.canceledEffectiveAt === null || row.canceledEffectiveAt > asOf),
+                );
+            },
+        };
+        if (endNow) store.endNow = async () => null;
+        return store;
+    }
+    const booked = (subscriptionId, bundleVersionId, cancelled = null) => ({
+        id: `sb-${subscriptionId}-${bundleVersionId}`,
+        subscriptionId,
+        bundleVersionId,
+        billingCycle: 'MONTHLY',
+        startedAt: new Date('2026-08-01T00:00:00.000Z'),
+        canceledAt: cancelled ? new Date('2026-09-01T00:00:00.000Z') : null,
+        canceledEffectiveAt: cancelled,
+    });
+    /** Every subscription on version 1 holding what `rows` books, version 2 with DMS as the replacement. */
+    function retiringWith(rows, { bound, port, store: storeOptions } = {}) {
+        const store = storeOf(rows, storeOptions);
+        return retiring({
+            bound,
+            port,
+            rows: [RETIRED, WITH_DMS],
+            bookings: store,
+            addOns: addOnVersions,
+            beside: new AddOnsBesideAChangeService(store, addOnVersions),
+        });
+    }
+    const THREE = [boundTo('t1'), boundTo('t2'), boundTo('t3')];
+    const dmsOf = (subscriptionId) => ({
+        subscriptionBundleId: `sb-${subscriptionId}-bv-dms`,
+        bundleName: 'DMS',
+        coveredBy: 'STANDARD',
+    });
+    const endingIn = (rows) => rows.map((row) => [row.subscriptionId, row.addOnsEnding]);
+
+    test('are counted as a warning, not a blocker, and each subscription names its add-on', async () => {
+        const { service } = retiringWith(
+            ['sub-t1', 'sub-t2', 'sub-t3'].map((id) => booked(id, 'bv-dms')),
+            { bound: THREE },
+        );
+
+        const preview = await service.preview(RETIRED.id, WITH_DMS.id, NOW);
+
+        assert.deepEqual(preview.blockers, []);
+        assert.deepEqual(preview.warnings, [
+            {
+                code: 'RETIREMENT_REPLACEMENT_ENDS_ADD_ONS',
+                message:
+                    '3 of these subscriptions hold an add-on that version 2 of STANDARD ' +
+                    'includes whole; it ends on the date.',
+                params: { count: 3, planKey: 'STANDARD', version: 2 },
+            },
+        ]);
+        assert.deepEqual(endingIn(preview.reached), [
+            ['sub-t1', [dmsOf('sub-t1')]],
+            ['sub-t2', [dmsOf('sub-t2')]],
+            ['sub-t3', [dmsOf('sub-t3')]],
+        ]);
+    });
+
+    test('warn of nothing where no add-on ends: one held in part, one kept for its quota, one ending by the date', async () => {
+        const { service } = retiringWith(
+            [
+                booked('sub-t1', 'bv-archive'),
+                booked('sub-t2', 'bv-dms-plus'),
+                booked('sub-t3', 'bv-dms', new Date('2027-02-01T00:00:00.000Z')),
+            ],
+            { bound: THREE },
+        );
+
+        const preview = await service.preview(RETIRED.id, WITH_DMS.id, NOW);
+
+        assert.deepEqual(preview.warnings, []);
+        assert.deepEqual(endingIn(preview.reached), [
+            ['sub-t1', []],
+            ['sub-t2', []],
+            ['sub-t3', []],
+        ]);
+    });
+
+    test('name one cancelled for after the date that the store cannot end sooner, with its last day, and count it not', async () => {
+        const { service } = retiringWith(
+            [booked('sub-t1', 'bv-dms', new Date('2027-03-01T00:00:00.000Z'))],
+            { bound: [boundTo('t1')], store: { endNow: false } },
+        );
+
+        const preview = await service.preview(RETIRED.id, WITH_DMS.id, NOW);
+
+        assert.deepEqual(preview.warnings, []);
+        assert.deepEqual(preview.reached[0].addOnsOverlapping, [
+            { ...dmsOf('sub-t1'), lastDay: '2027-02-28' },
+        ]);
+    });
+
+    test('hold the announcement back for nothing, and the notice tells each subscription its add-on ends', async () => {
+        const { service, port } = retiringWith(
+            ['sub-t1', 'sub-t2'].map((id) => booked(id, 'bv-dms')),
+        );
+
+        const result = await service.announce(
+            RETIRED.id,
+            WITH_DMS.id,
+            ['sub-t1', 'sub-t2'],
+            ACTOR,
+            NOW,
+        );
+
+        assert.equal(result.told, 2);
+        assert.deepEqual(
+            port.sent.map((notice) => [notice.subscriptionId, notice.addOnsEnding]),
+            [
+                ['sub-t1', [dmsOf('sub-t1')]],
+                ['sub-t2', [dmsOf('sub-t2')]],
+            ],
+        );
+    });
+
+    test('a notice that waited names the add-ons as they stand when it is sent', async () => {
+        let sending = false;
+        const port = sendingPort((notice) => {
+            if (!sending) throw new Error('mail server down');
+            return { recipients: [`${notice.tenantId}@example.com`], channel: 'email' };
+        });
+        const rows = ['sub-t1', 'sub-t2'].map((id) => booked(id, 'bv-dms'));
+        const { service, notices } = retiringWith(rows, { port });
+        await service.announce(RETIRED.id, WITH_DMS.id, ['sub-t1', 'sub-t2'], ACTOR, NOW);
+        port.sent.length = 0;
+        // t2 cancelled DMS for the end of the year meanwhile: it is gone by the date.
+        Object.assign(rows[1], {
+            canceledAt: NOW,
+            canceledEffectiveAt: new Date('2027-01-01T00:00:00.000Z'),
+        });
+        sending = true;
+
+        await service.sendUndelivered(new Date(NOW.getTime() + 60 * 60 * 1000));
+
+        assert.deepEqual(
+            port.sent.map((notice) => [notice.subscriptionId, notice.addOnsEnding]),
+            [
+                ['sub-t1', [dmsOf('sub-t1')]],
+                ['sub-t2', []],
+            ],
+        );
+        const [kept] = await notices.listForSubscription('sub-t1');
+        assert.deepEqual(kept.content.addOnsEnding, [dmsOf('sub-t1')], 'kept as it was told');
+    });
+
+    test('a notice whose add-ons cannot be read waits for the next run, and the others go out', async () => {
+        let sending = false;
+        let failing = false;
+        const port = sendingPort((notice) => {
+            if (!sending) throw new Error('mail server down');
+            return { recipients: [`${notice.tenantId}@example.com`], channel: 'email' };
+        });
+        const { service, notices } = retiringWith(
+            ['sub-t1', 'sub-t2'].map((id) => booked(id, 'bv-dms')),
+            { port, store: { fails: (id) => failing && id === 'sub-t1' } },
+        );
+        await service.announce(RETIRED.id, WITH_DMS.id, ['sub-t1', 'sub-t2'], ACTOR, NOW);
+        port.sent.length = 0;
+        sending = true;
+        failing = true;
+
+        const run = await service.sendUndelivered(new Date(NOW.getTime() + 60 * 60 * 1000));
+
+        assert.deepEqual(run, { told: 1, failed: 1 });
+        assert.deepEqual(idsOf(port.sent), ['sub-t2']);
+        const [waiting] = await notices.listForSubscription('sub-t1');
+        assert.equal(waiting.deliveredAt ?? null, null, 'sent though its add-ons were not read');
+    });
+
+    test('are no reason a waiting notice waits', async () => {
+        const port = sendingPort(() => {
+            throw new Error('mail server down');
+        });
+        const { service } = retiringWith(
+            ['sub-t1', 'sub-t2'].map((id) => booked(id, 'bv-dms')),
+            { port },
+        );
+        await service.announce(RETIRED.id, WITH_DMS.id, ['sub-t1', 'sub-t2'], ACTOR, NOW);
+
+        const [listed] = await service.list(NOW);
+
+        assert.deepEqual(listed.progress.notToldReasons, {
+            doesNotFit: 0,
+            twelveMonths: 0,
+            noLongerReached: 0,
+            nobodyYet: 2,
+        });
+    });
+});
+
 describe('a subscription is reached at most once in twelve months', () => {
     /** Marks every notice in `notices` as delivered to somebody at `at`. */
     function deliveredAt(notices, at) {
@@ -893,6 +1131,8 @@ describe('announcing a retirement', () => {
             billingCycle: 'MONTHLY',
             effectiveAt: '2027-02-01T00:00:00.000Z',
             lastDayToCancel: '2027-01-31',
+            addOnsEnding: [],
+            addOnsOverlapping: [],
         });
         assert.deepEqual(idsOf(port.sent), shown);
         const [kept] = await notices.listForSubscription('sub-t2');

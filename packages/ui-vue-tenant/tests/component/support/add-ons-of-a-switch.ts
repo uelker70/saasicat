@@ -1,7 +1,7 @@
-// What a switch of the plan version made now does to the add-ons beside the
-// plan, as the server states it on a version offer and on a retirement's
-// switch — and how the page reads it back. Shared by the offer card and the
-// retirement card, which both say it with `AddOnCredits`.
+// What a switch of the plan version does to the add-ons beside the plan, made
+// now or on the day it takes effect, as the server states it on a version offer
+// and on a retirement's switch — and how the page reads it back. Shared by the
+// offer card and the retirement card, which both say it with `AddOnCredits`.
 
 import type { AddOnEndingView, AddOnsOfAChangeView } from '@saasicat/core';
 

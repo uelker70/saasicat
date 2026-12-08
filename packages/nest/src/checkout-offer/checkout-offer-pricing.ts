@@ -101,6 +101,12 @@ export interface PricedCheckoutOffer {
     promoCodeSnapshot: CheckoutOfferPromoCodeSnapshot | null;
 }
 
+/** What a concluded offer holds: its plan, by name, with its features, and its add-ons. */
+export interface HeldByAnOffer {
+    readonly plan: { readonly name: string; readonly features: readonly string[] };
+    readonly offered: readonly BundleVersionRow[];
+}
+
 /** A priced line before the discount, with the promotion it earns. */
 interface PricedLine {
     line: CheckoutOfferLineItem;
@@ -245,6 +251,30 @@ export class CheckoutOfferPricing {
         }
         if (covered) throw new UnprocessableEntityException(covered);
         if (repriced === null || moneyOf(repriced) !== moneyOf(offer)) throw notCurrent();
+    }
+
+    /**
+     * What an offer holds once concluded: its plan, by name, with the features
+     * of the version it froze, and the add-on versions it names. Read after
+     * `assertPricedByCatalogue` accepted it, so each exists; one that is gone
+     * meanwhile holds nothing.
+     */
+    async heldByTheOffer(offer: CheckoutOfferRow): Promise<HeldByAnOffer> {
+        const planVersion = offer.planVersionId
+            ? await this.plans.findVersionById?.(offer.planVersionId)
+            : null;
+        const offered: BundleVersionRow[] = [];
+        for (const id of offer.bundleVersionIds ?? []) {
+            const version = await this.bundles?.findVersionById(id);
+            if (version) offered.push(version);
+        }
+        return {
+            plan: {
+                name: await this.planNamed(offer.planKey),
+                features: planVersion?.features ?? [],
+            },
+            offered,
+        };
     }
 
     /**

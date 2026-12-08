@@ -225,8 +225,9 @@ export class VersionOfferService {
 
     /**
      * What taking the offer now does to the add-ons beside the plan, and what
-     * it costs once their rest is credited. Nothing for one that takes
-     * something away: it waits for the end of the term.
+     * it costs once their rest is credited. One that takes something away
+     * waits for the end of the term and costs nothing now; it names the
+     * add-ons the version will include then, which end when it takes effect.
      */
     private async addOnsOfTaking(
         tenantId: string,
@@ -234,9 +235,19 @@ export class VersionOfferService {
         offer: VersionOfferView,
         now: Date,
     ): Promise<AddOnsOfAPlanChange> {
-        if (offer.class === 'takes-something-away') return noAddOnsOf(0);
         const cycle = sub.billingCycle;
         assertBillingCycle(cycle, `The subscription of tenant ${tenantId}`);
+        if (offer.class === 'takes-something-away') {
+            if (!this.addOns) return noAddOnsOf(0);
+            return this.addOns.ofScheduledVersionChange({
+                tenantId,
+                subscription: { id: sub.id ?? null, plan: sub.plan, billingCycle: cycle },
+                target: { planKey: sub.plan, features: offer.offered.features },
+                at: new Date(offer.takesEffectAt),
+                chargeNet: 0,
+                zone: installationZoneOf(this.settings),
+            });
+        }
         const chargeNet = await this.chargeOfSwitching(tenantId, sub, offer, cycle, now);
         if (!this.addOns) return noAddOnsOf(chargeNet);
         return this.addOns.ofVersionChange({

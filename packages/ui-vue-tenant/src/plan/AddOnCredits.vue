@@ -26,11 +26,13 @@
 
 <script setup lang="ts">
 // What a change does to the add-ons beside it: each one that ends with what
-// it is credited, each one that runs on until its last day, each one that
+// it is credited — or, for a change scheduled for later, on the day it takes
+// effect —, each one that runs on until its last day, each one that
 // stays for its quota alone, and what is left to pay. Renders nothing where no
 // add-on is touched, so a page that mounts it looks as it did for every change
 // that ends none.
 import { computed } from 'vue';
+import type { CalendarDay } from '@saasicat/core';
 import type { AddOnsOfAChangeShape } from '@saasicat/ui-vue';
 
 import { addOnCredits, type AddOnCreditsI18n } from './add-on-credits.js';
@@ -40,13 +42,17 @@ const props = defineProps<{
     formatCurrency: (amount: number) => string;
     formatDate: (iso: string) => string;
     i18n: AddOnCreditsI18n;
+    /** The day a change scheduled for later takes effect, as the server named it; absent for one made now. */
+    endsOn?: CalendarDay | null;
 }>();
 
 const credits = computed(() =>
-    addOnCredits(props.change, props.i18n, {
-        formatCurrency: props.formatCurrency,
-        formatDate: props.formatDate,
-    }),
+    addOnCredits(
+        props.change,
+        props.i18n,
+        { formatCurrency: props.formatCurrency, formatDate: props.formatDate },
+        props.endsOn,
+    ),
 );
 </script>
 

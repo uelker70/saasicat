@@ -179,6 +179,27 @@ export function addOnsABookingEnds<
     });
 }
 
+/**
+ * The running add-ons concluding an offer ends, in the order they end: each
+ * the offer's plan with the features `plan`, the offer's own add-ons
+ * `offered` and the running add-ons that stay hold whole — also one that was
+ * held twice before. The offer binds a plan version and writes the first
+ * contract, so, as with a change of plan, nothing that held it twice before
+ * is spared. `running` holds only the bookings the offer does not name: one it
+ * names is the offer's own add-on, booked ahead of it, and stays. Weighed in
+ * the order `addOnsAChangeEnds` weighs them; the offer's add-ons are named
+ * first among what holds one.
+ */
+export function addOnsAnOfferEnds<A extends RunningAddOn, O extends BundleFeatureShape>(offer: {
+    readonly plan: { readonly features: readonly string[] };
+    readonly offered: readonly O[];
+    readonly running: readonly A[];
+}): AddOnEnding<A, A | O>[] {
+    return endingInTurn(offer.running, (addOn, staying) =>
+        resolveBundleCoverage<A | O>(addOn, offer.plan.features, [...offer.offered, ...staying]),
+    );
+}
+
 /** The add-ons that hold features for another: those not cancelled for later. */
 function holding<A extends RunningAddOn>(addOns: readonly A[]): A[] {
     return addOns.filter((addOn) => !addOn.cancelled);

@@ -254,7 +254,7 @@
                 :feature-label="featureLabelResolved"
                 :is-fractional-quota="isFractionalQuotaResolved"
                 :preview-plan-change="previewPlanChange"
-                :change-plan="changePlan"
+                :change-plan="billing.changePlan"
                 :i18n="wizardI18n"
                 @submitted="onWizardSubmitted"
             />
@@ -1046,9 +1046,6 @@ function onWizardSubmitted() {
 
 async function previewPlanChange(plan: string, cycle: 'MONTHLY' | 'YEARLY') {
     return billing.previewPlanChange(plan, cycle);
-}
-async function changePlan(plan: string, cycle: 'MONTHLY' | 'YEARLY', planVersionId: string | null) {
-    return billing.changePlan(plan, cycle, planVersionId);
 }
 </script>
 

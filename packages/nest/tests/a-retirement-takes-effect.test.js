@@ -112,6 +112,7 @@ async function aRun({
     ended,
     delivered = true,
     auditFailures = 0,
+    addOns = null,
 } = {}) {
     const effects = sideEffects({ party, freeze, auditFailures });
     const writes = writesOver(subs, claims, ended);
@@ -124,6 +125,8 @@ async function aRun({
         effects.contractFreeze,
         effects.charges,
         effects.audit,
+        null,
+        addOns,
     );
     return { service, writes, subs, ...effects };
 }
@@ -503,6 +506,54 @@ describe('the move at the date', () => {
                 ['sub-t2', 'PLAN_VERSION_RETIREMENT_MOVE', null],
             ],
         );
+    });
+
+    test('a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run goes on', async () => {
+        const { service, subs, audited } = await aRun({
+            subs: [subscriptionOf('t1'), subscriptionOf('t2')],
+            notices: [noticeFor('t1'), noticeFor('t2')],
+            addOns: {
+                async ofScheduledVersionChange(change) {
+                    if (change.tenantId === 't1') throw new Error('database gone');
+                    return { addOnsEnding: [], addOnsOverlapping: [] };
+                },
+            },
+        });
+
+        const run = await service.moveDue(DATE);
+
+        assert.deepEqual(run, { moved: 1, failed: 1 });
+        assert.deepEqual(
+            subs.map((sub) => sub.planVersion.id),
+            ['pv-1', 'pv-9'],
+        );
+        assert.deepEqual(
+            audited.map(({ entityId, action, changes }) => [entityId, action, changes.reason]),
+            [
+                ['sub-t1', 'PLAN_VERSION_RETIREMENT_MOVE_FAILED', 'add-ons-not-ended'],
+                ['sub-t2', 'PLAN_VERSION_RETIREMENT_MOVE', undefined],
+            ],
+        );
+    });
+
+    test('a tenant whose subscription store throws is not moved, and the run goes on', async () => {
+        const { service, subs, audited } = await aRun({
+            subs: [subscriptionOf('t1'), subscriptionOf('t2')],
+            notices: [noticeFor('t1'), noticeFor('t2')],
+            claims: (tenantId) => {
+                if (tenantId === 't1') throw new Error('database gone');
+                return true;
+            },
+        });
+
+        const run = await service.moveDue(DATE);
+
+        assert.deepEqual(run, { moved: 1, failed: 1 });
+        assert.deepEqual(
+            subs.map((sub) => sub.planVersion.id),
+            ['pv-1', 'pv-9'],
+        );
+        assert.equal(audited[0].changes.reason, 'failed');
     });
 
     test('a move that cannot be put back either says so in the audit log', async () => {

@@ -62,12 +62,17 @@ export interface CoveredAddOnsToEnd {
     readonly recorded: boolean;
 }
 
+/** A booking a change ended: its cancellation as read before, to put it back to, and when it ended. */
+export interface EndedBooking extends BookingCancellation {
+    readonly endedAt: Date;
+}
+
 /**
  * What ending them did: the bookings ended, as read before, those that had
  * moved meanwhile, and the failure that stopped the ending, if one did.
  */
 export interface CoveredAddOnsEnded {
-    readonly ended: readonly BookingCancellation[];
+    readonly ended: readonly EndedBooking[];
     /** Ids of the bookings not ended because their cancellation moved since the change was decided. */
     readonly changed: readonly string[];
     /**
@@ -98,6 +103,7 @@ export class CoveredAddOnEndService {
     /**
      * Records each end, then ends each booking at `at`: one cancelled for a
      * later day by bringing that day forward, only while it still lands then.
+     * One that began after `at` ends when it began, never before (`endOf`).
      * A booking ended meanwhile, cancelled or removed since, or no longer one
      * the store can bring forward is not ended and named in `changed`; what to
      * do with the ones that did end is the caller's — the change is one whole.
@@ -118,14 +124,17 @@ export class CoveredAddOnEndService {
         } catch (error) {
             return { ...NOTHING_ENDED, stoppedBy: { error } };
         }
-        const ended: BookingCancellation[] = [];
+        const ended: EndedBooking[] = [];
         const changed: string[] = [];
         for (const { addOn, booking } of found) {
             // Read before it ends: what it is put back to.
-            const read = booking ? bookingCancellationOf(booking) : null;
+            const read: EndedBooking | null = booking
+                ? { ...bookingCancellationOf(booking), endedAt: endOf(booking, asked.at) }
+                : null;
             let endedNow: boolean;
             try {
-                endedNow = booking !== null && (await this.endOne(booking, asked.at));
+                endedNow =
+                    booking !== null && read !== null && (await this.endOne(booking, read.endedAt));
             } catch (error) {
                 return { ended, changed, stoppedBy: { error } };
             }
@@ -142,13 +151,9 @@ export class CoveredAddOnEndService {
      * names it; its end is recorded, so the account credits it once a
      * contract names it.
      */
-    async putBack(
-        tenantId: string,
-        ended: readonly BookingCancellation[],
-        at: Date,
-    ): Promise<void> {
-        for (const read of ended) {
-            const why = await putBookingBack(this.bookings, read, at);
+    async putBack(tenantId: string, ended: readonly EndedBooking[]): Promise<void> {
+        for (const { endedAt, ...read } of ended) {
+            const why = await putBookingBack(this.bookings, read, endedAt);
             if (why === true) continue;
             this.logger.error(
                 `Booking ${read.subscriptionBundleId} of tenant ${tenantId}, ended because a change ` +
@@ -184,6 +189,7 @@ export class CoveredAddOnEndService {
         if (!this.notices) return;
         const records = found.flatMap(({ addOn, booking }) => {
             if (!booking) return [];
+            const endedAt = endOf(booking, asked.at);
             const content: AddOnEndedByChangeNotice = {
                 kind: 'add-on-ended-by-change',
                 tenantId: asked.tenantId,
@@ -192,7 +198,7 @@ export class CoveredAddOnEndService {
                 bundleVersionId: booking.bundleVersionId,
                 bundleName: addOn.bundleName,
                 coveredBy: addOn.coveredBy,
-                endedAt: asked.at.toISOString(),
+                endedAt: endedAt.toISOString(),
                 by: asked.by,
             };
             return [
@@ -200,13 +206,24 @@ export class CoveredAddOnEndService {
                     tenantId: asked.tenantId,
                     subscriptionId: asked.subscriptionId,
                     kind: content.kind,
-                    subject: addOnEndedByChangeSubjectOf(booking.id, asked.at),
+                    subject: addOnEndedByChangeSubjectOf(booking.id, endedAt),
                     content,
                 },
             ];
         });
         if (records.length > 0) await this.notices.record(records, asked.at);
     }
+}
+
+/**
+ * When `booking` ends with a change that takes effect at `at`: then, or when
+ * it began where that is later. A change made late — a retirement's move, or
+ * a scheduled change, made days after its moment — finds a booking made in
+ * between running at that moment too, and a booking cannot end before it
+ * began; ended when it began, it is never charged.
+ */
+function endOf(booking: SubscriptionBundleRecord, at: Date): Date {
+    return booking.startedAt > at ? booking.startedAt : at;
 }
 
 /**
@@ -236,11 +253,11 @@ export async function endWithTheChange(
     ports: Pick<ContractOrTakeBackPorts, 'logger' | 'entitlements'>,
     asked: CoveredAddOnsToEnd,
     change: ChangeToPutBack,
-): Promise<readonly BookingCancellation[]> {
+): Promise<readonly EndedBooking[]> {
     if (!service) return [];
     const { ended, changed, stoppedBy } = await service.end(asked);
     if (!stoppedBy && changed.length === 0) return ended;
-    await service.putBack(asked.tenantId, ended, asked.at);
+    await service.putBack(asked.tenantId, ended);
     const takenBack = await change.takeBack();
     ports.entitlements.invalidateTenant(asked.tenantId);
     if (stoppedBy) {

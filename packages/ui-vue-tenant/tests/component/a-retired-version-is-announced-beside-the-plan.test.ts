@@ -14,7 +14,7 @@ import {
 } from '@saasicat/core';
 
 import TenantPlanSection from '../../src/TenantPlanSection.vue';
-import { DEFAULT_I18N_DE } from '../../src/default-i18n.js';
+import { DEFAULT_I18N_DE, DEFAULT_I18N_EN } from '../../src/default-i18n.js';
 import {
     DMS_OVERLAPS,
     DMS_PLUS_KEPT,
@@ -66,6 +66,8 @@ const RETIREMENT: VersionRetiredNotice = {
     billingCycle: 'MONTHLY',
     effectiveAt: '2027-02-01T00:00:00.000Z',
     lastDayToCancel: '2027-01-31',
+    addOnsEnding: [],
+    addOnsOverlapping: [],
 };
 
 function aSubscription(
@@ -116,6 +118,13 @@ function aSubscription(
 /** What the subscription says of its reader; nothing, as an older server, unless a case sets it. */
 let reader: { mayChange?: boolean } = {};
 
+/** Whether the server predates the add-ons a retirement names: its notice carries neither list. */
+let olderServer = false;
+
+/** A notice as such a server answers it. */
+const withoutTheAddOns = (notice: object) =>
+    Object.fromEntries(Object.entries(notice).filter(([key]) => !key.startsWith('addOns')));
+
 /** Every switch the page asked for, by the body it sent. */
 const switches: unknown[] = [];
 /** What the switch answers instead of switching, where the server refuses it. */
@@ -144,7 +153,14 @@ function aServer(
             retirementSwitch = null;
             return reply({ fromPlanVersionId: 'pv-1', planVersionId: 'pv-9', heldUntilDay: null });
         }
-        if (url.endsWith('/usage')) return reply(aSubscription(retirement, retirementSwitch));
+        if (url.endsWith('/usage')) {
+            const usage = aSubscription(retirement, retirementSwitch);
+            return reply(
+                olderServer && usage.retirement
+                    ? { ...usage, retirement: withoutTheAddOns(usage.retirement) }
+                    : usage,
+            );
+        }
         if (url.endsWith('/version-offer')) return reply({ offer: null });
         if (url.endsWith('/plans')) {
             return reply([plan('STANDARD', 'Standard'), plan('PRO', 'Professional')]);
@@ -161,11 +177,13 @@ afterEach(() => {
     switchRefusal = null;
     termsAfterTheRefusal = null;
     reader = {};
+    olderServer = false;
 });
 
 async function aSection(
     retirement: VersionRetiredNotice | null,
     retirementSwitch: SwitchTerms | null = null,
+    words = i18n,
 ) {
     const wrapper = mount(TenantPlanSection, {
         attachTo: document.body,
@@ -173,7 +191,7 @@ async function aSection(
             http: aServer(retirement, retirementSwitch),
             formatCurrency: (value: number) => `€ ${value.toFixed(2)}`,
             formatDate: (value: string | Date) => String(value).slice(0, 10),
-            i18n,
+            i18n: words,
         },
     });
     mounted.push(wrapper as VueWrapper);
@@ -426,5 +444,91 @@ describe('a retired version, read by a user who may not change the subscription'
         expect(buttonNamed(wrapper, i18n.versionRetiredSwitch)).toBeTruthy();
         expect(buttonNamed(wrapper, i18n.cancelSubscriptionButton)).toBeTruthy();
         expect(wrapper.text()).not.toContain(i18n.subscriptionChangesByAdministration);
+    });
+});
+
+/** DMS, which Professional includes whole, as the notice names it: it ends on the date. */
+const DMS_ENDS_ON_THE_DATE: Pick<VersionRetiredNotice, 'addOnsEnding'> = {
+    addOnsEnding: [
+        { subscriptionBundleId: 'booking-dms', bundleName: 'DMS', coveredBy: 'Professional' },
+    ],
+};
+
+/** Archive is cancelled to 15 February, a day the move cannot bring forward. */
+const ARCHIVE_RUNS_ON: Pick<VersionRetiredNotice, 'addOnsOverlapping'> = {
+    addOnsOverlapping: [
+        {
+            subscriptionBundleId: 'booking-archive',
+            bundleName: 'Archive',
+            coveredBy: 'Professional',
+            lastDay: '2027-02-15',
+        },
+    ],
+};
+
+const ON_THE_DATE = {
+    dmsEnds:
+        'DMS ist in Professional enthalten, deshalb endet Ihr Add-on am 2027-02-01, wenn Ihr Abonnement auf die neue Version übergeht.',
+    archiveRunsOn:
+        'Archive ist gekündigt und läuft bis 2027-02-15; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in Professional.',
+};
+
+describe('what the move on the date does to the add-ons beside the plan, if the tenant does nothing', () => {
+    test('names an add-on the replacement includes, with the date it ends on and no amount', async () => {
+        await aSection({ ...RETIREMENT, ...DMS_ENDS_ON_THE_DATE });
+
+        expect(addOnsSaidIn(card())).toEqual({ lines: [ON_THE_DATE.dmsEnds], total: null });
+        expect(card()!.querySelector('.sp-addon-credits strong')?.textContent).toBe('2027-02-01');
+        expect(card()!.textContent!.split(ON_THE_DATE.dmsEnds)).toHaveLength(2);
+    });
+
+    test('names the last day of one cancelled for after the date, which runs on to it', async () => {
+        await aSection({ ...RETIREMENT, ...ARCHIVE_RUNS_ON });
+
+        expect(addOnsSaidIn(card())).toEqual({ lines: [ON_THE_DATE.archiveRunsOn], total: null });
+    });
+
+    test('names both, the one that ends first', async () => {
+        await aSection({ ...RETIREMENT, ...DMS_ENDS_ON_THE_DATE, ...ARCHIVE_RUNS_ON });
+
+        expect(addOnsSaidIn(card()).lines).toEqual([
+            ON_THE_DATE.dmsEnds,
+            ON_THE_DATE.archiveRunsOn,
+        ]);
+    });
+
+    test('says nothing of add-ons where none ends, from this server and from one that names none', async () => {
+        await aSection(RETIREMENT);
+        expect(card()!.querySelector('.sp-addon-credits')).toBeNull();
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+        document.body.innerHTML = '';
+
+        olderServer = true;
+        await aSection({ ...RETIREMENT, ...DMS_ENDS_ON_THE_DATE });
+        expect(card()?.textContent).toContain('Version 1 Ihres Pakets wird eingestellt');
+        expect(card()!.querySelector('.sp-addon-credits')).toBeNull();
+    });
+
+    test('in English, as the move, not as the switch the card offers', async () => {
+        await aSection({ ...RETIREMENT, ...DMS_ENDS_ON_THE_DATE }, null, DEFAULT_I18N_EN);
+
+        expect(addOnsSaidIn(card()).lines).toEqual([
+            'DMS is included in Professional, so your add-on ends on 2027-02-01, when your subscription moves to the new version.',
+        ]);
+    });
+
+    test('stands apart from what switching now does: on the date by itself on the card, with its credit in the question', async () => {
+        const wrapper = await aSection(
+            { ...RETIREMENT, ...DMS_ENDS_ON_THE_DATE },
+            { ...HELD, ...dmsEnds(7.5) },
+        );
+        await buttonNamed(wrapper, i18n.versionRetiredSwitch)!.trigger('click');
+        await flushPromises();
+
+        expect(addOnsSaidIn(card()).lines).toEqual([ON_THE_DATE.dmsEnds]);
+        expect(addOnsSaidIn(confirmation())).toEqual({
+            lines: [SAID.dmsEnds],
+            total: SAID.toAccount('€ 7.50'),
+        });
     });
 });

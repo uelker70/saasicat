@@ -70,6 +70,7 @@ import { versionOnSale } from './version-on-sale.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import {
     addOnsOfAPlanChange,
+    addOnsOfAScheduledChange,
     noAddOnsOf,
     type AddOnEndingWithChange,
     type AddOnOverlapping,
@@ -182,8 +183,11 @@ export interface PlanChangePreviewDto {
     warnings: PlanChangePreviewIssue[];
     /**
      * The add-ons a change made now ends because the plan it binds includes
-     * every feature of them, each with the unused rest credited for it. Empty
-     * for a change that waits for the end of the term, and for one refused.
+     * every feature of them, each with the unused rest credited for it; for a
+     * change that waits for the end of the term, those that will end when it
+     * takes effect (`endsAt`), with nothing credited — as things stand now:
+     * the run that makes the change reads them again on that day. Empty for a
+     * change refused.
      */
     addOnsEnding: AddOnEndingWithChange[];
     /**
@@ -636,16 +640,18 @@ export class PlanChangePreviewService {
         }
 
         // The add-ons the target holds whole end with a change made now, and
-        // their rest is set off against what it costs — "does not fit" is
-        // asked first, and a change refused ends nothing. One that waits for
-        // the end of the term is not one made now.
+        // their rest is set off against what it costs; one that waits for the
+        // end of the term names those that will end when it takes effect, and
+        // credits nothing. "Does not fit" is asked first, and a change refused
+        // ends nothing.
         const chargeNet = proration?.prorataDeltaNet ?? 0;
+        const madeNow = isImmediate || options.appliedAt !== undefined;
+        // A subscription that ends by the time a scheduled change would take
+        // effect takes its add-ons with it, and the change is declined then.
+        const endsFirst = !madeNow && landsAt !== null && landsAt <= changeLandsAt;
         const addOns =
-            blockers.length === 0 &&
-            (isImmediate || options.appliedAt) &&
-            this.subscriptionBundles &&
-            sub.id
-                ? await addOnsOfAPlanChange(
+            blockers.length === 0 && !endsFirst && this.subscriptionBundles && sub.id
+                ? await (madeNow ? addOnsOfAPlanChange : addOnsOfAScheduledChange)(
                       {
                           bookings: this.subscriptionBundles,
                           bundles: this.bundles,

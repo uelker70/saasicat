@@ -11,7 +11,7 @@ import {
 } from '@saasicat/core';
 
 import { sameAddOn } from './add-on-already-booked.js';
-import type { PlanBeside } from './add-on-fits-plan.js';
+import type { PlanAhead, PlanAheadNamed, PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { findPlan } from './plan-helpers.js';
@@ -43,6 +43,16 @@ export async function planNamed(
 ): Promise<string> {
     if (!catalogs) return planKey;
     return findPlan(await catalogs.current(), planKey)?.name ?? planKey;
+}
+
+/** The plans `ahead`, each by the name a subscriber knows it by (`planNamed`). */
+export async function plansAheadNamed(
+    catalogs: PlanCatalogSource | null,
+    ahead: readonly PlanAhead[],
+): Promise<PlanAheadNamed[]> {
+    return Promise.all(
+        ahead.map(async (plan) => ({ ...plan, name: await planNamed(catalogs, plan.planKey) })),
+    );
 }
 
 /** An add-on of a selection judged together, named for a refusal. */

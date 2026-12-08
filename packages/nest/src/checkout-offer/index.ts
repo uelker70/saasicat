@@ -1,8 +1,12 @@
 // @saasicat/nest/checkout-offer — package snapshot across website →
 // onboarding → billing.
 
+export type { AddOnAnOfferIncludes } from './add-ons-beside-an-offer.js';
 export {
     CheckoutOfferService,
+    type AddOnsAConclusionIncludes,
+    type AddOnsBesideAnOfferView,
+    type CheckoutOfferConclusion,
     type ConcludeCheckoutOfferOptions,
     type ConcludeCheckoutOfferWithin,
     type ConcludedCheckoutOffer,

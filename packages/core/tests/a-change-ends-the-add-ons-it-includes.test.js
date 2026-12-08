@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
     addOnsABookingEnds,
     addOnsAChangeEnds,
+    addOnsAnOfferEnds,
     addOnsAChangeKeepsForTheirQuota,
 } from '../dist/index.js';
 
@@ -450,5 +451,67 @@ describe('a booking ends the running add-ons it comes to hold whole', () => {
 
         assert.deepEqual(labels(endings), ['Calendar']);
         assert.deepEqual(holders(endings[0].coverage), ['Office']);
+    });
+});
+
+describe('concluding an offer ends the running add-ons its plan and add-ons hold whole', () => {
+    const PREMIUM = { label: 'Premium', features: ['DMS', 'CALENDAR', 'AUDIT'] };
+
+    test('one the offer’s plan holds ends, named against the plan', () => {
+        const dms = running('DMS', ['DMS'], 15);
+        const [ending] = addOnsAnOfferEnds({ plan: BUSINESS, offered: [], running: [dms] });
+        assert.equal(ending.addOn, dms);
+        assert.deepEqual(holders(ending.coverage), ['plan']);
+    });
+
+    test('one an add-on of the offer holds ends, the offer’s add-on named first', () => {
+        const archive = running('Archive', ['DMS', 'ARCHIVE_EXPORT'], 12);
+        const exporter = running('Export', ['ARCHIVE_EXPORT'], 5);
+        const endings = addOnsAnOfferEnds({
+            plan: STANDARD,
+            offered: [PREMIUM],
+            running: [archive, exporter],
+        });
+        assert.deepEqual(labels(endings), ['Archive']);
+        assert.deepEqual(holders(endings[0].coverage), ['Premium', 'Export']);
+    });
+
+    test('one held in part stays, and so does one that adds to a quota', () => {
+        const archive = running('Archive', ['DMS', 'ARCHIVE_EXPORT'], 12);
+        const dmsPlus = running('DMS plus', ['DMS'], 20, { quotas: { storageGb: 10 } });
+        assert.deepEqual(
+            addOnsAnOfferEnds({ plan: BUSINESS, offered: [], running: [archive, dmsPlus] }),
+            [],
+        );
+    });
+
+    test('one cancelled for later ends where it is held, and holds nothing for another', () => {
+        const archive = running('Archive', ['DMS', 'ARCHIVE_EXPORT'], 12, { cancelled: true });
+        const exporter = running('Export', ['ARCHIVE_EXPORT'], 5);
+        assert.deepEqual(
+            labels(
+                addOnsAnOfferEnds({ plan: BUSINESS, offered: [], running: [archive, exporter] }),
+            ),
+            ['Archive'],
+        );
+        assert.deepEqual(
+            labels(
+                addOnsAnOfferEnds({
+                    plan: STANDARD,
+                    offered: [{ label: 'DMS', features: ['DMS'] }],
+                    running: [exporter, archive],
+                }),
+            ),
+            ['Archive'],
+        );
+    });
+
+    test('of two that hold each other whole with the offer, the dearer ends and the other stays', () => {
+        const a = running('A', ['DMS', 'ONLINE'], 20);
+        const b = running('B', ['ONLINE', 'CALENDAR'], 10);
+        assert.deepEqual(
+            labels(addOnsAnOfferEnds({ plan: BUSINESS, offered: [], running: [b, a] })),
+            ['A'],
+        );
     });
 });

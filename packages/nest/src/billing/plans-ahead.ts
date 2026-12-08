@@ -5,10 +5,9 @@ import { PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import type { PlanAhead, PlanInRhythmAhead } from './add-on-fits-plan.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
-import { findPlan } from './plan-helpers.js';
+import { featuresTheChangeBinds } from './features-the-change-binds.js';
 import { rhythmAt } from './retirement-reach.js';
 import { rhythmTheChangeLandsIn } from './scheduled-change.js';
-import { versionOnSale } from './version-on-sale.js';
 import { VersionRetirementService } from './version-retirement.service.js';
 
 /** What `PlansAhead` reads a subscription by. */
@@ -23,81 +22,6 @@ export type PlansAheadSubject = Pick<
     | 'pendingChangeVersionId'
     | 'planVersion'
 >;
-
-/** Where the version a scheduled change binds is read: the plan versions, or the catalogue. */
-export interface ScheduledChangeSources {
-    readonly plans: Pick<PlanRepository, 'findVersionById' | 'findActivePlanVersion'> | null;
-    readonly catalogs: PlanCatalogSource | null;
-}
-
-/**
- * The features of the plan version `subscription`'s scheduled change binds
- * when it lands, read the way the change binds it: the version it names; where
- * it names none, the version bound, which a change that keeps the plan leaves
- * as it is, or the version of the other plan on sale on the day it lands — the
- * catalogue's plan where nothing reads versions. Null where no change is
- * scheduled.
- *
- * Thrown rather than answered empty where the version cannot be read: an empty
- * plan would hold nothing, and every add-on would look as if nothing else held
- * its features.
- */
-export async function featuresTheChangeBinds(
-    subscription: PlansAheadSubject,
-    sources: ScheduledChangeSources,
-): Promise<readonly string[] | null> {
-    const { pendingPlan, pendingEffectiveAt } = subscription;
-    if (!pendingPlan || !pendingEffectiveAt) return null;
-    const named = subscription.pendingChangeVersionId ?? null;
-    if (named === null && pendingPlan === subscription.plan) {
-        return subscription.planVersion.features;
-    }
-    const features =
-        named !== null
-            ? (await sources.plans?.findVersionById?.(named))?.features
-            : await featuresOnSale(pendingPlan, pendingEffectiveAt, sources);
-    if (features === undefined) {
-        throw new Error(
-            `The change scheduled for subscription ${subscription.id ?? '(without an id)'} to ` +
-                `plan '${pendingPlan}' binds ${named === null ? 'the version on sale' : `version '${named}'`}, ` +
-                `and what that version holds cannot be read: ${whatIsMissing(pendingPlan, named, pendingEffectiveAt, sources)}.`,
-        );
-    }
-    return features;
-}
-
-/** Why the version a scheduled change binds could not be read, as the end of a sentence. */
-function whatIsMissing(
-    planKey: string,
-    named: string | null,
-    asOf: Date,
-    sources: ScheduledChangeSources,
-): string {
-    const noRepository = 'no plan repository is bound (PLAN_REPOSITORY_TOKEN)';
-    if (named !== null) {
-        return sources.plans?.findVersionById
-            ? `the plan repository has no version '${named}'`
-            : noRepository;
-    }
-    const onSale = sources.plans?.findActivePlanVersion
-        ? `no version of plan '${planKey}' is on sale on ${asOf.toISOString()}`
-        : noRepository;
-    const catalogue = sources.catalogs
-        ? `the plan catalogue has no plan '${planKey}'`
-        : 'no plan catalogue is bound (PLAN_CATALOG_SOURCE_TOKEN)';
-    return `${onSale}, and ${catalogue}`;
-}
-
-async function featuresOnSale(
-    planKey: string,
-    asOf: Date,
-    sources: ScheduledChangeSources,
-): Promise<readonly string[] | undefined> {
-    const onSale = sources.plans ? await versionOnSale(sources.plans, planKey, asOf) : null;
-    if (onSale) return onSale.features;
-    const catalog = await sources.catalogs?.current();
-    return catalog ? findPlan(catalog, planKey)?.features : undefined;
-}
 
 /** The plans a subscription is already set to move to, and from when. */
 export interface PlansAhead {

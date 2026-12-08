@@ -1,7 +1,6 @@
 import {
     BILLING_ERROR_CODES,
     dayInZone,
-    resolveBundleCoverage,
     type BillingCycle,
     type BundleRepository,
     type BundleVersionRow,
@@ -9,6 +8,7 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import { addOnCoverage, holdersNamed } from './add-on-covered.js';
 import { bundleCycleFitsPlan } from './bundle-period.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
@@ -136,12 +136,38 @@ export function misfitRefusal(
     }
 }
 
+/** A plan a subscription is set to move to, by the name a subscriber knows it by too. */
+export interface PlanAheadNamed extends PlanAhead {
+    readonly name: string;
+}
+
+/** What a booking meets once the subscription moves on, and until when it runs at all. */
+export interface WhatLiesAhead {
+    readonly plans: readonly PlanAheadNamed[];
+    /**
+     * The add-ons that still run, and hold features, on the day of every move:
+     * those no cancellation is declared for (`stayingBundleVersions`). One
+     * cancelled holds nothing there, whether it ends before the move or after
+     * — as a scheduled change weighs it when it cancels what it will include.
+     */
+    readonly staying: readonly BundleVersionRow[];
+    /** When the subscription itself ends, or null while it runs on. */
+    readonly parentEndsAt: Date | null;
+}
+
 /**
  * The refusals for booking `version`, billed in `addOnCycle`, on a subscription
- * already set to move to the plans `ahead`: one for each of them it cannot run
- * on, or that holds every feature of it at the version the move binds — from
- * that day the add-on would be paid for twice. Where a plan ahead does both,
- * that it cannot run there is the reason given.
+ * already set to move to the plans `ahead.plans`: one for each of them it
+ * cannot run on, or that holds every feature of it at the version the move
+ * binds, together with the add-ons that stay — from that day the add-on would
+ * be paid for twice. Where a plan ahead does both, that it cannot run there is
+ * the reason given.
+ *
+ * The add-ons that stay count because a scheduled change ends, on its day,
+ * every add-on its plan holds whole together with them: measured against the
+ * plan alone, an add-on held whole only with them could be booked anew, or its
+ * cancellation undone, and it would be paid for twice from that day, or end
+ * with the change the moment after it was sold.
  *
  * A booking runs until it is cancelled, so it meets every one of those moves,
  * except one that comes no earlier than the end of the subscription itself
@@ -152,35 +178,45 @@ export function misfitRefusal(
  */
 export function plansAheadRefusals(
     version: BundleVersionRow,
-    ahead: readonly PlanAhead[],
     addOnCycle: BillingCycle,
-    parentEndsAt: Date | null,
+    ahead: WhatLiesAhead,
     timeZone: string,
 ): BundleBookingRefusal[] {
     const refusals: BundleBookingRefusal[] = [];
-    for (const plan of ahead) {
-        if (parentEndsAt !== null && plan.from >= parentEndsAt) continue;
+    for (const plan of ahead.plans) {
+        if (ahead.parentEndsAt !== null && plan.from >= ahead.parentEndsAt) continue;
         const [misfit] = addOnMisfits(version, plan, addOnCycle);
-        if (misfit) refusals.push(upcomingRefusal(misfit, plan, timeZone));
-        else if (resolveBundleCoverage(version, plan.features, []).covered) {
-            refusals.push(coveredAheadRefusal(plan, timeZone));
+        if (misfit) {
+            refusals.push(upcomingRefusal(misfit, plan, timeZone));
+            continue;
+        }
+        const coverage = addOnCoverage(version, plan, ahead.staying);
+        if (coverage.covered) {
+            const coveredBy = holdersNamed(plan.name, coverage);
+            refusals.push(coveredAheadRefusal(version.label, coveredBy, plan, timeZone));
         }
     }
     return refusals;
 }
 
 /**
- * What a booking is told about a plan ahead that holds every feature of the
- * add-on, with the day that plan takes effect in `timeZone`.
+ * What a booking of the add-on named `bundleName` is told where `coveredBy` —
+ * the plan ahead, then each add-on that stays — hold every feature of it from
+ * the day that plan takes effect in `timeZone`.
  */
-function coveredAheadRefusal(plan: PlanAhead, timeZone: string): BundleBookingRefusal {
+function coveredAheadRefusal(
+    bundleName: string,
+    coveredBy: string,
+    plan: PlanAhead,
+    timeZone: string,
+): BundleBookingRefusal {
     const from = dayInZone(plan.from, timeZone);
     return {
         code: BILLING_ERROR_CODES.BUNDLE_COVERED_ON_UPCOMING_PLAN,
         message:
-            `Every feature of this bundle is included in the ${plan.planKey} plan, which the ` +
-            `subscription moves to with effect from ${from}.`,
-        params: { planKey: plan.planKey, from },
+            `From ${from}, when the subscription changes, every feature of ${bundleName} is ` +
+            `included in ${coveredBy}. Booking it would mean paying for them twice.`,
+        params: { bundleName, coveredBy, from },
         dayParams: ['from'],
     };
 }

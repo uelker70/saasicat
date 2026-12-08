@@ -2,6 +2,7 @@ import {
     BILLING_ERROR_CODES,
     type BundleRepository,
     type BundleVersionRow,
+    type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
@@ -53,9 +54,33 @@ export async function runningBundleVersions(
     bundles: Pick<BundleRepository, 'findVersionById'>,
     subscriptionId: string,
 ): Promise<BundleVersionRow[]> {
+    return versionsOf(bundles, await bookings.listActiveBySubscription(subscriptionId));
+}
+
+/**
+ * The versions of a subscription's running bookings that no cancellation is
+ * declared for: what still holds features on the day a plan it is set to move
+ * to takes effect (`WhatLiesAhead.staying`). Left out as `runningBundleVersions`
+ * leaves them out where a version cannot be read.
+ */
+export async function stayingBundleVersions(
+    bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
+    bundles: Pick<BundleRepository, 'findVersionById'>,
+    subscriptionId: string,
+): Promise<BundleVersionRow[]> {
     const running = await bookings.listActiveBySubscription(subscriptionId);
+    return versionsOf(
+        bundles,
+        running.filter((booking) => booking.canceledAt === null),
+    );
+}
+
+async function versionsOf(
+    bundles: Pick<BundleRepository, 'findVersionById'>,
+    bookings: readonly Pick<SubscriptionBundleRecord, 'bundleVersionId'>[],
+): Promise<BundleVersionRow[]> {
     const versions = await Promise.all(
-        running.map((booking) => bundles.findVersionById(booking.bundleVersionId)),
+        bookings.map((booking) => bundles.findVersionById(booking.bundleVersionId)),
     );
     return versions.filter((version): version is BundleVersionRow => version !== null);
 }

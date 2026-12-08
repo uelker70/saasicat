@@ -37,6 +37,7 @@ import { answeringRefusals } from '../errors/answering-refusals.js';
 import { assertBillingCycle, installationZoneOf, roundToCents, sumToCents } from '@saasicat/core';
 import {
     type PricedContractLineItem,
+    contractTotalsOf,
     recordContractLinesMoney,
 } from './contract-line-item-money.js';
 import {
@@ -575,6 +576,7 @@ export class SubscriptionContractService implements OnModuleInit {
         offer: CheckoutOfferRow,
         options: CreateContractFromOfferOptions,
         rate?: number,
+        beside: readonly PricedContractLineItem[] = [],
     ): CreateSubscriptionContractData {
         if (offer.status !== 'consumed') {
             throw new ConflictException({
@@ -583,7 +585,7 @@ export class SubscriptionContractService implements OnModuleInit {
                 params: { offerId: offer.id, status: offer.status },
             });
         }
-        return this.dataFromOffer(offer, options, rate);
+        return this.dataFromOffer(offer, options, rate, beside);
     }
 
     /**
@@ -591,13 +593,18 @@ export class SubscriptionContractService implements OnModuleInit {
      * anything is written. Unlike `createDataFromOffer` it takes an offer that
      * is still open: concluding an offer refuses a contract it could not create
      * before the offer is consumed, rather than after.
+     *
+     * `beside` are the lines of the add-ons the tenant has running that the
+     * offer neither names nor holds: they run on under this contract, so it
+     * names them after the offer's own lines and counts them in its totals.
      */
     prepareFromOffer(
         offer: CheckoutOfferRow,
         options: CreateContractFromOfferOptions,
         rate?: number,
+        beside: readonly PricedContractLineItem[] = [],
     ): CreateSubscriptionContractData {
-        const data = this.dataFromOffer(offer, options, rate);
+        const data = this.dataFromOffer(offer, options, rate, beside);
         this.assertCreateData(data);
         return data;
     }
@@ -610,9 +617,11 @@ export class SubscriptionContractService implements OnModuleInit {
         offer: CheckoutOfferRow,
         options: CreateContractFromOfferOptions,
         rate = offer.priceBreakdown.vatRate,
+        beside: readonly PricedContractLineItem[] = [],
     ): CreateSubscriptionContractData {
         const money = offerMoneyAtRate(offer, rate);
-        const lineItems = this.lineItemsFromOffer(offer, money);
+        const lineItems = this.lineItemsFromOffer(offer, money, beside);
+        const offered = priceSnapshotOf(money.priceBreakdown);
         return {
             tenantId: options.tenantId,
             status: options.status ?? 'active',
@@ -622,7 +631,10 @@ export class SubscriptionContractService implements OnModuleInit {
             originalPlanVersionId: offer.planVersionId,
             originalBundleVersionIds: [...(offer.bundleVersionIds ?? [])],
             entitlementSnapshot: options.entitlementSnapshot ?? null,
-            priceSnapshot: priceSnapshotOf(money.priceBreakdown),
+            priceSnapshot: withLinesBeside(
+                offered,
+                lineItems.slice(lineItems.length - beside.length),
+            ),
             promotionSnapshots: [...(offer.promotionSnapshots ?? [])],
             promoCodeSnapshots: money.promoCodeSnapshot ? [money.promoCodeSnapshot] : [],
             termsSnapshot: options.termsSnapshot ?? null,
@@ -651,6 +663,7 @@ export class SubscriptionContractService implements OnModuleInit {
     private lineItemsFromOffer(
         offer: CheckoutOfferRow,
         money: OfferMoney,
+        beside: readonly PricedContractLineItem[],
     ): NewContractLineItemData[] {
         const source = offer.lineItems ?? [];
         if (source.length === 0) {
@@ -666,7 +679,9 @@ export class SubscriptionContractService implements OnModuleInit {
             lineItems: source,
             promotionSnapshots: offer.promotionSnapshots ?? [],
             promoCodeSnapshot: money.promoCodeSnapshot,
-        }).map((item) => this.offerLineItemToContractLineItem(item));
+        })
+            .map((item) => this.offerLineItemToContractLineItem(item))
+            .concat(beside);
         // From the offer's breakdown rather than today's catalogue: the offer
         // froze the currency and the net at the moment it was made. The rate is
         // the offer's, or where a tax adapter decides, the one decided for the
@@ -907,6 +922,24 @@ function priceSnapshotOf(
         totalNet: breakdown.effectiveNet,
         vatRate: breakdown.vatRate,
         totalGross: breakdown.effectiveGross,
+    };
+}
+
+/**
+ * The offer's totals with the lines `beside` it added, each counted as often
+ * as it falls due in one period of the offer's rhythm.
+ */
+function withLinesBeside(
+    offered: SubscriptionContractPriceSnapshot,
+    beside: readonly NewContractLineItemData[],
+): SubscriptionContractPriceSnapshot {
+    if (beside.length === 0) return offered;
+    const added = contractTotalsOf(beside, offered.billingCycle);
+    return {
+        ...offered,
+        subtotalNet: sumToCents(offered.subtotalNet, added.subtotalNet),
+        totalNet: sumToCents(offered.totalNet, added.totalNet),
+        totalGross: sumToCents(offered.totalGross, added.totalGross),
     };
 }
 

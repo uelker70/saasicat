@@ -16,9 +16,23 @@
 // change the subscriber scheduled survives it. The move and the contract it
 // writes are one: where the contract cannot be written, the move is put back,
 // and the next run makes both.
+//
+// An add-on the replacement includes whole, with the add-ons that stay, ends
+// with the move (`SC-SUB-054`) — on the date, not when the run comes: from the
+// date the replacement grants its features, so nothing of it is owed from
+// then. Its end is recorded before the booking ends, the contract the move
+// writes names it, and the journal credits a period of it already charged
+// from the date whole on the invoice of the move. Which add-ons end is decided
+// at the run, from those running at the date; what the notice said is an
+// announcement. The move, its add-ons and its contract are one: where an
+// add-on cannot be ended, or the contract cannot be written, the move is put
+// back with every add-on it ended, and the subscription waits on the version
+// retired for the next run — never moved with an add-on paid twice because a
+// store failed. A tenant that fails is named in the log, and the run goes on.
 
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+    assertBillingCycle,
     installationZoneOf,
     type BillingCycle,
     type PlanCatalogSettings,
@@ -51,12 +65,24 @@ import {
     SUBSCRIPTION_WRITE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
 import { partyRefusalOf, type PartyRefusal } from './party-refusal.js';
+import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
+import {
+    CoveredAddOnEndService,
+    endWithTheChange,
+    type EndedBooking,
+} from './end-covered-add-ons.js';
 
 /** The name the run writes its audit entries under: `job:platform:retirement-moves`. */
 const JOB = 'retirement-moves';
 
 /** Why a move was not made, as its audit entry and the log say it. */
-type MoveFailure = PartyRefusal | 'replacement-not-bookable' | 'contract-not-written';
+type MoveFailure =
+    | PartyRefusal
+    | 'replacement-not-bookable'
+    | 'add-ons-not-ended'
+    | 'contract-not-written'
+    | 'failed';
 
 @Injectable()
 export class RetirementMoveService {
@@ -95,6 +121,13 @@ export class RetirementMoveService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // Both provided by the module that provides this run, so required in
+        // the container: a move that weighs no add-on, or cannot end one,
+        // ends none. Null only in a service constructed directly.
+        @Inject(AddOnsBesideAChangeService)
+        private readonly addOns: AddOnsBesideAChangeService | null = null,
+        @Inject(CoveredAddOnEndService)
+        private readonly addOnEnds: CoveredAddOnEndService | null = null,
     ) {}
 
     /** Moves every subscription whose retirement has taken effect by `now`. */
@@ -111,7 +144,7 @@ export class RetirementMoveService {
                 for (const notice of notices) {
                     const sub = byId.get(notice.subscriptionId);
                     if (!sub || !this.isMovable(sub, notice)) continue;
-                    const outcome = await this.move(notice, sub, now);
+                    const outcome = await this.moveOrName(notice, sub, now);
                     if (outcome === 'moved') moved += 1;
                     if (outcome === 'failed') failed += 1;
                 }
@@ -130,6 +163,22 @@ export class RetirementMoveService {
         return !cancellationHasLanded(sub, at) && !leavesTheVersionBy(sub, at);
     }
 
+    /**
+     * Moves one subscription; a store that throws on the way fails this one
+     * move, which the log names, and leaves the run to the others.
+     */
+    private async moveOrName(
+        notice: VersionRetiredNotice,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<'moved' | 'failed' | 'changed'> {
+        try {
+            return await this.move(notice, sub, now);
+        } catch (error) {
+            return this.failed(notice, 'failed', { error: String(error) });
+        }
+    }
+
     private async move(
         notice: VersionRetiredNotice,
         sub: SubscriptionUsageRecord,
@@ -144,6 +193,13 @@ export class RetirementMoveService {
         } catch (error) {
             const { reason, extra } = partyRefusalOf(error);
             return this.failed(notice, reason, extra);
+        }
+        const date = new Date(notice.effectiveAt);
+        let addOns: AddOnsOfAPlanChange;
+        try {
+            addOns = await this.addOnsAtTheDate(notice, sub, date);
+        } catch (error) {
+            return this.failed(notice, 'add-ons-not-ended', { error: String(error) });
         }
         const result = await bindReplacement(
             this.writes,
@@ -165,15 +221,25 @@ export class RetirementMoveService {
         // A trial commits to no period and is charged nothing; its contract is
         // frozen when it converts, from the version it is bound to by then.
         const isTrial = sub.status === 'TRIAL';
+        const ended = await this.endAddOns(notice, sub, addOns, date, !isTrial);
+        if (ended === 'changed' || ended === 'failed') return ended;
         if (!isTrial && !(await this.writeContract(notice, sub, now))) {
             // Left half made, the subscription would run on the replacement
             // under the retired version's contract, and every period from its
-            // date would wait for a contract no run writes.
-            return this.failed(notice, 'contract-not-written', {
-                putBack: await this.putBack(notice, sub),
-            });
+            // date would wait for a contract no run writes. The add-ons go
+            // back with it; where it stays, so do their ends, and the journal
+            // writes the contract that credits them.
+            const putBack = await this.putBack(notice, sub);
+            if (putBack) await this.addOnEnds?.putBack(tenantId, ended);
+            return this.failed(notice, 'contract-not-written', { putBack });
         }
-        await this.auditMove(notice, 'PLAN_VERSION_RETIREMENT_MOVE');
+        await this.auditMove(
+            notice,
+            'PLAN_VERSION_RETIREMENT_MOVE',
+            ended.length > 0
+                ? { addOnsEnded: ended.map((booking) => booking.subscriptionBundleId) }
+                : {},
+        );
         if (!isTrial) {
             await recordChargesAfter(this.charges, tenantId, 'a retirement move', this.logger);
         }
@@ -181,9 +247,69 @@ export class RetirementMoveService {
     }
 
     /**
+     * The add-ons the replacement includes whole at the date, with those that
+     * stay: read as a change scheduled for that moment reads them, so one
+     * cancelled for the date or earlier is gone by then, and one cancelled
+     * for later that the store cannot bring forward runs on to its day.
+     * Nothing is credited here; the journal credits from the contract.
+     */
+    private async addOnsAtTheDate(
+        notice: VersionRetiredNotice,
+        sub: SubscriptionUsageRecord,
+        date: Date,
+    ): Promise<AddOnsOfAPlanChange> {
+        if (!this.addOns) return noAddOnsOf(0);
+        const billingCycle = sub.billingCycle;
+        assertBillingCycle(billingCycle, `The subscription of tenant ${notice.tenantId}`);
+        return this.addOns.ofScheduledVersionChange({
+            tenantId: notice.tenantId,
+            subscription: { id: sub.id ?? null, plan: sub.plan, billingCycle },
+            target: { planKey: notice.replacement.planKey, features: notice.replacement.features },
+            at: date,
+            chargeNet: 0,
+            zone: installationZoneOf(this.settings),
+        });
+    }
+
+    /**
+     * Ends the add-ons `addOns` names at the date, once the move is written,
+     * and answers the bookings ended — or, where one moved meanwhile or a
+     * store failed, puts those back and the move with them, and answers why
+     * the move was not made: `changed` for a booking that moved, which the
+     * next run decides afresh, or `failed`. Where the move cannot be put
+     * back, it stands with every add-on running.
+     */
+    private async endAddOns(
+        notice: VersionRetiredNotice,
+        sub: SubscriptionUsageRecord,
+        addOns: AddOnsOfAPlanChange,
+        date: Date,
+        recorded: boolean,
+    ): Promise<readonly EndedBooking[] | 'changed' | 'failed'> {
+        try {
+            return await endWithTheChange(
+                this.addOnEnds,
+                { entitlements: this.entitlements, logger: this.logger },
+                {
+                    tenantId: notice.tenantId,
+                    subscriptionId: sub.id ?? null,
+                    addOns: addOns.addOnsEnding,
+                    at: date,
+                    by: { kind: 'retirement-move', planKey: notice.replacement.planKey },
+                    recorded,
+                },
+                { what: 'a retirement move', takeBack: () => this.putBack(notice, sub) },
+            );
+        } catch (error) {
+            if (error instanceof ConflictException) return 'changed';
+            return this.failed(notice, 'add-ons-not-ended', { error: String(error) });
+        }
+    }
+
+    /**
      * Binds the subscription back to the version retired, where the move's
-     * contract could not be written; whether that was written. The change it
-     * scheduled goes back with it.
+     * contract could not be written or an add-on it ends could not be;
+     * whether that was written. The change it scheduled goes back with it.
      */
     private async putBack(
         notice: VersionRetiredNotice,

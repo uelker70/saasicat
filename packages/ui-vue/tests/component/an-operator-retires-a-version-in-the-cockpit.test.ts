@@ -13,6 +13,7 @@ import { defineComponent, h, ref } from 'vue';
 import PlanDetail from '../../src/features/plan/PlanDetail.vue';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
 import { SUPER_ADMIN_MANIFEST_KEY } from '../../src/vue/super-admin-context.js';
+import { createSuperAdminI18n, SUPER_ADMIN_I18N_KEY } from '../../src/vue/use-super-admin-i18n.js';
 import { useVersionRetirement } from '../../src/vue/use-version-retirement.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -83,6 +84,26 @@ const PREVIEW = {
     blockers: [] as Array<{ code: string; message: string; params: Record<string, unknown> }>,
 };
 
+type Notice = (typeof PREVIEW)['blockers'][number];
+
+/** A preview; one from a server that names no warnings has none. */
+type Preview = typeof PREVIEW & { warnings?: Notice[] };
+
+/** The preview as this server answers it: what the announcement brings about, beside what refuses it. */
+const withWarnings = (warnings: Notice[], blockers: Notice[] = []): Preview => ({
+    ...PREVIEW,
+    blockers,
+    warnings,
+});
+
+/** Three of the subscriptions reached hold an add-on version 2 includes whole. */
+const ADD_ONS_END: Notice = {
+    code: 'RETIREMENT_REPLACEMENT_ENDS_ADD_ONS',
+    message:
+        '3 of these subscriptions hold an add-on that version 2 of STANDARD includes whole; it ends on the date.',
+    params: { count: 3, planKey: 'STANDARD', version: 2 },
+};
+
 const mounted: { unmount: () => void }[] = [];
 afterEach(() => {
     while (mounted.length) mounted.pop()?.unmount();
@@ -99,11 +120,14 @@ function mountCockpit({
     preview = PREVIEW,
     list = async (): Promise<unknown[]> => [],
     timeZone,
+    locale = 'en',
 }: {
     capability?: boolean;
-    preview?: typeof PREVIEW;
+    preview?: Preview;
     list?: () => Promise<unknown[]>;
     timeZone?: string;
+    /** The interface's language. */
+    locale?: 'de' | 'en';
 } = {}) {
     const announced: unknown[][] = [];
     const Host = defineComponent({
@@ -140,6 +164,9 @@ function mountCockpit({
                 // under, typed as Vue's injection key rather than as a symbol.
                 [SUPER_ADMIN_MANIFEST_KEY as symbol]: () =>
                     timeZone ? { capabilities: {}, timeZone } : null,
+                // SAFETY: the key is the symbol the shell provides its i18n
+                // under, typed as Vue's injection key rather than as a symbol.
+                [SUPER_ADMIN_I18N_KEY as symbol]: createSuperAdminI18n({ locale: ref(locale) }),
             },
         },
     });
@@ -149,8 +176,8 @@ function mountCockpit({
 
 type Wrapper = ReturnType<typeof mountCockpit>['wrapper'];
 
-const retireButtons = (wrapper: Wrapper) =>
-    wrapper.findAll('button').filter((button) => button.text() === 'Retire…');
+const retireButtons = (wrapper: Wrapper, label = 'Retire…') =>
+    wrapper.findAll('button').filter((button) => button.text() === label);
 
 function dialogButton(label: string): HTMLButtonElement {
     const button = [...document.body.querySelectorAll('button')].find(
@@ -424,5 +451,79 @@ describe('retiring a version in the plan cockpit', () => {
             ['pv-1', { replacementPlanVersionId: 'pv-2', subscriptionIds: ['s-1', 's-2'] }, '1'],
         ]);
         expect(document.body.textContent).toContain('Announced. 2 subscriptions told');
+    });
+});
+
+/** The banners the open dialog shows, each by its tone and its words. */
+const banners = () =>
+    [...document.body.querySelectorAll('.sa-banner')].map((banner) => ({
+        tone: [...banner.classList].find((name) => name.startsWith('sa-banner--')),
+        text: banner.querySelector('.sa-banner__body')?.textContent?.trim(),
+    }));
+
+describe('a retirement whose replacement includes an add-on some subscriptions hold', () => {
+    async function previewing(preview: Preview, locale?: 'de' | 'en') {
+        const mount = mountCockpit({ preview, locale });
+        await retireButtons(mount.wrapper, locale === 'de' ? 'Stilllegen…' : 'Retire…')[0].trigger(
+            'click',
+        );
+        await settle();
+        return mount;
+    }
+
+    test('says so as a warning, not a refusal, and the announcement still goes', async () => {
+        const { announced } = await previewing(withWarnings([ADD_ONS_END]), 'en');
+
+        expect(banners()).toEqual([
+            {
+                tone: 'sa-banner--warning',
+                text: '3 of these subscriptions hold an add-on that v2 of STANDARD includes whole. It ends on the day they move — checked again on that day. You can announce all the same.',
+            },
+        ]);
+        expect(dialogButton('Announce').disabled).toBe(false);
+
+        dialogButton('Announce').click();
+        await settle();
+
+        expect(announced).toHaveLength(1);
+    });
+
+    test('in German, in the cockpit’s words', async () => {
+        await previewing(withWarnings([ADD_ONS_END]), 'de');
+
+        expect(banners()).toEqual([
+            {
+                tone: 'sa-banner--warning',
+                text: '3 dieser Abonnements halten ein Add-on, das v2 von STANDARD ganz enthält. Es endet am Tag ihres Wechsels — geprüft wird an diesem Tag noch einmal. Ankündigen kannst du trotzdem.',
+            },
+        ]);
+    });
+
+    test('beside a blocker, says both apart, and the blocker alone holds the announcement back', async () => {
+        await previewing(
+            withWarnings(
+                [ADD_ONS_END],
+                [{ code: 'RETIREMENT_WITHIN_TWELVE_MONTHS', message: 'x', params: { count: 1 } }],
+            ),
+            'en',
+        );
+
+        expect(banners().map((banner) => banner.tone)).toEqual([
+            'sa-banner--negative',
+            'sa-banner--warning',
+        ]);
+        expect(dialogButton('Announce').disabled).toBe(true);
+    });
+
+    test('says nothing where no add-on ends, from this server and from one that names no warnings', async () => {
+        await previewing(withWarnings([]), 'en');
+        expect(banners()).toEqual([]);
+        expect(dialogButton('Announce').disabled).toBe(false);
+        while (mounted.length) mounted.pop()?.unmount();
+        document.body.innerHTML = '';
+
+        await previewing(PREVIEW, 'en');
+        expect(banners()).toEqual([]);
+        expect(dialogButton('Announce').disabled).toBe(false);
     });
 });

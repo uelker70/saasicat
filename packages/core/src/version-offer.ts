@@ -73,8 +73,10 @@ export interface VersionOfferView {
  * the offer, what taking it now does to the add-ons running beside the plan —
  * each one the version offered includes whole ends with the switch, and the
  * unused rest of what was charged for it is set off against what the switch
- * costs. Nothing ends for one that takes something away, which waits for the
- * term. `GET billing/version-offer` answers with it.
+ * costs. One that takes something away waits for the end of the term and
+ * credits nothing: what it names as ending is what would end, as things stand,
+ * when it takes effect, and the run that makes it decides that afresh.
+ * `GET billing/version-offer` answers with it.
  */
 export interface VersionOfferTerms extends VersionOfferView, AddOnsOfAChangeView {}
 
