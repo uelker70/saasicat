@@ -508,6 +508,7 @@ describe('the move at the date', () => {
         );
     });
 
+    // @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
     test('a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run goes on', async () => {
         const { service, subs, audited } = await aRun({
             subs: [subscriptionOf('t1'), subscriptionOf('t2')],
@@ -536,6 +537,7 @@ describe('the move at the date', () => {
         );
     });
 
+    // @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
     test('a tenant whose subscription store throws is not moved, and the run goes on', async () => {
         const { service, subs, audited } = await aRun({
             subs: [subscriptionOf('t1'), subscriptionOf('t2')],

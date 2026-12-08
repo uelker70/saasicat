@@ -843,6 +843,84 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-MKT-032 — A concluded offer's contract names the add-ons beside it; those it includes end
+
+🟢 💰 A customer who booked an add-on before concluding a checkout offer keeps it, and pays for it
+from the contract on: the contract an offer is concluded into names every add-on running beside the
+offer that the offer does not name itself, each as a line priced beside the offer's plan in the
+booking's own rhythm, and its totals count them. An add-on the offer's plan and add-ons hold whole,
+together with the add-ons that stay, gets no line, so nothing charges it, and it ends once the
+conclusion is committed — at once, or on the day the contract takes effect where that is later; one
+cancelled for later is brought forward where the booking store can. Nothing is credited, since
+nothing was charged for it without a contract. Where it cannot be ended, the conclusion stands and
+the add-on runs on uncharged; the answer names it. A conclusion made on the caller's own transaction
+ends nothing itself: its answer names the add-ons, and the application ends them once it has
+committed, which is refused for a conclusion that is not committed. An add-on that cannot run beside
+the offer's plan refuses the conclusion before anything is written. Before concluding, the
+application can read what the conclusion will end and which add-ons run on, with their lines; where
+it passes the add-ons the customer was shown and the conclusion would end others, it is refused with
+`CHECKOUT_OFFER_CHANGED`, and nothing is written.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-change-ends-the-add-ons-it-includes.test.js`
+    - concluding an offer ends the running add-ons its plan and add-ons hold whole
+        - one the offer’s plan holds ends, named against the plan
+        - one an add-on of the offer holds ends, the offer’s add-on named first
+        - one held in part stays, and so does one that adds to a quota
+        - one cancelled for later ends where it is held, and holds nothing for another
+        - of two that hold each other whole with the offer, the dearer ends and the other stays
+- `packages/nest/tests/a-concluded-offer-and-the-add-ons-beside-it.test.js`
+    - an add-on running beside an offer that neither names nor holds it
+        - is named by the contract the offer concludes
+        - is named in the rhythm of its booking, beside an offer billed yearly
+        - is charged its first paid month beside the plan
+        - and every month after it, from the same contract
+        - is counted in the contract’s totals, after the offer’s own lines
+        - cancelled for a later day, is named, and runs to that day
+        - that adds to a quota alone is named, as nothing holds a quota
+        - that cannot run beside the offer’s plan refuses the offer, which stays open, and nothing
+          is written
+    - an add-on running that the offer names
+        - is the offer’s own, named once, at the offer’s price
+    - an add-on running that the offer holds whole
+        - with an add-on of the offer, is not named by its contract, nor charged
+    - concluding an offer that includes a running add-on whole
+        - ends it at the moment of the conclusion, and names what includes it
+        - records no end of it, and neither credits nor charges it, as no contract charged it before
+        - ends nothing where the conclusion is not written
+        - a store that fails ending it leaves the conclusion standing, and the add-on running
+        - one cancelled by another request meanwhile is not ended, and the conclusion stands
+        - cancelled for a later day, has that day brought forward to the conclusion
+        - cancelled for a later day where the store cannot bring it forward, runs to that day
+        - that adds to a quota is never ended
+        - one cancelled for later holds nothing for another, so the other is not ended
+        - the offer’s own add-on, booked ahead of it, is not one beside it, and is not ended
+        - where nothing can end it, it runs on, and the conclusion stands
+        - concluded a second time, ends nothing again, and answers the conclusion that stands
+    - concluding on the caller’s transaction
+        - ends nothing, and names what to end once it is committed
+        - the caller ends them after the commit, once and only once
+        - ending them for a conclusion that was never committed is refused, and nothing ends
+    - concluding an offer whose contract takes effect later
+        - cancels a running add-on it includes for that day, so nothing is lost until then
+        - brings one cancelled for a later day forward to that day
+        - leaves one cancelled for an earlier day as it is
+    - what the customer reads before concluding
+        - names the add-ons that end and those that run on, with what is due
+        - reads only the add-ons of the tenant that asks
+        - of an offer concluded for another tenant, is refused before anything is weighed
+        - the conclusion ends the add-ons shown
+        - a conclusion that would end others than shown is refused, and nothing is written
+    - an application that composes the platform
+        - concludes through it an offer that ends the running add-on it includes
+
+<!-- END proof -->
+
 ### SC-MKT-029 — A checkout offer may not name another version of an add-on the tenant has booked
 
 🟢 💰 Where the tenant has a running booking of an add-on, a checkout offer naming another version of

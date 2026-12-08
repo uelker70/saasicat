@@ -641,6 +641,7 @@ describe('what taking the offer now does to the add-ons beside the plan', () => 
 // A version that takes something away waits for the end of the term, and on
 // that day ends each add-on it will include. Nothing of them is credited, so
 // the card names the add-on and the day, and no amount.
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
 describe('what taking an offer that takes something away does to the add-ons beside the plan', () => {
     const DMS_ENDS_ON_THE_DAY = {
         ...TAKES_AWAY,

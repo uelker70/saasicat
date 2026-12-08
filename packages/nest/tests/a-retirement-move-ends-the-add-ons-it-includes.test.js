@@ -262,6 +262,7 @@ const endsAtTheDate = (booking) =>
         `${booking.id} did not end on the date`,
     );
 
+// @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
 describe('the move at the date ends the add-ons the replacement includes', () => {
     test('DMS ends on the date, its end is recorded and named in the contract, and nothing of it is charged from the date (Example H)', async (t) => {
         const { account, run, charge } = await aTenant(t);
@@ -440,6 +441,7 @@ describe('the move at the date ends the add-ons the replacement includes', () =>
     });
 });
 
+// @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
 describe('a move whose add-ons cannot all be ended stays due', () => {
     test('where the contract cannot be written, the move and DMS go back; the next run makes both, recording the end once', async (t) => {
         const { account, run, charge, audited } = await aTenant(t, { freeze: { fails: 1 } });

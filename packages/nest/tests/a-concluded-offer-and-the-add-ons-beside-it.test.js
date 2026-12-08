@@ -10,6 +10,8 @@
 // are the platform's own; the stores are kept in memory
 // (`helpers/charge-journal.js`, `helpers/covered-add-ons.js`).
 
+// @requirement SC-MKT-032 — A concluded offer's contract names the add-ons beside it; those it includes end
+
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
@@ -201,6 +203,29 @@ describe('an add-on running beside an offer that neither names nor holds it', ()
         const { contract } = await conclude([]);
 
         assert.deepEqual(addOnLinesOf(contract), [[ADD_ONS.calendar.id, 10]]);
+    });
+
+    test('is named in the rhythm of its booking, beside an offer billed yearly', async (t) => {
+        const { account, service } = await aTenantInItsTrial(t);
+        account.bookings[0].billingCycle = 'MONTHLY';
+        const offer = await service.create({
+            planKey: 'STANDARD',
+            billingCycle: 'yearly',
+            bundleVersionIds: [],
+        });
+
+        const { contract } = await service.conclude(
+            offer.id,
+            { tenantId: 't1', effectiveFrom: CONCLUDED },
+            async () => {},
+        );
+
+        assert.deepEqual(
+            contract.lineItems
+                .filter((item) => item.kind === 'bundle')
+                .map((item) => [item.sourceVersionId, item.billingCycle, item.priceNet]),
+            [[ADD_ONS.calendar.id, 'monthly', 10]],
+        );
     });
 
     test('is charged its first paid month beside the plan', async (t) => {

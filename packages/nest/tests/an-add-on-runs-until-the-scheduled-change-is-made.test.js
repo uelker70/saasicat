@@ -260,6 +260,7 @@ async function aTenant() {
     };
 }
 
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
 describe('an add-on a scheduled change will include, while the change stays due past its day', () => {
     test('keeps its features: scheduling cancelled nothing', async () => {
         const tenant = await aTenant();

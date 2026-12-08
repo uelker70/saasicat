@@ -461,6 +461,7 @@ const banners = () =>
         text: banner.querySelector('.sa-banner__body')?.textContent?.trim(),
     }));
 
+// @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
 describe('a retirement whose replacement includes an add-on some subscriptions hold', () => {
     async function previewing(preview: Preview, locale?: 'de' | 'en') {
         const mount = mountCockpit({ preview, locale });

@@ -111,15 +111,15 @@ properties it has while doing it.
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 75      |
-| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 53      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 30      |
+| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 31      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 109     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 26      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 31      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 32      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 29      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 759 entries: 🟢 655 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 762 entries: 🟢 658 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 76 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -242,7 +242,7 @@ Of 759 entries: 🟢 655 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 759 requirements. Do not edit by hand:
+Generated from `requirements/` — 762 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -2890,7 +2890,8 @@ _Source:_ #239 · #212 · #357 · #539
 🟢 Up to the moment its next period begins. Cancelling pays nothing back: the tenant pays for the
 period they are in, and it ends normally. Ending a booking at once is a different act: open while a
 feature it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to
-hold every feature of the add-on (`SC-CHG-029`, `SC-CHG-030`, `SC-BUN-072`).
+hold every feature of the add-on (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`,
+`SC-SUB-054`).
 
 _Source:_ #239 · #212 · #357 · #539
 
@@ -3209,9 +3210,9 @@ discovered after it, and it is stated as a plain sentence rather than a warning,
 for every booking a tenant cancels and a warning that always fires teaches people to skip warnings.
 The two ends that are credited — ending at once while a feature the booking grants is withdrawn
 (`SC-BUN-062`), and the end of an add-on the plan or another add-on comes to hold whole
-(`SC-CHG-029`, `SC-CHG-030`, `SC-BUN-072`) — are not choices made when booking. Where the booking
-itself ends another add-on, the tenant reads that too before confirming: which, and what it credits
-(`SC-BUN-072`).
+(`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`, `SC-SUB-054`) — are not choices made when
+booking. Where the booking itself ends another add-on, the tenant reads that too before confirming:
+which, and what it credits (`SC-BUN-072`).
 
 _Source:_ #222 · #357 · #539
 
@@ -3428,7 +3429,8 @@ Quotas do not count, and an add-on without features is never covered. One that o
 is sold, and the tenant is told before they confirm which features they would pay for twice. An
 add-on that was running before stays in its contract and can be cancelled like any other, unless
 the plan or another add-on comes to hold every feature of it and ends it (`SC-CHG-029`,
-`SC-CHG-030`, `SC-BUN-072`), and the line of a cancelled add-on is never refused.
+`SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`, `SC-SUB-054`), and the line of a cancelled add-on is never
+refused.
 
 _Source:_ #539
 
@@ -6930,11 +6932,100 @@ _Tested by:_
           the version retired ${offSale}
         - a move put back takes the change of rhythm it scheduled back to the plan it left
         - a put-back that fails outright is recorded as one refused, and the run goes on
+        - a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run
+          goes on
+        - a tenant whose subscription store throws is not moved, and the run goes on
         - a move that cannot be put back either says so in the audit log
         - a change of rhythm scheduled between the read and the write is left to the next run
         - a subscription already on the replacement is left alone
         - runs across tenants: the write is made inside the bypass
         - the quarter-hour run moves what is due after the notices, and pauses under maintenance
+
+<!-- END proof -->
+
+### SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
+
+🟢 💰 Where a retirement moves a subscription onto the replacement on its date, every add-on running
+beside the plan that the replacement holds whole together with the add-ons that stay ends on that
+date — also where the run that moves it comes later, and never before the booking began — chosen as
+a plan change made now chooses them (`SC-CHG-029`). The contract of the move names each end, and a
+period already charged for the add-on from that date is credited on the invoice of the move, beside
+the plan's period from the date: DMS at 15 a month, charged for February before the move ran, leaves
+55.00 less 15.00, so 40.00, on one invoice. An add-on cancelled for later ends on the date where the
+booking store can bring its end forward, and runs to its own day where it cannot. The operator's
+preview of a retirement counts the subscriptions that hold such an add-on as a warning
+(`RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`), not as something that stops the announcement, and the
+notice names to the subscriber the add-ons that end on the date and those that run to a day of their
+own — as they stand when it is told; what ends is read again on the date. An add-on that cannot run
+beside the replacement still stops the announcement (`SC-SUB-037`). Where the add-ons cannot be read
+or ended, or the contract of the move cannot be written, the move goes back with the add-ons already
+ended and stays due for the next run, with the audit reason `add-ons-not-ended` where that was why;
+a failure for one subscription names it and leaves the others moving.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
+    - the move at the date ends the add-ons the replacement includes
+        - DMS ends on the date, its end is recorded and named in the contract, and nothing of it is
+          charged from the date (Example H)
+        - a period of DMS charged from the date before the move is credited whole, on one invoice
+          with the replacement’s first period (Example H)
+        - a run that comes days late ends DMS on the date all the same, and credits the whole period
+          charged from it
+        - an add-on held twice before ends as well, as does one under a minimum term (Example M)
+        - one cancelled for a later day ends on the date, brought forward
+        - one cancelled for a later day that the store cannot bring forward runs to that day, and
+          nothing is recorded (N4a)
+        - one booked after the date, before a run that comes late, ends when it began and never
+          before
+        - one that ends on the date or before is left as it is
+        - an add-on the replacement ${what} runs on
+        - an add-on whose version cannot be read runs on, and the subscription moves
+        - a trial moves with DMS ended on the date, and nothing recorded or credited
+        - a second run ends nothing more and records nothing more
+    - a move whose add-ons cannot all be ended stays due
+        - where the contract cannot be written, the move and DMS go back; the next run makes both,
+          recording the end once
+        - a booking another request cancelled first leaves the subscription on the version retired
+          for the next run
+        - a store that fails leaves the subscription on the version retired with DMS running, and
+          the failure is recorded
+- `packages/nest/tests/a-retirement-takes-effect.test.js`
+    - the move at the date
+        - a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run
+          goes on
+        - a tenant whose subscription store throws is not moved, and the run goes on
+- `packages/nest/tests/an-operator-announces-a-retirement.test.js`
+    - the add-ons the replacement includes whole
+        - are counted as a warning, not a blocker, and each subscription names its add-on
+        - warn of nothing where no add-on ends: one held in part, one kept for its quota, one ending
+          by the date
+        - name one cancelled for after the date that the store cannot end sooner, with its last day,
+          and count it not
+        - hold the announcement back for nothing, and the notice tells each subscription its add-on
+          ends
+        - a notice that waited names the add-ons as they stand when it is sent
+        - a notice whose add-ons cannot be read waits for the next run, and the others go out
+        - are no reason a waiting notice waits
+- `packages/ui-vue/tests/component/an-operator-retires-a-version-in-the-cockpit.test.ts`
+    - a retirement whose replacement includes an add-on some subscriptions hold
+        - says so as a warning, not a refusal, and the announcement still goes
+        - in German, in the cockpit’s words
+        - beside a blocker, says both apart, and the blocker alone holds the announcement back
+        - says nothing where no add-on ends, from this server and from one that names no warnings
+- `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
+    - what the move on the date does to the add-ons beside the plan, if the tenant does nothing
+        - names an add-on the replacement includes, with the date it ends on and no amount
+        - names the last day of one cancelled for after the date, which runs on to it
+        - names both, the one that ends first
+        - says nothing of add-ons where none ends, from this server and from one that names none
+        - in English, as the move, not as the switch the card offers
+        - stands apart from what switching now does: on the date by itself on the card, with its
+          credit in the question
 
 <!-- END proof -->
 
@@ -8382,6 +8473,7 @@ _Tested by:_
     - a plan change names the version its preview showed
         - the version goes into the body beside the plan and the rhythm
         - a change with no version to name sends none, rather than a null
+        - the add-ons the preview said end go beside it, an empty list too
 - `packages/ui-vue-tenant/tests/component/plan-change-wizard.test.ts`
     - the confirmation binds the version it showed
         - it sends the version of the preview on screen
@@ -8651,13 +8743,20 @@ _Tested by:_
         - the difference is taken from what the contract bills for the plan, not from its list price
         - two add-ons the version includes both end, also one held twice before (Example M)
         - an add-on the version includes only in part stays
-        - one that takes something away waits for the term, and ends nothing
+        - one that takes something away waits for the term, credits nothing, and names DMS as ending
+          then
+        - taking one that takes something away cancels nothing: DMS runs until the switch takes
+          effect
+        - taking it while the page showed other add-ons is refused, and nothing is written
+        - one that takes something away names the last day of one cancelled for after it that the
+          store cannot bring forward
         - one cancelled for later that the store cannot bring forward runs on, paid twice to its
           last day
         - in a trial, DMS ends and nothing is credited
         - an add-on the version includes that adds to a quota stays, and the offer says it carries
           on for it
-        - one that takes something away names no add-on kept for its quota either
+        - one that takes something away names no add-on that adds to a quota as ending, and names it
+          as kept for it
         - yearly: 25.07 for the version, 150.41 credited for DMS, 125.34 to the account (Example F)
     - taking the offer ends the add-ons the version includes, at the moment it binds it
         - DMS ends, its end is recorded, the contract names it, and the invoice of the switch
@@ -8716,6 +8815,127 @@ _Tested by:_
         - the switch sends the add-ons the question said end, for the server to check
         - refused because other add-ons end by now, the page reads the switch again and asks with
           what it ends now
+
+<!-- END proof -->
+
+### SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
+
+🟢 💰 A plan change scheduled for a later date, and a newer version taken that waits for the end of
+the term, cancel nothing when they are scheduled: an add-on the target will include runs, and is
+charged, until the new plan is there. The run that makes the change (`SC-CHG-026`) ends, with the
+day the change takes effect (`SC-CHG-028`) and never before the booking began, every add-on running
+beside the plan that the target then holds whole together with the add-ons that stay — chosen as a
+plan change made now chooses them (`SC-CHG-029`), and read on that day, not when the change was
+scheduled. The contract of the change names each add-on ended, and a period charged for it from that
+day on, as where the run comes late, is credited on the invoice of the change; otherwise nothing is
+left to credit, since the day ends a period. Before the change is scheduled, the preview and the
+version offer name each add-on that will end, with the day and without an amount, and each one
+cancelled for later that will run to its own day; the page sends the add-ons it showed, and a change
+that would end others by now is not scheduled. Where the add-ons cannot be read or ended, or the
+contract cannot be written, the change stays due as it was with every add-on running, so a tenant
+whose change is overdue has lost neither the add-on nor the new plan it was promised with it; the
+audit entry of a change not made says `add-ons-not-ended` where that was why. A change of rhythm
+alone ends nothing. Until the change is made, an add-on the plan ahead will hold whole together with
+the add-ons that stay is not booked, and its cancellation is not undone (`SC-BUN-075`).
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - undoing the cancellation of an add-on, which books it again
+        - goes through once the change it was cancelled for is replaced by one to a plan that does
+          not hold it
+    - an add-on a plan ahead holds whole only with an add-on that stays
+        - cannot have its cancellation undone
+        - is not booked, and its preview gives the same refusal
+        - has its cancellation undone where the add-on beside it ends before the move
+        - has its cancellation undone where the add-on beside it is cancelled for after the move,
+          and so holds nothing
+        - has its cancellation undone where the plan ahead and that add-on hold it in part
+        - has its cancellation undone, and is booked, where no change is scheduled
+- `packages/nest/tests/a-scheduled-change-ends-what-it-includes-when-it-takes-effect.test.js`
+    - the preview of a change scheduled for the end of the term names what will end then
+        - DMS ends on 1 November 2027, with nothing credited and nothing charged now (Example O)
+        - a downgrade whose plan still holds DMS names it as ending at the end of the term
+        - a change of rhythm alone keeps the version, and names nothing it held twice before
+        - an add-on the plan includes only in part stays, with no hint
+        - an add-on that adds to a quota stays, and the preview says the plan holds its features
+        - one cancelled for an earlier day is gone by then, and is not named
+        - one cancelled for a later day the store cannot bring forward runs on to it, paid twice
+        - a subscription that ends by then takes its add-ons with it: nothing is named
+    - scheduling the change cancels nothing
+        - DMS runs on uncancelled, and the answer names no add-on
+        - a change that would end others than shown is refused, and nothing is written
+        - a change made now that would end others than shown is refused the same way, and nothing is
+          written
+    - the run that makes the change ends the add-ons it includes on its day
+        - DMS ends on 1 November 2027, its end is recorded and named in the contract of the change,
+          and nothing of it is billed from then (Example O)
+        - a run that comes days late ends DMS on the day all the same, and credits its month charged
+          from then on the invoice of the change
+        - one held by a minimum term past that day ends all the same
+        - one cancelled after the change was scheduled, for a later day, has that day brought
+          forward
+        - one cancelled for a later day that the store cannot bring forward runs to that day, and
+          nothing is recorded
+        - one booked after the day, before a run that comes late, ends when it began and never
+          before
+        - one cancelled after the change was scheduled, for an earlier day, is left as it is
+        - an add-on the plan ${what} runs on
+        - a change of rhythm alone ends nothing it held twice before
+        - a change that replaced the one which would have ended DMS ends nothing, and leaves nothing
+          cancelled
+        - a newer version of the plan that takes something away ends DMS it includes, on its day
+        - a second run ends nothing more and records nothing more
+    - a change whose add-ons cannot all be ended stays due, with the old plan and every add-on
+        - where the contract cannot be written, the change and DMS go back; the next run makes both,
+          recording the end once
+        - a booking another request cancelled first leaves the change due for the next run, and
+          nothing changed
+        - add-ons that cannot be read leave the change due, unwritten, and the failure is recorded
+        - a store that fails leaves the change due with DMS running, and the failure is recorded;
+          the run does not throw
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - the offer of a newer version names the add-ons taking it ends, and what each credits
+        - one that takes something away waits for the term, credits nothing, and names DMS as ending
+          then
+        - taking one that takes something away cancels nothing: DMS runs until the switch takes
+          effect
+        - taking it while the page showed other add-ons is refused, and nothing is written
+        - one that takes something away names the last day of one cancelled for after it that the
+          store cannot bring forward
+        - one that takes something away names no add-on that adds to a quota as ending, and names it
+          as kept for it
+- `packages/nest/tests/an-add-on-runs-until-the-scheduled-change-is-made.test.js`
+    - an add-on a scheduled change will include, while the change stays due past its day
+        - keeps its features: scheduling cancelled nothing
+        - keeps its features where the contract was written again in between, and the run refused on
+          the day
+        - ends on the day the change was scheduled for once a later run makes it, with the plan
+          granting its features from then
+- `packages/ui-vue/tests/use-tenant-billing-url.test.js`
+    - a plan change names the version its preview showed
+        - the add-ons the preview said end go beside it, an empty list too
+- `packages/ui-vue-tenant/tests/component/a-newer-version-is-offered-beside-the-plan.test.ts`
+    - what taking an offer that takes something away does to the add-ons beside the plan
+        - names the add-on that ends on the day the switch takes effect, and no amount
+        - names the last day of one cancelled for after it, which runs on to that day
+        - taking it sends the add-ons the card said end, for the server to check
+- `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
+    - a change scheduled for later says which add-ons end on its day
+        - an add-on the plan will include: one sentence with the day, said once, and no amount
+        - in German, in the formal address, with the day as the application writes it
+        - one cancelled for a day after the change runs on to it, and says so once
+        - where no add-on ends, the preview reads as it did, from this server and an older one
+        - a change made now with nothing to credit still ends the add-on with the change, not on a
+          day
+        - confirming sends the add-ons the preview named, for the server to check
+        - a server that names no add-ons is sent none
+        - refused because the add-ons moved meanwhile: nothing was changed, and the preview is asked
+          again
 
 <!-- END proof -->
 
@@ -10997,8 +11217,9 @@ _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 of it is free rather than producing a credit, and a cancellation is never refunded pro rata. Two
 kinds of end credit the unused rest of what was charged: a subscription or a booking ended at once
 while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
-another add-on comes to hold every feature of it (`SC-CHG-029`, `SC-CHG-030`, `SC-BUN-072`), whose
-rest is set off on the invoice of what ended it. SaaSiCat itself never initiates a refund.
+another add-on comes to hold every feature of it (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`,
+`SC-BUN-072`, `SC-SUB-054`), whose rest is set off on the invoice of what ended it. SaaSiCat itself
+never initiates a refund.
 
 _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 
@@ -18493,6 +18714,84 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-MKT-032 — A concluded offer's contract names the add-ons beside it; those it includes end
+
+🟢 💰 A customer who booked an add-on before concluding a checkout offer keeps it, and pays for it
+from the contract on: the contract an offer is concluded into names every add-on running beside the
+offer that the offer does not name itself, each as a line priced beside the offer's plan in the
+booking's own rhythm, and its totals count them. An add-on the offer's plan and add-ons hold whole,
+together with the add-ons that stay, gets no line, so nothing charges it, and it ends once the
+conclusion is committed — at once, or on the day the contract takes effect where that is later; one
+cancelled for later is brought forward where the booking store can. Nothing is credited, since
+nothing was charged for it without a contract. Where it cannot be ended, the conclusion stands and
+the add-on runs on uncharged; the answer names it. A conclusion made on the caller's own transaction
+ends nothing itself: its answer names the add-ons, and the application ends them once it has
+committed, which is refused for a conclusion that is not committed. An add-on that cannot run beside
+the offer's plan refuses the conclusion before anything is written. Before concluding, the
+application can read what the conclusion will end and which add-ons run on, with their lines; where
+it passes the add-ons the customer was shown and the conclusion would end others, it is refused with
+`CHECKOUT_OFFER_CHANGED`, and nothing is written.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-change-ends-the-add-ons-it-includes.test.js`
+    - concluding an offer ends the running add-ons its plan and add-ons hold whole
+        - one the offer’s plan holds ends, named against the plan
+        - one an add-on of the offer holds ends, the offer’s add-on named first
+        - one held in part stays, and so does one that adds to a quota
+        - one cancelled for later ends where it is held, and holds nothing for another
+        - of two that hold each other whole with the offer, the dearer ends and the other stays
+- `packages/nest/tests/a-concluded-offer-and-the-add-ons-beside-it.test.js`
+    - an add-on running beside an offer that neither names nor holds it
+        - is named by the contract the offer concludes
+        - is named in the rhythm of its booking, beside an offer billed yearly
+        - is charged its first paid month beside the plan
+        - and every month after it, from the same contract
+        - is counted in the contract’s totals, after the offer’s own lines
+        - cancelled for a later day, is named, and runs to that day
+        - that adds to a quota alone is named, as nothing holds a quota
+        - that cannot run beside the offer’s plan refuses the offer, which stays open, and nothing
+          is written
+    - an add-on running that the offer names
+        - is the offer’s own, named once, at the offer’s price
+    - an add-on running that the offer holds whole
+        - with an add-on of the offer, is not named by its contract, nor charged
+    - concluding an offer that includes a running add-on whole
+        - ends it at the moment of the conclusion, and names what includes it
+        - records no end of it, and neither credits nor charges it, as no contract charged it before
+        - ends nothing where the conclusion is not written
+        - a store that fails ending it leaves the conclusion standing, and the add-on running
+        - one cancelled by another request meanwhile is not ended, and the conclusion stands
+        - cancelled for a later day, has that day brought forward to the conclusion
+        - cancelled for a later day where the store cannot bring it forward, runs to that day
+        - that adds to a quota is never ended
+        - one cancelled for later holds nothing for another, so the other is not ended
+        - the offer’s own add-on, booked ahead of it, is not one beside it, and is not ended
+        - where nothing can end it, it runs on, and the conclusion stands
+        - concluded a second time, ends nothing again, and answers the conclusion that stands
+    - concluding on the caller’s transaction
+        - ends nothing, and names what to end once it is committed
+        - the caller ends them after the commit, once and only once
+        - ending them for a conclusion that was never committed is refused, and nothing ends
+    - concluding an offer whose contract takes effect later
+        - cancels a running add-on it includes for that day, so nothing is lost until then
+        - brings one cancelled for a later day forward to that day
+        - leaves one cancelled for an earlier day as it is
+    - what the customer reads before concluding
+        - names the add-ons that end and those that run on, with what is due
+        - reads only the add-ons of the tenant that asks
+        - of an offer concluded for another tenant, is refused before anything is weighed
+        - the conclusion ends the add-ons shown
+        - a conclusion that would end others than shown is refused, and nothing is written
+    - an application that composes the platform
+        - concludes through it an offer that ends the running add-on it includes
+
+<!-- END proof -->
+
 ### SC-MKT-029 — A checkout offer may not name another version of an add-on the tenant has booked
 
 🟢 💰 Where the tenant has a running booking of an add-on, a checkout offer naming another version of
@@ -23093,6 +23392,7 @@ _Tested by:_
     - a plan change names the version its preview showed
         - the version goes into the body beside the plan and the rhythm
         - a change with no version to name sends none, rather than a null
+        - the add-ons the preview said end go beside it, an empty list too
     - a booking or the undoing of a cancellation names the add-ons the page said end
         - a booking sends them beside the rhythm, and the preview never does
         - undoing a cancellation sends them where the page named them, and an empty body where it
@@ -24292,6 +24592,9 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - what the add-on lines read, from the amounts the server named
         - the last day reaches the application’s formatter as the day the server named
+    - the day an add-on ends on, as the lines write it
+        - reaches the application’s formatter as the day the server named, and is what the eye lands
+          on
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a withdrawn feature beside an add-on
         - is marked with the first day the server names, written as the configurator writes days

@@ -403,7 +403,8 @@ _Source:_ #239 · #212 · #357 · #539
 🟢 Up to the moment its next period begins. Cancelling pays nothing back: the tenant pays for the
 period they are in, and it ends normally. Ending a booking at once is a different act: open while a
 feature it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to
-hold every feature of the add-on (`SC-CHG-029`, `SC-CHG-030`, `SC-BUN-072`).
+hold every feature of the add-on (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`,
+`SC-SUB-054`).
 
 _Source:_ #239 · #212 · #357 · #539
 
@@ -722,9 +723,9 @@ discovered after it, and it is stated as a plain sentence rather than a warning,
 for every booking a tenant cancels and a warning that always fires teaches people to skip warnings.
 The two ends that are credited — ending at once while a feature the booking grants is withdrawn
 (`SC-BUN-062`), and the end of an add-on the plan or another add-on comes to hold whole
-(`SC-CHG-029`, `SC-CHG-030`, `SC-BUN-072`) — are not choices made when booking. Where the booking
-itself ends another add-on, the tenant reads that too before confirming: which, and what it credits
-(`SC-BUN-072`).
+(`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`, `SC-SUB-054`) — are not choices made when
+booking. Where the booking itself ends another add-on, the tenant reads that too before confirming:
+which, and what it credits (`SC-BUN-072`).
 
 _Source:_ #222 · #357 · #539
 
@@ -941,7 +942,8 @@ Quotas do not count, and an add-on without features is never covered. One that o
 is sold, and the tenant is told before they confirm which features they would pay for twice. An
 add-on that was running before stays in its contract and can be cancelled like any other, unless
 the plan or another add-on comes to hold every feature of it and ends it (`SC-CHG-029`,
-`SC-CHG-030`, `SC-BUN-072`), and the line of a cancelled add-on is never refused.
+`SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`, `SC-SUB-054`), and the line of a cancelled add-on is never
+refused.
 
 _Source:_ #539
 

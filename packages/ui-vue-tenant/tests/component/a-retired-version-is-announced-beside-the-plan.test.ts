@@ -473,6 +473,7 @@ const ON_THE_DATE = {
         'Archive ist gekündigt und läuft bis 2027-02-15; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in Professional.',
 };
 
+// @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
 describe('what the move on the date does to the add-ons beside the plan, if the tenant does nothing', () => {
     test('names an add-on the replacement includes, with the date it ends on and no amount', async () => {
         await aSection({ ...RETIREMENT, ...DMS_ENDS_ON_THE_DATE });

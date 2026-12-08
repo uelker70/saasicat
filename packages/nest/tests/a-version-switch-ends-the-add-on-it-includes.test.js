@@ -372,7 +372,7 @@ describe('the offer of a newer version names the add-ons taking it ends, and wha
         assert.deepEqual((await offer()).addOnsKeptForTheirQuota, [], 'named as kept for a quota');
     });
 
-    // @requirement SC-CHG-031
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
     test('one that takes something away waits for the term, credits nothing, and names DMS as ending then', async (t) => {
         const { offer, account } = await aTenant(t, { offered: V2_TAKES_AWAY });
 
@@ -390,7 +390,7 @@ describe('the offer of a newer version names the add-ons taking it ends, and wha
         assert.equal(terms.addOnsEnding[0].endsAt, DECEMBER.toISOString());
     });
 
-    // @requirement SC-CHG-031
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
     test('taking one that takes something away cancels nothing: DMS runs until the switch takes effect', async (t) => {
         const { take, account, writes } = await aTenant(t, { offered: V2_TAKES_AWAY });
 
@@ -404,13 +404,33 @@ describe('the offer of a newer version names the add-ons taking it ends, and wha
         assert.deepEqual(credits(account), []);
     });
 
-    // @requirement SC-CHG-031
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
     test('taking it while the page showed other add-ons is refused, and nothing is written', async (t) => {
         const { take, account, writes } = await aTenant(t, { offered: V2_TAKES_AWAY });
 
         await assert.rejects(take([]), refusedWith('VERSION_OFFER_CHANGED'));
         assert.equal(writes.calls.scheduled.length, 0);
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+    });
+
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
+    test('one that takes something away names the last day of one cancelled for after it that the store cannot bring forward', async (t) => {
+        const { offer, account } = await aTenant(t, {
+            offered: V2_TAKES_AWAY,
+            store: { endNow: false },
+        });
+        Object.assign(account.bookings[0], {
+            canceledAt: utc('2026-11-10'),
+            canceledEffectiveAt: utc('2027-01-01'),
+        });
+
+        assert.deepEqual(addOnsIn(await offer()), {
+            ending: [],
+            overlapping: [['DMS', '2026-12-31']],
+            creditCurrency: null,
+            dueNet: 0,
+            creditToAccountNet: 0,
+        });
     });
 
     test('one cancelled for later that the store cannot bring forward runs on, paid twice to its last day', async (t) => {
@@ -450,7 +470,7 @@ describe('the offer of a newer version names the add-ons taking it ends, and wha
         assert.deepEqual(terms.addOnsKeptForTheirQuota, dmsPlusKeptOn(account));
     });
 
-    // @requirement SC-CHG-031
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
     test('one that takes something away names no add-on that adds to a quota as ending, and names it as kept for it', async (t) => {
         const { offer } = await aTenant(t, { offered: V2_TAKES_AWAY, addOns: [ADD_ONS.dmsPlus] });
 

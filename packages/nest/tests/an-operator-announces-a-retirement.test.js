@@ -646,7 +646,7 @@ describe('the preview of a retirement', () => {
     });
 });
 
-// @requirement SC-SUB-028 — A subscription is reached by a retirement at most once in twelve months
+// @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
 describe('the add-ons the replacement includes whole', () => {
     /** Version 2 with DMS: an add-on of DMS ends with the move. */
     const WITH_DMS = version({
@@ -876,6 +876,7 @@ describe('the add-ons the replacement includes whole', () => {
     });
 });
 
+// @requirement SC-SUB-028 — A subscription is reached by a retirement at most once in twelve months
 describe('a subscription is reached at most once in twelve months', () => {
     /** Marks every notice in `notices` as delivered to somebody at `at`. */
     function deliveredAt(notices, at) {

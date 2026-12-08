@@ -591,7 +591,7 @@ describe('undoing the cancellation of an add-on, which books it again', () => {
         assert.equal(await tenant.stillCancelled(), true);
     });
 
-    // @requirement SC-CHG-031 — A change scheduled for a later date cancels for that date the add-ons it will include
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
     test('goes through once the change it was cancelled for is replaced by one to a plan that does not hold it', async () => {
         const tenant = await cancelled(ARCHIVE.id);
         await tenant.reinstate(tenant.id, { plansAhead: [ahead('BUSINESS', ['CORE'])] });
@@ -600,14 +600,15 @@ describe('undoing the cancellation of an add-on, which books it again', () => {
 });
 
 /**
- * Where a scheduled change cancelled an add-on because its plan and an add-on
- * that stays hold it whole together, undoing the cancellation, or booking it
- * anew, would have it paid twice from the day of the move. Both are measured
- * as the change was: the plan ahead with the add-ons still running then, of
- * which one cancelled holds nothing. Today the tenant holds CORE alone, and
- * Archive runs beside it; the plan ahead holds DMS.
+ * A scheduled change ends, on its day, every add-on its plan holds whole
+ * together with the add-ons that stay, so undoing the cancellation of such an
+ * add-on, or booking it anew, would sell what ends with the change. Both are
+ * measured as the run that makes the change measures it: the plan ahead with
+ * the add-ons still running then, of which one cancelled holds nothing. Today
+ * the tenant holds CORE alone, and Archive runs beside it; the plan ahead
+ * holds DMS.
  */
-// @requirement SC-CHG-031 — A change scheduled for a later date cancels for that date the add-ons it will include
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
 describe('an add-on a plan ahead holds whole only with an add-on that stays', () => {
     const TODAY = { planFeatures: ['CORE'] };
     const HOLDS_DMS = { ...TODAY, plansAhead: [ahead('BUSINESS', ['CORE', 'DMS'])] };

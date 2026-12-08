@@ -602,6 +602,7 @@ async function confirmed(panel: HTMLElement): Promise<void> {
     await settled();
 }
 
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
 describe('a change scheduled for later says which add-ons end on its day', () => {
     test('an add-on the plan will include: one sentence with the day, said once, and no amount', async () => {
         const { panel, toConfirmation } = await atThePreview(DMS_ENDS_AT_THE_CHANGE);
@@ -741,6 +742,7 @@ describe('a change scheduled for later says which add-ons end on its day', () =>
     });
 });
 
+// @requirement SC-UI-028 — Every day a tenant is shown is the installation's day, named by the server
 describe('the day an add-on ends on, as the lines write it', () => {
     test('reaches the application’s formatter as the day the server named, and is what the eye lands on', () => {
         const { lines, total } = addOnCredits(

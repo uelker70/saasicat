@@ -286,6 +286,7 @@ describe('a plan change names the version its preview showed', () => {
         assert.deepEqual(change.body, { plan: 'STARTER', billingCycle: 'YEARLY' });
     });
 
+    // @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
     test('the add-ons the preview said end go beside it, an empty list too', async () => {
         const { client, calls } = makeRecordingHttp();
         const billing = useTenantBilling({ http: client, autoLoad: false });

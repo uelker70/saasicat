@@ -326,7 +326,7 @@ const endsAtTheTermEnd = (booking) =>
         `${booking.id} did not end when the change took effect`,
     );
 
-// @requirement SC-CHG-031
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
 describe('the preview of a change scheduled for the end of the term names what will end then', () => {
     test('DMS ends on 1 November 2027, with nothing credited and nothing charged now (Example O)', async (t) => {
         const { preview, booking } = await aTenant(t);
@@ -427,7 +427,7 @@ describe('the preview of a change scheduled for the end of the term names what w
     });
 });
 
-// @requirement SC-CHG-031
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
 describe('scheduling the change cancels nothing', () => {
     test('DMS runs on uncancelled, and the answer names no add-on', async (t) => {
         const { schedule, booking, account, writes, store } = await aTenant(t);
@@ -471,7 +471,7 @@ describe('scheduling the change cancels nothing', () => {
     });
 });
 
-// @requirement SC-CHG-031
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
 describe('the run that makes the change ends the add-ons it includes on its day', () => {
     test('DMS ends on 1 November 2027, its end is recorded and named in the contract of the change, and nothing of it is billed from then (Example O)', async (t) => {
         const { schedule, run, account, booking } = await aTenant(t);
@@ -548,6 +548,24 @@ describe('the run that makes the change ends the add-ons it includes on its day'
         assert.equal(tenant.account.subscription.plan, 'BUSINESS');
         assert.deepEqual(cancellationOf(tenant.booking()), [utc('2027-05-10'), DECEMBER_2027]);
         assert.deepEqual(ends(tenant.account), []);
+    });
+
+    test('one booked after the day, before a run that comes late, ends when it began and never before', async (t) => {
+        const { schedule, run, account } = await aTenant(t, { addOns: [] });
+        await schedule('BUSINESS');
+        const booked = utc('2027-11-02');
+        const dms = account.book({
+            bundleVersionId: ADD_ONS.dms.id,
+            startedAt: booked,
+            currentPeriodStart: booked,
+            currentPeriodEnd: utc('2027-12-02'),
+            createdAt: booked,
+        });
+
+        assert.deepEqual(await run(LATE), { applied: 1 });
+
+        assert.deepEqual(cancellationOf(dms), [booked, booked]);
+        assert.deepEqual(ends(account), [[dms.id, booked.toISOString()]]);
     });
 
     test('one cancelled after the change was scheduled, for an earlier day, is left as it is', async (t) => {
@@ -631,7 +649,7 @@ describe('the run that makes the change ends the add-ons it includes on its day'
     });
 });
 
-// @requirement SC-CHG-031
+// @requirement SC-CHG-031 — A change scheduled for later ends the add-ons it includes when it takes effect
 describe('a change whose add-ons cannot all be ended stays due, with the old plan and every add-on', () => {
     test('where the contract cannot be written, the change and DMS go back; the next run makes both, recording the end once', async (t) => {
         const tenant = await aTenant(t, { freeze: { fails: 1 } });
