@@ -1666,7 +1666,10 @@ now: where the first call's store failed (`addOnsEnded.notEnded`), its process s
 commit, or your `endTheAddOnsIncluded` failed, the retry names them once more. Without `tx` it ends
 them itself; with `tx`, `addOnsEnded` is `null` again and you call `endTheAddOnsIncluded` as before.
 An add-on booked after the conclusion is not one it includes, and a retry leaves it alone; where
-nothing is left to end, `addOnsIncluded.addOns` is empty.
+nothing is left to end, `addOnsIncluded.addOns` is empty. That is also the answer once the offer's
+contract no longer stands — a later contract took its place, it was terminated, or it ran out: that
+later contract may name and charge the add-on, so neither a retry nor a late
+`endTheAddOnsIncluded` ends it, and the latter answers it as `notEnded`.
 
 The platform has no checkout page. Yours reads beforehand what the conclusion will do with
 `checkoutOffers.addOnsBesideFor(offerId, tenantId, { effectiveFrom })`: `addOnsEnding` and

@@ -18781,6 +18781,8 @@ _Tested by:_
         - ends what a conclusion committed and never ended, as one cut off before ending them
         - on the caller’s transaction, names what is still to end, and ends nothing
         - leaves alone an add-on booked after the conclusion, which it never included
+        - ends nothing, and names nothing, once its contract no longer stands: ${what}
+        - the caller’s own ending, come after a later contract took its place, ends nothing
         - a call that loses the race ends what the winner, on its own transaction, left running
     - concluding on the caller’s transaction
         - ends nothing, and names what to end once it is committed

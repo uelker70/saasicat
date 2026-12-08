@@ -39,7 +39,12 @@ import type {
     TransactionContext,
     TransactionRunner,
 } from '@saasicat/core';
-import { CONTRACT_ERROR_CODES, SUBSCRIBER_ERROR_CODES, sumToCents } from '@saasicat/core';
+import {
+    ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
+    CONTRACT_ERROR_CODES,
+    SUBSCRIBER_ERROR_CODES,
+    sumToCents,
+} from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { SUBSCRIPTION_REPOSITORY_TOKEN } from '../entitlement/entitlement.tokens.js';
@@ -679,12 +684,16 @@ export class CheckoutOfferService {
      * ended yet, weighed as `conclude` weighs them, from its offer and its
      * contract. Only a booking that began by the time the contract was agreed
      * takes part: one booked after it was booked beside the contract, not
-     * beside the offer, and is not the conclusion's to end.
+     * beside the offer, and is not the conclusion's to end. None is, once the
+     * contract no longer stands (`stillBinds`).
      */
     private async stillIncluded({
         offer,
         contract,
     }: ConcludedCheckoutOffer): Promise<AddOnsAConclusionIncludes> {
+        if (!stillBinds(contract, new Date())) {
+            return { ...this.includedBy({ offer, contract }, contract), addOns: [] };
+        }
         const holds = await this.pricing.heldByTheOffer(offer);
         const running = (await this.runningAddOnsOf(contract.tenantId)).filter(
             ({ booking }) => booking.startedAt <= contract.agreedAt,
@@ -711,6 +720,11 @@ export class CheckoutOfferService {
      * its own; a caller that concludes on its own transaction calls it once
      * that has committed.
      *
+     * Where the offer's contract no longer stands by then — a later contract
+     * took its place, it was terminated, or it ran out — nothing is ended: the
+     * add-ons are answered as not ended, and run on as that later contract
+     * names them.
+     *
      * A second call writes nothing and answers the same. A booking that moved
      * meanwhile, or a store that fails, leaves the add-on running with no line
      * in the contract, uncharged, and the answer names it. Throws only for a
@@ -723,16 +737,19 @@ export class CheckoutOfferService {
         if (ids.length === 0) return { ended: [], notEnded: [] };
         const { contracts } = this.conclusionPorts();
         const offer = await this.repo.findById(included.offerId);
-        if (!(await this.standingConclusion(offer, contracts, included.tenantId))) {
+        const standing = await this.standingConclusion(offer, contracts, included.tenantId);
+        if (!standing) {
             throw new Error(
                 `Checkout offer '${included.offerId}' is not concluded for tenant ` +
                     `'${included.tenantId}', and the add-ons it includes end only once its ` +
                     'conclusion is committed. Nothing was ended.',
             );
         }
-        const subscription = await this.subscriptions?.findForTenant(included.tenantId);
-        if (!this.addOnsBeside || !subscription?.id) return { ended: [], notEnded: ids };
         const now = new Date();
+        const subscription = await this.subscriptions?.findForTenant(included.tenantId);
+        if (!this.addOnsBeside || !subscription?.id || !stillBinds(standing.contract, now)) {
+            return { ended: [], notEnded: ids };
+        }
         return this.addOnsBeside.endWithAConclusion({
             tenantId: included.tenantId,
             subscriptionId: subscription.id,
@@ -1120,6 +1137,20 @@ function asWeighed({ running, ending, overlapping }: WeighedBeside): unknown {
 }
 
 /** The later of two moments. */
+/**
+ * Whether the contract an offer was concluded into is still the one its
+ * add-ons are weighed by: in force or ahead, and not run out. Once a later
+ * contract has taken its place — after a plan change, or a booking that
+ * re-froze it — that contract may name and charge an add-on the offer held
+ * whole, which is then no longer the conclusion's to end.
+ */
+function stillBinds(contract: SubscriptionContractRecord, now: Date): boolean {
+    return (
+        ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES.includes(contract.status) &&
+        (contract.effectiveUntil === null || contract.effectiveUntil > now)
+    );
+}
+
 function laterOf(a: Date, b: Date): Date {
     return a.getTime() >= b.getTime() ? a : b;
 }

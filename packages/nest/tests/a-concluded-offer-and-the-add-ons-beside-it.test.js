@@ -632,6 +632,64 @@ describe('concluding again, once the conclusion stands', () => {
         assert.deepEqual(cancellationOf(dms), [null, null]);
     });
 
+    /** An hour after the conclusion: when a later contract takes the place of the offer's. */
+    const LATER = new Date(CONCLUDED.getTime() + 60 * 60 * 1000);
+
+    /** The day after: an end the contract has not reached yet, so its status alone says it is over. */
+    const NEXT_DAY = new Date(LATER.getTime() + 24 * 60 * 60 * 1000);
+
+    for (const [what, status, effectiveUntil] of [
+        ['a later contract has taken its place', 'superseded', NEXT_DAY],
+        ['it was terminated', 'terminated', NEXT_DAY],
+        ['it ran out', null, LATER],
+    ]) {
+        test(`ends nothing, and names nothing, once its contract no longer stands: ${what}`, async (t) => {
+            const fails = { 'booking-1': new Error('connection reset') };
+            const { account, service, anOffer } = await aTenantInItsTrial(t, {
+                ...DMS_BESIDE_PREMIUM,
+                store: { fails },
+            });
+            const offer = await anOffer([ADD_ONS.premium.id]);
+            const options = { tenantId: 't1', effectiveFrom: CONCLUDED };
+            const first = await service.conclude(offer.id, options);
+            delete fails['booking-1'];
+            // What the later contract names and charges is not the conclusion's to end.
+            t.mock.timers.tick(LATER.getTime() - CONCLUDED.getTime());
+            await account.contracts.terminate(first.contract.id, {
+                tenantId: 't1',
+                effectiveUntil,
+                status,
+            });
+
+            const again = await service.conclude(offer.id, options);
+
+            assert.deepEqual(includedBy(again), {
+                addOns: [],
+                ended: { ended: [], notEnded: [] },
+            });
+            assert.deepEqual(cancellationOf(bookingOf(account, ADD_ONS.dms)), [null, null]);
+        });
+    }
+
+    test('the caller’s own ending, come after a later contract took its place, ends nothing', async (t) => {
+        const { account, store, service, anOffer } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
+        const offer = await anOffer([ADD_ONS.premium.id]);
+        const first = await service.conclude(offer.id, {
+            tenantId: 't1',
+            effectiveFrom: CONCLUDED,
+            tx: { id: 'callers-tx' },
+        });
+        const dms = bookingOf(account, ADD_ONS.dms);
+        t.mock.timers.tick(LATER.getTime() - CONCLUDED.getTime());
+        await account.supersede(LATER);
+
+        const ended = await service.endTheAddOnsIncluded(first.addOnsIncluded);
+
+        assert.deepEqual(ended, { ended: [], notEnded: [dms.id] });
+        assert.deepEqual(store.writes, []);
+        assert.deepEqual(cancellationOf(dms), [null, null]);
+    });
+
     test('a call that loses the race ends what the winner, on its own transaction, left running', async (t) => {
         const { account, service, anOffer, transactions } = await aTenantInItsTrial(
             t,
