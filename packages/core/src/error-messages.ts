@@ -296,6 +296,10 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         '{bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} of what you paid for it.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
         '{bundleName} is included in {coveredBy}, so your add-on ends with this change.',
+    ADD_ON_ENDS_WITH_BOOKING:
+        '{coveredBy} includes every feature of {bundleName}. {bundleName} ends with this booking, and {creditNet} {currency} of what you paid for it is credited.',
+    ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT:
+        '{coveredBy} includes every feature of {bundleName}, so {bundleName} ends with this booking.',
     ADD_ON_OVERLAPS_UNTIL:
         '{bundleName} is cancelled and runs until {lastDay}; until then you pay for its features twice, once in {coveredBy}.',
     ADD_ON_FEATURES_IN_PLAN:

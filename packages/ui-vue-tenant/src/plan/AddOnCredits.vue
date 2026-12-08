@@ -26,9 +26,10 @@
 
 <script setup lang="ts">
 // What a change does to the add-ons beside it: each one that ends with what
-// it is credited, each one that runs on until its last day, and what is left
-// to pay. Renders nothing where no add-on is touched, so a page that mounts it
-// looks as it did for every change that ends none.
+// it is credited, each one that runs on until its last day, each one that
+// stays for its quota alone, and what is left to pay. Renders nothing where no
+// add-on is touched, so a page that mounts it looks as it did for every change
+// that ends none.
 import { computed } from 'vue';
 import type { AddOnsOfAChangeShape } from '@saasicat/ui-vue';
 

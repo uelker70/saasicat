@@ -1,4 +1,12 @@
-import { IsIn, IsISO8601, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
+import {
+    IsArray,
+    IsIn,
+    IsISO8601,
+    IsNotEmpty,
+    IsOptional,
+    IsString,
+    Matches,
+} from 'class-validator';
 import {
     BILLING_CYCLES,
     CALENDAR_DAY_PATTERN,
@@ -48,14 +56,27 @@ export class ChangePlanDto extends PreviewPlanChangeDto {
 }
 
 /**
- * Taking a version offer names the version the page showed, and nothing else:
- * the server reads the offer again and switches only while that version is
- * still the one offered. How and when it is taken follows from the offer.
+ * Taking a version offer names the version the page showed: the server reads
+ * the offer again and switches only while that version is still the one
+ * offered. How and when it is taken follows from the offer.
  */
 export class AcceptVersionOfferDto {
     @IsString()
     @IsNotEmpty()
     planVersionId!: string;
+
+    /**
+     * The bookings the page said end with the switch (`addOnsEnding` of the
+     * offer it showed), by id. Optional, and checked rather than trusted:
+     * where the offer ends others by now, the switch is refused with
+     * `VERSION_OFFER_CHANGED` and the offer as it stands, and nothing is
+     * written — what the subscriber agreed to is what the page showed them.
+     */
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    @IsNotEmpty({ each: true })
+    addOnsEnding?: string[];
 }
 
 /** The replacement the page showed: the switch goes ahead only while it is still the one named. */
@@ -63,6 +84,19 @@ export class SwitchToReplacementDto {
     @IsString()
     @IsNotEmpty()
     planVersionId!: string;
+
+    /**
+     * The bookings the page said end with the switch (`addOnsEnding` of the
+     * `retirementSwitch` it showed), by id. Optional, and checked rather than
+     * trusted: where the switch ends others by now, it is refused with
+     * `RETIREMENT_SWITCH_CHANGED` and the terms as they stand, and nothing is
+     * written.
+     */
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    @IsNotEmpty({ each: true })
+    addOnsEnding?: string[];
 }
 
 /**

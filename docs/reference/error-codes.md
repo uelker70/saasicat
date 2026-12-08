@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 337 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 339 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -136,6 +136,8 @@ Subscriptions, plan changes, entitlements.
 
 | Code                                                 | Shipped English text                                                                                                                                                                                                            |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADD_ON_ENDS_WITH_BOOKING`                           | {coveredBy} includes every feature of {bundleName}. {bundleName} ends with this booking, and {creditNet} {currency} of what you paid for it is credited.                                                                        |
+| `ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT`         | {coveredBy} includes every feature of {bundleName}, so {bundleName} ends with this booking.                                                                                                                                     |
 | `ADD_ON_ENDS_WITH_CHANGE`                            | {bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} of what you paid for it.                                                                                   |
 | `ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT`          | {bundleName} is included in {coveredBy}, so your add-on ends with this change.                                                                                                                                                  |
 | `ADD_ON_FEATURES_IN_PLAN`                            | {coveredBy} already includes every feature of {bundleName}. {bundleName} carries on for the quota it adds.                                                                                                                      |

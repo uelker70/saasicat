@@ -121,6 +121,9 @@ const ADD_ONS = [
         yearlyNet: null,
         pricingOverrides: [{ planId: 'PRO', monthlyNet: '5.00', yearlyNet: '50.00' }],
     },
+    // Premium holds every feature of DMS, and more.
+    { ...addOnVersion('bv-dms'), features: ['DMS'] },
+    { ...addOnVersion('bv-premium'), features: ['DMS', 'ONLINE'] },
 ];
 const addOnCatalogue = {
     findVersionById: async (id) => ADD_ONS.find((v) => v.id === id) ?? null,
@@ -158,11 +161,20 @@ function bundleRepository(bookings) {
         },
         listBySubscription: async () => bookings,
         findById: async (id) => bookings.find((b) => b.id === id) ?? null,
-        add: async () => {
-            throw new Error('not used');
+        add: async (input) => {
+            const booking = {
+                id: `sb-${bookings.length + 1}-new`,
+                canceledAt: null,
+                canceledEffectiveAt: null,
+                minimumTermEndsAt: null,
+                ...input,
+            };
+            bookings.push(booking);
+            changed.push(['add', input.bundleVersionId]);
+            return booking;
         },
         cancel: async (id, patch) => {
-            changed.push(['cancel', id]);
+            changed.push(['cancel', id, patch.canceledEffectiveAt?.toISOString() ?? null]);
             return { ...bookings.find((b) => b.id === id), ...patch };
         },
         reactivate: async (id) => {
@@ -491,6 +503,47 @@ describe('a plan change that includes an add-on, in a real container', () => {
             [['sb-1', 'Max']],
         );
         assert.ok(moduleRef.get(CoveredAddOnEndService), 'nothing in the module ends it');
+        await moduleRef.close();
+    });
+});
+
+/** DMS, booked for the year and running beside the plan. */
+const DMS_BOOKING = { ...YEARLY_BOOKING, id: 'sb-dms', bundleVersionId: 'bv-dms' };
+
+// The add-on route lives in `SubscriptionBundleModule`, and what ends the
+// add-ons a booking holds whole is `TenantBillingModule`'s — siblings in the
+// composition an integrator boots, so only a booted container says whether the
+// one reaches the other.
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+describe('an add-on booking that holds another whole, in a real container', () => {
+    test('the preview names the add-on the booking ends', async () => {
+        const { moduleRef } = await bootWithBookings([DMS_BOOKING]);
+
+        const dto = await bundleRoute(moduleRef).preview(
+            { user: { tenantId: 't1' } },
+            { bundleVersionId: 'bv-premium' },
+        );
+
+        assert.deepEqual(dto.blockers, []);
+        assert.deepEqual(
+            dto.addOnsEnding.map((ending) => [ending.subscriptionBundleId, ending.coveredBy]),
+            [['sb-dms', 'Add-on bv-premium']],
+        );
+        await moduleRef.close();
+    });
+
+    test('the booking ends it at the moment the new add-on starts', async () => {
+        const { moduleRef, repo } = await bootWithBookings([DMS_BOOKING]);
+
+        const booked = await bundleRoute(moduleRef).add(
+            { user: { tenantId: 't1' } },
+            { bundleVersionId: 'bv-premium' },
+        );
+
+        assert.deepEqual(repo.changed, [
+            ['add', 'bv-premium'],
+            ['cancel', 'sb-dms', booked.startedAt.toISOString()],
+        ]);
         await moduleRef.close();
     });
 });

@@ -55,9 +55,8 @@ than its key.
   `creditCurrency`, `dueNet` and `creditToAccountNet`, four hints, the notice
   kind `add-on-ended-by-change`, `CoveredAddOnEndService`.
 
-Not yet: taking a newer plan version, the early switch to a retirement's
-replacement, a booking that includes a running add-on and a change scheduled
-for later. `SC-PRIC-108`, `SC-BUN-069`, `SC-BUN-070` and `SC-BUN-071` supersede
-`SC-PRIC-076`, `SC-BUN-063`, `SC-BUN-065` and `SC-BUN-068`. The upgrade guide
-lists every changed signature, in "A plan change made now ends the add-ons its
-plan includes".
+Not yet: a change scheduled for later and a retirement's move on its date.
+`SC-PRIC-076`, `SC-BUN-063`, `SC-BUN-065` and `SC-BUN-068` are superseded; see
+"Taking a newer version, switching early or booking ends the add-ons it
+includes" for their successors. The upgrade guide lists every changed
+signature, in "A plan change made now ends the add-ons its plan includes".

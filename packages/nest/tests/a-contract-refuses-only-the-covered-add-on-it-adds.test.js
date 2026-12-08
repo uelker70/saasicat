@@ -134,7 +134,7 @@ async function refusedAsCovered(promise, bundleName, coveredBy) {
     });
 }
 
-// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-075 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('a first contract, with no contract in force', () => {
     test('refuses an add-on the plan holds every feature of, and writes nothing', async () => {
         const { freeze, written } = freezeOver({
@@ -214,7 +214,7 @@ describe('a first contract, with no contract in force', () => {
     }
 });
 
-// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-075 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('a successor, beside the contract in force', () => {
     test('refuses an add-on it adds that the plan covers', async () => {
         const { freeze, written } = freezeOver({
@@ -342,7 +342,7 @@ describe('a successor, beside the contract in force', () => {
     });
 });
 
-// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-075 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('a covered add-on whose cancellation is declared', () => {
     const covered = addOn('ALLROUND', ['DMS', 'CALENDAR'], { title: 'Premium Allround' });
 

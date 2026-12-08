@@ -17,13 +17,30 @@ import 'reflect-metadata';
 
 import { subscriptionBundleAlreadyCancelled, subscriptionBundleGone } from '@saasicat/core';
 import {
+    AddOnsBesideAChangeService,
     CoveredAddOnEndService,
     PlanChangePreviewService,
     SubscriptionBundlePreviewService,
-    SubscriptionContractFreezeService,
+    SubscriptionBundlesService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
-import { PARTIES, anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
+import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
+import {
+    ADD_ONS,
+    addOnHints,
+    addOnLine,
+    bookingStore,
+    cancellationOf,
+    contractFreezeOver,
+    credits,
+    endingIn,
+    endingStoreOver,
+    ends,
+    entitlementsOf,
+    refusedWith,
+    subscriptionStore,
+    versionOf,
+} from './helpers/covered-add-ons.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
@@ -54,246 +71,12 @@ const CATALOG = {
     vatRate: 19,
     plans: Object.values(PLANS),
 };
-
-const addOn = (id, label, features, monthlyNet, extra = {}) => ({
-    id,
-    bundleId: `b-${id}`,
-    bundleKey: label.toUpperCase().replace(/ /g, '_'),
-    label,
-    version: 1,
-    features,
-    quotas: {},
-    compatibility: { planIds: [] },
-    pricingOverrides: [],
-    monthlyNet: monthlyNet.toFixed(2),
-    yearlyNet: null,
-    marketed: true,
-    publishedAt: '2026-01-01T00:00:00.000Z',
-    supersededAt: null,
-    validFrom: '2026-01-01T00:00:00.000Z',
-    validUntil: null,
-    ...extra,
-});
-const ADD_ONS = {
-    dms: addOn('bv-dms', 'DMS', ['DMS'], 15),
-    calendar: addOn('bv-calendar', 'Calendar', ['CALENDAR'], 10),
-    premium: addOn('bv-premium', 'Premium Allround', ['DMS', 'CALENDAR', 'AUDIT'], 25),
-    archive: addOn('bv-archive-1', 'Archive', ['DMS', 'ARCHIVE_EXPORT'], 12),
-    storage: addOn('bv-storage', 'Storage', [], 5, { quotas: { storageGb: 50 } }),
-    dmsPlus: addOn('bv-dms-plus', 'DMS plus', ['DMS'], 20, { quotas: { storageGb: 10 } }),
-    // Example N: A {DMS, ONLINE} and B {ONLINE, CALENDAR} hold each other's ONLINE.
-    a: addOn('bv-a', 'A', ['DMS', 'ONLINE'], 20),
-    b: addOn('bv-b', 'B', ['ONLINE', 'CALENDAR'], 10),
-    // Sold beside STANDARD only: it cannot run on BUSINESS.
-    dmsStandardOnly: addOn('bv-dms-standard', 'DMS', ['DMS'], 15, {
-        compatibility: { planIds: ['STANDARD'] },
-    }),
+/** The plans as the freeze and the entitlements read them: each plan's own version. */
+const PLAN_WORLD = {
+    catalog: CATALOG,
+    boundVersionOf: (subscription) =>
+        boundPlanVersion(PLANS[subscription.plan], subscription.planVersion?.id),
 };
-const versionOf = (id) => Object.values(ADD_ONS).find((version) => version.id === id) ?? null;
-
-/** The add-on line a contract carries for a booking of `version`. */
-const addOnLine = (version) =>
-    line('bundle', version.bundleKey, Number(version.monthlyNet), {
-        sourceVersionId: version.id,
-        titleSnapshot: version.label,
-        featuresSnapshot: version.features,
-    });
-
-/** The add-on line a source hands the freeze for a booking of `version`, before its money is recorded. */
-const pricedLine = (version) => ({
-    kind: 'bundle',
-    sourceKey: version.bundleKey,
-    sourceVersionId: version.id,
-    titleSnapshot: version.label,
-    descriptionSnapshot: null,
-    quantity: 1,
-    unit: null,
-    priceNet: Number(version.monthlyNet),
-    billingCycle: 'monthly',
-    minimumTermUntil: null,
-    featuresSnapshot: version.features,
-    quotaEffectsSnapshot: {},
-    metadata: null,
-});
-
-/**
- * The bookings of the account, as a booking store keeps them. Without
- * `endNow`, a booking cancelled for later cannot be ended sooner; without
- * `restoreCancellation`, one ended cannot be put back. `moved` names bookings
- * whose cancellation moved meanwhile, which `endNow` then does not bring
- * forward. `refused` maps a booking to the refusal its `cancel` throws, as an
- * adapter's does where another request cancelled or removed it first; `fails`
- * maps one to the error its `cancel` throws, as a store that is down does.
- */
-function bookingStore(
-    account,
-    { endNow = true, restore = true, moved = [], refused = {}, fails = {} } = {},
-) {
-    const find = (id) => account.bookings.find((one) => one.id === id) ?? null;
-    const same = (a, b) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
-    const store = {
-        listBySubscription: async () => account.bookings,
-        listActiveBySubscription: async (_id, asOf = new Date()) =>
-            account.bookings.filter(
-                (one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > asOf,
-            ),
-        findById: async (id) => find(id),
-        async cancel(id, { canceledAt, canceledEffectiveAt }) {
-            if (refused[id]) throw refused[id](id);
-            if (fails[id]) throw fails[id];
-            Object.assign(find(id), { canceledAt, canceledEffectiveAt });
-            return find(id);
-        },
-    };
-    if (endNow) {
-        store.endNow = async (id, { at, expectedCanceledEffectiveAt }) => {
-            const booking = find(id);
-            if (
-                moved.includes(id) ||
-                !same(booking.canceledEffectiveAt, expectedCanceledEffectiveAt)
-            ) {
-                return null;
-            }
-            Object.assign(booking, { canceledAt: at, canceledEffectiveAt: at });
-            return booking;
-        };
-    }
-    if (restore) {
-        store.restoreCancellation = async (id, { endedAt, canceledAt, canceledEffectiveAt }) => {
-            const booking = find(id);
-            if (!same(booking.canceledAt, endedAt) || !same(booking.canceledEffectiveAt, endedAt)) {
-                return null;
-            }
-            Object.assign(booking, { canceledAt, canceledEffectiveAt });
-            return booking;
-        };
-    }
-    return store;
-}
-
-/** What the tenant holds today: its plan's features and those of the add-ons running. */
-function entitlementsOf(account) {
-    return {
-        async computeLimits() {
-            const running = account.bookings.filter(
-                (one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > new Date(),
-            );
-            return {
-                plan: account.subscription.plan,
-                quotas: {},
-                features: new Set([
-                    ...PLANS[account.subscription.plan].features,
-                    ...running.flatMap((one) => versionOf(one.bundleVersionId)?.features ?? []),
-                ]),
-            };
-        },
-        async computeContractLimits() {
-            return {
-                limits: { plan: account.subscription.plan, quotas: {}, features: new Set() },
-                leftOutBundleVersionIds: [],
-            };
-        },
-        invalidateTenant() {},
-    };
-}
-
-/**
- * The platform's contract freeze over the account's contracts and bookings.
- * The first `fails` contract writes fail, as a store that is down does.
- */
-function contractFreezeOver(account, store, entitlements, { fails = 0 } = {}) {
-    let failing = fails;
-    const contracts = {
-        taxAdapterDecides: false,
-        installationZone: 'UTC',
-        assertPartyFor: async () => {},
-        findActiveByTenantId: (tenantId, at) =>
-            account.contracts.findActiveByTenantId(tenantId, at),
-        list: (filter) => account.contracts.list(filter),
-        terminate: (id, data) => account.contracts.terminate(id, data),
-        async writeSuccessor(previous, data, at) {
-            if (failing > 0) {
-                failing -= 1;
-                throw new Error('connection reset');
-            }
-            if (previous) {
-                await account.contracts.terminate(previous.id, {
-                    tenantId: previous.tenantId,
-                    effectiveUntil: at,
-                    status: 'superseded',
-                });
-            }
-            return account.contracts.create({ ...data, parties: PARTIES });
-        },
-    };
-    const source = {
-        findBoundPlanVersion: async () =>
-            boundPlanVersion(
-                PLANS[account.subscription.plan],
-                account.subscription.planVersion?.id,
-            ),
-        async loadBookedBundles() {
-            const running = account.bookings.filter(
-                (one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > new Date(),
-            );
-            return {
-                // Priced as a source hands them over; the freeze records the money.
-                lineItems: running.map((one) => pricedLine(versionOf(one.bundleVersionId))),
-                bundleVersionIds: running.map((one) => one.bundleVersionId),
-            };
-        },
-    };
-    return new SubscriptionContractFreezeService(
-        givenPlanCatalogSource(CATALOG),
-        entitlements,
-        contracts,
-        source,
-        undefined,
-        { findForTenant: async () => account.subscription },
-        null,
-        null,
-        null,
-        account.notices,
-        store,
-    );
-}
-
-/**
- * What the subscription store writes: the plan, its version and, where the
- * change opens one, its window. The clock moves on by a millisecond with every
- * write, as it does between two statements, so a second reading of it is a
- * different moment. `takeBackFails` fails the write that puts a change back.
- */
-function subscriptionStore(account, t, { takeBackFails = false } = {}) {
-    const calls = { changes: [], takenBack: [] };
-    return {
-        calls,
-        async changePlanImmediate(_tenantId, input) {
-            const putsBack = input.putsBack ?? null;
-            if (putsBack && takeBackFails) throw new Error('connection reset');
-            (putsBack ? calls.takenBack : calls.changes).push(input);
-            Object.assign(account.subscription, {
-                plan: input.planId,
-                billingCycle: input.cycle,
-                planVersion: {
-                    id: `pv-${input.planId.toLowerCase()}`,
-                    planId: input.planId,
-                },
-            });
-            if (input.periodStart) {
-                account.subscription.currentPeriodStart = input.periodStart;
-                account.subscription.currentPeriodEnd = input.periodEnd;
-            }
-            if (putsBack) {
-                account.subscription.status = putsBack.status;
-                account.subscription.currentPeriodStart = putsBack.currentPeriodStart;
-                account.subscription.currentPeriodEnd = putsBack.currentPeriodEnd;
-            }
-            t.mock.timers.tick(1);
-            return { plan: input.planId, billingCycle: input.cycle, claimed: true };
-        },
-    };
-}
 
 /**
  * A tenant on STANDARD in November with `addOns` booked and charged from the
@@ -355,8 +138,8 @@ async function aTenant(
     if (charged) await account.charge(NOVEMBER);
 
     const store = bookingStore(account, storeOptions);
-    const entitlements = entitlementsOf(account);
-    const freeze = contractFreezeOver(account, store, entitlements, freezeOptions);
+    const entitlements = entitlementsOf(account, PLAN_WORLD);
+    const freeze = contractFreezeOver(account, store, entitlements, PLAN_WORLD, freezeOptions);
     freezeOfJournal.freeze = freeze;
     const checked = [];
     const contractFreeze = {
@@ -394,6 +177,14 @@ async function aTenant(
         charges,
     );
     const writes = subscriptionStore(account, t, writeOptions);
+    const coveredAddOnEnds = new CoveredAddOnEndService(
+        bookings ? endingStoreOver(store, ends) : null,
+        ends.recordFails ? { record: () => Promise.reject(ends.recordFails) } : account.notices,
+    );
+    const catalogue = {
+        findVersionById: async (id) => versionOf(id),
+        findById: async () => ({ deletedAt: null }),
+    };
     const routes = tenantBillingRoutes({
         entitlements,
         planPreview,
@@ -404,9 +195,16 @@ async function aTenant(
         userIdResolver: () => 'u1',
         contractFreeze,
         charges,
-        coveredAddOnEnds: new CoveredAddOnEndService(
-            bookings ? endingStoreOver(store, ends) : null,
-            ends.recordFails ? { record: () => Promise.reject(ends.recordFails) } : account.notices,
+        coveredAddOnEnds,
+        // Onboarding books the add-ons chosen with the plan beside it.
+        subscriptionBundles: bookings ? new SubscriptionBundlesService(store, catalogue) : null,
+        addOnBookings: new AddOnsBesideAChangeService(
+            bookings ? store : null,
+            catalogue,
+            charges,
+            givenPlanCatalogSource(CATALOG),
+            coveredAddOnEnds,
+            entitlements,
         ),
     });
     t.mock.timers.setTime(now.getTime());
@@ -420,39 +218,14 @@ async function aTenant(
             planPreview.preview('t1', planKey, cycle, new Date()),
         change: (planKey, billingCycle = 'MONTHLY') =>
             routes.changePlan(request, { plan: planKey, billingCycle }),
-        onboard: (planKey, billingCycle = 'MONTHLY') =>
-            routes.completeOnboardingSubscription(request, { plan: planKey, billingCycle }),
+        onboard: (planKey, billingCycle = 'MONTHLY', bundleVersionIds) =>
+            routes.completeOnboardingSubscription(request, {
+                plan: planKey,
+                billingCycle,
+                bundleVersionIds,
+            }),
     };
 }
-
-/** The booking store the add-ons are ended through: `store`, whose read fails with `readFails`. */
-const endingStoreOver = (store, { readFails }) =>
-    readFails ? { ...store, listBySubscription: () => Promise.reject(readFails) } : store;
-
-/** The add-ons a preview ends, as `[name, what includes it, credit]`. */
-const endingIn = (preview) =>
-    preview.addOnsEnding.map((ending) => [ending.bundleName, ending.coveredBy, ending.creditNet]);
-
-/** The hints a preview gives of the add-ons, as `[code, params]`. */
-const addOnHints = (preview) =>
-    preview.warnings
-        .filter((warning) => warning.code.startsWith('ADD_ON_'))
-        .map((warning) => [warning.code, warning.params]);
-
-const credits = (account) =>
-    account.ledger.rows
-        .filter((row) => row.origin === 'credit')
-        .map((row) => [row.sourceRef, row.amountNet]);
-
-const ends = (account) =>
-    account.told
-        .filter((record) => record.kind === 'add-on-ended-by-change')
-        .map((record) => [record.content.subscriptionBundleId, record.content.endedAt]);
-
-const refusedWith = (code) => (error) => error.response?.code === code;
-
-/** The cancellation a booking holds, as `[declared, effective]`. */
-const cancellationOf = (booking) => [booking.canceledAt, booking.canceledEffectiveAt];
 
 /**
  * That the plan change was taken back whole: the subscription is on STANDARD
@@ -1068,7 +841,53 @@ describe('an activation ends the add-ons its plan includes', () => {
     });
 });
 
-// @requirement SC-BUN-071 — A covered add-on is refused, and one that overlaps in part is sold with a warning
+// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+describe('an add-on chosen in onboarding ends the add-ons booked before it that it holds whole', () => {
+    test('outside a trial, DMS ends with Premium, its end is recorded and credited on the invoice of the activation', async (t) => {
+        const { onboard, account } = await aTenant(t);
+        const dms = account.bookings[0];
+
+        const done = await onboard('STANDARD', 'MONTHLY', [ADD_ONS.premium.id]);
+
+        const premium = account.bookings.find((one) => one.bundleVersionId === ADD_ONS.premium.id);
+        assert.equal(premium.startedAt.getTime(), CHANGE.getTime());
+        assert.deepEqual(cancellationOf(dms), [CHANGE, CHANGE], 'DMS did not end');
+        assert.deepEqual(ends(account), [[dms.id, CHANGE.toISOString()]]);
+        assert.equal(account.told[0].content.by.kind, 'booking');
+        assert.deepEqual(done.warnings ?? [], []);
+        assert.deepEqual(credits(account), [[dms.id, -7.5]]);
+    });
+
+    test('in a trial, DMS ends with nothing recorded', async (t) => {
+        const { onboard, account } = await aTenant(t, {
+            subscription: { status: 'TRIAL', trialEndsAt: DECEMBER },
+            charged: false,
+        });
+
+        await onboard('STANDARD', 'MONTHLY', [ADD_ONS.premium.id]);
+
+        assert.deepEqual(cancellationOf(account.bookings[0]), [CHANGE, CHANGE]);
+        assert.deepEqual(ends(account), []);
+    });
+
+    test('where the store fails on DMS, Premium stays booked, DMS runs on, and onboarding says so', async (t) => {
+        const down = new Error('the booking store is down');
+        const { onboard, account } = await aTenant(t, {
+            store: { fails: { 'booking-1': down } },
+        });
+
+        const done = await onboard('STANDARD', 'MONTHLY', [ADD_ONS.premium.id]);
+
+        assert.ok(account.bookings.some((one) => one.bundleVersionId === ADD_ONS.premium.id));
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+        assert.ok(
+            done.warnings.some((warning) => warning.startsWith('Not every add-on')),
+            'onboarding did not say so',
+        );
+    });
+});
+
+// @requirement SC-BUN-075 — A covered add-on is refused, and one that overlaps in part is sold with a warning
 describe('a plan is named alike where a change ends an add-on and where a booking is refused', () => {
     test('after the change to BUSINESS, booking DMS is refused naming Business, as the change said (Example A)', async (t) => {
         const tenant = await aTenant(t);

@@ -107,6 +107,7 @@ import { FeatureWithdrawalService } from './feature-withdrawal.service.js';
 import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.service.js';
 import { EndAtOnceService } from './end-at-once.service.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
+import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { FeatureWithdrawalTenantController } from './feature-withdrawal-tenant.controller.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import {
@@ -868,6 +869,9 @@ export class TenantBillingModule {
             PlanChangePreviewService,
             // Ends the add-ons a plan change made now includes.
             CoveredAddOnEndService,
+            // What a version switch or an add-on booking made now does to the
+            // add-ons beside it; the add-on route reads and ends them through it.
+            AddOnsBesideAChangeService,
             VersionOfferService,
             VersionSwitchService,
             // What the cancel route and the account read of ending the subscription.
@@ -1284,6 +1288,7 @@ export class TenantBillingModule {
                 TenantAdminGuard,
                 PlanChangePreviewService,
                 PLANS_AHEAD_TOKEN,
+                AddOnsBesideAChangeService,
                 ...(subscriptionEnds
                     ? [
                           SubscriptionEndService,

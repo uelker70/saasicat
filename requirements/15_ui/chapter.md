@@ -1093,6 +1093,8 @@ _Tested by:_
     - the version offer is read under the same prefix and answered as the offer itself
     - an offer is taken by posting the version shown, and the usage reloaded after
     - switchToReplacement posts the version shown to /billing/retirement/switch, then reloads
+    - taking an offer or switching early sends the add-ons the page said end, also where it said
+      none
     - switchBundleToReplacement posts the version shown to the booking’s switch, then reloads
     - acceptBundleVersionOffer posts the version shown to the booking’s offer, then reloads
     - useTenantBillingCatalog URL construction
@@ -1105,6 +1107,10 @@ _Tested by:_
     - a plan change names the version its preview showed
         - the version goes into the body beside the plan and the rhythm
         - a change with no version to name sends none, rather than a null
+    - a booking or the undoing of a cancellation names the add-ons the page said end
+        - a booking sends them beside the rhythm, and the preview never does
+        - undoing a cancellation sends them where the page named them, and an empty body where it
+          did not
 - `packages/ui-vue-tenant/tests/component/tenant-primitives.test.ts`
     - the tenant button is a button
         - it renders a native button that does not submit

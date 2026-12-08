@@ -28,7 +28,7 @@ import type {
     QuotaCatalogEntryRow,
     SubscriptionBundleDays,
     TenantKeepView,
-    VersionOfferView,
+    VersionOfferTerms,
     VersionOfferWithDays,
 } from '@saasicat/core';
 import {
@@ -723,7 +723,7 @@ const TENANT_USAGE_WITH_AN_OFFER: UsageSnapshotShape = withUsageDays(
  * the card shows its warning badge, what is removed, and the date the switch
  * would take effect, besides the comparison every offer has.
  */
-const TENANT_VERSION_OFFER_AS_DECIDED: VersionOfferView = {
+const TENANT_VERSION_OFFER_AS_DECIDED: VersionOfferTerms = {
     plan: 'PRO',
     bound: {
         planVersionId: 'pv-1',
@@ -748,11 +748,60 @@ const TENANT_VERSION_OFFER_AS_DECIDED: VersionOfferView = {
     class: 'takes-something-away',
     changes: [],
     takesEffectAt: '2026-12-31T00:00:00.000Z',
+    // Taking it ends no add-on: none runs beside the plan.
+    addOnsEnding: [],
+    addOnsOverlapping: [],
+    addOnsKeptForTheirQuota: [],
+    creditCurrency: null,
+    dueNet: 0,
+    creditToAccountNet: 0,
 };
 
 /** The offer as the server answers it: with the days of when it takes effect. */
 const TENANT_VERSION_OFFER: VersionOfferWithDays = withDays(
     TENANT_VERSION_OFFER_AS_DECIDED,
+    ['takesEffectAt'],
+    FIXTURE_ZONE,
+);
+
+/**
+ * A newer version that costs more for more, taken now: DMS beside the plan
+ * ends with it, credited more than the switch costs, so the rest goes to the
+ * account, while Archive, cancelled for later, runs on to its day — the add-on
+ * lines and the sum on the offer card.
+ */
+const TENANT_VERSION_OFFER_ENDING_ADD_ONS: VersionOfferWithDays = withDays(
+    {
+        ...TENANT_VERSION_OFFER_AS_DECIDED,
+        offered: {
+            ...TENANT_VERSION_OFFER_AS_DECIDED.offered,
+            features: ['export', 'sso'],
+            quotas: { users: 25, storage: 100, projects: 10 },
+            monthlyNet: 55,
+            yearlyNet: 550,
+        },
+        class: 'more-for-more',
+        addOnsEnding: [
+            {
+                subscriptionBundleId: 'sb-1',
+                bundleName: 'DMS',
+                coveredBy: 'Pro',
+                endsAt: '2026-11-16T00:00:00.000Z',
+                creditNet: 7.5,
+            },
+        ],
+        addOnsOverlapping: [
+            {
+                subscriptionBundleId: 'sb-2',
+                bundleName: 'Archive',
+                coveredBy: 'Pro',
+                lastDay: '2026-11-30',
+            },
+        ],
+        creditCurrency: 'EUR',
+        dueNet: 0,
+        creditToAccountNet: 4.5,
+    },
     ['takesEffectAt'],
     FIXTURE_ZONE,
 );
@@ -2431,6 +2480,13 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
     // A newer version of the plan, offered: a subscription of its own, so the
     // first case keeps rendering the section with nothing on offer.
     ...tenantRoutes('/api/offer-billing', TENANT_USAGE_WITH_AN_OFFER, TENANT_VERSION_OFFER),
+    // The same offer as one that ends an add-on taken now: a prefix of its own,
+    // so the case above keeps rendering the card with no add-on lines.
+    ...tenantRoutes(
+        '/api/offer-add-ons-billing',
+        TENANT_USAGE_WITH_AN_OFFER,
+        TENANT_VERSION_OFFER_ENDING_ADD_ONS,
+    ),
     // A feature withdrawn from the subscription: a subscription of its own, so
     // the cases above keep rendering the section with nothing withdrawn.
     ...tenantRoutes('/api/withdrawn-billing', TENANT_USAGE, null, TENANT_WITHDRAWN),

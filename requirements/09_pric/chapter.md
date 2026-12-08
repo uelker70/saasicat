@@ -74,12 +74,24 @@ _Source:_ #212 · release 1.0.0-rc.6 · #357
 
 ### SC-PRIC-108 — No charge is paid back, except the unused rest of what ends at once
 
+🔵 _(Superseded on 2026-12-07 by `SC-PRIC-109`.)_ 💰 A prorated fee is floored at zero. Where a change
+lowers the price of the plan, the plan's part of it is free rather than producing a credit, and a
+cancellation is never refunded pro rata. Two kinds of end credit the unused rest of what was
+charged: a subscription or a booking ended at once while a feature it holds is withdrawn
+(`SC-PRIC-075`), and an add-on a plan change made now ends because the new plan includes it
+(`SC-CHG-029`), whose rest is set off on the invoice of the change. SaaSiCat itself never initiates
+a refund.
+
+_Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
+
+### SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
+
 🟢 💰 A prorated fee is floored at zero. Where a change lowers the price of the plan, the plan's part
 of it is free rather than producing a credit, and a cancellation is never refunded pro rata. Two
 kinds of end credit the unused rest of what was charged: a subscription or a booking ended at once
-while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on a plan change made now ends
-because the new plan includes it (`SC-CHG-029`), whose rest is set off on the invoice of the change.
-SaaSiCat itself never initiates a refund.
+while a feature it holds is withdrawn (`SC-PRIC-075`), and an add-on ended because the plan or
+another add-on comes to hold every feature of it (`SC-CHG-029`, `SC-CHG-030`, `SC-BUN-072`), whose
+rest is set off on the invoice of what ended it. SaaSiCat itself never initiates a refund.
 
 _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 
@@ -87,9 +99,17 @@ _Source:_ #212 · release 1.0.0-rc.6 · #357 · #539
 
 _Tested by:_
 
+- `packages/nest/tests/a-booking-ends-the-add-on-it-includes.test.js`
+    - the route ends the add-ons the booking holds whole at the moment it starts
+        - DMS ends, its end is recorded, the contract names it, and its rest is set off on one
+          invoice (Example L)
 - `packages/nest/tests/a-covered-add-on-is-credited-its-rest.test.js`
     - an add-on a change ends is credited its rest on the invoice of the change
         - day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - taking the offer ends the add-ons the version includes, at the moment it binds it
+        - DMS ends, its end is recorded, the contract names it, and the invoice of the switch
+          credits it (Example C)
 - `packages/nest/tests/an-immediate-change-may-not-shorten-the-term.test.js`
     - a prorated upgrade never asks for less than nothing
         - a cheaper target after a price cut is free rather than a credit
@@ -860,7 +880,7 @@ of 30 is 25.00. A further upgrade in the same period is charged from the price b
 longer rhythm it is the new period in full, less the unused rest of the period it replaces, at the
 price in force just before the change: 990 − 24.50 = 965.50. That is never below nothing, and the
 renewals run on from the new period's end. A contract written again at the same price adds
-nothing, and nothing is paid out (`SC-PRIC-108`).
+nothing, and nothing is paid out (`SC-PRIC-109`).
 
 _Source:_ #318
 
@@ -1913,7 +1933,7 @@ operator pays it out: by a refund in the gateway, recorded against the credit wh
 reports it — the credit the refunded payment left first, then the oldest —, or, where the gateway
 can no longer refund, by a transfer the operator records with its reference (`SC-PRIC-084`). A
 refund that fails or is canceled gives back what it paid out. SaaSiCat initiates neither
-(`SC-PRIC-108`), and nothing is paid out beyond what a credit still owes: a payout over it is
+(`SC-PRIC-109`), and nothing is paid out beyond what a credit still owes: a payout over it is
 refused, and the part of a refund that no credit takes is recorded as matching none.
 
 _Source:_ #333 (decided 2026-10-14) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
@@ -2025,7 +2045,7 @@ first, so the operator is not left refunding what is owed again: the credit the 
 shrinks by what is still open of it; the part of that credit already refunded or paid out is shown
 to the operator to reconcile (`SC-ADM-039`); and only what remains opens again the invoices the
 payment settles, each by no more than the payment settles there. A refund is different: SaaSiCat
-never initiates one (`SC-PRIC-108`), and one the operator makes in the gateway is recorded against
+never initiates one (`SC-PRIC-109`), and one the operator makes in the gateway is recorded against
 the credit it pays out, reopening nothing; the part of a refund that no credit takes is shown to the
 operator to reconcile. A credit the gateway can no longer refund — its own refund period has
 passed, or the account at the provider refunds no more — is paid out by the operator outside the

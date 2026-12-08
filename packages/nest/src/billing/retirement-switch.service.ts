@@ -18,6 +18,17 @@
 // cancellation as read, so a change made in between is refused, not written
 // over. The switch and the contract it writes are one: where the contract
 // cannot be written, the switch is put back and refused, and nothing changed.
+//
+// An add-on the replacement includes whole ends with the switch, as it does
+// with a plan change made now (`SC-CHG-029`): its end is recorded and its
+// booking ended once the switch is written, the contract written after them
+// names it, and the journal credits its unused rest. The plan costs nothing
+// more until the date, so that rest is all the switch changes on the account.
+// An add-on that cannot run beside the replacement still refuses the switch,
+// and is asked first: then nothing ends. The card named the add-ons that end;
+// the page that showed it may name the ones it showed, and a switch that ends
+// others by now is refused with the terms as they stand, before anything is
+// written — the subscriber is credited what they were shown, or nothing.
 
 import {
     ConflictException,
@@ -29,11 +40,13 @@ import {
 } from '@nestjs/common';
 import {
     BILLING_ERROR_CODES,
+    assertBillingCycle,
     installationZoneOf,
     retirementSwitchTerms,
     type BillingCycle,
     type BundleRepository,
     type PlanCatalogSettings,
+    type PlanRetirementSwitchTerms,
     type RetirementSwitchResult,
     type RetirementSwitchTerms,
     type SelfServiceBlockedPlans,
@@ -62,6 +75,14 @@ import {
 } from './add-on-fits-plan.js';
 import { addOnInTheWay } from './add-on-in-the-way.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
+import {
+    addOnsViewOf,
+    endsTheAddOnsShown,
+    noAddOnsOf,
+    type AddOnsOfAPlanChange,
+} from './add-ons-a-plan-change-ends.js';
+import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { CoveredAddOnEndService, endWithTheChange } from './end-covered-add-ons.js';
 import { bindReplacement, bindRetiredAgain } from './retirement-binding.js';
 import { SELF_SERVICE_BLOCKED_PLANS_TOKEN } from './self-service-policy.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -119,6 +140,13 @@ export class RetirementSwitchService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // Both provided by this module, so required in the container: a
+        // switch that weighs no add-on, or cannot end one, ends none. Null
+        // only in a service constructed directly.
+        @Inject(AddOnsBesideAChangeService)
+        private readonly addOns: AddOnsBesideAChangeService | null = null,
+        @Inject(CoveredAddOnEndService)
+        private readonly addOnEnds: CoveredAddOnEndService | null = null,
     ) {}
 
     /** The switch the subscription could take now, or null where it can take none. */
@@ -133,11 +161,33 @@ export class RetirementSwitchService {
         return terms ? { notice, terms } : null;
     }
 
-    /** Switches to `planVersionId`, provided it is still the replacement the retirement names. */
+    /**
+     * The same, with what switching now does to the add-ons beside the plan,
+     * as the tenant reads it before switching. A reminder records the switch
+     * without them: they are read when it is taken, not when it is told.
+     */
+    async termsFor(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<PlanRetirementSwitchTerms | null> {
+        const open = await this.openFor(sub, now);
+        if (!open) return null;
+        const addOns = await this.addOnsOfSwitching(tenantId, sub, open.notice, now);
+        return { ...open.terms, ...addOnsViewOf(addOns) };
+    }
+
+    /**
+     * Switches to `planVersionId`, provided it is still the replacement the
+     * retirement names. `addOnsShown` are the bookings the page said would
+     * end, where it names them: the switch goes ahead only while it ends
+     * those and no other.
+     */
     async switchNow(
         tenantId: string,
         planVersionId: string,
         now = new Date(),
+        addOnsShown?: readonly string[],
     ): Promise<RetirementSwitchResult> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub?.id) throw subscriptionNotFound(tenantId);
@@ -152,13 +202,7 @@ export class RetirementSwitchService {
             );
         }
         if (notice.replacement.planVersionId !== planVersionId) {
-            throw new ConflictException({
-                code: BILLING_ERROR_CODES.RETIREMENT_SWITCH_CHANGED,
-                message:
-                    'The retirement changed since it was shown. Look at it again before switching.',
-                params: {},
-                retirement: notice,
-            });
+            throw retirementChanged(notice, null);
         }
         if (sub.status === 'TRIAL') {
             throw refused(
@@ -181,6 +225,10 @@ export class RetirementSwitchService {
         // The announcement asked only about those still running at the date.
         const standing = await this.refusalForAnAddOn(sub, notice, now);
         if (standing) throw new UnprocessableEntityException(standing);
+        const addOns = await this.addOnsOfSwitching(tenantId, sub, notice, now);
+        if (addOnsShown && !endsTheAddOnsShown(addOns, addOnsShown)) {
+            throw retirementChanged(notice, { ...terms, ...addOnsViewOf(addOns) });
+        }
         // Where contracts are frozen, the switch ends in one naming the
         // subscriber: refused here, while nothing has moved.
         await this.contractFreeze?.assertPartyFor(tenantId, intendedContractOf(sub, now));
@@ -208,6 +256,22 @@ export class RetirementSwitchService {
             });
         }
         this.entitlements.invalidateTenant(tenantId);
+        // The add-ons the replacement includes end with the switch, after it
+        // is written and before its contract, which credits them.
+        const endedAddOns = await endWithTheChange(
+            this.addOnEnds,
+            { entitlements: this.entitlements, logger: this.logger },
+            {
+                tenantId,
+                subscriptionId: sub.id,
+                addOns: addOns.addOnsEnding,
+                at: now,
+                by: { kind: 'retirement-switch', planKey: notice.replacement.planKey },
+                recorded: true,
+            },
+            { what: 'a retirement switch', takeBack: () => this.putBack(tenantId, sub, notice) },
+        );
+        if (endedAddOns.length > 0) this.entitlements.invalidateTenant(tenantId);
         try {
             await this.contractFreeze?.freezeOnPlanChange(
                 tenantId,
@@ -229,8 +293,13 @@ export class RetirementSwitchService {
             );
         } catch (error) {
             // Without its contract the switch would hold no price, and from the
-            // date nothing would charge it: put back, and refused as it came.
-            await this.putBack(tenantId, sub, notice);
+            // date nothing would charge it: put back with the add-ons it
+            // ended, and refused as it came. Where it cannot be put back, they
+            // stay ended, and the journal credits them under the contract it
+            // writes for the switch.
+            if (await this.putBack(tenantId, sub, notice)) {
+                await this.addOnEnds?.putBack(tenantId, endedAddOns, now);
+            }
             throw error;
         }
         await recordChargesAfter(this.charges, tenantId, 'a retirement switch', this.logger);
@@ -242,16 +311,42 @@ export class RetirementSwitchService {
     }
 
     /**
+     * What switching now does to the add-ons beside the plan: those the
+     * replacement includes whole end, each crediting its unused rest. The plan
+     * line costs nothing more until the date (`SC-PRIC-062`), so the switch
+     * itself is charged nothing.
+     */
+    private async addOnsOfSwitching(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        notice: VersionRetiredNotice,
+        now: Date,
+    ): Promise<AddOnsOfAPlanChange> {
+        const billingCycle = sub.billingCycle;
+        assertBillingCycle(billingCycle, `The subscription of tenant ${tenantId}`);
+        const switching = {
+            tenantId,
+            subscription: { id: sub.id ?? null, plan: sub.plan, billingCycle },
+            target: { planKey: notice.replacement.planKey, features: notice.replacement.features },
+            at: now,
+            chargeNet: 0,
+            zone: installationZoneOf(this.settings),
+        };
+        return this.addOns ? this.addOns.ofVersionChange(switching) : noAddOnsOf(0);
+    }
+
+    /**
      * Binds the subscription back to the version retired, where the switch's
-     * contract failed, keeping a change scheduled meanwhile. Where that fails
-     * too, the log names the subscription.
+     * contract failed or an add-on it ends could not be, keeping a change
+     * scheduled meanwhile; whether it was. Where it was not, the log names
+     * the subscription.
      */
     private async putBack(
         tenantId: string,
         sub: SubscriptionUsageRecord,
         notice: VersionRetiredNotice,
-    ): Promise<void> {
-        await bindRetiredAgain(
+    ): Promise<boolean> {
+        const back = await bindRetiredAgain(
             this.writes,
             tenantId,
             sub,
@@ -260,6 +355,7 @@ export class RetirementSwitchService {
             this.logger,
         );
         this.entitlements.invalidateTenant(tenantId);
+        return back;
     }
 
     /**
@@ -309,6 +405,24 @@ export class RetirementSwitchService {
         const toHeld = this.blockedPlans?.asTarget?.includes(notice.replacement.planKey) ?? false;
         return !fromHeld && !toHeld;
     }
+}
+
+/**
+ * The switch the page showed is not the one that stands: the retirement as it
+ * stands, and — where the replacement is still the one shown — the terms of
+ * switching to it now.
+ */
+function retirementChanged(
+    notice: VersionRetiredNotice,
+    terms: PlanRetirementSwitchTerms | null,
+): ConflictException {
+    return new ConflictException({
+        code: BILLING_ERROR_CODES.RETIREMENT_SWITCH_CHANGED,
+        message: 'The retirement changed since it was shown. Look at it again before switching.',
+        params: {},
+        retirement: notice,
+        terms,
+    });
 }
 
 function refused(code: string, message: string): UnprocessableEntityException {

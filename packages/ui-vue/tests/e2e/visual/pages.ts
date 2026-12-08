@@ -521,6 +521,14 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         load: () => import('@saasicat/ui-vue-tenant/TenantPlanSection.vue'),
         props: ({ http }) => tenantPlanProps(http, '/api/offer-billing'),
     }),
+    // The offer card where taking the version ends an add-on beside the plan,
+    // credited, while another, cancelled for later, runs on: the add-on lines
+    // and the sum the card says before the version is taken.
+    visualCase({
+        id: 'tenant-plan-offer-add-ons',
+        load: () => import('@saasicat/ui-vue-tenant/TenantPlanSection.vue'),
+        props: ({ http }) => tenantPlanProps(http, '/api/offer-add-ons-billing'),
+    }),
     // The plan section with a feature withdrawn: the notice beside the plan with
     // what each line is reduced by and the two ends at once, and the matrix
     // marking the feature rather than calling it not included.

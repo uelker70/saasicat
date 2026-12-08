@@ -1,4 +1,4 @@
-import { BILLING_ERROR_CODES } from '@saasicat/core';
+import { BILLING_ERROR_CODES, resolveErrorMessage } from '@saasicat/core';
 import type { AddOnsOfAChangeShape } from '@saasicat/ui-vue';
 
 import { writeDay } from '../day-as-instant.js';
@@ -20,6 +20,12 @@ export interface AddOnCreditsI18n {
     addOnDueAfterCredit: string;
     /** `{amount}`: what the credits leave over, credited to the account. */
     addOnCreditedToAccount: string;
+    /**
+     * The catalogue of hints by code: an add-on kept for its quota is said in
+     * the words of `ADD_ON_FEATURES_IN_PLAN`, the hint a plan change's preview
+     * gives for it, so both read the same.
+     */
+    issueMessages: Partial<Record<string, string>>;
 }
 
 export interface AddOnCreditsFormats {
@@ -51,14 +57,16 @@ export interface AddOnCredits {
 export const HINTS_THE_ADD_ON_LINES_SAY: ReadonlySet<string> = new Set([
     BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE,
     BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT,
+    BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_BOOKING,
+    BILLING_ERROR_CODES.ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT,
     BILLING_ERROR_CODES.ADD_ON_OVERLAPS_UNTIL,
 ]);
 
 /**
- * One line for each add-on the change ends or cannot end sooner, and what is
- * left to pay, from the amounts the server named. Nothing here adds or
- * subtracts: the amounts are written, the comparisons with 0 only choose the
- * sentence.
+ * One line for each add-on the change ends, cannot end sooner, or keeps for
+ * its quota alone, and what is left to pay, from the amounts the server named.
+ * Nothing here adds or subtracts: the amounts are written, the comparisons
+ * with 0 only choose the sentence.
  */
 export function addOnCredits(
     change: AddOnsOfAChangeShape,
@@ -91,7 +99,25 @@ export function addOnCredits(
             ['lastDay'],
         ),
     }));
-    return { lines: [...ending, ...overlapping], total: totalOf(change, i18n, formats) };
+    const kept = (change.addOnsKeptForTheirQuota ?? []).map((addOn) => ({
+        key: `kept:${addOn.subscriptionBundleId}`,
+        parts: [
+            {
+                text: resolveErrorMessage(
+                    {
+                        code: BILLING_ERROR_CODES.ADD_ON_FEATURES_IN_PLAN,
+                        params: { bundleName: addOn.bundleName, coveredBy: addOn.coveredBy },
+                    },
+                    i18n.issueMessages,
+                ),
+                strong: false,
+            },
+        ],
+    }));
+    return {
+        lines: [...ending, ...overlapping, ...kept],
+        total: totalOf(change, i18n, formats),
+    };
 }
 
 function totalOf(

@@ -23,6 +23,13 @@
 // switch's to offer and one that takes something away waits for the move
 // (`leftToTheRetirement`); a newer version that applies at once stands beside
 // the notice.
+//
+// An offer taken at once also says what it does to the add-ons beside the
+// plan: each one the version offered includes whole ends with the switch, and
+// the unused rest of what was charged for it is set off against what the
+// switch costs — the difference of the plan line for what is left of the
+// period, as the journal charges it (`SC-CHG-020`). Read at the moment the
+// offer is read, which is the moment a switch taking it is made.
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type {
@@ -30,11 +37,16 @@ import type {
     PlanCatalogSettings,
     PlanRepository,
     PlanVersionRow,
+    SubscriptionContractRepository,
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
+    VersionOfferSide,
+    VersionOfferView,
     VersionOfferWithDays,
+    WithDays,
 } from '@saasicat/core';
 import {
+    assertBillingCycle,
     classifyVersionOffer,
     installationZoneOf,
     isVersionActiveAt,
@@ -43,9 +55,18 @@ import {
 
 import { PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
+import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
+import {
+    addOnsViewOf,
+    noAddOnsOf,
+    type AddOnsOfAPlanChange,
+} from './add-ons-a-plan-change-ends.js';
+import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { termEndOf } from './billing-period.js';
 import { leftToTheRetirement } from './offer-beside-a-retirement.js';
 import { listPriceNet } from './plan-helpers.js';
+import { planPricePaid } from './plan-price-paid.js';
+import { computeProration } from './proration.js';
 import {
     SELF_SERVICE_BLOCKED_PLANS_TOKEN,
     type SelfServiceBlockedPlans,
@@ -95,22 +116,51 @@ export class VersionOfferService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // Provided by this module, so required in the container: an offer
+        // that weighs no add-on ends none. Null only in a service constructed
+        // directly.
+        @Inject(AddOnsBesideAChangeService)
+        private readonly addOns: AddOnsBesideAChangeService | null = null,
+        // Optional — where contracts are frozen, the plan line of the one in
+        // force is what the switch's difference is taken from.
+        @Optional()
+        @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
+        private readonly contracts: SubscriptionContractRepository | null = null,
     ) {}
 
-    /** The offer for the tenant's subscription, or null where there is none it could take. */
+    /**
+     * The offer for the tenant's subscription, with what taking it now does
+     * to the add-ons beside the plan, or null where there is none it could
+     * take.
+     */
     async offerFor(tenantId: string, now = new Date()): Promise<VersionOfferWithDays | null> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub) {
             throw subscriptionNotFound(tenantId);
         }
-        return this.offerForSubscription(sub, now);
+        return this.termsFor(tenantId, sub, now);
     }
 
     /** The same, for a subscription the caller has already read. */
-    async offerForSubscription(
+    async termsFor(
+        tenantId: string,
         sub: SubscriptionUsageRecord,
         now: Date,
     ): Promise<VersionOfferWithDays | null> {
+        const offer = await this.offerForSubscription(sub, now);
+        if (!offer) return null;
+        return { ...offer, ...addOnsViewOf(await this.addOnsOfTaking(tenantId, sub, offer, now)) };
+    }
+
+    /**
+     * The offer alone, for a subscription the caller has already read — as a
+     * notice of it records it: what taking it does to the add-ons is read when
+     * it is taken, not when it is told.
+     */
+    async offerForSubscription(
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<WithDays<VersionOfferView, 'takesEffectAt'> | null> {
         if (!this.couldSwitch(sub, now)) return null;
 
         const read = await this.readVersions(sub, now);
@@ -171,6 +221,62 @@ export class VersionOfferService {
             ['takesEffectAt'],
             installationZoneOf(this.settings),
         );
+    }
+
+    /**
+     * What taking the offer now does to the add-ons beside the plan, and what
+     * it costs once their rest is credited. Nothing for one that takes
+     * something away: it waits for the end of the term.
+     */
+    private async addOnsOfTaking(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        offer: VersionOfferView,
+        now: Date,
+    ): Promise<AddOnsOfAPlanChange> {
+        if (offer.class === 'takes-something-away') return noAddOnsOf(0);
+        const cycle = sub.billingCycle;
+        assertBillingCycle(cycle, `The subscription of tenant ${tenantId}`);
+        const chargeNet = await this.chargeOfSwitching(tenantId, sub, offer, cycle, now);
+        if (!this.addOns) return noAddOnsOf(chargeNet);
+        return this.addOns.ofVersionChange({
+            tenantId,
+            subscription: { id: sub.id ?? null, plan: sub.plan, billingCycle: cycle },
+            target: { planKey: sub.plan, features: offer.offered.features },
+            at: now,
+            chargeNet,
+            zone: installationZoneOf(this.settings),
+        });
+    }
+
+    /**
+     * What a switch made now is charged: the difference of the plan line for
+     * what is left of the period, where the version offered is dearer than
+     * what is paid (`SC-CHG-020`) — the contract in force's plan line, or the
+     * version bound where no contract names one. Nothing in a trial, and
+     * nothing before a first period: neither is a period paid.
+     */
+    private async chargeOfSwitching(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        offer: VersionOfferView,
+        cycle: BillingCycle,
+        now: Date,
+    ): Promise<number> {
+        if (sub.status === 'TRIAL' || sub.currentPeriodEnd === null) return 0;
+        const priceIn = (side: VersionOfferSide) =>
+            cycle === 'YEARLY' ? side.yearlyNet : side.monthlyNet;
+        const paid =
+            (await planPricePaid(this.contracts, tenantId, sub.plan, cycle, now)) ??
+            priceIn(offer.bound) ??
+            0;
+        return computeProration({
+            periodStart: sub.currentPeriodStart ?? sub.startedAt ?? now,
+            periodEnd: sub.currentPeriodEnd,
+            now,
+            currentPriceNet: paid,
+            targetPriceNet: priceIn(offer.offered) ?? 0,
+        }).prorataDeltaNet;
     }
 
     /**

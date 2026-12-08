@@ -75,6 +75,8 @@ import type { BillingCalendar } from './billing-period.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { computeProration, type ProrationDto } from './proration.js';
+import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
+import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
     type SelfServiceBlockedBundles,
@@ -104,6 +106,12 @@ export interface SubscriptionBundlePreviewIssue {
 
 /** Subscription context — the controller reads it from the SubscriptionUsagePort. */
 export interface SubscriptionBundlePreviewContext {
+    /**
+     * The tenant, whose account credits what a booking ends. Without it the
+     * add-ons running are not weighed against the one booked, and the preview
+     * names none that ends.
+     */
+    tenantId?: string;
     subscriptionId: string;
     /** PlanKey of the current subscription (plan compatibility + redundancy source). */
     currentPlanKey: string;
@@ -163,7 +171,14 @@ export interface RedundantFeatureHint {
     coveredByKey: string;
 }
 
-export interface SubscriptionBundleAddPreviewDto {
+/**
+ * The preview of a booking: what it costs now, and — the fields of
+ * `AddOnsOfAPlanChange` but its hints, which are in `warnings` — the add-ons
+ * running beside it that it holds whole and ends, each with its credit, and
+ * what is left to pay once they are credited. Nothing ends where a blocker
+ * refuses the booking.
+ */
+export interface SubscriptionBundleAddPreviewDto extends Omit<AddOnsOfAPlanChange, 'warnings'> {
     action: 'add';
     bundle: BundlePreviewSnapshot;
     billingCycle: string;
@@ -249,6 +264,11 @@ export class SubscriptionBundlePreviewService {
         @Optional()
         @Inject(PLAN_CATALOG_SOURCE_TOKEN)
         private readonly catalogs: PlanCatalogSource | null = null,
+        // Exported by `TenantBillingModule`: the add-ons a booking holds whole,
+        // which it ends. Without it the preview names none.
+        @Optional()
+        @Inject(AddOnsBesideAChangeService)
+        private readonly addOnBookings: AddOnsBesideAChangeService | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -335,18 +355,6 @@ export class SubscriptionBundlePreviewService {
         );
         if (alreadyBooked) blockers.push(alreadyBooked);
 
-        const redundantFeatures = redundantFeatureHints(coverage, ctx.currentPlanKey);
-        if (redundantFeatures.length > 0 && !coverage.covered) {
-            warnings.push({
-                code: BILLING_ERROR_CODES.REDUNDANT_FEATURES,
-                message:
-                    `${redundantFeatures.length} feature${redundantFeatures.length === 1 ? ' is' : 's are'} ` +
-                    'already included in the plan or another booked bundle — ' +
-                    'the bundle would be paid for twice.',
-                params: { count: redundantFeatures.length },
-            });
-        }
-
         const missingRequires = await this.collectMissingRequires(
             bundleVersion,
             new Set(ctx.planFeatures),
@@ -407,6 +415,46 @@ export class SubscriptionBundlePreviewService {
                   })
                 : null;
 
+        // What the booking charges now, less what the add-ons it holds whole
+        // credit as they end — none where it is refused.
+        const chargeNet = proration?.prorataDeltaNet ?? 0;
+        const addOns =
+            blockers.length === 0 && ctx.tenantId && this.addOnBookings
+                ? await this.addOnBookings.ofBooking(
+                      {
+                          tenantId: ctx.tenantId,
+                          subscriptionId: ctx.subscriptionId,
+                          planKey: ctx.currentPlanKey,
+                          planFeatures: ctx.planFeatures,
+                          billingCycle: planCycle,
+                          at: now,
+                          zone: installationZoneOf(this.settings),
+                      },
+                      bundleVersion.id,
+                      chargeNet,
+                  )
+                : noAddOnsOf(chargeNet);
+        // The add-ons the booking ends are not paid twice: what they held is
+        // not redundant, and the hint weighs the add-on against the others.
+        const staying = await this.stayingBeside(ctx, activeBundleVersions, addOns, now);
+        const redundantFeatures = redundantFeatureHints(
+            addOnCoverage(bundleVersion, plan, staying),
+            ctx.currentPlanKey,
+        );
+        if (redundantFeatures.length > 0 && !coverage.covered) {
+            warnings.push({
+                code: BILLING_ERROR_CODES.REDUNDANT_FEATURES,
+                message:
+                    `${redundantFeatures.length} feature${redundantFeatures.length === 1 ? ' is' : 's are'} ` +
+                    'already included in the plan or another booked bundle — ' +
+                    'the bundle would be paid for twice.',
+                params: { count: redundantFeatures.length },
+            });
+        }
+
+        const { warnings: addOnHints, ...addOnFields } = addOns;
+        warnings.push(...addOnHints);
+
         const minimumTermMonths = input.minimumTermMonths ?? this.defaultMinTermMonths;
 
         return {
@@ -434,6 +482,7 @@ export class SubscriptionBundlePreviewService {
             missingRequires,
             blockers,
             warnings,
+            ...addOnFields,
         };
     }
 
@@ -515,6 +564,28 @@ export class SubscriptionBundlePreviewService {
             blockers,
             warnings,
         };
+    }
+
+    /**
+     * The add-on versions running that stay once the booking has ended
+     * those it holds whole.
+     */
+    private async stayingBeside(
+        ctx: SubscriptionBundlePreviewContext,
+        running: BundleVersionRow[],
+        addOns: AddOnsOfAPlanChange,
+        now: Date,
+    ): Promise<BundleVersionRow[]> {
+        if (addOns.addOnsEnding.length === 0) return running;
+        const ending = new Set(addOns.addOnsEnding.map((one) => one.subscriptionBundleId));
+        const bookings = await this.subscriptionBundles.listActiveBySubscription(
+            ctx.subscriptionId,
+            now,
+        );
+        const endingVersions = new Set(
+            bookings.filter((one) => ending.has(one.id)).map((one) => one.bundleVersionId),
+        );
+        return running.filter((version) => !endingVersions.has(version.id));
     }
 
     /** Bookability checks — same codes as `addBundleToSubscription` (422 path). */

@@ -11,7 +11,7 @@
 // order it is reported; what it settles is an entry of its own, so a reversal
 // or a cancellation's replacement later adds an entry rather than changing
 // one. A credit is never offset against a later invoice: the operator pays it
-// out, and SaaSiCat initiates nothing (ADR 0012, `SC-PRIC-108`).
+// out, and SaaSiCat initiates nothing (ADR 0012, `SC-PRIC-109`).
 
 import type { SubscriberReconciliationCaseRecord } from './subscriber-reconciliation.types.js';
 import type { CalendarDay } from './zoned-day.js';

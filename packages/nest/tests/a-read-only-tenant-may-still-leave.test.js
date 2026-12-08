@@ -101,7 +101,7 @@ describe('a read-only tenant leaving', () => {
         await letThrough(['overdue'], CANCELLING());
     });
 
-    // @requirement SC-BUN-069 — An add-on can be cancelled at any time and ends with the period it is in
+    // @requirement SC-BUN-073 — An add-on can be cancelled at any time and ends with the period it is in
     test('is let through cancelling an add-on, an invoice unpaid notwithstanding', async () => {
         await letThrough(['overdue'], CANCELLING_AN_ADD_ON());
     });

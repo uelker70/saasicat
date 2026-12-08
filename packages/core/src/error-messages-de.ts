@@ -300,6 +300,10 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         '{bundleName} ist in {coveredBy} enthalten. Ihr Add-on endet mit diesem Wechsel, und {creditNet} {currency} des schon Bezahlten rechnen wir Ihnen an.',
     ADD_ON_ENDS_WITH_CHANGE_NOTHING_TO_CREDIT:
         '{bundleName} ist in {coveredBy} enthalten, deshalb endet Ihr Add-on mit diesem Wechsel.',
+    ADD_ON_ENDS_WITH_BOOKING:
+        '{coveredBy} enthält alle Funktionen von {bundleName}. {bundleName} endet mit dieser Buchung, und {creditNet} {currency} des schon Bezahlten rechnen wir Ihnen an.',
+    ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT:
+        '{coveredBy} enthält alle Funktionen von {bundleName}, deshalb endet {bundleName} mit dieser Buchung.',
     ADD_ON_OVERLAPS_UNTIL:
         '{bundleName} ist gekündigt und läuft bis {lastDay}; bis dahin bezahlen Sie seine Funktionen doppelt, einmal in {coveredBy}.',
     ADD_ON_FEATURES_IN_PLAN:

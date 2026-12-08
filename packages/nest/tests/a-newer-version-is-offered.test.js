@@ -269,6 +269,10 @@ test('a tenant without a subscription is told so', async () => {
     );
 });
 
+/** `fixture`, answering `reads` itself and every other method as the fixture does. */
+const withReads = (fixture, reads) =>
+    new Proxy(reads, { get: (target, key) => (key in target ? target[key] : fixture[key]) });
+
 describe('GET billing/version-offer', () => {
     /** The controller as `SaaSiCatModule.forRoot` composes it, over one subscription of tenant t1. */
     async function mountedController() {
@@ -284,9 +288,32 @@ describe('GET billing/version-offer', () => {
         const planRepository = new Proxy(reads, {
             get: (target, key) => (key in target ? target[key] : catalog.planRepository[key]),
         });
-        const persistence = { ...options.persistence, catalog: { ...catalog, planRepository } };
+        // Taking an offer now is weighed against the contract in force and the
+        // add-ons running: there is neither.
+        const { entitlement } = options.persistence;
+        const persistence = {
+            ...options.persistence,
+            catalog: { ...catalog, planRepository },
+            entitlement: {
+                ...entitlement,
+                subscriptionContractRepository: withReads(
+                    entitlement.subscriptionContractRepository,
+                    {
+                        findActiveByTenantId: async () => null,
+                    },
+                ),
+                subscriptionBundleRepository: withReads(entitlement.subscriptionBundleRepository, {
+                    listActiveBySubscription: async () => [],
+                }),
+            },
+        };
         const tenantBilling = {
             ...options.tenantBilling,
+            contractFreeze: {
+                ...options.tenantBilling.contractFreeze,
+                subscriptionContractRepository:
+                    persistence.entitlement.subscriptionContractRepository,
+            },
             subscriptionUsagePort: {
                 findForTenant: async (tenantId) => (tenantId === 't1' ? subscription() : null),
             },

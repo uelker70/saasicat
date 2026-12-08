@@ -86,7 +86,7 @@ _Tested by:_
 the customer is billed on becomes that day. It is charged in full, less what is left of the period
 it replaces at the price that was paid for it: Standard at 49 a month to Pro at 990 a year on day 15
 of 30 costs 990 − 24.50 = 965.50. The rest only reduces this charge and is never paid out
-(`SC-PRIC-108`).
+(`SC-PRIC-109`).
 
 _Source:_ #318
 
@@ -877,6 +877,113 @@ _Tested by:_
         - one add-on with a credit and one without: each line says its own
         - the last day reaches the application’s formatter as the day the server named
         - the amount and the last day are what the reader’s eye lands on
+
+<!-- END proof -->
+
+### SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
+
+🟢 💰 A subscriber who takes a newer version of their plan at once (`SC-SUB-021`), or moves to the
+replacement of a retired version before its date (`SC-SUB-032`), does not pay twice for an add-on
+that version includes. Every add-on running beside the plan that the version taken holds whole
+together with the add-ons that stay ends at the moment the version is bound, chosen and credited as
+a plan change made now chooses and credits them (`SC-CHG-029`). Its rest is set off, on the invoice
+of the switch, against what the switch costs — the difference between what the contract in force
+bills for the plan and the price of the version taken, for what is left of the period: a version
+that costs 3.00 more for the rest of the period, taken with 7.50 left of DMS, leaves nothing to pay
+and 4.50 for the account. A switch to a replacement costs nothing more until the retirement's date
+(`SC-PRIC-062`), so all it credits goes to the account. The offer and the terms of the early switch
+say before they are taken which add-ons end and what each credits, what is left to pay and what goes
+to the account, which add-on cancelled for later runs to its day, paid for twice until then, and
+which stays for the quota it adds. The page names the add-ons it showed when the switch is taken,
+and a switch that would end others by now is refused with the offer or the terms as they stand, and
+nothing is written. An offer that takes something away waits for the end of the term, and ends
+nothing when it is taken. Where the contract of the switch cannot be written, an add-on's
+cancellation moved, or the booking store failed while the add-ons end, the version goes back and the
+add-ons with it; where an early switch can be put back by neither its contract nor the retired
+version, its add-ons stay ended and are credited under the contract the account writes. A version
+taken in a trial ends them with nothing to credit.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - the offer of a newer version names the add-ons taking it ends, and what each credits
+        - more for more: 3.00 to pay for the version, 7.50 credited for DMS, 4.50 to the account
+          (Example C)
+        - where the difference is exactly the credit, nothing is left to pay and nothing goes to the
+          account (Example D)
+        - an improvement costs nothing, so all DMS credits goes to the account
+        - the difference is taken from what the contract bills for the plan, not from its list price
+        - two add-ons the version includes both end, also one held twice before (Example M)
+        - an add-on the version includes only in part stays
+        - one that takes something away waits for the term, and ends nothing
+        - one cancelled for later that the store cannot bring forward runs on, paid twice to its
+          last day
+        - in a trial, DMS ends and nothing is credited
+        - an add-on the version includes that adds to a quota stays, and the offer says it carries
+          on for it
+        - one that takes something away names no add-on kept for its quota either
+        - yearly: 25.07 for the version, 150.41 credited for DMS, 125.34 to the account (Example F)
+    - taking the offer ends the add-ons the version includes, at the moment it binds it
+        - DMS ends, its end is recorded, the contract names it, and the invoice of the switch
+          credits it (Example C)
+        - where the difference is the credit, the invoice of the switch comes to 0.00 (Example D)
+        - yearly: the version is charged 25.07 and DMS credited 150.41 on one invoice (Example F)
+        - in a trial, DMS ends, nothing is recorded, and no contract is written
+        - one the store cannot bring forward runs on beside the version, and nothing is credited
+        - a page that showed the add-ons the offer ends takes it
+        - a page that showed other add-ons ending is refused with the offer as it stands, and
+          nothing moves
+    - a switch whose add-ons cannot end with it, or whose contract cannot be written, is taken back
+        - where the contract cannot be written, the version and DMS go back, and nothing is credited
+        - a booking another request cancelled first: the version goes back, and the caller is told
+          to look again
+        - a booking another request removed: the version goes back, and the caller is told to look
+          again
+        - where the store fails on the second add-on, the first goes back, the version goes back,
+          and the request fails with that error
+    - switching to a retirement replacement early ends the add-ons it includes
+        - the card says DMS ends and its 7.50 go to the account, as the plan costs nothing more
+          until the date (Example G)
+        - the switch ends DMS, the contract holds the price and names the end, and the invoice only
+          credits (Example G)
+        - where the contract cannot be written, the retired version and DMS go back, and nothing is
+          credited
+        - a booking another request cancelled first: the retired version goes back, and the caller
+          is told to look again
+        - the card says an add-on that adds to a quota stays for it
+        - the card names the last day of one cancelled for later that the store cannot bring
+          forward, and the switch leaves it running
+        - a page that showed the add-ons the switch ends switches
+        - a page that showed ${what} add-ons ending is refused with the terms as they stand, and
+          nothing moves
+        - where neither the contract nor the retired version can be written, DMS stays ended with
+          its end recorded, and the failure comes through
+- `packages/ui-vue/tests/use-tenant-billing-url.test.js`
+    - taking an offer or switching early sends the add-ons the page said end, also where it said
+      none
+- `packages/ui-vue-tenant/tests/component/a-newer-version-is-offered-beside-the-plan.test.ts`
+    - what taking the offer now does to the add-ons beside the plan
+        - names an add-on that ends with what it credits, and what goes to the account (Example C)
+        - says what is left to pay where the credits do not cover the switch (Example M)
+        - names the last day of one cancelled for later that runs on beside it
+        - says an add-on that stays for its quota in the words a plan change uses for it
+        - says nothing of add-ons where taking it touches none
+        - taking it sends the add-ons the card said end, for the server to check
+        - an offer that ends other add-ons by now is replaced by the one that stands, with what it
+          ends
+- `packages/ui-vue-tenant/tests/component/a-retired-version-is-announced-beside-the-plan.test.ts`
+    - what switching early does to the add-ons beside the plan, asked before it is confirmed
+        - names an add-on that ends with what it credits, all of it to the account (Example G)
+        - names the last day of one cancelled for later that runs on beside it
+        - says an add-on that stays for its quota in the words a plan change uses for it
+        - says nothing of add-ons where the switch touches none, or the server names none
+        - the switch sends the add-ons the question said end, for the server to check
+        - refused because other add-ons end by now, the page reads the switch again and asks with
+          what it ends now
 
 <!-- END proof -->
 

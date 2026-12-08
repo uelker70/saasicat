@@ -35,6 +35,7 @@ export {
     type VersionOfferClass,
     type VersionOfferFields,
     type VersionOfferSide,
+    type VersionOfferTerms,
     type VersionOfferView,
     type VersionOfferWithDays,
     type VersionSwitchResult,

@@ -163,8 +163,8 @@ function switching(terms) {
     const switched = [];
     return {
         switched,
-        async openFor(_subscription, _now) {
-            return terms ? { notice: null, terms } : null;
+        async termsFor(_tenantId, _subscription, _now) {
+            return terms;
         },
         async switchNow(tenantId, planVersionId) {
             switched.push([tenantId, planVersionId]);
