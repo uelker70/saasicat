@@ -1136,7 +1136,6 @@ function asWeighed({ running, ending, overlapping }: WeighedBeside): unknown {
     };
 }
 
-/** The later of two moments. */
 /**
  * Whether the contract an offer was concluded into is still the one its
  * add-ons are weighed by: in force or ahead, and not run out. Once a later
@@ -1151,6 +1150,7 @@ function stillBinds(contract: SubscriptionContractRecord, now: Date): boolean {
     );
 }
 
+/** The later of two moments. */
 function laterOf(a: Date, b: Date): Date {
     return a.getTime() >= b.getTime() ? a : b;
 }
