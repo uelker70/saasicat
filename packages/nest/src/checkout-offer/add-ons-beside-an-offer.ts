@@ -120,15 +120,42 @@ export function addOnsBesideAnOffer(
     running: readonly BookedAddOn[],
 ): AddOnsBesideAnOffer {
     const planCycle = wireCycle(offer.billingCycle);
-    const beside = running
-        .filter(({ version }) => !holds.offered.some((named) => sameAddOn(named, version)))
-        .map((entry) => weighed(entry, offer.planKey, planCycle));
+    const beside = besideTheOffer(offer, holds, running);
     const held = addOnsAnOfferEnds({ plan: holds.plan, offered: holds.offered, running: beside });
     const ending = new Set(held.map(({ addOn }) => addOn));
     const lines = beside
         .filter((addOn) => !ending.has(addOn))
         .map((addOn) => lineOf(addOn, offer.planKey, planCycle));
     return { held, lines };
+}
+
+/**
+ * Which of the add-ons `running` the offer holds whole, as
+ * `addOnsBesideAnOffer` weighs them, without asking whether the others could
+ * run beside its plan: what a conclusion that stands still includes.
+ */
+export function addOnsAnOfferHolds(
+    offer: Pick<CheckoutOfferRow, 'planKey' | 'billingCycle'>,
+    holds: HeldByAnOffer,
+    running: readonly BookedAddOn[],
+): AddOnsBesideAnOffer['held'] {
+    return addOnsAnOfferEnds({
+        plan: holds.plan,
+        offered: holds.offered,
+        running: besideTheOffer(offer, holds, running),
+    });
+}
+
+/** The add-ons `running` that are not the offer's own, weighed beside its plan. */
+function besideTheOffer(
+    offer: Pick<CheckoutOfferRow, 'planKey' | 'billingCycle'>,
+    holds: HeldByAnOffer,
+    running: readonly BookedAddOn[],
+): Weighed[] {
+    const planCycle = wireCycle(offer.billingCycle);
+    return running
+        .filter(({ version }) => !holds.offered.some((named) => sameAddOn(named, version)))
+        .map((entry) => weighed(entry, offer.planKey, planCycle));
 }
 
 function weighed(

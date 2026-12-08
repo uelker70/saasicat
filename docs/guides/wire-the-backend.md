@@ -1660,6 +1660,14 @@ throws and ends nothing. Left out, the add-ons run on with no line in the contra
 charges them. A tenant that signs up has no add-ons running, so its `addOnsIncluded.addOns` is
 empty.
 
+**Concluding again** for the same tenant answers the conclusion that stands, and its
+`addOnsIncluded` names what it includes and has not ended yet, weighed again as the add-ons run
+now: where the first call's store failed (`addOnsEnded.notEnded`), its process stopped after the
+commit, or your `endTheAddOnsIncluded` failed, the retry names them once more. Without `tx` it ends
+them itself; with `tx`, `addOnsEnded` is `null` again and you call `endTheAddOnsIncluded` as before.
+An add-on booked after the conclusion is not one it includes, and a retry leaves it alone; where
+nothing is left to end, `addOnsIncluded.addOns` is empty.
+
 The platform has no checkout page. Yours reads beforehand what the conclusion will do with
 `checkoutOffers.addOnsBesideFor(offerId, tenantId, { effectiveFrom })`: `addOnsEnding` and
 `addOnsOverlapping` as above, `addOnsRunningOn` — the lines the contract will name them with — and

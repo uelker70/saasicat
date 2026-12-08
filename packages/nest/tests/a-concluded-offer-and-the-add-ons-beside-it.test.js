@@ -561,6 +561,99 @@ describe('concluding an offer that includes a running add-on whole', () => {
     });
 });
 
+describe('concluding again, once the conclusion stands', () => {
+    test('ends what a store that failed left running, and names it', async (t) => {
+        // The one booking of the trial.
+        const dmsId = 'booking-1';
+        const fails = { [dmsId]: new Error('connection reset') };
+        const { account, service, anOffer } = await aTenantInItsTrial(t, {
+            ...DMS_BESIDE_PREMIUM,
+            store: { fails },
+        });
+        const offer = await anOffer([ADD_ONS.premium.id]);
+        const options = { tenantId: 't1', effectiveFrom: CONCLUDED };
+        await service.conclude(offer.id, options);
+        delete fails[dmsId];
+
+        const again = await service.conclude(offer.id, options);
+
+        assert.deepEqual(includedBy(again), {
+            addOns: [[dmsId, 'Premium Allround']],
+            ended: { ended: [dmsId], notEnded: [] },
+        });
+        assert.deepEqual(cancellationOf(bookingOf(account, ADD_ONS.dms)), [CONCLUDED, CONCLUDED]);
+    });
+
+    test('ends what a conclusion committed and never ended, as one cut off before ending them', async (t) => {
+        const { account, service, anOffer } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
+        const offer = await anOffer([ADD_ONS.premium.id]);
+        const options = { tenantId: 't1', effectiveFrom: CONCLUDED };
+        // Committed on the caller's transaction, and nothing ended after it.
+        await service.conclude(offer.id, { ...options, tx: { id: 'callers-tx' } });
+        const dms = bookingOf(account, ADD_ONS.dms);
+
+        const again = await service.conclude(offer.id, options);
+
+        assert.deepEqual(includedBy(again), {
+            addOns: [[dms.id, 'Premium Allround']],
+            ended: { ended: [dms.id], notEnded: [] },
+        });
+        assert.deepEqual(cancellationOf(dms), [CONCLUDED, CONCLUDED]);
+    });
+
+    test('on the caller’s transaction, names what is still to end, and ends nothing', async (t) => {
+        const { account, store, service, anOffer } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
+        const offer = await anOffer([ADD_ONS.premium.id]);
+        const options = { tenantId: 't1', effectiveFrom: CONCLUDED, tx: { id: 'callers-tx' } };
+        await service.conclude(offer.id, options);
+        const dms = bookingOf(account, ADD_ONS.dms);
+
+        const again = await service.conclude(offer.id, options);
+
+        assert.deepEqual(includedBy(again), {
+            addOns: [[dms.id, 'Premium Allround']],
+            ended: null,
+        });
+        assert.deepEqual(store.writes, []);
+    });
+
+    test('leaves alone an add-on booked after the conclusion, which it never included', async (t) => {
+        const { account, store, service, anOffer } = await aTenantInItsTrial(t, { running: [] });
+        const offer = await anOffer([ADD_ONS.premium.id]);
+        const options = { tenantId: 't1', effectiveFrom: CONCLUDED };
+        await service.conclude(offer.id, options);
+        t.mock.timers.tick(60 * 60 * 1000);
+        const dms = bookInAnotherTab(account, ADD_ONS.dms);
+
+        const again = await service.conclude(offer.id, options);
+
+        assert.deepEqual(includedBy(again), { addOns: [], ended: { ended: [], notEnded: [] } });
+        assert.deepEqual(store.writes, []);
+        assert.deepEqual(cancellationOf(dms), [null, null]);
+    });
+
+    test('a call that loses the race ends what the winner, on its own transaction, left running', async (t) => {
+        const { account, service, anOffer, transactions } = await aTenantInItsTrial(
+            t,
+            DMS_BESIDE_PREMIUM,
+        );
+        const offer = await anOffer([ADD_ONS.premium.id]);
+        const options = { tenantId: 't1', effectiveFrom: CONCLUDED };
+        // The other call concludes once this one's checks passed, and ends nothing.
+        transactions.before = () =>
+            service.conclude(offer.id, { ...options, tx: { id: 'the-other-call' } });
+        const dms = bookingOf(account, ADD_ONS.dms);
+
+        const lost = await service.conclude(offer.id, options);
+
+        assert.deepEqual(includedBy(lost), {
+            addOns: [[dms.id, 'Premium Allround']],
+            ended: { ended: [dms.id], notEnded: [] },
+        });
+        assert.deepEqual(cancellationOf(dms), [CONCLUDED, CONCLUDED]);
+    });
+});
+
 describe('concluding on the caller’s transaction', () => {
     test('ends nothing, and names what to end once it is committed', async (t) => {
         const { account, store, conclude } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);

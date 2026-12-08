@@ -18776,6 +18776,12 @@ _Tested by:_
         - the offer’s own add-on, booked ahead of it, is not one beside it, and is not ended
         - where nothing can end it, it runs on, and the conclusion stands
         - concluded a second time, ends nothing again, and answers the conclusion that stands
+    - concluding again, once the conclusion stands
+        - ends what a store that failed left running, and names it
+        - ends what a conclusion committed and never ended, as one cut off before ending them
+        - on the caller’s transaction, names what is still to end, and ends nothing
+        - leaves alone an add-on booked after the conclusion, which it never included
+        - a call that loses the race ends what the winner, on its own transaction, left running
     - concluding on the caller’s transaction
         - ends nothing, and names what to end once it is committed
         - the caller ends them after the commit, once and only once

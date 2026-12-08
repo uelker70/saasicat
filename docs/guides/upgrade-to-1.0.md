@@ -6641,6 +6641,7 @@ What the tenant, the operator and the account see, and the limits:
 | an add-on a change scheduled for later will include runs on beside the new plan, and is charged         | ends when the change takes effect, on its day however late the run; a period charged from then is credited on the invoice of the change (`by.kind` `plan-change` or `version-switch`)                                                 |
 | an add-on the replacement of a retired version includes runs on after the move                          | ends on the date; a period charged from then is credited on the invoice of the move (`by.kind: 'retirement-move'`)                                                                                                                    |
 | an add-on booked before a checkout offer is concluded runs on, named in no contract, charged by nothing | named in the offer's contract after its lines, and charged from it; one the offer includes whole ends once the conclusion is committed, and nothing is credited                                                                       |
+| `conclude` again, for a conclusion that stands: `addOnsIncluded.addOns` empty                           | `addOnsIncluded` names what it includes and has not ended yet, weighed again; without `tx` it ends them, with `tx` it names them only                                                                                                 |
 | `CheckoutOfferService.conclude(…)`: `Promise<ConcludedCheckoutOffer>`                                   | `Promise<CheckoutOfferConclusion>`: `+ addOnsIncluded`, `addOnsEnded` (`null` where it concluded on your `tx`)                                                                                                                        |
 | `ConcludeCheckoutOfferOptions`                                                                          | `+ addOnsEnding?`: the ids shown; where the conclusion would end others, `409 CHECKOUT_OFFER_CHANGED`, nothing written                                                                                                                |
 | an add-on booked, ended or moved to another version while an offer is concluded                         | refused with `409 CHECKOUT_OFFER_CHANGED` before the contract is written, nothing written; concluded again, the contract names what runs then                                                                                         |
@@ -6683,6 +6684,8 @@ retirement's warning beside its blockers. `addOnCredits` and `AddOnCredits` take
    that holds them. A sign-up's activation concludes for a tenant that has no add-ons yet: there
    `addOnsIncluded.addOns` is empty and the call does nothing, but a path of yours that concludes
    for a tenant with bookings needs it. Concluded without `tx`, the platform ends them itself.
+   Where that call fails, or your process stops before it, call `conclude` again: the conclusion
+   that stands names in `addOnsIncluded` what is still to end, and you end it as before.
 2. **Where a page of yours shows a checkout offer to a tenant that may have add-ons running**, read
    `checkoutOffers.addOnsBesideFor(offerId, tenantId, { effectiveFrom })`, name the add-ons that end
    and the lines that run on, and pass the ids shown as `addOnsEnding` to `conclude`; treat
