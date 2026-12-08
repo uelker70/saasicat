@@ -409,6 +409,35 @@ describe('the move at the date ends the add-ons the replacement includes', () =>
         });
     }
 
+    /** DMS in a later version that brings a feature the replacement lacks. */
+    const DMS_2 = { ...ADD_ONS.dms, id: 'bv-dms-2', features: ['DMS', 'ARCHIVE_EXPORT'] };
+    const withDms2 = (id) => (id === DMS_2.id ? DMS_2 : versionOf(id));
+
+    test('an add-on set to continue, from the date, on a version the replacement includes only in part runs on', async (t) => {
+        const { account, run, store } = await aTenant(t, { addOnVersions: withDms2 });
+        Object.assign(account.bookings[0], {
+            pendingBundleVersionId: DMS_2.id,
+            pendingVersionEffectiveAt: RETIRED_ON,
+        });
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+        assert.deepEqual(store.writes, []);
+    });
+
+    test('one set to continue on that version only after the date ends on the date', async (t) => {
+        const { account, run } = await aTenant(t, { addOnVersions: withDms2 });
+        Object.assign(account.bookings[0], {
+            pendingBundleVersionId: DMS_2.id,
+            pendingVersionEffectiveAt: MARCH,
+        });
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        endsAtTheDate(account.bookings[0]);
+    });
+
     test('an add-on whose version cannot be read runs on, and the subscription moves', async (t) => {
         const { account, run } = await aTenant(t, { addOnVersions: () => null });
 

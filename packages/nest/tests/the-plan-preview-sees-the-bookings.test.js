@@ -324,8 +324,10 @@ describe('the plan-change rule reaches the bookings in a real container', () => 
             [],
             'a booking that ends before the change lands must not block it',
         );
+        // What stands in the way and what ends with the change are each
+        // asked; every question is about that day.
         assert.deepEqual(
-            repo.askedAt.map((d) => d?.toISOString().slice(0, 10)),
+            [...new Set(repo.askedAt.map((d) => d?.toISOString().slice(0, 10)))],
             ['2027-01-01'],
             'the question was asked about the wrong day',
         );

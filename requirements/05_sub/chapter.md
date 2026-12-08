@@ -1409,6 +1409,9 @@ _Tested by:_
           before
         - one that ends on the date or before is left as it is
         - an add-on the replacement ${what} runs on
+        - an add-on set to continue, from the date, on a version the replacement includes only in
+          part runs on
+        - one set to continue on that version only after the date ends on the date
         - an add-on whose version cannot be read runs on, and the subscription moves
         - a trial moves with DMS ended on the date, and nothing recorded or credited
         - a second run ends nothing more and records nothing more

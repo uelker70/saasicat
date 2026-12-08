@@ -30,6 +30,7 @@ import {
 } from '@saasicat/core';
 
 import { holdersNamed, type Named } from './add-on-covered.js';
+import { scheduledSwitchOf } from './add-on-fits-plan.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
@@ -350,7 +351,7 @@ async function creditedEndings(
 
 /**
  * The bookings running at the change's moment, as the rule weighs them: the
- * version each is on, its price beside the plan it runs on now in its own
+ * version each is on then, its price beside the plan it runs on now in its own
  * rhythm — what weighs it against the others — and what it adds to quotas.
  */
 async function runningAt(
@@ -360,11 +361,24 @@ async function runningAt(
     const bookings = await ports.bookings.listActiveBySubscription(subscription.id, at);
     const running: Running[] = [];
     for (const booking of bookings) {
-        const version = await ports.bundles?.findVersionById(booking.bundleVersionId);
+        const version = await ports.bundles?.findVersionById(versionIdAt(booking, at));
         if (!version) continue;
         running.push(runningOf(booking, version, subscription));
     }
     return running;
+}
+
+/**
+ * The version `booking` runs on at `at`: the one a switch of its own, scheduled
+ * for that moment or earlier, moves it onto, and otherwise the one it is on.
+ * Weighed by the version it is leaving, an add-on would end for features it
+ * no longer brings, and never reach the ones it was switched for.
+ */
+function versionIdAt(booking: SubscriptionBundleRecord, at: Date): string {
+    const ahead = scheduledSwitchOf(booking);
+    return ahead && new Date(ahead.effectiveAt) <= at
+        ? ahead.replacementBundleVersionId
+        : booking.bundleVersionId;
 }
 
 function runningOf(
