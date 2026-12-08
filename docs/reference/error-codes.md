@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 339 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 341 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -136,6 +136,7 @@ Subscriptions, plan changes, entitlements.
 
 | Code                                                 | Shipped English text                                                                                                                                                                                                            |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADD_ON_ENDS_AT_SCHEDULED_CHANGE`                    | {coveredBy} includes every feature of {bundleName}, so {bundleName} ends on {date}, when the change takes effect.                                                                                                               |
 | `ADD_ON_ENDS_WITH_BOOKING`                           | {coveredBy} includes every feature of {bundleName}. {bundleName} ends with this booking, and {creditNet} {currency} of what you paid for it is credited.                                                                        |
 | `ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT`         | {coveredBy} includes every feature of {bundleName}, so {bundleName} ends with this booking.                                                                                                                                     |
 | `ADD_ON_ENDS_WITH_CHANGE`                            | {bundleName} is included in {coveredBy}. Your add-on ends with this change, and we credit you {creditNet} {currency} of what you paid for it.                                                                                   |
@@ -149,7 +150,7 @@ Subscriptions, plan changes, entitlements.
 | `BUNDLE_BOOKING_OUTLASTS_TARGET_CYCLE`               | {bundleName} is billed yearly and runs until {lastDay} at the earliest, which a monthly plan cannot carry. Once it is cancelled, a change that takes effect on or after {until} goes through — or keep the yearly cycle.        |
 | `BUNDLE_CANNOT_RUN_ON_UPCOMING_CYCLE`                | A yearly bundle cannot run beside the monthly billing the subscription moves to with effect from {from}.                                                                                                                        |
 | `BUNDLE_CANNOT_RUN_ON_UPCOMING_PLAN`                 | This bundle cannot run on the {planKey} plan, which the subscription moves to with effect from {from}.                                                                                                                          |
-| `BUNDLE_COVERED_ON_UPCOMING_PLAN`                    | Every feature of this bundle is included in the {planKey} plan, which the subscription moves to with effect from {from}.                                                                                                        |
+| `BUNDLE_COVERED_ON_UPCOMING_PLAN`                    | From {from}, when the subscription changes, every feature of {bundleName} is included in {coveredBy}. Booking it would mean paying for them twice.                                                                              |
 | `BUNDLE_CYCLE_EXCEEDS_PLAN`                          | A yearly bundle cannot run beside a monthly plan: it would still be committed on every day the plan could end.                                                                                                                  |
 | `BUNDLE_FEATURE_DEPENDENCY_UNSATISFIED`              | The bundle requires [{features}] — present neither in the plan nor in the active bundles.                                                                                                                                       |
 | `BUNDLE_INCOMPATIBLE_WITH_PLAN`                      | This bundle cannot be booked on the {planKey} plan. The plans that can book it: {allowedPlanKeys}.                                                                                                                              |
@@ -212,6 +213,7 @@ Subscriptions, plan changes, entitlements.
 | `RETIREMENT_NOTHING_AFFECTED`                        | No running subscription is on version {version} of {planKey}, so there is nobody to tell.                                                                                                                                       |
 | `RETIREMENT_PREVIEW_CHANGED`                         | The subscriptions this retirement reaches changed since they were shown. Look at them again before announcing it.                                                                                                               |
 | `RETIREMENT_REPLACEMENT_CANNOT_CARRY_BUNDLES`        | {count} of these subscriptions hold a bundle that cannot run on version {version} of {planKey}, so they cannot continue on it.                                                                                                  |
+| `RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`                | {count} of these subscriptions hold an add-on that version {version} of {planKey} includes whole; it ends on the date.                                                                                                          |
 | `RETIREMENT_REPLACEMENT_IS_RETIRED`                  | A version cannot be its own replacement.                                                                                                                                                                                        |
 | `RETIREMENT_REPLACEMENT_NOT_ON_SALE`                 | Version {version} of {planKey} is not on sale, so subscriptions cannot continue on it.                                                                                                                                          |
 | `RETIREMENT_REPLACEMENT_NOT_SOLD_IN_RHYTHM`          | {count} of these subscriptions are billed in a rhythm version {version} of {planKey} has no price for, so they cannot continue on it.                                                                                           |

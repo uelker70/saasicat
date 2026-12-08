@@ -17,7 +17,7 @@ costs, as a line of its own on the invoice of the change: Standard at 49 to
 Business at 99 on day 15 of 30, with DMS at 15 a month, costs 25.00 less 7.50
 for DMS, so 17.50. A rest greater than the change becomes a credit the operator
 pays out. An add-on that brings a quota runs on, and a change that keeps the
-plan, is refused or is scheduled for later ends nothing.
+plan or is refused ends nothing.
 
 The preview names each add-on that ends with what it credits, what is left to
 pay and what goes to the account, and the plan change wizard says so in the
@@ -55,8 +55,9 @@ than its key.
   `creditCurrency`, `dueNet` and `creditToAccountNet`, four hints, the notice
   kind `add-on-ended-by-change`, `CoveredAddOnEndService`.
 
-Not yet: a change scheduled for later and a retirement's move on its date.
-`SC-PRIC-076`, `SC-BUN-063`, `SC-BUN-065` and `SC-BUN-068` are superseded; see
-"Taking a newer version, switching early or booking ends the add-ons it
-includes" for their successors. The upgrade guide lists every changed
+A change scheduled for later ends the add-on on its day, as a retirement's move
+does; see "A change on a date or a concluded offer ends the add-ons it
+includes". `SC-PRIC-076`, `SC-BUN-063`, `SC-BUN-065` and `SC-BUN-068` are
+superseded; see "Taking a newer version, switching early or booking ends the
+add-ons it includes" for their successors. The upgrade guide lists every changed
 signature, in "A plan change made now ends the add-ons its plan includes".

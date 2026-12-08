@@ -30,9 +30,10 @@ its own for a charge that arises later in the period, such as an add-on booked m
 charge is invoiced once (`SC-PRIC-096`), and a billing period whose charges are all zero issues no
 invoice (`SC-PRIC-048`). Each line names the charge and the contract line it came from
 (`SC-AUD-013`). A charge can be negative, such as the unused rest of an add-on that a plan change,
-a version switch or a booking ended, which stands as a deduction line on the invoice of what ended
-it (`SC-CHG-029`, `SC-CHG-030`, `SC-BUN-072`); an invoice whose total is negative is issued all the
-same, and what it owes the subscriber becomes a credit the operator pays out (`SC-PRIC-083`).
+a version switch, a booking or a retirement's move ended, which stands as a deduction line on the
+invoice of what ended it (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`, `SC-SUB-054`); an
+invoice whose total is negative is issued all the same, and what it owes the subscriber becomes a
+credit the operator pays out (`SC-PRIC-083`).
 
 An invoice is put together from what holds on its issue date: the subscriber as its record stands,
 with its customer number, the issuer, and the footer lines of the issuer's business letter

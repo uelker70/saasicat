@@ -23,15 +23,16 @@ the unused rest on the invoice of the step:
   7.50, so 5.00. Undoing Premium's cancellation charges nothing again, so the
   7.50 go to the account.
 
-A booking ends only an add-on nothing held whole without it; an offer that
-takes something away still waits for the end of the term. The offer card, the
-early switch's confirmation, the booking dialog and the question before undoing
-a cancellation name each add-on that ends with what it credits, what is left to
-pay and what goes to the account. They send the add-ons they showed; a step
-that ends others by now is refused with 409, nothing is written, and the page
-shows the step as it now stands. Where an add-on cannot end, the step goes
-back; a booking is taken back by ending it the moment it began — never charged,
-in no contract, bookable again, and listed as a cancelled row.
+A booking ends only an add-on nothing held whole without it; an offer that takes
+something away waits for the end of the term, and ends what it includes then.
+The offer card, the early switch's confirmation, the booking dialog and the
+question before undoing a cancellation name each add-on that ends with what it
+credits, what is left to pay and what goes to the account. They send the add-ons
+they showed; a step that ends others by now is refused with 409, nothing is
+written, and the page shows the step as it now stands. Where an add-on cannot
+end, the step goes back; a booking is taken back by ending it the moment it
+began — never charged, in no contract, bookable again, and listed as a cancelled
+row.
 
 - Breaking for code of your own: `VersionOfferWithDays` and the new
   `AddOnsOfAChangeView` require `addOnsEnding`, `addOnsOverlapping`,
@@ -53,7 +54,9 @@ in no contract, bookable again, and listed as a cancelled row.
   `reactivation` on a booking row; the hints `ADD_ON_ENDS_WITH_BOOKING` and
   `ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT`; `AddOnsBesideAChangeService`.
 
-Not yet: a change scheduled for later and a retirement's move on its date.
+A change scheduled for later and a retirement's move end the add-ons on their
+day; see "A change on a date or a concluded offer ends the add-ons it includes".
+Not yet: a newer version of a running add-on that comes to include another.
 `SC-PRIC-109`, `SC-BUN-073`, `SC-BUN-074` and `SC-BUN-075` supersede
 `SC-PRIC-108`, `SC-BUN-069`, `SC-BUN-070` and `SC-BUN-071`. The upgrade guide
 lists every changed signature, in "Taking a newer version, switching early or

@@ -148,7 +148,7 @@ export interface WhatLiesAhead {
      * The add-ons that still run, and hold features, on the day of every move:
      * those no cancellation is declared for (`stayingBundleVersions`). One
      * cancelled holds nothing there, whether it ends before the move or after
-     * — as a scheduled change weighs it when it cancels what it will include.
+     * — as the run that makes a scheduled change weighs it.
      */
     readonly staying: readonly BundleVersionRow[];
     /** When the subscription itself ends, or null while it runs on. */
