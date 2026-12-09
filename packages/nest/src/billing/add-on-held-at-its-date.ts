@@ -102,6 +102,11 @@ export async function heldAtItsDate(
             subscriptionBundleId: booking.id,
             bundleName: own?.label ?? target.label,
             coveredBy: holdersNamed(await planNamed(sources.catalogs, plan.planKey), coverage),
+            readOn: {
+                bundleVersionId: booking.bundleVersionId,
+                pendingBundleVersionId: booking.pendingBundleVersionId,
+                pendingVersionEffectiveAt: booking.pendingVersionEffectiveAt,
+            },
         };
     } catch (error) {
         unread.set(booking.id, error instanceof Error ? error.message : String(error));
@@ -127,8 +132,16 @@ export function unreadAtItsDateMessage(unread: UnreadPlans): string {
  * Ends the booking `addOn` names at `at`, recorded where `recorded`, instead
  * of moving it: the bookings ended, to put back where the contract that names
  * the end cannot be written; `'changed'` where the booking moved since the
- * run read it — nothing was ended, and the next run decides afresh; or the
- * failure of a store, with whatever it had ended put back. Never throws.
+ * run read it — onto another version, to another switch, or out of the
+ * cancellation it was read with — nothing was ended, and the next run decides
+ * afresh; or the failure of a store, with whatever it had ended put back.
+ * Never throws.
+ *
+ * The booking is read once more just before it ends and compared with what
+ * the run decided on (`CoveredAddOn.readOn`). That narrows the race with the
+ * tenant's own move to the moment between that read and the end, and does not
+ * close it: no write of the booking store ends a booking only while it is on a
+ * given version.
  */
 export async function endInsteadOfMoving(
     addOnEnds: CoveredAddOnEndService,

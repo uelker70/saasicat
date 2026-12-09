@@ -899,6 +899,41 @@ for (const way of ['switch', 'move']) {
             assert.deepEqual(ends(world.account), []);
         });
     });
+
+    describe(`${what}, moved by the tenant while the run decides`, () => {
+        test('ends nothing where the tenant moves the booking onto another version after the run read it, and the next run decides afresh', async (t) => {
+            const world = await aTenant(t, { way });
+            const listActive = world.store.listActiveBySubscription;
+            let tenantMoved = false;
+            // The tenant's own move, landing between the run's read of the
+            // booking and the end the run decided from it.
+            world.store.listActiveBySubscription = async (...args) => {
+                const answer = await listActive(...args);
+                if (!tenantMoved) {
+                    tenantMoved = true;
+                    await world.store.moveToVersion(
+                        world.booking.id,
+                        ADD_ONS.archive.id,
+                        ARCHIVE_2_CALENDAR.id,
+                    );
+                }
+                return answer;
+            };
+
+            assert.deepEqual(await world.run(), madeNone(way));
+
+            assert.ok(tenantMoved);
+            assert.equal(world.booking.bundleVersionId, ARCHIVE_2_CALENDAR.id);
+            assert.deepEqual(cancellationOf(world.booking), [null, null]);
+            assert.deepEqual(ends(world.account), []);
+            assert.deepEqual(world.audited, []);
+            if (way === 'switch') {
+                assert.equal(world.booking.pendingBundleVersionId, ARCHIVE_2.id);
+                await world.run(at('2027-02-01T00:30:00.000Z'));
+                endsAtTheDate(world.booking);
+            }
+        });
+    });
 }
 
 /** The orders `kinds` can come in. */
