@@ -252,6 +252,7 @@ describe('before confirming, the tenant reads what it comes back on', () => {
         expect(buttonIn(dialog(), CONFIRM)?.disabled).toBe(true);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('an invoice address with gaps: the fields by their names, and where to add them', async () => {
         const blocker = {
             code: 'SUBSCRIBER_IDENTITY_INCOMPLETE',
@@ -283,6 +284,8 @@ describe('before confirming, the tenant reads what it comes back on', () => {
     });
 });
 
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+// @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
 describe('the tax of the price it comes back at', () => {
     const atTax = (tax: object | undefined, price: Partial<typeof TERMS.price> = {}) =>
         aTenantThatCanComeBack({

@@ -105,6 +105,7 @@ const composed = async (options) => (await composing(options)).compile();
 /** The subscriber service `service` states the tax through, as the container injected it. */
 const subscribersOf = (service) => service.subscribers;
 
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the tax of a confirmation, as the platform composes it', () => {
     test('with contracts, every answer that quotes an amount is given the subscriber service', async () => {
         const moduleRef = await composed();
@@ -210,6 +211,7 @@ function controllerAt(moduleRef, path) {
     throw new Error(`nothing is mounted at ${path}`);
 }
 
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the list of add-ons, as the platform composes it', () => {
     test('GET billing/subscription-bundles states the tax of an offer beside a booking', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: NOW.getTime() });

@@ -704,6 +704,8 @@ const ENDS_DMS = {
 };
 
 describe('a booking states the tax it is charged at', () => {
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('the rate decided for the subscriber, and the gross of the one invoice of its first charge', async () => {
         const bv = await createPublishedBundle({ key: 'B1', monthlyNet: '31.00' });
         const preview = await previewStatingTax();
@@ -718,6 +720,7 @@ describe('a booking states the tax it is charged at', () => {
         assert.deepEqual([dto.dueNet, dto.dueGross], [15, 17.85]);
     });
 
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('the gross it states is the gross of the invoice its first charge is on: 15.00 at 19 % is 17.85', async () => {
         const bv = await createPublishedBundle({ key: 'B1', monthlyNet: '31.00' });
         const installation = anInvoicingInstallation({ adapter: invoicingAdapter() });
@@ -777,6 +780,7 @@ describe('a booking states the tax it is charged at', () => {
         assert.deepEqual([invoice.totalNet, invoice.totalGross], [dto.dueNet, dto.dueGross]);
     });
 
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('where it credits an add-on it ends, the rate and no gross', async () => {
         const bv = await createPublishedBundle({ key: 'B1', monthlyNet: '31.00' });
         const preview = await previewStatingTax({ addOns: ENDS_DMS });
@@ -792,6 +796,7 @@ describe('a booking states the tax it is charged at', () => {
         assert.equal(dto.dueGross, null);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('a subscriber the adapter cannot treat: the refusal its contract would meet is a blocker', async () => {
         const bv = await createPublishedBundle({ key: 'B1' });
         const preview = await previewStatingTax({ details: { country: 'FR' } });
@@ -807,6 +812,7 @@ describe('a booking states the tax it is charged at', () => {
         assert.equal(dto.dueGross, null);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('in a trial, or wherever the booking writes no contract, the refusal blocks nothing', async () => {
         const bv = await createPublishedBundle({ key: 'B1' });
         const preview = await previewStatingTax({ details: { country: 'FR' } });
@@ -827,6 +833,7 @@ describe('a booking states the tax it is charged at', () => {
         assert.deepEqual(noContract.blockers, []);
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('without the tenant, or without subscribers, it states neither', async () => {
         const bv = await createPublishedBundle({ key: 'B1' });
         const preview = await previewStatingTax();

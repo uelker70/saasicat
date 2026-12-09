@@ -71,6 +71,7 @@ const EN = { formatCurrency, intlLocale: 'en' };
 /** How often `sentence` stands in `text`: said twice, it reads as two facts. */
 const timesSaid = (text: string, sentence: string) => text.split(sentence).length - 1;
 
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the sentence a tax is said in', () => {
     const zeroRated: TaxTreatmentKind[] = [
         'small-business',
@@ -124,6 +125,7 @@ describe('the sentence a tax is said in', () => {
         );
     });
 
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('the gross due now where the server names it, and only then', () => {
         expect(taxNoteOf({ tax: STANDARD_19, dueGross: 13.69 }, DEFAULT_I18N_DE, DE).dueGross).toBe(
             'Heute fällig mit Umsatzsteuer: 13.69 €',
@@ -180,12 +182,14 @@ describe('booking an add-on', () => {
             }),
         );
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('says the rate once, and the gross due today', async () => {
         const text = (await dialog({ tax: STANDARD_19, dueGross: 14.88 })).textContent ?? '';
         expect(timesSaid(text, 'zuzüglich 19 % Umsatzsteuer')).toBe(1);
         expect(text).toContain('Heute fällig mit Umsatzsteuer: 14.88 €');
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('under the small business scheme: no rate, no "0 %", no gross', async () => {
         const text = (await dialog({ tax: SMALL_BUSINESS, dueGross: null })).textContent ?? '';
         expect(timesSaid(text, DEFAULT_I18N_DE.taxNoteByKind['small-business'])).toBe(1);
@@ -193,12 +197,14 @@ describe('booking an add-on', () => {
         expect(text).not.toContain('Heute fällig mit Umsatzsteuer');
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('from an older server: net, once, and no gross — in English too', async () => {
         const text = (await dialog({}, 'en')).textContent ?? '';
         expect(timesSaid(text, 'All amounts are net.')).toBe(1);
         expect(text).not.toContain('VAT');
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('refused by the tax adapter: says why as the billing details card does', async () => {
         const body = await page(
             mount(BundlePreviewDialog, {
@@ -270,12 +276,14 @@ describe('a newer version of the plan offered', () => {
     };
     const take = DEFAULT_I18N_DE.versionOfferTakeAction.replace('{version}', '2');
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('says the tax once, and takes it', async () => {
         const body = await offer({ tax: STANDARD_19, blockers: [], dueGross: null });
         expect(timesSaid(body.textContent ?? '', 'zuzüglich 19 % Umsatzsteuer')).toBe(1);
         expect(buttonNamed(body, take)?.disabled).toBe(false);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('with the billing address incomplete: says why, and the switch stays shut', async () => {
         const body = await offer({ tax: ADDRESS_MISSING, blockers: [INCOMPLETE], dueGross: null });
         const text = body.textContent ?? '';
@@ -342,6 +350,7 @@ describe('switching before a retirement', () => {
         return body;
     };
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('the question says the tax once', async () => {
         const body = await askToSwitch([]);
         expect(
@@ -352,6 +361,7 @@ describe('switching before a retirement', () => {
         );
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('refused for the tax of the subscriber: says why, and the confirmation stays shut', async () => {
         const body = await askToSwitch([INCOMPLETE]);
         expect(body.textContent).toContain(ADDRESS_GAPS_SAID);
@@ -386,11 +396,13 @@ describe('undoing the cancellation of an add-on', () => {
         );
     const undo = DEFAULT_I18N_DE.bundleReactivateAction;
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('from an older server: beneath the credits it names, the amounts are net, once', async () => {
         const text = (await ask(4)).textContent ?? '';
         expect(timesSaid(text, NET_ONLY)).toBe(1);
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('beneath the credits it names, the rate the server states, once, and undoes it', async () => {
         const body = await ask(4, { tax: STANDARD_19, blockers: [], dueGross: null });
         const text = body.textContent ?? '';
@@ -405,12 +417,14 @@ describe('undoing the cancellation of an add-on', () => {
         expect(text).not.toContain('Nettobeträge');
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('refused for the tax of the subscriber: says why, and the confirmation stays shut', async () => {
         const body = await ask(4, { tax: ADDRESS_MISSING, blockers: [INCOMPLETE], dueGross: null });
         expect(body.textContent).toContain(ADDRESS_GAPS_SAID);
         expect(buttonNamed(body, undo)?.disabled).toBe(true);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('refused where it credits nothing too: the contract it renews would be', async () => {
         const body = await ask(null, {
             tax: { basis: 'undecided', missing: [], refusal: 'consumer abroad' },
@@ -463,18 +477,21 @@ describe('a newer version of an add-on offered', () => {
         );
     const take = DEFAULT_I18N_DE.versionOfferTakeAction.replace('{version}', '2');
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('says the rate the server states once, and takes it', async () => {
         const body = await offer({ tax: decided('reduced', 7), blockers: [], dueGross: null });
         expect(timesSaid(body.textContent ?? '', 'zuzüglich 7 % Umsatzsteuer')).toBe(1);
         expect(buttonNamed(body, take)?.disabled).toBe(false);
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('from an older server: net, once, and no rate', async () => {
         const text = (await offer({})).textContent ?? '';
         expect(timesSaid(text, NET_ONLY)).toBe(1);
         expect(text).not.toContain('Umsatzsteuer');
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('refused for the tax of the subscriber: says why, and the switch stays shut', async () => {
         const body = await offer({
             tax: { basis: 'undecided', missing: [], refusal: 'consumer abroad' },
@@ -531,6 +548,7 @@ describe('switching an add-on before its retirement', () => {
     };
     const confirmSwitch = DEFAULT_I18N_DE.versionRetiredSwitchConfirm;
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('the question says the kind of tax once, and switches', async () => {
         const body = await askToSwitch({ tax: SMALL_BUSINESS, blockers: [], dueGross: null });
         expect(
@@ -539,12 +557,14 @@ describe('switching an add-on before its retirement', () => {
         expect(buttonNamed(body, confirmSwitch)?.disabled).toBe(false);
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('from an older server: net, once, and no rate', async () => {
         const text = (await askToSwitch({})).textContent ?? '';
         expect(timesSaid(text, NET_ONLY)).toBe(1);
         expect(text).not.toContain('Umsatzsteuer');
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('refused for the tax of the subscriber: says why, and the confirmation stays shut', async () => {
         const body = await askToSwitch({
             tax: ADDRESS_MISSING,

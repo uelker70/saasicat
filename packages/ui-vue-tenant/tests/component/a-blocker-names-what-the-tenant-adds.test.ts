@@ -25,6 +25,7 @@ const TAX_REFUSED: PlanChangePreviewIssueShape = {
 };
 const refused = (body: unknown) => Object.assign(new Error('422'), { body });
 
+// @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
 describe('an address with gaps', () => {
     test('names the empty fields as the billing details card does, and where to add them', () => {
         expect(
@@ -68,6 +69,7 @@ describe('an address with gaps', () => {
     });
 });
 
+// @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
 describe('a case the tax adapter cannot work out', () => {
     test('reads as the billing details card says it, without the adapter', () => {
         const sentence = issueSentence(TAX_REFUSED, DEFAULT_I18N_DE, formatDate);

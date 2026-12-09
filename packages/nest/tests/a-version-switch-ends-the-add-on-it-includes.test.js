@@ -868,6 +868,7 @@ const FAILING_ADAPTER = {
 };
 
 describe('an offer and an early switch state the tax they are charged at', () => {
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('the gross an offer states is the gross of the invoice taking it is charged on, at the rate of the rest of the period: 3.00 at 19 % is 3.57', async (t) => {
         // 16 % for a period ending after 1 December: a month from today would
         // be charged at 16 %, the rest of November the switch charges at 19 %.
@@ -887,6 +888,7 @@ describe('an offer and an early switch state the tax they are charged at', () =>
         assert.deepEqual([invoice.totalNet, invoice.totalGross], [terms.dueNet, terms.dueGross]);
     });
 
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('an offer that credits an add-on states the rate and no gross: the credit is on another invoice', async (t) => {
         const tenant = await anInvoicedSubscriber();
         // Dearer by 46 a month: what is left to pay after DMS is credited is
@@ -904,6 +906,8 @@ describe('an offer and an early switch state the tax they are charged at', () =>
         assert.equal(terms.dueGross, null);
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('one that takes something away, charged nothing now, states the rate of its first period from the day it takes effect, and no gross', async (t) => {
         // 16 % for a period ending after 16 December: the period from the end
         // of the term, not a month from today and not the rest of November.
@@ -921,6 +925,8 @@ describe('an offer and an early switch state the tax they are charged at', () =>
         assert.equal(terms.dueGross, null);
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('an early switch to a retirement’s replacement states the rate of the next period, the first it is invoiced for, and no gross', async (t) => {
         const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-16'));
         const { retirementTerms } = await aTenant(t, {
@@ -945,6 +951,7 @@ describe('an offer and an early switch state the tax they are charged at', () =>
         ],
     ]) {
         for (const [answer, retirement, read] of TERMS_READ) {
+            // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
             test(`for a subscriber ${subscriber}, ${answer} names the refusal its contract would meet`, async (t) => {
                 const tenant = await anInvoicedSubscriber(invoicingAdapter(), details);
                 const terms = await read(
@@ -962,6 +969,7 @@ describe('an offer and an early switch state the tax they are charged at', () =>
         }
     }
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('an offer taken now in a trial ends in no contract: the refusal is stated and blocks nothing', async (t) => {
         const tenant = await anInvoicedSubscriber(invoicingAdapter(), { country: 'FR' });
         const { offer } = await aTenant(t, {
@@ -977,6 +985,7 @@ describe('an offer and an early switch state the tax they are charged at', () =>
         assert.deepEqual(terms.blockers, []);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('an adapter that fails, rather than refuses, fails the offer: it never says net alone', async (t) => {
         const tenant = await anInvoicedSubscriber(FAILING_ADAPTER);
         const { offer } = await aTenant(t, {
@@ -987,6 +996,7 @@ describe('an offer and an early switch state the tax they are charged at', () =>
         await assert.rejects(() => offer(), /rate table unreadable/);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('an adapter that fails leaves the early switch without its tax, so the usage it rides on stays readable', async (t) => {
         const tenant = await anInvoicedSubscriber(FAILING_ADAPTER);
         const { retirementTerms } = await aTenant(t, {
@@ -1002,6 +1012,7 @@ describe('an offer and an early switch state the tax they are charged at', () =>
     });
 
     for (const [answer, retirement, read] of TERMS_READ) {
+        // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
         test(`without a subscriber service, ${answer} states no tax`, async (t) => {
             const terms = await read(await aTenant(t, { retirement, addOns: [] }));
 

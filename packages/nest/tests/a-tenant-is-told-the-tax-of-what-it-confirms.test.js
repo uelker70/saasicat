@@ -112,6 +112,7 @@ async function quoting(
     return new SubscriberService(repo, settings, taxes);
 }
 
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the tax a tenant is told, where a tax adapter decides', () => {
     test('a subscriber in Germany: the standard treatment at 19 %', async () => {
         const subscribers = await quoting({});
@@ -228,6 +229,7 @@ describe('the tax a tenant is told, where a tax adapter decides', () => {
         });
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('an adapter that fails, rather than refuses, fails the answer', async () => {
         const failing = {
             ...TEST_TAX_ADAPTER,
@@ -260,6 +262,7 @@ describe('the tax a tenant is told, where a tax adapter decides', () => {
     });
 });
 
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the rate is the one of the period asked about, read on its last day', () => {
     const SECOND_HALF_OF_2020 = [
         ['ends on 2020-06-30', '2020-06-01', '2020-07-01', 19],
@@ -280,6 +283,7 @@ describe('the rate is the one of the period asked about, read on its last day', 
     }
 });
 
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the tax a tenant is told, without a tax adapter', () => {
     test('the file’s rate, for every subscriber, the record not read', async () => {
         const subscribers = await quoting({ country: 'FR' }, { settings: WITHOUT_ADAPTER });
@@ -304,6 +308,7 @@ describe('the tax a tenant is told, without a tax adapter', () => {
     });
 });
 
+// @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
 describe('the gross of an amount charged as one invoice', () => {
     test('is the net plus the tax the invoice computes, rounded once: 11.50 at 19 % is 13.69', async () => {
         const subscribers = await quoting({}, { adapter: invoicingAdapter() });
@@ -337,6 +342,7 @@ describe('the gross of an amount charged as one invoice', () => {
     });
 });
 
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the taxes of amounts a page lists side by side', () => {
     const SECOND_HALF_OF_2020 = {
         from: berlinMidnight('2020-07-01'),
@@ -376,6 +382,7 @@ describe('the taxes of amounts a page lists side by side', () => {
         ]);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('an adapter that fails leaves the tax out and is logged, rather than failing the list or saying net', async (t) => {
         const failing = {
             ...TEST_TAX_ADAPTER,

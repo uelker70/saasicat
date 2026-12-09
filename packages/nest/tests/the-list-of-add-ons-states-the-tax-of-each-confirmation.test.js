@@ -175,6 +175,7 @@ function aList(
     };
 }
 
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('each confirmation in the list of add-ons states its tax', () => {
     test('the early switch states the rate of the booking’s next period, the first it is invoiced for, and no gross', async (t) => {
         const { list } = aList(t, { subscribers: await subscribersWith() });
@@ -278,6 +279,7 @@ describe('each confirmation in the list of add-ons states its tax', () => {
     });
 });
 
+// @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
 describe('a confirmation that ends in a contract names the refusal it would meet', () => {
     for (const [subscriber, details, refusal] of [
         ['the adapter cannot treat', { country: 'FR' }, async () => unsupportedTaxCase()],
@@ -338,6 +340,7 @@ describe('a confirmation that ends in a contract names the refusal it would meet
 });
 
 describe('where no tax can be stated, the list still answers', () => {
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('an adapter that fails leaves each confirmation without its tax, and logs it', async (t) => {
         const failing = {
             ...aRateCutAfter('2026-12-16'),
@@ -360,6 +363,7 @@ describe('where no tax can be stated, the list still answers', () => {
         assert.equal(logged.mock.callCount(), 2);
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('without a subscriber service, nothing is stated', async (t) => {
         const row = await aList(t, { subscribers: null }).list();
 

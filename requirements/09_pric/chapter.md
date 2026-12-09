@@ -217,7 +217,7 @@ _Tested by:_
 🟢 💰 Money is held to two decimal places and never as a floating-point number, and the same
 arithmetic produces the same figure in the backend, the tenant's page and the administration.
 Discounts, part periods and tax do not accumulate a difference between what a page shows and what is
-billed.
+billed. Where a gross amount due is quoted before a tenant confirms, `SC-PRIC-111` says.
 
 _Source:_ `docs/explanation/data-model.md` · internal engineering guidelines
 
@@ -4134,7 +4134,7 @@ _Tested by:_
 names no tax adapter, and where it names one, the rate the adapter decides for the subscriber, or
 for a subscriber in the issuer's country while the subscriber is not known yet. The tax contained in
 a gross amount follows from the same rate. Both are rounded once and mean the same thing everywhere
-they appear.
+they appear. How a tenant is told them before it confirms an amount: `SC-PRIC-110`, `SC-PRIC-111`.
 
 _Source:_ #331 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 
@@ -4379,7 +4379,7 @@ and whether the check that counts found it valid; the lists of tenants and of su
 tenant held back, and ask only where an adapter decides. The tenant sees it with its billing details,
 beside whether it acts as a business. An adapter that fails is not read as a refusal: its error comes
 through. This is the part of `SC-PRIC-032` and `SC-PRIC-039` that shows the operator a subscriber
-waiting and why.
+waiting and why; `SC-PRIC-112` names the same reasons to a tenant before it confirms.
 
 _Source:_ #331 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 
@@ -4459,6 +4459,281 @@ _Tested by:_
         - the empty address fields by their labels, then the adapter sentence
         - once the tenant fills the address in and nothing holds it back, the notice goes
         - where ${label}, there is no notice
+
+<!-- END proof -->
+
+### SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+
+🟢 💰 The amounts a tenant confirms are net. Each answer a tenant reads before it confirms one — the
+preview of a plan change and of an add-on booking, the offer of a newer version of its plan or of
+an add-on, the terms of an early move off a retired version of either, the terms of taking a
+cancelled add-on back, and the terms of coming back — names the tax of this tenant's own subscriber
+for the period the invoice will ask about: the treatment and the rate the tax adapter decides, the
+file's rate where `config/saas.yaml` names no adapter (`SC-PRIC-066`), or that it is not decided
+yet, with the empty fields of the address or the adapter's refusal. The tenant's page says it once
+beneath the amounts, in one sentence per treatment, and holds no rate of its own: a small
+business's exemption, the reverse charge and a supply not taxable in the issuer's country each read
+as what they are, never as a rate of zero. Where the answer names no tax — an older server, an
+installation that writes no contracts, a term that rides on the tenant's usage or its list of
+add-ons while the adapter fails (`SC-PRIC-112`) — the page says only that the amounts are net.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
+    - a plan change made now states the tax it is charged at
+        - its rate is decided over the period the invoice covers, not a month from today
+        - a downgrade, which waits for the end of the term, states the rate of its first period and
+          no gross
+        - without a subscriber service it states neither
+- `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - the tax a tenant coming back is told
+        - without a tax adapter, the file’s rate — the rate its contract is priced at
+        - with an adapter, ${name}: the kind beside the rate its contract is priced at
+        - its rate is decided over the first period, as its contract’s is
+        - without a subscriber service it states no tax
+- `packages/nest/tests/a-tenant-is-told-the-tax-of-what-it-confirms.test.js`
+    - the tax a tenant is told, where a tax adapter decides
+        - a subscriber in Germany: the standard treatment at 19 %
+        - a business in Austria with a validated number: reverse charge at 0 %
+        - a business in Switzerland: not taxable, at 0 %
+        - a small business issuer: the kind the adapter decides, at 0 %
+        - the adapter’s note is the document’s, and is not part of the answer
+        - a business in Austria whose number is not validated: undecided, with the adapter’s
+          sentence
+        - a consumer in France: undecided, with the adapter’s sentence
+        - an address with gaps: undecided, the gaps named, and the adapter not asked
+        - a tenant without a subscriber: undecided, with nothing to name — not an error
+        - an adapter that fails, rather than refuses, fails the answer
+        - each tenant is told the tax of its own subscriber
+    - the rate is the one of the period asked about, read on its last day
+        - a period that ${name}: ${rate} %
+    - the tax a tenant is told, without a tax adapter
+        - the file’s rate, for every subscriber, the record not read
+        - a file rate of 0 is said as 0
+    - the taxes of amounts a page lists side by side
+        - each period is decided on its own, for the tenant’s own subscriber
+        - a refusal and a gap are answered as a confirmation answers them
+        - an adapter that fails leaves the tax out and is logged, rather than failing the list or
+          saying net
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - an offer and an early switch state the tax they are charged at
+        - one that takes something away, charged nothing now, states the rate of its first period
+          from the day it takes effect, and no gross
+        - an early switch to a retirement’s replacement states the rate of the next period, the
+          first it is invoiced for, and no gross
+        - without a subscriber service, ${answer} states no tax
+- `packages/nest/tests/subscription-bundle-preview.test.js`
+    - a booking states the tax it is charged at
+        - the rate decided for the subscriber, and the gross of the one invoice of its first charge
+        - without the tenant, or without subscribers, it states neither
+- `packages/nest/tests/the-list-of-add-ons-states-the-tax-of-each-confirmation.test.js`
+    - each confirmation in the list of add-ons states its tax
+        - the early switch states the rate of the booking’s next period, the first it is invoiced
+          for, and no gross
+        - the period the switch is asked for is the one the journal charges the booking next
+        - an offer taken now states the rate of the rest of the booking’s period, which it is
+          charged for
+        - one that takes something away states the rate of its first period from the day it takes
+          effect
+        - undoing a cancellation that credits an ending add-on states the rate of the rest of the
+          period
+        - the whole list reads the subscriber once
+    - where no tax can be stated, the list still answers
+        - without a subscriber service, nothing is stated
+- `packages/nest/tests/the-tax-of-a-confirmation-is-wired-where-the-platform-is-composed.test.js`
+    - the tax of a confirmation, as the platform composes it
+        - with contracts, every answer that quotes an amount is given the subscriber service
+        - with the tax adapter the file names, the kind and the rate it decides for the tenant’s own
+          subscriber
+        - without a tax adapter, the file’s rate
+    - the list of add-ons, as the platform composes it
+        - GET billing/subscription-bundles states the tax of an offer beside a booking
+- `packages/ui-vue-tenant/tests/component/a-confirmed-amount-states-its-tax.test.ts`
+    - the sentence a tax is said in
+        - a server that states no tax: the amounts are net, and nothing more
+        - in English, with the rate as the reader writes numbers
+        - the gross due now where the server names it, and only then
+    - booking an add-on
+        - says the rate once, and the gross due today
+        - under the small business scheme: no rate, no "0 %", no gross
+        - from an older server: net, once, and no gross — in English too
+    - a newer version of the plan offered
+        - says the tax once, and takes it
+    - switching before a retirement
+        - the question says the tax once
+    - undoing the cancellation of an add-on
+        - from an older server: beneath the credits it names, the amounts are net, once
+        - beneath the credits it names, the rate the server states, once, and undoes it
+    - a newer version of an add-on offered
+        - says the rate the server states once, and takes it
+        - from an older server: net, once, and no rate
+    - switching an add-on before its retirement
+        - the question says the kind of tax once, and switches
+        - from an older server: net, once, and no rate
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - the tax of the price it comes back at
+        - under the small business scheme: why no tax is charged, and no "0 %"
+        - from a server that states no tax: the amounts are net, and no gross
+- `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
+    - the confirmation says once what tax the change is charged at
+        - the rate, and the gross due today, beneath the amounts
+        - in German, a reverse charge: who owes the tax, and no gross
+        - from a server that states no tax: the amounts are net, and nothing more
+
+<!-- END proof -->
+
+### SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+
+🟢 💰 The preview of a plan change and of an add-on booking and the offer of a newer version of the
+plan quote what is due now, and carry its gross amount beside it only where confirming charges it
+at once as one invoice of its own: nothing is set off against it, the tax adapter decided the
+treatment, and its rate is above zero. That gross is computed by the arithmetic the invoice uses
+(`SC-PRIC-065`), and the invoice issued afterwards totals the same to the cent (`SC-PRIC-007`). No
+other gross amount due is quoted: the unused rest of an add-on that ends is credited on an invoice
+of its own, whose tax is rounded there, and what is charged on a later day is taxed as the
+subscriber's record and the rate stand on that day (`SC-PRIC-056`). The tenant's page shows the
+gross amount per period of the contract the terms of coming back would conclude only where the
+answer names its tax with a rate above zero.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
+    - a plan change made now states the tax it is charged at
+        - the gross it states is the gross of the invoice the change is charged on: 0.50 at 19 % is
+          0.60
+        - its rate is decided over the period the invoice covers, not a month from today
+        - with an add-on credited it states the rate and no gross: the credit is on another invoice
+        - a credit on its own is an invoice of its own, negative, with its own rounding and nothing
+          to collect: why a change with a credit states no gross
+        - a downgrade, which waits for the end of the term, states the rate of its first period and
+          no gross
+- `packages/nest/tests/a-tenant-is-told-the-tax-of-what-it-confirms.test.js`
+    - the gross of an amount charged as one invoice
+        - is the net plus the tax the invoice computes, rounded once: 11.50 at 19 % is 13.69
+        - is not stated where nothing is added, nothing is charged, or no adapter decided
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - an offer and an early switch state the tax they are charged at
+        - the gross an offer states is the gross of the invoice taking it is charged on, at the rate
+          of the rest of the period: 3.00 at 19 % is 3.57
+        - an offer that credits an add-on states the rate and no gross: the credit is on another
+          invoice
+        - one that takes something away, charged nothing now, states the rate of its first period
+          from the day it takes effect, and no gross
+        - an early switch to a retirement’s replacement states the rate of the next period, the
+          first it is invoiced for, and no gross
+- `packages/nest/tests/subscription-bundle-preview.test.js`
+    - a booking states the tax it is charged at
+        - the rate decided for the subscriber, and the gross of the one invoice of its first charge
+        - the gross it states is the gross of the invoice its first charge is on: 15.00 at 19 % is
+          17.85
+        - where it credits an add-on it ends, the rate and no gross
+- `packages/ui-vue-tenant/tests/component/a-confirmed-amount-states-its-tax.test.ts`
+    - the sentence a tax is said in
+        - the gross due now where the server names it, and only then
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - the tax of the price it comes back at
+        - under the small business scheme: why no tax is charged, and no "0 %"
+        - from a server that states no tax: the amounts are net, and no gross
+
+<!-- END proof -->
+
+### SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
+
+🟢 💰 Where a tax adapter decides and confirming would write a contract, the answer the tenant reads
+first carries, as a blocker, the code and the values that contract would be refused with: the empty
+fields of the subscriber's address, or else the tax adapter's refusal of the subscriber as it
+stands (`SC-PRIC-069`, `SC-PRIC-070`). The tenant's page keeps the confirmation shut and says it in
+the tenant's words — which fields of the billing address to add and where, or that its tax cannot
+be worked out yet and whom to ask. A plan change and a plan chosen in onboarding are then refused
+as blocked, naming that blocker, like every other reason that blocks them; every other confirmation
+is refused with the blocker's own code. An adapter that fails is not read as a refusal
+(`SC-PRIC-070`): the answer fails with it rather than saying that the amounts are net. Only the
+terms that ride on the tenant's usage and on its list of add-ons leave the tax out and log the
+failure, so that both stay readable.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
+    - a plan change made now states the tax it is charged at
+        - a subscriber the adapter cannot treat: the refusal the contract would meet is a blocker,
+          before confirming
+        - a subscriber whose invoice address has gaps: the refusal the contract would meet is a
+          blocker, before confirming
+        - for a subscriber ${subscriber}, the change itself is refused with the blocker the preview
+          named, before anything is written
+        - for a subscriber ${subscriber}, a plan chosen in onboarding is refused with the blocker
+          the preview named, before anything is written
+        - in a trial, which ends in no contract, the refusal is stated and blocks nothing
+        - an adapter that fails, rather than refuses, fails the preview: it never says net alone
+- `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - the tax a tenant coming back is told
+        - for a subscriber ${subscriber}, the refusal its contract would meet is a blocker, not a
+          refused preview
+- `packages/nest/tests/a-tenant-is-told-the-tax-of-what-it-confirms.test.js`
+    - the tax a tenant is told, where a tax adapter decides
+        - an adapter that fails, rather than refuses, fails the answer
+    - the taxes of amounts a page lists side by side
+        - an adapter that fails leaves the tax out and is logged, rather than failing the list or
+          saying net
+- `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
+    - an offer and an early switch state the tax they are charged at
+        - for a subscriber ${subscriber}, ${answer} names the refusal its contract would meet
+        - an offer taken now in a trial ends in no contract: the refusal is stated and blocks
+          nothing
+        - an adapter that fails, rather than refuses, fails the offer: it never says net alone
+        - an adapter that fails leaves the early switch without its tax, so the usage it rides on
+          stays readable
+- `packages/nest/tests/subscription-bundle-preview.test.js`
+    - a booking states the tax it is charged at
+        - a subscriber the adapter cannot treat: the refusal its contract would meet is a blocker
+        - in a trial, or wherever the booking writes no contract, the refusal blocks nothing
+- `packages/nest/tests/the-list-of-add-ons-states-the-tax-of-each-confirmation.test.js`
+    - a confirmation that ends in a contract names the refusal it would meet
+        - for a subscriber ${subscriber}: the switch, the offer and the undoing
+        - an offer taken now in a trial ends in no contract: the refusal is stated and blocks
+          nothing
+        - each tenant reads the tax of its own subscriber, never another’s
+    - where no tax can be stated, the list still answers
+        - an adapter that fails leaves each confirmation without its tax, and logs it
+- `packages/ui-vue-tenant/tests/component/a-blocker-names-what-the-tenant-adds.test.ts`
+    - an address with gaps
+        - names the empty fields as the billing details card does, and where to add them
+        - in English
+        - a field the card does not know is named by what the server sent, not left out
+        - without the fields it names, the catalogue says it
+        - a write refused with it reads the same
+    - a case the tax adapter cannot work out
+        - reads as the billing details card says it, without the adapter
+        - in English
+- `packages/ui-vue-tenant/tests/component/a-confirmed-amount-states-its-tax.test.ts`
+    - booking an add-on
+        - refused by the tax adapter: says why as the billing details card does
+    - a newer version of the plan offered
+        - with the billing address incomplete: says why, and the switch stays shut
+    - switching before a retirement
+        - refused for the tax of the subscriber: says why, and the confirmation stays shut
+    - undoing the cancellation of an add-on
+        - refused for the tax of the subscriber: says why, and the confirmation stays shut
+        - refused where it credits nothing too: the contract it renews would be
+    - a newer version of an add-on offered
+        - refused for the tax of the subscriber: says why, and the switch stays shut
+    - switching an add-on before its retirement
+        - refused for the tax of the subscriber: says why, and the confirmation stays shut
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - before confirming, the tenant reads what it comes back on
+        - an invoice address with gaps: the fields by their names, and where to add them
 
 <!-- END proof -->
 

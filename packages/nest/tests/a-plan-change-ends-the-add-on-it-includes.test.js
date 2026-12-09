@@ -1011,6 +1011,7 @@ async function invoiceOfTheChange(account, { invoicing, subscriber }, planKey, p
 }
 
 describe('a plan change made now states the tax it is charged at', () => {
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('the gross it states is the gross of the invoice the change is charged on: 0.50 at 19 % is 0.60', async (t) => {
         const tenant = await anInvoicedSubscriber();
         const { preview, change, account } = await aTenant(t, {
@@ -1031,6 +1032,8 @@ describe('a plan change made now states the tax it is charged at', () => {
         );
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('its rate is decided over the period the invoice covers, not a month from today', async (t) => {
         const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-01'));
         const { preview, change, account } = await aTenant(t, {
@@ -1047,6 +1050,7 @@ describe('a plan change made now states the tax it is charged at', () => {
         assert.deepEqual([invoice.totalNet, invoice.totalGross], [quoted.dueNet, quoted.dueGross]);
     });
 
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('with an add-on credited it states the rate and no gross: the credit is on another invoice', async (t) => {
         const tenant = await anInvoicedSubscriber();
         const { preview } = await aTenant(t, { subscribers: tenant.invoicing.subscribers });
@@ -1058,6 +1062,7 @@ describe('a plan change made now states the tax it is charged at', () => {
         assert.equal(quoted.dueGross, null);
     });
 
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('a credit on its own is an invoice of its own, negative, with its own rounding and nothing to collect: why a change with a credit states no gross', async () => {
         const tenant = await anInvoicedSubscriber();
         const contract = await tenant.invoicing.aContract(tenant.subscriber, {
@@ -1087,6 +1092,8 @@ describe('a plan change made now states the tax it is charged at', () => {
         assert.equal(invoice.payment, null);
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
     test('a downgrade, which waits for the end of the term, states the rate of its first period and no gross', async (t) => {
         const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-01'));
         const { preview } = await aTenant(t, {
@@ -1102,6 +1109,7 @@ describe('a plan change made now states the tax it is charged at', () => {
         assert.equal(quoted.dueGross, null);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('a subscriber the adapter cannot treat: the refusal the contract would meet is a blocker, before confirming', async (t) => {
         const tenant = await anInvoicedSubscriber(invoicingAdapter(), { country: 'FR' });
         const { preview } = await aTenant(t, {
@@ -1120,6 +1128,7 @@ describe('a plan change made now states the tax it is charged at', () => {
         assert.equal(quoted.dueGross, null);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('a subscriber whose invoice address has gaps: the refusal the contract would meet is a blocker, before confirming', async (t) => {
         const tenant = await anInvoicedSubscriber(invoicingAdapter(), { city: null });
         const { preview } = await aTenant(t, {
@@ -1144,6 +1153,7 @@ describe('a plan change made now states the tax it is charged at', () => {
             () => incompleteAddressRefusal(['city']),
         ],
     ]) {
+        // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
         test(`for a subscriber ${subscriber}, the change itself is refused with the blocker the preview named, before anything is written`, async (t) => {
             const tenant = await anInvoicedSubscriber(invoicingAdapter(), details);
             const { change, writes } = await aTenant(t, {
@@ -1163,8 +1173,31 @@ describe('a plan change made now states the tax it is charged at', () => {
             );
             assert.deepEqual(writes.calls.changes, []);
         });
+
+        // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
+        test(`for a subscriber ${subscriber}, a plan chosen in onboarding is refused with the blocker the preview named, before anything is written`, async (t) => {
+            const tenant = await anInvoicedSubscriber(invoicingAdapter(), details);
+            const { onboard, writes, account } = await aTenant(t, {
+                addOns: [],
+                subscribers: tenant.invoicing.subscribers,
+            });
+            const expected = (await refusal()).getResponse();
+
+            await assert.rejects(
+                () => onboard('BUSINESS'),
+                (error) => {
+                    const body = error.getResponse();
+                    assert.equal(body.code, 'PLAN_CHANGE_BLOCKED');
+                    assert.deepEqual(body.blockers, [expected]);
+                    return true;
+                },
+            );
+            assert.deepEqual(writes.calls.changes, []);
+            assert.equal(account.subscription.plan, 'STANDARD');
+        });
     }
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('in a trial, which ends in no contract, the refusal is stated and blocks nothing', async (t) => {
         const tenant = await anInvoicedSubscriber(invoicingAdapter(), { country: 'FR' });
         const { preview } = await aTenant(t, {
@@ -1182,6 +1215,7 @@ describe('a plan change made now states the tax it is charged at', () => {
         assert.equal(quoted.dueGross, null);
     });
 
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('an adapter that fails, rather than refuses, fails the preview: it never says net alone', async (t) => {
         const failing = {
             ...invoicingAdapter(),
@@ -1198,6 +1232,7 @@ describe('a plan change made now states the tax it is charged at', () => {
         await assert.rejects(() => preview('STANDARD_PLUS'), /rate table unreadable/);
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('without a subscriber service it states neither', async (t) => {
         const { preview } = await aTenant(t, { addOns: [] });
 

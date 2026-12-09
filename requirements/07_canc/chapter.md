@@ -1600,6 +1600,7 @@ _Tested by:_
         - the price, the first period, the notice and the deletion lifted, each day the server's
         - with an invoice still unpaid, that it keeps the account read-only until it is paid
         - what stands in the way of the plan, which keeps the confirmation locked
+        - an invoice address with gaps: the fields by their names, and where to add them
         - where the server says it cannot come back, why, naming the day
     - without a payment method, it is entered first
         - by a user holding the billing permission, here, and the confirmation stays locked until

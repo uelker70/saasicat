@@ -1036,6 +1036,7 @@ async function endedWithSubscriber(details, adapter) {
 }
 
 describe('the tax a tenant coming back is told', () => {
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('without a tax adapter, the file’s rate — the rate its contract is priced at', async () => {
         const tenant = await endedWithSubscriber({}, null);
 
@@ -1049,6 +1050,7 @@ describe('the tax a tenant coming back is told', () => {
         ['the standard treatment', TEST_TAX_ADAPTER, 'standard', 19],
         ['the small business scheme', SMALL_BUSINESS, 'small-business', 0],
     ]) {
+        // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
         test(`with an adapter, ${name}: the kind beside the rate its contract is priced at`, async () => {
             const tenant = await endedWithSubscriber({}, adapter);
 
@@ -1060,6 +1062,7 @@ describe('the tax a tenant coming back is told', () => {
         });
     }
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('its rate is decided over the first period, as its contract’s is', async () => {
         // 16 % for a period ending after 1 November: the first month from 20 October.
         const tenant = await endedWithSubscriber({}, aRateCutAfter('2026-11-01', TEST_TAX_ADAPTER));
@@ -1078,6 +1081,7 @@ describe('the tax a tenant coming back is told', () => {
             () => incompleteAddressRefusal(['city']),
         ],
     ]) {
+        // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
         test(`for a subscriber ${subscriber}, the refusal its contract would meet is a blocker, not a refused preview`, async () => {
             const tenant = await endedWithSubscriber(details, TEST_TAX_ADAPTER);
 
@@ -1089,6 +1093,7 @@ describe('the tax a tenant coming back is told', () => {
         });
     }
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
     test('without a subscriber service it states no tax', async () => {
         const tenant = await aTenantThatEnded();
 

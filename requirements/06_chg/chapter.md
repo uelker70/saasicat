@@ -880,8 +880,10 @@ _Tested by:_
         - an add-on kept for its quota is a hint among the others, in the reader’s language
         - in German, in the formal address, with the amount as the application writes it
         - where nothing ends, the preview and the price overview are as they were
-    - a change refused because the subscription moved meanwhile
-        - says nothing was changed and shows the preview as it stands now
+    - the confirmation says once what tax the change is charged at
+        - the rate, and the gross due today, beneath the amounts
+        - in German, a reverse charge: who owes the tax, and no gross
+        - from a server that states no tax: the amounts are net, and nothing more
     - what the add-on lines read, from the amounts the server named
         - a credit exactly as large as the change (Example D): 0.00 to pay, nothing to the account
         - one add-on with a credit and one without: each line says its own

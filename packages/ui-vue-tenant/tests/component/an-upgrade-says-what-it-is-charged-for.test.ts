@@ -420,6 +420,7 @@ describe('a change says which add-ons it ends and what it credits for them', () 
 });
 
 // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
 describe('the confirmation says once what tax the change is charged at', () => {
     test('the rate, and the gross due today, beneath the amounts', async () => {
         const { toConfirmation } = await atThePreview({
