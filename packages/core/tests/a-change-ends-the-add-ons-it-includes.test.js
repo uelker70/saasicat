@@ -264,6 +264,7 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
         assert.deepEqual(labels(endings), []);
     });
 
+    // @requirement SC-BUN-082 — An add-on holds for another only the features it keeps
     test('an add-on holds for another only what it keeps: one that gives DMS up later does not end DMS', () => {
         // Suite brings DMS today, and moves later onto a version without it.
         const dms = running('DMS', ['DMS'], 15);
@@ -277,6 +278,7 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
         assert.deepEqual(holders(endings[0].coverage), ['Suite']);
     });
 
+    // @requirement SC-BUN-082 — An add-on holds for another only the features it keeps
     test('whether one that gives a feature up later is itself held is asked of every feature it brings now', () => {
         const archive = running('Archive', ['DMS'], 12, { keeps: [] });
         assert.deepEqual(
@@ -372,6 +374,7 @@ describe('a change of plan keeps an add-on for its quota, though the new plan ho
         );
     });
 
+    // @requirement SC-BUN-082 — An add-on holds for another only the features it keeps
     test('an add-on that gives a feature up later is not what holds it for one kept for its quota', () => {
         const dmsPlus = running('DMS plus', ['DMS'], 20, { quotas: { storageGb: 10 } });
         const giving = running('Suite', ['DMS', 'CALENDAR'], 15, { keeps: ['CALENDAR'] });
@@ -489,6 +492,7 @@ describe('a booking ends the running add-ons it comes to hold whole', () => {
         assert.deepEqual(holders(endings[0].coverage), ['Office']);
     });
 
+    // @requirement SC-BUN-082 — An add-on holds for another only the features it keeps
     test('an add-on holds for another only what it keeps: one that gives DMS up later does not end Archive', () => {
         // The booking brings the export; DMS holds the rest today and moves
         // later onto a version without it.

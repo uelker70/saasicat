@@ -110,7 +110,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 81      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 82      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 31      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 768 entries: 🟢 660 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 769 entries: 🟢 661 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 80 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -246,7 +246,7 @@ Of 768 entries: 🟢 660 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 768 requirements. Do not edit by hand:
+Generated from `requirements/` — 769 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -5809,6 +5809,40 @@ _Tested by:_
         - is refused in the reader’s language where the plan and add-ons already include the
           replacement, with the day as the app writes it
         - is refused on the page of the tenant’s add-ons in its words too
+
+<!-- END proof -->
+
+### SC-BUN-082 — An add-on holds for another only the features it keeps
+
+🟢 💰 Wherever an add-on ends, or a version of one is left out, because the plan and the other running
+add-ons hold every feature of it (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-SUB-054`,
+`SC-BUN-072`, `SC-BUN-076`, `SC-BUN-079`), another add-on counts only with the features it keeps:
+those it brings on the version it runs on that day and on every version it is already set to move
+onto afterwards, by a switch of its own or a retirement it was told of. One whose next version
+cannot be read holds nothing, as one cancelled for later holds nothing. Otherwise an add-on would
+end on account of a feature the other is about to give up, and its tenant would lose that feature
+for good. The add-on that is weighed is itself measured by every feature it brings on that day. Two
+questions are asked of the day alone, whatever comes after it: whether an add-on that is being
+booked is held already (`SC-BUN-075`), and which add-ons a checkout offer includes when it is
+concluded (`SC-MKT-032`).
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-change-ends-the-add-ons-it-includes.test.js`
+    - a change of plan ends the add-ons the new plan holds whole
+        - an add-on holds for another only what it keeps: one that gives DMS up later does not end
+          DMS
+        - whether one that gives a feature up later is itself held is asked of every feature it
+          brings now
+    - a change of plan keeps an add-on for its quota, though the new plan holds its features
+        - an add-on that gives a feature up later is not what holds it for one kept for its quota
+    - a booking ends the running add-ons it comes to hold whole
+        - an add-on holds for another only what it keeps: one that gives DMS up later does not end
+          Archive
 
 <!-- END proof -->
 

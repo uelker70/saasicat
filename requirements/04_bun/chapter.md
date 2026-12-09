@@ -3321,6 +3321,40 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-BUN-082 — An add-on holds for another only the features it keeps
+
+🟢 💰 Wherever an add-on ends, or a version of one is left out, because the plan and the other running
+add-ons hold every feature of it (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-SUB-054`,
+`SC-BUN-072`, `SC-BUN-076`, `SC-BUN-079`), another add-on counts only with the features it keeps:
+those it brings on the version it runs on that day and on every version it is already set to move
+onto afterwards, by a switch of its own or a retirement it was told of. One whose next version
+cannot be read holds nothing, as one cancelled for later holds nothing. Otherwise an add-on would
+end on account of a feature the other is about to give up, and its tenant would lose that feature
+for good. The add-on that is weighed is itself measured by every feature it brings on that day. Two
+questions are asked of the day alone, whatever comes after it: whether an add-on that is being
+booked is held already (`SC-BUN-075`), and which add-ons a checkout offer includes when it is
+concluded (`SC-MKT-032`).
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-change-ends-the-add-ons-it-includes.test.js`
+    - a change of plan ends the add-ons the new plan holds whole
+        - an add-on holds for another only what it keeps: one that gives DMS up later does not end
+          DMS
+        - whether one that gives a feature up later is itself held is asked of every feature it
+          brings now
+    - a change of plan keeps an add-on for its quota, though the new plan holds its features
+        - an add-on that gives a feature up later is not what holds it for one kept for its quota
+    - a booking ends the running add-ons it comes to hold whole
+        - an add-on holds for another only what it keeps: one that gives DMS up later does not end
+          Archive
+
+<!-- END proof -->
+
 ### SC-BUN-061 — A plan change asks every version a booking continues on
 
 🟢 💰 A plan change that `SC-BUN-044` names is refused where a version a booking continues on could
