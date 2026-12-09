@@ -1,0 +1,145 @@
+// Whether a booking's own move at its date — onto the version it took for the
+// end of its term (`SC-BUN-059`), or onto the replacement of a retirement it
+// was told of (`SC-BUN-049`) — would land on a version that the plan of that
+// day and the other add-ons that stay already hold whole. Moved, the booking
+// would be paid for twice from then on; ended, it takes nothing away, since
+// the plan and those add-ons bring every feature of it. So it ends at its
+// date instead (`SC-BUN-076`), asked as every other path asks it
+// (`coverageOfAVersionMovedTo`), of the plan the subscription is on that day
+// (`planOnTheDate`) rather than the one it happens to be bound to when the
+// run comes.
+//
+// A version that adds to a quota is never held here, as no change ends an
+// add-on that adds to one (`addsToAQuota`): the booking moves, and keeps the
+// quota it pays for.
+
+import {
+    addsToAQuota,
+    type AddOnEndedBy,
+    type BundleRepository,
+    type PlanRepository,
+    type SubscriptionBundleRecord,
+    type SubscriptionBundleRepository,
+    type SubscriptionNoticeRepository,
+    type SubscriptionUsageRecord,
+} from '@saasicat/core';
+
+import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
+import type { UnreadPlans } from './bundle-version-offer.service.js';
+import { canBringForward, declaredEndOf } from './end-a-booking.js';
+import type { CoveredAddOn, CoveredAddOnEndService, EndedBooking } from './end-covered-add-ons.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
+import { planOnTheDate } from './retirement-replacement-held.js';
+import { retirementsOfItsVersion, toldRetirementNotices } from './retirement-notices.js';
+
+/** Where the answer is read. */
+export interface HeldAtItsDateSources {
+    readonly bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription' | 'endNow'>;
+    readonly bundles: Pick<BundleRepository, 'findVersionById'>;
+    readonly notices: Pick<SubscriptionNoticeRepository, 'listForSubscription'>;
+    readonly plans: Pick<PlanRepository, 'findVersionById' | 'findActivePlanVersion'> | null;
+    readonly catalogs: PlanCatalogSource | null;
+}
+
+/** A booking's move at its date, as a run is about to make it. */
+export interface MoveAtItsDate {
+    readonly subscription: SubscriptionUsageRecord;
+    readonly booking: SubscriptionBundleRecord;
+    /** The version the move binds. */
+    readonly to: string;
+    /** The date the booking moves at, however late the run comes. */
+    readonly at: Date;
+}
+
+/**
+ * The add-on to end instead of moving it, named as its end is recorded, or
+ * null where the booking moves: the version is not held whole, adds to a
+ * quota, cannot be read, or the booking is cancelled for a later day that the
+ * store cannot bring forward — it runs to that day on the version it moves
+ * onto. `'unread'` where whether it is held cannot be read, the booking named
+ * in `unread` with why: it then neither moves nor ends, and the next run asks
+ * again.
+ */
+export async function heldAtItsDate(
+    sources: HeldAtItsDateSources,
+    { subscription, booking, to, at }: MoveAtItsDate,
+    unread: UnreadPlans,
+): Promise<CoveredAddOn | null | 'unread'> {
+    try {
+        const target = await sources.bundles.findVersionById(to);
+        if (!target || addsToAQuota(target)) return null;
+        if (declaredEndOf(booking) && !canBringForward(sources.bookings, booking)) return null;
+        const told = subscription.id
+            ? retirementsOfItsVersion(
+                  toldRetirementNotices(await sources.notices.listForSubscription(subscription.id)),
+                  subscription,
+              )
+            : [];
+        const plan = await planOnTheDate({ subscription, told, at }, sources);
+        const coverage = await coverageOfAVersionMovedTo(
+            sources,
+            booking.subscriptionId,
+            target,
+            plan,
+            at,
+        );
+        if (!coverage.covered) return null;
+        const own = await sources.bundles.findVersionById(booking.bundleVersionId);
+        return {
+            subscriptionBundleId: booking.id,
+            bundleName: own?.label ?? target.label,
+            coveredBy: holdersNamed(await planNamed(sources.catalogs, plan.planKey), coverage),
+        };
+    } catch (error) {
+        unread.set(booking.id, error instanceof Error ? error.message : String(error));
+        return 'unread';
+    }
+}
+
+/**
+ * What the log says, once a run, of the bookings `unread` whose move at their
+ * date was not made because whether the plan and add-ons hold the version
+ * they move onto could not be read.
+ */
+export function unreadAtItsDateMessage(unread: UnreadPlans): string {
+    const named = [...unread].map(([id, reason]) => `${id} (${reason})`).join('; ');
+    return (
+        'These add-on bookings were neither moved nor ended at their date, because whether the ' +
+        'plan and the other add-ons already hold the version they move onto cannot be read. They ' +
+        `stay on the version they are on, and the next run asks again: ${named}`
+    );
+}
+
+/**
+ * Ends the booking `addOn` names at `at`, recorded where `recorded`, instead
+ * of moving it: the bookings ended, to put back where the contract that names
+ * the end cannot be written; `'changed'` where the booking moved since the
+ * run read it — nothing was ended, and the next run decides afresh; or the
+ * failure of a store, with whatever it had ended put back. Never throws.
+ */
+export async function endInsteadOfMoving(
+    addOnEnds: CoveredAddOnEndService,
+    asked: {
+        readonly tenantId: string;
+        readonly subscriptionId: string;
+        readonly addOn: CoveredAddOn;
+        readonly at: Date;
+        readonly by: AddOnEndedBy;
+        readonly recorded: boolean;
+    },
+): Promise<readonly EndedBooking[] | 'changed' | { readonly failed: unknown }> {
+    const { ended, changed, stoppedBy } = await addOnEnds.end({
+        tenantId: asked.tenantId,
+        subscriptionId: asked.subscriptionId,
+        addOns: [asked.addOn],
+        at: asked.at,
+        by: asked.by,
+        recorded: asked.recorded,
+    });
+    if (stoppedBy) {
+        await addOnEnds.putBack(asked.tenantId, ended);
+        return { failed: stoppedBy.error };
+    }
+    if (changed.length > 0) return 'changed';
+    return ended;
+}

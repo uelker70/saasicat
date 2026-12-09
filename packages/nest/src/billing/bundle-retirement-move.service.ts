@@ -22,11 +22,21 @@
 // ended booking, so a move would write a contract without it. The booking ran
 // on the version retired until it ended, and the journal charges those periods
 // at that version (`SC-BUN-050`).
+//
+// A booking whose replacement the plan of its date and the other add-ons that
+// stay hold whole is not moved: it ends at its date (`heldAtItsDate`), its end
+// recorded and named in the contract the run writes, so nothing of it is
+// charged from then and a period already charged from then is credited. The
+// end and that contract are one, as the move and its contract are. Where it
+// cannot be read whether the replacement is held, the booking stays on the
+// version retired, and the next run asks again.
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type {
     BillingCycle,
+    BundleRepository,
     BundleVersionRetiredNotice,
+    PlanRepository,
     RetirementMoveRun,
     RlsBypassPort,
     SubscriptionBundleRecord,
@@ -39,16 +49,27 @@ import type {
 import { AdminAuditService, platformJobActor } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
+import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import {
+    endInsteadOfMoving,
+    heldAtItsDate,
+    unreadAtItsDateMessage,
+} from './add-on-held-at-its-date.js';
 import { chargeWhatItRanOn, putBookingBack } from './booking-move-guards.js';
 import { bookingsOfVersion } from './bundle-bookings-of-version.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
+import type { UnreadPlans } from './bundle-version-offer.service.js';
+import { CoveredAddOnEndService } from './end-covered-add-ons.js';
+import type { CoveredAddOn } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf } from './freeze-contract-after.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
+import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { bundleRetirementNoticesDue, groupByRetiredBundleVersion } from './retirement-notices.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -60,8 +81,12 @@ import { partyRefusalOf, type PartyRefusal } from './party-refusal.js';
 /** The name the run writes its audit entries under: `job:platform:add-on-retirement-moves`. */
 const JOB = 'add-on-retirement-moves';
 
-/** Why a move was not made, as its audit entry and the log say it. */
-type MoveFailure = PartyRefusal | 'contract-not-written';
+/**
+ * Why a move was not made, as its audit entry and the log say it: also an
+ * end at the date in its place that could not be written, or whether the
+ * replacement is held that could not be read.
+ */
+type MoveFailure = PartyRefusal | 'contract-not-written' | 'add-on-not-ended' | 'held-not-read';
 
 @Injectable()
 export class BundleRetirementMoveService {
@@ -101,12 +126,32 @@ export class BundleRetirementMoveService {
         @Optional()
         @Inject(AdminAuditService)
         private readonly audit: AdminAuditService | null = null,
+        // Ends a booking at its date in place of the move, where the plan
+        // and the other add-ons hold the replacement whole. Provided wherever
+        // this run is; null only for a run built by hand, which then moves
+        // every booking.
+        @Inject(CoveredAddOnEndService)
+        private readonly addOnEnds: CoveredAddOnEndService | null = null,
+        // What the replacement holds; provided wherever bookings are.
+        @Inject(BUNDLE_REPOSITORY_TOKEN)
+        private readonly bundles: BundleRepository | null = null,
+        // Where the version a change scheduled by the date binds is read, to
+        // know the plan of that day (`planOnTheDate`). Optional as everywhere
+        // else the plan versions are read: without them, a booking whose plan
+        // changes by its date stays due, logged.
+        @Optional()
+        @Inject(PLAN_REPOSITORY_TOKEN)
+        private readonly plans: PlanRepository | null = null,
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly catalogs: PlanCatalogSource | null = null,
     ) {}
 
     /** Moves every booking whose add-on retirement has taken effect by `now`. */
     async moveDue(now: Date): Promise<RetirementMoveRun> {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = await bundleRetirementNoticesDue(this.notices, now);
+            const unread: UnreadPlans = new Map();
             let moved = 0;
             let failed = 0;
             for (const [retiredId, notices] of groupByRetiredBundleVersion(due)) {
@@ -133,11 +178,12 @@ export class BundleRetirementMoveService {
                         if (ranPastItsDate) await this.endedBeforeItsMove(notice);
                         continue;
                     }
-                    const outcome = await this.move(notice, booking, sub, now);
+                    const outcome = await this.move(notice, booking, sub, now, unread);
                     if (outcome === 'moved') moved += 1;
                     if (outcome === 'failed') failed += 1;
                 }
             }
+            if (unread.size > 0) this.logger.error(unreadAtItsDateMessage(unread));
             return { moved, failed };
         });
     }
@@ -147,7 +193,8 @@ export class BundleRetirementMoveService {
         booking: SubscriptionBundleRecord,
         readByTheRun: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<'moved' | 'failed' | 'changed'> {
+        unread: UnreadPlans,
+    ): Promise<'moved' | 'ended' | 'failed' | 'changed'> {
         const { tenantId } = notice;
         // Asked first, as every platform change asks it: a move written and a
         // contract that cannot name its party would leave the booking on one
@@ -161,6 +208,9 @@ export class BundleRetirementMoveService {
             const { reason, extra } = partyRefusalOf(error);
             return this.failed(notice, reason, extra);
         }
+        const held = await this.heldAtTheDate(notice, booking, readByTheRun, unread);
+        if (held === 'unread') return this.failed(notice, 'held-not-read', {}, { logged: false });
+        if (held) return this.endAtTheDate(notice, booking, held, now);
         // `moveToVersion` is required where retiring is on. Nothing claimed:
         // the booking left the version between the read and the write, and the
         // next run decides afresh.
@@ -207,6 +257,137 @@ export class BundleRetirementMoveService {
             );
         }
         return 'moved';
+    }
+
+    /**
+     * Whether the plan of the booking's date and the other add-ons hold the
+     * replacement whole (`heldAtItsDate`); null where the run is built without
+     * what it takes to end a booking, and moves it.
+     */
+    private async heldAtTheDate(
+        notice: BundleVersionRetiredNotice,
+        booking: SubscriptionBundleRecord,
+        subscription: SubscriptionUsageRecord,
+        unread: UnreadPlans,
+    ): Promise<CoveredAddOn | null | 'unread'> {
+        if (!this.addOnEnds || !this.bundles) return null;
+        return heldAtItsDate(
+            {
+                bookings: this.bookings,
+                bundles: this.bundles,
+                notices: this.notices,
+                plans: this.plans,
+                catalogs: this.catalogs,
+            },
+            {
+                subscription,
+                booking,
+                to: notice.replacement.bundleVersionId,
+                at: new Date(notice.effectiveAt),
+            },
+            unread,
+        );
+    }
+
+    /**
+     * Ends the booking at its date in place of the move, and writes the
+     * contract that names the end. Where that contract cannot be written the
+     * booking is put back, and the next run decides afresh; where it cannot
+     * be put back either, it stays ended, its end recorded, and the journal
+     * writes the contract that credits it.
+     */
+    private async endAtTheDate(
+        notice: BundleVersionRetiredNotice,
+        booking: SubscriptionBundleRecord,
+        addOn: CoveredAddOn,
+        now: Date,
+    ): Promise<'ended' | 'failed' | 'changed'> {
+        const { tenantId } = notice;
+        // As the run reads it now, not minutes before: a cancellation declared
+        // since ends the contract the end writes, and a trial may have
+        // converted.
+        const sub = await this.subscriptions.findForTenant(tenantId);
+        if (
+            sub?.id !== notice.subscriptionId ||
+            bookingOverBy(booking, cancellationLandsAt(sub), now)
+        ) {
+            return 'changed';
+        }
+        // A trial commits to no period and is charged nothing, so nothing is
+        // credited; its contract is frozen when it converts.
+        const isTrial = sub.status === 'TRIAL';
+        const at = new Date(notice.effectiveAt);
+        const ended = await endInsteadOfMoving(this.addOnEnds!, {
+            tenantId,
+            subscriptionId: notice.subscriptionId,
+            addOn,
+            at,
+            by: {
+                kind: 'add-on-retirement-move',
+                toBundleVersionId: notice.replacement.bundleVersionId,
+            },
+            recorded: !isTrial,
+        });
+        if (ended === 'changed') return 'changed';
+        if ('failed' in ended) {
+            return this.failed(notice, 'add-on-not-ended', { error: String(ended.failed) });
+        }
+        this.entitlements.invalidateTenant(tenantId);
+        if (!isTrial && !(await this.writeEndContract(notice, sub, now))) {
+            await this.addOnEnds!.putBack(tenantId, ended);
+            this.entitlements.invalidateTenant(tenantId);
+            return this.failed(notice, 'contract-not-written', { ended: true });
+        }
+        this.logger.log(
+            `Booking ${notice.subscriptionBundleId} of tenant ${tenantId} ended on ` +
+                `${notice.effectiveAt} instead of moving to version ${notice.replacement.version} ` +
+                `of ${notice.replacement.bundleKey}: ${addOn.coveredBy} includes every feature of it.`,
+        );
+        await this.auditMove(notice, 'BUNDLE_VERSION_RETIREMENT_ENDED_INCLUDED', {
+            coveredBy: addOn.coveredBy,
+            endedAt: (ended[0]?.endedAt ?? at).toISOString(),
+        });
+        if (!isTrial) {
+            await recordChargesAfter(
+                this.charges,
+                tenantId,
+                'an add-on retirement end',
+                this.logger,
+            );
+        }
+        return 'ended';
+    }
+
+    /**
+     * Freezes the contract of the booking's end at its date, which names the
+     * end and no longer the booking; whether it was written.
+     */
+    private async writeEndContract(
+        notice: BundleVersionRetiredNotice,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<boolean> {
+        if (!this.contractFreeze) return true;
+        try {
+            await this.contractFreeze.freezeOnPlanChange(
+                notice.tenantId,
+                sub.planVersion.planId,
+                // SAFETY: the usage port types the rhythm as a string, but the
+                // column behind it is the `BillingCycle` enum in the canonical
+                // schema, so the database holds it to the two values.
+                sub.billingCycle as BillingCycle,
+                now,
+                cancellationLandsAt(sub),
+                { endsAddOns: [notice.subscriptionBundleId] },
+            );
+            return true;
+        } catch (error) {
+            this.logger.error(
+                `The contract for the end of booking ${notice.subscriptionBundleId} at its date ` +
+                    `could not be written (tenant ${notice.tenantId}): ${String(error)}`,
+            );
+            return false;
+        }
     }
 
     /**
@@ -288,10 +469,15 @@ export class BundleRetirementMoveService {
         }
     }
 
+    /**
+     * Says that the move was not made and audits it once; `logged: false`
+     * where the run says it once for all the bookings it concerns.
+     */
     private async failed(
         notice: BundleVersionRetiredNotice,
         reason: MoveFailure,
         extra: Record<string, unknown> = {},
+        { logged = true }: { readonly logged?: boolean } = {},
     ): Promise<'failed'> {
         // A booking that could not be put back is no longer on the version
         // retired, which is all a run reads.
@@ -299,11 +485,13 @@ export class BundleRetirementMoveService {
             extra.putBack === false
                 ? 'It is on the replacement without its contract, and no run tries it again.'
                 : 'The next run tries again while it is on the version retired.';
-        this.logger.error(
-            `Booking ${notice.subscriptionBundleId} of tenant ${notice.tenantId} could not be ` +
-                `moved to version ${notice.replacement.version} of ` +
-                `${notice.replacement.bundleKey}: ${reason}. ${next}`,
-        );
+        if (logged) {
+            this.logger.error(
+                `Booking ${notice.subscriptionBundleId} of tenant ${notice.tenantId} could not be ` +
+                    `moved to version ${notice.replacement.version} of ` +
+                    `${notice.replacement.bundleKey}: ${reason}. ${next}`,
+            );
+        }
         const key = `${notice.subscriptionBundleId}:${notice.retirementId}:${reason}`;
         // Reserved before the write, so a run overlapping this one writes no
         // second entry, and released where the write fails, so the next run

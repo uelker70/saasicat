@@ -632,8 +632,11 @@ describe('a replacement the plan and the other add-ons came to hold whole after 
         features: ['EXPORT'],
         quotas: {},
     });
-    /** v2 of Reports, bringing EXPORT beside REPORTS. */
-    const WITH_EXPORT = { ...REPLACEMENT, features: ['REPORTS', 'EXPORT'] };
+    /**
+     * v2 of Reports, bringing EXPORT beside REPORTS and adding to no quota:
+     * held whole, it ends on the date instead of moving.
+     */
+    const WITH_EXPORT = { ...REPLACEMENT, features: ['REPORTS', 'EXPORT'], quotas: {} };
     const STANDARD_NAMED = givenPlanCatalogSource({
         schemaVersion: 1,
         app: { name: 'Test App' },
@@ -653,14 +656,20 @@ describe('a replacement the plan and the other add-ons came to hold whole after 
         ],
     });
 
-    /** t1 told, then moved onto a Standard version holding `features`, with `others` booked beside. */
-    async function coveredAfterTheNotice(features, others = []) {
+    /** v2 of Reports as above, adding five seats as well. */
+    const WITH_EXPORT_AND_SEATS = { ...WITH_EXPORT, quotas: { seats: 5 } };
+
+    /**
+     * t1 told, then moved onto a Standard version holding `features`, with
+     * `others` booked beside, Reports retired onto `replacement`.
+     */
+    async function coveredAfterTheNotice(features, others = [], replacement = WITH_EXPORT) {
         const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2')];
         const bookings = [bookingOf('t1'), bookingOf('t2')];
         const world = await announced({
             subscriptions,
             bookings,
-            versions: [RETIRED, WITH_EXPORT, EXPORT],
+            versions: [RETIRED, replacement, EXPORT],
         });
         subscriptions[0] = subscriptionOf('t1', {
             planVersion: { id: 'pv-standard-2', planId: 'STANDARD', version: 2, features },
@@ -684,6 +693,24 @@ describe('a replacement the plan and the other add-ons came to hold whole after 
         });
         assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
         assert.deepEqual(frozen, []);
+    });
+
+    test('is refused as moving on the date all the same where the replacement adds to a quota', async () => {
+        const world = await coveredAfterTheNotice(
+            ['STANDARD_FEATURE', 'REPORTS', 'EXPORT'],
+            [],
+            WITH_EXPORT_AND_SEATS,
+        );
+        const { service } = switching(world, { catalogs: STANDARD_NAMED });
+
+        const answer = await refusedWith(service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE));
+
+        assert.deepEqual(answer, {
+            status: 422,
+            code: 'BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA',
+            params: { bundleName: 'Reports', coveredBy: 'Standard', date: '2027-02-01' },
+        });
+        assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
     });
 
     test('is not shown as open on the page', async () => {

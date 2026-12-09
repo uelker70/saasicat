@@ -1032,6 +1032,28 @@ describe('how far an add-on retirement has come', () => {
         assert.deepEqual(counted(ended), [1, 0, 3]);
     });
 
+    // @requirement SC-BUN-051
+    test('counts a booking ended at its date in place of its move as ended, and one left because that could not be decided as overdue, which alone holds the add-on back', async () => {
+        const theDate = new Date('2027-02-01T00:00:00.000Z');
+        const bookings = [bookingOf('t1'), bookingOf('t2')];
+        const { service } = retiring({ bookings });
+        await service.announce(RETIRED.id, REPLACEMENT.id, ['sb-t1', 'sb-t2'], ACTOR, NOW);
+        // As the move at the date leaves them: t1's ended on the date, since
+        // the plan and the add-ons held the replacement; t2's on the version,
+        // running, since whether they held it could not be read.
+        bookings[0] = { ...bookings[0], canceledAt: theDate, canceledEffectiveAt: theDate };
+        const afterTheRun = new Date('2027-02-01T00:15:00.000Z');
+
+        const [view] = await service.list(afterTheRun);
+        const refused = await rejection(service.assertMayDelete('b-reports', afterTheRun));
+
+        assert.deepEqual([view.progress.ended, view.progress.overdue], [1, 1]);
+        assert.deepEqual(refused.getResponse().params, { count: 1, bundleKey: 'REPORTS' });
+
+        bookings[1] = { ...bookings[1], canceledAt: theDate, canceledEffectiveAt: theDate };
+        await service.assertMayDelete('b-reports', afterTheRun);
+    });
+
     // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
     test('says why each notice not told yet waits, as the run that sends them would', async () => {
         // v2 here runs beside Standard only. None is told: t1 has nothing

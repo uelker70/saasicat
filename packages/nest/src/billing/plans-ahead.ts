@@ -116,11 +116,25 @@ export function planFeaturesAt(
     holding: readonly PlanAhead[],
     at: Date,
 ): readonly string[] {
+    return planAt(subscription, holding, at).features;
+}
+
+/**
+ * The plan `subscription` is on at `at` (`planFeaturesAt`), by its key and
+ * with what it holds: the key names it to a subscriber (`planNamed`).
+ */
+export function planAt(
+    subscription: PlansAheadSubject,
+    holding: readonly PlanAhead[],
+    at: Date,
+): { readonly planKey: string; readonly features: readonly string[] } {
     const landed = holding.filter((plan) => plan.from <= at);
     const change = landed.find((plan) => plan.by === 'change');
     const retirement = landed.find((plan) => plan.by === 'retirement');
     const moved = change && leavesTheVersionBy(subscription, at) ? change : (retirement ?? change);
-    return moved?.features ?? subscription.planVersion.features;
+    return moved
+        ? { planKey: moved.planKey, features: moved.features }
+        : { planKey: subscription.plan, features: subscription.planVersion.features };
 }
 
 function scheduledChangeAhead(subscription: PlansAheadSubject): PlanInRhythmAhead | null {

@@ -49,8 +49,30 @@ export const ADD_ONS = {
         compatibility: { planIds: ['STANDARD'] },
     }),
 };
+/**
+ * Versions a booking moves onto, not on sale beside the others: version 2 of
+ * Archive takes the export away; a second one brings the calendar instead,
+ * and a third adds storage.
+ */
+export const LATER_VERSIONS = {
+    archive2: addOn('bv-archive-2', 'Archive', ['DMS'], 12, {
+        bundleId: 'b-bv-archive-1',
+        version: 2,
+    }),
+    archive2Calendar: addOn('bv-archive-2c', 'Archive', ['DMS', 'CALENDAR'], 12, {
+        bundleId: 'b-bv-archive-1',
+        version: 2,
+    }),
+    archive2Storage: addOn('bv-archive-2s', 'Archive', ['DMS'], 14, {
+        bundleId: 'b-bv-archive-1',
+        version: 2,
+        quotas: { storageGb: 10 },
+    }),
+};
 export const versionOf = (id) =>
-    Object.values(ADD_ONS).find((version) => version.id === id) ?? null;
+    [...Object.values(ADD_ONS), ...Object.values(LATER_VERSIONS)].find(
+        (version) => version.id === id,
+    ) ?? null;
 
 /** The price of `version` in `cycle` ('monthly' or 'yearly'), as a number. */
 const priceIn = (version, cycle) =>

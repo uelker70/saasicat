@@ -135,7 +135,7 @@ export interface BundleVersionOfferedNotice {
     readonly offer: BundleVersionOfferView;
 }
 
-/** What ended a booking because it holds every feature of it now. */
+/** What ended a booking because something holds every feature of it now. */
 export type AddOnEndedBy =
     | {
           readonly kind:
@@ -147,11 +147,23 @@ export type AddOnEndedBy =
               | 'offer';
           readonly planKey: string;
       }
-    | { readonly kind: 'booking' | 'reactivation'; readonly bundleKey: string };
+    | { readonly kind: 'booking' | 'reactivation'; readonly bundleKey: string }
+    | {
+          /**
+           * The booking's own move at its date — onto the version it took for
+           * the end of its term, or onto a retirement's replacement — which
+           * the plan of that day and the other add-ons hold whole: it ends
+           * instead of moving.
+           */
+          readonly kind: 'add-on-version-switch' | 'add-on-retirement-move';
+          /** The version it would have moved onto. */
+          readonly toBundleVersionId: string;
+      };
 
 /**
  * A booking ended because something holds every feature of it now — a change
- * of plan, or the booking of another add-on — and the unused rest of the
+ * of plan, the booking of another add-on, or the plan and the other add-ons
+ * holding the version it would move onto at its date — and the unused rest of the
  * period charged for it is credited. Recorded before the booking ends, where a
  * contract is in force; the account credits from this record, under the
  * contract line that names it, and only where the booking ended at `endedAt`.

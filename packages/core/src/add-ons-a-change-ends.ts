@@ -246,7 +246,11 @@ function centsPerYear(addOn: RunningAddOn): number {
     return addOn.billingCycle === 'YEARLY' ? cents : cents * MONTHS_PER_YEAR;
 }
 
-/** Quotas add up rather than duplicate, so ending one would take away what was paid for. */
-function addsToAQuota(addOn: RunningAddOn): boolean {
+/**
+ * Whether an add-on adds to any quota. Quotas add up rather than duplicate, so
+ * ending one would take away what was paid for: no change ends it, nor does a
+ * booking's move at its date (`SC-BUN-076`).
+ */
+export function addsToAQuota(addOn: Pick<RunningAddOn, 'quotas'>): boolean {
     return Object.values(addOn.quotas).some((amount) => amount !== 0);
 }
