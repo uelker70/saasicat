@@ -3687,13 +3687,14 @@ already hold every feature of that version on the day it could be booked,
 route, as any other. A booking a retirement reached and then cancelled to end by its date — or whose
 subscription was — no longer shows the retirement. At its date, the quarter-hour run moves the
 booking onto the replacement, keeping its period, its terms and its rhythm, and binds the
-replacement whatever its sale by then (`SC-BUN-049`, `SC-BUN-051`). The move writes the contract
-with the booking's line on the replacement, marked with the retirement, and the charge journal
-charges the booking's periods from the date from that line only, however late the move came; where
-that contract cannot be written, the booking goes back and the next run makes both (`SC-BUN-050`). A
-booking that has ended by the time a run comes, or whose subscription has, is not moved, even past
-its date: it ran on the retired version until it ended, its periods from the date are charged at
-that version, and the run asks the journal for them once. Each move is audited as
+replacement whatever its sale by then (`SC-BUN-080`, `SC-BUN-051`) — unless the plan and the other
+add-ons include the replacement whole on that date, where the booking ends instead (below). The move
+writes the contract with the booking's line on the replacement, marked with the retirement, and the
+charge journal charges the booking's periods from the date from that line only, however late the
+move came; where that contract cannot be written, the booking goes back and the next run makes both
+(`SC-BUN-050`). A booking that has ended by the time a run comes, or whose subscription has, is not
+moved, even past its date: it ran on the retired version until it ended, its periods from the date
+are charged at that version, and the run asks the journal for them once. Each move is audited as
 `BUNDLE_VERSION_RETIREMENT_MOVE` by the actor `job:platform:add-on-retirement-moves`, and one that
 cannot be made once as `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED`. Your
 `ContractFreezeSourcePort.loadBookedBundles` sees the moved booking on the replacement and prices
@@ -3719,10 +3720,12 @@ together with the other add-ons running that no cancellation is declared for, ho
 the replacement already — the tenant booked one that brings the rest after the notice, say —, the
 switch is refused with `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` (422), whose `bundleName`,
 `coveredBy` — the plan by its name in the catalogue first, then each add-on — and `date`, a day, say
-what holds it and when the booking moves on by itself (`SC-BUN-076`); the booking list's
-`retirementSwitch` is null then. The booking list carries `retirementSwitch` — what switching now
-costs, in the rhythm the booking is billed in now — beside `retirement`, null where the booking may
-not switch.
+what holds it and that the booking ends on that day instead of moving while that holds
+(`SC-BUN-076`, `SC-BUN-079`); for a replacement that adds to a quota,
+`BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`, with the same values, says that it moves
+on that day all the same. The booking list's `retirementSwitch` is null then. The booking list
+carries `retirementSwitch` — what switching now costs, in the rhythm the booking is billed in now —
+beside `retirement`, null where the booking may not switch.
 
 **A replacement the tenant already has.** A tenant on Business, which includes the document store,
 books the Archive add-on for the export its version 1 brings beside a document store. Version 2
@@ -3772,10 +3775,47 @@ recipients counts as sent, and the reminder is not tried again. The add-on page 
 reminded beside each retired version. An application that runs the steps from a scheduler of its own
 calls `BundleRetirementReminderService.remindDue` beside the others.
 
-**What is not asked again.** The run that moves a booking at its date does not weigh the replacement
-against the plan and the add-ons a second time: what was announced is kept (`SC-BUN-051`). A booking
-that came to be held after its notice was sent moves on all the same; until its date the tenant can
-cancel the add-on without its minimum term (`SC-BUN-045`).
+**At the date, a version the tenant already has.** Both runs that move a booking onto another
+version of its add-on at a date — the move at a retirement's date, and the switch taken for the end
+of the term (below) — ask on that date whether the plan and the other add-ons hold that version
+whole, as an offer is asked (`SC-BUN-079`). The plan asked is the one of that day: a change
+scheduled for it, or a plan retirement told for it, counts whether the run that makes it came first
+or not, so the runs of one day end in the same state in either order. The add-ons asked are those
+running that no cancellation is declared for, each on the version it is on when the run comes.
+Where they hold it whole, the booking ends on the date instead of moving: its tenant would pay from
+then for what the plan already gives them, and loses no feature by the end. The end is recorded as
+an `add-on-ended-by-change` notice whose `by` is
+`{ kind: 'add-on-retirement-move' | 'add-on-version-switch', toBundleVersionId }`, the contract the
+run writes names the end and has no line for the booking, a switch scheduled is cleared, and nothing
+of the booking is charged from the date. The run audits `BUNDLE_VERSION_RETIREMENT_ENDED_INCLUDED`
+or `BUNDLE_VERSION_SWITCH_ENDED_INCLUDED` with `coveredBy` and `endedAt`, and its answer counts the
+booking neither as moved nor as failed. In a trial the booking ends with nothing recorded and no
+contract. The booking moves as before where the version adds to a quota — ending it would take away
+a quota the tenant pays for —, where the plan and the add-ons hold only part of it, and where it is
+cancelled for a later day that your `SubscriptionBundleRepository` cannot bring forward, having no
+`endNow`: it runs to that day on the new version.
+
+Where it cannot be read whether the version is held — a scheduled change names a plan version the
+repository no longer has, say —, the booking stays on the version it is on and the step stays due:
+the run counts it as failed, logs those bookings once per run, audits `…_FAILED` with the reason
+`held-not-read` once per booking until the server restarts, and the next run decides again. Where
+the booking cannot be ended (`add-on-not-ended`) or the contract of its end cannot be written
+(`contract-not-written`, with `ended: true`), the booking is put back and the step stays due; where
+it cannot be put back either, it stays ended, its end recorded, and the charge journal writes the
+contract that names the end. The add-on page counts a booking ended at its date as ended, and it no
+longer keeps the add-on from being deleted; one left on the retired version because it could not be
+read counts as overdue, and does (`SC-BUN-053`, `SC-BUN-051`). Both runs end a booking through
+`CoveredAddOnEndService` and read the version through `BUNDLE_REPOSITORY_TOKEN`, the switch run the
+plan retirements told through `SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN` too; `TenantBillingModule`
+provides them wherever it runs these steps. The plan version a change binds is read through
+`PLAN_REPOSITORY_TOKEN` and `PLAN_CATALOG_SOURCE_TOKEN`, both optional; without the repository, a
+booking whose plan changes by its date stays due, logged. A run built by hand without the first two
+— or, for the switch, the notices — moves every booking as before.
+
+A retirement's announcement still refuses a replacement held at its date, and a notice to a booking
+that comes to be held still waits, though the end at the date would keep that booking from paying
+twice: told, the tenant would read that the add-on moves, and a replacement that adds to a quota
+does move.
 
 ## Offering a Newer Add-on Version
 
@@ -3817,15 +3857,16 @@ such as for a version the plan and the add-ons came to hold whole since the page
 moves and nothing is written.
 
 **The switch at the end of the term.** The quarter-hour run makes every scheduled switch whose
-moment has come (`SC-BUN-059`): it moves the booking, writes its contract, clears the schedule and
-audits `BUNDLE_VERSION_SWITCH` by the actor `job:platform:add-on-version-switches`. Until then the
-journal charges no period of the booking from that moment; a switch whose contract cannot be written
-is put back and recorded once as `BUNDLE_VERSION_SWITCH_FAILED`, and one whose booking or
-subscription has ended by the time a run comes is cleared as `BUNDLE_VERSION_SWITCH_LAPSED` — after
-the run has asked the journal for the periods the booking ran on past the moment, at the version it
-ran on; where the journal cannot record them, the switch stays for the next run to ask again. The
-run does not ask again whether the plan and the add-ons hold the version by then: a switch scheduled
-is made, even where a plan change after it came to include the version. It needs the migration
+moment has come (`SC-BUN-081`): it moves the booking, writes its contract, clears the schedule and
+audits `BUNDLE_VERSION_SWITCH` by the actor `job:platform:add-on-version-switches` — unless the plan
+and the other add-ons include the version taken whole at that moment, where the booking ends
+instead, as at a retirement's date ([At the date, a version the tenant already
+has](#retiring-an-add-on-version)). Until then the journal charges no period of the booking from
+that moment; a switch whose contract cannot be written is put back and recorded once as
+`BUNDLE_VERSION_SWITCH_FAILED`, and one whose booking or subscription has ended by the time a run
+comes is cleared as `BUNDLE_VERSION_SWITCH_LAPSED` — after the run has asked the journal for the
+periods the booking ran on past the moment, at the version it ran on; where the journal cannot
+record them, the switch stays for the next run to ask again. It needs the migration
 `sql/1.0-an-add-on-switch-waits-for-its-term.postgres.sql`, fragments 05 and 11 as they stand,
 `constraints.postgres.sql` applied after it, and version notices on, whose run makes the switch:
 without version notices — or with a `SubscriptionBundleRepository` of your own that lacks

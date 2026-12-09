@@ -45,9 +45,9 @@ or its version's retirement moves it onto by then.
   `BundleRetirementSwitchService`, `BundleVersionRetirementService` and
   `AddOnsBesideAChangeService`, which Nest injects.
 
-Not yet: the run that makes a scheduled add-on version switch, and the run that
-moves a booking at its retirement's date, do not ask again on that day, so a
-switch taken for the end of the term and followed by a plan change that
-includes that version still lands the booking on it. `SC-BUN-077` supersedes
-`SC-BUN-052`. The upgrade guide lists every changed signature, in "An add-on
-version the plan and the add-ons already include is not offered".
+On that day itself, the run that makes a scheduled add-on version switch, and
+the run that moves a booking at its retirement's date, ask the same, and end the
+booking instead of moving it where the plan and the add-ons hold that version
+(`SC-BUN-079`). `SC-BUN-077` supersedes `SC-BUN-052`. The upgrade guide lists
+every changed signature, in "An add-on version the plan and the add-ons already
+include is not offered".
