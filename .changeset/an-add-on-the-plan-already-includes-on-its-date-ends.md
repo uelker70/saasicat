@@ -25,8 +25,9 @@ cancelled for a later day that the booking store cannot bring forward. Where it
 cannot be read whether the version is held, the booking stays where it is and
 the step stays due: the run counts it as failed, logs it once per run and audits
 it once, the add-on page counts it as overdue, and the next run decides again.
-The early switch to a replacement held already says that the add-on ends on the
-date, or, for one that adds to a quota, that it moves all the same.
+The early switch to a replacement held already says that the date asks again and
+that the add-on ends then where the plan and the other add-ons still hold it,
+or, for one that adds to a quota, that it moves all the same.
 
 - Breaking for code of your own: `AddOnEndedBy` has two more kinds,
   `add-on-version-switch` and `add-on-retirement-move`, each with

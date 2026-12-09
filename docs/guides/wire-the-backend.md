@@ -3720,12 +3720,12 @@ together with the other add-ons running that no cancellation is declared for, ho
 the replacement already — the tenant booked one that brings the rest after the notice, say —, the
 switch is refused with `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` (422), whose `bundleName`,
 `coveredBy` — the plan by its name in the catalogue first, then each add-on — and `date`, a day, say
-what holds it and that the booking ends on that day instead of moving while that holds
-(`SC-BUN-076`, `SC-BUN-079`); for a replacement that adds to a quota,
-`BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`, with the same values, says that it moves
-on that day all the same. The booking list's `retirementSwitch` is null then. The booking list
-carries `retirementSwitch` — what switching now costs, in the rhythm the booking is billed in now —
-beside `retirement`, null where the booking may not switch.
+what holds it, and that the booking is weighed again on that day and ends then instead of moving
+where the plan and the other add-ons still hold it (`SC-BUN-076`, `SC-BUN-079`); for a replacement
+that adds to a quota, `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`, with the same
+values, says that it moves on that day all the same. The booking list's `retirementSwitch` is null
+then. The booking list carries `retirementSwitch` — what switching now costs, in the rhythm the
+booking is billed in now — beside `retirement`, null where the booking may not switch.
 
 **A replacement the tenant already has.** A tenant on Business, which includes the document store,
 books the Archive add-on for the export its version 1 brings beside a document store. Version 2

@@ -354,9 +354,11 @@ export class BundleRetirementSwitchService {
 /**
  * The refusal for a switch to the replacement of the add-on named `bundleName`
  * that `coveredBy` — the plan first, then each add-on — hold whole already.
- * While they do, the booking ends on `date` (a day) instead of moving
- * (`heldAtItsDate`) — unless the replacement `addsToQuota`: then it moves on
- * that date all the same.
+ * Whether the booking ends on `date` (a day) instead of moving is asked again
+ * on that date (`heldAtItsDate`), of the plan and the add-ons of that day and
+ * with every booking due to move then weighed together, so the sentence
+ * promises the end only where they still hold it — unless the replacement
+ * `addsToQuota`: then it moves on that date all the same.
  */
 function replacementCovered(
     bundleName: string,
@@ -378,8 +380,9 @@ function replacementCovered(
             : {
                   code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED,
                   message:
-                      `${paidTwice} You need not do anything: while that holds, ${bundleName} ` +
-                      `ends on ${date} instead of moving, and you can cancel it sooner.`,
+                      `${paidTwice} You need not do anything: on ${date} this is looked at ` +
+                      `again, and ${bundleName} ends then instead of moving where your plan and ` +
+                      'your other add-ons still include it. You can cancel it sooner.',
               }),
         params: { bundleName, coveredBy, date },
         dayParams: ['date'],

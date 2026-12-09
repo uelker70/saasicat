@@ -488,10 +488,10 @@ export const BILLING_ERROR_CODES = {
      * The plan the add-on runs beside, together with the other add-ons that
      * stay, holds every feature of the replacement already, so switching to
      * it early would mean paying for them twice. Nothing is for the subscriber
-     * to do: while that holds, the add-on ends on the date instead of moving
-     * (`SC-BUN-079`), and it may be cancelled sooner. Carries the add-on's
-     * name, what holds it — the plan first, then each add-on — and the date
-     * (a day).
+     * to do: the date asks again, and the add-on ends then instead of moving
+     * where the plan and the other add-ons still hold it (`SC-BUN-079`); it
+     * may be cancelled sooner. Carries the add-on's name, what holds it — the
+     * plan first, then each add-on — and the date (a day).
      */
     BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED: 'BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED',
     /**
