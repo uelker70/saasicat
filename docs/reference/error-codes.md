@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 341 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 344 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -161,11 +161,14 @@ Subscriptions, plan changes, entitlements.
 | `BUNDLE_RETIREMENT_NOTHING_AFFECTED`                 | No running booking is on version {version} of {bundleKey}, so there is nobody to tell.                                                                                                                                          |
 | `BUNDLE_RETIREMENT_REINSTATE_REFUSED`                | Version {version} of {bundleKey} is being retired, and this booking ends before it would move. Book version {replacementVersion} from {bookableFrom}, when this booking has ended.                                              |
 | `BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_CANNOT_RUN` | Version {version} of {bundleKey} is being retired, and this booking ends before it would move. Version {replacementVersion}, which replaces it, cannot run beside your plan, or beside one your subscription is set to move to. |
+| `BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED`    | Version {version} of {bundleKey} is being retired, and this booking ends before it would move. Your plan and add-ons already include every feature of version {replacementVersion}, which replaces it.                          |
 | `BUNDLE_RETIREMENT_REINSTATE_SUBSCRIPTION_ENDS`      | Version {version} of {bundleKey} is being retired, and this booking ends before it would move. Your subscription ends by then as well.                                                                                          |
 | `BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN`           | {count} of these bookings run beside a plan that version {version} of {bundleKey} cannot run beside, so they cannot continue on it.                                                                                             |
+| `BUNDLE_RETIREMENT_REPLACEMENT_COVERED`              | {count} of these bookings run beside a plan or add-ons that already include every feature of version {version} of {bundleKey}, so they would pay for it twice on it.                                                            |
 | `BUNDLE_RETIREMENT_REPLACEMENT_NOT_ON_SALE`          | Version {version} of {bundleKey} is not on sale, so bookings cannot continue on it.                                                                                                                                             |
 | `BUNDLE_RETIREMENT_REPLACEMENT_OF_ANOTHER_BUNDLE`    | The replacement is a version of {replacementBundleKey}, not of {bundleKey}. A booking continues on a version of its own add-on.                                                                                                 |
 | `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES`              | {bundleName} moves to its new version on {date}, and your plan changes before then, so the price a switch would keep is not known yet. Switch once your plan has changed, or let it move on that date.                          |
+| `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED`       | Every feature of the new version of {bundleName} is already included in {coveredBy}, so switching to it would mean paying for them twice. Cancel {bundleName}, or let it move on {date}.                                        |
 | `BUNDLE_RETIREMENT_VERSION_ON_SALE`                  | Version {version} of {bundleKey} is still on sale. Publish the version that replaces it, and retire this one once its sale has ended, so nobody books it after the announcement.                                                |
 | `BUNDLE_VERSION_OFFER_CHANGED`                       | The offer changed since it was shown. Look at the current one before switching.                                                                                                                                                 |
 | `CANCELLATION_LOCKS_THE_CYCLE`                       | This subscription is cancelled, so its billing cycle cannot change. The plan can — keep the current cycle to change it today.                                                                                                   |

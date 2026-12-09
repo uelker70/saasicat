@@ -110,6 +110,7 @@ export const commonMessages = defineMessages(
             // Why those not told yet wait (`notToldReasonParts`).
             notToldBecause: {
                 doesNotFit: 'davon {count}: Ersatz passt nicht',
+                covered: 'davon {count}: Ersatz schon enthalten',
                 twelveMonths: 'davon {count}: Zwölf-Monats-Grenze',
                 noLongerReached: 'davon {count}: nicht mehr betroffen',
                 nobodyYet: 'davon {count}: noch niemand erreicht',
@@ -215,6 +216,7 @@ export const commonMessages = defineMessages(
             reminded: '{count} reminded',
             notToldBecause: {
                 doesNotFit: 'of which {count}: the replacement does not fit',
+                covered: 'of which {count}: replacement already included',
                 twelveMonths: 'of which {count}: the twelve-month limit',
                 noLongerReached: 'of which {count}: no longer reached',
                 nobodyYet: 'of which {count}: nobody reached yet',

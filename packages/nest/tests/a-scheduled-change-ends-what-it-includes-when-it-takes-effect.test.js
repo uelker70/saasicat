@@ -157,6 +157,8 @@ async function aTenant(
         store: storeOptions = {},
         writes: writeOptions = {},
         freeze: freezeOptions = {},
+        addOnVersions = versionOf,
+        addOnsAhead = [],
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: NOVEMBER.getTime() });
@@ -219,9 +221,10 @@ async function aTenant(
     const usage = { findForTenant: async () => ({ ...account.subscription }) };
     const usageSnapshot = { snapshot: async () => ({}) };
     const catalogue = {
-        findVersionById: async (id) => versionOf(id),
+        findVersionById: async (id) => addOnVersions(id),
         findById: async () => ({ deletedAt: null }),
     };
+    const toldAhead = { of: async () => addOnsAhead };
     const addOnsBeside = new AddOnsBesideAChangeService(
         store,
         catalogue,
@@ -230,6 +233,7 @@ async function aTenant(
         null,
         entitlements,
         plans.repository,
+        toldAhead,
     );
     const planPreview = new PlanChangePreviewService(
         givenPlanCatalogSource(CATALOG),
@@ -242,7 +246,7 @@ async function aTenant(
         account.contracts,
         null,
         catalogue,
-        null,
+        toldAhead,
         null,
         account.service,
     );
@@ -387,6 +391,33 @@ describe('the preview of a change scheduled for the end of the term names what w
         assert.deepEqual(addOnHints(quoted), [
             ['ADD_ON_FEATURES_IN_PLAN', { bundleName: 'DMS plus', coveredBy: 'Business' }],
         ]);
+    });
+
+    /** DMS in a later version that brings a feature Business lacks. */
+    const DMS_2 = { ...ADD_ONS.dms, id: 'bv-dms-2', features: ['DMS', 'ARCHIVE_EXPORT'] };
+    const withDms2 = (id) => (id === DMS_2.id ? DMS_2 : versionOf(id));
+    /** The retirement of DMS v1 told to t1's booking, onto DMS_2 from `effectiveAt`. */
+    const dmsRetiredOnto2 = (booking, effectiveAt) => ({
+        subscriptionBundleId: booking.id,
+        retiredBundleVersionId: ADD_ONS.dms.id,
+        replacementBundleVersionId: DMS_2.id,
+        effectiveAt: effectiveAt.toISOString(),
+    });
+
+    test('an add-on its own retirement moves, by then, onto a version the plan includes only in part is not named', async (t) => {
+        const addOnsAhead = [];
+        const tenant = await aTenant(t, { addOnVersions: withDms2, addOnsAhead });
+        addOnsAhead.push(dmsRetiredOnto2(tenant.booking(), TERM_END));
+
+        assert.deepEqual(endingIn(await tenant.preview('BUSINESS')), []);
+    });
+
+    test('one its retirement moves only after then is named as ending', async (t) => {
+        const addOnsAhead = [];
+        const tenant = await aTenant(t, { addOnVersions: withDms2, addOnsAhead });
+        addOnsAhead.push(dmsRetiredOnto2(tenant.booking(), DECEMBER_2027));
+
+        assert.deepEqual(endingIn(await tenant.preview('BUSINESS')), [['DMS', 'Business', 0]]);
     });
 
     test('one cancelled for an earlier day is gone by then, and is not named', async (t) => {

@@ -225,16 +225,22 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'The replacement is a version of {replacementBundleKey}, not of {bundleKey}. A booking continues on a version of its own add-on.',
     BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
         '{count} of these bookings run beside a plan that version {version} of {bundleKey} cannot run beside, so they cannot continue on it.',
+    BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
+        '{count} of these bookings run beside a plan or add-ons that already include every feature of version {version} of {bundleKey}, so they would pay for it twice on it.',
     BUNDLE_RETIREMENT_NOTHING_AFFECTED:
         'No running booking is on version {version} of {bundleKey}, so there is nobody to tell.',
     BUNDLE_RETIREMENT_REINSTATE_REFUSED:
         'Version {version} of {bundleKey} is being retired, and this booking ends before it would move. Book version {replacementVersion} from {bookableFrom}, when this booking has ended.',
     BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_CANNOT_RUN:
         'Version {version} of {bundleKey} is being retired, and this booking ends before it would move. Version {replacementVersion}, which replaces it, cannot run beside your plan, or beside one your subscription is set to move to.',
+    BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED:
+        'Version {version} of {bundleKey} is being retired, and this booking ends before it would move. Your plan and add-ons already include every feature of version {replacementVersion}, which replaces it.',
     BUNDLE_RETIREMENT_REINSTATE_SUBSCRIPTION_ENDS:
         'Version {version} of {bundleKey} is being retired, and this booking ends before it would move. Your subscription ends by then as well.',
     BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES:
         '{bundleName} moves to its new version on {date}, and your plan changes before then, so the price a switch would keep is not known yet. Switch once your plan has changed, or let it move on that date.',
+    BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED:
+        'Every feature of the new version of {bundleName} is already included in {coveredBy}, so switching to it would mean paying for them twice. Cancel {bundleName}, or let it move on {date}.',
     BUNDLE_VERSION_OFFER_CHANGED:
         'The offer changed since it was shown. Look at the current one before switching.',
     FEATURE_WITHDRAWAL_UNAVAILABLE:

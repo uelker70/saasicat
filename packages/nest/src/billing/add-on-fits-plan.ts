@@ -344,12 +344,7 @@ export async function heldAddOnMisfits(
     for (const booking of await bookings.listActiveBySubscription(subscription.id, at)) {
         const addOnCycle = booking.billingCycle ?? plan.billingCycle;
         const version = bundles ? await bundles.findVersionById(booking.bundleVersionId) : null;
-        const retirement =
-            ahead.find(
-                (one) =>
-                    one.subscriptionBundleId === booking.id &&
-                    one.retiredBundleVersionId === booking.bundleVersionId,
-            ) ?? null;
+        const retirement = toldRetirementOf(booking, ahead);
         const [misfit] = version
             ? addOnMisfits(version, plan, addOnCycle)
             : bundleCycleFitsPlan(addOnCycle, plan.billingCycle)
@@ -375,6 +370,24 @@ export async function heldAddOnMisfits(
 }
 
 /**
+ * The retirement of the version `booking` is on that it was told of, among
+ * `ahead`; null where there is none. One told for a version it has left no
+ * longer moves it.
+ */
+export function toldRetirementOf(
+    booking: Pick<SubscriptionBundleRecord, 'id' | 'bundleVersionId'>,
+    ahead: readonly AddOnAhead[],
+): AddOnAhead | null {
+    return (
+        ahead.find(
+            (one) =>
+                one.subscriptionBundleId === booking.id &&
+                one.retiredBundleVersionId === booking.bundleVersionId,
+        ) ?? null
+    );
+}
+
+/**
  * The versions a booking continues on, in the order it reaches them, each
  * with what takes it there: the replacement of a retirement it was told of,
  * and a newer version it took for the end of its term. A switch that lands
@@ -383,7 +396,7 @@ export async function heldAddOnMisfits(
  * made from the replacement, since the quarter-hourly run moves a booking a
  * retirement reaches before it makes a switch (`SC-BUN-059`).
  */
-function versionsAheadOf(
+export function versionsAheadOf(
     booking: SubscriptionBundleRecord,
     retirement: AddOnAhead | null,
 ): AddOnAhead[] {

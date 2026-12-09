@@ -58,17 +58,19 @@ export async function runningBundleVersions(
 }
 
 /**
- * The versions of a subscription's running bookings that no cancellation is
- * declared for: what still holds features on the day a plan it is set to move
- * to takes effect (`WhatLiesAhead.staying`). Left out as `runningBundleVersions`
- * leaves them out where a version cannot be read.
+ * The versions of a subscription's bookings running at `asOf` — now where it
+ * is not given — that no cancellation is declared for: what still holds
+ * features on the day a plan it is set to move to takes effect
+ * (`WhatLiesAhead.staying`), or a version a booking moves to. Left out as
+ * `runningBundleVersions` leaves them out where a version cannot be read.
  */
 export async function stayingBundleVersions(
     bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
     bundles: Pick<BundleRepository, 'findVersionById'>,
     subscriptionId: string,
+    asOf?: Date,
 ): Promise<BundleVersionRow[]> {
-    const running = await bookings.listActiveBySubscription(subscriptionId);
+    const running = await bookings.listActiveBySubscription(subscriptionId, asOf);
     return versionsOf(
         bundles,
         running.filter((booking) => booking.canceledAt === null),

@@ -22,7 +22,10 @@
 // it was told for, and it stays as agreed: a change of plan after the switch
 // prices the add-on anew and takes the same difference off. It is not open in a
 // trial, which has no contract to hold a price on, nor for a booking that does
-// not run past the date, which has nothing to move to. The write is claimed only
+// not run past the date, which has nothing to move to; nor where the plan the
+// subscription is bound to and the add-ons that stay hold every feature of the
+// replacement already, since from the switch on they would be paid for twice
+// (the plan may have come to hold it after the notice). The write is claimed only
 // while the booking is still on the version retired, and the switch and the
 // contract it writes are one: where the contract cannot be written, the switch
 // is put back and refused.
@@ -58,12 +61,14 @@ import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
 import { addOnMisfits, misfitRefusal } from './add-on-fits-plan.js';
 import { decidedAlike, putBookingBack, subscriptionChanged } from './booking-move-guards.js';
 import { bundleVersionSide } from './bundle-version-sides.js';
 import { bookingOverBy, planAt } from './bundle-retirement-reach.js';
 import { BundleVersionRetirementService } from './bundle-version-retirement.service.js';
-import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
@@ -106,6 +111,11 @@ export class BundleRetirementSwitchService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // The name a refusal gives the plan that holds the replacement; its
+        // key where a test builds the service without it.
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly catalogs: PlanCatalogSource | null = null,
     ) {}
 
     /** What switching the booking now would cost, or null where it cannot switch. */
@@ -292,6 +302,17 @@ export class BundleRetirementSwitchService {
                 ),
             };
         }
+        const coverage = await coverageOfAVersionMovedTo(
+            { bookings: this.bookings, bundles: this.bundles },
+            booking.subscriptionId,
+            replacement,
+            sub.planVersion,
+            now,
+        );
+        if (coverage.covered) {
+            const coveredBy = holdersNamed(await planNamed(this.catalogs, plan.planKey), coverage);
+            return { refusal: replacementCovered(bundleName, coveredBy, movesOn) };
+        }
         // Not null: `addOnMisfits` refuses a replacement without a price here.
         const terms = retirementSwitchTerms(
             {
@@ -316,6 +337,27 @@ export class BundleRetirementSwitchService {
         }
         return version;
     }
+}
+
+/**
+ * The refusal for a switch to the replacement of the add-on named `bundleName`
+ * that `coveredBy` — the plan first, then each add-on — hold whole already, the
+ * booking moving onto it on `date` (a day) by itself.
+ */
+function replacementCovered(
+    bundleName: string,
+    coveredBy: string,
+    date: string,
+): UnprocessableEntityException {
+    return new UnprocessableEntityException({
+        code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED,
+        message:
+            `Every feature of the new version of ${bundleName} is already included in ` +
+            `${coveredBy}, so switching to it would mean paying for them twice. Cancel ` +
+            `${bundleName}, or let it move on ${date}.`,
+        params: { bundleName, coveredBy, date },
+        dayParams: ['date'],
+    });
 }
 
 function refused(code: string, message: string): UnprocessableEntityException {

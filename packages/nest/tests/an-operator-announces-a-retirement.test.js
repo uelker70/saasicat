@@ -869,6 +869,7 @@ describe('the add-ons the replacement includes whole', () => {
 
         assert.deepEqual(listed.progress.notToldReasons, {
             doesNotFit: 0,
+            covered: 0,
             twelveMonths: 0,
             noLongerReached: 0,
             nobodyYet: 2,

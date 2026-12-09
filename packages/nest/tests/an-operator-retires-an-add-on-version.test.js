@@ -987,7 +987,13 @@ describe('how far an add-on retirement has come', () => {
             overdue: 0,
             ended: 1,
             notTold: 1,
-            notToldReasons: { doesNotFit: 0, twelveMonths: 0, noLongerReached: 0, nobodyYet: 1 },
+            notToldReasons: {
+                doesNotFit: 0,
+                covered: 0,
+                twelveMonths: 0,
+                noLongerReached: 0,
+                nobodyYet: 1,
+            },
             reminded: 0,
         });
         assert.equal(after.progress.overdue, 1, 'past its date and not moved');
@@ -1080,6 +1086,7 @@ describe('how far an add-on retirement has come', () => {
         assert.equal(retirement.progress.notTold, 4);
         assert.deepEqual(retirement.progress.notToldReasons, {
             doesNotFit: 1,
+            covered: 0,
             twelveMonths: 1,
             noLongerReached: 1,
             nobodyYet: 1,

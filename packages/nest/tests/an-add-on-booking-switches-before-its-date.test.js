@@ -10,12 +10,17 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
-import { BundleRetirementSwitchService, PlansAheadService } from '../dist/billing/index.js';
+import {
+    BundleRetirementSwitchService,
+    PlansAheadService,
+    givenPlanCatalogSource,
+} from '../dist/billing/index.js';
 import {
     ACTOR,
     NOW,
     REPLACEMENT,
     RETIRED,
+    addOnVersion,
     bookingOf,
     plansAheadListing,
     rejection,
@@ -40,7 +45,14 @@ async function announced(options = {}) {
  */
 function switching(
     world,
-    { noParty = [], freezeFails = false, ahead = [], settings = null, plansAhead = null } = {},
+    {
+        noParty = [],
+        freezeFails = false,
+        ahead = [],
+        settings = null,
+        plansAhead = null,
+        catalogs = null,
+    } = {},
 ) {
     const frozen = [];
     const invalidated = [];
@@ -68,6 +80,7 @@ function switching(
         },
         { recordDueCharges: async (tenantId) => recorded.push(tenantId) },
         settings,
+        catalogs,
     );
     return { service, frozen, invalidated, recorded, asked };
 }
@@ -606,5 +619,104 @@ describe('the cancellation without the minimum term, once switched', () => {
         assert.ok(before, 'pending until the switch');
         assert.equal(await world.service.pendingForBooking('sub-t1', 'sb-t1', BEFORE), null);
         assert.ok(await world.service.pendingForBooking('sub-t2', 'sb-t2', BEFORE));
+    });
+});
+
+describe('a replacement the plan and the other add-ons came to hold whole after the notice', () => {
+    /** Export, another add-on of t1: one feature, EXPORT. */
+    const EXPORT = addOnVersion('bv-export', {
+        bundleId: 'b-export',
+        bundleKey: 'EXPORT',
+        label: 'Export',
+        features: ['EXPORT'],
+        quotas: {},
+    });
+    /** v2 of Reports, bringing EXPORT beside REPORTS. */
+    const WITH_EXPORT = { ...REPLACEMENT, features: ['REPORTS', 'EXPORT'] };
+    const STANDARD_NAMED = givenPlanCatalogSource({
+        schemaVersion: 1,
+        app: { name: 'Test App' },
+        currency: 'EUR',
+        vatRate: 19,
+        plans: [
+            {
+                id: 'STANDARD',
+                name: 'Standard',
+                tagline: '',
+                marketed: true,
+                monthlyNet: 49,
+                yearlyNet: 490,
+                quotas: {},
+                features: [],
+            },
+        ],
+    });
+
+    /** t1 told, then moved onto a Standard version holding `features`, with `others` booked beside. */
+    async function coveredAfterTheNotice(features, others = []) {
+        const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2')];
+        const bookings = [bookingOf('t1'), bookingOf('t2')];
+        const world = await announced({
+            subscriptions,
+            bookings,
+            versions: [RETIRED, WITH_EXPORT, EXPORT],
+        });
+        subscriptions[0] = subscriptionOf('t1', {
+            planVersion: { id: 'pv-standard-2', planId: 'STANDARD', version: 2, features },
+        });
+        bookings.push(...others);
+        return world;
+    }
+    const exportOf = (overrides = {}) =>
+        bookingOf('t1', { id: 'sb-t1-export', bundleVersionId: EXPORT.id, ...overrides });
+
+    test('is refused, naming the plan and the add-on that hold it and the date it moves on', async () => {
+        const world = await coveredAfterTheNotice(['STANDARD_FEATURE', 'REPORTS'], [exportOf()]);
+        const { service, frozen } = switching(world, { catalogs: STANDARD_NAMED });
+
+        const answer = await refusedWith(service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE));
+
+        assert.deepEqual(answer, {
+            status: 422,
+            code: 'BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED',
+            params: { bundleName: 'Reports', coveredBy: 'Standard, Export', date: '2027-02-01' },
+        });
+        assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
+        assert.deepEqual(frozen, []);
+    });
+
+    test('is not shown as open on the page', async () => {
+        const world = await coveredAfterTheNotice(['STANDARD_FEATURE', 'REPORTS', 'EXPORT']);
+        const { service } = switching(world);
+        const sub = await world.usage.findForTenant('t1');
+        const booking = await world.bookingRepository.findById('sb-t1');
+
+        assert.equal(await service.openFor(sub, booking, BEFORE), null);
+    });
+
+    test('goes through where they hold only part of it', async () => {
+        const world = await coveredAfterTheNotice(['STANDARD_FEATURE', 'REPORTS']);
+        const { service } = switching(world);
+
+        await service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE);
+
+        assert.equal(versionOf(world, 'sb-t1'), REPLACEMENT.id);
+    });
+
+    test('goes through where the add-on that holds the rest is cancelled for later', async () => {
+        const world = await coveredAfterTheNotice(
+            ['STANDARD_FEATURE', 'REPORTS'],
+            [
+                exportOf({
+                    canceledAt: new Date('2026-11-01T00:00:00.000Z'),
+                    canceledEffectiveAt: new Date('2026-12-01T00:00:00.000Z'),
+                }),
+            ],
+        );
+        const { service } = switching(world);
+
+        await service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE);
+
+        assert.equal(versionOf(world, 'sb-t1'), REPLACEMENT.id);
     });
 });

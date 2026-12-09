@@ -102,6 +102,24 @@ export function plansAheadOf(
     return ahead;
 }
 
+/**
+ * What the plan `subscription` is on at `at` holds, from `holding`, the plans
+ * it is set to move to with what each holds (`plansAheadOf`): the version it
+ * is bound to, unless a move onto another version lands by then — the change
+ * it scheduled first, since a retirement no longer reaches a subscription
+ * that change moved off the version retired. In a trial or a pilot that is
+ * the plan booked.
+ */
+export function planFeaturesAt(
+    subscription: Pick<PlansAheadSubject, 'planVersion'>,
+    holding: readonly PlanAhead[],
+    at: Date,
+): readonly string[] {
+    const landed = holding.filter((plan) => plan.from <= at);
+    const moved = landed.find((plan) => plan.by === 'change') ?? landed[0];
+    return moved?.features ?? subscription.planVersion.features;
+}
+
 function scheduledChangeAhead(subscription: PlansAheadSubject): PlanInRhythmAhead | null {
     if (!subscription.pendingPlan || !subscription.pendingEffectiveAt) return null;
     return {

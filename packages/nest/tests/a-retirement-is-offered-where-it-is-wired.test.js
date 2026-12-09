@@ -16,7 +16,9 @@ import {
 
 import { AdminManifestService } from '../dist/admin/index.js';
 import {
+    AddOnsBesideAChangeService,
     BundleRetirementMoveService,
+    BundleRetirementSwitchService,
     BundleVersionRetirementService,
     PlanChangePreviewService,
     RetirementMoveService,
@@ -284,6 +286,28 @@ describe('where add-on versions are retired, they also take effect', () => {
         await wired.moduleRef.close();
         await unwired.moduleRef.close();
     });
+
+    test('the early switch names a plan that holds the replacement by the name the catalogue gives it', async () => {
+        const wired = await addOnsStarted(installation(termsConfirmed));
+
+        const { catalogs } = wired.moduleRef.get(BundleRetirementSwitchService, { strict: false });
+
+        assert.ok(catalogs, 'the early switch reads the plan catalogue');
+        assert.equal(typeof catalogs.current, 'function');
+        await wired.moduleRef.close();
+    });
+
+    test('the retirement reads the plan version a change binds, to ask whether it holds the replacement', async () => {
+        const wired = await addOnsStarted(installation(termsConfirmed));
+
+        const { plans, catalogs } = wired.moduleRef.get(BundleVersionRetirementService, {
+            strict: false,
+        });
+
+        assert.equal(typeof plans?.findVersionById, 'function', 'the plan versions');
+        assert.equal(typeof catalogs?.current, 'function', 'the plan catalogue');
+        await wired.moduleRef.close();
+    });
 });
 
 // @requirement SC-BUN-044 — An add-on retirement's replacement has to fit every plan a booking meets from its date
@@ -313,15 +337,18 @@ describe('where add-on versions are retired, every plan change asks about the re
             .useValue({ listForSubscription: async () => [TOLD] })
             .compile();
         const handed = await Promise.all(
-            [PlanChangePreviewService, VersionRetirementService, RetirementSwitchService].map(
-                (service) => moduleRef.get(service, { strict: false }).addOnsAhead?.of('sub-1'),
-            ),
+            [
+                PlanChangePreviewService,
+                VersionRetirementService,
+                RetirementSwitchService,
+                AddOnsBesideAChangeService,
+            ].map((service) => moduleRef.get(service, { strict: false }).addOnsAhead?.of('sub-1')),
         );
         await moduleRef.close();
         return handed;
     }
 
-    test('the tenant’s own change, a plan version’s retirement and the early switch', async () => {
+    test('the tenant’s own change, a plan version’s retirement, the early switch, and what a change ends', async () => {
         const ahead = [
             {
                 subscriptionBundleId: 'sb-1',
@@ -331,7 +358,7 @@ describe('where add-on versions are retired, every plan change asks about the re
             },
         ];
 
-        assert.deepEqual(await asking(installation(termsConfirmed)), [ahead, ahead, ahead]);
+        assert.deepEqual(await asking(installation(termsConfirmed)), [ahead, ahead, ahead, ahead]);
     });
 
     test('and none of them where add-on retirements are not wired', async () => {
@@ -339,7 +366,7 @@ describe('where add-on versions are retired, every plan change asks about the re
             await asking(
                 installation((options) => termsConfirmed(bundleWithoutAddOnRetirements(options))),
             ),
-            [undefined, undefined, undefined],
+            [undefined, undefined, undefined, undefined],
         );
     });
 });

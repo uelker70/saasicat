@@ -196,6 +196,8 @@ export const bundlesMessages = defineMessages(
                     'Der Ersatz ist eine Version von {replacementBundleKey}, nicht von {bundleKey}. Eine Buchung läuft auf einer Version ihres eigenen Add-ons weiter.',
                 BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
                     '{count} dieser Buchungen laufen neben einem Plan, neben dem v{version} von {bundleKey} nicht laufen kann — sie können darauf nicht weiterlaufen.',
+                BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
+                    '{count} dieser Buchungen laufen neben einem Plan oder Add-ons, die schon alle Funktionen von v{version} von {bundleKey} enthalten — darauf würden sie sie doppelt bezahlen.',
                 BUNDLE_RETIREMENT_NOTHING_AFFECTED:
                     'Keine laufende Buchung ist auf v{version} von {bundleKey} — es gibt niemanden zu benachrichtigen.',
                 RETIREMENT_WITHIN_TWELVE_MONTHS:
@@ -459,6 +461,8 @@ export const bundlesMessages = defineMessages(
                     'The replacement is a version of {replacementBundleKey}, not of {bundleKey}. A booking continues on a version of its own add-on.',
                 BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
                     '{count} of these bookings run beside a plan that v{version} of {bundleKey} cannot run beside, so they cannot continue on it.',
+                BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
+                    '{count} of these bookings run beside a plan or add-ons that already include every feature of v{version} of {bundleKey}, so on it they would pay for those features twice.',
                 BUNDLE_RETIREMENT_NOTHING_AFFECTED:
                     'No running booking is on v{version} of {bundleKey}, so there is nobody to tell.',
                 RETIREMENT_WITHIN_TWELVE_MONTHS:

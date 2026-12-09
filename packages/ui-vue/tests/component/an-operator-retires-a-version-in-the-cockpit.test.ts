@@ -334,6 +334,7 @@ describe('retiring a version in the plan cockpit', () => {
                         notTold: 3,
                         notToldReasons: {
                             doesNotFit: 1,
+                            covered: 0,
                             twelveMonths: 0,
                             noLongerReached: 0,
                             nobodyYet: 2,

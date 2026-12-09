@@ -16,16 +16,20 @@ import {
 import { subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
 import {
     BOOKED,
+    EXPORT,
     IMPROVEMENT,
     MORE_FOR_MORE,
     NOW,
     TAKES_AWAY,
+    WITH_EXPORT,
     bookedOf,
     bookingIn,
     bookingStore,
+    exportBookedOf,
     offerOf,
     offeredVersion,
     offering,
+    onAPlanHolding,
     toldOnto,
 } from './helpers/add-on-offer-fixtures.js';
 
@@ -565,5 +569,140 @@ describe('the tenant’s list of its add-ons, beside a change to a plan nothing 
             views.map((view) => [view.id, view.offer]),
             [['sb-t1', null]],
         );
+    });
+});
+
+describe('a newer version the plan and the other add-ons already hold whole', () => {
+    // Reports v2 brings nothing the subscription does not have already: taking
+    // it would only mean paying for the same features twice.
+    test('is not offered beside a plan that holds every feature of it', async () => {
+        const world = offering({
+            subscriptions: [onAPlanHolding('t1', ['STANDARD_FEATURE', 'REPORTS'])],
+        });
+
+        assert.equal(await offerOf(world), null);
+    });
+
+    test('is not offered where the plan and another add-on running hold it together', async () => {
+        const world = offering({
+            versions: [BOOKED, WITH_EXPORT, EXPORT],
+            subscriptions: [onAPlanHolding('t1', ['STANDARD_FEATURE', 'REPORTS'])],
+            bookings: [bookedOf('t1'), exportBookedOf('t1')],
+        });
+
+        assert.equal(await offerOf(world), null);
+    });
+
+    test('is offered where they hold only part of it', async () => {
+        const world = offering({
+            versions: [BOOKED, WITH_EXPORT, EXPORT],
+            subscriptions: [onAPlanHolding('t1', ['STANDARD_FEATURE', 'REPORTS'])],
+        });
+
+        assert.equal((await offerOf(world))?.offered.bundleVersionId, WITH_EXPORT.id);
+    });
+
+    test('is offered where the add-on that holds the rest is cancelled for later', async () => {
+        const world = offering({
+            versions: [BOOKED, WITH_EXPORT, EXPORT],
+            subscriptions: [onAPlanHolding('t1', ['STANDARD_FEATURE', 'REPORTS'])],
+            bookings: [
+                bookedOf('t1'),
+                exportBookedOf('t1', {
+                    canceledAt: new Date('2026-10-10T00:00:00.000Z'),
+                    canceledEffectiveAt: new Date(PERIOD_END),
+                }),
+            ],
+        });
+
+        assert.equal((await offerOf(world))?.offered.bundleVersionId, WITH_EXPORT.id);
+    });
+
+    test('the booking itself, on the version it would leave, holds nothing of it', async () => {
+        // v1 holds REPORTS as v2 does; the plan does not.
+        const offer = await offerOf(offering());
+
+        assert.equal(offer?.offered.bundleVersionId, IMPROVEMENT.id);
+    });
+
+    test('a version without features is never held whole, whatever the plan holds', async () => {
+        const quotaOnly = offeredVersion({ features: [], quotas: { reports: 20 } });
+        const world = offering({
+            versions: [BOOKED, quotaOnly],
+            subscriptions: [onAPlanHolding('t1', ['STANDARD_FEATURE', 'REPORTS'])],
+        });
+
+        assert.equal((await offerOf(world))?.offered.bundleVersionId, quotaOnly.id);
+    });
+
+    test('in a trial, is judged against the plan booked', async () => {
+        const world = offering({
+            subscriptions: [
+                onAPlanHolding('t1', ['STANDARD_FEATURE', 'REPORTS'], {
+                    status: 'TRIAL',
+                    trialEndsAt: new Date('2026-11-20T00:00:00.000Z'),
+                    currentPeriodEnd: null,
+                }),
+            ],
+            bookings: [bookedOf('t1', { currentPeriodStart: null, currentPeriodEnd: null })],
+        });
+
+        assert.equal(await offerOf(world), null);
+    });
+});
+
+describe('a newer version held whole by the plan on the day it would take effect', () => {
+    /** A newer version of the Standard plan holding REPORTS, reached by `by` from `from`. */
+    const holdingFrom = (from, by) => [
+        {
+            planKey: 'STANDARD',
+            billingCycle: 'YEARLY',
+            features: ['STANDARD_FEATURE', 'REPORTS'],
+            from: new Date(from),
+            by,
+        },
+    ];
+
+    for (const by of ['change', 'retirement']) {
+        test(`is not offered where a ${by} brings it by the end of the booking’s period`, async () => {
+            const world = offering({
+                versions: [BOOKED, TAKES_AWAY],
+                ahead: holdingFrom(PERIOD_END, by),
+            });
+
+            assert.equal(await offerOf(world), null);
+        });
+    }
+
+    test('is offered where that version comes only after the switch', async () => {
+        const world = offering({
+            versions: [BOOKED, TAKES_AWAY],
+            ahead: holdingFrom('2027-01-01T00:00:00.000Z', 'change'),
+        });
+
+        assert.equal((await offerOf(world))?.takesEffectAt, PERIOD_END);
+    });
+
+    test('a version that applies at once is judged against the plan of today', async () => {
+        const world = offering({ ahead: holdingFrom(PERIOD_END, 'change') });
+
+        assert.equal((await offerOf(world))?.offered.bundleVersionId, IMPROVEMENT.id);
+    });
+
+    test('where the version a change binds by then cannot be read, none is offered, and nothing throws', async () => {
+        const world = offering({
+            versions: [BOOKED, TAKES_AWAY],
+            subscriptions: [
+                subscriptionOf('t1', {
+                    pendingPlan: 'STANDARD',
+                    pendingBillingCycle: 'YEARLY',
+                    pendingEffectiveAt: new Date(PERIOD_END),
+                    pendingChangeVersionId: 'pv-nobody-reads',
+                }),
+            ],
+            plansAhead: new PlansAheadService(null, null, null),
+        });
+
+        assert.equal(await offerOf(world), null);
     });
 });

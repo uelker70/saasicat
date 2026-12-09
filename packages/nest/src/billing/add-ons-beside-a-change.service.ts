@@ -21,6 +21,7 @@ import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catal
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { planNamed } from './add-on-covered.js';
+import type { AddOnsAhead } from './add-on-fits-plan.js';
 import {
     addOnsOfABooking,
     addOnsOfAPlanChange,
@@ -46,6 +47,7 @@ import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { featuresTheChangeBinds } from './features-the-change-binds.js';
 import type { PlansAheadSubject } from './plans-ahead.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
+import { ADD_ONS_AHEAD_TOKEN } from './tenant-billing.tokens.js';
 
 /** A switch to another version made now, as the add-ons beside it are weighed against it. */
 export interface VersionChangeBesideAddOns {
@@ -174,6 +176,13 @@ export class AddOnsBesideAChangeService {
         @Optional()
         @Inject(PLAN_REPOSITORY_TOKEN)
         private readonly plans: PlanRepository | null = null,
+        // Where add-on versions are retired: a booking told of one runs on
+        // the replacement from its date, and is weighed by it at a change
+        // that lands then. Bound beside the retirements in this module;
+        // without them no booking is moved, and none is read so.
+        @Optional()
+        @Inject(ADD_ONS_AHEAD_TOKEN)
+        private readonly addOnsAhead: AddOnsAhead | null = null,
     ) {}
 
     /**
@@ -482,6 +491,11 @@ export class AddOnsBesideAChangeService {
 
     /** What every reading of the add-ons beside a change reads through. */
     private stores(bookings: SubscriptionBundleRepository) {
-        return { bookings, bundles: this.bundles, charges: this.charges };
+        return {
+            bookings,
+            bundles: this.bundles,
+            charges: this.charges,
+            addOnsAhead: this.addOnsAhead,
+        };
     }
 }

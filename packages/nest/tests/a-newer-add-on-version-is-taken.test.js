@@ -24,10 +24,15 @@ import {
     MORE_FOR_MORE,
     NOW,
     TAKES_AWAY,
+    WITH_EXPORT,
+    EXPORT,
     bookedOf,
     bookingIn,
     bookingStore,
+    exportBookedOf,
+    offerOf,
     offering,
+    onAPlanHolding,
 } from './helpers/add-on-offer-fixtures.js';
 
 const PERIOD_END = new Date('2026-11-01T00:00:00.000Z');
@@ -541,5 +546,26 @@ describe('the early switch to a retirement’s replacement is recorded too', () 
                 ],
             ],
         );
+    });
+});
+
+describe('an offer taken after the plan and the other add-ons came to hold it whole', () => {
+    test('is refused as changed, carrying no offer, and nothing moves or is written', async () => {
+        const world = offering({
+            versions: [BOOKED, WITH_EXPORT, EXPORT],
+            subscriptions: [onAPlanHolding('t1', ['STANDARD_FEATURE', 'REPORTS'])],
+        });
+        assert.equal((await offerOf(world))?.offered.bundleVersionId, WITH_EXPORT.id);
+        // Booked after the offer was shown: Export brings what Reports v2 adds.
+        world.store.rows.push(exportBookedOf('t1'));
+
+        const refused = await refusedWith(world.switches.take('t1', 'sb-t1', WITH_EXPORT.id, NOW));
+
+        assert.equal(refused.status, 409);
+        assert.equal(refused.code, 'BUNDLE_VERSION_OFFER_CHANGED');
+        assert.equal(refused.offer, null);
+        assert.equal(bookingIn(world, 'sb-t1').bundleVersionId, BOOKED.id);
+        assert.deepEqual(world.frozen, []);
+        assert.deepEqual(world.asked, []);
     });
 });

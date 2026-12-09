@@ -656,6 +656,7 @@ export class PlanChangePreviewService {
                           bookings: this.subscriptionBundles,
                           bundles: this.bundles,
                           charges: this.charges,
+                          addOnsAhead: this.addOnsAhead,
                       },
                       {
                           tenantId,

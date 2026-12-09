@@ -4,6 +4,7 @@
 
 import type {
     BundleVersionRetirementView,
+    NotToldReasons,
     RetirementBlocker,
     RetirementProgress,
     RetirementReachedRow,
@@ -136,17 +137,32 @@ export function retirementProgressParts(
     })).filter((part) => part.count > 0);
 }
 
-/** Why a notice not told yet waits, in the order the run that sends it asks. */
-const REASON_ORDER = ['noLongerReached', 'doesNotFit', 'twelveMonths', 'nobodyYet'] as const;
+/**
+ * Why a notice not told yet waits, in the order the run that sends it asks.
+ * Typed as every reason the server counts, so a reason it learns to count does
+ * not compile until it has its place here — the parts said then add up to
+ * those not told.
+ */
+const REASONS_IN_RUN_ORDER: Readonly<Record<keyof NotToldReasons, true>> = {
+    noLongerReached: true,
+    doesNotFit: true,
+    covered: true,
+    twelveMonths: true,
+    nobodyYet: true,
+};
+// SAFETY: the keys of `REASONS_IN_RUN_ORDER`, which its type holds to exactly
+// the keys of `NotToldReasons`; an object keeps its keys in the order written.
+const REASON_ORDER = Object.keys(REASONS_IN_RUN_ORDER) as (keyof NotToldReasons)[];
 
 /**
  * Why the subscriptions — or bookings — not told yet wait, as the parts worth
  * saying, in the order the run that sends the notices asks; none from a
- * server that does not count them.
+ * server that does not count them, and no part for a reason an older server
+ * does not count yet.
  */
 export function notToldReasonParts(
     progress: RetirementProgress,
-): Array<{ reason: (typeof REASON_ORDER)[number]; count: number }> {
+): Array<{ reason: keyof NotToldReasons; count: number }> {
     const reasons = progress.notToldReasons;
     if (!reasons) return [];
     return REASON_ORDER.map((reason) => ({ reason, count: reasons[reason] })).filter(

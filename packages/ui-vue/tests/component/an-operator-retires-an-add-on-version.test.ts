@@ -9,6 +9,7 @@
 // @requirement SC-ADM-015 — The administration only offers what the application actually has
 
 import { afterEach, describe, expect, test } from 'vitest';
+import { ref } from 'vue';
 
 import BundlesPage from '../../src/pages/BundlesPage.vue';
 import { mountWithQuasar } from '../../src/testing/mount-with-quasar.js';
@@ -19,6 +20,7 @@ import {
     SUPER_ADMIN_HTTP_KEY,
     SUPER_ADMIN_MANIFEST_KEY,
 } from '../../src/vue/super-admin-context.js';
+import { createSuperAdminI18n, SUPER_ADMIN_I18N_KEY } from '../../src/vue/use-super-admin-i18n.js';
 import { provideStubResources } from './support/stub-resources.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -129,6 +131,7 @@ function mountPage({
     versions = [OFF_SALE, ON_SALE],
     preview = PREVIEW,
     list = async (): Promise<unknown[]> => [],
+    locale = 'en',
 } = {}) {
     const previews: unknown[][] = [];
     const announced: unknown[][] = [];
@@ -136,6 +139,9 @@ function mountPage({
         global: {
             provide: {
                 [SUPER_ADMIN_BRAND_KEY as symbol]: { tag: 'SuperAdmin', name: 'T', logoText: 'T' },
+                // SAFETY: an injection key is a symbol; a computed key takes it
+                // only typed as one.
+                [SUPER_ADMIN_I18N_KEY as symbol]: createSuperAdminI18n({ locale: ref(locale) }),
                 [SUPER_ADMIN_ENDPOINTS_KEY as symbol]: {
                     apiBase: '/api/admin',
                     publicBootEndpoint: '/api/admin/boot',
@@ -331,6 +337,130 @@ describe('retiring an add-on version where the add-on is managed', () => {
             ],
         ]);
         expect(document.body.textContent).toContain('Announced. 2 bookings told');
+    });
+});
+
+/** A retirement of v1 whose notices to `notTold` bookings wait, for `reasons`. */
+const waitingFor = (notTold: number, reasons: Record<string, number>) => ({
+    ...RECORD,
+    progress: { ...RECORD.progress, overdue: 0, notTold, notToldReasons: reasons },
+});
+
+const progressPills = (mountedPage: ReturnType<typeof mountPage>) =>
+    [
+        ...mountedPage.wrapper.element.querySelectorAll(
+            '.bv-status-banner .sa-retirement-progress',
+        ),
+    ].map((part) => part.textContent?.trim());
+
+describe('an add-on retirement whose replacement the plan and add-ons beside it already include', () => {
+    test('says beside those not told how many wait because the replacement is already included', async () => {
+        const mountedPage = mountPage({
+            list: async () => [
+                waitingFor(4, {
+                    doesNotFit: 1,
+                    covered: 2,
+                    twelveMonths: 0,
+                    noLongerReached: 0,
+                    nobodyYet: 1,
+                }),
+            ],
+        });
+        await showVersion(mountedPage, OFF_SALE.id);
+
+        expect(progressPills(mountedPage)).toEqual([
+            '4 not told',
+            'of which 1: the replacement does not fit',
+            'of which 2: replacement already included',
+            'of which 1: nobody reached yet',
+            '2 waiting for their date',
+        ]);
+    });
+
+    test('in German', async () => {
+        const mountedPage = mountPage({
+            locale: 'de',
+            list: async () => [
+                waitingFor(2, {
+                    doesNotFit: 0,
+                    covered: 2,
+                    twelveMonths: 0,
+                    noLongerReached: 0,
+                    nobodyYet: 0,
+                }),
+            ],
+        });
+        await showVersion(mountedPage, OFF_SALE.id);
+
+        expect(progressPills(mountedPage)).toContain('davon 2: Ersatz schon enthalten');
+    });
+
+    test('from a server that does not count it, says the reasons it counts', async () => {
+        const mountedPage = mountPage({
+            list: async () => [
+                waitingFor(1, { doesNotFit: 0, twelveMonths: 0, noLongerReached: 0, nobodyYet: 1 }),
+            ],
+        });
+        await showVersion(mountedPage, OFF_SALE.id);
+
+        expect(progressPills(mountedPage)).toEqual([
+            '1 not told',
+            'of which 1: nobody reached yet',
+            '2 waiting for their date',
+        ]);
+    });
+
+    const COVERED = {
+        code: 'BUNDLE_RETIREMENT_REPLACEMENT_COVERED',
+        message: 'the server’s sentence',
+        params: { count: 2, bundleKey: 'SEATS', version: 2 },
+    };
+    const CANNOT_RUN = {
+        code: 'BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN',
+        message: 'the server’s other sentence',
+        params: { count: 1, bundleKey: 'SEATS', version: 2 },
+    };
+
+    async function previewing(blockers: (typeof COVERED)[], locale: 'de' | 'en' = 'en') {
+        const mountedPage = mountPage({ preview: { ...PREVIEW, blockers }, locale });
+        await showVersion(mountedPage, OFF_SALE.id);
+        bannerButtons(mountedPage)
+            .find(
+                (button) =>
+                    button.textContent?.trim() === (locale === 'de' ? 'Stilllegen…' : 'Retire…'),
+            )!
+            .click();
+        await settle();
+        return document.body.textContent ?? '';
+    }
+
+    test('refuses the announcement in the cockpit’s words, not the server’s', async () => {
+        const text = await previewing([COVERED]);
+
+        expect(text).toContain(
+            '2 of these bookings run beside a plan or add-ons that already include every feature of v2 of SEATS, so on it they would pay for those features twice.',
+        );
+        expect(text).not.toContain(COVERED.message);
+        expect(dialogButton('Announce').disabled).toBe(true);
+    });
+
+    test('in German', async () => {
+        const text = await previewing([COVERED], 'de');
+
+        expect(text).toContain(
+            '2 dieser Buchungen laufen neben einem Plan oder Add-ons, die schon alle Funktionen von v2 von SEATS enthalten — darauf würden sie sie doppelt bezahlen.',
+        );
+        expect(dialogButton('Ankündigen').disabled).toBe(true);
+    });
+
+    test('beside bookings the replacement cannot run for, says both apart', async () => {
+        const text = await previewing([CANNOT_RUN, COVERED]);
+
+        expect(text).toContain(
+            '1 of these bookings run beside a plan that v2 of SEATS cannot run beside',
+        );
+        expect(text).toContain('2 of these bookings run beside a plan or add-ons that already');
+        expect(dialogButton('Announce').disabled).toBe(true);
     });
 });
 

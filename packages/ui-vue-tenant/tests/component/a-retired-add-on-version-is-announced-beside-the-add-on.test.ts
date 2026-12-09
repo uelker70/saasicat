@@ -185,47 +185,66 @@ function aRefusingServer(refusal: { code: string; message: string; params: objec
     );
 }
 
+/** The plan section, in German, after the tenant confirmed reinstating the booking the server refuses with `refusal`. */
+async function reinstatingRefusedWith(refusal: { code: string; message: string; params: object }) {
+    const wrapper = mount(TenantPlanSection, {
+        attachTo: document.body,
+        props: {
+            http: aRefusingServer(refusal),
+            formatCurrency: (value: number) => `€ ${value.toFixed(2)}`,
+            formatDate: (value: string | Date) => String(value).slice(0, 10),
+            i18n: DEFAULT_I18N_DE,
+            showBundleStore: true,
+        },
+    });
+    // SAFETY: `mount` types a wrapper by its component's props; the list
+    // holds wrappers of any component and only ever unmounts them.
+    mounted.push(wrapper as VueWrapper);
+    await flushPromises();
+
+    const reactivate = wrapper
+        .findAll('button')
+        .find((button) => button.text() === DEFAULT_I18N_DE.bundleReactivateAction);
+    expect(reactivate, 'no reactivate button on the cancelled booking').toBeTruthy();
+    await reactivate!.trigger('click');
+    await flushPromises();
+    const confirm = confirmation().button(DEFAULT_I18N_DE.bundleReactivateAction);
+    expect(confirm, 'no confirmation').toBeTruthy();
+    confirm!.click();
+    await flushPromises();
+    return wrapper;
+}
+
 describe('a booking the platform will not reinstate', () => {
     // @requirement SC-BUN-048 — A booking a retirement did not reach is not reinstated on the retired version
     test('is told why in the reader’s language', async () => {
-        const wrapper = mount(TenantPlanSection, {
-            attachTo: document.body,
-            props: {
-                http: aRefusingServer({
-                    code: 'BUNDLE_RETIREMENT_REINSTATE_REFUSED',
-                    message: 'Version 1 of SEATS is being retired.',
-                    params: {
-                        bundleKey: 'SEATS',
-                        version: 1,
-                        replacementVersion: 2,
-                        bookableFrom: '2026-11-01',
-                    },
-                }),
-                formatCurrency: (value: number) => `€ ${value.toFixed(2)}`,
-                formatDate: (value: string | Date) => String(value).slice(0, 10),
-                i18n: DEFAULT_I18N_DE,
-                showBundleStore: true,
+        const wrapper = await reinstatingRefusedWith({
+            code: 'BUNDLE_RETIREMENT_REINSTATE_REFUSED',
+            message: 'Version 1 of SEATS is being retired.',
+            params: {
+                bundleKey: 'SEATS',
+                version: 1,
+                replacementVersion: 2,
+                bookableFrom: '2026-11-01',
             },
         });
-        mounted.push(wrapper as VueWrapper);
-        await flushPromises();
-
-        const reactivate = wrapper
-            .findAll('button')
-            .find((button) => button.text() === DEFAULT_I18N_DE.bundleReactivateAction);
-        expect(reactivate, 'no reactivate button on the cancelled booking').toBeTruthy();
-        await reactivate!.trigger('click');
-        await flushPromises();
-        const confirm = [...document.body.querySelectorAll('.sp-dialog__panel button')].find(
-            (button) => button.textContent?.trim() === DEFAULT_I18N_DE.bundleReactivateAction,
-        ) as HTMLButtonElement | undefined;
-        expect(confirm, 'no confirmation').toBeTruthy();
-        confirm!.click();
-        await flushPromises();
 
         expect(wrapper.text()).toContain(
             'Version 1 von SEATS wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Buchen Sie Version 2 ab dem 2026-11-01, wenn diese Buchung beendet ist.',
         );
+    });
+
+    test('is told, where the plan and add-ons already include the replacement, that they do', async () => {
+        const wrapper = await reinstatingRefusedWith({
+            code: 'BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED',
+            message: 'the server’s sentence',
+            params: { bundleKey: 'SEATS', version: 1, replacementVersion: 2 },
+        });
+
+        expect(wrapper.text()).toContain(
+            'Version 1 von SEATS wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Ihr Paket und Ihre Add-ons enthalten schon alle Funktionen von Version 2, die sie ersetzt.',
+        );
+        expect(wrapper.text()).not.toContain('the server’s sentence');
     });
 });
 
@@ -239,6 +258,13 @@ const HELD = {
 /** The booking of Seats version 1, told of its retirement, as the server lists it while it may switch. */
 const switchable = (fields: Partial<SubscriptionBundleShape> = {}) =>
     seatsV1({ retirement: RETIREMENT, retirementSwitch: HELD, ...fields });
+
+/** The day an instant falls on where the viewer is, written the way a German page writes it. */
+function germanDay(value: string | Date): string {
+    const at = new Date(value);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(at.getDate())}.${pad(at.getMonth() + 1)}.${at.getFullYear()}`;
+}
 
 /** Clicks the notice's switch, and the confirmation's. */
 async function switchAndConfirm(wrapper: VueWrapper, i18n = DEFAULT_I18N_EN) {
@@ -383,6 +409,72 @@ describe('the switch beside a retired add-on version', () => {
 
         expect(wrapper.text()).toContain(
             'Seats zieht am 2027-02-01 auf seine neue Version um, und Ihr Paket ändert sich vorher.',
+        );
+    });
+
+    /** A refusal of the switch because the plan and add-ons beside it already include the replacement. */
+    const COVERED = {
+        status: 422,
+        body: {
+            code: 'BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED',
+            message: 'the server’s sentence',
+            params: { bundleName: 'Seats', coveredBy: 'Professional', date: '2027-02-01' },
+            dayParams: ['date'],
+        },
+    };
+
+    test('is refused in the reader’s language where the plan and add-ons already include the replacement, with the day as the app writes it', async () => {
+        const wrapper = mount(TenantPlanSection, {
+            attachTo: document.body,
+            props: {
+                http: aServer(
+                    () => [switchable()],
+                    '/sb-1/retirement/switch',
+                    () => COVERED,
+                ),
+                formatCurrency: (value: number) => `€ ${value.toFixed(2)}`,
+                formatDate: germanDay,
+                i18n: DEFAULT_I18N_DE,
+                showBundleStore: true,
+            },
+        });
+        // SAFETY: as in the cases around — the list only unmounts it, and the
+        // switch reads its DOM only.
+        mounted.push(wrapper as VueWrapper);
+        await flushPromises();
+
+        // SAFETY: as above.
+        await switchAndConfirm(wrapper as VueWrapper, DEFAULT_I18N_DE);
+
+        expect(wrapper.text()).toContain(
+            'Alle Funktionen der neuen Version von Seats sind schon in Professional enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Kündigen Sie Seats, oder lassen Sie es am 01.02.2027 umziehen.',
+        );
+        expect(notices(wrapper.element), 'the notice, as the server still lists it').toHaveLength(
+            1,
+        );
+    });
+
+    test('is refused on the page of the tenant’s add-ons in its words too', async () => {
+        const wrapper = mount(MySubscriptionBundlesPage, {
+            attachTo: document.body,
+            props: {
+                billingEndpoint: '/api',
+                http: aServer(
+                    () => [switchable()],
+                    '/sb-1/retirement/switch',
+                    () => COVERED,
+                ),
+            },
+        });
+        // SAFETY: as above.
+        mounted.push(wrapper as VueWrapper);
+        await flushPromises();
+
+        // SAFETY: as above.
+        await switchAndConfirm(wrapper as VueWrapper);
+
+        expect(wrapper.text()).toContain(
+            'Every feature of the new version of Seats is already included in Professional, so switching to it would mean paying for them twice. Cancel Seats, or let it move on 02/01/2027.',
         );
     });
 
