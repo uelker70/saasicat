@@ -1,11 +1,12 @@
 // Which version of its add-on a booking runs on at a moment: the one it is on,
 // or one it continues on by then — the replacement of a retirement it was told
-// of, or a newer version a switch of its own moves it onto. One reading for
-// every question asked of a day other than the one a booking is read on: a
-// change that ends the add-ons it includes, and whether a version a booking
-// moves to is held whole by the plan and the other add-ons of that day.
+// of, or a newer version a switch of its own moves it onto — and which of its
+// features it keeps past that moment. One reading for every question asked of
+// a day other than the one a booking is read on: a change that ends the
+// add-ons it includes, and whether a version a booking moves to is held whole
+// by the plan and the other add-ons of that day.
 
-import type { SubscriptionBundleRecord } from '@saasicat/core';
+import type { BundleRepository, SubscriptionBundleRecord } from '@saasicat/core';
 
 import type { AddOnAhead } from './add-on-fits-plan.js';
 
@@ -79,4 +80,30 @@ export function versionIdAt(
         (step) => new Date(step.effectiveAt) <= at,
     );
     return reached.at(-1)?.replacementBundleVersionId ?? booking.bundleVersionId;
+}
+
+/**
+ * Those of `features` — the features of the version `booking` runs on at
+ * `at` — that it keeps past that moment: every version it continues on
+ * afterwards (`versionsAheadOf`) brings them too. What it holds for another add-on
+ * (`RunningAddOn.keeps`): one it is about to give up would be lost once it
+ * has moved, had another ended for it. A version ahead that cannot be read
+ * keeps nothing, so the other add-on moves rather than the tenant losing a
+ * feature.
+ */
+export async function featuresKeptPast(
+    bundles: Pick<BundleRepository, 'findVersionById'>,
+    booking: SubscriptionBundleRecord,
+    { at, told, features }: { at: Date; told: readonly AddOnAhead[]; features: readonly string[] },
+): Promise<string[]> {
+    const ahead = versionsAheadOf(booking, toldRetirementOf(booking, told)).filter(
+        (step) => new Date(step.effectiveAt) > at,
+    );
+    let kept = [...features];
+    for (const step of ahead) {
+        const version = await bundles.findVersionById(step.replacementBundleVersionId);
+        if (!version) return [];
+        kept = kept.filter((feature) => version.features.includes(feature));
+    }
+    return kept;
 }

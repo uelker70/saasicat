@@ -77,13 +77,16 @@ export const ARCHIVE_VERSIONS = [
 /** When a booking of Archive switches to the version it took: after it is 15 October, before 1 November. */
 export const ARCHIVE_SWITCHES_AT = new Date('2026-10-25T00:00:00.000Z');
 
-/** A booking of Archive on the subscription of `tenantId`, on `from` and switching to `to` on 25 October. */
-export const archiveSwitching = (tenantId, from, to) =>
+/**
+ * A booking of Archive on the subscription of `tenantId`, on `from` and
+ * switching to `to` at `at` — 25 October unless said otherwise.
+ */
+export const archiveSwitching = (tenantId, from, to, at = ARCHIVE_SWITCHES_AT) =>
     bookingOf(tenantId, {
         id: `sb-${tenantId}-archive`,
         bundleVersionId: from.id,
         pendingBundleVersionId: to.id,
-        pendingVersionEffectiveAt: ARCHIVE_SWITCHES_AT,
+        pendingVersionEffectiveAt: at,
     });
 
 /** The add-on catalogue over `versions`, each add-on live unless `deleted` names it. */

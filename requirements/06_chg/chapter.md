@@ -753,6 +753,10 @@ _Tested by:_
         - the same pair with neither cancelled: the dearer ends, held by the plan and the other
         - an add-on cancelled for later ends like any other where the new plan holds it whole
         - two cancelled for later that hold each other with the plan both run to their day
+        - an add-on holds for another only what it keeps: one that gives DMS up later does not end
+          DMS
+        - whether one that gives a feature up later is itself held is asked of every feature it
+          brings now
     - a change of plan keeps an add-on for its quota, though the new plan holds its features
         - an add-on whose features the new plan holds whole stays for its quota, named against the
           plan
@@ -761,6 +765,7 @@ _Tested by:_
         - a change of rhythm alone, which keeps the version, names none
         - what holds it is the plan and the add-ons that stay, never one that ends
         - an add-on cancelled for later is not what holds the features of one kept for its quota
+        - an add-on that gives a feature up later is not what holds it for one kept for its quota
 - `packages/nest/tests/a-covered-add-on-is-credited-its-rest.test.js`
     - an add-on a change ends is credited its rest on the invoice of the change
         - day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)
@@ -813,6 +818,10 @@ _Tested by:_
         - an activation on the plan it is on already keeps its version, and ends nothing held twice
         - a downgrade, which waits for the end of the term, ends nothing
         - an add-on the plan includes only in part stays, with no hint
+        - an add-on that gives the calendar up later holds nothing of it: Calendar, which the plan
+          and it would hold, stays
+        - one that keeps the calendar on the version it switches to holds it: Calendar ends with the
+          change
         - an add-on that adds to a quota stays; where the plan includes its features, the preview
           says so
         - an add-on the target cannot carry refuses the change, and nothing ends

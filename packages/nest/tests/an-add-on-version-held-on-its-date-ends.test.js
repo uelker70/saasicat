@@ -63,6 +63,8 @@ const at = (iso) => new Date(iso);
 /** Fifteen minutes after the date: when the run every quarter of an hour comes. */
 const ON_TIME = at('2027-02-01T00:15:00.000Z');
 const DAYS_LATE = at('2027-02-03T09:00:00.000Z');
+/** Fifteen minutes after 1 March: when the run comes for a step due then. */
+const MARCH_ON_TIME = at('2027-03-01T00:15:00.000Z');
 
 const STANDARD = version({ id: 'pv-standard', planId: 'STANDARD', features: ['EXPORT'] });
 const BUSINESS = version({
@@ -105,6 +107,7 @@ const {
     archive2Calendar: ARCHIVE_2_CALENDAR,
     archive2Storage: ARCHIVE_2_STORAGE,
     premium2: PREMIUM_2,
+    premium2Sign: PREMIUM_2_SIGN,
     dms2: DMS_2,
     dms2AtTwelve: DMS_2_AT_TWELVE,
     calendarAtTwenty: CALENDAR_AT_TWENTY,
@@ -112,12 +115,13 @@ const {
 
 /**
  * The add-on retirement notice the booking was told: version 1 of `from`
- * onto `to` from the date, by the retirement `retirementId`.
+ * onto `to` from `effectiveAt` — the date unless said otherwise — by the
+ * retirement `retirementId`.
  */
 const retiredNoticeOf = (
     bookingId,
     to,
-    { from = ADD_ONS.archive, retirementId = 'bret-1' } = {},
+    { from = ADD_ONS.archive, retirementId = 'bret-1', effectiveAt = THE_DATE } = {},
 ) => ({
     tenantId: 't1',
     subscriptionId: 'sub-1',
@@ -132,7 +136,7 @@ const retiredNoticeOf = (
         retirementId,
         retired: { bundleVersionId: from.id, bundleKey: from.bundleKey, version: 1 },
         replacement: { bundleVersionId: to.id, bundleKey: to.bundleKey, version: 2 },
-        effectiveAt: THE_DATE.toISOString(),
+        effectiveAt: effectiveAt.toISOString(),
     },
 });
 
@@ -903,6 +907,79 @@ for (const way of ['switch', 'move']) {
             assert.deepEqual(cancellationOf(world.booking), [null, null]);
             assert.deepEqual(ends(world.account), []);
         });
+
+        /**
+         * Premium Allround beside Archive, holding the calendar at the date
+         * and moving on on 1 March onto `later` — `by` a switch of its own, or
+         * by a retirement it was told of.
+         */
+        async function besidePremiumMovingOn(t, later, by) {
+            const world = await aTenant(t, {
+                way,
+                to: ARCHIVE_2_CALENDAR,
+                others: [ADD_ONS.premium],
+                told:
+                    by === 'retirement'
+                        ? [
+                              retiredNoticeOf('booking-2', later, {
+                                  from: ADD_ONS.premium,
+                                  retirementId: 'bret-2',
+                                  effectiveAt: MARCH,
+                              }),
+                          ]
+                        : [],
+            });
+            if (by === 'switch') {
+                Object.assign(world.account.bookings[1], {
+                    pendingBundleVersionId: later.id,
+                    pendingVersionEffectiveAt: MARCH,
+                });
+            }
+            return world;
+        }
+
+        for (const by of ['switch', 'retirement']) {
+            const how =
+                by === 'switch' ? 'by a switch of its own' : 'by a retirement it was told of';
+
+            test(`moves the booking where the add-on holding the rest at the date moves on afterwards, ${how}, onto a version without it, and the calendar stays`, async (t) => {
+                const world = await besidePremiumMovingOn(t, PREMIUM_2, by);
+
+                assert.deepEqual(await world.run(), madeOne(way));
+
+                assert.equal(world.booking.bundleVersionId, ARCHIVE_2_CALENDAR.id);
+                assert.deepEqual(cancellationOf(world.booking), [null, null]);
+                assert.deepEqual(ends(world.account), []);
+                rollIntoFebruary(world.account);
+                await world.runOf(by === 'switch' ? 'switch' : 'move', MARCH_ON_TIME);
+                assert.equal(world.account.bookings[1].bundleVersionId, PREMIUM_2.id);
+                assert.ok(
+                    (await world.features(MARCH_ON_TIME)).includes('CALENDAR'),
+                    'the calendar is lost once Premium Allround has moved on',
+                );
+            });
+
+            test(`ends it where that add-on moves on afterwards, ${how}, onto a version that keeps the rest`, async (t) => {
+                const world = await besidePremiumMovingOn(t, PREMIUM_2_SIGN, by);
+
+                await world.run();
+
+                endsAtTheDate(world.booking);
+                const record = world.account.told.find(
+                    (one) => one.kind === 'add-on-ended-by-change',
+                );
+                assert.equal(record.content.coveredBy, 'Business, Premium Allround');
+            });
+        }
+
+        test('moves the booking where the version the add-on holding the rest moves on to afterwards cannot be read: that add-on keeps nothing for it', async (t) => {
+            const world = await besidePremiumMovingOn(t, { id: 'bv-premium-unknown' }, 'switch');
+
+            assert.deepEqual(await world.run(), madeOne(way));
+
+            assert.equal(world.booking.bundleVersionId, ARCHIVE_2_CALENDAR.id);
+            assert.deepEqual(ends(world.account), []);
+        });
     });
 
     describe(`${what}, moved by the tenant while the run decides`, () => {
@@ -1017,6 +1094,30 @@ describe('two add-ons moving on one date onto versions that hold each other with
             ]);
         });
     }
+
+    test('ends the cheaper where it gives the calendar up after the date, rather than the dearer it would hold', async (t) => {
+        // Archive moves by the retirement of version 1 onto its version 2 with
+        // the calendar, and switches on 1 March onto the one without it. DMS,
+        // dearer, moves on the date by a retirement onto its version 2 with
+        // the calendar: ended for Archive's calendar, DMS would leave the
+        // tenant without one from March.
+        const world = await aTenant(t, {
+            way: 'move',
+            to: ARCHIVE_2_CALENDAR,
+            others: [ADD_ONS.dms],
+            archive: { pendingBundleVersionId: ARCHIVE_2.id, pendingVersionEffectiveAt: MARCH },
+            told: [
+                retiredNoticeOf('booking-2', DMS_2, { from: ADD_ONS.dms, retirementId: 'bret-2' }),
+            ],
+        });
+
+        await world.run();
+
+        const [archive, dms] = world.account.bookings;
+        endsAtTheDate(archive);
+        assert.equal(dms.bundleVersionId, DMS_2.id);
+        assert.deepEqual(cancellationOf(dms), [null, null]);
+    });
 
     test('ends the dearer where both switch in the same run, the cheaper asked first', async (t) => {
         const world = await aTenant(t, {

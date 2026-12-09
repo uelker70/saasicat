@@ -1,6 +1,7 @@
 // The bookings of a subscription running at a moment, as the rules that end
 // add-ons weigh them (`@saasicat/core`, `add-ons-a-change-ends`): each on the
-// version it runs on then, priced beside one plan in its own rhythm. One
+// version it runs on then, with what of it it keeps past that moment, priced
+// beside one plan in its own rhythm. One
 // reading for a change of plan, a booking made now and a booking's own move at
 // its date, so each prices and orders the add-ons as the others do.
 
@@ -13,8 +14,8 @@ import type {
     SubscriptionBundleRepository,
 } from '@saasicat/core';
 
-import type { AddOnsAhead } from './add-on-fits-plan.js';
-import { versionIdAt } from './add-on-version-at.js';
+import type { AddOnAhead, AddOnsAhead } from './add-on-fits-plan.js';
+import { featuresKeptPast, versionIdAt } from './add-on-version-at.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 
 /** A booking as the rules weigh it, with the record it was read from and its name. */
@@ -49,29 +50,45 @@ export interface RunningAtSources {
 
 /**
  * The bookings of `subscription` running at `at`: the version each is on
- * then, its price beside `subscription.plan` in its own rhythm — what weighs
- * it against the others — and what it adds to quotas. One whose version then
- * cannot be read is left out: what it grants is unknown, so it neither ends
- * nor holds anything for another.
+ * then, what of it it keeps past that moment (`featuresKeptPast`), its price
+ * beside `subscription.plan` in its own rhythm — what weighs it against the
+ * others — and what it adds to quotas. One whose version then cannot be read
+ * is left out: what it grants is unknown, so it neither ends nor holds
+ * anything for another.
  */
 export async function runningAt(
     sources: RunningAtSources,
     { subscription, at }: { readonly subscription: PricedBeside; readonly at: Date },
 ): Promise<Running[]> {
+    const { bundles } = sources;
+    if (!bundles) return [];
     const bookings = await sources.bookings.listActiveBySubscription(subscription.id, at);
     if (bookings.length === 0) return [];
-    const told = (await sources.addOnsAhead?.of(subscription.id)) ?? [];
+    const told = await toldOf(sources, subscription.id);
     const running: Running[] = [];
     for (const booking of bookings) {
         const versionId = versionIdAt(booking, at, told);
-        const version = await sources.bundles?.findVersionById(versionId);
+        const version = await bundles.findVersionById(versionId);
         if (!version) continue;
         running.push({
             ...runningOf(booking, version, subscription),
+            keeps: await featuresKeptPast(bundles, booking, {
+                at,
+                told,
+                features: version.features,
+            }),
             moving: versionId !== booking.bundleVersionId,
         });
     }
     return running;
+}
+
+/** The retirements of their add-on versions the bookings of `subscriptionId` were told of. */
+export async function toldOf(
+    sources: Pick<RunningAtSources, 'addOnsAhead'>,
+    subscriptionId: string,
+): Promise<readonly AddOnAhead[]> {
+    return (await sources.addOnsAhead?.of(subscriptionId)) ?? [];
 }
 
 /** `booking` on `version`, priced beside `subscription.plan`, as the rules weigh it. */

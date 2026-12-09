@@ -1163,6 +1163,8 @@ _Tested by:_
         - an add-on cancelled for later holds nothing for another: one it would complete the booking
           for stays
         - an add-on only one cancelled for later held before the booking ends with it
+        - an add-on holds for another only what it keeps: one that gives DMS up later does not end
+          Archive
 - `packages/nest/tests/a-booking-ends-the-add-on-it-includes.test.js`
     - the preview of a booking names the add-ons it ends, and what each credits
         - day 15 of 30: DMS ends with 7.50 credited, and 5.00 of the 12.50 is left to pay (Example
@@ -1178,6 +1180,9 @@ _Tested by:_
           (SC-BUN-075)
         - an add-on the booked one holds only in part stays, and the overlap is a warning as before
         - an add-on held whole before the booking, by another that stays, stays as it was
+        - an add-on that gives DMS up later holds nothing of it: Archive, which the booking and it
+          would hold, stays
+        - one that keeps DMS on the version it switches to holds it: Archive ends with the booking
         - an add-on that adds to a quota never ends
         - one cancelled for later that the store cannot bring forward runs on, paid twice to its
           last day, and the booking goes through
@@ -3123,6 +3128,10 @@ _Tested by:_
           before then
         - is not offered where the add-on beside it switches to a version with the export before
           then
+        - is offered where the add-on holding the export then switches to a version without it
+          afterwards
+        - is not offered where the add-on holding the export then keeps it on the version it
+          switches to afterwards
 - `packages/nest/tests/a-newer-add-on-version-is-taken.test.js`
     - an offer taken after the plan and the other add-ons came to hold it whole
         - is refused as changed, carrying no offer, and nothing moves or is written
@@ -3243,6 +3252,9 @@ _Tested by:_
         - one cancelled for later holds nothing: the booking due that it would complete moves
         - of three due, where two hold each other and the plan holds the third, the dearer of the
           two and the third end
+        - a booking that stays holds only what it keeps: one that gives the calendar up later leaves
+          the booking due to move
+        - one due holds for another only what it keeps past the date
 - `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
     - a replacement the plan and the other add-ons came to hold whole after the notice
         - is refused, naming the plan and the add-on that hold it and the date it ends on instead
@@ -3283,11 +3295,18 @@ _Tested by:_
           a version that holds the rest — as the installation composes the run
         - moves it where the version the add-on holding the rest runs on at the date cannot be read:
           that add-on holds nothing for it
+        - moves the booking where the add-on holding the rest at the date moves on afterwards,
+          ${how}, onto a version without it, and the calendar stays
+        - ends it where that add-on moves on afterwards, ${how}, onto a version that keeps the rest
+        - moves the booking where the version the add-on holding the rest moves on to afterwards
+          cannot be read: that add-on keeps nothing for it
     - two add-ons moving on one date onto versions that hold each other with the plan
         - ends the dearer and moves the other, the tenant keeping every feature: the ${order.join('
           run, then the ')} run
         - ends the older where both cost the same, and moves the other: the ${order.join(' run, then
           the ')} run
+        - ends the cheaper where it gives the calendar up after the date, rather than the dearer it
+          would hold
         - ends the dearer where both switch in the same run, the cheaper asked first
     - the plan change, the add-on moves and the add-on switches of one date
         - end in the same state in whichever order the runs come

@@ -19,7 +19,9 @@
 // Bookings not due by then never end here; they hold features for those due —
 // unless a change of plan scheduled for that very moment is still to be made:
 // its run weighs every booking (`SC-CHG-029`), so the booking is weighed as it
-// will be.
+// will be. Every booking, due or not, holds for another only what it keeps
+// past the date (`featuresKeptPast`): a feature it moves on without
+// afterwards would be lost then, had another ended for it.
 //
 // A version that adds to a quota is never held here, as no change ends an
 // add-on that adds to one (`addsToAQuota`): the booking moves, and keeps the
@@ -44,7 +46,8 @@ import {
 
 import { holdersNamed, planNamed } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
-import { runningAt, runningOf, type Running } from './add-ons-running-at.js';
+import { featuresKeptPast } from './add-on-version-at.js';
+import { runningAt, runningOf, toldOf, type Running } from './add-ons-running-at.js';
 import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
 import type { CoveredAddOn, CoveredAddOnEndService, EndedBooking } from './end-covered-add-ons.js';
@@ -137,8 +140,9 @@ export async function heldAtItsDate(
 /**
  * How `booking` ends at `at` instead of moving onto `target`, weighed with the
  * other bookings of its subscription running then: those moving by then on
- * the version they move onto, the rest on the one they are on, each priced
- * beside the plan of the day in its own rhythm. Undefined where it moves.
+ * the version they move onto, the rest on the one they are on, each holding
+ * for another only what it keeps past `at` and priced beside the plan of the
+ * day in its own rhythm. Undefined where it moves.
  *
  * Weighed as the bookings due that day are (`addOnsADateEnds`) — unless the
  * change of plan the subscription scheduled lands at that very moment: the run
@@ -163,7 +167,12 @@ async function endingOnTheDate(
         plan: plan.planKey,
         billingCycle: asked.billingCycle,
     };
-    const itself = { ...runningOf(booking, asked.target, beside), moving: true };
+    const keeps = await featuresKeptPast(sources.bundles, booking, {
+        at,
+        told: await toldOf(sources, booking.subscriptionId),
+        features: asked.target.features,
+    });
+    const itself = { ...runningOf(booking, asked.target, beside), keeps, moving: true };
     const others = (await runningAt(sources, { subscription: beside, at })).filter(
         (other) => other.subscriptionBundleId !== booking.id,
     );

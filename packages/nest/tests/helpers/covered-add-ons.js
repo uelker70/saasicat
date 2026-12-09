@@ -52,7 +52,7 @@ export const ADD_ONS = {
 /**
  * Versions a booking moves onto, not on sale beside the others: version 2 of
  * Archive takes the export away; a second one brings the calendar instead,
- * and a third adds storage. Version 2 of Premium Allround and of DMS, below.
+ * and a third adds storage. Versions 2 of Premium Allround and of DMS, below.
  */
 export const LATER_VERSIONS = {
     archive2: addOn('bv-archive-2', 'Archive', ['DMS'], 12, {
@@ -73,6 +73,17 @@ export const LATER_VERSIONS = {
         bundleId: 'b-bv-premium',
         version: 2,
     }),
+    // Premium Allround's version 2 that keeps the calendar, and brings signing.
+    premium2Sign: addOn(
+        'bv-premium-2s',
+        'Premium Allround',
+        ['DMS', 'CALENDAR', 'AUDIT', 'SIGN'],
+        25,
+        {
+            bundleId: 'b-bv-premium',
+            version: 2,
+        },
+    ),
     // DMS's version 2 brings the calendar too.
     dms2: addOn('bv-dms-2', 'DMS', ['DMS', 'CALENDAR'], 15, {
         bundleId: 'b-bv-dms',

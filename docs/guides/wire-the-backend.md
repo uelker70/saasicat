@@ -1494,6 +1494,18 @@ a period already paid for it on the invoice of the step:
 - a checkout offer concluded for a tenant that has add-ons running, which also names in its contract
   every add-on running beside it that it does not include (`SC-MKT-032`).
 
+What holds an add-on whole is the plan and the add-ons that stay, and each of them holds for another
+only what it keeps: the features of the version it runs on at that moment that every version it is
+set to move onto afterwards — a switch of its own, or a retirement it was told of — still brings. A
+feature it is about to give up holds nothing, as an add-on cancelled for later holds nothing: what
+ended because of it would be gone once it has moved. A tenant on Business, which includes DMS, has
+Archive with DMS and the calendar, and Premium, which brings the calendar too and switches on
+1 March to a version without it: no step before then ends Archive for Premium's calendar, so the
+calendar is still there after 1 March; had Premium's next version kept the calendar, Archive would
+end. A version ahead that cannot be read keeps nothing. Whether an add-on is itself held whole is
+asked of every feature it brings at that moment, and an offer, a notice or a retirement's
+announcement asks whether a version is held whole the same way (`SC-BUN-076`).
+
 Every example runs on day 15 of a 30-day month, with DMS at 15 a month running, so 7.50 of what was
 paid for DMS is left:
 
@@ -3782,8 +3794,10 @@ whole, as an offer is asked (`SC-BUN-079`). The plan asked is the one of that da
 scheduled for it, or a plan retirement told for it, counts whether the run that makes it came first
 or not. The add-ons asked are those running that no cancellation is declared for, each on the
 version it runs on that day: a switch of its own, or a retirement it was told of
-(`ADD_ONS_AHEAD_TOKEN`, bound where add-on versions are retired), that lands by then moves it, and
-one whose version that day cannot be read holds nothing. The bookings due to move by that day are
+(`ADD_ONS_AHEAD_TOKEN`, bound where add-on versions are retired), that lands by then moves it; each
+holds only what it keeps past that day
+([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)),
+and one whose version that day cannot be read holds nothing. The bookings due to move by that day are
 weighed together, as a change of plan weighs the add-ons it includes (`SC-CHG-029`): of two whose
 versions that day hold each other with the plan, the dearer per month ends and the other moves, the
 older ending where they cost the same, whichever run asks first. A booking with no step of its own

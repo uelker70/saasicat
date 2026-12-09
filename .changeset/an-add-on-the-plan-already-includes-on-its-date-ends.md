@@ -19,7 +19,13 @@ change of plan weighs them: of two whose versions hold each other with the plan,
 the dearer ends and the other moves, the older ending where they cost the same,
 whichever run comes first. The end is recorded, the contract the run writes
 names it and no longer bills the booking, and nothing is charged for it from the
-date. The tenant loses no feature and need not do anything. A version that adds
+date. The tenant loses no feature and need not do anything. On this step and on
+every other that ends an add-on another holds whole — a change of plan, a newer
+version taken, a booking — and wherever an offer, a notice or an announcement
+asks whether a version is held, an add-on holds for another only the features it
+keeps on every version it is set to move onto afterwards: Premium, which brings
+the calendar today and switches on 1 March to a version without it, no longer
+ends Archive for its calendar before then. A version that adds
 to a quota moves as before, and so does one held only in part, and a booking
 cancelled for a later day that the booking store cannot bring forward. Where it
 cannot be read whether the version is held, the booking stays where it is and
@@ -39,8 +45,9 @@ or, for one that adds to a quota, that it moves all the same.
   `coveredBy`, `date`); the audit actions
   `BUNDLE_VERSION_RETIREMENT_ENDED_INCLUDED` and
   `BUNDLE_VERSION_SWITCH_ENDED_INCLUDED`; the failure reasons `held-not-read`
-  and `add-on-not-ended`; `addsToAQuota` and `addOnsADateEnds`, exported from
-  `@saasicat/core`;
+  and `add-on-not-ended`; `addsToAQuota`, `addOnsADateEnds` and
+  `featuresHeldForOthers`, exported from `@saasicat/core`, with the optional
+  `RunningAddOn.keeps` and an optional last argument of `resolveBundleCoverage`;
   optional last arguments of `BundleRetirementMoveService` and
   `BundleVersionSwitchRunService`, which Nest injects.
 

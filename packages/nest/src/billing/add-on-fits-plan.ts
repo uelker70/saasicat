@@ -8,6 +8,7 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import type { StayingVersion } from './add-on-already-booked.js';
 import { addOnCoverage, holdersNamed } from './add-on-covered.js';
 import { toldRetirementOf, versionsAheadOf } from './add-on-version-at.js';
 import { bundleCycleFitsPlan } from './bundle-period.js';
@@ -147,11 +148,12 @@ export interface WhatLiesAhead {
     readonly plans: readonly PlanAheadNamed[];
     /**
      * The add-ons that still run, and hold features, on the day of every move:
-     * those no cancellation is declared for (`stayingBundleVersions`). One
-     * cancelled holds nothing there, whether it ends before the move or after
-     * — as the run that makes a scheduled change weighs it.
+     * those no cancellation is declared for (`stayingBundleVersions`), each
+     * with what it keeps. One cancelled holds nothing there, whether it ends
+     * before the move or after — as the run that makes a scheduled change
+     * weighs it.
      */
-    readonly staying: readonly BundleVersionRow[];
+    readonly staying: readonly StayingVersion[];
     /** When the subscription itself ends, or null while it runs on. */
     readonly parentEndsAt: Date | null;
 }

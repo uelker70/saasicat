@@ -263,6 +263,29 @@ describe('a change of plan ends the add-ons the new plan holds whole', () => {
 
         assert.deepEqual(labels(endings), []);
     });
+
+    test('an add-on holds for another only what it keeps: one that gives DMS up later does not end DMS', () => {
+        // Suite brings DMS today, and moves later onto a version without it.
+        const dms = running('DMS', ['DMS'], 15);
+        const giving = running('Suite', ['DMS', 'CALENDAR'], 20, { keeps: ['CALENDAR'] });
+        const keeping = running('Suite', ['DMS', 'CALENDAR'], 20, { keeps: ['DMS', 'CALENDAR'] });
+        const change = { target: { features: ['AUDIT'] }, keepsVersion: false };
+
+        assert.deepEqual(labels(addOnsAChangeEnds({ ...change, running: [dms, giving] })), []);
+        const endings = addOnsAChangeEnds({ ...change, running: [dms, keeping] });
+        assert.deepEqual(labels(endings), ['DMS']);
+        assert.deepEqual(holders(endings[0].coverage), ['Suite']);
+    });
+
+    test('whether one that gives a feature up later is itself held is asked of every feature it brings now', () => {
+        const archive = running('Archive', ['DMS'], 12, { keeps: [] });
+        assert.deepEqual(
+            labels(
+                addOnsAChangeEnds({ target: BUSINESS, keepsVersion: false, running: [archive] }),
+            ),
+            ['Archive'],
+        );
+    });
 });
 
 // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
@@ -347,6 +370,18 @@ describe('a change of plan keeps an add-on for its quota, though the new plan ho
             labels(addOnsAChangeKeepsForTheirQuota({ ...change, running: [seats, stays] })),
             ['Suite Seats'],
         );
+    });
+
+    test('an add-on that gives a feature up later is not what holds it for one kept for its quota', () => {
+        const dmsPlus = running('DMS plus', ['DMS'], 20, { quotas: { storageGb: 10 } });
+        const giving = running('Suite', ['DMS', 'CALENDAR'], 15, { keeps: ['CALENDAR'] });
+        const keeping = running('Suite', ['DMS', 'CALENDAR'], 15, { keeps: ['DMS', 'CALENDAR'] });
+        const target = { features: ['AUDIT'] };
+
+        assert.deepEqual(labels(keptFor([dmsPlus, giving], target)), []);
+        const kept = keptFor([dmsPlus, keeping], target);
+        assert.deepEqual(labels(kept), ['DMS plus']);
+        assert.deepEqual(holders(kept[0].coverage), ['Suite']);
     });
 });
 
@@ -452,6 +487,23 @@ describe('a booking ends the running add-ons it comes to hold whole', () => {
 
         assert.deepEqual(labels(endings), ['Calendar']);
         assert.deepEqual(holders(endings[0].coverage), ['Office']);
+    });
+
+    test('an add-on holds for another only what it keeps: one that gives DMS up later does not end Archive', () => {
+        // The booking brings the export; DMS holds the rest today and moves
+        // later onto a version without it.
+        const archive = running('Archive', ['DMS', 'ARCHIVE_EXPORT'], 12);
+        const added = { label: 'Export', features: ['ARCHIVE_EXPORT'] };
+        const giving = running('DMS', ['DMS'], 15, { keeps: [] });
+        const keeping = running('DMS', ['DMS'], 15, { keeps: ['DMS'] });
+
+        assert.deepEqual(
+            labels(addOnsABookingEnds({ plan: STANDARD, added, running: [archive, giving] })),
+            [],
+        );
+        const endings = addOnsABookingEnds({ plan: STANDARD, added, running: [archive, keeping] });
+        assert.deepEqual(labels(endings), ['Archive']);
+        assert.deepEqual(holders(endings[0].coverage), ['Export', 'DMS']);
     });
 });
 
@@ -596,5 +648,42 @@ describe('the bookings due to move on one date end where the plan of that day an
 
         assert.deepEqual(labels(endings), ['Suite', 'DMS']);
         assert.deepEqual(holders(endings[1].coverage), ['plan']);
+    });
+
+    test('a booking that stays holds only what it keeps: one that gives the calendar up later leaves the booking due to move', () => {
+        const archive = running('Archive', ['DMS', 'CALENDAR'], 12);
+        const giving = running('Premium', ['DMS', 'CALENDAR', 'AUDIT'], 25, {
+            keeps: ['DMS', 'AUDIT'],
+        });
+        const keeping = running('Premium', ['DMS', 'CALENDAR', 'AUDIT'], 25, {
+            keeps: ['DMS', 'CALENDAR', 'AUDIT'],
+        });
+
+        assert.deepEqual(
+            addOnsADateEnds({ plan: PLAN_OF_THE_DAY, due: [archive], staying: [giving] }),
+            [],
+        );
+        const endings = addOnsADateEnds({
+            plan: PLAN_OF_THE_DAY,
+            due: [archive],
+            staying: [keeping],
+        });
+        assert.deepEqual(labels(endings), ['Archive']);
+        assert.deepEqual(holders(endings[0].coverage), ['plan', 'Premium']);
+    });
+
+    test('one due holds for another only what it keeps past the date', () => {
+        // Archive is dearer and weighed first: DMS, also due, would hold its
+        // calendar, but moves on afterwards onto a version without it.
+        const archive = running('Archive', ['DMS', 'CALENDAR'], 20);
+        const giving = running('DMS', ['DMS', 'CALENDAR'], 15, { keeps: ['DMS'] });
+        const endings = addOnsADateEnds({
+            plan: PLAN_OF_THE_DAY,
+            due: [archive, giving],
+            staying: [],
+        });
+
+        assert.deepEqual(labels(endings), ['DMS']);
+        assert.deepEqual(holders(endings[0].coverage), ['plan', 'Archive']);
     });
 });

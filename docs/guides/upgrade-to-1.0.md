@@ -6847,6 +6847,9 @@ the booking stays where it is and the step stays due. What the tenant and the op
 | `AddOnEndedBy` (`@saasicat/core`)                                                              | `+ { kind: 'add-on-version-switch' \| 'add-on-retirement-move'; toBundleVersionId }`                                                                                                                          |
 | `addsToAQuota` (`@saasicat/core`)                                                              | exported: whether an add-on adds to any quota                                                                                                                                                                 |
 | `addOnsADateEnds` (`@saasicat/core`)                                                           | new: which of the bookings due to move on one date end there, weighed as `addOnsAChangeEnds` weighs them; the bookings without a step that day hold, and never end                                            |
+| `RunningAddOn` (`@saasicat/core`)                                                              | `+ keeps?: readonly string[]`: what the booking holds for another add-on; without it, `features`, as before                                                                                                   |
+| `resolveBundleCoverage` (`@saasicat/core`)                                                     | `+` an optional last argument, `featuresHeldBy(other)`: which features another bundle holds; without it, all of its own                                                                                       |
+| `featuresHeldForOthers` (`@saasicat/core`)                                                     | new: `keeps`, or `features` where there is none                                                                                                                                                               |
 | the sentence of `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED`                                 | says that the tenant need not do anything, and that `date` asks again: the add-on ends then instead of moving where the plan and the other add-ons still hold it                                              |
 | `POST billing/subscription-bundles/:id/retirement/switch` onto a held replacement with a quota | `422 BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA` `{ bundleName, coveredBy, date }`, `dayParams: ['date']`: it moves on that date all the same                                                    |
 | `reason` of `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` and `BUNDLE_VERSION_SWITCH_FAILED`         | `+ 'held-not-read'`, `'add-on-not-ended'`; `'contract-not-written'` carries `ended: true` where the contract of an end failed                                                                                 |
@@ -6881,6 +6884,14 @@ the booking stays where it is and the step stays due. What the tenant and the op
   add-ons hold a version — an offer, an announcement, a notice, undoing a cancellation — each other
   add-on is weighed on the version it runs on that day, a switch of its own or a retirement it was
   told of landing by then included, where before it was weighed on the version it was on when asked.
+- **What an add-on keeps**: wherever another add-on is held whole by the add-ons that stay — a change
+  of plan, taking a newer version, a booking, undoing a cancellation, a booking's move at its date,
+  an offer, a notice, an announcement — each holds only the features it keeps on every version it is
+  set to move onto afterwards. Premium, which brings the calendar today and switches on 1 March to a
+  version without it, no longer ends Archive for its calendar before then. Code of your own that
+  calls `addOnsAChangeEnds`, `addOnsABookingEnds`, `addOnsAnOfferEnds` or `addOnsADateEnds` passes
+  `keeps` where it knows what a booking moves onto; without it, a booking holds every feature it has,
+  as before.
 - **No codemod step**: nothing here is mechanical — the branches of a switch of yours and the
   wording of your translations are yours to write, and the rest is behaviour on the date.
 
