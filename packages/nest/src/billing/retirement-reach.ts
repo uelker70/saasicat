@@ -133,7 +133,13 @@ export function lastDayBefore(at: Date, timeZone: string): CalendarDay {
  * took for the end of its term is scheduled on the same plan and in the same
  * rhythm, so only the version it binds tells the two apart.
  */
-export function leavesTheVersionBy(sub: RetiringSubscription, at: Date): boolean {
+export function leavesTheVersionBy(
+    sub: Pick<
+        RetiringSubscription,
+        'plan' | 'planVersion' | 'pendingPlan' | 'pendingEffectiveAt' | 'pendingChangeVersionId'
+    >,
+    at: Date,
+): boolean {
     if (sub.pendingEffectiveAt === null || sub.pendingEffectiveAt > at) return false;
     if (sub.pendingPlan !== null && sub.pendingPlan !== sub.plan) return true;
     const next = sub.pendingChangeVersionId;

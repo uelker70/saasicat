@@ -209,6 +209,65 @@ describe('an add-on retirement whose replacement a booking’s plan holds alread
         assert.equal(coveredCount(after), 0);
     });
 
+    test('asks of the plan a retirement moves the subscription to where a change of rhythm alone lands before it', async () => {
+        // Standard v1 retires onto Standard v2, which holds reports, on 1 January 2027.
+        const standardWithReports = {
+            planVersionId: 'pv-standard-2',
+            planKey: 'STANDARD',
+            features: ['STANDARD_FEATURE', 'REPORTS'],
+        };
+        // A month earlier the subscription changes its rhythm, and stays on the version retired.
+        const rhythmAlone = {
+            pendingPlan: 'STANDARD',
+            pendingBillingCycle: 'YEARLY',
+            pendingEffectiveAt: new Date('2026-12-01T00:00:00.000Z'),
+            pendingChangeVersionId: null,
+        };
+        const { service } = retiring({
+            subscriptions: [subscriptionOf('t1', rhythmAlone), subscriptionOf('t2')],
+            notices: await toldOfAPlanRetirement(standardWithReports),
+        });
+
+        const preview = await service.preview(RETIRED.id, REPLACEMENT.id, NOW);
+
+        assert.equal(coveredCount(preview), 1);
+    });
+
+    test('asks of the version a change binds where it leaves the version a retirement told of, whatever the retirement moves to', async () => {
+        // The retirement would move it onto Standard v2 with reports; the change takes it to
+        // Business without them a month before, so the retirement no longer reaches it.
+        const standardWithReports = {
+            planVersionId: 'pv-standard-2',
+            planKey: 'STANDARD',
+            features: ['STANDARD_FEATURE', 'REPORTS'],
+        };
+        const businessWithoutReports = {
+            async findVersionById(id) {
+                return id === 'pv-business-1'
+                    ? { id, planId: 'BUSINESS', version: 1, features: ['BUSINESS_FEATURE'] }
+                    : null;
+            },
+            async findActivePlanVersion() {
+                return null;
+            },
+        };
+        const { service } = retiring({
+            subscriptions: [
+                subscriptionOf('t1', {
+                    ...movingToBusiness('pv-business-1'),
+                    pendingEffectiveAt: new Date('2026-12-01T00:00:00.000Z'),
+                }),
+                subscriptionOf('t2'),
+            ],
+            notices: await toldOfAPlanRetirement(standardWithReports),
+            plans: businessWithoutReports,
+        });
+
+        const preview = await service.preview(RETIRED.id, REPLACEMENT.id, NOW);
+
+        assert.equal(coveredCount(preview), 0);
+    });
+
     test('asks of the version a change scheduled by the date binds, and leaves out one whose version nothing reads, saying so once', async (t) => {
         const warned = t.mock.method(Logger.prototype, 'warn', () => {});
         const { service } = retiring({

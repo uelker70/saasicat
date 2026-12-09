@@ -3126,6 +3126,10 @@ _Tested by:_
         - never counts a version that holds no feature
         - in a trial, asks of the plan booked
         - asks of the plan a retirement told moves the subscription to by the date, not after it
+        - asks of the plan a retirement moves the subscription to where a change of rhythm alone
+          lands before it
+        - asks of the version a change binds where it leaves the version a retirement told of,
+          whatever the retirement moves to
         - asks of the version a change scheduled by the date binds, and leaves out one whose version
           nothing reads, saying so once
     - a notice to a booking whose plan and add-ons came to hold the replacement
