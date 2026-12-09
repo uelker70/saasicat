@@ -32,6 +32,7 @@
 
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type {
+    QuotedTaxView,
     BillingCycle,
     BundleCoverage,
     BundleRepository,
@@ -81,6 +82,8 @@ import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { computeProration, type ProrationDto } from './proration.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { SubscriberService } from '../subscriber/subscriber.service.js';
+import { shownTaxPeriod } from '../tax/tax-treatments.js';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
     type SelfServiceBlockedBundles,
@@ -102,8 +105,9 @@ export interface SubscriptionBundlePreviewIssue {
      * The values the sentence names, beside it rather than inside it — the same
      * contract `PlanChangePreviewIssue` carries, so one consumer mechanism
      * resolves the issues of both previews.
+     * A list of names (`missing`) is an array, as the write's refusal sends it.
      */
-    params?: Record<string, string | number>;
+    params?: Record<string, string | number | readonly string[]>;
     /** The names in `params` whose values are days (`writeDayParams`). */
     dayParams?: readonly string[];
 }
@@ -130,6 +134,17 @@ export interface SubscriptionBundlePreviewContext {
     billingCycle: BillingCycle;
     /** Subscription status (TRIAL/ACTIVE/...). No proration during TRIAL. */
     status: string;
+    /**
+     * When the trial ends, in a trial: the first period charged starts then,
+     * and its tax is decided over it. Left out, the first period from now.
+     */
+    trialEndsAt?: Date | null;
+    /**
+     * Whether the booking writes a contract, as the booking route decides it:
+     * only then does the tax adapter's refusal of the subscriber stand in its
+     * way. Left out, it does outside a trial.
+     */
+    writesAContract?: boolean;
     startedAt: Date | null;
     currentPeriodStart: Date | null;
     currentPeriodEnd: Date | null;
@@ -182,7 +197,8 @@ export interface RedundantFeatureHint {
  * what is left to pay once they are credited. Nothing ends where a blocker
  * refuses the booking.
  */
-export interface SubscriptionBundleAddPreviewDto extends Omit<AddOnsOfAPlanChange, 'warnings'> {
+export interface SubscriptionBundleAddPreviewDto
+    extends Omit<AddOnsOfAPlanChange, 'warnings'>, QuotedTaxView {
     action: 'add';
     bundle: BundlePreviewSnapshot;
     billingCycle: string;
@@ -273,6 +289,15 @@ export class SubscriptionBundlePreviewService {
         @Optional()
         @Inject(AddOnsBesideAChangeService)
         private readonly addOnBookings: AddOnsBesideAChangeService | null = null,
+        // The tax the tenant's subscriber is charged, which the preview states
+        // beside the amounts. Provided with contracts (`contractFreeze`), and
+        // without them there is no subscriber to decide it for.
+        @Optional()
+        @Inject(SubscriberService)
+        private readonly subscribers: Pick<
+            SubscriberService,
+            'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
+        > | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -426,6 +451,23 @@ export class SubscriptionBundlePreviewService {
                   })
                 : null;
 
+        // The tax the booking is charged at, over the period its first charge
+        // covers, and the adapter's refusal of the subscriber where the booking
+        // writes a contract — named here, before the tenant confirms.
+        const zone = installationZoneOf(this.settings);
+        const tax =
+            ctx.tenantId === undefined
+                ? undefined
+                : await this.subscribers?.quotedTaxFor(
+                      { tenantId: ctx.tenantId },
+                      proration
+                          ? { from: now, until: proration.periodEnd }
+                          : shownTaxPeriod(ctx.trialEndsAt ?? now, billingCycle, zone),
+                  );
+        const writesAContract = ctx.writesAContract ?? ctx.status !== 'TRIAL';
+        const refusal = tax && writesAContract ? this.subscribers!.refusalOfQuoted(tax) : null;
+        if (refusal) blockers.push(refusal);
+
         // What the booking charges now, less what the add-ons it holds whole
         // credit as they end — none where it is refused.
         const chargeNet = proration?.prorataDeltaNet ?? 0;
@@ -439,7 +481,7 @@ export class SubscriptionBundlePreviewService {
                           planFeatures: ctx.planFeatures,
                           billingCycle: planCycle,
                           at: now,
-                          zone: installationZoneOf(this.settings),
+                          zone,
                       },
                       bundleVersion.id,
                       chargeNet,
@@ -494,6 +536,14 @@ export class SubscriptionBundlePreviewService {
             blockers,
             warnings,
             ...addOnFields,
+            ...(tax && {
+                tax,
+                // One invoice: the booking's own charge, with no credit beside it.
+                dueGross:
+                    proration && blockers.length === 0 && addOnFields.addOnsEnding.length === 0
+                        ? this.subscribers!.grossOfOneInvoice(tax, addOnFields.dueNet)
+                        : null,
+            }),
         };
     }
 

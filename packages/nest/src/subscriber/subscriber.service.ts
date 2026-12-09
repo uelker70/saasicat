@@ -2,6 +2,7 @@ import {
     ConflictException,
     Inject,
     Injectable,
+    Logger,
     NotFoundException,
     Optional,
     UnprocessableEntityException,
@@ -9,6 +10,8 @@ import {
 import type {
     NewSubscriberDetails,
     PlanCatalogSettings,
+    QuotedTax,
+    QuotedTaxRefusal,
     SubscriberBusinessStatusResult,
     SubscriberContactChange,
     SubscriberContactField,
@@ -36,7 +39,13 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from '../billing/plan-catalog.module.js';
 import { codedError } from '../errors/coded-error.js';
 import { TAX_TREATMENTS_TOKEN } from '../tax/tax.tokens.js';
 import { assessNewSubscriber } from '../tax/assess-new-subscriber.js';
-import type { TaxPeriod, TaxTreatments } from '../tax/tax-treatments.js';
+import {
+    rateOfTheFile,
+    taxRefusalIn,
+    type TaxPeriod,
+    type TaxTreatments,
+} from '../tax/tax-treatments.js';
+import { refusalOfQuotedTax } from './quoted-tax-refusal.js';
 import { readinessOf, standingPeriod } from './subscriber-readiness.js';
 import {
     identityIncomplete,
@@ -81,6 +90,8 @@ export interface ContractParty {
  */
 @Injectable()
 export class SubscriberService {
+    private readonly logger = new Logger(SubscriberService.name);
+
     constructor(
         @Inject(SUBSCRIBER_REPOSITORY_TOKEN)
         private readonly repo: SubscriberRepository,
@@ -339,6 +350,116 @@ export class SubscriberService {
             this.taxes,
             standingPeriod(asOf, this.taxes.timeZone),
         );
+    }
+
+    /**
+     * The tax an amount the tenant confirms is charged at, for its subscriber
+     * as the record stands, over `period` — the period the invoice for that
+     * amount will cover, which a rate can depend on. Without a tax adapter the
+     * file's `vatRate`, without reading the subscriber. With one, `undecided`
+     * where the invoice address has gaps (the adapter is not asked), where the
+     * adapter supports no treatment, and for a tenant without a subscriber.
+     * Writes nothing; an adapter that fails rather than refuses fails this.
+     */
+    async quotedTaxFor(
+        subject: { tenantId: string } | { subscriberId: string },
+        period: TaxPeriod,
+        tx?: TransactionContext,
+    ): Promise<QuotedTax> {
+        return (await this.quotingFor(subject, tx))(period);
+    }
+
+    /**
+     * The same over each of `periods`, for amounts a page lists side by side —
+     * the subscriber read once, the adapter asked once per period. An entry is
+     * `undefined` where the adapter failed rather than refused: the list stays
+     * readable without its tax, and the failure is logged, never answered as
+     * net alone.
+     */
+    async quotedTaxesFor(
+        subject: { tenantId: string },
+        periods: readonly TaxPeriod[],
+    ): Promise<Array<QuotedTax | undefined>> {
+        if (periods.length === 0) return [];
+        const quote = await this.quotingFor(subject);
+        return periods.map((period) => {
+            try {
+                return quote(period);
+            } catch (error) {
+                this.logger.error(
+                    `The tax of tenant ${subject.tenantId} could not be decided for ` +
+                        `${period.from.toISOString()} to ${period.until.toISOString()}; ` +
+                        'the amounts listed are answered without it.',
+                    error instanceof Error ? error.stack : String(error),
+                );
+                return undefined;
+            }
+        });
+    }
+
+    /**
+     * How the tax of the subscriber is quoted over a period, read once: the
+     * file's rate, `undecided` before the adapter is asked, or the adapter's
+     * decision.
+     */
+    private async quotingFor(
+        subject: { tenantId: string } | { subscriberId: string },
+        tx?: TransactionContext,
+    ): Promise<(period: TaxPeriod) => QuotedTax> {
+        const taxes = this.taxes;
+        if (!taxes?.adapter) {
+            const fromTheFile: QuotedTax = {
+                basis: 'file',
+                rate: rateOfTheFile(this.settings).rate,
+            };
+            return () => fromTheFile;
+        }
+        const subscriber =
+            'tenantId' in subject
+                ? await this.repo.findByTenantId(subject.tenantId, tx)
+                : await this.repo.findById(subject.subscriberId, tx);
+        const missing = subscriber ? invoiceAddressGapsOf(subscriber) : [];
+        if (!subscriber || missing.length > 0) {
+            const undecided: QuotedTax = { basis: 'undecided', missing, refusal: null };
+            return () => undecided;
+        }
+        const origin = taxOriginOf(
+            subscriber,
+            await this.repo.findCurrentVatIdCheck(subscriber.id, tx),
+        );
+        return (period) => {
+            try {
+                const { treatment, rate } = taxes.decide(origin, period);
+                return treatment
+                    ? { basis: 'decided', kind: treatment.kind, rate }
+                    : { basis: 'file', rate };
+            } catch (error) {
+                const refusal = taxRefusalIn(error);
+                if (refusal === null) throw error;
+                return { basis: 'undecided', missing: [], refusal };
+            }
+        };
+    }
+
+    /**
+     * The gross of `net` charged as an invoice of its own at `tax`, by the
+     * adapter's rule the invoice computes its tax by — or `null` where nothing
+     * is added to it: a tax not decided by an adapter, a rate of `0`, or
+     * nothing charged. Only for an amount that is one invoice: two invoices
+     * each round their own tax.
+     */
+    grossOfOneInvoice(tax: QuotedTax, net: number): number | null {
+        if (tax.basis !== 'decided' || tax.rate <= 0 || net <= 0 || !this.taxes) return null;
+        return this.taxes.invoiceTax([{ net, rate: tax.rate }]).gross;
+    }
+
+    /**
+     * The refusal a contract for the subscriber meets where `tax` says why no
+     * treatment is decided for it (`refusalOfQuotedTax`), for a preview to
+     * name before the tenant confirms; `null` for any other tax.
+     */
+    refusalOfQuoted(tax: QuotedTax): QuotedTaxRefusal | null {
+        return refusalOfQuotedTax(tax, this.taxes?.adapter?.name ?? null);
     }
 
     /** The subscriber, refused with `SUBSCRIBER_NOT_FOUND` where there is none. */

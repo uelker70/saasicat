@@ -119,6 +119,7 @@ import { useTenantI18n } from '../tenant-i18n.js';
 import TenantButton from '../ui/TenantButton.vue';
 import TenantCardSection from '../ui/TenantCardSection.vue';
 import '../ui/tenant-ui.css';
+import { billingContactLabelOf } from './billing-contact-labels.js';
 
 // Whom the subscription is billed to. Shown only to a user the server lets see
 // it — anyone else gets a 403, and the card does not render. The tenant edits
@@ -226,15 +227,6 @@ const change = computed<TenantBillingContactChange>(() => {
     return named;
 });
 const changed = computed(() => Object.keys(change.value).length > 0);
-const LABEL_KEYS = {
-    addressLine1: 'billingDetailsAddressLine1',
-    addressLine2: 'billingDetailsAddressLine2',
-    postalCode: 'billingDetailsPostalCode',
-    city: 'billingDetailsCity',
-    country: 'billingDetailsCountry',
-    invoiceEmail: 'billingDetailsInvoiceEmail',
-} as const;
-
 // "Saved" and a refusal both describe the details as they were sent, not an
 // edit made after it: a field the person corrects is no longer marked invalid.
 function onEdit(): void {
@@ -244,7 +236,7 @@ function onEdit(): void {
 }
 
 function labelOf(field: TenantBillingContactField): string {
-    return i18n.value[LABEL_KEYS[field]];
+    return billingContactLabelOf(field, i18n.value);
 }
 
 async function onSave(): Promise<void> {

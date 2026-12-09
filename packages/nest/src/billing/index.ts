@@ -161,6 +161,11 @@ export { BundleRetirementSwitchService } from './bundle-retirement-switch.servic
 export { BundleRetirementReminderService } from './bundle-retirement-reminder.service.js';
 export { BundleVersionRetirementService } from './bundle-version-retirement.service.js';
 export { BundleVersionOfferService } from './bundle-version-offer.service.js';
+export {
+    AddOnListTaxService,
+    type AddOnListRow,
+    type AddOnListRowTaxed,
+} from './add-on-list-tax.service.js';
 export { BundleVersionSwitchService } from './bundle-version-switch.service.js';
 export {
     BundleVersionSwitchRunService,

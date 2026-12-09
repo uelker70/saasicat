@@ -237,11 +237,22 @@ export function taxRefusalOf(
         taxes.decide(origin, period);
         return null;
     } catch (error) {
-        if (!isTaxNotSupported(error)) throw error;
-        const response = (error as HttpException).getResponse() as {
-            params?: { reason?: unknown };
-        };
-        const reason = response.params?.reason;
-        return typeof reason === 'string' ? reason : '';
+        const refusal = taxRefusalIn(error);
+        if (refusal === null) throw error;
+        return refusal;
     }
+}
+
+/**
+ * The adapter's sentence where `error` is its refusal of a case
+ * (`TaxTreatments.decide`), or `null` for any other error.
+ */
+export function taxRefusalIn(error: unknown): string | null {
+    if (!isTaxNotSupported(error)) return null;
+    // SAFETY: `isTaxNotSupported` is true only for an `HttpException`.
+    const response = (error as HttpException).getResponse() as {
+        params?: { reason?: unknown };
+    };
+    const reason = response.params?.reason;
+    return typeof reason === 'string' ? reason : '';
 }

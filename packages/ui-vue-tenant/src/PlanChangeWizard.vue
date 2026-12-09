@@ -304,6 +304,7 @@
                             {{ formatCurrency(recurringPriceNet) }} {{ recurringCycleLabel }}
                         </strong>
                     </div>
+                    <TaxNote :view="preview" :i18n="i18n" :format-currency="formatCurrency" />
                 </div>
 
                 <div v-if="submitError" class="sp-wizard__error sp-wizard__error--spaced">
@@ -345,6 +346,7 @@ import LimitsRow from './LimitsRow.vue';
 import { messageParts, type MessagePart } from './message-parts.js';
 import { writeDay } from './day-as-instant.js';
 import AddOnCredits from './plan/AddOnCredits.vue';
+import TaxNote from './plan/TaxNote.vue';
 import { HINTS_THE_ADD_ON_LINES_SAY } from './plan/add-on-credits.js';
 import PlanCycleToggle from './plan/PlanCycleToggle.vue';
 import PlanGrid from './plan/PlanGrid.vue';
@@ -738,7 +740,7 @@ async function loadPreview(): Promise<void> {
     } catch (err) {
         if (request !== latestPreviewRequest) return;
         preview.value = null;
-        previewError.value = refusalMessage(err, props.i18n.issueMessages, props.formatDate);
+        previewError.value = refusalMessage(err, props.i18n, props.formatDate);
     } finally {
         if (request === latestPreviewRequest) previewLoading.value = false;
     }
@@ -791,7 +793,7 @@ async function submit() {
             void loadPreview();
             return;
         }
-        submitError.value = refusalMessage(err, props.i18n.issueMessages, props.formatDate);
+        submitError.value = refusalMessage(err, props.i18n, props.formatDate);
         submitBlockers.value = refusalBlockersOf(err);
     } finally {
         submitting.value = false;
@@ -843,7 +845,7 @@ function issueKey(issue: PlanChangePreviewIssueShape, index: number): string {
 // them, with nowhere to say otherwise. Now both come out of one object, so
 // they cannot disagree.
 function issueText(issue: PlanChangePreviewIssueShape): string {
-    return issueSentence(issue, props.i18n.issueMessages, props.formatDate);
+    return issueSentence(issue, props.i18n, props.formatDate);
 }
 </script>
 

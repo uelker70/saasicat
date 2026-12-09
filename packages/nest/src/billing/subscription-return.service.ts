@@ -60,6 +60,7 @@ import {
     type CreateSubscriptionContractData,
     type PlanCatalogSettings,
     type PlanRepository,
+    type QuotedTax,
     type SelfServiceBlockedPlans,
     type SubscriptionContractPriceSnapshot,
     type SubscriptionEnd,
@@ -83,6 +84,7 @@ import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { codedError } from '../errors/coded-error.js';
 import { PaymentGatewayRegistry } from '../payments/payment-gateway-registry.js';
 import { SubscriberPaymentMethodService } from '../payments/subscriber-payment-method.service.js';
+import { SubscriberService } from '../subscriber/subscriber.service.js';
 import { agreementNamed } from '../subscription-contract/contract-agreement.js';
 import {
     SubscriptionContractService,
@@ -174,6 +176,12 @@ export interface SubscriptionReturnTerms extends SubscriptionReturned {
     readonly cancellationNoticeDays: number;
     /** Whether a payment method has to be entered first (`TENANT_RETURN_PAYMENT_METHOD_REQUIRED`). */
     readonly paymentMethodRequired: boolean;
+    /**
+     * The tax its first period is charged at, as `price` is decided: the kind
+     * beside the rate, which a rate of 0 does not tell. Left out where no
+     * subscriber service is wired, as without contracts.
+     */
+    readonly tax?: QuotedTax;
 }
 
 /** The checkout offer whose conclusion took a tenant back, as the audit names it. */
@@ -343,6 +351,15 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         @Optional()
         @Inject(TenantAccessService)
         private readonly access: TenantAccessService | null = null,
+        // The tax the tenant's subscriber is charged, which the preview states
+        // beside the price. Provided with contracts (`contractFreeze`), and
+        // without them there is no subscriber to decide it for.
+        @Optional()
+        @Inject(SubscriberService)
+        private readonly subscribers: Pick<
+            SubscriberService,
+            'quotedTaxFor' | 'refusalOfQuoted'
+        > | null = null,
     ) {}
 
     onModuleInit(): void {
@@ -377,12 +394,24 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             return { refusal: returnable.refusal, deletesOn: standing.end?.deletesOn ?? null };
         }
         const returned = await this.subscriptionChosen(choice, now);
-        const blockers = await this.blockersOf(tenantId, returned, now);
+        // The refusal of the subscriber the contract would meet stands beside
+        // the others, named before the tenant confirms rather than refusing
+        // the preview; the return itself meets it as its contract is written.
+        const tax = await this.subscribers?.quotedTaxFor(
+            { tenantId },
+            { from: returned.periodStart, until: returned.periodEnd },
+        );
+        const refusal = tax ? this.subscribers?.refusalOfQuoted(tax) : null;
+        const blockers = [
+            ...(await this.blockersOf(tenantId, returned, now)),
+            ...(refusal ? [refusal] : []),
+        ];
         const contract = blockers.length > 0 ? null : await this.contractOf(tenantId, returned);
         return {
             refusal: null,
             deletesOn: returnable.end.deletesOn,
             ...returned,
+            ...(tax && { tax }),
             blockers,
             price: contract?.priceSnapshot ?? null,
             cancellationNoticeDays: agreementNamed(this.settings, choice.billingCycle, now)

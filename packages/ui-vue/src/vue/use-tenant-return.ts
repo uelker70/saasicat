@@ -14,6 +14,7 @@
 
 import type {
     CalendarDay,
+    QuotedTax,
     SubscriptionContractPriceSnapshot,
     SubscriptionReturnRefusal,
     WithDays,
@@ -64,6 +65,11 @@ export type SubscriptionReturnTermsShape = SubscriptionReturnedShape & {
      * contracts, and while a blocker stands in the way.
      */
     price: SubscriptionContractPriceSnapshot | null;
+    /**
+     * The tax the new contract is charged at over its first period; left out
+     * by a server that does not state it.
+     */
+    tax?: QuotedTax;
     /** The days of notice a cancellation of the new subscription is owed. */
     cancellationNoticeDays: number;
     /** Whether a payment method has to be entered before the return is taken out. */

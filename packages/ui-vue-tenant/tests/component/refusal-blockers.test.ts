@@ -53,6 +53,21 @@ describe('the reasons a refusal lists', () => {
         expect(reason?.params).toEqual({ used: 6 });
     });
 
+    test('keep a list of names, such as the fields still missing, and no other list', () => {
+        const [reason] = refusalBlockersOf(
+            refused({
+                blockers: [
+                    {
+                        code: 'SUBSCRIBER_IDENTITY_INCOMPLETE',
+                        message: 'Incomplete.',
+                        params: { missing: ['city', 'country'], counts: [1, 2] },
+                    },
+                ],
+            }),
+        );
+        expect(reason?.params).toEqual({ missing: ['city', 'country'] });
+    });
+
     for (const [why, body] of [
         ['a refusal without blockers', { code: 'PLAN_CHANGE_BLOCKED' }],
         ['blockers that are no list', { blockers: 'over the limit' }],

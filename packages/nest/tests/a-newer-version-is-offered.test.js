@@ -17,6 +17,7 @@ import {
     VersionOfferService,
 } from '../dist/billing/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
+import { FakeSubscriberRepository } from '../dist/testing/index.js';
 import { GUARDS, bootable } from './helpers/operator-routes.js';
 import {
     BOUND,
@@ -313,6 +314,9 @@ describe('GET billing/version-offer', () => {
                 ...options.tenantBilling.contractFreeze,
                 subscriptionContractRepository:
                     persistence.entitlement.subscriptionContractRepository,
+                // The offer states the tax of the tenant's subscriber, so the
+                // store it is read from answers: here, with none.
+                subscriberRepository: new FakeSubscriberRepository(),
             },
             subscriptionUsagePort: {
                 findForTenant: async (tenantId) => (tenantId === 't1' ? subscription() : null),

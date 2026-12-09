@@ -212,6 +212,7 @@ import type {
     BundleVersionOfferWithDays,
     BundleVersionRetiredNoticeWithDays,
     CalendarDay,
+    QuotedTaxBlockersView,
 } from '@saasicat/core';
 import { writeDay } from '../day-as-instant.js';
 import {
@@ -312,12 +313,12 @@ interface BookedRow {
     canceledUntilDay: CalendarDay | null;
     /** The retirement of the version booked, as the subscriber was told it; null where none stands. */
     retirement: BundleVersionRetiredNoticeWithDays | null;
-    /** What switching to its replacement now costs, where the booking may; null where it may not. */
-    retirementSwitch: BundleRetirementSwitchTerms | null;
+    /** What switching to its replacement now costs, and its tax, where the booking may; null where it may not. */
+    retirementSwitch: (BundleRetirementSwitchTerms & QuotedTaxBlockersView) | null;
     /** The day the booking's next period starts: when a price that is not held applies. */
     nextPeriodStartDay: CalendarDay | null;
-    /** A newer version offered beside the booking; null where there is none it could take. */
-    offer: BundleVersionOfferWithDays | null;
+    /** A newer version offered beside the booking, and its tax; null where there is none it could take. */
+    offer: (BundleVersionOfferWithDays & QuotedTaxBlockersView) | null;
     /** The version a switch taken for the end of its term moves it to, and from which day; null where none. */
     pendingVersion: number | null;
     pendingVersionDay: CalendarDay | null;

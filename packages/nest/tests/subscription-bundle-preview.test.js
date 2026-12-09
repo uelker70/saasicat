@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 
 import { SubscriptionBundlePreviewService } from '../dist/billing/index.js';
 import { FakeBundleRepository, FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
+import { anAccount, line as journalLine } from './helpers/charge-journal.js';
+import {
+    anInvoicingInstallation,
+    invoicingAdapter,
+    line as invoicedLine,
+} from './helpers/invoice-run.js';
+import { unsupportedTaxCase } from './helpers/tax-adapter.js';
 
 // SubscriptionBundlePreviewService (#37) — add/cancel preview with
 // proration (shared computeProration helper), redundancy hint
@@ -648,5 +655,192 @@ describe('what a cancellation preview quotes', () => {
             dto.warnings.some((w) => w.code === 'MINIMUM_TERM_BINDS'),
             `expected the term warning, got ${JSON.stringify(dto.warnings)}`,
         );
+    });
+});
+
+/**
+ * The preview over the subscribers of an installation that invoices, with the
+ * subscriber of `tenant-a` of `details`, and `addOns` as what a booking does
+ * to the add-ons running beside it; `installation` where the test invoices
+ * what the booking charges.
+ */
+async function previewStatingTax({
+    details = {},
+    adapter = invoicingAdapter(),
+    addOns,
+    installation = anInvoicingInstallation({ adapter }),
+} = {}) {
+    await installation.aSubscriber('tenant-a', details);
+    return new SubscriptionBundlePreviewService(
+        subBundleRepo,
+        bundleRepo,
+        null,
+        null,
+        {},
+        { timeZone: 'Europe/Berlin' },
+        null,
+        addOns ? { ofBooking: async () => addOns } : null,
+        installation.subscribers,
+    );
+}
+
+/** What a booking does where it ends DMS and credits 4.00 of it. */
+const ENDS_DMS = {
+    addOnsEnding: [
+        {
+            subscriptionBundleId: 'sb-dms',
+            bundleName: 'DMS',
+            coveredBy: 'B1',
+            creditNet: 4,
+            endsAt: NOW,
+        },
+    ],
+    addOnsOverlapping: [],
+    addOnsKeptForTheirQuota: [],
+    creditCurrency: 'EUR',
+    dueNet: 11,
+    creditToAccountNet: 0,
+    warnings: [],
+};
+
+describe('a booking states the tax it is charged at', () => {
+    test('the rate decided for the subscriber, and the gross of the one invoice of its first charge', async () => {
+        const bv = await createPublishedBundle({ key: 'B1', monthlyNet: '31.00' });
+        const preview = await previewStatingTax();
+
+        const dto = await preview.previewAdd(
+            { ...CTX, tenantId: 'tenant-a' },
+            { bundleVersionId: bv.id },
+            NOW,
+        );
+
+        assert.deepEqual(dto.tax, { basis: 'decided', kind: 'standard', rate: 19 });
+        assert.deepEqual([dto.dueNet, dto.dueGross], [15, 17.85]);
+    });
+
+    test('the gross it states is the gross of the invoice its first charge is on: 15.00 at 19 % is 17.85', async () => {
+        const bv = await createPublishedBundle({ key: 'B1', monthlyNet: '31.00' });
+        const installation = anInvoicingInstallation({ adapter: invoicingAdapter() });
+        const preview = await previewStatingTax({ installation });
+
+        const dto = await preview.previewAdd(
+            { ...CTX, tenantId: 'tenant-a' },
+            { bundleVersionId: bv.id },
+            NOW,
+        );
+        // The booking as the journal charges it: from the day it is booked to
+        // the end of the plan's period, under the contract that names it.
+        const account = anAccount({
+            subscription: {
+                currentPeriodStart: CTX.currentPeriodStart,
+                currentPeriodEnd: CTX.currentPeriodEnd,
+            },
+        });
+        await account.contract({
+            effectiveFrom: NOW,
+            lineItems: [
+                journalLine('plan', 'STANDARD', 49),
+                journalLine('bundle', 'B1', 31, { sourceVersionId: bv.id }),
+            ],
+        });
+        account.book({
+            bundleVersionId: bv.id,
+            startedAt: NOW,
+            currentPeriodStart: NOW,
+            currentPeriodEnd: CTX.currentPeriodEnd,
+            createdAt: NOW,
+        });
+        await account.charge(NOW);
+        const booked = account.ledger.rows.filter((row) => row.origin === 'bundleBooking');
+        assert.equal(booked.length, 1, 'the booking was charged once');
+        const [charge] = booked;
+        const subscriber = await installation.subscriberRepository.findByTenantId('tenant-a');
+        const contract = await installation.aContract(subscriber, {
+            lineItems: [invoicedLine('bundle', 'B1', 31)],
+        });
+        installation.charge(contract, 'bundle', {
+            origin: charge.origin,
+            periodStart: charge.periodStart,
+            periodEnd: charge.periodEnd,
+            amountNet: charge.amountNet,
+            bookedAt: charge.bookedAt,
+            createdAt: charge.bookedAt,
+        });
+        assert.deepEqual(await installation.run(new Date('2026-05-17T09:00:00.000Z')), {
+            issued: 1,
+            held: 0,
+            failed: 0,
+        });
+        const [invoice] = installation.store.invoices;
+
+        assert.deepEqual([dto.dueNet, dto.dueGross], [15, 17.85]);
+        assert.deepEqual([invoice.totalNet, invoice.totalGross], [dto.dueNet, dto.dueGross]);
+    });
+
+    test('where it credits an add-on it ends, the rate and no gross', async () => {
+        const bv = await createPublishedBundle({ key: 'B1', monthlyNet: '31.00' });
+        const preview = await previewStatingTax({ addOns: ENDS_DMS });
+
+        const dto = await preview.previewAdd(
+            { ...CTX, tenantId: 'tenant-a' },
+            { bundleVersionId: bv.id },
+            NOW,
+        );
+
+        assert.equal(dto.addOnsEnding.length, 1);
+        assert.equal(dto.tax.rate, 19);
+        assert.equal(dto.dueGross, null);
+    });
+
+    test('a subscriber the adapter cannot treat: the refusal its contract would meet is a blocker', async () => {
+        const bv = await createPublishedBundle({ key: 'B1' });
+        const preview = await previewStatingTax({ details: { country: 'FR' } });
+
+        const dto = await preview.previewAdd(
+            { ...CTX, tenantId: 'tenant-a' },
+            { bundleVersionId: bv.id },
+            NOW,
+        );
+
+        assert.equal(dto.tax.refusal, 'A consumer outside Germany is not supported.');
+        assert.deepEqual(dto.blockers, [unsupportedTaxCase().getResponse()]);
+        assert.equal(dto.dueGross, null);
+    });
+
+    test('in a trial, or wherever the booking writes no contract, the refusal blocks nothing', async () => {
+        const bv = await createPublishedBundle({ key: 'B1' });
+        const preview = await previewStatingTax({ details: { country: 'FR' } });
+
+        const inTrial = await preview.previewAdd(
+            { ...CTX, tenantId: 'tenant-a', status: 'TRIAL', trialEndsAt: CTX.currentPeriodEnd },
+            { bundleVersionId: bv.id },
+            NOW,
+        );
+        const noContract = await preview.previewAdd(
+            { ...CTX, tenantId: 'tenant-a', writesAContract: false },
+            { bundleVersionId: bv.id },
+            NOW,
+        );
+
+        assert.deepEqual(inTrial.blockers, []);
+        assert.equal(inTrial.dueGross, null);
+        assert.deepEqual(noContract.blockers, []);
+    });
+
+    test('without the tenant, or without subscribers, it states neither', async () => {
+        const bv = await createPublishedBundle({ key: 'B1' });
+        const preview = await previewStatingTax();
+
+        const noTenant = await preview.previewAdd(CTX, { bundleVersionId: bv.id }, NOW);
+        const noSubscribers = await buildService().previewAdd(
+            { ...CTX, tenantId: 'tenant-a' },
+            { bundleVersionId: bv.id },
+            NOW,
+        );
+
+        for (const dto of [noTenant, noSubscribers]) {
+            assert.equal('tax' in dto, false);
+            assert.equal('dueGross' in dto, false);
+        }
     });
 });

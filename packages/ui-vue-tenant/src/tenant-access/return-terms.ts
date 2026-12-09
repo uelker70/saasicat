@@ -22,12 +22,18 @@ import type {
 import { writeDay } from '../day-as-instant.js';
 import type { TenantPlanSectionI18n } from '../default-i18n.js';
 import { messageText } from '../message-parts.js';
-import { refusalBlockersOf, refusalMessage, refusalOf } from '../refusal-of.js';
+import { chargesARate } from '../plan/tax-note.js';
+import {
+    refusalBlockersOf,
+    refusalMessage,
+    refusalOf,
+    type IssueSentenceI18n,
+} from '../refusal-of.js';
 
 type ReturnTexts = Pick<
     TenantPlanSectionI18n,
-    | 'returnPriceGross'
     | 'returnPriceNet'
+    | 'returnPriceWithTax'
     | 'returnPeriod'
     | 'returnNotice'
     | 'returnNoNotice'
@@ -37,6 +43,8 @@ type ReturnTexts = Pick<
     | 'returnUnpaidStays'
     | 'wizardPriceUnitMonthly'
     | 'wizardPriceUnitYearly'
+    | 'wizardConfirmPerCycleMonthly'
+    | 'wizardConfirmPerCycleYearly'
     | 'issueMessages'
 >;
 
@@ -44,14 +52,18 @@ type ReturnTexts = Pick<
 export interface ReturnFormats {
     formatDate: (iso: string) => string;
     formatCurrency: (amount: number) => string;
-    /** The BCP-47 tag a rate is written by. */
-    intlLocale: string;
 }
 
 /** The sentences the terms of a return are stated in, one per line. */
 export interface ReturnTermsLines {
-    /** One period's price; `null` where neither the contract nor the catalogue names one. */
+    /** One period's price, net; `null` where neither the contract nor the catalogue names one. */
     price: string | null;
+    /**
+     * The same period with its tax, the contract's gross; `null` where the
+     * tax of the contract adds no rate (`chargesARate`) or no contract is
+     * composed. Which tax it is, is the tax note's to say.
+     */
+    gross: string | null;
     period: string;
     notice: string;
     deletion: string;
@@ -84,8 +96,9 @@ export function returnRefusalSentence(
 
 /**
  * The terms of `terms`, one sentence each. The price is the new contract's,
- * gross beside net; where the installation keeps no contract, the catalogue's
- * net price for the rhythm, `catalogueNet`.
+ * net, with its gross beneath where its tax adds a rate; where the
+ * installation keeps no contract, the catalogue's net price for the rhythm,
+ * `catalogueNet`.
  */
 export function returnTermsLines(
     terms: SubscriptionReturnTermsShape,
@@ -96,21 +109,22 @@ export function returnTermsLines(
 ): ReturnTermsLines {
     const unit = unitOf(terms.billingCycle, texts);
     const { price } = terms;
-    const rate = new Intl.NumberFormat(formats.intlLocale);
+    const net = price?.totalNet ?? catalogueNet;
     return {
-        price: price
-            ? messageText(texts.returnPriceGross, {
-                  net: formats.formatCurrency(price.totalNet),
-                  gross: formats.formatCurrency(price.totalGross),
-                  vatRate: rate.format(price.vatRate),
-                  unit,
-              })
-            : catalogueNet === null
-              ? null
-              : messageText(texts.returnPriceNet, {
-                    net: formats.formatCurrency(catalogueNet),
-                    unit,
-                }),
+        price:
+            net === null
+                ? null
+                : messageText(texts.returnPriceNet, { net: formats.formatCurrency(net), unit }),
+        gross:
+            price && chargesARate(terms.tax)
+                ? messageText(texts.returnPriceWithTax, {
+                      gross: formats.formatCurrency(price.totalGross),
+                      per:
+                          terms.billingCycle === 'YEARLY'
+                              ? texts.wizardConfirmPerCycleYearly
+                              : texts.wizardConfirmPerCycleMonthly,
+                  })
+                : null,
         period: messageText(texts.returnPeriod, {
             start: writeDay(formats.formatDate, terms.periodStartDays.from),
             end: writeDay(formats.formatDate, terms.periodEndDays.until),
@@ -174,12 +188,12 @@ export interface ReturnRefused {
 /** `err`, a refused return, in the reader's language, each day it names written as a day. */
 export function returnRefused(
     err: unknown,
-    texts: Pick<ReturnTexts, 'issueMessages'>,
+    texts: IssueSentenceI18n,
     formatDate: (iso: string) => string,
 ): ReturnRefused {
     const carried = refusalOf(err)?.preview;
     return {
-        sentence: refusalMessage(err, texts.issueMessages, formatDate),
+        sentence: refusalMessage(err, texts, formatDate),
         blockers: refusalBlockersOf(err),
         standing: isTerms(carried) ? carried : null,
     };

@@ -22,6 +22,8 @@ import {
     type BundleVersionSwitchWithDays,
     type CalendarDay,
     type DaysAround,
+    type QuotedTaxBlockersView,
+    type QuotedTaxView,
     type SubscriptionBundleDays,
     type SubscriptionUsageDays,
     type VersionOfferWithDays,
@@ -119,7 +121,7 @@ export interface UsageSnapshotShape extends SubscriptionUsageDays {
      * could. Null where it could not: no retirement pending, a trial, or
      * something outstanding.
      */
-    retirementSwitch: (RetirementSwitchTerms & AddOnsOfAChangeShape) | null;
+    retirementSwitch: (RetirementSwitchTerms & AddOnsOfAChangeShape & QuotedTaxBlockersView) | null;
     limits: {
         plan: string;
         quotas: Record<string, number>;
@@ -177,8 +179,11 @@ export interface PackageSnapshotShape {
 export interface PlanChangePreviewIssueShape {
     code: string;
     message: string;
-    /** The values the sentence names, beside it rather than inside it. */
-    params?: Record<string, string | number>;
+    /**
+     * The values the sentence names, beside it rather than inside it — a list
+     * where the sentence names several, such as the fields still `missing`.
+     */
+    params?: Record<string, string | number | readonly string[]>;
     /** The names in `params` whose values are days (`writeDayParams`). */
     dayParams?: readonly string[];
 }
@@ -249,7 +254,14 @@ export interface AddOnsOfAChangeShape {
     creditToAccountNet?: number;
 }
 
-export interface PlanChangePreviewShape extends AddOnsOfAChangeShape {
+/**
+ * A newer version of the plan offered beside it, as `GET billing/version-offer`
+ * answers: the offer, the tax taking it is charged at and what refuses it for
+ * that tax. Both are left out by a server that does not state them.
+ */
+export type VersionOfferShape = VersionOfferWithDays & QuotedTaxBlockersView;
+
+export interface PlanChangePreviewShape extends AddOnsOfAChangeShape, QuotedTaxView {
     changeType: 'UPGRADE' | 'DOWNGRADE' | 'CYCLE_CHANGE' | 'NOOP';
     /**
      * The two answers `changeType` collapses into one.
@@ -398,16 +410,19 @@ export interface SubscriptionBundleShape extends SubscriptionBundleDays {
     /**
      * What switching to the replacement now would cost, where the booking may
      * (`retirement` stands, after the trial, nothing changing the plan before
-     * the date); null where it may not. Optional as `retirement` is.
+     * the date); null where it may not. Optional as `retirement` is. A server
+     * that states the tax of the switch says it beside the terms, with what
+     * refuses the switch for the tax of the subscriber.
      */
-    retirementSwitch?: BundleRetirementSwitchTerms | null;
+    retirementSwitch?: (BundleRetirementSwitchTerms & QuotedTaxBlockersView) | null;
     /**
      * A newer version of the add-on, offered beside the booking where it could
      * take it; null where there is none. It stands beside a retirement's
      * notice. Optional because a platform that does not read bookings in
-     * tenant billing answers without it.
+     * tenant billing answers without it. A server that states the tax taking
+     * it is charged at says it beside the offer, with what refuses taking it.
      */
-    offer?: BundleVersionOfferWithDays | null;
+    offer?: (BundleVersionOfferWithDays & QuotedTaxBlockersView) | null;
     /**
      * A switch to a newer version taken for the end of the booking's term: the
      * version it continues on, and from when. Optional because an adapter
@@ -421,9 +436,10 @@ export interface SubscriptionBundleShape extends SubscriptionBundleDays {
      * What undoing this booking's cancellation now does to the add-ons beside
      * it: which end, with what each credits — nothing is charged again, so
      * the credits go to the account. Null where there is no cancellation still
-     * to land; optional because a server predating it answers without.
+     * to land; optional because a server predating it answers without. A
+     * server that states the tax of the credits says it beside them.
      */
-    reactivation?: AddOnsOfAChangeShape | null;
+    reactivation?: (AddOnsOfAChangeShape & QuotedTaxBlockersView) | null;
 }
 
 /**
@@ -480,8 +496,11 @@ export interface CancellationResultShape {
 export interface BundlePreviewIssueShape {
     code: string;
     message: string;
-    /** The values the sentence names, beside it rather than inside it. */
-    params?: Record<string, string | number>;
+    /**
+     * The values the sentence names, beside it rather than inside it — a list
+     * where the sentence names several, such as the fields still `missing`.
+     */
+    params?: Record<string, string | number | readonly string[]>;
     /** The names in `params` whose values are days (`writeDayParams`). */
     dayParams?: readonly string[];
 }
@@ -508,7 +527,7 @@ export interface RedundantFeatureHintShape {
  * Beside it, what the booking does to the add-ons running: each it ends with
  * what that credits, each that runs on paid twice, and what is left to pay.
  */
-export interface BundleAddPreviewShape extends AddOnsOfAChangeShape {
+export interface BundleAddPreviewShape extends AddOnsOfAChangeShape, QuotedTaxView {
     action: 'add';
     bundle: BundlePreviewSnapshotShape;
     billingCycle: string;
@@ -680,7 +699,7 @@ export interface UseTenantBillingResult {
      * bound to, or `null` where there is none it could take. Classified against
      * the version bound, with the moment a switch taken now would take effect.
      */
-    loadVersionOffer: () => Promise<VersionOfferWithDays | null>;
+    loadVersionOffer: () => Promise<VersionOfferShape | null>;
     /**
      * Takes the offer of `planVersionId` — the version the page showed — and
      * reloads. `addOnsEnding` are the ids of the add-ons the page said end
@@ -1006,10 +1025,8 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         await reload();
     }
 
-    async function loadVersionOffer(): Promise<VersionOfferWithDays | null> {
-        const { offer } = await fetchOrThrow<{ offer: VersionOfferWithDays | null }>(
-            '/version-offer',
-        );
+    async function loadVersionOffer(): Promise<VersionOfferShape | null> {
+        const { offer } = await fetchOrThrow<{ offer: VersionOfferShape | null }>('/version-offer');
         return offer;
     }
 

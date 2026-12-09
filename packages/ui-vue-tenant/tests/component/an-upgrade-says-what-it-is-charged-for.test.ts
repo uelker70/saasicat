@@ -420,6 +420,44 @@ describe('a change says which add-ons it ends and what it credits for them', () 
 });
 
 // @requirement SC-CHG-029 — A plan change made now ends each add-on the new plan includes, and credits its rest
+describe('the confirmation says once what tax the change is charged at', () => {
+    test('the rate, and the gross due today, beneath the amounts', async () => {
+        const { toConfirmation } = await atThePreview({
+            ...IMMEDIATE_UPGRADE,
+            tax: { basis: 'decided', kind: 'standard', rate: 19 },
+            dueGross: 29.75,
+        });
+
+        const text = (await toConfirmation()).textContent ?? '';
+        expect(timesSaid(text, 'All amounts are net, plus 19 % VAT.')).toBe(1);
+        expect(text).toContain('Due today including VAT: € 29.75');
+    });
+
+    test('in German, a reverse charge: who owes the tax, and no gross', async () => {
+        const { toConfirmation } = await atThePreview(
+            {
+                ...IMMEDIATE_UPGRADE,
+                tax: { basis: 'decided', kind: 'reverse-charge', rate: 0 },
+                dueGross: null,
+            },
+            { locale: 'de' },
+        );
+
+        const text = (await toConfirmation()).textContent ?? '';
+        expect(timesSaid(text, de.taxNoteByKind['reverse-charge'])).toBe(1);
+        expect(text).not.toContain('0 %');
+        expect(text).not.toContain('Heute fällig mit Umsatzsteuer');
+    });
+
+    test('from a server that states no tax: the amounts are net, and nothing more', async () => {
+        const { toConfirmation } = await atThePreview(IMMEDIATE_UPGRADE);
+
+        const text = (await toConfirmation()).textContent ?? '';
+        expect(timesSaid(text, 'All amounts are net.')).toBe(1);
+        expect(text).not.toContain('VAT');
+    });
+});
+
 describe('a change refused because the subscription moved meanwhile', () => {
     // An add-on the preview said would end was cancelled, or ended, between the
     // preview and the click. The server changes nothing and answers

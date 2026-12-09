@@ -13,6 +13,7 @@ import type {
     PlanCatalogSettings,
     PlanDef,
     PlanRepository,
+    QuotedTaxView,
     SubscriptionBundleRepository,
     SubscriptionContractRepository,
     SubscriptionUsagePort,
@@ -20,6 +21,8 @@ import type {
     UsageSnapshotPort,
 } from '@saasicat/core';
 import { BILLING_ERROR_CODES, assertBillingCycle, installationZoneOf } from '@saasicat/core';
+import { SubscriberService } from '../subscriber/subscriber.service.js';
+import { shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
@@ -138,13 +141,20 @@ export interface PlanChangePreviewIssue {
      * sentence — it would have to parse English prose for the numbers. Every
      * template in the shipped catalogues names only what appears here, and
      * `preview-issues-are-translatable.test.js` holds that.
+     * A list of names (`missing`) is an array, as the write's refusal sends it.
      */
-    params?: Record<string, string | number>;
+    params?: Record<string, string | number | readonly string[]>;
     /** The names in `params` whose values are days (`writeDayParams`). */
     dayParams?: readonly string[];
 }
 
-export interface PlanChangePreviewDto {
+/**
+ * A plan change as the tenant is shown it before confirming. Its tax
+ * (`QuotedTaxView`) is decided over the period the change is invoiced for: the
+ * one its charge covers where it is made now, otherwise the first period after
+ * it takes effect, or after the trial.
+ */
+export interface PlanChangePreviewDto extends QuotedTaxView {
     changeType: PlanChangeType;
     /**
      * The two answers `changeType` collapses into one.
@@ -324,6 +334,15 @@ export class PlanChangePreviewService {
         @Optional()
         @Inject(SubscriberChargeService)
         private readonly charges: SubscriberChargeService | null = null,
+        // The tax the tenant's subscriber is charged, which the preview states
+        // beside the amounts. Provided with contracts (`contractFreeze`), and
+        // without them there is no subscriber to decide it for.
+        @Optional()
+        @Inject(SubscriberService)
+        private readonly subscribers: Pick<
+            SubscriberService,
+            'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
+        > | null = null,
     ) {}
 
     async preview(
@@ -639,6 +658,19 @@ export class PlanChangePreviewService {
             );
         }
 
+        // The tax the change is charged at, and the adapter's refusal of the
+        // subscriber as the contract the change ends in would meet it — named
+        // here, before the tenant confirms. A change made in a trial ends in no
+        // contract, and nothing refuses it.
+        const zone = installationZoneOf(this.settings);
+        const tax = await this.subscribers?.quotedTaxFor(
+            { tenantId },
+            taxPeriodOfPlanChange({ proration, effectiveAt, sub, now, targetCycle, zone }),
+        );
+        const endsInAContract = !(isImmediate && ctx.status === 'TRIAL');
+        const refusal = tax && endsInAContract ? this.subscribers!.refusalOfQuoted(tax) : null;
+        if (refusal) blockers.push(refusal);
+
         // The add-ons the target holds whole end with a change made now, and
         // their rest is set off against what it costs; one that waits for the
         // end of the term names those that will end when it takes effect, and
@@ -670,7 +702,7 @@ export class PlanChangePreviewService {
                           keepsVersion: targetPlan === sub.plan,
                           at: changeLandsAt,
                           chargeNet,
-                          zone: installationZoneOf(this.settings),
+                          zone,
                       },
                   )
                 : noAddOnsOf(chargeNet);
@@ -708,6 +740,14 @@ export class PlanChangePreviewService {
             creditCurrency: addOns.creditCurrency,
             dueNet: addOns.dueNet,
             creditToAccountNet: addOns.creditToAccountNet,
+            ...(tax && {
+                tax,
+                // One invoice: the change's own charge, with no credit beside it.
+                dueGross:
+                    proration && blockers.length === 0 && addOns.addOnsEnding.length === 0
+                        ? this.subscribers!.grossOfOneInvoice(tax, addOns.dueNet)
+                        : null,
+            }),
         };
     }
 
@@ -969,6 +1009,28 @@ function planNotInCatalog(planKey: string): NotFoundException {
         message: `Plan "${planKey}" is not in the catalog`,
         params: { planKey },
     });
+}
+
+/**
+ * The period the invoice for a plan change covers, which its rate is decided
+ * over: for a change charged now, the period its charge covers — from now to
+ * the end of the period it runs inside, or the period a longer rhythm opens
+ * today (`SC-CHG-020`, `SC-CHG-021`); otherwise the first period in the target
+ * rhythm from the day it takes effect, or from the end of a trial.
+ */
+function taxPeriodOfPlanChange(change: {
+    proration: ProrationDto | null;
+    effectiveAt: Date | null;
+    sub: { trialEndsAt: Date | null; status: string };
+    now: Date;
+    targetCycle: BillingCycle;
+    zone: string;
+}): TaxPeriod {
+    const { proration, now, targetCycle, zone } = change;
+    if (proration?.basis === 'difference') return { from: now, until: proration.periodEnd };
+    if (proration) return shownTaxPeriod(now, targetCycle, zone);
+    const trialEnd = change.sub.status === 'TRIAL' ? change.sub.trialEndsAt : null;
+    return shownTaxPeriod(change.effectiveAt ?? trialEnd ?? now, targetCycle, zone);
 }
 
 function priceForCycle(snap: PlanSnapshotDto, cycle: string): number | null {

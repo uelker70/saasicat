@@ -110,6 +110,7 @@ const TERMS = {
         vatRate: 19,
         totalGross: 70.21,
     },
+    tax: { basis: 'decided', kind: 'standard', rate: 19 },
     cancellationNoticeDays: 0,
     paymentMethodRequired: false,
 };
@@ -211,7 +212,9 @@ describe('before confirming, the tenant reads what it comes back on', () => {
             billingCycle: 'MONTHLY',
         });
         const text = dialog()?.textContent ?? '';
-        expect(text).toContain('59.00 € net/month, 70.21 € including 19 % VAT');
+        expect(text).toContain('59.00 € net/month');
+        expect(text).toContain('Including VAT: 70.21 € per month');
+        expect(text).toContain('All amounts are net, plus 19 % VAT.');
         expect(text).toContain(
             'Starts on 20.10.2026; the first period runs to the end of 19.11.2026.',
         );
@@ -249,6 +252,24 @@ describe('before confirming, the tenant reads what it comes back on', () => {
         expect(buttonIn(dialog(), CONFIRM)?.disabled).toBe(true);
     });
 
+    test('an invoice address with gaps: the fields by their names, and where to add them', async () => {
+        const blocker = {
+            code: 'SUBSCRIBER_IDENTITY_INCOMPLETE',
+            message: "The subscriber's billing address is not complete yet.",
+            params: { missing: ['addressLine1', 'country'] },
+        };
+        const { http } = aTenantThatCanComeBack({
+            [PREVIEW]: [[200, { ...TERMS, blockers: [blocker], price: null }]],
+        });
+        await openAndChoose(await mountBanner(http));
+
+        const said = dialog()?.querySelector('.sp-return__blockers')?.textContent ?? '';
+        expect(said).toContain(
+            'Your billing address is not complete yet. Please add under “Billing details”: Street and number, Country.',
+        );
+        expect(said).not.toContain('subscriber');
+    });
+
     test('where the server says it cannot come back, why, naming the day', async () => {
         const { http } = aTenantThatCanComeBack({
             [PREVIEW]: [[200, { refusal: 'deletion-day-reached', deletesOn: '2026-10-30' }]],
@@ -259,6 +280,39 @@ describe('before confirming, the tenant reads what it comes back on', () => {
             'The deletion day of this account, 30.10.2026, has come',
         );
         expect(buttonIn(dialog(), CONFIRM)?.disabled).toBe(true);
+    });
+});
+
+describe('the tax of the price it comes back at', () => {
+    const atTax = (tax: object | undefined, price: Partial<typeof TERMS.price> = {}) =>
+        aTenantThatCanComeBack({
+            [PREVIEW]: [[200, { ...TERMS, price: { ...TERMS.price, ...price }, tax }]],
+        }).http;
+
+    test('under the small business scheme: why no tax is charged, and no "0 %"', async () => {
+        await openAndChoose(
+            await mountBanner(
+                atTax(
+                    { basis: 'decided', kind: 'small-business', rate: 0 },
+                    { vatRate: 0, totalGross: 59 },
+                ),
+            ),
+        );
+
+        const text = dialog()?.textContent ?? '';
+        expect(text).toContain('59.00 € net/month');
+        expect(text).toContain('No VAT is charged (small business scheme); the amounts are final.');
+        expect(text).not.toContain('0 %');
+        expect(text).not.toContain('Including VAT');
+    });
+
+    test('from a server that states no tax: the amounts are net, and no gross', async () => {
+        await openAndChoose(await mountBanner(atTax(undefined)));
+
+        const text = dialog()?.textContent ?? '';
+        expect(text).toContain('59.00 € net/month');
+        expect(text).toContain('All amounts are net.');
+        expect(text).not.toContain('VAT');
     });
 });
 
@@ -385,7 +439,8 @@ describe('confirming', () => {
 
         const text = dialog()?.textContent ?? '';
         expect(text).toContain('This plan changed since it was shown.');
-        expect(text).toContain('64.00 € net/month, 76.16 € including 19 % VAT');
+        expect(text).toContain('64.00 € net/month');
+        expect(text).toContain('Including VAT: 76.16 € per month');
         await click(buttonIn(dialog(), CONFIRM));
         expect(calls.filter((call) => call.key === TAKE_OUT).map((call) => call.body)).toEqual([
             expect.objectContaining({ planVersionId: 'standard-v3' }),

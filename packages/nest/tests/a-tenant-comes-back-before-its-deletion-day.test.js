@@ -15,8 +15,10 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Reflector } from '@nestjs/core';
 
-import { TenantDataExportService } from '../dist/billing/index.js';
+import { TaxTreatments, TenantDataExportService } from '../dist/billing/index.js';
 import { TenantAccessService } from '../dist/index.js';
+import { SubscriberService } from '../dist/subscriber/index.js';
+import { FakeSubscriberRepository } from '../dist/testing/index.js';
 import {
     ADMIN,
     ADMIN_TAG,
@@ -42,6 +44,13 @@ import {
     reasonsOf,
     untilItWaitsOrEnds,
 } from './helpers/subscription-return.js';
+import { aRateCutAfter } from './helpers/invoice-run.js';
+import {
+    TAX_SETTINGS,
+    TEST_TAX_ADAPTER,
+    incompleteAddressRefusal,
+    unsupportedTaxCase,
+} from './helpers/tax-adapter.js';
 import { RUN, contracted } from './helpers/tenant-deletion.js';
 
 /** STANDARD, monthly, at the version its preview showed. */
@@ -986,5 +995,105 @@ describe('a run that read the subscription before its tenant came back through t
         assert.equal(reasonsOf(tenant).length, 1);
         assert.equal((await accessOver(tenant).accessOf(TENANT)).state, 'open');
         assert.deepEqual(said, { errors: [], warnings: [] });
+    });
+});
+
+const RETURN_SETTINGS = { ...TAX_SETTINGS, app: { name: 'Test App' } };
+
+/** The test adapter for an issuer under the small business scheme: no tax in Germany. */
+const SMALL_BUSINESS = {
+    ...TEST_TAX_ADAPTER,
+    decide(request) {
+        const decision = TEST_TAX_ADAPTER.decide(request);
+        if (!decision.supported || decision.treatment.kind !== 'standard') return decision;
+        return {
+            supported: true,
+            treatment: { ...decision.treatment, kind: 'small-business', rate: 0 },
+        };
+    },
+};
+
+/**
+ * `TENANT` ended, its subscriber of `details` — created without the adapter,
+ * so the address may have gaps — and the return preview and its contract
+ * stating the tax `adapter` decides, the file's rate without one.
+ */
+async function endedWithSubscriber(details, adapter) {
+    const settings = adapter
+        ? RETURN_SETTINGS
+        : { ...RETURN_SETTINGS, tax: undefined, vatRate: 19 };
+    const repo = new FakeSubscriberRepository();
+    await new SubscriberService(repo, settings).createForTenant(TENANT, {
+        legalName: 'Fahrschule Weber',
+        addressLine1: 'Hauptstraße 1',
+        postalCode: '10115',
+        city: 'Berlin',
+        country: 'DE',
+        ...details,
+    });
+    const taxes = adapter ? new TaxTreatments(settings, adapter) : null;
+    return aTenantThatEnded({ subscribers: new SubscriberService(repo, settings, taxes), taxes });
+}
+
+describe('the tax a tenant coming back is told', () => {
+    test('without a tax adapter, the file’s rate — the rate its contract is priced at', async () => {
+        const tenant = await endedWithSubscriber({}, null);
+
+        const preview = await tenant.service.preview(TENANT, STANDARD_MONTHLY, RETURN_AT);
+
+        assert.deepEqual(preview.tax, { basis: 'file', rate: 19 });
+        assert.equal(preview.price.vatRate, 19);
+    });
+
+    for (const [name, adapter, kind, rate] of [
+        ['the standard treatment', TEST_TAX_ADAPTER, 'standard', 19],
+        ['the small business scheme', SMALL_BUSINESS, 'small-business', 0],
+    ]) {
+        test(`with an adapter, ${name}: the kind beside the rate its contract is priced at`, async () => {
+            const tenant = await endedWithSubscriber({}, adapter);
+
+            const preview = await tenant.service.preview(TENANT, STANDARD_MONTHLY, RETURN_AT);
+
+            assert.deepEqual(preview.tax, { basis: 'decided', kind, rate });
+            assert.equal(preview.price.vatRate, rate);
+            assert.deepEqual(preview.blockers, []);
+        });
+    }
+
+    test('its rate is decided over the first period, as its contract’s is', async () => {
+        // 16 % for a period ending after 1 November: the first month from 20 October.
+        const tenant = await endedWithSubscriber({}, aRateCutAfter('2026-11-01', TEST_TAX_ADAPTER));
+
+        const preview = await tenant.service.preview(TENANT, STANDARD_MONTHLY, RETURN_AT);
+
+        assert.deepEqual(preview.tax, { basis: 'decided', kind: 'standard', rate: 16 });
+        assert.equal(preview.price.vatRate, 16);
+    });
+
+    for (const [subscriber, details, refusal] of [
+        ['the adapter cannot treat', { country: 'FR' }, async () => unsupportedTaxCase()],
+        [
+            'whose invoice address has gaps',
+            { city: null },
+            () => incompleteAddressRefusal(['city']),
+        ],
+    ]) {
+        test(`for a subscriber ${subscriber}, the refusal its contract would meet is a blocker, not a refused preview`, async () => {
+            const tenant = await endedWithSubscriber(details, TEST_TAX_ADAPTER);
+
+            const preview = await tenant.service.preview(TENANT, STANDARD_MONTHLY, RETURN_AT);
+
+            assert.equal(preview.tax.basis, 'undecided');
+            assert.deepEqual(preview.blockers, [(await refusal()).getResponse()]);
+            assert.equal(preview.price, null);
+        });
+    }
+
+    test('without a subscriber service it states no tax', async () => {
+        const tenant = await aTenantThatEnded();
+
+        const preview = await tenant.service.preview(TENANT, STANDARD_MONTHLY, RETURN_AT);
+
+        assert.equal('tax' in preview, false);
     });
 });

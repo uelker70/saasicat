@@ -31,10 +31,18 @@
             :i18n="i18n"
             :ends-on="addOnsEndOn"
         />
+        <TaxNote :view="offer" :i18n="i18n" :format-currency="formatCurrency" />
+        <ConfirmBlockers :blockers="blockers" :format-date="formatDate" />
         <p class="sp-version-offer__note">{{ i18n.versionOfferNoAction }}</p>
 
         <div v-if="mayChange" class="sp-version-offer__actions">
-            <TenantButton variant="solid" tone="accent" :loading="busy" @click="onTake">
+            <TenantButton
+                variant="solid"
+                tone="accent"
+                :loading="busy"
+                :disabled="blockers.length > 0"
+                @click="onTake"
+            >
                 {{ takeLabel }}
             </TenantButton>
         </div>
@@ -72,25 +80,29 @@
 // A newer version offered beside what the tenant has — of the plan, or of an
 // add-on booked: both versions side by side, the kind of offer, when a switch
 // would take effect, what taking a plan's offer does to the add-ons beside it
-// — at once, or on that day —, and the switch. What the card compares is read off the offer by
+// — at once, or on that day —, the tax taking it is charged at, what refuses
+// it, and the switch. What the card compares is read off the offer by
 // `version-offer-comparison`; taking it is the parent's, which owns the
 // request and says how it went.
 
 import { computed, ref, useId } from 'vue';
-import type { BundleVersionOfferWithDays, VersionOfferWithDays } from '@saasicat/core';
+import type { BundleVersionOfferWithDays, QuotedTaxBlockersView } from '@saasicat/core';
+import type { VersionOfferShape } from '@saasicat/ui-vue';
 
 import { useTenantI18n } from '../tenant-i18n.js';
 import { useMayChangeSubscription } from '../may-change-subscription.js';
 import TenantButton from '../ui/TenantButton.vue';
 import TenantDialog from '../ui/TenantDialog.vue';
 import AddOnCredits from '../plan/AddOnCredits.vue';
+import ConfirmBlockers from '../plan/ConfirmBlockers.vue';
+import TaxNote from '../plan/TaxNote.vue';
 import VersionComparison from './VersionComparison.vue';
 import { offerAsksFirst, offerTone } from './version-offer-comparison.js';
 import { writeDay } from '../day-as-instant.js';
 
 const props = defineProps<{
     /** A newer version of the plan, or — with `bundleLabel` — of a booked add-on. */
-    offer: VersionOfferWithDays | BundleVersionOfferWithDays;
+    offer: VersionOfferShape | (BundleVersionOfferWithDays & QuotedTaxBlockersView);
     /** The add-on's display name, where the offer is one of an add-on booked. */
     bundleLabel?: string;
     /** While the switch is being written. */
@@ -182,6 +194,8 @@ const offeredId = computed(() =>
         : props.offer.offered.bundleVersionId,
 );
 
+/** What refuses taking the offer for the tax of the subscriber; none from a server that states no tax. */
+const blockers = computed(() => props.offer.blockers ?? []);
 const takeLabel = computed(() =>
     i18n.value.versionOfferTakeAction.replace('{version}', offeredVersion.value),
 );

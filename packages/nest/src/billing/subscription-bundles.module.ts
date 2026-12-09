@@ -41,6 +41,7 @@ import {
     type SelfServiceBlockedBundles,
 } from './self-service-policy.js';
 import { SubscriptionBundlePreviewService } from './subscription-bundle-preview.service.js';
+import { AddOnListTaxService } from './add-on-list-tax.service.js';
 import {
     SubscriptionBundlesService,
     type SubscriptionBundleConfig,
@@ -138,6 +139,7 @@ export class SubscriptionBundleModule {
                 : []),
             SubscriptionBundlesService,
             SubscriptionBundlePreviewService,
+            AddOnListTaxService,
             ...(options.extraProviders ?? []),
         ];
 

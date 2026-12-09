@@ -157,4 +157,17 @@ describe('the blocker is read in the language the app chose', () => {
         ]);
         expect(lines).toEqual(['Refused by the billing provider.']);
     });
+
+    test("an address with gaps names the fields as the app's billing details do", async () => {
+        const lines = await blockerLines({ ...DEFAULT_I18N_DE, billingDetailsCity: 'Stadt' }, [
+            {
+                code: 'SUBSCRIBER_IDENTITY_INCOMPLETE',
+                message: "The subscriber's billing address is not complete yet.",
+                params: { missing: ['postalCode', 'city'] },
+            },
+        ]);
+        expect(lines).toEqual([
+            'Ihre Rechnungsadresse ist noch nicht vollständig. Bitte ergänzen Sie unter „Rechnungsdaten“: PLZ, Stadt.',
+        ]);
+    });
 });

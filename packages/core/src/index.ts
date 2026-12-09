@@ -208,6 +208,7 @@ export * from './subscription-contract.types.js';
 export * from './subscription.types.js';
 export * from './tax-origin.js';
 export * from './tax.types.js';
+export * from './quoted-tax.js';
 export * from './custom-limits.js';
 export * from './version-editability.js';
 export * from './recommended-plan.js';

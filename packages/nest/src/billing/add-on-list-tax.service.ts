@@ -1,0 +1,203 @@
+// The tax beside each confirmation the tenant's list of add-ons offers: the
+// early switch a retirement opens, the newer version offered, and the undoing
+// of a cancellation. Each states the rate of the period the invoice for its
+// amount will cover, and where it ends in a contract, the refusal that
+// contract would meet for the tax of the subscriber — named before the tenant
+// confirms, as the previews of a plan change and a booking name theirs.
+//
+// One list, one reading of the subscriber: every period is asked in a single
+// `quotedTaxesFor`. The list stays readable where the tax adapter fails rather
+// than refuses: the part whose period failed goes without its tax, and the
+// failure is logged there, never answered as net alone.
+
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+    installationZoneOf,
+    type AddOnsOfAChangeView,
+    type BillingCycle,
+    type BundleRetirementSwitchTerms,
+    type BundleVersionOfferWithDays,
+    type PlanCatalogSettings,
+    type QuotedTax,
+    type QuotedTaxBlockersView,
+    type SubscriptionBundleRecord,
+    type SubscriptionUsageRecord,
+} from '@saasicat/core';
+
+import { SubscriberService } from '../subscriber/subscriber.service.js';
+import { shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
+
+/** One booking of the list, with the confirmations it offers. */
+export interface AddOnListRow {
+    readonly booking: Pick<SubscriptionBundleRecord, 'billingCycle' | 'currentPeriodEnd'>;
+    readonly retirementSwitch: BundleRetirementSwitchTerms | null;
+    readonly offer: BundleVersionOfferWithDays | null;
+    readonly reactivation: AddOnsOfAChangeView | null;
+}
+
+/** The same row, each confirmation with its tax where one could be stated. */
+export interface AddOnListRowTaxed {
+    readonly retirementSwitch: (BundleRetirementSwitchTerms & QuotedTaxBlockersView) | null;
+    readonly offer: (BundleVersionOfferWithDays & QuotedTaxBlockersView) | null;
+    readonly reactivation: (AddOnsOfAChangeView & QuotedTaxBlockersView) | null;
+}
+
+/** What the list asks of the subscribers. */
+type Quoting = Pick<SubscriberService, 'quotedTaxesFor' | 'refusalOfQuoted'>;
+
+/** A confirmation's question: the period its invoice covers, and whether it ends in a contract. */
+interface Asked {
+    readonly period: TaxPeriod;
+    readonly contract: boolean;
+}
+
+/** The tenant, as the list reads it once for every row. */
+interface Asking {
+    readonly sub: SubscriptionUsageRecord;
+    readonly now: Date;
+    /** The rhythm the plan is billed in, which a booking naming none of its own follows. */
+    readonly planCycle: BillingCycle;
+    readonly zone: string;
+    /** Whether undoing a cancellation re-freezes the contract (not in a trial without one). */
+    readonly reactivationRefreezes: boolean;
+}
+
+@Injectable()
+export class AddOnListTaxService {
+    constructor(
+        // Provided with contracts (`contractFreeze`); without them there is no
+        // subscriber to decide a tax for, and the list states none.
+        @Optional()
+        @Inject(SubscriberService)
+        private readonly subscribers: Quoting | null = null,
+        // The zone a period is counted in; UTC where the file names none.
+        @Optional()
+        @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
+        private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+    ) {}
+
+    /** `rows`, each confirmation with the tax of its tenant's own subscriber. */
+    async withTaxes<Row extends AddOnListRow>(
+        tenantId: string,
+        rows: readonly Row[],
+        asking: Omit<Asking, 'zone'>,
+    ): Promise<Array<Row & AddOnListRowTaxed>> {
+        const subscribers = this.subscribers;
+        const at: Asking = { ...asking, zone: installationZoneOf(this.settings) };
+        const asked = rows.map((row) => ({
+            row,
+            retirementSwitch: row.retirementSwitch && askedOfSwitch(row, at),
+            offer: row.offer && askedOfOffer(row, row.offer, at),
+            reactivation: row.reactivation && askedOfReactivation(row, row.reactivation, at),
+        }));
+        const parts = asked.flatMap((one) =>
+            [one.retirementSwitch, one.offer, one.reactivation].filter(
+                (part): part is Asked => part !== null,
+            ),
+        );
+        if (!subscribers || parts.length === 0) return [...rows];
+        const taxes = await subscribers.quotedTaxesFor(
+            { tenantId },
+            parts.map((part) => part.period),
+        );
+        const stated = (part: Asked | null): QuotedTaxBlockersView =>
+            part ? viewOf(subscribers, taxes[parts.indexOf(part)], part.contract) : {};
+        return asked.map(({ row, retirementSwitch, offer, reactivation }) => ({
+            ...row,
+            retirementSwitch: row.retirementSwitch && {
+                ...row.retirementSwitch,
+                ...stated(retirementSwitch),
+            },
+            offer: row.offer && { ...row.offer, ...stated(offer) },
+            reactivation: row.reactivation && { ...row.reactivation, ...stated(reactivation) },
+        }));
+    }
+}
+
+/** The tax a confirmation states, and the refusal its contract meets; nothing where the adapter failed. */
+function viewOf(
+    subscribers: Quoting,
+    tax: QuotedTax | undefined,
+    contract: boolean,
+): QuotedTaxBlockersView {
+    if (!tax) return {};
+    const refusal = contract ? subscribers.refusalOfQuoted(tax) : null;
+    return { tax, blockers: refusal ? [refusal] : [], dueGross: null };
+}
+
+/** The rhythm the booking is billed in: its own, or the plan's where it names none. */
+function rhythmOf(row: AddOnListRow, { planCycle }: Asking): BillingCycle {
+    return row.booking.billingCycle ?? planCycle;
+}
+
+/**
+ * The early switch charges nothing now (`SC-BUN-055`): the replacement is
+ * first invoiced for the booking's next period. It is not open in a trial, so
+ * it always ends in a contract.
+ */
+function askedOfSwitch(row: AddOnListRow, asking: Asking): Asked {
+    const { now, zone } = asking;
+    return {
+        period: shownTaxPeriod(row.booking.currentPeriodEnd ?? now, rhythmOf(row, asking), zone),
+        contract: true,
+    };
+}
+
+/**
+ * One that takes something away is scheduled, and first invoiced for the
+ * period from the day it takes effect, with a contract from then. One taken
+ * now in a trial is charged from the trial's end and freezes no contract.
+ * Otherwise the journal charges the difference for the rest of the booking's
+ * period (`SC-PRIC-109`), the invoice it is charged on covers exactly that,
+ * and the switch writes a contract now.
+ */
+function askedOfOffer(
+    row: AddOnListRow,
+    offer: BundleVersionOfferWithDays,
+    { sub, now, zone }: Asking,
+): Asked {
+    if (offer.class === 'takes-something-away') {
+        return {
+            period: shownTaxPeriod(new Date(offer.takesEffectAt), offer.billingCycle, zone),
+            contract: true,
+        };
+    }
+    if (sub.status === 'TRIAL') {
+        return {
+            period: shownTaxPeriod(sub.trialEndsAt ?? now, offer.billingCycle, zone),
+            contract: false,
+        };
+    }
+    const periodEnd = row.booking.currentPeriodEnd;
+    return {
+        period:
+            periodEnd && periodEnd > now
+                ? { from: now, until: periodEnd }
+                : shownTaxPeriod(now, offer.billingCycle, zone),
+        contract: true,
+    };
+}
+
+/**
+ * Undoing a cancellation charges nothing again. The amounts it names are the
+ * credits of the add-ons it ends, for the rest of the period now; where it
+ * ends none, it names no amount, and the booking's next period is the first
+ * invoiced. It ends in a contract where it re-freezes one.
+ */
+function askedOfReactivation(
+    row: AddOnListRow,
+    reactivation: AddOnsOfAChangeView,
+    asking: Asking,
+): Asked {
+    const { now, zone, reactivationRefreezes } = asking;
+    const periodEnd = row.booking.currentPeriodEnd;
+    const credits = reactivation.addOnsEnding.length > 0;
+    return {
+        period:
+            credits && periodEnd && periodEnd > now
+                ? { from: now, until: periodEnd }
+                : shownTaxPeriod(periodEnd ?? now, rhythmOf(row, asking), zone),
+        contract: reactivationRefreezes,
+    };
+}

@@ -55,13 +55,25 @@
                 :i18n="i18n"
                 class="sp-version-retired__add-ons"
             />
+            <TaxNote
+                v-if="switchTerms"
+                :view="switchTerms"
+                :i18n="i18n"
+                :format-currency="formatCurrency"
+            />
+            <ConfirmBlockers :blockers="blockers" :format-date="formatDate" />
             <p class="sp-version-retired__text">{{ i18n.versionRetiredSwitchCancelLapses }}</p>
 
             <template #footer>
                 <TenantButton @click="confirming = false">
                     {{ i18n.bundlePreviewClose }}
                 </TenantButton>
-                <TenantButton variant="solid" tone="accent" @click="confirm">
+                <TenantButton
+                    variant="solid"
+                    tone="accent"
+                    :disabled="blockers.length > 0"
+                    @click="confirm"
+                >
                     {{ i18n.versionRetiredSwitchConfirm }}
                 </TenantButton>
             </template>
@@ -82,6 +94,7 @@
 import { computed, ref, useId } from 'vue';
 import type {
     CalendarDay,
+    QuotedTaxBlockersView,
     RetirementSwitchTerms,
     VersionRetiredNoticeWithDays,
 } from '@saasicat/core';
@@ -93,6 +106,8 @@ import { useMayChangeSubscription } from '../may-change-subscription.js';
 import TenantButton from '../ui/TenantButton.vue';
 import TenantDialog from '../ui/TenantDialog.vue';
 import AddOnCredits from '../plan/AddOnCredits.vue';
+import ConfirmBlockers from '../plan/ConfirmBlockers.vue';
+import TaxNote from '../plan/TaxNote.vue';
 import { addOnsAtRetirement } from './add-ons-at-retirement.js';
 import VersionComparison from './VersionComparison.vue';
 import { writeDay } from '../day-as-instant.js';
@@ -105,7 +120,7 @@ const props = defineProps<{
      * What switching now costs, and what it does to the add-ons beside the
      * plan, where the subscription may; null where it may not.
      */
-    switchTerms?: (RetirementSwitchTerms & AddOnsOfAChangeShape) | null;
+    switchTerms?: (RetirementSwitchTerms & AddOnsOfAChangeShape & QuotedTaxBlockersView) | null;
     /** While the switch is being written. */
     busy?: boolean;
     /** The rhythm the prices are paid in. */
@@ -134,6 +149,9 @@ const effectiveDate = computed(() =>
 const lastDayToCancel = computed(() =>
     writeDay(props.formatDate, props.retirement.lastDayToCancel),
 );
+
+/** What refuses the switch for the tax of the subscriber, as its terms state it. */
+const blockers = computed(() => props.switchTerms?.blockers ?? []);
 
 const atTheDate = computed(() => addOnsAtRetirement(props.retirement));
 const atTheDateI18n = computed(() => addOnCreditsAtRetirementI18n(i18n.value));

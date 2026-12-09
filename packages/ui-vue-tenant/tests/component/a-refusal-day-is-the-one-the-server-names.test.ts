@@ -1,8 +1,8 @@
 // @requirement SC-UI-028 — Every day a tenant is shown is the installation's day, named by the server
 
 import { describe, expect, test } from 'vitest';
-import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
 
+import { DEFAULT_I18N_DE, DEFAULT_I18N_EN } from '../../src/default-i18n.js';
 import { issueSentence, refusalMessage } from '../../src/refusal-of.js';
 
 // A refusal that names a day names the day the server read in the
@@ -30,7 +30,7 @@ const IN_THE_WAY = {
 
 describe('a refusal that names a day', () => {
     test('writes it as the application writes days', () => {
-        expect(refusalMessage(refused(IN_THE_WAY), ERROR_MESSAGES_DE, formatDate)).toBe(
+        expect(refusalMessage(refused(IN_THE_WAY), DEFAULT_I18N_DE, formatDate)).toBe(
             'Export kann im Paket Basic nicht laufen und läuft frühestens bis 30.11.2026. Ist es ' +
                 'gekündigt, geht ein Wechsel durch, der am 01.12.2026 oder später wirksam wird — ' +
                 'oder wählen Sie ein anderes Paket.',
@@ -38,7 +38,7 @@ describe('a refusal that names a day', () => {
     });
 
     test('names the last day it runs and the first day without it, in English as well', () => {
-        expect(refusalMessage(refused(IN_THE_WAY), ERROR_MESSAGES_EN, formatDate)).toBe(
+        expect(refusalMessage(refused(IN_THE_WAY), DEFAULT_I18N_EN, formatDate)).toBe(
             'Export cannot run on Basic and runs until 30.11.2026 at the earliest. Once it is ' +
                 'cancelled, a change that takes effect on or after 01.12.2026 goes through — or ' +
                 'choose another plan.',
@@ -47,7 +47,7 @@ describe('a refusal that names a day', () => {
 
     test('writes only the values it names as days', () => {
         const unnamed = { ...IN_THE_WAY, params: { ...IN_THE_WAY.params, planName: '2026-12-24' } };
-        expect(refusalMessage(refused(unnamed), ERROR_MESSAGES_EN, formatDate)).toContain(
+        expect(refusalMessage(refused(unnamed), DEFAULT_I18N_EN, formatDate)).toContain(
             'cannot run on 2026-12-24',
         );
     });
@@ -58,13 +58,13 @@ describe('a refusal that names a day', () => {
             message: IN_THE_WAY.message,
             params: IN_THE_WAY.params,
         };
-        expect(refusalMessage(refused(older), ERROR_MESSAGES_EN, formatDate)).toContain(
+        expect(refusalMessage(refused(older), DEFAULT_I18N_EN, formatDate)).toContain(
             'runs until 2026-11-30 at the earliest',
         );
     });
 
     test('a blocker of a preview writes its days the same way', () => {
-        expect(issueSentence(IN_THE_WAY, ERROR_MESSAGES_DE, formatDate)).toContain(
+        expect(issueSentence(IN_THE_WAY, DEFAULT_I18N_DE, formatDate)).toContain(
             'läuft frühestens bis 30.11.2026',
         );
     });
@@ -76,7 +76,7 @@ describe('a refusal that names a day', () => {
             params: { date: '2026-12-01', lastDay: '2026-11-30' },
             dayParams: ['date', 'lastDay'],
         };
-        expect(refusalMessage(refused(recorded), ERROR_MESSAGES_DE, formatDate)).toBe(
+        expect(refusalMessage(refused(recorded), DEFAULT_I18N_DE, formatDate)).toBe(
             'Ihre Kündigung ist erfasst und kann hier nicht vorgezogen werden: Es läuft bis ' +
                 '30.11.2026, und bis dahin gilt die Minderung.',
         );
