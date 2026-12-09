@@ -430,6 +430,15 @@ export const BILLING_ERROR_CODES = {
      * how many, and the replacement's add-on key and version.
      */
     BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN: 'BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN',
+    /**
+     * Some of the bookings it reaches run, at their date, beside a plan that
+     * holds every feature of the replacement already, together with the other
+     * add-ons running that no cancellation is declared for: moved onto it,
+     * they would pay for them twice. A booking the replacement cannot run
+     * beside is counted under `BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN`
+     * instead. Carries how many, and the replacement's add-on key and version.
+     */
+    BUNDLE_RETIREMENT_REPLACEMENT_COVERED: 'BUNDLE_RETIREMENT_REPLACEMENT_COVERED',
     /** No running booking is on the version: there is nobody to tell. Carries add-on key and version. */
     BUNDLE_RETIREMENT_NOTHING_AFFECTED: 'BUNDLE_RETIREMENT_NOTHING_AFFECTED',
     /**
@@ -451,6 +460,16 @@ export const BILLING_ERROR_CODES = {
     BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_CANNOT_RUN:
         'BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_CANNOT_RUN',
     /**
+     * As `BUNDLE_RETIREMENT_REINSTATE_REFUSED`, where the plan the
+     * subscription is on when the booking ends, together with the other
+     * add-ons running that no cancellation is declared for, holds every
+     * feature of the replacement already, so booking it would mean paying for
+     * them twice. Carries the add-on key, the version and the replacement's
+     * version.
+     */
+    BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED:
+        'BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED',
+    /**
      * As `BUNDLE_RETIREMENT_REINSTATE_REFUSED`, where the subscription ends by
      * the day the replacement could be booked from, so there is no day to
      * name. Carries the add-on key, the version and the replacement's version.
@@ -465,6 +484,14 @@ export const BILLING_ERROR_CODES = {
      * date, is the way. Carries the add-on and the date.
      */
     BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES: 'BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES',
+    /**
+     * The plan the add-on runs beside, together with the other add-ons that
+     * stay, holds every feature of the replacement already, so switching to
+     * it early would mean paying for them twice. Cancelling the add-on, or
+     * letting it move on the date, is the way. Carries the add-on's name, what
+     * holds it — the plan first, then each add-on — and the date (a day).
+     */
+    BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED: 'BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED',
     /**
      * The add-on version the caller asked to switch a booking to is no longer
      * the one offered beside it — another is on sale, the booking moved, or

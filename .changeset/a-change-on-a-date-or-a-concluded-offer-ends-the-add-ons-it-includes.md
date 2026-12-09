@@ -67,6 +67,7 @@ for the others.
   `ADD_ON_ENDS_AT_SCHEDULED_CHANGE` and `RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`;
   the audit reasons `add-ons-not-ended` and `failed`; `addOnsAnOfferEnds`.
 
-Not yet: a newer version of a running add-on that comes to include another. The
-upgrade guide lists every changed signature, in "A change on a date or a
-concluded offer ends the add-ons it includes".
+Not yet: taking or moving onto a newer version of a running add-on ends no
+other add-on it comes to include. The upgrade guide lists every changed
+signature, in "A change on a date or a concluded offer ends the add-ons it
+includes".

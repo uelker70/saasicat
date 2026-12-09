@@ -10,6 +10,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import type { SubscriptionBundleShape } from '@saasicat/ui-vue';
 import {
     ERROR_MESSAGES_DE,
+    ERROR_MESSAGES_EN,
     type BundleVersionOfferView,
     type BundleVersionOfferWithDays,
 } from '@saasicat/core';
@@ -326,6 +327,77 @@ describe('taking a newer add-on version', () => {
         await flushPromises();
 
         expect(wrapper.text()).toContain(ERROR_MESSAGES_DE.BUNDLE_VERSION_OFFER_CHANGED);
+    });
+
+    /**
+     * A server whose offer beside Seats is gone by the time the tenant takes
+     * it — the plan and add-ons beside it came to include the version offered:
+     * the acceptance is refused, and the bookings are listed without it.
+     */
+    function anOfferGoneMeanwhile() {
+        let refused = false;
+        return aServer(
+            () => [seatsV1({ offer: refused ? null : IMPROVEMENT })],
+            '/sb-1/version-offer/accept',
+            () => {
+                refused = true;
+                return {
+                    status: 409,
+                    body: {
+                        code: 'BUNDLE_VERSION_OFFER_CHANGED',
+                        message: 'The offer changed since it was shown.',
+                        params: { bundleVersionId: 'bv-2' },
+                        offer: null,
+                    },
+                };
+            },
+        );
+    }
+
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    test('an offer gone meanwhile leaves the card, says why, and keeps the booking', async () => {
+        const wrapper = mount(TenantPlanSection, {
+            attachTo: document.body,
+            props: {
+                http: anOfferGoneMeanwhile(),
+                formatCurrency: (value: number) => `€ ${value.toFixed(2)}`,
+                formatDate: (value: string | Date) => String(value).slice(0, 10),
+                showBundleStore: true,
+            },
+        });
+        // SAFETY: `mount` types a wrapper by its component's props; the list
+        // holds wrappers of any component and only ever unmounts them.
+        mounted.push(wrapper as VueWrapper);
+        await flushPromises();
+        expect(offerCards(wrapper.element), 'no offer to take').toHaveLength(1);
+
+        // SAFETY: as above — the helper reads the wrapper's DOM only.
+        await takeButton(wrapper as VueWrapper)!.trigger('click');
+        await flushPromises();
+
+        expect(offerCards(wrapper.element)).toEqual([]);
+        expect(wrapper.text()).toContain(ERROR_MESSAGES_EN.BUNDLE_VERSION_OFFER_CHANGED);
+        expect(wrapper.find('.sp-bundle-store__booked').text()).toContain('Seats');
+    });
+
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    test('an offer gone meanwhile leaves the card on the page of the tenant’s add-ons too', async () => {
+        const wrapper = mount(MySubscriptionBundlesPage, {
+            attachTo: document.body,
+            props: { billingEndpoint: '/api', http: anOfferGoneMeanwhile() },
+        });
+        // SAFETY: as above.
+        mounted.push(wrapper as VueWrapper);
+        await flushPromises();
+        expect(offerCards(wrapper.element), 'no offer to take').toHaveLength(1);
+
+        // SAFETY: as above.
+        await takeButton(wrapper as VueWrapper)!.trigger('click');
+        await flushPromises();
+
+        expect(offerCards(wrapper.element)).toEqual([]);
+        expect(wrapper.text()).toContain(ERROR_MESSAGES_EN.BUNDLE_VERSION_OFFER_CHANGED);
+        expect(wrapper.findAll('.msb-card')).toHaveLength(1);
     });
 
     test('is written from the page of the tenant’s add-ons too', async () => {

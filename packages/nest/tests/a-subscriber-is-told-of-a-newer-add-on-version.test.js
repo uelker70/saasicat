@@ -9,17 +9,23 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 
 import { BundleVersionNoticeService, PlansAheadService } from '../dist/billing/index.js';
 import { subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
 import {
     BOOKED,
+    EXPORT,
     IMPROVEMENT,
     NOW,
+    TAKES_AWAY,
+    WITH_EXPORT,
     bookedOf,
     bookingStore,
+    exportBookedOf,
     offeredVersion,
     offering,
+    onAPlanHolding,
 } from './helpers/add-on-offer-fixtures.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
@@ -280,5 +286,58 @@ describe('the run that tells of newer add-on versions, beside a change to a plan
             port.sent.map((notice) => notice.subscriptionBundleId),
             ['sb-t2'],
         );
+    });
+});
+
+// @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+describe('a newer add-on version the plan and the other add-ons already hold whole', () => {
+    test('is not told, and is told once the add-on that held the rest is cancelled', async () => {
+        const bookings = [bookedOf('t1'), exportBookedOf('t1')];
+        const { service, port, store } = telling({
+            versions: [BOOKED, WITH_EXPORT, EXPORT],
+            subscriptions: [onAPlanHolding('t1', ['STANDARD_FEATURE', 'REPORTS'])],
+            bookings,
+        });
+
+        assert.deepEqual(await service.sendDue(NOW), { told: 0, failed: 0 });
+        assert.deepEqual(port.sent, []);
+
+        const at = store.rows.findIndex((row) => row.id === 'sb-t1-export');
+        store.rows[at] = {
+            ...store.rows[at],
+            canceledAt: LATER,
+            canceledEffectiveAt: new Date('2026-11-01T00:00:00.000Z'),
+        };
+        assert.deepEqual(await service.sendDue(LATER), { told: 1, failed: 0 });
+        assert.equal(port.sent[0].offer.offered.bundleVersionId, WITH_EXPORT.id);
+    });
+
+    test('where the plan a subscription is set to change to cannot be read, the run tells the others, and says so once', async (t) => {
+        const warned = t.mock.method(Logger.prototype, 'warn', () => {});
+        const unreadable = (tenantId) =>
+            subscriptionOf(tenantId, {
+                pendingPlan: 'STANDARD',
+                pendingBillingCycle: 'YEARLY',
+                pendingEffectiveAt: new Date('2026-11-01T00:00:00.000Z'),
+                pendingChangeVersionId: 'pv-nobody-reads',
+            });
+        const { service, port } = telling({
+            versions: [BOOKED, TAKES_AWAY],
+            subscriptions: [unreadable('t1'), unreadable('t2'), subscriptionOf('t3')],
+            bookings: [bookedOf('t1'), bookedOf('t2'), bookedOf('t3')],
+            plansAhead: new PlansAheadService(null, null, null),
+        });
+
+        const run = await service.sendDue(NOW);
+
+        assert.deepEqual(run, { told: 1, failed: 0 });
+        assert.deepEqual(
+            port.sent.map((notice) => notice.tenantId),
+            ['t3'],
+        );
+        const lines = warned.mock.calls.map((call) => String(call.arguments[0]));
+        assert.equal(lines.length, 1);
+        assert.match(lines[0], /sub-t1/);
+        assert.match(lines[0], /sub-t2/);
     });
 });

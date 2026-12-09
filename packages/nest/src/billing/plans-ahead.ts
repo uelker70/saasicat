@@ -6,7 +6,7 @@ import type { PlanAhead, PlanInRhythmAhead } from './add-on-fits-plan.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { featuresTheChangeBinds } from './features-the-change-binds.js';
-import { rhythmAt } from './retirement-reach.js';
+import { leavesTheVersionBy, rhythmAt } from './retirement-reach.js';
 import { rhythmTheChangeLandsIn } from './scheduled-change.js';
 import { VersionRetirementService } from './version-retirement.service.js';
 
@@ -100,6 +100,27 @@ export function plansAheadOf(
         });
     }
     return ahead;
+}
+
+/**
+ * What the plan `subscription` is on at `at` holds, from `holding`, the plans
+ * it is set to move to with what each holds (`plansAheadOf`): the version it
+ * is bound to, unless a move onto another version lands by then. A change it
+ * scheduled comes first where it takes the subscription off the version it is
+ * on, since a retirement no longer reaches it then; a change of rhythm alone
+ * leaves it on that version, and a retirement told of it still moves it. In a
+ * trial or a pilot that is the plan booked.
+ */
+export function planFeaturesAt(
+    subscription: PlansAheadSubject,
+    holding: readonly PlanAhead[],
+    at: Date,
+): readonly string[] {
+    const landed = holding.filter((plan) => plan.from <= at);
+    const change = landed.find((plan) => plan.by === 'change');
+    const retirement = landed.find((plan) => plan.by === 'retirement');
+    const moved = change && leavesTheVersionBy(subscription, at) ? change : (retirement ?? change);
+    return moved?.features ?? subscription.planVersion.features;
 }
 
 function scheduledChangeAhead(subscription: PlansAheadSubject): PlanInRhythmAhead | null {

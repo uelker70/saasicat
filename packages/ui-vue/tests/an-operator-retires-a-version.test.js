@@ -194,7 +194,13 @@ describe('how a preview reads', () => {
             overdue: 0,
             ended: 0,
             notTold: 5,
-            notToldReasons: { doesNotFit: 1, twelveMonths: 0, noLongerReached: 3, nobodyYet: 1 },
+            notToldReasons: {
+                doesNotFit: 1,
+                covered: 0,
+                twelveMonths: 0,
+                noLongerReached: 3,
+                nobodyYet: 1,
+            },
             reminded: 0,
         };
         const { notToldReasons: _uncounted, ...fromAnOlderServer } = progress;
@@ -205,6 +211,57 @@ describe('how a preview reads', () => {
             { reason: 'nobodyYet', count: 1 },
         ]);
         assert.deepEqual(notToldReasonParts(fromAnOlderServer), []);
+    });
+
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
+    test('says every reason a notice waits for, an included replacement too, and the parts add up to those not told', () => {
+        const progress = {
+            moved: 0,
+            waiting: 0,
+            overdue: 0,
+            ended: 0,
+            notTold: 9,
+            notToldReasons: {
+                doesNotFit: 2,
+                covered: 3,
+                twelveMonths: 1,
+                noLongerReached: 1,
+                nobodyYet: 2,
+            },
+            reminded: 0,
+        };
+
+        const parts = notToldReasonParts(progress);
+
+        assert.deepEqual(parts, [
+            { reason: 'noLongerReached', count: 1 },
+            { reason: 'doesNotFit', count: 2 },
+            { reason: 'covered', count: 3 },
+            { reason: 'twelveMonths', count: 1 },
+            { reason: 'nobodyYet', count: 2 },
+        ]);
+        assert.equal(
+            parts.reduce((sum, part) => sum + part.count, 0),
+            progress.notTold,
+        );
+    });
+
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
+    test('from a server that does not count an included replacement yet, says the reasons it counts', () => {
+        const progress = {
+            moved: 0,
+            waiting: 0,
+            overdue: 0,
+            ended: 0,
+            notTold: 3,
+            notToldReasons: { doesNotFit: 1, twelveMonths: 0, noLongerReached: 0, nobodyYet: 2 },
+            reminded: 0,
+        };
+
+        assert.deepEqual(notToldReasonParts(progress), [
+            { reason: 'doesNotFit', count: 1 },
+            { reason: 'nobodyYet', count: 2 },
+        ]);
     });
 
     test("a blocker in the operator's words, the server's where the catalogue has none", () => {

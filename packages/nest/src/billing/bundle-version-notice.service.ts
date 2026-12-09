@@ -10,7 +10,7 @@
 // offered — a subscription holds one booking of an add-on — which is what
 // makes it once rather than once a run.
 
-import { Inject, Injectable, type OnModuleInit, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit, Optional } from '@nestjs/common';
 import type {
     BundleRepository,
     BundleVersionOfferedNotice,
@@ -26,7 +26,11 @@ import { readAcrossTenants } from '../admin/read-across-tenants.js';
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { bookingsOfVersion } from './bundle-bookings-of-version.js';
-import { BundleVersionOfferService } from './bundle-version-offer.service.js';
+import {
+    BundleVersionOfferService,
+    unreadPlanMessage,
+    type UnreadPlans,
+} from './bundle-version-offer.service.js';
 import { NOTICE_DELIVERY_TIMEOUT_MS, NoticeSender } from './notice-sender.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -40,6 +44,7 @@ const KIND = 'bundle-version-offered';
 
 @Injectable()
 export class BundleVersionNoticeService implements OnModuleInit {
+    private readonly logger = new Logger(BundleVersionNoticeService.name);
     private readonly deliveryTimeoutMs = NOTICE_DELIVERY_TIMEOUT_MS;
     private readonly sender: NoticeSender;
 
@@ -89,8 +94,11 @@ export class BundleVersionNoticeService implements OnModuleInit {
         return readAcrossTenants(this.rlsBypass, async () => {
             let told = 0;
             let failed = 0;
+            // A plan nothing can read leaves its bookings untold, and is said
+            // once a run rather than once a booking.
+            const unread: UnreadPlans = new Map();
             for (const bundle of await this.bundles.list({ excludeDeleted: true })) {
-                for (const notice of await this.dueFor(bundle.id, now)) {
+                for (const notice of await this.dueFor(bundle.id, now, unread)) {
                     const outcome = await this.sender.tell(
                         notice,
                         notice.offer.offered.bundleVersionId,
@@ -100,12 +108,17 @@ export class BundleVersionNoticeService implements OnModuleInit {
                     if (outcome === 'failed') failed += 1;
                 }
             }
+            if (unread.size > 0) this.logger.warn(unreadPlanMessage(unread));
             return { told, failed };
         });
     }
 
     /** The notices due for one add-on: an offer of the version on sale, not yet told. */
-    private async dueFor(bundleId: string, now: Date): Promise<BundleVersionOfferedNotice[]> {
+    private async dueFor(
+        bundleId: string,
+        now: Date,
+        unread: UnreadPlans,
+    ): Promise<BundleVersionOfferedNotice[]> {
         const onSale = await this.bundles.findActiveBundleVersion(bundleId, now);
         if (!onSale) return [];
         const earlier = (await this.bundles.listVersions(bundleId)).filter(
@@ -128,7 +141,7 @@ export class BundleVersionNoticeService implements OnModuleInit {
                 if (cancellationHasLanded(booking, now)) continue;
                 // The offer decides, not this loop: a booking that could not
                 // take the version now is told when it can.
-                const offer = await this.offers.offerFor(owner.subscription, booking, now);
+                const offer = await this.offers.offerFor(owner.subscription, booking, now, unread);
                 if (offer?.offered.bundleVersionId !== onSale.id) continue;
                 due.push({
                     kind: KIND,

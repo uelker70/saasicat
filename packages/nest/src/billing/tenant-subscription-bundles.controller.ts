@@ -612,7 +612,7 @@ export function buildTenantSubscriptionBundlesController(
                 refreezes ? refrozenContractOf(sub, at) : null,
             );
             // A booking cancelled out of an add-on retirement stays cancelled:
-            // nothing would move it off the version retired (`SC-BUN-048`).
+            // nothing would move it off the version retired (`SC-BUN-078`).
             const refusal = await this.bundleRetirements?.refusalToReinstate(
                 this.requireSubscriptionPk(sub),
                 subscriptionBundleId,

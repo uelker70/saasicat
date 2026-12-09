@@ -229,16 +229,22 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Der Ersatz ist eine Version von {replacementBundleKey}, nicht von {bundleKey}. Eine Buchung läuft auf einer Version ihres eigenen Add-ons weiter.',
     BUNDLE_RETIREMENT_REPLACEMENT_CANNOT_RUN:
         '{count} dieser Buchungen laufen neben einem Plan, neben dem Version {version} von {bundleKey} nicht laufen kann. Sie können nicht auf ihr weiterlaufen.',
+    BUNDLE_RETIREMENT_REPLACEMENT_COVERED:
+        '{count} dieser Buchungen laufen neben einem Plan oder Add-ons, die alle Funktionen von Version {version} von {bundleKey} schon enthalten. Auf ihr würden sie sie doppelt bezahlen.',
     BUNDLE_RETIREMENT_NOTHING_AFFECTED:
         'Keine laufende Buchung nutzt Version {version} von {bundleKey}. Es gibt niemanden zu benachrichtigen.',
     BUNDLE_RETIREMENT_REINSTATE_REFUSED:
         'Version {version} von {bundleKey} wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Buchen Sie Version {replacementVersion} ab dem {bookableFrom}, wenn diese Buchung beendet ist.',
     BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_CANNOT_RUN:
         'Version {version} von {bundleKey} wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Version {replacementVersion}, die sie ersetzt, kann neben Ihrem Paket oder einem Paket, zu dem Ihr Abonnement wechselt, nicht laufen.',
+    BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED:
+        'Version {version} von {bundleKey} wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Ihr Paket und Ihre Add-ons enthalten schon alle Funktionen von Version {replacementVersion}, die sie ersetzt.',
     BUNDLE_RETIREMENT_REINSTATE_SUBSCRIPTION_ENDS:
         'Version {version} von {bundleKey} wird stillgelegt, und diese Buchung endet, bevor sie umziehen würde. Ihr Abonnement endet bis dahin ebenfalls.',
     BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES:
         '{bundleName} zieht am {date} auf seine neue Version um, und Ihr Paket ändert sich vorher. Der Preis, den ein Wechsel halten würde, steht deshalb noch nicht fest. Wechseln Sie, sobald Ihr Paket gewechselt hat, oder lassen Sie es an diesem Tag umziehen.',
+    BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED:
+        'Alle Funktionen der neuen Version von {bundleName} sind schon in {coveredBy} enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Kündigen Sie {bundleName}: Sonst zieht es am {date} auf die neue Version um, und Sie zahlen sie zusätzlich zu {coveredBy}.',
     BUNDLE_VERSION_OFFER_CHANGED:
         'Das Angebot hat sich seit der Anzeige geändert. Bitte sehen Sie sich das aktuelle an, bevor Sie wechseln.',
     FEATURE_WITHDRAWAL_UNAVAILABLE:

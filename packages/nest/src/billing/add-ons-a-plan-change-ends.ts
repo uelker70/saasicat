@@ -30,7 +30,12 @@ import {
 } from '@saasicat/core';
 
 import { holdersNamed, type Named } from './add-on-covered.js';
-import { scheduledSwitchOf } from './add-on-fits-plan.js';
+import {
+    toldRetirementOf,
+    versionsAheadOf,
+    type AddOnAhead,
+    type AddOnsAhead,
+} from './add-on-fits-plan.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
@@ -78,6 +83,12 @@ export interface AddOnsOfAPlanChangePorts {
     readonly bundles: Pick<BundleRepository, 'findVersionById'> | null;
     /** Without the journal nothing is credited. */
     readonly charges: Pick<SubscriberChargeService, 'creditOfEnding'> | null;
+    /**
+     * The retirements of their add-on versions the bookings were told of,
+     * which move them by their date; absent where add-on versions are not
+     * retired, so none moves a booking.
+     */
+    readonly addOnsAhead?: AddOnsAhead | null;
 }
 
 /** The change, as the preview decided it. */
@@ -359,9 +370,11 @@ async function runningAt(
     { subscription, at }: Pick<PlanChangeBesideAddOns, 'subscription' | 'at'>,
 ): Promise<Running[]> {
     const bookings = await ports.bookings.listActiveBySubscription(subscription.id, at);
+    if (bookings.length === 0) return [];
+    const told = (await ports.addOnsAhead?.of(subscription.id)) ?? [];
     const running: Running[] = [];
     for (const booking of bookings) {
-        const version = await ports.bundles?.findVersionById(versionIdAt(booking, at));
+        const version = await ports.bundles?.findVersionById(versionIdAt(booking, at, told));
         if (!version) continue;
         running.push(runningOf(booking, version, subscription));
     }
@@ -369,16 +382,22 @@ async function runningAt(
 }
 
 /**
- * The version `booking` runs on at `at`: the one a switch of its own, scheduled
- * for that moment or earlier, moves it onto, and otherwise the one it is on.
- * Weighed by the version it is leaving, an add-on would end for features it
- * no longer brings, and never reach the ones it was switched for.
+ * The version `booking` runs on at `at`: the last of those it continues on
+ * that it reaches by that moment (`versionsAheadOf`) — the replacement of a
+ * retirement it was told of among `told`, or a version a switch of its own
+ * moves it onto — and otherwise the one it is on. Weighed by the version it is
+ * leaving, an add-on would end for features it no longer brings, and never
+ * reach the ones it moves on to.
  */
-function versionIdAt(booking: SubscriptionBundleRecord, at: Date): string {
-    const ahead = scheduledSwitchOf(booking);
-    return ahead && new Date(ahead.effectiveAt) <= at
-        ? ahead.replacementBundleVersionId
-        : booking.bundleVersionId;
+function versionIdAt(
+    booking: SubscriptionBundleRecord,
+    at: Date,
+    told: readonly AddOnAhead[],
+): string {
+    const reached = versionsAheadOf(booking, toldRetirementOf(booking, told)).filter(
+        (step) => new Date(step.effectiveAt) <= at,
+    );
+    return reached.at(-1)?.replacementBundleVersionId ?? booking.bundleVersionId;
 }
 
 function runningOf(

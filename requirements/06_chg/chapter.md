@@ -1040,6 +1040,9 @@ _Tested by:_
         - a change of rhythm alone keeps the version, and names nothing it held twice before
         - an add-on the plan includes only in part stays, with no hint
         - an add-on that adds to a quota stays, and the preview says the plan holds its features
+        - an add-on its own retirement moves, by then, onto a version the plan includes only in part
+          is not named
+        - one its retirement moves only after then is named as ending
         - one cancelled for an earlier day is gone by then, and is not named
         - one cancelled for a later day the store cannot bring forward runs on to it, paid twice
         - a subscription that ends by then takes its add-ons with it: nothing is named

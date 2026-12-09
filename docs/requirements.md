@@ -110,7 +110,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 75      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 78      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 31      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 762 entries: 🟢 658 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
-🔵 76 superseded, 🔴 7 withdrawn.
+Of 765 entries: 🟢 659 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+🔵 78 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -171,6 +171,8 @@ Of 762 entries: 🟢 658 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
 [SC-BUN-040](#sc-bun-040--an-add-on-retirements-date-is-an-end-of-the-bookings-own-period-three-months-on),
 [SC-BUN-047](#sc-bun-047--the-operator-sees-how-far-each-add-on-retirement-has-come),
+[SC-BUN-048](#sc-bun-048--a-booking-a-retirement-did-not-reach-is-not-reinstated-on-the-retired-version),
+[SC-BUN-052](#sc-bun-052--the-operator-sees-why-an-add-on-retirements-notice-still-waits),
 [SC-SUB-012](#sc-sub-012--a-new-version-of-a-plan-does-not-move-a-customer-who-already-bought-one),
 [SC-SUB-018](#sc-sub-018--a-tenant-can-change-the-address-and-email-it-is-billed-at-but-not-clear-them),
 [SC-SUB-020](#sc-sub-020--a-newer-version-is-offered-classified-against-the-version-bound),
@@ -242,7 +244,7 @@ Of 762 entries: 🟢 658 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 762 requirements. Do not edit by hand:
+Generated from `requirements/` — 765 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -4688,7 +4690,8 @@ _Tested by:_
         - asks nothing of a retirement told for a version the booking is no longer on
 - `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
     - where add-on versions are retired, every plan change asks about the replacements
-        - the tenant’s own change, a plan version’s retirement and the early switch
+        - the tenant’s own change, a plan version’s retirement, the early switch, and what a change
+          ends
         - and none of them where add-on retirements are not wired
 - `packages/nest/tests/a-retirement-takes-effect.test.js`
     - the free switch before the date
@@ -4791,20 +4794,36 @@ _Source:_ #357
 
 ### SC-BUN-048 — A booking a retirement did not reach is not reinstated on the retired version
 
+🔵 _(Superseded on 2026-12-09 by `SC-BUN-078`.)_ 💰 A cancelled booking on a version being retired
+that the announcement did not reach — set to end before it would move — is refused when it is
+reinstated while it still runs, and told which version to book from which day: the day it ends, or
+the next where it ends during a day, since an add-on is booked once at a time. Where the
+subscription ends by that day as well, it is told so; where that version cannot run beside the plan
+the subscription is on then, or beside one it is set to move to after it, in any rhythm, it is told
+that — neither names a day. Reinstated, it would run on past the date on a version nobody sells.
+
+_Source:_ #357
+
+### SC-BUN-078 — A booking a retirement did not reach is not reinstated on the retired version
+
 🟢 💰 A cancelled booking on a version being retired that the announcement did not reach — set to end
 before it would move — is refused when it is reinstated while it still runs, and told which version
 to book from which day: the day it ends, or the next where it ends during a day, since an add-on is
 booked once at a time. Where the subscription ends by that day as well, it is told so; where that
 version cannot run beside the plan the subscription is on then, or beside one it is set to move to
-after it, in any rhythm, it is told that — neither names a day. Reinstated, it would run on past the
-date on a version nobody sells.
+after it, in any rhythm, it is told that; and where the plan and the other add-ons already include
+every feature of that version, it is told that (`SC-BUN-076`) — none of the three names a day.
+Reinstated, it would run on past the date on a version nobody sells.
 
-_Source:_ #357
+_Source:_ #357 · #539
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/an-add-on-retirement-whose-replacement-is-held-already.test.js`
+    - reinstating a booking the retirement did not reach, whose replacement is held already
+        - says it cannot run where it cannot, held or not
 - `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
     - reinstating a booking of a version being retired
         - is refused where the announcement did not reach it, naming the replacement
@@ -4842,6 +4861,10 @@ _Tested by:_
     - where add-on versions are retired, they also take effect
         - the run that moves bookings at their date is there, and the catalogue asks before it
           deletes an add-on
+        - the early switch names a plan that holds the replacement by the name the catalogue gives
+          it
+        - the retirement reads the plan version a change binds, to ask whether it holds the
+          replacement
 - `packages/nest/tests/an-add-on-booking-moves-at-its-date.test.js`
     - the move at the date
         - moves each booking onto the replacement, keeping its period, terms and rhythm
@@ -4935,6 +4958,10 @@ _Tested by:_
     - where add-on versions are retired, they also take effect
         - the run that moves bookings at their date is there, and the catalogue asks before it
           deletes an add-on
+        - the early switch names a plan that holds the replacement by the name the catalogue gives
+          it
+        - the retirement reads the plan version a change binds, to ask whether it holds the
+          replacement
 - `packages/nest/tests/an-add-on-booking-moves-at-its-date.test.js`
     - the replacement the notice promised
         - is bound at the date though its sale has ended since
@@ -4945,26 +4972,59 @@ _Tested by:_
         - nor for a notice that can no longer go out
         - and holds back no other add-on, nor reads its retirements
         - is what the catalogue asks before it deletes an add-on, deleting nothing it is refused
+- `packages/nest/tests/an-add-on-retirement-whose-replacement-is-held-already.test.js`
+    - a notice to a booking whose plan and add-ons came to hold the replacement
+        - keeps the add-on from being deleted, since it still moves once told
 
 <!-- END proof -->
 
 ### SC-BUN-052 — The operator sees why an add-on retirement's notice still waits
 
-🟢 Beside each retired add-on version, the administration says of the bookings not told yet why their
-notice waits: the retirement no longer reaches the booking, what it announces would not fit at its
-date, the subscription was told of another retirement within the last twelve months, or nothing
-holds it back and nobody has been reached yet. Each is counted once, by the first of these that
-holds it back, and the run that sends the notices asks the same questions in the same order.
+🔵 _(Superseded on 2026-12-09 by `SC-BUN-077`.)_ Beside each retired add-on version, the
+administration says of the bookings not told yet why their notice waits: the retirement no longer
+reaches the booking, what it announces would not fit at its date, the subscription was told of
+another retirement within the last twelve months, or nothing holds it back and nobody has been
+reached yet. Each is counted once, by the first of these that holds it back, and the run that sends
+the notices asks the same questions in the same order.
 
 _Source:_ #357
+
+### SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
+
+🟢 Beside each retired add-on version, the administration says of the bookings not told yet why their
+notice waits: the retirement no longer reaches the booking, what it announces would not fit at its
+date, the plan and the other add-ons already include every feature of the replacement
+(`SC-BUN-076`), the subscription was told of another retirement within the last twelve months, or
+none of these holds it back and nobody has been reached yet; a notice waiting because the plan at
+its date cannot be read is counted there too. Each is counted once, by the first of these that
+holds it back, and the run that sends the notices asks the same questions in the same order.
+
+_Source:_ #357 · #539
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/an-add-on-retirement-whose-replacement-is-held-already.test.js`
+    - a notice to a booking whose plan and add-ons came to hold the replacement
+        - waits, and the operator’s list says why
+        - is counted by the first reason that holds it back: after one that cannot run, before
+          another retirement told
+        - is counted among those nobody has been reached for where what the plan holds at the date
+          cannot be read
 - `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
     - how far an add-on retirement has come
         - says why each notice not told yet waits, as the run that sends them would
+- `packages/ui-vue/tests/an-operator-retires-a-version.test.js`
+    - how a preview reads
+        - says every reason a notice waits for, an included replacement too, and the parts add up to
+          those not told
+        - from a server that does not count an included replacement yet, says the reasons it counts
+- `packages/ui-vue/tests/component/an-operator-retires-an-add-on-version.test.ts`
+    - an add-on retirement whose replacement the plan and add-ons beside it already include
+        - says beside those not told how many wait because the replacement is already included
+        - in German
+        - from a server that does not count it, says the reasons it counts
 
 <!-- END proof -->
 
@@ -5077,6 +5137,9 @@ _Tested by:_
         - is not offered where the booking may not switch
         - is written from the plan section, which says it went through
         - is refused in the reader’s language where the plan changes before the date
+        - is refused in the reader’s language where the plan and add-ons already include the
+          replacement, with the day as the app writes it
+        - is refused on the page of the tenant’s add-ons in its words too
         - is written from the page of the tenant’s add-ons too
 
 <!-- END proof -->
@@ -5346,6 +5409,8 @@ _Tested by:_
         - is written from the plan section, which says it went through
         - a switch for the end of the term is said with its date
         - an offer that moved is refused in the reader’s language
+        - an offer gone meanwhile leaves the card, says why, and keeps the booking
+        - an offer gone meanwhile leaves the card on the page of the tenant’s add-ons too
         - is written from the page of the tenant’s add-ons too
 
 <!-- END proof -->
@@ -5460,6 +5525,126 @@ _Tested by:_
 - `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
     - the quarter-hour run and the add-on reminders
         - reminds add-on bookings after the plans and before any move
+
+<!-- END proof -->
+
+### SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+
+🟢 💰 A version of an add-on every feature of which the subscription's plan holds together with its
+other running add-ons would bring its tenant nothing but a second charge. Such a version is not
+offered beside the booking (`SC-BUN-057`), and no notice tells of it; an offer shown earlier and
+taken once the version has come to be held is refused as changed, with no offer left
+(`SC-BUN-058`); and the early switch to a retirement's replacement that is held by then is refused,
+naming what includes it (`SC-BUN-054`). Held is the question a booking is refused by
+(`SC-BUN-075`), asked of the plan on the day the version would take effect — the plan a change
+scheduled by then, or a retirement before then, moves the subscription onto, and in a trial the
+plan booked — and of the other add-ons not cancelled; the booking of the same add-on is not one of
+them. A version held only in part is offered as before, and one that grants no feature, whatever it
+adds to a quota, is never held. An operator retiring an add-on version sees the bookings whose
+replacement is held counted as something that stops the announcement
+(`BUNDLE_RETIREMENT_REPLACEMENT_COVERED`), beside and apart from those the replacement cannot run
+for; a booking both are true of counts with the latter. Undoing the cancellation of a booking a
+retirement did not reach says that the plan and the add-ons already include the replacement, rather
+than pointing to it (`SC-BUN-078`). Where a plan version cannot be read, nothing fails for the
+others: that booking is not offered the version and is not counted, its notice waits, and the log
+says so once per run. Where a change ends the add-ons it includes (`SC-CHG-029`), a running booking
+is weighed by the version it runs on when the change takes effect: the one a switch of its own, or
+its version's retirement, moves it onto by then.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-newer-add-on-version-is-offered.test.js`
+    - a newer version the plan and the other add-ons already hold whole
+        - is not offered beside a plan that holds every feature of it
+        - is not offered where the plan and another add-on running hold it together
+        - is offered where they hold only part of it
+        - is offered where the add-on that holds the rest is cancelled for later
+        - the booking itself, on the version it would leave, holds nothing of it
+        - a version without features is never held whole, whatever the plan holds
+        - in a trial, is judged against the plan booked
+    - a newer version held whole by the plan on the day it would take effect
+        - is not offered where a ${by} brings it by the end of the booking’s period
+        - is offered where that version comes only after the switch
+        - a version that applies at once is judged against the plan of today
+        - where the version a change binds by then cannot be read, none is offered, and nothing
+          throws
+- `packages/nest/tests/a-newer-add-on-version-is-taken.test.js`
+    - an offer taken after the plan and the other add-ons came to hold it whole
+        - is refused as changed, carrying no offer, and nothing moves or is written
+- `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
+    - where add-on versions are retired, they also take effect
+        - the early switch names a plan that holds the replacement by the name the catalogue gives
+          it
+        - the retirement reads the plan version a change binds, to ask whether it holds the
+          replacement
+- `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
+    - the move at the date ends the add-ons the replacement includes
+        - an add-on whose own retirement moves it, by the date, onto a version the replacement
+          includes only in part runs on
+        - one its retirement moves only after the date ends on the date
+        - one its retirement moves onto that version, and a switch it took then moves on to one the
+          replacement includes, both by the date, ends on the date
+- `packages/nest/tests/a-scheduled-change-ends-what-it-includes-when-it-takes-effect.test.js`
+    - the preview of a change scheduled for the end of the term names what will end then
+        - an add-on its own retirement moves, by then, onto a version the plan includes only in part
+          is not named
+        - one its retirement moves only after then is named as ending
+- `packages/nest/tests/a-subscriber-is-told-of-a-newer-add-on-version.test.js`
+    - a newer add-on version the plan and the other add-ons already hold whole
+        - is not told, and is told once the add-on that held the rest is cancelled
+        - where the plan a subscription is set to change to cannot be read, the run tells the
+          others, and says so once
+- `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
+    - a replacement the plan and the other add-ons came to hold whole after the notice
+        - is refused, naming the plan and the add-on that hold it and the date it moves on
+        - is not shown as open on the page
+        - goes through where they hold only part of it
+        - goes through where the add-on that holds the rest is cancelled for later
+- `packages/nest/tests/an-add-on-retirement-whose-replacement-is-held-already.test.js`
+    - an add-on retirement whose replacement a booking’s plan holds already
+        - is refused, counting those bookings under a blocker of their own
+        - is not refused for a plan that holds only part of it, nor for one beside a plan that holds
+          nothing of it
+        - names the bookings that cannot run on it apart from those that hold it, each counted once
+        - counts what the plan and another add-on running hold together, but not one cancelled for
+          later
+        - never counts a version that holds no feature
+        - in a trial, asks of the plan booked
+        - asks of the plan a retirement told moves the subscription to by the date, not after it
+        - asks of the plan a retirement moves the subscription to where a change of rhythm alone
+          lands before it
+        - asks of the version a change binds where it leaves the version a retirement told of,
+          whatever the retirement moves to
+        - asks of the version a change scheduled by the date binds, and leaves out one whose version
+          nothing reads, saying so once
+    - a notice to a booking whose plan and add-ons came to hold the replacement
+        - waits, and the operator’s list says why
+        - goes out once the add-on that held the rest is cancelled
+        - waits where what the plan holds at the date cannot be read; the run tells the others, and
+          says so once
+    - reinstating a booking the retirement did not reach, whose replacement is held already
+        - says the plan and add-ons hold it already, and names no day to book it from
+        - asks of the plan and the add-ons that stay on the day it could be booked
+- `packages/ui-vue/tests/component/an-operator-retires-an-add-on-version.test.ts`
+    - an add-on retirement whose replacement the plan and add-ons beside it already include
+        - refuses the announcement in the cockpit’s words, not the server’s
+        - in German
+        - beside bookings the replacement cannot run for, says both apart
+- `packages/ui-vue-tenant/tests/component/a-newer-add-on-version-is-offered-beside-the-add-on.test.ts`
+    - taking a newer add-on version
+        - an offer gone meanwhile leaves the card, says why, and keeps the booking
+        - an offer gone meanwhile leaves the card on the page of the tenant’s add-ons too
+- `packages/ui-vue-tenant/tests/component/a-retired-add-on-version-is-announced-beside-the-add-on.test.ts`
+    - a booking the platform will not reinstate
+        - is told, where the plan and add-ons already include the replacement, that they do
+    - the switch beside a retired add-on version
+        - is refused in the reader’s language where the plan and add-ons already include the
+          replacement, with the day as the app writes it
+        - is refused on the page of the tenant’s add-ons in its words too
 
 <!-- END proof -->
 
@@ -6987,6 +7172,11 @@ _Tested by:_
         - an add-on set to continue, from the date, on a version the replacement includes only in
           part runs on
         - one set to continue on that version only after the date ends on the date
+        - an add-on whose own retirement moves it, by the date, onto a version the replacement
+          includes only in part runs on
+        - one its retirement moves only after the date ends on the date
+        - one its retirement moves onto that version, and a switch it took then moves on to one the
+          replacement includes, both by the date, ends on the date
         - an add-on whose version cannot be read runs on, and the subscription moves
         - a trial moves with DMS ended on the date, and nothing recorded or credited
         - a second run ends nothing more and records nothing more
@@ -8866,6 +9056,9 @@ _Tested by:_
         - a change of rhythm alone keeps the version, and names nothing it held twice before
         - an add-on the plan includes only in part stays, with no hint
         - an add-on that adds to a quota stays, and the preview says the plan holds its features
+        - an add-on its own retirement moves, by then, onto a version the plan includes only in part
+          is not named
+        - one its retirement moves only after then is named as ending
         - one cancelled for an earlier day is gone by then, and is not named
         - one cancelled for a later day the store cannot bring forward runs on to it, paid twice
         - a subscription that ends by then takes its add-ons with it: nothing is named
@@ -19345,6 +19538,13 @@ _Tested by:_
         - an add-on with no version on sale says so, and asks for no preview
         - a blocker is said in words, and nothing can be announced
         - announcing asks for the code, names the bookings shown, and says what was sent
+    - an add-on retirement whose replacement the plan and add-ons beside it already include
+        - says beside those not told how many wait because the replacement is already included
+        - in German
+        - from a server that does not count it, says the reasons it counts
+        - refuses the announcement in the cockpit’s words, not the server’s
+        - in German
+        - beside bookings the replacement cannot run for, says both apart
     - a deleted add-on
         - reads "Deleted", in its row and in the status filter
 - `packages/ui-vue/tests/component/lists-mark-a-held-back-subscriber.test.ts`

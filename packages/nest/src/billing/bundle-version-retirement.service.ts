@@ -11,7 +11,9 @@
 // own: the date is an end of the booking's period, the prices told are the
 // add-on's beside the subscription's plan, and the replacement is a version of
 // the same add-on, so the booking stays the same booking with its term — and
-// has to be able to run beside the plan the subscription is on at the date.
+// has to be able to run beside the plan the subscription is on at the date,
+// and to add something beside it: a replacement that plan holds whole with the
+// other add-ons that stay would be paid for twice.
 
 import {
     ConflictException,
@@ -44,6 +46,7 @@ import {
     type BundleVersionRetirementView,
     type BundleVersionRow,
     type PlanCatalogSettings,
+    type PlanRepository,
     type RetiredBundleVersionRef,
     type RetirementBlocker,
     type RlsBypassPort,
@@ -61,7 +64,11 @@ import {
 import { AdminAuditService } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
-import { BUNDLE_REPOSITORY_TOKEN, type BundleDeletionCheck } from '../catalog/catalog.tokens.js';
+import {
+    BUNDLE_REPOSITORY_TOKEN,
+    PLAN_REPOSITORY_TOKEN,
+    type BundleDeletionCheck,
+} from '../catalog/catalog.tokens.js';
 import { bundleVersionNotBookableReason } from '../checkout-offer/bundle-version-bookable.js';
 import { actorTagOf } from '../core/web-audit.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
@@ -70,7 +77,6 @@ import {
     bookableBeside,
     type AddOnAhead,
     type PlanInRhythm,
-    type PlanInRhythmAhead,
 } from './add-on-fits-plan.js';
 import {
     bundleVersionChanges,
@@ -78,6 +84,7 @@ import {
     bundleRetirementSidesFor,
 } from './bundle-version-sides.js';
 import { bookingsOfVersion, type BookingsOnVersion } from './bundle-bookings-of-version.js';
+import type { UnreadPlans } from './bundle-version-offer.service.js';
 import {
     bookingOverBy,
     bundleRetirementReach,
@@ -90,7 +97,8 @@ import {
     NOTICE_DELIVERY_TIMEOUT_MS,
     NoticeSender,
 } from './notice-sender.js';
-import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { plansInRhythmAheadOf } from './plans-ahead.js';
 import {
     reachedSomebody,
@@ -109,6 +117,11 @@ import {
     type ReachedState,
 } from './retirement-progress.js';
 import { RETIREMENT_REPEAT_MONTHS } from './retirement-reach.js';
+import {
+    replacementHeldWhole,
+    unreadPlanAtTheDateMessage,
+    type PlanAtTheDate,
+} from './retirement-replacement-held.js';
 import { onceEach } from './versions-read-once.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
@@ -136,6 +149,23 @@ function runsBesideEach(
     cycle: BillingCycle,
 ): boolean {
     return plans.every((plan) => addOnMisfits(version, plan, cycle).length === 0);
+}
+
+/**
+ * What one run over many notices or bookings reads once and gathers: the
+ * add-on versions, and the subscriptions whose plan at the date cannot be
+ * read, said once at its end.
+ */
+interface AskedInOneRun {
+    readonly versions: Pick<BundleRepository, 'findVersionById'>;
+    readonly unread: UnreadPlans;
+}
+
+/** A booking an add-on retirement reaches: the plans it meets from its date, and its subscription then. */
+interface MetAtTheDate {
+    /** The plan at its date, and each one it moves to after it. */
+    readonly plans: readonly PlanInRhythm[];
+    readonly asked: PlanAtTheDate;
 }
 
 /** The preview, with the two versions it was computed from. */
@@ -176,6 +206,18 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         @Optional()
         @Inject(AdminAuditService)
         private readonly audit: AdminAuditService | null = null,
+        // Where the version a change scheduled by a booking's date binds is
+        // read, to ask whether the plan then holds the replacement already
+        // (`featuresTheChangeBinds`). Optional as everywhere else the plan
+        // versions are read: without them, a booking whose plan changes by its
+        // date is not judged — the preview does not count it as held, and a
+        // notice to it still to go out waits, logged.
+        @Optional()
+        @Inject(PLAN_REPOSITORY_TOKEN)
+        private readonly plans: PlanRepository | null = null,
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly catalogs: PlanCatalogSource | null = null,
     ) {
         // A retirement counts from its notice reaching somebody, so one the
         // application tells nobody of is tried again.
@@ -371,6 +413,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 (record) => record.content as BundleVersionRetiredNotice,
             );
             const versions = onceEach(this.bundles);
+            const unread: UnreadPlans = new Map();
             for (const retiredId of new Set(waiting.map((n) => n.retired.bundleVersionId))) {
                 const { bookings, owners } = await this.bookingsOf(retiredId);
                 for (const stored of waiting) {
@@ -380,7 +423,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                         bookings.get(stored.subscriptionBundleId),
                         owners.get(stored.subscriptionId)?.subscription,
                         sendingAt(),
-                        versions,
+                        { versions, unread },
                     );
                     if (!('ready' in readiness)) continue;
                     const notice = await this.retold(stored, readiness.ready, versions);
@@ -393,6 +436,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                     if (outcome === 'failed') failed += 1;
                 }
             }
+            this.warnUnread(unread);
             return { told, failed };
         });
     }
@@ -491,6 +535,15 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 params,
             };
         }
+        if (instead === 'held-whole') {
+            return {
+                code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED,
+                message:
+                    `${sentence} Your plan and add-ons already include every feature of version ` +
+                    `${replacement.version}, which replaces it.`,
+                params,
+            };
+        }
         return {
             code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REINSTATE_REFUSED,
             message:
@@ -505,17 +558,19 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
      * What the subscription can book in place of a booking that ends at `at`:
      * the version `bundleVersionId`, unless the subscription ends by then as
      * well, or the version cannot run beside the plan it is on then, or beside
-     * one it is set to move to after it, in any rhythm. The booking was
-     * cancelled before the announcement, so the announcement never asked this
-     * of its plans (`SC-BUN-044`). Where either cannot be read, the booking
-     * route answers when the version is booked.
+     * one it is set to move to after it, in any rhythm — or the plan then and
+     * the other add-ons that stay hold it whole already (`heldWhole`), the
+     * harder fact first. The booking was cancelled before the announcement, so
+     * the announcement never asked this of its plans (`SC-BUN-044`). Where
+     * either cannot be read, the booking route answers when the version is
+     * booked.
      */
     private async whatCanBeBookedInstead(
         subscriptionId: string,
         bundleVersionId: string,
         at: Date,
         records: readonly SubscriptionNoticeRecord[],
-    ): Promise<'the-version' | 'subscription-ends' | 'nothing-fits'> {
+    ): Promise<'the-version' | 'subscription-ends' | 'nothing-fits' | 'held-whole'> {
         const [owner] = (await this.subscriptions.listByIds?.([subscriptionId])) ?? [];
         if (!owner) return 'the-version';
         const subscription = owner.subscription;
@@ -523,30 +578,62 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         if (subscriptionEnds !== null && subscriptionEnds <= at) return 'subscription-ends';
         const version = await this.bundles.findVersionById(bundleVersionId);
         if (!version) return 'the-version';
-        const ahead = await this.plansAheadFor(subscription, records);
+        const told = await this.planRetirementsToldOf(subscription, records);
+        const ahead = plansInRhythmAheadOf(subscription, told);
         const plans = [planAt(subscription, at, ahead), ...plansMetAfter(ahead, at, subscription)];
-        return bookableBeside(version, plans) ? 'the-version' : 'nothing-fits';
+        if (!bookableBeside(version, plans)) return 'nothing-fits';
+        const unread: UnreadPlans = new Map();
+        const held = await this.heldWhole({ subscriptionId, subscription, told, at }, version, at, {
+            versions: this.bundles,
+            unread,
+        });
+        this.warnUnread(unread);
+        return held === true ? 'held-whole' : 'the-version';
     }
 
     /**
-     * The plans `subscription` is set to move to, in their rhythms
-     * (`plansInRhythmAheadOf`), from its own notices: `records` where they are
-     * read already.
-     *
-     * Not what those plans hold: an add-on retirement asks whether the
-     * replacement runs beside a plan — its plans, prices and rhythm — never
-     * whether the plan covers it, so it reads no plan version, and a version
-     * a scheduled change binds that nothing can read any more stops none of
-     * its answers.
+     * The retirements of the plan version `subscription` is on that it was
+     * told of (`retirementsOfItsVersion`), from its own notices: `records`
+     * where they are read already. In their rhythms they are the plans it is
+     * set to move to (`plansInRhythmAheadOf`), which is all a question of
+     * whether the replacement runs beside a plan asks — no plan version is
+     * read for it, so a version a scheduled change binds that nothing can
+     * read any more stops none of those answers. Only whether the plan holds
+     * the replacement already reads what a plan holds (`heldWhole`).
      */
-    private async plansAheadFor(
+    private async planRetirementsToldOf(
         subscription: SubscriptionUsageRecord,
         records?: readonly SubscriptionNoticeRecord[],
-    ): Promise<PlanInRhythmAhead[]> {
+    ): Promise<VersionRetiredNotice[]> {
         const id = subscription.id;
-        if (!id) return plansInRhythmAheadOf(subscription, []);
+        if (!id) return [];
         const told = toldRetirementNotices(records ?? (await this.notices.listForSubscription(id)));
-        return plansInRhythmAheadOf(subscription, retirementsOfItsVersion(told, subscription));
+        return retirementsOfItsVersion(told, subscription);
+    }
+
+    /**
+     * Whether the plan the subscription `asked` is on at its date and the
+     * other add-ons running at `asOf` hold `version` whole already
+     * (`replacementHeldWhole`); `'unread'` where that plan cannot be read.
+     */
+    private async heldWhole(
+        asked: PlanAtTheDate,
+        version: BundleVersionRow,
+        asOf: Date,
+        { versions, unread }: AskedInOneRun,
+    ): Promise<boolean | 'unread'> {
+        const sources = {
+            bookings: this.bookings,
+            bundles: versions,
+            plans: this.plans,
+            catalogs: this.catalogs,
+        };
+        return replacementHeldWhole(asked, version, asOf, sources, unread);
+    }
+
+    /** Says once what `unread` gathered, where it gathered anything. */
+    private warnUnread(unread: UnreadPlans): void {
+        if (unread.size > 0) this.logger.warn(unreadPlanAtTheDateMessage(unread));
     }
 
     /**
@@ -591,6 +678,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             remindedByRetirement(this.notices, 'bundle-version-retirement-reminder'),
         ]);
         const versions = onceEach(this.bundles);
+        const unread: UnreadPlans = new Map();
         const onRecord = records.map((record) => ({
             notice: record.content as BundleVersionRetiredNotice,
             told: reachedSomebody(record),
@@ -604,13 +692,15 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             }
             return found;
         };
-        return Promise.all(
+        const views = await Promise.all(
             retirements.map(async (retirement) => {
                 const onIt = await onVersion(retirement.retired.bundleVersionId);
                 const states = await Promise.all(
                     onRecord
                         .filter(({ notice }) => notice.retirementId === retirement.id)
-                        .map(({ notice, told }) => this.stateOf(notice, told, onIt, now, versions)),
+                        .map(({ notice, told }) =>
+                            this.stateOf(notice, told, onIt, now, { versions, unread }),
+                        ),
                 );
                 const progress = progressOf(states, now);
                 return {
@@ -619,43 +709,60 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 };
             }),
         );
+        this.warnUnread(unread);
+        return views;
     }
 
     /**
      * Whether a notice not told yet can go out at `at`, with the reach it then
      * says; or why it waits. The retirement may no longer reach the booking;
-     * the plans beside the add-on may have changed while it waited, and it
+     * the plans and add-ons beside it may have changed while it waited, and it
      * says what happens only where the replacement can run beside the plan at
-     * the date and each one after it (`SC-BUN-044`); and a subscription told of
-     * another retirement within twelve months is told of this one once those
-     * are over (`SC-BUN-041`). The run sends on the answer, and the operator's
-     * list counts it.
+     * the date and each one after it (`SC-BUN-044`), and where that plan and
+     * the other add-ons that stay do not hold it whole already (`heldWhole`) —
+     * the harder fact first, so a booking is counted under one; and a
+     * subscription told of another retirement within twelve months is told of
+     * this one once those are over (`SC-BUN-041`). Where what the plan holds at
+     * the date cannot be read, it waits unjudged, the subscription named in
+     * `unread`. The run sends on the answer, and the operator's list counts it.
      */
     private async readinessOf(
         stored: BundleVersionRetiredNotice,
         booking: SubscriptionBundleRecord | undefined,
         sub: SubscriptionUsageRecord | undefined,
         at: Date,
-        versions: Pick<BundleRepository, 'findVersionById'>,
+        run: AskedInOneRun,
     ): Promise<NoticeReadiness<Extract<BundleRetirementReach, { reached: true }>>> {
-        const reach =
-            booking && sub
-                ? bundleRetirementReach(
-                      booking,
-                      sub,
-                      at,
-                      this.zone(),
-                      await this.plansAheadFor(sub),
-                  )
-                : null;
-        if (!reach?.reached) return { waits: 'noLongerReached' };
-        const replacement = await versions.findVersionById(stored.replacement.bundleVersionId);
+        if (!booking || !sub) return { waits: 'noLongerReached' };
+        const told = await this.planRetirementsToldOf(sub);
+        const reach = bundleRetirementReach(
+            booking,
+            sub,
+            at,
+            this.zone(),
+            plansInRhythmAheadOf(sub, told),
+        );
+        if (!reach.reached) return { waits: 'noLongerReached' };
+        const replacement = await run.versions.findVersionById(stored.replacement.bundleVersionId);
         if (
             !replacement ||
             !runsBesideEach(replacement, [reach.plan, ...reach.plansAfter], reach.billingCycle)
         ) {
             return { waits: 'doesNotFit' };
         }
+        const held = await this.heldWhole(
+            {
+                subscriptionId: stored.subscriptionId,
+                subscription: sub,
+                told,
+                at: reach.effectiveAt,
+            },
+            replacement,
+            at,
+            run,
+        );
+        if (held === 'unread') return { unread: true };
+        if (held) return { waits: 'covered' };
         if (
             await toldOfAnotherRetirementWithinAYear(
                 this.notices,
@@ -680,7 +787,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         told: boolean,
         { bookings, owners }: BookingsOnVersion,
         now: Date,
-        versions: Pick<BundleRepository, 'findVersionById'>,
+        run: AskedInOneRun,
     ): Promise<ReachedState> {
         const booking = bookings.get(notice.subscriptionBundleId);
         const sub = owners.get(notice.subscriptionId)?.subscription;
@@ -697,7 +804,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         );
         const state = { stillOn: Boolean(booking), endsBeforeItMoves, told, effectiveAt };
         if (told || !booking || endsBeforeItMoves) return state;
-        const readiness = await this.readinessOf(notice, booking, sub, now, versions);
+        const readiness = await this.readinessOf(notice, booking, sub, now, run);
         return { ...state, waitsBecause: waitReasonOf(readiness) };
     }
 
@@ -794,7 +901,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             });
         }
 
-        const { reached, skipped, plansMet } = await this.reachOf(retired.id, now);
+        const { reached, skipped, met } = await this.reachOf(retired.id, now);
         if (reached.length === 0) {
             blockers.push(blocker(BILLING_ERROR_CODES.BUNDLE_RETIREMENT_NOTHING_AFFECTED, retired));
         }
@@ -806,7 +913,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             (row) =>
                 !runsBesideEach(
                     replacement,
-                    [...(plansMet.get(row.subscriptionBundleId) ?? [])],
+                    [...(met.get(row.subscriptionBundleId)?.plans ?? [])],
                     row.billingCycle as BillingCycle,
                 ),
         );
@@ -819,6 +926,35 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                     'they cannot continue on it.',
                 params: {
                     count: cannotRun.length,
+                    bundleKey: replacement.bundleKey,
+                    version: replacement.version,
+                },
+            });
+        }
+        // Continuing on it also means adding something: one the plan at the
+        // date and the other add-ons that stay hold whole would be paid for
+        // twice. A booking that cannot run on it is counted as that, the
+        // harder fact, as the run asks (`readinessOf`). Asked of a version of
+        // its own add-on only, which the booking itself holds nothing of
+        // (`sameAddOn`); one of another add-on is refused above.
+        const heldWhole =
+            replacement.bundleId === retired.bundleId
+                ? await this.countHeldWhole(
+                      reached.filter((row) => !cannotRun.includes(row)),
+                      met,
+                      replacement,
+                      now,
+                  )
+                : 0;
+        if (heldWhole > 0) {
+            blockers.push({
+                code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_REPLACEMENT_COVERED,
+                message:
+                    `${heldWhole} of these bookings run beside a plan or add-ons that already ` +
+                    `include every feature of version ${replacement.version} of ` +
+                    `${replacement.bundleKey}, so they would pay for it twice on it.`,
+                params: {
+                    count: heldWhole,
                     bundleKey: replacement.bundleKey,
                     version: replacement.version,
                 },
@@ -850,9 +986,32 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
     }
 
     /**
+     * How many of the bookings `rows` the plan at their date and the other
+     * add-ons running at `now` hold `replacement` whole for (`heldWhole`). One
+     * whose plan then cannot be read is not counted, and said once.
+     */
+    private async countHeldWhole(
+        rows: readonly BundleRetirementReachedRow[],
+        met: ReadonlyMap<string, MetAtTheDate>,
+        replacement: BundleVersionRow,
+        now: Date,
+    ): Promise<number> {
+        const run: AskedInOneRun = { versions: onceEach(this.bundles), unread: new Map() };
+        let held = 0;
+        for (const row of rows) {
+            const asked = met.get(row.subscriptionBundleId)?.asked;
+            if (!asked) continue;
+            const answer = await this.heldWhole(asked, replacement, now, run);
+            if (answer === true) held += 1;
+        }
+        this.warnUnread(run.unread);
+        return held;
+    }
+
+    /**
      * Which bookings of the version a retirement now reaches, and which it
-     * does not; for each one reached, the plans it meets: the one at its date,
-     * and those after it.
+     * does not; for each one reached, what it meets: the plan at its date,
+     * those after it, and its subscription then.
      */
     private async reachOf(
         bundleVersionId: string,
@@ -860,7 +1019,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
     ): Promise<{
         reached: BundleRetirementReachedRow[];
         skipped: BundleRetirementSkippedRow[];
-        plansMet: Map<string, readonly PlanInRhythm[]>;
+        met: Map<string, MetAtTheDate>;
     }> {
         const { bookings, owners } = await this.bookingsOf(bundleVersionId);
         // The plan retirements told, read once for every subscription: one
@@ -885,7 +1044,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         );
         const reached: BundleRetirementReachedRow[] = [];
         const skipped: BundleRetirementSkippedRow[] = [];
-        const plansMet = new Map<string, readonly PlanInRhythm[]>();
+        const met = new Map<string, MetAtTheDate>();
         for (const booking of bookings.values()) {
             const owner = owners.get(booking.subscriptionId);
             // A booking whose subscription cannot be read has nobody to tell.
@@ -899,15 +1058,13 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 skipped.push({ ...row, reason: 'already-told' });
                 continue;
             }
-            // In their rhythms only, as everywhere in an add-on retirement
-            // (`plansAheadFor`).
-            const ahead = plansInRhythmAheadOf(
+            // In their rhythms only, as everywhere an add-on retirement asks
+            // whether the replacement runs beside a plan (`planRetirementsToldOf`).
+            const toldOfItsVersion = retirementsOfItsVersion(
+                toldPlans.get(booking.subscriptionId) ?? [],
                 owner.subscription,
-                retirementsOfItsVersion(
-                    toldPlans.get(booking.subscriptionId) ?? [],
-                    owner.subscription,
-                ),
             );
+            const ahead = plansInRhythmAheadOf(owner.subscription, toldOfItsVersion);
             const reach = bundleRetirementReach(
                 booking,
                 owner.subscription,
@@ -919,7 +1076,15 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 skipped.push({ ...row, reason: reach.reason });
                 continue;
             }
-            plansMet.set(booking.id, [reach.plan, ...reach.plansAfter]);
+            met.set(booking.id, {
+                plans: [reach.plan, ...reach.plansAfter],
+                asked: {
+                    subscriptionId: booking.subscriptionId,
+                    subscription: owner.subscription,
+                    told: toldOfItsVersion,
+                    at: reach.effectiveAt,
+                },
+            });
             reached.push({
                 ...row,
                 planKey: reach.plan.planKey,
@@ -930,7 +1095,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 reachedRecently: recently.has(booking.subscriptionId),
             });
         }
-        return { reached, skipped, plansMet };
+        return { reached, skipped, met };
     }
 
     /** The bookings on a version by id, and their subscriptions by id. */

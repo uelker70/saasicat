@@ -46,6 +46,37 @@ export const MORE_FOR_MORE = offeredVersion({
 /** The same price, five reports: takes something away. */
 export const TAKES_AWAY = offeredVersion({ quotas: { reports: 5 } });
 
+/** Export v1, another add-on: one feature, EXPORT, at 5.00 a month. */
+export const EXPORT = addOnVersion('bv-export', {
+    bundleId: 'b-export',
+    bundleKey: 'EXPORT',
+    label: 'Export',
+    features: ['EXPORT'],
+    quotas: {},
+    monthlyNet: '5.00',
+    yearlyNet: '50.00',
+});
+
+/** Reports v2 bringing EXPORT beside REPORTS, at the same price: an improvement. */
+export const WITH_EXPORT = offeredVersion({ features: ['REPORTS', 'EXPORT'] });
+
+/** t1's monthly booking of Export, running since March unless said. */
+export function exportBookedOf(tenantId, overrides = {}) {
+    return bookedOf(tenantId, {
+        id: `sb-${tenantId}-export`,
+        bundleVersionId: EXPORT.id,
+        ...overrides,
+    });
+}
+
+/** The subscription of `tenantId` on a version of its plan that holds `features`. */
+export function onAPlanHolding(tenantId, features, overrides = {}) {
+    return subscriptionOf(tenantId, {
+        planVersion: { id: 'pv-standard-2', planId: 'STANDARD', version: 2, features },
+        ...overrides,
+    });
+}
+
 /** A booking of `tenantId`, on v1 unless said, with no switch scheduled. */
 export function bookedOf(tenantId, overrides = {}) {
     return bookingOf(tenantId, {

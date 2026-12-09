@@ -8,11 +8,15 @@ export type WaitReason = keyof NotToldReasons;
 
 /**
  * Whether a notice not told yet can go out, with what it would say; or why it
- * waits. The run sends on it, and the operator's list counts it, so the two
- * never give different answers.
+ * waits; or that what it would have to weigh cannot be read now (`unread`),
+ * which the run logs and asks again, and the operator's list counts as
+ * `nobodyYet`. The run sends on it, and the list counts it, so the two never
+ * give different answers.
  */
 export type NoticeReadiness<T> =
-    { readonly ready: T } | { readonly waits: Exclude<WaitReason, 'nobodyYet'> };
+    | { readonly ready: T }
+    | { readonly waits: Exclude<WaitReason, 'nobodyYet'> }
+    | { readonly unread: true };
 
 /** Where one subscription, or one booking, a retirement reached stands now. */
 export interface ReachedState {
@@ -37,7 +41,13 @@ export function progressOf(
     now: Date,
 ): Omit<RetirementProgress, 'reminded'> {
     const progress = { moved: 0, waiting: 0, overdue: 0, ended: 0, notTold: 0 };
-    const notToldReasons = { doesNotFit: 0, twelveMonths: 0, noLongerReached: 0, nobodyYet: 0 };
+    const notToldReasons: Record<WaitReason, number> = {
+        doesNotFit: 0,
+        covered: 0,
+        twelveMonths: 0,
+        noLongerReached: 0,
+        nobodyYet: 0,
+    };
     for (const state of states) {
         if (!state.stillOn) progress.moved += 1;
         else if (state.endsBeforeItMoves) progress.ended += 1;

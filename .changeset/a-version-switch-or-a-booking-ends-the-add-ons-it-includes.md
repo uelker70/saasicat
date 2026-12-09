@@ -56,7 +56,10 @@ row.
 
 A change scheduled for later and a retirement's move end the add-ons on their
 day; see "A change on a date or a concluded offer ends the add-ons it includes".
-Not yet: a newer version of a running add-on that comes to include another.
+Not yet: taking or moving onto a newer version of a running add-on ends no
+other add-on it comes to include. A newer version the plan and the add-ons
+already include is not offered; see "An add-on version the plan and the add-ons
+already include is not offered".
 `SC-PRIC-109`, `SC-BUN-073`, `SC-BUN-074` and `SC-BUN-075` supersede
 `SC-PRIC-108`, `SC-BUN-069`, `SC-BUN-070` and `SC-BUN-071`. The upgrade guide
 lists every changed signature, in "Taking a newer version, switching early or

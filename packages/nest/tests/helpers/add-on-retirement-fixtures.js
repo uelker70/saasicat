@@ -148,6 +148,16 @@ export function bookingOf(tenantId, overrides = {}) {
  * yearly term three months after — before its bookings' date, 1 February.
  */
 export async function toldOfAPlanRetirementOntoPro() {
+    return toldOfAPlanRetirement({ planVersionId: 'pv-pro-2', planKey: 'PRO' });
+}
+
+/**
+ * A notice record in which the subscription of t1 was told on 2 October 2025
+ * that Standard v1 retires onto `replacement` (a retirement side) at
+ * `effectiveAt`, 1 January 2027 unless said — before its bookings' date,
+ * 1 February.
+ */
+export async function toldOfAPlanRetirement(replacement, effectiveAt = '2027-01-01T00:00:00.000Z') {
     const notices = noticeRecord();
     const told = new Date('2025-10-02T09:00:00.000Z');
     await notices.record(
@@ -161,9 +171,9 @@ export async function toldOfAPlanRetirementOntoPro() {
                     kind: 'version-retired',
                     subscriptionId: 'sub-t1',
                     retired: { planVersionId: 'pv-standard-1', planKey: 'STANDARD' },
-                    replacement: { planVersionId: 'pv-pro-2', planKey: 'PRO' },
+                    replacement,
                     billingCycle: 'YEARLY',
-                    effectiveAt: '2027-01-01T00:00:00.000Z',
+                    effectiveAt,
                 },
             },
         ],
@@ -209,6 +219,8 @@ export function retiring({
     notices = noticeRecord(),
     port = sendingPort(),
     timeZone,
+    plans = null,
+    catalogs = null,
 } = {}) {
     const retirements = announcementStore();
     const audited = [];
@@ -221,6 +233,13 @@ export function retiring({
         },
         async findById(id) {
             return bookings.find((row) => row.id === id) ?? null;
+        },
+        async listActiveBySubscription(subscriptionId, asOf = new Date()) {
+            return bookings.filter(
+                (row) =>
+                    row.subscriptionId === subscriptionId &&
+                    (row.canceledEffectiveAt === null || row.canceledEffectiveAt > asOf),
+            );
         },
         async moveToVersion(id, from, to) {
             const at = bookings.findIndex((row) => row.id === id && row.bundleVersionId === from);
@@ -259,6 +278,8 @@ export function retiring({
         { timeZone, tenantBilling: { orderlyRetirement: { termsConfirmed } } },
         null,
         { log: async (entry) => audited.push(entry) },
+        plans,
+        catalogs,
     );
     return {
         service,

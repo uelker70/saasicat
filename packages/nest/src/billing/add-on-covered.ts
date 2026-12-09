@@ -5,12 +5,14 @@ import {
     selectChargeableBundles,
     type BundleCoverage,
     type BundleFeatureShape,
+    type BundleRepository,
     type BundleStanding,
     type BundleVersionRow,
     type SelectableBundleShape,
+    type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
-import { sameAddOn } from './add-on-already-booked.js';
+import { sameAddOn, stayingBundleVersions } from './add-on-already-booked.js';
 import type { PlanAhead, PlanAheadNamed, PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
@@ -76,6 +78,35 @@ export function addOnCoverage(
 ): BundleCoverage<BundleVersionRow> {
     const others = running.filter((held) => !sameAddOn(held, version));
     return resolveBundleCoverage(version, plan.features, others);
+}
+
+/**
+ * How much of `version`, a version a booking of the subscription
+ * `subscriptionId` would move to, the plan holding `plan.features` and the
+ * add-ons that stay hold already (`addOnCoverage`): those running at `asOf`
+ * that no cancellation is declared for (`stayingBundleVersions`). One
+ * cancelled for later holds nothing, since the version moved to runs on past
+ * its end. Asked of a newer version offered beside a booking and of a
+ * retirement's replacement taken early: one held whole would be paid for
+ * twice.
+ */
+export async function coverageOfAVersionMovedTo(
+    stores: {
+        readonly bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>;
+        readonly bundles: Pick<BundleRepository, 'findVersionById'>;
+    },
+    subscriptionId: string,
+    version: BundleVersionRow,
+    plan: Pick<PlanBeside, 'features'>,
+    asOf: Date,
+): Promise<BundleCoverage<BundleVersionRow>> {
+    const staying = await stayingBundleVersions(
+        stores.bookings,
+        stores.bundles,
+        subscriptionId,
+        asOf,
+    );
+    return addOnCoverage(version, plan, staying);
 }
 
 /**

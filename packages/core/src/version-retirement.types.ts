@@ -217,6 +217,14 @@ export interface NotToldReasons {
      * could not run beside a plan the booking meets. It waits until it would.
      */
     readonly doesNotFit: number;
+    /**
+     * An add-on's only: the plan the booking runs beside at its date, together
+     * with the other add-ons running that no cancellation is declared for,
+     * holds every feature of the replacement already, so moved onto it the
+     * booking would pay for them twice. It waits until they no longer do.
+     * Always 0 for a plan version's retirement.
+     */
+    readonly covered: number;
     /** Told of another retirement within the last twelve months: it waits until those are over. */
     readonly twelveMonths: number;
     /**
@@ -225,7 +233,12 @@ export interface NotToldReasons {
      * It will not be sent.
      */
     readonly noLongerReached: number;
-    /** Nothing holds it back: it has reached nobody yet, and the next run tries again. */
+    /**
+     * Nothing holds it back: it has reached nobody yet, and the next run tries
+     * again. An add-on's notice whose plan at its date cannot be read, so that
+     * whether it is `covered` is not known, is counted here too: the run logs
+     * it and asks again.
+     */
     readonly nobodyYet: number;
 }
 

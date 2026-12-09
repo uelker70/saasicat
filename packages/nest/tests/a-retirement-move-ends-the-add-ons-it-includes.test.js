@@ -127,6 +127,7 @@ async function aTenant(
         store: storeOptions = {},
         freeze: freezeOptions = {},
         addOnVersions = versionOf,
+        addOnsAhead = [],
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: JANUARY.getTime() });
@@ -215,6 +216,10 @@ async function aTenant(
             { findVersionById: async (id) => addOnVersions(id) },
             account.service,
             givenPlanCatalogSource(CATALOG),
+            null,
+            null,
+            null,
+            { of: async (subscriptionId) => (subscriptionId === 'sub-1' ? addOnsAhead : []) },
         ),
         new CoveredAddOnEndService(store, notices),
     );
@@ -431,6 +436,61 @@ describe('the move at the date ends the add-ons the replacement includes', () =>
         Object.assign(account.bookings[0], {
             pendingBundleVersionId: DMS_2.id,
             pendingVersionEffectiveAt: MARCH,
+        });
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        endsAtTheDate(account.bookings[0]);
+    });
+
+    /** The retirement of DMS v1 told to t1's booking, onto DMS_2 from `effectiveAt`. */
+    const dmsRetiredOnto2 = (account, effectiveAt) => [
+        {
+            subscriptionBundleId: account.bookings[0].id,
+            retiredBundleVersionId: ADD_ONS.dms.id,
+            replacementBundleVersionId: DMS_2.id,
+            effectiveAt: effectiveAt.toISOString(),
+        },
+    ];
+
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    test('an add-on whose own retirement moves it, by the date, onto a version the replacement includes only in part runs on', async (t) => {
+        const addOnsAhead = [];
+        const { account, run, store } = await aTenant(t, { addOnVersions: withDms2, addOnsAhead });
+        addOnsAhead.push(...dmsRetiredOnto2(account, RETIRED_ON));
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+        assert.deepEqual(store.writes, []);
+    });
+
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    test('one its retirement moves only after the date ends on the date', async (t) => {
+        const addOnsAhead = [];
+        const { account, run } = await aTenant(t, { addOnVersions: withDms2, addOnsAhead });
+        addOnsAhead.push(...dmsRetiredOnto2(account, MARCH));
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        endsAtTheDate(account.bookings[0]);
+    });
+
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    test('one its retirement moves onto that version, and a switch it took then moves on to one the replacement includes, both by the date, ends on the date', async (t) => {
+        // The switch lands after the retirement's date, so it is made from the
+        // replacement: the version the booking runs on at the date is the
+        // switch's.
+        const DMS_3 = { ...ADD_ONS.dms, id: 'bv-dms-3' };
+        const addOnsAhead = [];
+        const { account, run } = await aTenant(t, {
+            addOnVersions: (id) => (id === DMS_3.id ? DMS_3 : withDms2(id)),
+            addOnsAhead,
+        });
+        addOnsAhead.push(...dmsRetiredOnto2(account, utc('2027-01-20')));
+        Object.assign(account.bookings[0], {
+            pendingBundleVersionId: DMS_3.id,
+            pendingVersionEffectiveAt: RETIRED_ON,
         });
 
         assert.deepEqual(await run(), { moved: 1, failed: 0 });

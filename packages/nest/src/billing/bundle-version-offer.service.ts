@@ -28,6 +28,13 @@
 // never after the subscription ends. It is offered only where it would happen —
 // the booking and the subscription still run then, the version is still sold
 // then, and something here makes the switch at that moment.
+//
+// A version the plan of the day it takes effect holds whole together with the
+// add-ons that stay is not offered either: it would bring nothing but a second
+// charge for the same features. That plan is the version the subscription is
+// bound to — in a trial, the plan booked — unless a move onto another version
+// of the same plan lands by then: a change it scheduled, or else a retirement
+// of its plan version it was told of.
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -47,13 +54,20 @@ import {
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
-import { addOnMisfits, type AddOnsAhead, type PlanInRhythm } from './add-on-fits-plan.js';
+import { coverageOfAVersionMovedTo } from './add-on-covered.js';
+import {
+    addOnMisfits,
+    type AddOnsAhead,
+    type PlanAhead,
+    type PlanInRhythm,
+    type PlanInRhythmAhead,
+} from './add-on-fits-plan.js';
 import { bookingOverBy, bookingPeriodEndOf } from './bundle-retirement-reach.js';
 import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
 import { bundleVersionSide, comparedFieldsOfSide } from './bundle-version-sides.js';
 import { BundleVersionSwitchRunService } from './bundle-version-switch-run.service.js';
 import { leftToTheRetirement } from './offer-beside-a-retirement.js';
-import type { PlansAhead } from './plans-ahead.js';
+import { planFeaturesAt, type PlansAhead } from './plans-ahead.js';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
     type SelfServiceBlockedBundles,
@@ -62,6 +76,13 @@ import { resolveBundleCancelEffectiveAt } from './subscription-bundles.service.j
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import { ADD_ONS_AHEAD_TOKEN, PLANS_AHEAD_TOKEN } from './tenant-billing.tokens.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
+
+/**
+ * Where a caller that asks for many offers in one run gathers the
+ * subscriptions whose plan on the day a switch would take effect could not be
+ * read, by id with the reason, to say so once rather than once a booking.
+ */
+export type UnreadPlans = Map<string, string>;
 
 @Injectable()
 export class BundleVersionOfferService {
@@ -96,15 +117,22 @@ export class BundleVersionOfferService {
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
     ) {}
 
-    /** The offer beside `booking`, or null where there is none it could take. */
+    /**
+     * The offer beside `booking`, or null where there is none it could take.
+     * Where the plan on the day it would take effect cannot be read, none is
+     * made, and the subscription goes into `unread` where one is given;
+     * without one, it is logged here.
+     */
     async offerFor(
         sub: SubscriptionUsageRecord,
         booking: SubscriptionBundleRecord,
         now: Date,
+        unread: UnreadPlans | null = null,
     ): Promise<BundleVersionOfferWithDays | null> {
-        if (!this.couldSwitch(sub, booking, now) || (await this.planChangesAhead(sub))) {
-            return null;
-        }
+        if (!this.couldSwitch(sub, booking, now)) return null;
+        // Key and rhythm are all asked of them here, so no plan version is read.
+        const ahead = await this.plansAhead.inRhythmOf(sub);
+        if (movesToAnotherPlan(sub, ahead)) return null;
         const read = await this.readVersions(booking, now);
         if (!read) return null;
         const { bound, offered, bundle } = read;
@@ -145,6 +173,17 @@ export class BundleVersionOfferService {
                 ? this.scheduledFor(sub, booking, offered, bundle, now)
                 : now;
         if (!takesEffectAt) return null;
+        const plansOn = { sub, at: takesEffectAt, ahead, unread };
+        const features = await this.planFeaturesOn(plansOn);
+        if (features === null) return null;
+        const coverage = await coverageOfAVersionMovedTo(
+            { bookings: this.bookings, bundles: this.bundles },
+            booking.subscriptionId,
+            offered,
+            { features },
+            now,
+        );
+        if (coverage.covered) return null;
 
         return withDays(
             {
@@ -182,17 +221,37 @@ export class BundleVersionOfferService {
     }
 
     /**
-     * Whether the plan the add-on runs beside, or its rhythm, is set to change:
-     * by a change scheduled, or by a retirement told that moves the
-     * subscription to another plan. A newer version of the same plan in the
-     * same rhythm changes neither.
+     * The features of the plan the subscription is on at `at`
+     * (`planFeaturesAt`). Only where a move `ahead` onto another version of
+     * the same plan lands by then is what that version holds read; null where
+     * it cannot be, the subscription named in `unread` or the log.
      */
-    private async planChangesAhead(sub: SubscriptionUsageRecord): Promise<boolean> {
-        // Key and rhythm are all it asks, so it reads no plan version.
-        const ahead = await this.plansAhead.inRhythmOf(sub);
-        return ahead.some(
-            (plan) => plan.planKey !== sub.plan || plan.billingCycle !== sub.billingCycle,
-        );
+    private async planFeaturesOn({
+        sub,
+        at,
+        ahead,
+        unread,
+    }: {
+        sub: SubscriptionUsageRecord;
+        at: Date;
+        ahead: readonly PlanInRhythmAhead[];
+        unread: UnreadPlans | null;
+    }): Promise<readonly string[] | null> {
+        if (!ahead.some((plan) => plan.from <= at)) return sub.planVersion.features;
+        let holding: readonly PlanAhead[];
+        try {
+            holding = await this.plansAhead.of(sub);
+        } catch (error) {
+            const id = sub.id ?? '(without an id)';
+            const reason = error instanceof Error ? error.message : String(error);
+            if (unread) {
+                unread.set(id, reason);
+            } else {
+                this.logger.warn(unreadPlanMessage([[id, reason]]));
+            }
+            return null;
+        }
+        return planFeaturesAt(sub, holding, at);
     }
 
     /**
@@ -245,6 +304,34 @@ export class BundleVersionOfferService {
         if (!at || bookingOverBy(booking, cancellationLandsAt(sub), at)) return null;
         return bundleVersionNotOnSale(offered, bundle, at) ? null : at;
     }
+}
+
+/**
+ * Whether the plan the add-on runs beside, or its rhythm, is set to change:
+ * by a change scheduled, or by a retirement told that moves the subscription
+ * to another plan. A newer version of the same plan in the same rhythm changes
+ * neither.
+ */
+function movesToAnotherPlan(
+    sub: SubscriptionUsageRecord,
+    ahead: readonly PlanInRhythmAhead[],
+): boolean {
+    return ahead.some(
+        (plan) => plan.planKey !== sub.plan || plan.billingCycle !== sub.billingCycle,
+    );
+}
+
+/**
+ * What the log says of the subscriptions `unread` whose plan on the day a
+ * newer add-on version would take effect could not be read, each with why.
+ */
+export function unreadPlanMessage(unread: Iterable<readonly [string, string]>): string {
+    const named = [...unread].map(([id, reason]) => `${id} (${reason})`).join('; ');
+    return (
+        'No newer add-on version is offered to the bookings of these subscriptions, ' +
+        'because what their plan holds on the day it would take effect cannot be read: ' +
+        named
+    );
 }
 
 /**
