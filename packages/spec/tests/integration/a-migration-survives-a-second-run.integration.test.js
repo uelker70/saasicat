@@ -2550,7 +2550,7 @@ describe('a correction carries its order under row-level security', () => {
     });
 });
 
-// @requirement SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
 describe("a booking's scheduled switch holds its version and its moment together", () => {
     // The repositories write both columns or neither, and the persistence
     // contract says so; that is the code. The promise is about the database: a

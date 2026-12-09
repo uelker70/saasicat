@@ -249,7 +249,7 @@ function centsPerYear(addOn: RunningAddOn): number {
 /**
  * Whether an add-on adds to any quota. Quotas add up rather than duplicate, so
  * ending one would take away what was paid for: no change ends it, nor does a
- * booking's move at its date (`SC-BUN-076`).
+ * booking's move at its date (`SC-BUN-079`).
  */
 export function addsToAQuota(addOn: Pick<RunningAddOn, 'quotas'>): boolean {
     return Object.values(addOn.quotas).some((amount) => amount !== 0);

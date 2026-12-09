@@ -436,7 +436,7 @@ for (const way of ['switch', 'move']) {
     const what =
         way === 'switch' ? 'a switch taken for the end of the term' : 'a retirement’s move';
 
-    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
     describe(`${what}, onto a version the plan of its date and the other add-ons hold whole`, () => {
         test('ends the booking on the date instead, recorded, named in the contract, and nothing of it charged from the date', async (t) => {
             const world = await aTenant(t, { way });
@@ -579,7 +579,7 @@ for (const way of ['switch', 'move']) {
         });
     });
 
-    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
     describe(`${what}, onto a version not held whole at its date`, () => {
         test('moves the booking as before where the plan holds only part of it', async (t) => {
             const world = await aTenant(t, { way, to: ARCHIVE_2_CALENDAR });
@@ -648,7 +648,7 @@ for (const way of ['switch', 'move']) {
         });
     });
 
-    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
     describe(`${what} whose end at the date cannot be made`, () => {
         test('leaves the booking as it was where whether the plan holds the version cannot be read, says so once a run, and the next run ends it', async (t) => {
             const world = await aTenant(t, {

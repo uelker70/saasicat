@@ -1,5 +1,5 @@
 // The switches a subscriber took for the end of a booking's term, made at that
-// moment (`SC-BUN-059`).
+// moment (`SC-BUN-081`).
 //
 // A newer add-on version that takes something away is taken for the end of the
 // booking's running term (`SC-BUN-058`), and nothing moves the booking at that

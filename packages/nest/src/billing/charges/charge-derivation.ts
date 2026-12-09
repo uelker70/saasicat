@@ -519,7 +519,7 @@ function deriveBundleCharges(
         // it ran on, and one from the moment waits for the contract the move
         // writes. A retirement moves it at its date (`SC-BUN-050`), as a
         // plan's does (`SC-PRIC-062`), and a switch taken for the end of its
-        // term at that end (`SC-BUN-059`).
+        // term at that end (`SC-BUN-081`).
         //
         // Not where the booking has ended still on the version it was to
         // leave. Nothing moves a booking that has ended, and the source of a

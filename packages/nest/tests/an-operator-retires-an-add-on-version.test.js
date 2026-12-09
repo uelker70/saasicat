@@ -244,7 +244,7 @@ describe('the date an add-on retirement reaches a booking on', () => {
         });
     });
 
-    // @requirement SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
+    // @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
     test('a booking whose switch to a newer version lands by the date is not reached, one landing after it is', () => {
         const switchingOn = (iso) =>
             reach(
@@ -1032,7 +1032,7 @@ describe('how far an add-on retirement has come', () => {
         assert.deepEqual(counted(ended), [1, 0, 3]);
     });
 
-    // @requirement SC-BUN-051
+    // @requirement SC-BUN-051 — A retirement keeps its promise, and the add-on stays until its bookings have moved
     test('counts a booking ended at its date in place of its move as ended, and one left because that could not be decided as overdue, which alone holds the add-on back', async () => {
         const theDate = new Date('2027-02-01T00:00:00.000Z');
         const bookings = [bookingOf('t1'), bookingOf('t2')];
@@ -1658,7 +1658,7 @@ describe('the quarter-hour run', () => {
         assert.deepEqual(calls, ['offers', 'plan retirements', 'add-on retirements']);
     });
 
-    // @requirement SC-BUN-049 — A booking continues on the replacement at the date it was told
+    // @requirement SC-BUN-080 — A booking continues on the replacement at the date it was told
     test('moves the add-on bookings whose date has come, after the plan’s subscriptions', async () => {
         const calls = [];
         const cron = new VersionNoticeCron(

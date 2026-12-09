@@ -1174,7 +1174,7 @@ export class TenantBillingModule {
                 ...(versionNotices.includeCron === false ? [] : [VersionNoticeCron]),
                 // Where bookings are read: the notice of a newer add-on version
                 // offered, and the run that makes a switch taken for the end of
-                // a booking's term at that moment (`SC-BUN-059`, `SC-BUN-060`).
+                // a booking's term at that moment (`SC-BUN-081`, `SC-BUN-060`).
                 ...(hasBookings ? [BundleVersionNoticeService, BundleVersionSwitchRunService] : []),
             );
         }

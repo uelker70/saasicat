@@ -118,7 +118,7 @@ export async function bundleRetirementNoticesTold(
 
 /**
  * Every add-on retirement notice that reached its subscriber and whose date has
- * come by `now`: the bookings an add-on retirement moves (`SC-BUN-049`).
+ * come by `now`: the bookings an add-on retirement moves (`SC-BUN-080`).
  */
 export async function bundleRetirementNoticesDue(
     notices: SubscriptionNoticeRepository,

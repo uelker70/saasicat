@@ -1,10 +1,10 @@
 // Whether a booking's own move at its date — onto the version it took for the
-// end of its term (`SC-BUN-059`), or onto the replacement of a retirement it
-// was told of (`SC-BUN-049`) — would land on a version that the plan of that
+// end of its term (`SC-BUN-081`), or onto the replacement of a retirement it
+// was told of (`SC-BUN-080`) — would land on a version that the plan of that
 // day and the other add-ons that stay already hold whole. Moved, the booking
 // would be paid for twice from then on; ended, it takes nothing away, since
 // the plan and those add-ons bring every feature of it. So it ends at its
-// date instead (`SC-BUN-076`), asked as every other path asks it
+// date instead (`SC-BUN-079`), asked as every other path asks it
 // (`coverageOfAVersionMovedTo`), of the plan the subscription is on that day
 // (`planOnTheDate`) rather than the one it happens to be bound to when the
 // run comes.

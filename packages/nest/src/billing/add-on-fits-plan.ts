@@ -394,7 +394,7 @@ export function toldRetirementOf(
  * before the retirement's date moves the booking off the version retired, and
  * the retirement never reaches it. One that lands on that date or after it is
  * made from the replacement, since the quarter-hourly run moves a booking a
- * retirement reaches before it makes a switch (`SC-BUN-059`).
+ * retirement reaches before it makes a switch (`SC-BUN-081`).
  */
 export function versionsAheadOf(
     booking: SubscriptionBundleRecord,

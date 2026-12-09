@@ -162,7 +162,7 @@ describe('a switch at once', () => {
     });
 });
 
-// @requirement SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
 describe('a switch taken for the end of the term', () => {
     const theEnd = utc('2026-03-01');
 

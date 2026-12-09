@@ -1,4 +1,4 @@
-// The moves an add-on retirement announced, made at their date (`SC-BUN-049`).
+// The moves an add-on retirement announced, made at their date (`SC-BUN-080`).
 //
 // A booking told that its add-on version is being retired continues on the
 // replacement from its date. As for a plan version, nothing moves it at that
@@ -13,7 +13,7 @@
 // its sale, since moving a booking books nothing new (`SC-BUN-051`). It is
 // claimed only while the booking is still on the version retired, so a second
 // run, or the put-back below, never writes over it. The booking keeps its row,
-// its period, its terms and its rhythm (`SC-BUN-049`). The move and the
+// its period, its terms and its rhythm (`SC-BUN-080`). The move and the
 // contract it writes are one: where the contract cannot be written, the booking
 // goes back, and the next run makes both.
 //

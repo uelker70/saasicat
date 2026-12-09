@@ -136,7 +136,7 @@ function journal({ failures = 0 } = {}) {
     };
 }
 
-// @requirement SC-BUN-049 — A booking continues on the replacement at the date it was told
+// @requirement SC-BUN-080 — A booking continues on the replacement at the date it was told
 describe('the move at the date', () => {
     // @requirement SC-AUD-021 — An audit entry names the tenant it concerns, so the tenant's deletion takes it along
     test('moves each booking onto the replacement, keeping its period, terms and rhythm', async () => {

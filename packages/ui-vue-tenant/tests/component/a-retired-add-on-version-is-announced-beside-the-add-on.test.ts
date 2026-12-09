@@ -425,6 +425,7 @@ describe('the switch beside a retired add-on version', () => {
     };
 
     // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
     test('is refused in the reader’s language where the plan and add-ons already include the replacement, with the day as the app writes it', async () => {
         const wrapper = mount(TenantPlanSection, {
             attachTo: document.body,
@@ -457,6 +458,7 @@ describe('the switch beside a retired add-on version', () => {
     });
 
     // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
     test('is refused on the page of the tenant’s add-ons in its words too', async () => {
         const wrapper = mount(MySubscriptionBundlesPage, {
             attachTo: document.body,

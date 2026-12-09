@@ -262,7 +262,7 @@ describe('retiring an add-on version is offered', () => {
     }
 });
 
-// @requirement SC-BUN-049 — A booking continues on the replacement at the date it was told
+// @requirement SC-BUN-080 — A booking continues on the replacement at the date it was told
 // @requirement SC-BUN-051 — A retirement keeps its promise, and the add-on stays until its bookings have moved
 describe('where add-on versions are retired, they also take effect', () => {
     test('the run that moves bookings at their date is there, and the catalogue asks before it deletes an add-on', async () => {
