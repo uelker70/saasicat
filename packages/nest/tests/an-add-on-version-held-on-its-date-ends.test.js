@@ -106,6 +106,8 @@ const {
     archive2Storage: ARCHIVE_2_STORAGE,
     premium2: PREMIUM_2,
     dms2: DMS_2,
+    dms2AtTwelve: DMS_2_AT_TWELVE,
+    calendarAtTwenty: CALENDAR_AT_TWENTY,
 } = LATER_VERSIONS;
 
 /**
@@ -847,18 +849,21 @@ for (const way of ['switch', 'move']) {
         });
 
         test('ends it where another add-on moves on the same date, by a retirement it was told of, onto a version that holds the rest — as the installation composes the run', async (t) => {
+            // DMS's version 2 holds Archive's too, at the same price: of the
+            // two, the older ends, and DMS was booked after Archive.
             const world = await aTenant(t, {
                 way,
                 composed: true,
                 to: ARCHIVE_2_CALENDAR,
                 others: [ADD_ONS.dms],
                 told: [
-                    retiredNoticeOf('booking-2', DMS_2, {
+                    retiredNoticeOf('booking-2', DMS_2_AT_TWELVE, {
                         from: ADD_ONS.dms,
                         retirementId: 'bret-2',
                     }),
                 ],
             });
+            world.account.bookings[1].startedAt = utc('2027-01-15');
 
             await world.run();
 
@@ -944,48 +949,67 @@ const ordersOf = (kinds) =>
               ordersOf(kinds.filter((kind) => kind !== first)).map((rest) => [first, ...rest]),
           );
 
-/** Where the runs of the date left the tenant: its plan, each booking's version and end, and what it holds. */
+/**
+ * Where the runs of the date left the tenant: its plan, each booking's version
+ * and the day it ends, and what it holds. The day, not the moment: a plan
+ * change made after a contract that begins at its very moment takes effect
+ * when the run makes it, and so ends an add-on then.
+ */
 const endStateOf = async (world) => ({
     plan: world.account.subscription.plan,
     bookings: world.account.bookings.map((one) => [
         one.id,
         one.bundleVersionId,
-        one.canceledEffectiveAt?.toISOString() ?? null,
+        one.canceledEffectiveAt?.toISOString().slice(0, 10) ?? null,
     ]),
     features: await world.features(at('2027-02-01T00:30:00.000Z')),
 });
 
+/**
+ * t1 on Standard with Archive set to switch to version 2 (DMS, calendar) on
+ * the date and DMS told that its version 1 moves to `dmsTo` (DMS, calendar)
+ * then: on that date each holds the other whole with the plan.
+ */
+const twoHoldingEachOther = (t, dmsTo) =>
+    aTenant(t, {
+        way: 'switch',
+        planVersion: STANDARD,
+        to: ARCHIVE_2_CALENDAR,
+        others: [ADD_ONS.dms],
+        told: [retiredNoticeOf('booking-2', dmsTo, { from: ADD_ONS.dms, retirementId: 'bret-2' })],
+    });
+
 // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
 describe('two add-ons moving on one date onto versions that hold each other with the plan', () => {
     for (const order of ordersOf(['switch', 'move'])) {
-        test(`ends one and moves the other, the tenant keeping every feature: the ${order.join(' run, then the ')} run`, async (t) => {
-            // Archive switches to version 2 (DMS, calendar), DMS moves by a
-            // retirement to version 2 (DMS, calendar); Standard holds neither.
-            const world = await aTenant(t, {
-                way: 'switch',
-                planVersion: STANDARD,
-                to: ARCHIVE_2_CALENDAR,
-                others: [ADD_ONS.dms],
-                told: [
-                    retiredNoticeOf('booking-2', DMS_2, {
-                        from: ADD_ONS.dms,
-                        retirementId: 'bret-2',
-                    }),
-                ],
-            });
+        test(`ends the dearer and moves the other, the tenant keeping every feature: the ${order.join(' run, then the ')} run`, async (t) => {
+            // DMS's version 2 costs 15 a month, Archive's 12.
+            const world = await twoHoldingEachOther(t, DMS_2);
 
             for (const kind of order) await world.runOf(kind, ON_TIME);
 
             const [archive, dms] = world.account.bookings;
-            const ended = [archive, dms].filter(
-                (one) => one.canceledEffectiveAt?.getTime() === THE_DATE.getTime(),
-            );
-            assert.equal(ended.length, 1, 'not exactly one of the two ended');
-            const [moved] = [archive, dms].filter((one) => !ended.includes(one));
-            assert.equal(
-                moved.bundleVersionId,
-                moved === archive ? ARCHIVE_2_CALENDAR.id : DMS_2.id,
-            );
+            endsAtTheDate(dms);
+            assert.equal(archive.bundleVersionId, ARCHIVE_2_CALENDAR.id);
+            assert.deepEqual(cancellationOf(archive), [null, null]);
+            assert.deepEqual(await world.features(at('2027-02-01T00:30:00.000Z')), [
+                'CALENDAR',
+                'DMS',
+                'EXPORT',
+            ]);
+        });
+
+        test(`ends the older where both cost the same, and moves the other: the ${order.join(' run, then the ')} run`, async (t) => {
+            // Both cost 12 a month; DMS was booked a month before Archive.
+            const world = await twoHoldingEachOther(t, DMS_2_AT_TWELVE);
+            const [archive, dms] = world.account.bookings;
+            dms.startedAt = utc('2026-12-01');
+
+            for (const kind of order) await world.runOf(kind, ON_TIME);
+
+            endsAtTheDate(dms);
+            assert.equal(archive.bundleVersionId, ARCHIVE_2_CALENDAR.id);
+            assert.deepEqual(cancellationOf(archive), [null, null]);
             assert.deepEqual(await world.features(at('2027-02-01T00:30:00.000Z')), [
                 'CALENDAR',
                 'DMS',
@@ -993,14 +1017,32 @@ describe('two add-ons moving on one date onto versions that hold each other with
             ]);
         });
     }
+
+    test('ends the dearer where both switch in the same run, the cheaper asked first', async (t) => {
+        const world = await aTenant(t, {
+            way: 'switch',
+            planVersion: STANDARD,
+            to: ARCHIVE_2_CALENDAR,
+            others: [ADD_ONS.dms],
+        });
+        const [archive, dms] = world.account.bookings;
+        Object.assign(dms, {
+            pendingBundleVersionId: DMS_2.id,
+            pendingVersionEffectiveAt: THE_DATE,
+        });
+
+        await world.run();
+
+        endsAtTheDate(dms);
+        assert.equal(archive.bundleVersionId, ARCHIVE_2_CALENDAR.id);
+        assert.deepEqual(cancellationOf(archive), [null, null]);
+    });
 });
 
 // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
 describe('the plan change, the add-on moves and the add-on switches of one date', () => {
-    test('end in the same state in whichever order the runs come', async (t) => {
-        // Standard changes to Business (DMS) on the date; Archive switches to
-        // version 2 (DMS, calendar); Premium Allround, holding the calendar
-        // today, moves by a retirement to its version 2 without it.
+    /** The end state each order of the three runs leaves, beside `other`, told the retirements `told`. */
+    const statesOfEachOrder = async (t, other, told) => {
         const states = [];
         for (const order of ordersOf(['plan', 'move', 'switch'])) {
             t.mock.timers.reset();
@@ -1008,23 +1050,31 @@ describe('the plan change, the add-on moves and the add-on switches of one date'
                 way: 'switch',
                 planVersion: STANDARD,
                 to: ARCHIVE_2_CALENDAR,
-                others: [ADD_ONS.premium],
+                others: [other],
                 subscription: {
                     pendingPlan: 'BUSINESS',
                     pendingBillingCycle: 'MONTHLY',
                     pendingEffectiveAt: THE_DATE,
                     pendingChangeVersionId: 'pv-business',
                 },
-                told: [
-                    retiredNoticeOf('booking-2', PREMIUM_2, {
-                        from: ADD_ONS.premium,
-                        retirementId: 'bret-2',
-                    }),
-                ],
+                told,
             });
             for (const kind of order) await world.runOf(kind, ON_TIME);
             states.push([order.join(', '), await endStateOf(world)]);
         }
+        return states;
+    };
+
+    test('end in the same state in whichever order the runs come', async (t) => {
+        // Standard changes to Business (DMS) on the date; Archive switches to
+        // version 2 (DMS, calendar); Premium Allround, holding the calendar
+        // today, moves by a retirement to its version 2 without it.
+        const states = await statesOfEachOrder(t, ADD_ONS.premium, [
+            retiredNoticeOf('booking-2', PREMIUM_2, {
+                from: ADD_ONS.premium,
+                retirementId: 'bret-2',
+            }),
+        ]);
 
         const expected = {
             plan: 'BUSINESS',
@@ -1033,6 +1083,41 @@ describe('the plan change, the add-on moves and the add-on switches of one date'
                 ['booking-2', PREMIUM_2.id, null],
             ],
             features: ['AUDIT', 'CALENDAR', 'DMS', 'EXPORT'],
+        };
+        for (const [order, state] of states) assert.deepEqual(state, expected, order);
+    });
+
+    test('end the dearer of two that hold each other with Business in whichever order the runs come', async (t) => {
+        // Archive switches to version 2 (DMS, calendar) at 12 a month, DMS
+        // moves by a retirement to version 2 (DMS, calendar) at 15.
+        const states = await statesOfEachOrder(t, ADD_ONS.dms, [
+            retiredNoticeOf('booking-2', DMS_2, { from: ADD_ONS.dms, retirementId: 'bret-2' }),
+        ]);
+
+        const expected = {
+            plan: 'BUSINESS',
+            bookings: [
+                ['booking-1', ARCHIVE_2_CALENDAR.id, null],
+                ['booking-2', ADD_ONS.dms.id, '2027-02-01'],
+            ],
+            features: ['CALENDAR', 'DMS', 'EXPORT'],
+        };
+        for (const [order, state] of states) assert.deepEqual(state, expected, order);
+    });
+
+    test('end the dearer of one that switches and one that stays, holding each other with Business, in whichever order the runs come', async (t) => {
+        // Archive switches to version 2 (DMS, calendar) at 12 a month;
+        // Calendar, at 20, has no step of its own. The change to Business
+        // weighs both, and ends the dearer.
+        const states = await statesOfEachOrder(t, CALENDAR_AT_TWENTY, []);
+
+        const expected = {
+            plan: 'BUSINESS',
+            bookings: [
+                ['booking-1', ARCHIVE_2_CALENDAR.id, null],
+                ['booking-2', CALENDAR_AT_TWENTY.id, '2027-02-01'],
+            ],
+            features: ['CALENDAR', 'DMS', 'EXPORT'],
         };
         for (const [order, state] of states) assert.deepEqual(state, expected, order);
     });

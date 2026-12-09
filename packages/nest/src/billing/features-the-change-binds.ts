@@ -17,6 +17,20 @@ export interface ScheduledChangeSources {
 }
 
 /**
+ * Whether `subscription`'s scheduled change keeps the version it is bound to:
+ * one that keeps the plan and names no version moves the rhythm alone, so it
+ * brings no feature and ends no add-on.
+ */
+export function scheduledChangeKeepsTheVersion(
+    subscription: Pick<PlansAheadSubject, 'plan' | 'pendingPlan' | 'pendingChangeVersionId'>,
+): boolean {
+    return (
+        (subscription.pendingChangeVersionId ?? null) === null &&
+        subscription.pendingPlan === subscription.plan
+    );
+}
+
+/**
  * The features of the plan version `subscription`'s scheduled change binds
  * when it lands, read the way the change binds it: the version it names; where
  * it names none, the version bound, which a change that keeps the plan leaves
@@ -35,9 +49,7 @@ export async function featuresTheChangeBinds(
     const { pendingPlan, pendingEffectiveAt } = subscription;
     if (!pendingPlan || !pendingEffectiveAt) return null;
     const named = subscription.pendingChangeVersionId ?? null;
-    if (named === null && pendingPlan === subscription.plan) {
-        return subscription.planVersion.features;
-    }
+    if (scheduledChangeKeepsTheVersion(subscription)) return subscription.planVersion.features;
     const features =
         named !== null
             ? (await sources.plans?.findVersionById?.(named))?.features

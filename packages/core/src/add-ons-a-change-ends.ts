@@ -1,5 +1,6 @@
 // Which running add-ons end because something newly holds them whole: a
-// change of plan, or the booking of another add-on. Pure: the caller reads the
+// change of plan, the booking of another add-on, or a booking's own move onto
+// another version at its date. Pure: the caller reads the
 // bookings and the features each version grants, and this decides which end —
 // by the same coverage a booking is refused by (`resolveBundleCoverage`).
 
@@ -197,6 +198,32 @@ export function addOnsAnOfferEnds<A extends RunningAddOn, O extends BundleFeatur
 }): AddOnEnding<A, A | O>[] {
     return endingInTurn(offer.running, (addOn, staying) =>
         resolveBundleCoverage<A | O>(addOn, offer.plan.features, [...offer.offered, ...staying]),
+    );
+}
+
+/**
+ * The bookings `due` to move on one date onto another version of their add-on
+ * — a switch taken for the end of the term, or a retirement's replacement —
+ * that end on that date instead, in the order they end: each the plan of that
+ * day with the features `plan`, the bookings `staying` and those due not
+ * ended yet hold whole. Each due booking is handed over on the version it
+ * moves onto, each staying one on the version it runs on that day.
+ *
+ * Weighed in the order `addOnsAChangeEnds` weighs them, so of two due whose
+ * versions hold each other with the plan, the dearer ends and the other
+ * moves, the older ending where they cost the same — whichever of them a run
+ * asks first. A booking that stays never ends here, whatever holds it: no
+ * move of its own is due. One that adds to a quota never ends; one cancelled
+ * for later holds nothing (`RunningAddOn.cancelled`).
+ */
+export function addOnsADateEnds<A extends RunningAddOn>(date: {
+    readonly plan: { readonly features: readonly string[] };
+    readonly due: readonly A[];
+    readonly staying: readonly A[];
+}): AddOnEnding<A>[] {
+    const due = new Set(date.due);
+    return endingInTurn([...date.due, ...date.staying], (addOn, staying) =>
+        due.has(addOn) ? resolveBundleCoverage(addOn, date.plan.features, staying) : null,
     );
 }
 

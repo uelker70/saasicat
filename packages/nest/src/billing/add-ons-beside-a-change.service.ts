@@ -44,7 +44,10 @@ import {
 } from './end-covered-add-ons.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
-import { featuresTheChangeBinds } from './features-the-change-binds.js';
+import {
+    featuresTheChangeBinds,
+    scheduledChangeKeepsTheVersion,
+} from './features-the-change-binds.js';
 import type { PlansAheadSubject } from './plans-ahead.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import { ADD_ONS_AHEAD_TOKEN } from './tenant-billing.tokens.js';
@@ -238,10 +241,7 @@ export class AddOnsBesideAChangeService {
         const { subscription } = due;
         const { id, pendingPlan } = subscription;
         if (!this.bookings || !id || !pendingPlan) return noAddOnsOf(0);
-        const keepsVersion =
-            (subscription.pendingChangeVersionId ?? null) === null &&
-            pendingPlan === subscription.plan;
-        if (keepsVersion) return noAddOnsOf(0);
+        if (scheduledChangeKeepsTheVersion(subscription)) return noAddOnsOf(0);
         const running = await this.bookings.listActiveBySubscription(id, due.at);
         if (running.length === 0) return noAddOnsOf(0);
         const features = await featuresTheChangeBinds(subscription, {

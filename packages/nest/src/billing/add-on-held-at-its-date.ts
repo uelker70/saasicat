@@ -1,27 +1,39 @@
 // Whether a booking's own move at its date — onto the version it took for the
 // end of its term (`SC-BUN-081`), or onto the replacement of a retirement it
 // was told of (`SC-BUN-080`) — would land on a version that the plan of that
-// day and the other add-ons that stay already hold whole. Moved, the booking
-// would be paid for twice from then on; ended, it takes nothing away, since
-// the plan and those add-ons bring every feature of it. So it ends at its
-// date instead (`SC-BUN-079`), asked as every other path asks it
-// (`coverageOfAVersionMovedTo`), of the plan the subscription is on that day
-// (`planOnTheDate`) rather than the one it happens to be bound to when the
-// run comes, and of each other add-on on the version it runs on that day
-// rather than the one it is on when the run comes. Asked so, two runs of one
-// day agree whichever comes first: an add-on that holds a feature today but
-// moves on the same date onto a version without it holds nothing for the
-// booking, and one ended by an earlier run holds nothing either. The add-ons
-// are read afresh for each booking, so of two that would hold each other on
-// that day the first one asked ends and the second moves.
+// day and the other add-ons already hold whole. Moved, the booking would be
+// paid for twice from then on; ended, it takes nothing away, since the plan
+// and those add-ons bring every feature of it. So it ends at its date instead
+// (`SC-BUN-079`), asked of the plan the subscription is on that day
+// (`planOnTheDate`) rather than the one it happens to be bound to when the run
+// comes, and of each other add-on on the version it runs on that day rather
+// than the one it is on when the run comes.
+//
+// The bookings due to move by that day are weighed together
+// (`addOnsADateEnds`): of two whose versions hold each other with the plan,
+// the dearer ends and the other moves, as a change of plan decides it
+// (`SC-CHG-029`). Each run asks for the one booking it makes the step of, so
+// the runs of one day end the same bookings whichever comes first: one an
+// earlier run ended is gone from what is read, and one it moved runs on the
+// version it was weighed on, now with no step due, and holds what it held.
+// Bookings not due by then never end here; they hold features for those due —
+// unless a change of plan scheduled for that very moment is still to be made:
+// its run weighs every booking (`SC-CHG-029`), so the booking is weighed as it
+// will be.
 //
 // A version that adds to a quota is never held here, as no change ends an
 // add-on that adds to one (`addsToAQuota`): the booking moves, and keeps the
 // quota it pays for.
 
 import {
+    addOnsAChangeEnds,
+    addOnsADateEnds,
     addsToAQuota,
+    assertBillingCycle,
     type AddOnEndedBy,
+    type AddOnEnding,
+    type BillingCycle,
+    type BundleVersionRow,
     type BundleRepository,
     type PlanRepository,
     type SubscriptionBundleRecord,
@@ -30,11 +42,13 @@ import {
     type SubscriptionUsageRecord,
 } from '@saasicat/core';
 
-import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
+import { holdersNamed, planNamed } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
+import { runningAt, runningOf, type Running } from './add-ons-running-at.js';
 import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
 import type { CoveredAddOn, CoveredAddOnEndService, EndedBooking } from './end-covered-add-ons.js';
+import { scheduledChangeKeepsTheVersion } from './features-the-change-binds.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { planOnTheDate } from './retirement-replacement-held.js';
 import { retirementsOfItsVersion, toldRetirementNotices } from './retirement-notices.js';
@@ -89,19 +103,25 @@ export async function heldAtItsDate(
               )
             : [];
         const plan = await planOnTheDate({ subscription, told, at }, sources);
-        const coverage = await coverageOfAVersionMovedTo(
-            sources,
-            booking.subscriptionId,
+        const { billingCycle } = subscription;
+        assertBillingCycle(billingCycle, `The subscription of booking ${booking.id}`);
+        const ending = await endingOnTheDate(sources, {
+            subscription,
+            booking,
             target,
             plan,
+            billingCycle,
             at,
-        );
-        if (!coverage.covered) return null;
+        });
+        if (!ending) return null;
         const own = await sources.bundles.findVersionById(booking.bundleVersionId);
         return {
             subscriptionBundleId: booking.id,
             bundleName: own?.label ?? target.label,
-            coveredBy: holdersNamed(await planNamed(sources.catalogs, plan.planKey), coverage),
+            coveredBy: holdersNamed(
+                await planNamed(sources.catalogs, plan.planKey),
+                ending.coverage,
+            ),
             readOn: {
                 bundleVersionId: booking.bundleVersionId,
                 pendingBundleVersionId: booking.pendingBundleVersionId,
@@ -112,6 +132,62 @@ export async function heldAtItsDate(
         unread.set(booking.id, error instanceof Error ? error.message : String(error));
         return 'unread';
     }
+}
+
+/**
+ * How `booking` ends at `at` instead of moving onto `target`, weighed with the
+ * other bookings of its subscription running then: those moving by then on
+ * the version they move onto, the rest on the one they are on, each priced
+ * beside the plan of the day in its own rhythm. Undefined where it moves.
+ *
+ * Weighed as the bookings due that day are (`addOnsADateEnds`) — unless the
+ * change of plan the subscription scheduled lands at that very moment: the run
+ * that makes it weighs every booking running then, one with no step of its own
+ * too (`SC-CHG-029`), so the booking is weighed as that run weighs it, and
+ * ends whether that run comes first or not.
+ */
+async function endingOnTheDate(
+    sources: HeldAtItsDateSources,
+    asked: {
+        readonly subscription: SubscriptionUsageRecord;
+        readonly booking: SubscriptionBundleRecord;
+        readonly target: BundleVersionRow;
+        readonly plan: { readonly planKey: string; readonly features: readonly string[] };
+        readonly billingCycle: BillingCycle;
+        readonly at: Date;
+    },
+): Promise<AddOnEnding<Running> | undefined> {
+    const { booking, plan, at } = asked;
+    const beside = {
+        id: booking.subscriptionId,
+        plan: plan.planKey,
+        billingCycle: asked.billingCycle,
+    };
+    const itself = { ...runningOf(booking, asked.target, beside), moving: true };
+    const others = (await runningAt(sources, { subscription: beside, at })).filter(
+        (other) => other.subscriptionBundleId !== booking.id,
+    );
+    const endings = aChangeLandsAt(asked.subscription, at)
+        ? addOnsAChangeEnds({ target: plan, keepsVersion: false, running: [itself, ...others] })
+        : addOnsADateEnds({
+              plan,
+              due: [itself, ...others.filter((other) => other.moving)],
+              staying: others.filter((other) => !other.moving),
+          });
+    return endings.find((ending) => ending.addOn === itself);
+}
+
+/**
+ * Whether the change of plan `subscription` scheduled, not made yet, takes
+ * effect at `at` and binds another version — one that moves the rhythm alone
+ * ends nothing.
+ */
+function aChangeLandsAt(subscription: SubscriptionUsageRecord, at: Date): boolean {
+    return (
+        subscription.pendingPlan !== null &&
+        subscription.pendingEffectiveAt?.getTime() === at.getTime() &&
+        !scheduledChangeKeepsTheVersion(subscription)
+    );
 }
 
 /**

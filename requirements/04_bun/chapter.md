@@ -3223,6 +3223,15 @@ _Source:_ #539
 
 _Tested by:_
 
+- `packages/core/tests/a-change-ends-the-add-ons-it-includes.test.js`
+    - the bookings due to move on one date end where the plan of that day and the others hold them whole
+        - of two due that hold each other with the plan, the dearer ends and the other moves
+        - where the two cost the same per month, the older ends
+        - a booking that stays never ends here, though it is held whole, and holds for one due
+        - one due that adds to a quota never ends, and holds for another
+        - one cancelled for later holds nothing: the booking due that it would complete moves
+        - of three due, where two hold each other and the plan holds the third, the dearer of the
+          two and the third end
 - `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
     - a replacement the plan and the other add-ons came to hold whole after the notice
         - is refused, naming the plan and the add-on that hold it and the date it ends on instead
@@ -3264,10 +3273,16 @@ _Tested by:_
         - moves it where the version the add-on holding the rest runs on at the date cannot be read:
           that add-on holds nothing for it
     - two add-ons moving on one date onto versions that hold each other with the plan
-        - ends one and moves the other, the tenant keeping every feature: the ${order.join(' run,
-          then the ')} run
+        - ends the dearer and moves the other, the tenant keeping every feature: the ${order.join('
+          run, then the ')} run
+        - ends the older where both cost the same, and moves the other: the ${order.join(' run, then
+          the ')} run
+        - ends the dearer where both switch in the same run, the cheaper asked first
     - the plan change, the add-on moves and the add-on switches of one date
         - end in the same state in whichever order the runs come
+        - end the dearer of two that hold each other with Business in whichever order the runs come
+        - end the dearer of one that switches and one that stays, holding each other with Business,
+          in whichever order the runs come
 - `packages/ui-vue-tenant/tests/component/a-retired-add-on-version-is-announced-beside-the-add-on.test.ts`
     - the switch beside a retired add-on version
         - is refused in the reader’s language where the plan and add-ons already include the

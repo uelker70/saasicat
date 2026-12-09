@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
     addOnsABookingEnds,
     addOnsAChangeEnds,
+    addOnsADateEnds,
     addOnsAnOfferEnds,
     addOnsAChangeKeepsForTheirQuota,
 } from '../dist/index.js';
@@ -514,5 +515,86 @@ describe('concluding an offer ends the running add-ons its plan and add-ons hold
             labels(addOnsAnOfferEnds({ plan: BUSINESS, offered: [], running: [b, a] })),
             ['A'],
         );
+    });
+});
+
+// @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
+describe('the bookings due to move on one date end where the plan of that day and the others hold them whole', () => {
+    // Every booking due is weighed on the version it moves onto; the plan of
+    // the day brings DMS.
+    const PLAN_OF_THE_DAY = { features: ['DMS'] };
+
+    test('of two due that hold each other with the plan, the dearer ends and the other moves', () => {
+        const archive = running('Archive', ['DMS', 'CALENDAR'], 12);
+        const dms = running('DMS', ['DMS', 'CALENDAR'], 15);
+        for (const due of [
+            [archive, dms],
+            [dms, archive],
+        ]) {
+            const endings = addOnsADateEnds({ plan: PLAN_OF_THE_DAY, due, staying: [] });
+
+            assert.deepEqual(labels(endings), ['DMS']);
+            assert.deepEqual(holders(endings[0].coverage), ['plan', 'Archive']);
+        }
+    });
+
+    test('where the two cost the same per month, the older ends', () => {
+        const archive = running('Archive', ['DMS', 'CALENDAR'], 12);
+        const older = running('DMS', ['DMS', 'CALENDAR'], 12, {
+            startedAt: new Date('2026-09-01T00:00:00.000Z'),
+        });
+        assert.deepEqual(
+            labels(addOnsADateEnds({ plan: PLAN_OF_THE_DAY, due: [archive, older], staying: [] })),
+            ['DMS'],
+        );
+    });
+
+    test('a booking that stays never ends here, though it is held whole, and holds for one due', () => {
+        // Calendar, dearer and not due, would be the one to end on a change of
+        // plan; on this date only Archive moves, so Archive ends.
+        const archive = running('Archive', ['DMS', 'CALENDAR'], 12);
+        const calendar = running('Calendar', ['CALENDAR'], 20);
+        const endings = addOnsADateEnds({
+            plan: PLAN_OF_THE_DAY,
+            due: [archive],
+            staying: [calendar],
+        });
+
+        assert.deepEqual(labels(endings), ['Archive']);
+        assert.deepEqual(holders(endings[0].coverage), ['plan', 'Calendar']);
+    });
+
+    test('one due that adds to a quota never ends, and holds for another', () => {
+        const archive = running('Archive', ['DMS', 'CALENDAR'], 14, { quotas: { storageGb: 10 } });
+        const calendar = running('Calendar', ['CALENDAR'], 10);
+        assert.deepEqual(
+            labels(
+                addOnsADateEnds({ plan: PLAN_OF_THE_DAY, due: [archive, calendar], staying: [] }),
+            ),
+            ['Calendar'],
+        );
+    });
+
+    test('one cancelled for later holds nothing: the booking due that it would complete moves', () => {
+        const archive = running('Archive', ['DMS', 'CALENDAR'], 12);
+        const calendar = running('Calendar', ['CALENDAR'], 10, { cancelled: true });
+        assert.deepEqual(
+            addOnsADateEnds({ plan: PLAN_OF_THE_DAY, due: [archive], staying: [calendar] }),
+            [],
+        );
+    });
+
+    test('of three due, where two hold each other and the plan holds the third, the dearer of the two and the third end', () => {
+        const suite = running('Suite', ['DMS', 'CALENDAR'], 15);
+        const archive = running('Archive', ['DMS', 'CALENDAR'], 12);
+        const dms = running('DMS', ['DMS'], 5);
+        const endings = addOnsADateEnds({
+            plan: PLAN_OF_THE_DAY,
+            due: [dms, archive, suite],
+            staying: [],
+        });
+
+        assert.deepEqual(labels(endings), ['Suite', 'DMS']);
+        assert.deepEqual(holders(endings[1].coverage), ['plan']);
     });
 });

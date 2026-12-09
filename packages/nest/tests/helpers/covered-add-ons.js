@@ -78,6 +78,13 @@ export const LATER_VERSIONS = {
         bundleId: 'b-bv-dms',
         version: 2,
     }),
+    // The same, at the price of Archive's version 2 with the calendar.
+    dms2AtTwelve: addOn('bv-dms-2-12', 'DMS', ['DMS', 'CALENDAR'], 12, {
+        bundleId: 'b-bv-dms',
+        version: 2,
+    }),
+    // A calendar dearer than Archive's version 2 with the calendar, not on sale.
+    calendarAtTwenty: addOn('bv-calendar-20', 'Calendar', ['CALENDAR'], 20),
 };
 export const versionOf = (id) =>
     [...Object.values(ADD_ONS), ...Object.values(LATER_VERSIONS)].find(

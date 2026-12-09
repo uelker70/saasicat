@@ -3783,10 +3783,15 @@ scheduled for it, or a plan retirement told for it, counts whether the run that 
 or not. The add-ons asked are those running that no cancellation is declared for, each on the
 version it runs on that day: a switch of its own, or a retirement it was told of
 (`ADD_ONS_AHEAD_TOKEN`, bound where add-on versions are retired), that lands by then moves it, and
-one whose version that day cannot be read holds nothing. They are read afresh for each booking, so
-one ended at the date by an earlier run holds nothing either, and the runs of one day end with the
-same features in either order; of two add-ons whose versions that day hold each other with the plan,
-the one asked first ends and the other moves.
+one whose version that day cannot be read holds nothing. The bookings due to move by that day are
+weighed together, as a change of plan weighs the add-ons it includes (`SC-CHG-029`): of two whose
+versions that day hold each other with the plan, the dearer per month ends and the other moves, the
+older ending where they cost the same, whichever run asks first. A booking with no step of its own
+by then never ends here and holds for those due — unless a change of plan scheduled for that very
+moment is still to be made: that change weighs every booking, and the booking is weighed as it
+will be.
+They are read afresh for each booking, so one ended at the date by an earlier run holds nothing,
+and the runs of one day end the same bookings in either order.
 Where they hold it whole, the booking ends on the date instead of moving: its tenant would pay from
 then for what the plan already gives them, and loses no feature by the end. The end is recorded as
 an `add-on-ended-by-change` notice whose `by` is
