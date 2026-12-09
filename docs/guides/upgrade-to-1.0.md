@@ -6193,13 +6193,15 @@ paid for twice), or bookable. The judgement travels with the prices the store al
 
 - **Not refused**: a plan change, a plan version's retirement or an early switch onto a plan that
   includes an add-on running, a booking that includes one running, and a newer version of a running
-  add-on that the plan includes. A plan change made now, taking a newer plan version, the early
-  switch and a booking end that add-on and credit its rest
+  add-on that includes another one running. A plan change made now, taking a newer plan version,
+  the early switch and a booking end that add-on and credit its rest
   ([A plan change made now ends the add-ons its plan includes](#a-plan-change-made-now-ends-the-add-ons-its-plan-includes),
   [Taking a newer version, switching early or booking ends the add-ons it includes](#taking-a-newer-version-switching-early-or-booking-ends-the-add-ons-it-includes)),
   and a change scheduled for later and a retirement's move end it on their day
   ([A change on a date or a concluded offer ends the add-ons it includes](#a-change-on-a-date-or-a-concluded-offer-ends-the-add-ons-it-includes));
-  beside a newer version of a running add-on it runs on, and is charged.
+  beside a newer version of a running add-on it runs on, and is charged. A newer version of an add-on
+  that the plan and the add-ons running already include is not offered at all
+  ([An add-on version the plan and the add-ons already include is not offered](#an-add-on-version-the-plan-and-the-add-ons-already-include-is-not-offered)).
 - **What the store still reads itself**: whether an add-on's own requirements (`requiresFeatures`)
   are met is read against what the tenant is granted now, not against the plan booked. An add-on
   that a plan the subscription moves to includes reads as bookable there; its preview refuses it.
@@ -6599,9 +6601,9 @@ again.
 - **A booking taken back stays visible**: in `GET billing/subscription-bundles` and on
   `MySubscriptionBundlesPage` it is a cancelled row whose cancellation took effect when it began.
   The add-on can be booked again.
-- **What it does not reach yet**: a newer version of a running add-on that comes to include
-  another. A change scheduled for later, a retirement's move on its date and a concluded checkout
-  offer end it with the steps in the next section.
+- **What it does not reach yet**: taking or moving onto a newer version of a running add-on ends no
+  other add-on it comes to include. A change scheduled for later, a retirement's move on its date
+  and a concluded checkout offer end it with the steps in the next section.
 - **Requirement identifiers** you wrote down: `SC-PRIC-109` supersedes `SC-PRIC-108`, `SC-BUN-073`
   supersedes `SC-BUN-069`, `SC-BUN-074` supersedes `SC-BUN-070` and `SC-BUN-075` supersedes
   `SC-BUN-071`; each named a plan change made now as the only step that ends an add-on it comes to
@@ -6726,14 +6728,99 @@ retirement's warning beside its blockers. `addOnCredits` and `AddOnCredits` take
 
 - **A change already scheduled** before the upgrade ends its add-ons when it takes effect, like one
   scheduled after it: the run decides on the day.
-- **What it does not reach yet**: a newer version of a running add-on that comes to include
-  another.
+- **What it does not reach yet**: taking or moving onto a newer version of a running add-on ends no
+  other add-on it comes to include.
 - **Requirement identifiers** you wrote down: `SC-CHG-031`, `SC-SUB-054` and `SC-MKT-032` are new.
 - **No codemod step**: the one mechanical change, the argument `putBack` no longer takes, is in code
   few applications call; the rest is behaviour — when your own transaction commits, what your pages
   show, how your stand-ins answer. The compiler names a fixture missing a field, a catalogue
   missing a key and a `putBack` call with `at`; it does not name a conclusion on your `tx` that is
   never followed by `endTheAddOnsIncluded`.
+
+### An add-on version the plan and the add-ons already include is not offered
+
+A tenant on Business, which includes the document store, books the Archive add-on for the export its
+version 1 brings beside a document store. Version 2 brings only the document store. It was offered
+beside the booking and told to the tenant, and taking it charged the document store twice; an
+operator could retire version 1 onto it, and the early switch and the move at the date did the same.
+Now a version of an add-on every feature of which the plan, together with the other add-ons running,
+already holds is weighed as a booking of it would be (`SC-BUN-076`):
+
+- **It is not offered** beside the booking, no `bundle-version-offered` notice tells of it, and an
+  offer shown before it came to be held is refused when taken. The plan asked is the one on the
+  day the version would take effect, a change scheduled or a plan retirement landing by then
+  included, and in a trial the plan booked; the add-ons asked are those running that no
+  cancellation is declared for, the booking itself not among them. A version held only in part,
+  and one that grants no feature, are offered as before.
+- **A retirement onto it is not announced**: the preview counts such bookings in a blocker of their
+  own, apart from those the replacement cannot run for. A notice not sent yet to a booking that
+  comes to be held after the announcement waits, with the reason `covered`, until it no longer is
+  (`SC-BUN-077`); the early switch to that replacement is refused, and undoing the cancellation of
+  a booking the retirement did not reach says that the plan and the add-ons include the replacement
+  already, rather than naming a day to book it from.
+- **A change that ends the add-ons it includes** weighs a booking by the version it runs on when the
+  change takes effect: the one its own scheduled switch, or the retirement of its version, moves it
+  onto by then.
+
+What the tenant and the operator see, and the limits:
+[Retiring an Add-on Version](wire-the-backend.md#retiring-an-add-on-version) and
+[Offering a Newer Add-on Version](wire-the-backend.md#offering-a-newer-add-on-version).
+
+| before                                                                                         | after                                                                                                                                                               |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the booking list's `offer` for a version the plan and the add-ons hold whole                   | `null`                                                                                                                                                              |
+| a `bundle-version-offered` notice for it                                                       | not sent while it is held; sent by the next run once it is not                                                                                                      |
+| `POST billing/subscription-bundles/:id/version-offer/accept` for an offer that came to be held | `409 BUNDLE_VERSION_OFFER_CHANGED` with `offer: null`; nothing moves, nothing is written                                                                            |
+| `POST billing/subscription-bundles/:id/retirement/switch` onto a replacement held whole        | `422 BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` `{ bundleName, coveredBy, date }`, `dayParams: ['date']`; the booking list's `retirementSwitch` is `null` for it |
+| `GET admin/catalog/bundle-versions/:id/retirement`, `POST` the same                            | `+` blocker `BUNDLE_RETIREMENT_REPLACEMENT_COVERED` `{ count, bundleKey, version }`; the announcement answers it with 422                                           |
+| `POST billing/subscription-bundles/:id/reactivate` of a booking the retirement did not reach   | `422 BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED` `{ bundleKey, version, replacementVersion }`, no day, where the plan and the add-ons hold the replacement     |
+| `NotToldReasons` (`@saasicat/core`)                                                            | `+ covered`, required; always 0 for a plan version's retirement                                                                                                     |
+| `progress.notToldReasons` of an add-on retirement                                              | `+ covered`; a notice whose plan at the date cannot be read counts under `nobodyYet`                                                                                |
+| `notToldReasonParts(progress)[].reason` (`@saasicat/ui-vue`)                                   | `keyof NotToldReasons`, `'covered'` among them                                                                                                                      |
+| the `@saasicat/ui-vue` catalogue                                                               | `+ common.retirementProgress.notToldBecause.covered`, `bundles.retireDialog.blockers.BUNDLE_RETIREMENT_REPLACEMENT_COVERED`                                         |
+| `BundleVersionOfferService.offerFor(sub, booking, now)`                                        | an optional fourth argument, a `Map` that gathers the subscriptions whose plan could not be read, by id with the reason; without it each is logged                  |
+| `new BundleRetirementSwitchService(…)`                                                         | an optional last argument, the plan catalogue (`PLAN_CATALOG_SOURCE_TOKEN`); without it `coveredBy` names the plan by its key                                       |
+| `new BundleVersionRetirementService(…)`                                                        | two optional last arguments, the plan repository (`PLAN_REPOSITORY_TOKEN`) and the plan catalogue (`PLAN_CATALOG_SOURCE_TOKEN`)                                     |
+| `new AddOnsBesideAChangeService(…)`                                                            | an optional last argument, the add-ons ahead (`ADD_ONS_AHEAD_TOKEN`)                                                                                                |
+
+1. **Where your code builds `NotToldReasons`** — a stand-in for the retirement lists, a fixture —,
+   add `covered`: 0 for a plan version's retirement. **Where you add up or show the reasons
+   yourself**, take `covered` in, or the parts fall short of `notTold`. `notToldReasonParts` does it
+   for you, in the order the run asks: `noLongerReached`, `doesNotFit`, `covered`, `twelveMonths`,
+   `nobodyYet`.
+2. **Where a catalogue of yours copies `ERROR_MESSAGES_EN` or `ERROR_MESSAGES_DE`**, add the
+   sentences of `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED`,
+   `BUNDLE_RETIREMENT_REPLACEMENT_COVERED` and `BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED`. A
+   page that words refusals through `resolveErrorMessage` with the shipped catalogues needs nothing.
+   **Where you write a catalogue of `@saasicat/ui-vue` whole** rather than overriding parts of it,
+   add the two keys from the table; the compiler names them.
+3. **Where a page of your own takes a newer add-on version or switches early**, treat
+   `409 BUNDLE_VERSION_OFFER_CHANGED` with `offer: null` as an offer that is gone — read the
+   bookings again, the booking stays — and show the 422 above in the reader's words, with `date` as
+   your application writes a day.
+4. **Where your `SubscriptionNoticePort` writes the `bundle-version-offered` or
+   `bundle-version-retired` mail itself**, nothing in their shape changes: fewer offers are told, and
+   a retirement's notice to a booking whose plan and add-ons hold the replacement is sent only once
+   they no longer do.
+5. **Where you construct `BundleRetirementSwitchService`, `BundleVersionRetirementService` or
+   `AddOnsBesideAChangeService` by hand**, pass the new last arguments from the table. Nest injects
+   them, and `SaaSiCatModule.forRoot` puts them in scope wherever add-on versions are retired;
+   `ADD_ONS_AHEAD_TOKEN` is bound only there, since without add-on retirements no booking moves by
+   one. Without the plan repository, the retirement does not weigh a booking whose plan changes by
+   its date, and that booking's notice waits.
+
+- **What is not asked again**: the run that makes a scheduled add-on version switch, and the run
+  that moves a booking at its retirement's date, do not weigh the version against the plan and the
+  add-ons on that day. A switch taken for the end of the term, followed by a plan change that
+  includes that version, still lands the booking on it.
+- **What it does not reach yet**: taking or moving onto a newer version of a running add-on ends no
+  other add-on it comes to include.
+- **Requirement identifiers** you wrote down: `SC-BUN-077` supersedes `SC-BUN-052`, which named
+  four reasons a notice waits; `SC-BUN-076` is new.
+- **No codemod step**: the one field to add, `covered`, is a value only your code knows how to fill,
+  and the rest is behaviour — what your pages do with a refusal, how your stand-ins answer. The
+  compiler names a `NotToldReasons` without `covered` and a whole catalogue missing a key; it does
+  not name a sum of reasons of your own that leaves `covered` out.
 
 ## What the codemod leaves to you
 
