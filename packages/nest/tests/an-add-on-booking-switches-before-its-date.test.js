@@ -622,6 +622,7 @@ describe('the cancellation without the minimum term, once switched', () => {
     });
 });
 
+// @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
 describe('a replacement the plan and the other add-ons came to hold whole after the notice', () => {
     /** Export, another add-on of t1: one feature, EXPORT. */
     const EXPORT = addOnVersion('bv-export', {

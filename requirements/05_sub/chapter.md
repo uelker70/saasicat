@@ -1412,6 +1412,11 @@ _Tested by:_
         - an add-on set to continue, from the date, on a version the replacement includes only in
           part runs on
         - one set to continue on that version only after the date ends on the date
+        - an add-on whose own retirement moves it, by the date, onto a version the replacement
+          includes only in part runs on
+        - one its retirement moves only after the date ends on the date
+        - one its retirement moves onto that version, and a switch it took then moves on to one the
+          replacement includes, both by the date, ends on the date
         - an add-on whose version cannot be read runs on, and the subscription moves
         - a trial moves with DMS ended on the date, and nothing recorded or credited
         - a second run ends nothing more and records nothing more

@@ -216,7 +216,7 @@ async function reinstatingRefusedWith(refusal: { code: string; message: string; 
 }
 
 describe('a booking the platform will not reinstate', () => {
-    // @requirement SC-BUN-048 — A booking a retirement did not reach is not reinstated on the retired version
+    // @requirement SC-BUN-078 — A booking a retirement did not reach is not reinstated on the retired version
     test('is told why in the reader’s language', async () => {
         const wrapper = await reinstatingRefusedWith({
             code: 'BUNDLE_RETIREMENT_REINSTATE_REFUSED',
@@ -234,6 +234,7 @@ describe('a booking the platform will not reinstate', () => {
         );
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('is told, where the plan and add-ons already include the replacement, that they do', async () => {
         const wrapper = await reinstatingRefusedWith({
             code: 'BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED',
@@ -423,6 +424,7 @@ describe('the switch beside a retired add-on version', () => {
         },
     };
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('is refused in the reader’s language where the plan and add-ons already include the replacement, with the day as the app writes it', async () => {
         const wrapper = mount(TenantPlanSection, {
             attachTo: document.body,
@@ -454,6 +456,7 @@ describe('the switch beside a retired add-on version', () => {
         );
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('is refused on the page of the tenant’s add-ons in its words too', async () => {
         const wrapper = mount(MySubscriptionBundlesPage, {
             attachTo: document.body,

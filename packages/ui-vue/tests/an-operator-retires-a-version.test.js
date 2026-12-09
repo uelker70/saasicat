@@ -213,6 +213,7 @@ describe('how a preview reads', () => {
         assert.deepEqual(notToldReasonParts(fromAnOlderServer), []);
     });
 
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
     test('says every reason a notice waits for, an included replacement too, and the parts add up to those not told', () => {
         const progress = {
             moved: 0,
@@ -245,6 +246,7 @@ describe('how a preview reads', () => {
         );
     });
 
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
     test('from a server that does not count an included replacement yet, says the reasons it counts', () => {
         const progress = {
             moved: 0,

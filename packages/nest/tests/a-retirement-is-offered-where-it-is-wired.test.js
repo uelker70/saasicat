@@ -287,6 +287,7 @@ describe('where add-on versions are retired, they also take effect', () => {
         await unwired.moduleRef.close();
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('the early switch names a plan that holds the replacement by the name the catalogue gives it', async () => {
         const wired = await addOnsStarted(installation(termsConfirmed));
 
@@ -297,6 +298,7 @@ describe('where add-on versions are retired, they also take effect', () => {
         await wired.moduleRef.close();
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('the retirement reads the plan version a change binds, to ask whether it holds the replacement', async () => {
         const wired = await addOnsStarted(installation(termsConfirmed));
 

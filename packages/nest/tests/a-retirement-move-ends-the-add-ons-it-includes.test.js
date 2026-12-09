@@ -453,6 +453,7 @@ describe('the move at the date ends the add-ons the replacement includes', () =>
         },
     ];
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('an add-on whose own retirement moves it, by the date, onto a version the replacement includes only in part runs on', async (t) => {
         const addOnsAhead = [];
         const { account, run, store } = await aTenant(t, { addOnVersions: withDms2, addOnsAhead });
@@ -464,6 +465,7 @@ describe('the move at the date ends the add-ons the replacement includes', () =>
         assert.deepEqual(store.writes, []);
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('one its retirement moves only after the date ends on the date', async (t) => {
         const addOnsAhead = [];
         const { account, run } = await aTenant(t, { addOnVersions: withDms2, addOnsAhead });
@@ -474,6 +476,7 @@ describe('the move at the date ends the add-ons the replacement includes', () =>
         endsAtTheDate(account.bookings[0]);
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('one its retirement moves onto that version, and a switch it took then moves on to one the replacement includes, both by the date, ends on the date', async (t) => {
         // The switch lands after the retirement's date, so it is made from the
         // replacement: the version the booking runs on at the date is the

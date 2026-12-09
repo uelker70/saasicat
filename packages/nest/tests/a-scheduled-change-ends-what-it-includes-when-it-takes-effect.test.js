@@ -404,6 +404,7 @@ describe('the preview of a change scheduled for the end of the term names what w
         effectiveAt: effectiveAt.toISOString(),
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('an add-on its own retirement moves, by then, onto a version the plan includes only in part is not named', async (t) => {
         const addOnsAhead = [];
         const tenant = await aTenant(t, { addOnVersions: withDms2, addOnsAhead });
@@ -412,6 +413,7 @@ describe('the preview of a change scheduled for the end of the term names what w
         assert.deepEqual(endingIn(await tenant.preview('BUSINESS')), []);
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('one its retirement moves only after then is named as ending', async (t) => {
         const addOnsAhead = [];
         const tenant = await aTenant(t, { addOnVersions: withDms2, addOnsAhead });

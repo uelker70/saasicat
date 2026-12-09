@@ -73,6 +73,7 @@ const coveredCount = (preview) =>
     preview.blockers.find((blocker) => blocker.code === 'BUNDLE_RETIREMENT_REPLACEMENT_COVERED')
         ?.params.count ?? 0;
 
+// @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
 describe('an add-on retirement whose replacement a booking’s plan holds already', () => {
     test('is refused, counting those bookings under a blocker of their own', async () => {
         const { service } = retiring({
@@ -252,6 +253,8 @@ describe('a notice to a booking whose plan and add-ons came to hold the replacem
         return { ...world, bookings };
     }
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
     test('waits, and the operator’s list says why', async () => {
         const { service } = await announcedThenHeld();
 
@@ -270,6 +273,7 @@ describe('a notice to a booking whose plan and add-ons came to hold the replacem
         });
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('goes out once the add-on that held the rest is cancelled', async () => {
         const { service, bookings } = await announcedThenHeld();
         await service.sendUndelivered(LATER);
@@ -286,6 +290,7 @@ describe('a notice to a booking whose plan and add-ons came to hold the replacem
         assert.ok(await service.pendingForBooking('sub-t1', 'sb-t1', evenLater));
     });
 
+    // @requirement SC-BUN-051 — A retirement keeps its promise, and the add-on stays until its bookings have moved
     test('keeps the add-on from being deleted, since it still moves once told', async () => {
         const { service } = await announcedThenHeld();
         await service.sendUndelivered(LATER);
@@ -296,6 +301,7 @@ describe('a notice to a booking whose plan and add-ons came to hold the replacem
         assert.equal(refused.getResponse().params.count, 2);
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('waits where what the plan holds at the date cannot be read; the run tells the others, and says so once', async (t) => {
         const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2'), subscriptionOf('t3')];
         let answer = NOBODY;
@@ -319,6 +325,79 @@ describe('a notice to a booking whose plan and add-ons came to hold the replacem
         const lines = warned.mock.calls.map((call) => String(call.arguments[0]));
         assert.equal(lines.length, 1, 'one line for the run');
         assert.match(lines[0], /sub-t1.*sub-t3/);
+    });
+
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
+    test('is counted by the first reason that holds it back: after one that cannot run, before another retirement told', async () => {
+        // v2 runs beside Standard only. Once announced, t1 is on a Pro that
+        // holds reports, so v2 can neither run there nor add anything; t2's
+        // Standard holds reports, and t2 was told of a plan retirement on
+        // 1 November.
+        const standardOnly = { ...REPLACEMENT, compatibility: { planIds: ['STANDARD'] } };
+        const subscriptions = [subscriptionOf('t1'), subscriptionOf('t2')];
+        const { service, notices } = retiring({
+            subscriptions,
+            versions: [RETIRED, standardOnly],
+            port: sendingPort(NOBODY),
+        });
+        await service.announce(RETIRED.id, standardOnly.id, ['sb-t1', 'sb-t2'], ACTOR, NOW);
+        subscriptions[0] = subscriptionOf('t1', {
+            plan: 'PRO',
+            planVersion: { id: 'pv-pro-1', planId: 'PRO', version: 1, features: ['REPORTS'] },
+        });
+        subscriptions[1] = holding('t2', ['REPORTS']);
+        const told = new Date('2026-11-01T00:00:00.000Z');
+        await notices.record(
+            [
+                {
+                    tenantId: 't2',
+                    subscriptionId: 'sub-t2',
+                    kind: 'version-retired',
+                    subject: 'pv-other',
+                    content: {},
+                },
+            ],
+            told,
+        );
+        for (const row of notices.rows.values()) {
+            if (row.kind !== 'version-retired') continue;
+            Object.assign(row, { deliveredAt: told, delivery: ADMIN });
+        }
+
+        const [retirement] = await service.list(new Date('2026-12-01T00:00:00.000Z'));
+
+        assert.deepEqual(retirement.progress.notToldReasons, {
+            doesNotFit: 1,
+            covered: 1,
+            twelveMonths: 0,
+            noLongerReached: 0,
+            nobodyYet: 0,
+        });
+    });
+
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
+    test('is counted among those nobody has been reached for where what the plan holds at the date cannot be read', async (t) => {
+        const subscriptions = [subscriptionOf('t1')];
+        const { service } = retiring({
+            subscriptions,
+            bookings: [bookingOf('t1')],
+            port: sendingPort(NOBODY),
+            plans: businessHoldingReports,
+        });
+        await service.announce(RETIRED.id, REPLACEMENT.id, ['sb-t1'], ACTOR, NOW);
+        subscriptions[0] = subscriptionOf('t1', movingToBusiness('pv-gone'));
+        t.mock.method(Logger.prototype, 'warn', () => {});
+
+        const [retirement] = await service.list(LATER);
+
+        assert.equal(retirement.progress.notTold, 1);
+        assert.deepEqual(retirement.progress.notToldReasons, {
+            doesNotFit: 0,
+            covered: 0,
+            twelveMonths: 0,
+            noLongerReached: 0,
+            nobodyYet: 1,
+        });
     });
 });
 
@@ -345,6 +424,7 @@ describe('reinstating a booking the retirement did not reach, whose replacement 
         return { service, refusal: await service.refusalToReinstate('sub-t2', 'sb-t2', NOW) };
     }
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('says the plan and add-ons hold it already, and names no day to book it from', async () => {
         const { refusal } = await refusalForT2({ t2: holding('t2', ['REPORTS']) });
 
@@ -357,6 +437,7 @@ describe('reinstating a booking the retirement did not reach, whose replacement 
         assert.equal(refusal?.dayParams, undefined);
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('asks of the plan and the add-ons that stay on the day it could be booked', async () => {
         const withExport = await refusalForT2({
             t2: holding('t2', ['REPORTS']),
@@ -386,6 +467,7 @@ describe('reinstating a booking the retirement did not reach, whose replacement 
         assert.equal(movingOn.refusal?.code, 'BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED');
     });
 
+    // @requirement SC-BUN-078 — A booking a retirement did not reach is not reinstated on the retired version
     test('says it cannot run where it cannot, held or not', async () => {
         const { refusal } = await refusalForT2({
             t2: holding('t2', ['REPORTS']),

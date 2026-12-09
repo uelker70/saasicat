@@ -354,6 +354,7 @@ const progressPills = (mountedPage: ReturnType<typeof mountPage>) =>
     ].map((part) => part.textContent?.trim());
 
 describe('an add-on retirement whose replacement the plan and add-ons beside it already include', () => {
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
     test('says beside those not told how many wait because the replacement is already included', async () => {
         const mountedPage = mountPage({
             list: async () => [
@@ -377,6 +378,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         ]);
     });
 
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
     test('in German', async () => {
         const mountedPage = mountPage({
             locale: 'de',
@@ -395,6 +397,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         expect(progressPills(mountedPage)).toContain('davon 2: Ersatz schon enthalten');
     });
 
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
     test('from a server that does not count it, says the reasons it counts', async () => {
         const mountedPage = mountPage({
             list: async () => [
@@ -434,6 +437,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         return document.body.textContent ?? '';
     }
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('refuses the announcement in the cockpit’s words, not the server’s', async () => {
         const text = await previewing([COVERED]);
 
@@ -444,6 +448,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         expect(dialogButton('Announce').disabled).toBe(true);
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('in German', async () => {
         const text = await previewing([COVERED], 'de');
 
@@ -453,6 +458,7 @@ describe('an add-on retirement whose replacement the plan and add-ons beside it 
         expect(dialogButton('Ankündigen').disabled).toBe(true);
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('beside bookings the replacement cannot run for, says both apart', async () => {
         const text = await previewing([CANNOT_RUN, COVERED]);
 

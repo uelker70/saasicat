@@ -354,6 +354,7 @@ describe('taking a newer add-on version', () => {
         );
     }
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('an offer gone meanwhile leaves the card, says why, and keeps the booking', async () => {
         const wrapper = mount(TenantPlanSection, {
             attachTo: document.body,
@@ -379,6 +380,7 @@ describe('taking a newer add-on version', () => {
         expect(wrapper.find('.sp-bundle-store__booked').text()).toContain('Seats');
     });
 
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
     test('an offer gone meanwhile leaves the card on the page of the tenant’s add-ons too', async () => {
         const wrapper = mount(MySubscriptionBundlesPage, {
             attachTo: document.body,

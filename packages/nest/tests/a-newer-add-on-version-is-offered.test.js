@@ -572,6 +572,7 @@ describe('the tenant’s list of its add-ons, beside a change to a plan nothing 
     });
 });
 
+// @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
 describe('a newer version the plan and the other add-ons already hold whole', () => {
     // Reports v2 brings nothing the subscription does not have already: taking
     // it would only mean paying for the same features twice.
@@ -651,6 +652,7 @@ describe('a newer version the plan and the other add-ons already hold whole', ()
     });
 });
 
+// @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
 describe('a newer version held whole by the plan on the day it would take effect', () => {
     /** A newer version of the Standard plan holding REPORTS, reached by `by` from `from`. */
     const holdingFrom = (from, by) => [

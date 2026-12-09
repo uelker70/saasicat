@@ -471,6 +471,13 @@ _Tested by:_
         - an add-on with no version on sale says so, and asks for no preview
         - a blocker is said in words, and nothing can be announced
         - announcing asks for the code, names the bookings shown, and says what was sent
+    - an add-on retirement whose replacement the plan and add-ons beside it already include
+        - says beside those not told how many wait because the replacement is already included
+        - in German
+        - from a server that does not count it, says the reasons it counts
+        - refuses the announcement in the cockpit’s words, not the server’s
+        - in German
+        - beside bookings the replacement cannot run for, says both apart
     - a deleted add-on
         - reads "Deleted", in its row and in the status filter
 - `packages/ui-vue/tests/component/lists-mark-a-held-back-subscriber.test.ts`

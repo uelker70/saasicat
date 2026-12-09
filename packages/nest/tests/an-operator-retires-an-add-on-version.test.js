@@ -1032,7 +1032,7 @@ describe('how far an add-on retirement has come', () => {
         assert.deepEqual(counted(ended), [1, 0, 3]);
     });
 
-    // @requirement SC-BUN-052 — The operator sees why an add-on retirement's notice still waits
+    // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
     test('says why each notice not told yet waits, as the run that sends them would', async () => {
         // v2 here runs beside Standard only. None is told: t1 has nothing
         // holding it back; t2's subscription now ends before the date a notice
@@ -1176,7 +1176,7 @@ describe('the replacements a plan change asks about', () => {
     });
 });
 
-// @requirement SC-BUN-048 — A booking a retirement did not reach is not reinstated on the retired version
+// @requirement SC-BUN-078 — A booking a retirement did not reach is not reinstated on the retired version
 describe('reinstating a booking of a version being retired', () => {
     /** An announcement that reached t1 and skipped t2, cancelled to end before its date. */
     async function announcedWithT2Cancelled() {
@@ -1581,7 +1581,7 @@ describe('the tenant’s add-on route and a retirement told', () => {
         );
     });
 
-    // @requirement SC-BUN-048 — A booking a retirement did not reach is not reinstated on the retired version
+    // @requirement SC-BUN-078 — A booking a retirement did not reach is not reinstated on the retired version
     test('refuses to reinstate what the retirement service refuses, and writes nothing', async () => {
         const refusal = { code: 'BUNDLE_RETIREMENT_REINSTATE_REFUSED', message: 'no', params: {} };
         const { ctrl, calls } = routeOver({ refusalToReinstate: async () => refusal });

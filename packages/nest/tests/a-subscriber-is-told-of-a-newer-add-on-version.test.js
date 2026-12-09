@@ -289,6 +289,7 @@ describe('the run that tells of newer add-on versions, beside a change to a plan
     });
 });
 
+// @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
 describe('a newer add-on version the plan and the other add-ons already hold whole', () => {
     test('is not told, and is told once the add-on that held the rest is cancelled', async () => {
         const bookings = [bookedOf('t1'), exportBookedOf('t1')];

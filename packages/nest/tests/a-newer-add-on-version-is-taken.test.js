@@ -549,6 +549,7 @@ describe('the early switch to a retirement’s replacement is recorded too', () 
     });
 });
 
+// @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
 describe('an offer taken after the plan and the other add-ons came to hold it whole', () => {
     test('is refused as changed, carrying no offer, and nothing moves or is written', async () => {
         const world = offering({
