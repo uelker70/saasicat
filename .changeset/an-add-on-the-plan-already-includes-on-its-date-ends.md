@@ -12,7 +12,8 @@ instead of moving onto version 2 and being charged beside Business for what
 Business holds. Wherever a booking is set to continue on another version of its
 add-on at a date — a switch taken for the end of its term, or the replacement of
 a retired version — the run asks on that date whether the plan of that day and
-the other add-ons running hold every feature of that version, and where they do
+the other add-ons running, each on the version it runs on that day, hold every
+feature of that version, and where they do
 it ends the booking on the date (`SC-BUN-079`): the end is recorded, the
 contract the run writes names it and no longer bills the booking, and nothing is
 charged for it from the date. The tenant loses no feature and need not do

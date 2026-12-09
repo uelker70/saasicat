@@ -583,7 +583,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         const plans = [planAt(subscription, at, ahead), ...plansMetAfter(ahead, at, subscription)];
         if (!bookableBeside(version, plans)) return 'nothing-fits';
         const unread: UnreadPlans = new Map();
-        const held = await this.heldWhole({ subscriptionId, subscription, told, at }, version, at, {
+        const held = await this.heldWhole({ subscriptionId, subscription, told, at }, version, {
             versions: this.bundles,
             unread,
         });
@@ -613,13 +613,13 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
 
     /**
      * Whether the plan the subscription `asked` is on at its date and the
-     * other add-ons running at `asOf` hold `version` whole already
-     * (`replacementHeldWhole`); `'unread'` where that plan cannot be read.
+     * other add-ons, each on the version it runs on then, hold `version` whole
+     * already (`replacementHeldWhole`); `'unread'` where that plan cannot be
+     * read.
      */
     private async heldWhole(
         asked: PlanAtTheDate,
         version: BundleVersionRow,
-        asOf: Date,
         { versions, unread }: AskedInOneRun,
     ): Promise<boolean | 'unread'> {
         const sources = {
@@ -627,8 +627,9 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             bundles: versions,
             plans: this.plans,
             catalogs: this.catalogs,
+            addOnsAhead: { of: (subscriptionId: string) => this.addOnsAhead(subscriptionId) },
         };
-        return replacementHeldWhole(asked, version, asOf, sources, unread);
+        return replacementHeldWhole(asked, version, sources, unread);
     }
 
     /** Says once what `unread` gathered, where it gathered anything. */
@@ -758,7 +759,6 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 at: reach.effectiveAt,
             },
             replacement,
-            at,
             run,
         );
         if (held === 'unread') return { unread: true };
@@ -943,7 +943,6 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                       reached.filter((row) => !cannotRun.includes(row)),
                       met,
                       replacement,
-                      now,
                   )
                 : 0;
         if (heldWhole > 0) {
@@ -987,21 +986,20 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
 
     /**
      * How many of the bookings `rows` the plan at their date and the other
-     * add-ons running at `now` hold `replacement` whole for (`heldWhole`). One
+     * add-ons on that date hold `replacement` whole for (`heldWhole`). One
      * whose plan then cannot be read is not counted, and said once.
      */
     private async countHeldWhole(
         rows: readonly BundleRetirementReachedRow[],
         met: ReadonlyMap<string, MetAtTheDate>,
         replacement: BundleVersionRow,
-        now: Date,
     ): Promise<number> {
         const run: AskedInOneRun = { versions: onceEach(this.bundles), unread: new Map() };
         let held = 0;
         for (const row of rows) {
             const asked = met.get(row.subscriptionBundleId)?.asked;
             if (!asked) continue;
-            const answer = await this.heldWhole(asked, replacement, now, run);
+            const answer = await this.heldWhole(asked, replacement, run);
             if (answer === true) held += 1;
         }
         this.warnUnread(run.unread);

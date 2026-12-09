@@ -5747,6 +5747,18 @@ _Tested by:_
           next run makes both
         - leaves it ended and recorded where it cannot be put back either, and the account writes
           the contract that names the end
+    - ${what}, beside another add-on weighed on the version it runs on at the date
+        - moves the booking where the add-on that holds the rest today switches on the same date
+          onto a version without it
+        - ends it where another add-on moves on the same date, by a retirement it was told of, onto
+          a version that holds the rest — as the installation composes the run
+        - moves it where the version the add-on holding the rest runs on at the date cannot be read:
+          that add-on holds nothing for it
+    - two add-ons moving on one date onto versions that hold each other with the plan
+        - ends one and moves the other, the tenant keeping every feature: the ${order.join(' run,
+          then the ')} run
+    - the plan change, the add-on moves and the add-on switches of one date
+        - end in the same state in whichever order the runs come
 - `packages/ui-vue-tenant/tests/component/a-retired-add-on-version-is-announced-beside-the-add-on.test.ts`
     - the switch beside a retired add-on version
         - is refused in the reader’s language where the plan and add-ons already include the

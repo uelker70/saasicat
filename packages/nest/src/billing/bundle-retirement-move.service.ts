@@ -24,7 +24,7 @@
 // at that version (`SC-BUN-050`).
 //
 // A booking whose replacement the plan of its date and the other add-ons that
-// stay hold whole is not moved: it ends at its date (`heldAtItsDate`), its end
+// stay, each on the version it runs on then, hold whole is not moved: it ends at its date (`heldAtItsDate`), its end
 // recorded and named in the contract the run writes, so nothing of it is
 // charged from then and a period already charged from then is credited. The
 // end and that contract are one, as the move and its contract are. Where it
@@ -53,6 +53,7 @@ import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catal
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import type { AddOnsAhead } from './add-on-fits-plan.js';
 import {
     endInsteadOfMoving,
     heldAtItsDate,
@@ -73,6 +74,7 @@ import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { bundleRetirementNoticesDue, groupByRetiredBundleVersion } from './retirement-notices.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
+    ADD_ONS_AHEAD_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
@@ -145,6 +147,12 @@ export class BundleRetirementMoveService {
         @Optional()
         @Inject(PLAN_CATALOG_SOURCE_TOKEN)
         private readonly catalogs: PlanCatalogSource | null = null,
+        // The add-on retirements told, which move the other add-ons the
+        // version is weighed beside by their date; present where add-on
+        // versions are retired, and without it only their own switches do.
+        @Optional()
+        @Inject(ADD_ONS_AHEAD_TOKEN)
+        private readonly addOnsAhead: AddOnsAhead | null = null,
     ) {}
 
     /** Moves every booking whose add-on retirement has taken effect by `now`. */
@@ -278,6 +286,7 @@ export class BundleRetirementMoveService {
                 notices: this.notices,
                 plans: this.plans,
                 catalogs: this.catalogs,
+                addOnsAhead: this.addOnsAhead,
             },
             {
                 subscription,

@@ -304,7 +304,11 @@ export class BundleRetirementSwitchService {
             };
         }
         const coverage = await coverageOfAVersionMovedTo(
-            { bookings: this.bookings, bundles: this.bundles },
+            {
+                bookings: this.bookings,
+                bundles: this.bundles,
+                addOnsAhead: { of: (id) => this.retirements.addOnsAhead(id) },
+            },
             booking.subscriptionId,
             replacement,
             sub.planVersion,

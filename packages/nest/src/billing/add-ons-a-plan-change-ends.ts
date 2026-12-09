@@ -30,12 +30,8 @@ import {
 } from '@saasicat/core';
 
 import { holdersNamed, type Named } from './add-on-covered.js';
-import {
-    toldRetirementOf,
-    versionsAheadOf,
-    type AddOnAhead,
-    type AddOnsAhead,
-} from './add-on-fits-plan.js';
+import type { AddOnsAhead } from './add-on-fits-plan.js';
+import { versionIdAt } from './add-on-version-at.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
@@ -379,25 +375,6 @@ async function runningAt(
         running.push(runningOf(booking, version, subscription));
     }
     return running;
-}
-
-/**
- * The version `booking` runs on at `at`: the last of those it continues on
- * that it reaches by that moment (`versionsAheadOf`) — the replacement of a
- * retirement it was told of among `told`, or a version a switch of its own
- * moves it onto — and otherwise the one it is on. Weighed by the version it is
- * leaving, an add-on would end for features it no longer brings, and never
- * reach the ones it moves on to.
- */
-function versionIdAt(
-    booking: SubscriptionBundleRecord,
-    at: Date,
-    told: readonly AddOnAhead[],
-): string {
-    const reached = versionsAheadOf(booking, toldRetirementOf(booking, told)).filter(
-        (step) => new Date(step.effectiveAt) <= at,
-    );
-    return reached.at(-1)?.replacementBundleVersionId ?? booking.bundleVersionId;
 }
 
 function runningOf(

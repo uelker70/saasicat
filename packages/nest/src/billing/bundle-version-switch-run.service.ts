@@ -26,7 +26,7 @@
 // the new version.
 //
 // A booking whose version taken the plan of that moment and the other add-ons
-// that stay hold whole is not switched: it ends at the moment
+// that stay, each on the version it runs on then, hold whole is not switched: it ends at the moment
 // (`heldAtItsDate`), its end recorded and named in the contract the run
 // writes, and its switch is cleared. The end and that contract are one, as
 // the switch and its contract are. Where it cannot be read whether the
@@ -55,6 +55,7 @@ import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catal
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import type { AddOnsAhead } from './add-on-fits-plan.js';
 import {
     endInsteadOfMoving,
     heldAtItsDate,
@@ -74,6 +75,7 @@ import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 import {
+    ADD_ONS_AHEAD_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
@@ -155,6 +157,12 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         @Optional()
         @Inject(PLAN_CATALOG_SOURCE_TOKEN)
         private readonly catalogs: PlanCatalogSource | null = null,
+        // The add-on retirements told, which move the other add-ons the
+        // version is weighed beside by their date; present where add-on
+        // versions are retired, and without it only their own switches do.
+        @Optional()
+        @Inject(ADD_ONS_AHEAD_TOKEN)
+        private readonly addOnsAhead: AddOnsAhead | null = null,
     ) {}
 
     /**
@@ -312,6 +320,7 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
                 notices: this.notices,
                 plans: this.plans,
                 catalogs: this.catalogs,
+                addOnsAhead: this.addOnsAhead,
             },
             { subscription, booking, to: due.to, at: due.effectiveAt },
             unread,

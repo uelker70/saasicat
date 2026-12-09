@@ -7,7 +7,13 @@
 // date instead (`SC-BUN-079`), asked as every other path asks it
 // (`coverageOfAVersionMovedTo`), of the plan the subscription is on that day
 // (`planOnTheDate`) rather than the one it happens to be bound to when the
-// run comes.
+// run comes, and of each other add-on on the version it runs on that day
+// rather than the one it is on when the run comes. Asked so, two runs of one
+// day agree whichever comes first: an add-on that holds a feature today but
+// moves on the same date onto a version without it holds nothing for the
+// booking, and one ended by an earlier run holds nothing either. The add-ons
+// are read afresh for each booking, so of two that would hold each other on
+// that day the first one asked ends and the second moves.
 //
 // A version that adds to a quota is never held here, as no change ends an
 // add-on that adds to one (`addsToAQuota`): the booking moves, and keeps the
@@ -25,6 +31,7 @@ import {
 } from '@saasicat/core';
 
 import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
+import type { AddOnsAhead } from './add-on-fits-plan.js';
 import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
 import type { CoveredAddOn, CoveredAddOnEndService, EndedBooking } from './end-covered-add-ons.js';
@@ -39,6 +46,12 @@ export interface HeldAtItsDateSources {
     readonly notices: Pick<SubscriptionNoticeRepository, 'listForSubscription'>;
     readonly plans: Pick<PlanRepository, 'findVersionById' | 'findActivePlanVersion'> | null;
     readonly catalogs: PlanCatalogSource | null;
+    /**
+     * The add-on retirements the subscription was told of, which move its
+     * other add-ons by their date; null where add-on versions are not
+     * retired, and only a switch of a booking's own moves it.
+     */
+    readonly addOnsAhead: AddOnsAhead | null;
 }
 
 /** A booking's move at its date, as a run is about to make it. */

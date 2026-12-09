@@ -649,8 +649,19 @@ describe('twelve months between two retirements of one subscription', () => {
     /** A notice of `kind` recorded for the subscription of t1 at `at`, told then unless `told` is false. */
     async function toldOf(kind, at, { told = true } = {}) {
         const notices = noticeRecord();
+        // An add-on retirement told is read for the version each booking runs
+        // on, so it names one: another add-on's, long since moved.
+        const content =
+            kind === 'bundle-version-retired'
+                ? {
+                      subscriptionBundleId: 'booking-other',
+                      retired: { bundleVersionId: 'bv-other-1' },
+                      replacement: { bundleVersionId: 'bv-other-2' },
+                      effectiveAt: at.toISOString(),
+                  }
+                : {};
         await notices.record(
-            [{ tenantId: 't1', subscriptionId: 'sub-t1', kind, subject: 'other', content: {} }],
+            [{ tenantId: 't1', subscriptionId: 'sub-t1', kind, subject: 'other', content }],
             at,
         );
         return told ? deliveredAt(notices, at) : notices;

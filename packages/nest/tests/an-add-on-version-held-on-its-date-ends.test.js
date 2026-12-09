@@ -19,11 +19,13 @@ import { Test } from '@nestjs/testing';
 
 import { AdminAuditService, RLS_BYPASS_PORT_TOKEN } from '../dist/admin/index.js';
 import {
+    AddOnsBesideAChangeService,
     BundleRetirementMoveService,
     BundleVersionSwitchRunService,
     CONTRACT_FREEZE_PORT_TOKEN,
     CoveredAddOnEndService,
     PLAN_CATALOG_SOURCE_TOKEN,
+    PendingPlanMaterializationService,
     SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
@@ -39,11 +41,14 @@ import {
     addOnLine,
     bookingStore,
     cancellationOf,
+    clearingTheChange,
     contractFreezeOver,
     credits,
+    dueChangesOf,
     ends,
     entitlementsOf,
     noticeStoreOver,
+    subscriptionStore,
     versionOf,
 } from './helpers/covered-add-ons.js';
 import { auditLogFailing } from './helpers/audit-log.js';
@@ -99,25 +104,47 @@ const {
     archive2: ARCHIVE_2,
     archive2Calendar: ARCHIVE_2_CALENDAR,
     archive2Storage: ARCHIVE_2_STORAGE,
+    premium2: PREMIUM_2,
+    dms2: DMS_2,
 } = LATER_VERSIONS;
 
-/** The add-on retirement notice the booking was told: version 1 onto `to` from the date. */
-const retiredNoticeOf = (bookingId, to) => ({
+/**
+ * The add-on retirement notice the booking was told: version 1 of `from`
+ * onto `to` from the date, by the retirement `retirementId`.
+ */
+const retiredNoticeOf = (
+    bookingId,
+    to,
+    { from = ADD_ONS.archive, retirementId = 'bret-1' } = {},
+) => ({
     tenantId: 't1',
     subscriptionId: 'sub-1',
     kind: 'bundle-version-retired',
-    subject: `${bookingId}@bret-1`,
+    subject: `${bookingId}@${retirementId}`,
     delivery: { recipients: ['admin@example.com'], channel: 'email' },
     content: {
         kind: 'bundle-version-retired',
         tenantId: 't1',
         subscriptionId: 'sub-1',
         subscriptionBundleId: bookingId,
-        retirementId: 'bret-1',
-        retired: { bundleVersionId: ADD_ONS.archive.id, bundleKey: 'ARCHIVE', version: 1 },
-        replacement: { bundleVersionId: to.id, bundleKey: 'ARCHIVE', version: 2 },
+        retirementId,
+        retired: { bundleVersionId: from.id, bundleKey: from.bundleKey, version: 1 },
+        replacement: { bundleVersionId: to.id, bundleKey: to.bundleKey, version: 2 },
         effectiveAt: THE_DATE.toISOString(),
     },
+});
+
+/** The add-on retirements the subscription was told of, as `ADD_ONS_AHEAD_TOKEN` hands them. */
+const addOnsAheadOf = (account) => ({
+    of: async () =>
+        account.told
+            .filter((record) => record.kind === 'bundle-version-retired')
+            .map(({ content }) => ({
+                subscriptionBundleId: content.subscriptionBundleId,
+                retiredBundleVersionId: content.retired.bundleVersionId,
+                replacementBundleVersionId: content.replacement.bundleVersionId,
+                effectiveAt: content.effectiveAt,
+            })),
 });
 
 /** A plan retirement told to the subscription: Standard 1 onto Standard 2 from the date. */
@@ -285,7 +312,64 @@ async function aTenant(
     const ending = new CoveredAddOnEndService(store, notices);
     const catalogs = givenPlanCatalogSource(CATALOG);
     const audit = auditLogFailing(audited, 0);
-    const service = composed
+    const toldAhead = addOnsAheadOf(account);
+    const handBuilt = {
+        switch: () =>
+            new BundleVersionSwitchRunService(
+                store,
+                usage,
+                entitlements,
+                null,
+                freeze,
+                account.service,
+                audit,
+                ending,
+                bundles,
+                notices,
+                plans.repository,
+                catalogs,
+                toldAhead,
+            ),
+        move: () =>
+            new BundleRetirementMoveService(
+                store,
+                usage,
+                notices,
+                entitlements,
+                null,
+                freeze,
+                account.service,
+                audit,
+                ending,
+                bundles,
+                plans.repository,
+                catalogs,
+                toldAhead,
+            ),
+        plan: () =>
+            new PendingPlanMaterializationService(
+                dueChangesOf(account),
+                clearingTheChange(account, subscriptionStore(account, t)),
+                entitlements,
+                freeze,
+                null,
+                usage,
+                audit,
+                { timeZone: 'UTC' },
+                new AddOnsBesideAChangeService(
+                    store,
+                    { ...bundles, findById: async () => ({ deletedAt: null }) },
+                    account.service,
+                    catalogs,
+                    null,
+                    entitlements,
+                    plans.repository,
+                    toldAhead,
+                ),
+                ending,
+            ),
+    };
+    const runs = composed
         ? await composedRun(t, way, [
               [SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN, answersEverything(store)],
               [SUBSCRIPTION_USAGE_PORT_TOKEN, answersEverything(usage)],
@@ -298,35 +382,14 @@ async function aTenant(
               [AdminAuditService, audit],
               [RLS_BYPASS_PORT_TOKEN, { runWithBypass: (work) => work() }],
           ])
-        : way === 'switch'
-          ? new BundleVersionSwitchRunService(
-                store,
-                usage,
-                entitlements,
-                null,
-                freeze,
-                account.service,
-                audit,
-                ending,
-                bundles,
-                notices,
-                plans.repository,
-                catalogs,
-            )
-          : new BundleRetirementMoveService(
-                store,
-                usage,
-                notices,
-                entitlements,
-                null,
-                freeze,
-                account.service,
-                audit,
-                ending,
-                bundles,
-                plans.repository,
-                catalogs,
-            );
+        : { switch: handBuilt.switch(), move: handBuilt.move(), plan: handBuilt.plan() };
+    /** Runs `kind` at `now`: the add-on switches, the add-on moves, or the plan changes due. */
+    const runOf = async (kind, now) => {
+        t.mock.timers.setTime(now.getTime());
+        if (kind === 'switch') return runs.switch.switchDue(now);
+        if (kind === 'move') return runs.move.moveDue(now);
+        return runs.plan.materializeDuePlanChanges(now);
+    };
     return {
         account,
         booking,
@@ -334,9 +397,12 @@ async function aTenant(
         audited,
         plans,
         /** Runs the step at `now`, as the run every quarter of an hour does. */
-        async run(now = ON_TIME) {
+        run: (now = ON_TIME) => runOf(way, now),
+        runOf,
+        /** What the tenant holds at `now`: the features of its plan and of the add-ons running. */
+        async features(now) {
             t.mock.timers.setTime(now.getTime());
-            return way === 'switch' ? service.switchDue(now) : service.moveDue(now);
+            return [...(await entitlements.computeLimits()).features].sort();
         },
         /** Brings the account up to date at `now`. */
         async charge(now) {
@@ -370,10 +436,12 @@ async function composedRun(t, way, ports) {
     for (const [token, value] of ports) builder = builder.overrideProvider(token).useValue(value);
     const moduleRef = await builder.compile();
     t.after(() => moduleRef.close());
-    return moduleRef.get(
-        way === 'switch' ? BundleVersionSwitchRunService : BundleRetirementMoveService,
-        { strict: false },
-    );
+    return {
+        [way]: moduleRef.get(
+            way === 'switch' ? BundleVersionSwitchRunService : BundleRetirementMoveService,
+            { strict: false },
+        ),
+    };
 }
 
 /** What the run answers where it made the move or the switch, and where it made neither. */
@@ -749,4 +817,188 @@ for (const way of ['switch', 'move']) {
             assert.ok(!contract.lineItems.some((item) => item.kind === 'bundle'));
         });
     });
+
+    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
+    describe(`${what}, beside another add-on weighed on the version it runs on at the date`, () => {
+        test('moves the booking where the add-on that holds the rest today switches on the same date onto a version without it', async (t) => {
+            const world = await aTenant(t, {
+                way,
+                to: ARCHIVE_2_CALENDAR,
+                others: [ADD_ONS.premium],
+            });
+            Object.assign(world.account.bookings[1], {
+                pendingBundleVersionId: PREMIUM_2.id,
+                pendingVersionEffectiveAt: THE_DATE,
+            });
+
+            await world.run();
+            await world.runOf('switch', at('2027-02-01T00:20:00.000Z'));
+
+            assert.equal(world.booking.bundleVersionId, ARCHIVE_2_CALENDAR.id);
+            assert.deepEqual(cancellationOf(world.booking), [null, null]);
+            assert.deepEqual(ends(world.account), []);
+            assert.equal(world.account.bookings[1].bundleVersionId, PREMIUM_2.id);
+            assert.deepEqual(await world.features(at('2027-02-01T00:30:00.000Z')), [
+                'AUDIT',
+                'CALENDAR',
+                'DMS',
+                'EXPORT',
+            ]);
+        });
+
+        test('ends it where another add-on moves on the same date, by a retirement it was told of, onto a version that holds the rest — as the installation composes the run', async (t) => {
+            const world = await aTenant(t, {
+                way,
+                composed: true,
+                to: ARCHIVE_2_CALENDAR,
+                others: [ADD_ONS.dms],
+                told: [
+                    retiredNoticeOf('booking-2', DMS_2, {
+                        from: ADD_ONS.dms,
+                        retirementId: 'bret-2',
+                    }),
+                ],
+            });
+
+            await world.run();
+
+            endsAtTheDate(world.booking);
+            const record = world.account.told.find((one) => one.kind === 'add-on-ended-by-change');
+            assert.equal(record.content.subscriptionBundleId, world.booking.id);
+            assert.equal(record.content.coveredBy, 'Business, DMS');
+        });
+
+        test('moves it where the version the add-on holding the rest runs on at the date cannot be read: that add-on holds nothing for it', async (t) => {
+            const unknown = { id: 'bv-premium-unknown', bundleKey: 'PREMIUM_ALLROUND' };
+            const world = await aTenant(t, {
+                way,
+                to: ARCHIVE_2_CALENDAR,
+                others: [ADD_ONS.premium],
+                // Read through the other run's step, so that run never makes it here.
+                told:
+                    way === 'switch'
+                        ? [
+                              retiredNoticeOf('booking-2', unknown, {
+                                  from: ADD_ONS.premium,
+                                  retirementId: 'bret-2',
+                              }),
+                          ]
+                        : [],
+            });
+            if (way === 'move') {
+                Object.assign(world.account.bookings[1], {
+                    pendingBundleVersionId: unknown.id,
+                    pendingVersionEffectiveAt: THE_DATE,
+                });
+            }
+
+            assert.deepEqual(await world.run(), madeOne(way));
+
+            assert.equal(world.booking.bundleVersionId, ARCHIVE_2_CALENDAR.id);
+            assert.deepEqual(cancellationOf(world.booking), [null, null]);
+            assert.deepEqual(ends(world.account), []);
+        });
+    });
 }
+
+/** The orders `kinds` can come in. */
+const ordersOf = (kinds) =>
+    kinds.length <= 1
+        ? [kinds]
+        : kinds.flatMap((first) =>
+              ordersOf(kinds.filter((kind) => kind !== first)).map((rest) => [first, ...rest]),
+          );
+
+/** Where the runs of the date left the tenant: its plan, each booking's version and end, and what it holds. */
+const endStateOf = async (world) => ({
+    plan: world.account.subscription.plan,
+    bookings: world.account.bookings.map((one) => [
+        one.id,
+        one.bundleVersionId,
+        one.canceledEffectiveAt?.toISOString() ?? null,
+    ]),
+    features: await world.features(at('2027-02-01T00:30:00.000Z')),
+});
+
+// @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
+describe('two add-ons moving on one date onto versions that hold each other with the plan', () => {
+    for (const order of ordersOf(['switch', 'move'])) {
+        test(`ends one and moves the other, the tenant keeping every feature: the ${order.join(' run, then the ')} run`, async (t) => {
+            // Archive switches to version 2 (DMS, calendar), DMS moves by a
+            // retirement to version 2 (DMS, calendar); Standard holds neither.
+            const world = await aTenant(t, {
+                way: 'switch',
+                planVersion: STANDARD,
+                to: ARCHIVE_2_CALENDAR,
+                others: [ADD_ONS.dms],
+                told: [
+                    retiredNoticeOf('booking-2', DMS_2, {
+                        from: ADD_ONS.dms,
+                        retirementId: 'bret-2',
+                    }),
+                ],
+            });
+
+            for (const kind of order) await world.runOf(kind, ON_TIME);
+
+            const [archive, dms] = world.account.bookings;
+            const ended = [archive, dms].filter(
+                (one) => one.canceledEffectiveAt?.getTime() === THE_DATE.getTime(),
+            );
+            assert.equal(ended.length, 1, 'not exactly one of the two ended');
+            const [moved] = [archive, dms].filter((one) => !ended.includes(one));
+            assert.equal(
+                moved.bundleVersionId,
+                moved === archive ? ARCHIVE_2_CALENDAR.id : DMS_2.id,
+            );
+            assert.deepEqual(await world.features(at('2027-02-01T00:30:00.000Z')), [
+                'CALENDAR',
+                'DMS',
+                'EXPORT',
+            ]);
+        });
+    }
+});
+
+// @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
+describe('the plan change, the add-on moves and the add-on switches of one date', () => {
+    test('end in the same state in whichever order the runs come', async (t) => {
+        // Standard changes to Business (DMS) on the date; Archive switches to
+        // version 2 (DMS, calendar); Premium Allround, holding the calendar
+        // today, moves by a retirement to its version 2 without it.
+        const states = [];
+        for (const order of ordersOf(['plan', 'move', 'switch'])) {
+            t.mock.timers.reset();
+            const world = await aTenant(t, {
+                way: 'switch',
+                planVersion: STANDARD,
+                to: ARCHIVE_2_CALENDAR,
+                others: [ADD_ONS.premium],
+                subscription: {
+                    pendingPlan: 'BUSINESS',
+                    pendingBillingCycle: 'MONTHLY',
+                    pendingEffectiveAt: THE_DATE,
+                    pendingChangeVersionId: 'pv-business',
+                },
+                told: [
+                    retiredNoticeOf('booking-2', PREMIUM_2, {
+                        from: ADD_ONS.premium,
+                        retirementId: 'bret-2',
+                    }),
+                ],
+            });
+            for (const kind of order) await world.runOf(kind, ON_TIME);
+            states.push([order.join(', '), await endStateOf(world)]);
+        }
+
+        const expected = {
+            plan: 'BUSINESS',
+            bookings: [
+                ['booking-1', ARCHIVE_2_CALENDAR.id, null],
+                ['booking-2', PREMIUM_2.id, null],
+            ],
+            features: ['AUDIT', 'CALENDAR', 'DMS', 'EXPORT'],
+        };
+        for (const [order, state] of states) assert.deepEqual(state, expected, order);
+    });
+});

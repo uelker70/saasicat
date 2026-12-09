@@ -6,6 +6,8 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import type { AddOnAhead } from './add-on-fits-plan.js';
+import { versionIdAt } from './add-on-version-at.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
 /**
@@ -59,21 +61,27 @@ export async function runningBundleVersions(
 
 /**
  * The versions of a subscription's bookings running at `asOf` — now where it
- * is not given — that no cancellation is declared for: what still holds
- * features on the day a plan it is set to move to takes effect
- * (`WhatLiesAhead.staying`), or a version a booking moves to. Left out as
- * `runningBundleVersions` leaves them out where a version cannot be read.
+ * is not given — that no cancellation is declared for, each read on the
+ * version it runs on at that moment (`versionIdAt`): its own switch, or the
+ * retirement among `told` it was told of, where either lands by then. What
+ * still holds features on the day a plan it is set to move to takes effect
+ * (`WhatLiesAhead.staying`), or beside a version a booking moves to. One whose
+ * version on that day cannot be read is left out, as `runningBundleVersions`
+ * leaves it out: holding nothing, it never ends another add-on.
  */
 export async function stayingBundleVersions(
     bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
     bundles: Pick<BundleRepository, 'findVersionById'>,
     subscriptionId: string,
-    asOf?: Date,
+    asOf: Date = new Date(),
+    told: readonly AddOnAhead[] = [],
 ): Promise<BundleVersionRow[]> {
     const running = await bookings.listActiveBySubscription(subscriptionId, asOf);
     return versionsOf(
         bundles,
-        running.filter((booking) => booking.canceledAt === null),
+        running
+            .filter((booking) => booking.canceledAt === null)
+            .map((booking) => ({ bundleVersionId: versionIdAt(booking, asOf, told) })),
     );
 }
 

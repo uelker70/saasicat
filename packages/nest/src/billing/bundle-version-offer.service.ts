@@ -177,11 +177,11 @@ export class BundleVersionOfferService {
         const features = await this.planFeaturesOn(plansOn);
         if (features === null) return null;
         const coverage = await coverageOfAVersionMovedTo(
-            { bookings: this.bookings, bundles: this.bundles },
+            { bookings: this.bookings, bundles: this.bundles, addOnsAhead: this.addOnsAhead },
             booking.subscriptionId,
             offered,
             { features },
-            now,
+            takesEffectAt,
         );
         if (coverage.covered) return null;
 

@@ -6828,14 +6828,14 @@ on 1 February — version 2 brings only the document store. In January the tenan
 Business, which includes the document store. On 1 February the booking moved onto version 2 all the
 same, and was charged beside Business for what Business holds. A retirement of version 1 onto
 version 2 did the same at its date. Now both runs ask on the date whether the plan of that day and
-the other add-ons running hold the version whole, as an offer is asked, and where they do the
-booking ends on the date instead of moving (`SC-BUN-079`): the end is recorded, the contract the run
-writes names it and no longer bills the booking, and nothing of it is charged from the date. The
-tenant loses no feature, since the plan and the add-ons bring every one. A version that adds to a
-quota moves as before, and so does one held only in part, and a booking cancelled for a later day
-that the booking store cannot bring forward. Where it cannot be read whether the version is held,
-the booking stays where it is and the step stays due. What the tenant and the operator see:
-[Retiring an Add-on Version](wire-the-backend.md#retiring-an-add-on-version).
+the other add-ons running, each on the version it runs on that day, hold the version whole, as an
+offer is asked, and where they do the booking ends on the date instead of moving (`SC-BUN-079`): the
+end is recorded, the contract the run writes names it and no longer bills the booking, and nothing
+of it is charged from the date. The tenant loses no feature, since the plan and the add-ons bring
+every one. A version that adds to a quota moves as before, and so does one held only in part, and a
+booking cancelled for a later day that the booking store cannot bring forward. Where it cannot be
+read whether the version is held, the booking stays where it is and the step stays due. What the
+tenant and the operator see: [Retiring an Add-on Version](wire-the-backend.md#retiring-an-add-on-version).
 
 | before                                                                                         | after                                                                                                                                                                                                         |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

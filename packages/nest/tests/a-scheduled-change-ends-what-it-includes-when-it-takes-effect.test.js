@@ -35,8 +35,10 @@ import {
     addOnLine,
     bookingStore,
     cancellationOf,
+    clearingTheChange,
     contractFreezeOver,
     credits,
+    dueChangesOf,
     endingIn,
     ends,
     entitlementsOf,
@@ -94,54 +96,6 @@ const PLAN_WORLD = {
             ? { ...boundPlanVersion(PLANS.STANDARD, STANDARD_2.id), features: ['DMS'] }
             : boundPlanVersion(PLANS[subscription.plan], subscription.planVersion?.id),
 };
-
-/**
- * The changes the run finds due: the subscription's scheduled change, where
- * its moment has come and it is not in a trial, as the query port answers.
- */
-function dueChangesOf(account) {
-    return {
-        async findDuePendingPlanChanges(now) {
-            const sub = account.subscription;
-            if (!sub.pendingPlan || sub.pendingEffectiveAt > now || sub.status === 'TRIAL') {
-                return [];
-            }
-            return [
-                {
-                    tenantId: 't1',
-                    pendingPlan: sub.pendingPlan,
-                    pendingBillingCycle: sub.pendingBillingCycle,
-                    pendingChangeVersionId: sub.pendingChangeVersionId ?? null,
-                    pendingEffectiveAt: sub.pendingEffectiveAt,
-                    canceledAt: sub.canceledAt,
-                    canceledEffectiveAt: sub.canceledEffectiveAt,
-                },
-            ];
-        },
-    };
-}
-
-/**
- * The subscription store, which clears the scheduled change when it makes it
- * and writes it back with a subscription it puts back, as the adapters do.
- */
-function clearingTheChange(account, writes) {
-    const changePlanImmediate = writes.changePlanImmediate;
-    writes.changePlanImmediate = async (tenantId, input) => {
-        const result = await changePlanImmediate(tenantId, input);
-        Object.assign(
-            account.subscription,
-            input.putsBack?.scheduledChange ?? {
-                pendingPlan: null,
-                pendingBillingCycle: null,
-                pendingEffectiveAt: null,
-                pendingChangeVersionId: null,
-            },
-        );
-        return result;
-    };
-    return writes;
-}
 
 /**
  * A tenant on a yearly `onPlan` from 1 November 2026 with `addOns` booked
