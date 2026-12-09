@@ -5843,6 +5843,10 @@ _Tested by:_
     - a booking ends the running add-ons it comes to hold whole
         - an add-on holds for another only what it keeps: one that gives DMS up later does not end
           Archive
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - an add-on a plan ahead holds whole only with an add-on that stays
+        - is refused all the same where the add-on beside it gives the feature up after the move:
+          the refusal asks of the day alone
 
 <!-- END proof -->
 
@@ -9251,6 +9255,8 @@ _Tested by:_
     - an add-on a plan ahead holds whole only with an add-on that stays
         - cannot have its cancellation undone
         - is not booked, and its preview gives the same refusal
+        - is refused all the same where the add-on beside it gives the feature up after the move:
+          the refusal asks of the day alone
         - has its cancellation undone where the add-on beside it ends before the move
         - has its cancellation undone where the add-on beside it is cancelled for after the move,
           and so holds nothing

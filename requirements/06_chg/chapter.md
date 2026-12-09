@@ -1037,6 +1037,8 @@ _Tested by:_
     - an add-on a plan ahead holds whole only with an add-on that stays
         - cannot have its cancellation undone
         - is not booked, and its preview gives the same refusal
+        - is refused all the same where the add-on beside it gives the feature up after the move:
+          the refusal asks of the day alone
         - has its cancellation undone where the add-on beside it ends before the move
         - has its cancellation undone where the add-on beside it is cancelled for after the move,
           and so holds nothing

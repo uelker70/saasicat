@@ -148,10 +148,10 @@ export interface WhatLiesAhead {
     readonly plans: readonly PlanAheadNamed[];
     /**
      * The add-ons that still run, and hold features, on the day of every move:
-     * those no cancellation is declared for (`stayingBundleVersions`), each
-     * with what it keeps. One cancelled holds nothing there, whether it ends
-     * before the move or after — as the run that makes a scheduled change
-     * weighs it.
+     * those no cancellation is declared for (`stayingBundleVersionsToday`),
+     * each with every feature of the version it runs on now. One cancelled
+     * holds nothing there, whether it ends before the move or after — as the
+     * run that makes a scheduled change weighs it.
      */
     readonly staying: readonly StayingVersion[];
     /** When the subscription itself ends, or null while it runs on. */

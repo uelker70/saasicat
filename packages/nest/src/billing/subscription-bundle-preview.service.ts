@@ -60,7 +60,7 @@ import { bundleVersionNotOnSale } from './bundle-version-not-on-sale.js';
 import {
     addOnAlreadyBooked,
     runningBundleVersions,
-    stayingBundleVersions,
+    stayingBundleVersionsToday,
 } from './add-on-already-booked.js';
 import { addOnCoverage, coveredRefusal, planNamed, plansAheadNamed } from './add-on-covered.js';
 import {
@@ -341,7 +341,7 @@ export class SubscriptionBundlePreviewService {
                 billingCycle,
                 {
                     plans: await plansAheadNamed(this.catalogs, ctx.plansAhead),
-                    staying: await stayingBundleVersions(
+                    staying: await stayingBundleVersionsToday(
                         this.subscriptionBundles,
                         this.bundles,
                         ctx.subscriptionId,

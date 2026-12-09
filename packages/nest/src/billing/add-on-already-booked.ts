@@ -73,9 +73,8 @@ export interface StayingVersion extends BundleVersionRow {
  * is not given — that no cancellation is declared for, each read on the
  * version it runs on at that moment (`versionIdAt`): its own switch, or the
  * retirement among `told` it was told of, where either lands by then. What
- * still holds features on the day a plan it is set to move to takes effect
- * (`WhatLiesAhead.staying`), or beside a version a booking moves to — each
- * only what it keeps past that moment. One whose version on that day cannot
+ * still holds features beside a version a booking moves to — each only what
+ * it keeps past that moment. One whose version on that day cannot
  * be read is left out, as `runningBundleVersions` leaves it out: holding
  * nothing, it never ends another add-on.
  */
@@ -99,6 +98,30 @@ export async function stayingBundleVersions(
         staying.push({ ...version, keeps });
     }
     return staying;
+}
+
+/**
+ * The versions of a subscription's bookings that no cancellation is declared
+ * for, each on the version it runs on now and holding every feature of it:
+ * what the refusal of a booking under a plan ahead counts beside that plan
+ * (`WhatLiesAhead.staying`). That refusal asks of the day alone, as the
+ * refusal of a booking held already does (`SC-BUN-082`) — it does not follow
+ * a staying add-on onto the versions it is set to move to afterwards.
+ */
+export async function stayingBundleVersionsToday(
+    bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
+    bundles: Pick<BundleRepository, 'findVersionById'>,
+    subscriptionId: string,
+): Promise<StayingVersion[]> {
+    const now = new Date();
+    const running = await bookings.listActiveBySubscription(subscriptionId, now);
+    const versions = await versionsOf(
+        bundles,
+        running
+            .filter((one) => one.canceledAt === null)
+            .map((booking) => ({ bundleVersionId: versionIdAt(booking, now, []) })),
+    );
+    return versions.map((version) => ({ ...version, keeps: version.features }));
 }
 
 async function versionsOf(
