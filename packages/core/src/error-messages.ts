@@ -240,7 +240,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES:
         '{bundleName} moves to its new version on {date}, and your plan changes before then, so the price a switch would keep is not known yet. Switch once your plan has changed, or let it move on that date.',
     BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED:
-        'Every feature of the new version of {bundleName} is already included in {coveredBy}, so switching to it would mean paying for them twice. Cancel {bundleName}, or let it move on {date}.',
+        'Every feature of the new version of {bundleName} is already included in {coveredBy}, so switching to it would mean paying for them twice. Cancel {bundleName}: otherwise it moves to the new version on {date}, and you pay for it beside {coveredBy}.',
     BUNDLE_VERSION_OFFER_CHANGED:
         'The offer changed since it was shown. Look at the current one before switching.',
     FEATURE_WITHDRAWAL_UNAVAILABLE:

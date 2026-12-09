@@ -449,7 +449,7 @@ describe('the switch beside a retired add-on version', () => {
         await switchAndConfirm(wrapper as VueWrapper, DEFAULT_I18N_DE);
 
         expect(wrapper.text()).toContain(
-            'Alle Funktionen der neuen Version von Seats sind schon in Professional enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Kündigen Sie Seats, oder lassen Sie es am 01.02.2027 umziehen.',
+            'Alle Funktionen der neuen Version von Seats sind schon in Professional enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Kündigen Sie Seats: Sonst zieht es am 01.02.2027 auf die neue Version um, und Sie zahlen sie zusätzlich zu Professional.',
         );
         expect(notices(wrapper.element), 'the notice, as the server still lists it').toHaveLength(
             1,
@@ -477,7 +477,7 @@ describe('the switch beside a retired add-on version', () => {
         await switchAndConfirm(wrapper as VueWrapper);
 
         expect(wrapper.text()).toContain(
-            'Every feature of the new version of Seats is already included in Professional, so switching to it would mean paying for them twice. Cancel Seats, or let it move on 02/01/2027.',
+            'Every feature of the new version of Seats is already included in Professional, so switching to it would mean paying for them twice. Cancel Seats: otherwise it moves to the new version on 02/01/2027, and you pay for it beside Professional.',
         );
     });
 

@@ -354,7 +354,8 @@ function replacementCovered(
         message:
             `Every feature of the new version of ${bundleName} is already included in ` +
             `${coveredBy}, so switching to it would mean paying for them twice. Cancel ` +
-            `${bundleName}, or let it move on ${date}.`,
+            `${bundleName}: otherwise it moves to the new version on ${date}, and you pay for ` +
+            `it beside ${coveredBy}.`,
         params: { bundleName, coveredBy, date },
         dayParams: ['date'],
     });
