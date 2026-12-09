@@ -244,7 +244,7 @@ describe('the date an add-on retirement reaches a booking on', () => {
         });
     });
 
-    // @requirement SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
+    // @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
     test('a booking whose switch to a newer version lands by the date is not reached, one landing after it is', () => {
         const switchingOn = (iso) =>
             reach(
@@ -649,8 +649,19 @@ describe('twelve months between two retirements of one subscription', () => {
     /** A notice of `kind` recorded for the subscription of t1 at `at`, told then unless `told` is false. */
     async function toldOf(kind, at, { told = true } = {}) {
         const notices = noticeRecord();
+        // An add-on retirement told is read for the version each booking runs
+        // on, so it names one: another add-on's, long since moved.
+        const content =
+            kind === 'bundle-version-retired'
+                ? {
+                      subscriptionBundleId: 'booking-other',
+                      retired: { bundleVersionId: 'bv-other-1' },
+                      replacement: { bundleVersionId: 'bv-other-2' },
+                      effectiveAt: at.toISOString(),
+                  }
+                : {};
         await notices.record(
-            [{ tenantId: 't1', subscriptionId: 'sub-t1', kind, subject: 'other', content: {} }],
+            [{ tenantId: 't1', subscriptionId: 'sub-t1', kind, subject: 'other', content }],
             at,
         );
         return told ? deliveredAt(notices, at) : notices;
@@ -1030,6 +1041,28 @@ describe('how far an add-on retirement has come', () => {
 
         assert.deepEqual(counted(running), [3, 1, 0]);
         assert.deepEqual(counted(ended), [1, 0, 3]);
+    });
+
+    // @requirement SC-BUN-051 — A retirement keeps its promise, and the add-on stays until its bookings have moved
+    test('counts a booking ended at its date in place of its move as ended, and one left because that could not be decided as overdue, which alone holds the add-on back', async () => {
+        const theDate = new Date('2027-02-01T00:00:00.000Z');
+        const bookings = [bookingOf('t1'), bookingOf('t2')];
+        const { service } = retiring({ bookings });
+        await service.announce(RETIRED.id, REPLACEMENT.id, ['sb-t1', 'sb-t2'], ACTOR, NOW);
+        // As the move at the date leaves them: t1's ended on the date, since
+        // the plan and the add-ons held the replacement; t2's on the version,
+        // running, since whether they held it could not be read.
+        bookings[0] = { ...bookings[0], canceledAt: theDate, canceledEffectiveAt: theDate };
+        const afterTheRun = new Date('2027-02-01T00:15:00.000Z');
+
+        const [view] = await service.list(afterTheRun);
+        const refused = await rejection(service.assertMayDelete('b-reports', afterTheRun));
+
+        assert.deepEqual([view.progress.ended, view.progress.overdue], [1, 1]);
+        assert.deepEqual(refused.getResponse().params, { count: 1, bundleKey: 'REPORTS' });
+
+        bookings[1] = { ...bookings[1], canceledAt: theDate, canceledEffectiveAt: theDate };
+        await service.assertMayDelete('b-reports', afterTheRun);
     });
 
     // @requirement SC-BUN-077 — The operator sees why an add-on retirement's notice still waits
@@ -1636,7 +1669,7 @@ describe('the quarter-hour run', () => {
         assert.deepEqual(calls, ['offers', 'plan retirements', 'add-on retirements']);
     });
 
-    // @requirement SC-BUN-049 — A booking continues on the replacement at the date it was told
+    // @requirement SC-BUN-080 — A booking continues on the replacement at the date it was told
     test('moves the add-on bookings whose date has come, after the plan’s subscriptions', async () => {
         const calls = [];
         const cron = new VersionNoticeCron(

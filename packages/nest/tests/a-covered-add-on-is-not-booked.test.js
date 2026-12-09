@@ -633,6 +633,26 @@ describe('an add-on a plan ahead holds whole only with an add-on that stays', ()
         assert.deepEqual(dto.blockers, [coveredAhead('DMS Archive', 'BUSINESS, Archive')]);
     });
 
+    // @requirement SC-BUN-082 — An add-on holds for another only the features it keeps
+    test('is refused all the same where the add-on beside it gives the feature up after the move: the refusal asks of the day alone', async (t) => {
+        t.mock.timers.enable({ apis: ['Date'], now: NOW.getTime() });
+        const tenant = await tenantOnPro([ARCHIVE.id]);
+        const [archive] = await tenant.bookings.listBySubscription(SUB);
+        // From September Archive continues on a version without its feature;
+        // one that brings none stands in for it.
+        Object.assign(archive, {
+            pendingBundleVersionId: SEATS.id,
+            pendingVersionEffectiveAt: at('2026-09-01'),
+        });
+
+        assert.deepEqual(
+            await refusalOf(tenant.book(DMS_ARCHIVE.id, HOLDS_DMS)),
+            coveredAhead('DMS Archive', 'BUSINESS, Archive'),
+        );
+        const dto = await tenant.preview(DMS_ARCHIVE.id, HOLDS_DMS);
+        assert.deepEqual(dto.blockers, [coveredAhead('DMS Archive', 'BUSINESS, Archive')]);
+    });
+
     test('has its cancellation undone where the add-on beside it ends before the move', async (t) => {
         // On 15 May, while the add-on beside it still runs.
         t.mock.timers.enable({ apis: ['Date'], now: NOW.getTime() });

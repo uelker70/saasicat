@@ -167,7 +167,7 @@ export interface ContractTarget {
  *
  * An add-on retirement marks the line of the version it moves a booking onto
  * instead (`addOn`), and leaves the plan line as it is: the journal waits for
- * that line to price the booking's periods from its date (`SC-BUN-049`).
+ * that line to price the booking's periods from its date (`SC-BUN-080`).
  */
 export interface RetirementContractTerms {
     readonly retirementId: string;

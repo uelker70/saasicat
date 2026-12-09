@@ -88,6 +88,7 @@ const REPORTS = {
         return {
             id,
             label: 'Reports',
+            features: [],
             compatibility: {},
             pricingOverrides: [],
             monthlyNet: '5.00',
@@ -281,6 +282,7 @@ describe('a plan change, and an add-on told it continues on another version', ()
                 id,
                 label: 'Reports',
                 version: v2 ? 2 : 1,
+                features: [],
                 compatibility: { planIds: v2 ? ['ENTERPRISE'] : [] },
                 pricingOverrides: [],
                 monthlyNet: '5.00',
@@ -621,6 +623,7 @@ describe('the days a plan change blocked by an add-on names', () => {
                     id,
                     label: 'Reports',
                     version: v2 ? 2 : 1,
+                    features: [],
                     compatibility: { planIds: v2 ? ['ENTERPRISE'] : [] },
                     pricingOverrides: [],
                     monthlyNet: '5.00',

@@ -212,6 +212,16 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
                 severity: 'high',
             },
             {
+                key: 'BUNDLE_VERSION_RETIREMENT_ENDED_INCLUDED',
+                label: 'Add-on booking ended at the date of its retirement: the plan and the other add-ons include the replacement',
+                severity: 'medium',
+            },
+            {
+                key: 'BUNDLE_VERSION_SWITCH_ENDED_INCLUDED',
+                label: 'Add-on booking ended at the moment of its switch: the plan and the other add-ons include the version taken',
+                severity: 'medium',
+            },
+            {
                 key: 'SUBSCRIPTION_INVOICE_HELD',
                 label: 'Invoice held back until what it lacks is supplied',
                 severity: 'high',

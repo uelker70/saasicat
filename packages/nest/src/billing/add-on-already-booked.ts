@@ -6,6 +6,8 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import type { AddOnAhead } from './add-on-fits-plan.js';
+import { featuresKeptPast, versionIdAt } from './add-on-version-at.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 
 /**
@@ -58,23 +60,68 @@ export async function runningBundleVersions(
 }
 
 /**
+ * The version a booking that stays runs on, with what it holds for another
+ * add-on: the features of it the booking keeps past the moment asked about
+ * (`featuresKeptPast`, `RunningAddOn.keeps`).
+ */
+export interface StayingVersion extends BundleVersionRow {
+    readonly keeps: readonly string[];
+}
+
+/**
  * The versions of a subscription's bookings running at `asOf` — now where it
- * is not given — that no cancellation is declared for: what still holds
- * features on the day a plan it is set to move to takes effect
- * (`WhatLiesAhead.staying`), or a version a booking moves to. Left out as
- * `runningBundleVersions` leaves them out where a version cannot be read.
+ * is not given — that no cancellation is declared for, each read on the
+ * version it runs on at that moment (`versionIdAt`): its own switch, or the
+ * retirement among `told` it was told of, where either lands by then. What
+ * still holds features beside a version a booking moves to — each only what
+ * it keeps past that moment. One whose version on that day cannot
+ * be read is left out, as `runningBundleVersions` leaves it out: holding
+ * nothing, it never ends another add-on.
  */
 export async function stayingBundleVersions(
     bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
     bundles: Pick<BundleRepository, 'findVersionById'>,
     subscriptionId: string,
-    asOf?: Date,
-): Promise<BundleVersionRow[]> {
+    asOf: Date = new Date(),
+    told: readonly AddOnAhead[] = [],
+): Promise<StayingVersion[]> {
     const running = await bookings.listActiveBySubscription(subscriptionId, asOf);
-    return versionsOf(
+    const staying: StayingVersion[] = [];
+    for (const booking of running.filter((one) => one.canceledAt === null)) {
+        const version = await bundles.findVersionById(versionIdAt(booking, asOf, told));
+        if (!version) continue;
+        const keeps = await featuresKeptPast(bundles, booking, {
+            at: asOf,
+            told,
+            features: version.features,
+        });
+        staying.push({ ...version, keeps });
+    }
+    return staying;
+}
+
+/**
+ * The versions of a subscription's bookings that no cancellation is declared
+ * for, each on the version it runs on now and holding every feature of it:
+ * what the refusal of a booking under a plan ahead counts beside that plan
+ * (`WhatLiesAhead.staying`). That refusal asks of the day alone, as the
+ * refusal of a booking held already does (`SC-BUN-082`) — it does not follow
+ * a staying add-on onto the versions it is set to move to afterwards.
+ */
+export async function stayingBundleVersionsToday(
+    bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
+    bundles: Pick<BundleRepository, 'findVersionById'>,
+    subscriptionId: string,
+): Promise<StayingVersion[]> {
+    const now = new Date();
+    const running = await bookings.listActiveBySubscription(subscriptionId, now);
+    const versions = await versionsOf(
         bundles,
-        running.filter((booking) => booking.canceledAt === null),
+        running
+            .filter((one) => one.canceledAt === null)
+            .map((booking) => ({ bundleVersionId: versionIdAt(booking, now, []) })),
     );
+    return versions.map((version) => ({ ...version, keeps: version.features }));
 }
 
 async function versionsOf(

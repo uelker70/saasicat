@@ -425,6 +425,7 @@ describe('the switch beside a retired add-on version', () => {
     };
 
     // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
     test('is refused in the reader’s language where the plan and add-ons already include the replacement, with the day as the app writes it', async () => {
         const wrapper = mount(TenantPlanSection, {
             attachTo: document.body,
@@ -449,7 +450,7 @@ describe('the switch beside a retired add-on version', () => {
         await switchAndConfirm(wrapper as VueWrapper, DEFAULT_I18N_DE);
 
         expect(wrapper.text()).toContain(
-            'Alle Funktionen der neuen Version von Seats sind schon in Professional enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Kündigen Sie Seats: Sonst zieht es am 01.02.2027 auf die neue Version um, und Sie zahlen sie zusätzlich zu Professional.',
+            'Alle Funktionen der neuen Version von Seats sind schon in Professional enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Sie müssen nichts tun: Am 01.02.2027 wird das neu geprüft, und Seats endet dann, statt umzuziehen, sofern Ihr Paket und Ihre anderen Add-ons es weiterhin enthalten. Sie können es auch früher kündigen.',
         );
         expect(notices(wrapper.element), 'the notice, as the server still lists it').toHaveLength(
             1,
@@ -457,6 +458,7 @@ describe('the switch beside a retired add-on version', () => {
     });
 
     // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
     test('is refused on the page of the tenant’s add-ons in its words too', async () => {
         const wrapper = mount(MySubscriptionBundlesPage, {
             attachTo: document.body,
@@ -477,7 +479,7 @@ describe('the switch beside a retired add-on version', () => {
         await switchAndConfirm(wrapper as VueWrapper);
 
         expect(wrapper.text()).toContain(
-            'Every feature of the new version of Seats is already included in Professional, so switching to it would mean paying for them twice. Cancel Seats: otherwise it moves to the new version on 02/01/2027, and you pay for it beside Professional.',
+            'Every feature of the new version of Seats is already included in Professional, so switching to it would mean paying for them twice. You need not do anything: on 02/01/2027 this is looked at again, and Seats ends then instead of moving where your plan and your other add-ons still include it. You can cancel it sooner.',
         );
     });
 

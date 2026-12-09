@@ -8,7 +8,9 @@ import {
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import type { StayingVersion } from './add-on-already-booked.js';
 import { addOnCoverage, holdersNamed } from './add-on-covered.js';
+import { toldRetirementOf, versionsAheadOf } from './add-on-version-at.js';
 import { bundleCycleFitsPlan } from './bundle-period.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
@@ -146,11 +148,12 @@ export interface WhatLiesAhead {
     readonly plans: readonly PlanAheadNamed[];
     /**
      * The add-ons that still run, and hold features, on the day of every move:
-     * those no cancellation is declared for (`stayingBundleVersions`). One
-     * cancelled holds nothing there, whether it ends before the move or after
-     * — as the run that makes a scheduled change weighs it.
+     * those no cancellation is declared for (`stayingBundleVersionsToday`),
+     * each with every feature of the version it runs on now. One cancelled
+     * holds nothing there, whether it ends before the move or after — as the
+     * run that makes a scheduled change weighs it.
      */
-    readonly staying: readonly BundleVersionRow[];
+    readonly staying: readonly StayingVersion[];
     /** When the subscription itself ends, or null while it runs on. */
     readonly parentEndsAt: Date | null;
 }
@@ -290,19 +293,6 @@ export interface AddOnAhead {
     readonly effectiveAt: string;
 }
 
-/** The switch a booking has scheduled to a newer version, as what it continues on; null where none. */
-export function scheduledSwitchOf(booking: SubscriptionBundleRecord): AddOnAhead | null {
-    const to = booking.pendingBundleVersionId;
-    const at = booking.pendingVersionEffectiveAt;
-    if (!to || !at || to === booking.bundleVersionId) return null;
-    return {
-        subscriptionBundleId: booking.id,
-        retiredBundleVersionId: booking.bundleVersionId,
-        replacementBundleVersionId: to,
-        effectiveAt: at.toISOString(),
-    };
-}
-
 /** The bookings of a subscription told that their version is being retired (`ADD_ONS_AHEAD_TOKEN`). */
 export interface AddOnsAhead {
     of(subscriptionId: string): Promise<readonly AddOnAhead[]>;
@@ -367,46 +357,6 @@ export async function heldAddOnMisfits(
         }
     }
     return held;
-}
-
-/**
- * The retirement of the version `booking` is on that it was told of, among
- * `ahead`; null where there is none. One told for a version it has left no
- * longer moves it.
- */
-export function toldRetirementOf(
-    booking: Pick<SubscriptionBundleRecord, 'id' | 'bundleVersionId'>,
-    ahead: readonly AddOnAhead[],
-): AddOnAhead | null {
-    return (
-        ahead.find(
-            (one) =>
-                one.subscriptionBundleId === booking.id &&
-                one.retiredBundleVersionId === booking.bundleVersionId,
-        ) ?? null
-    );
-}
-
-/**
- * The versions a booking continues on, in the order it reaches them, each
- * with what takes it there: the replacement of a retirement it was told of,
- * and a newer version it took for the end of its term. A switch that lands
- * before the retirement's date moves the booking off the version retired, and
- * the retirement never reaches it. One that lands on that date or after it is
- * made from the replacement, since the quarter-hourly run moves a booking a
- * retirement reaches before it makes a switch (`SC-BUN-059`).
- */
-export function versionsAheadOf(
-    booking: SubscriptionBundleRecord,
-    retirement: AddOnAhead | null,
-): AddOnAhead[] {
-    const switched = scheduledSwitchOf(booking);
-    if (!retirement || !switched) {
-        return [retirement, switched].filter((one): one is AddOnAhead => one !== null);
-    }
-    const switchesFirst =
-        new Date(switched.effectiveAt).getTime() < new Date(retirement.effectiveAt).getTime();
-    return switchesFirst ? [switched] : [retirement, switched];
 }
 
 /**

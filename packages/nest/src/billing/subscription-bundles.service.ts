@@ -42,7 +42,7 @@ import { bundleFirstPeriodEnd, DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS } from './bund
 import {
     addOnAlreadyBooked,
     runningBundleVersions,
-    stayingBundleVersions,
+    stayingBundleVersionsToday,
 } from './add-on-already-booked.js';
 import {
     addOnCovered,
@@ -612,7 +612,11 @@ export class SubscriptionBundlesService {
             running: await runningBundleVersions(this.repo, this.bundles, of.subscriptionId),
             ahead: {
                 plans: await plansAheadNamed(this.catalogs, of.plansAhead),
-                staying: await stayingBundleVersions(this.repo, this.bundles, of.subscriptionId),
+                staying: await stayingBundleVersionsToday(
+                    this.repo,
+                    this.bundles,
+                    of.subscriptionId,
+                ),
                 parentEndsAt: of.parentEndsAt,
             },
         };

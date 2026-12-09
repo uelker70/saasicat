@@ -27,6 +27,7 @@ import {
 import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
 import {
     ADD_ONS,
+    LATER_VERSIONS,
     addOnHints,
     addOnLine,
     bookingStore,
@@ -387,6 +388,45 @@ describe('what a plan change made now leaves running', () => {
         assert.deepEqual(endingIn(quoted), []);
         assert.deepEqual(addOnHints(quoted), []);
         assert.equal(quoted.dueNet, 25);
+    });
+
+    /**
+     * Premium Allround and Calendar on Standard, Premium Allround switching
+     * on 1 December to `later`; Standard Plus brings DMS alone.
+     */
+    async function besidePremiumSwitching(t, later) {
+        const tenant = await aTenant(t, { addOns: [ADD_ONS.premium, ADD_ONS.calendar] });
+        Object.assign(tenant.account.bookings[0], {
+            pendingBundleVersionId: later.id,
+            pendingVersionEffectiveAt: DECEMBER,
+        });
+        return tenant;
+    }
+
+    test('an add-on that gives the calendar up later holds nothing of it: Calendar, which the plan and it would hold, stays', async (t) => {
+        const tenant = await besidePremiumSwitching(t, LATER_VERSIONS.premium2);
+
+        assert.deepEqual(endingIn(await tenant.preview('STANDARD_PLUS')), []);
+        await tenant.change('STANDARD_PLUS');
+
+        assert.equal(tenant.account.subscription.plan, 'STANDARD_PLUS');
+        assert.deepEqual(ends(tenant.account), []);
+        assert.deepEqual(cancellationOf(tenant.account.bookings[1]), [null, null]);
+    });
+
+    test('one that keeps the calendar on the version it switches to holds it: Calendar ends with the change', async (t) => {
+        const tenant = await besidePremiumSwitching(t, LATER_VERSIONS.premium2Sign);
+        const calendar = tenant.account.bookings[1];
+
+        assert.deepEqual(endingIn(await tenant.preview('STANDARD_PLUS')), [
+            ['Calendar', 'Premium Allround', 5],
+        ]);
+        await tenant.change('STANDARD_PLUS');
+
+        assert.deepEqual(
+            ends(tenant.account).map(([id]) => id),
+            [calendar.id],
+        );
     });
 
     test('an add-on that adds to a quota stays; where the plan includes its features, the preview says so', async (t) => {

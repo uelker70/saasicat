@@ -38,6 +38,28 @@ export interface CoveredAddOn {
     readonly subscriptionBundleId: string;
     readonly bundleName: string;
     readonly coveredBy: string;
+    /**
+     * The version and the switch its booking was read with, where whether it
+     * is held was decided for that version alone: a booking found on another,
+     * or with another switch, has moved since, and is not ended.
+     */
+    readonly readOn?: BookingVersionRead;
+}
+
+/** What a booking was read on: its version, and the switch it has scheduled. */
+export type BookingVersionRead = Pick<
+    SubscriptionBundleRecord,
+    'bundleVersionId' | 'pendingBundleVersionId' | 'pendingVersionEffectiveAt'
+>;
+
+/** Whether `booking` is still on what `read` says it was read on. */
+function stillOn(booking: SubscriptionBundleRecord, read: BookingVersionRead): boolean {
+    return (
+        booking.bundleVersionId === read.bundleVersionId &&
+        (booking.pendingBundleVersionId ?? null) === (read.pendingBundleVersionId ?? null) &&
+        (booking.pendingVersionEffectiveAt?.getTime() ?? null) ===
+            (read.pendingVersionEffectiveAt?.getTime() ?? null)
+    );
 }
 
 /** An add-on asked for, and its booking as read, or null where the store holds none. */
@@ -104,9 +126,11 @@ export class CoveredAddOnEndService {
      * Records each end, then ends each booking at `at`: one cancelled for a
      * later day by bringing that day forward, only while it still lands then.
      * One that began after `at` ends when it began, never before (`endOf`).
-     * A booking ended meanwhile, cancelled or removed since, or no longer one
-     * the store can bring forward is not ended and named in `changed`; what to
-     * do with the ones that did end is the caller's — the change is one whole.
+     * A booking ended meanwhile, cancelled or removed since, no longer one
+     * the store can bring forward, or moved off the version it was decided on
+     * (`CoveredAddOn.readOn`) is not ended and named in `changed`, and no end
+     * of it is recorded; what to do with the ones that did end is the
+     * caller's — the change is one whole.
      *
      * Never throws for a store. Where reading the bookings or recording the
      * ends fails, nothing is ended; where ending one fails (`endBookingAt`
@@ -118,14 +142,21 @@ export class CoveredAddOnEndService {
         const { subscriptionId } = asked;
         if (!this.bookings || !subscriptionId || asked.addOns.length === 0) return NOTHING_ENDED;
         let found: readonly FoundAddOn[];
+        const changed: string[] = [];
         try {
-            found = await this.find(asked.addOns, subscriptionId);
+            // Read last before anything is written: a booking whose version
+            // moved since the end was decided is left to be decided afresh.
+            found = (await this.find(asked.addOns, subscriptionId)).filter((one) => {
+                const { addOn, booking } = one;
+                if (!booking || !addOn.readOn || stillOn(booking, addOn.readOn)) return true;
+                changed.push(addOn.subscriptionBundleId);
+                return false;
+            });
             if (asked.recorded) await this.record({ ...asked, subscriptionId }, found);
         } catch (error) {
             return { ...NOTHING_ENDED, stoppedBy: { error } };
         }
         const ended: EndedBooking[] = [];
-        const changed: string[] = [];
         for (const { addOn, booking } of found) {
             // Read before it ends: what it is put back to.
             const read: EndedBooking | null = booking

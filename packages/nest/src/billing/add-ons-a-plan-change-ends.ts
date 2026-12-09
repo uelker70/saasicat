@@ -23,20 +23,12 @@ import {
     type AddOnsOfAChangeView,
     type BillingCycle,
     type BundleRepository,
-    type BundleVersionRow,
-    type RunningAddOn,
-    type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
 import { holdersNamed, type Named } from './add-on-covered.js';
-import {
-    toldRetirementOf,
-    versionsAheadOf,
-    type AddOnAhead,
-    type AddOnsAhead,
-} from './add-on-fits-plan.js';
-import { resolveBundlePriceNet } from './bundle-price.js';
+import type { AddOnsAhead } from './add-on-fits-plan.js';
+import { runningAt, type Running } from './add-ons-running-at.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { canBringForward, declaredEndOf } from './end-a-booking.js';
 import type { PlanChangePreviewIssue } from './plan-change-preview.service.js';
@@ -149,11 +141,6 @@ export function endsTheAddOnsShown(
 ): boolean {
     const ending = new Set(change.addOnsEnding.map((ending) => ending.subscriptionBundleId));
     return ending.size === new Set(shown).size && shown.every((id) => ending.has(id));
-}
-
-interface Running extends RunningAddOn {
-    readonly booking: SubscriptionBundleRecord;
-    readonly label: string;
 }
 
 /**
@@ -357,65 +344,6 @@ async function creditedEndings(
         dueNet: Math.max(balance, 0),
         creditToAccountNet: Math.max(-balance, 0),
         warnings,
-    };
-}
-
-/**
- * The bookings running at the change's moment, as the rule weighs them: the
- * version each is on then, its price beside the plan it runs on now in its own
- * rhythm — what weighs it against the others — and what it adds to quotas.
- */
-async function runningAt(
-    ports: AddOnsOfAPlanChangePorts,
-    { subscription, at }: Pick<PlanChangeBesideAddOns, 'subscription' | 'at'>,
-): Promise<Running[]> {
-    const bookings = await ports.bookings.listActiveBySubscription(subscription.id, at);
-    if (bookings.length === 0) return [];
-    const told = (await ports.addOnsAhead?.of(subscription.id)) ?? [];
-    const running: Running[] = [];
-    for (const booking of bookings) {
-        const version = await ports.bundles?.findVersionById(versionIdAt(booking, at, told));
-        if (!version) continue;
-        running.push(runningOf(booking, version, subscription));
-    }
-    return running;
-}
-
-/**
- * The version `booking` runs on at `at`: the last of those it continues on
- * that it reaches by that moment (`versionsAheadOf`) — the replacement of a
- * retirement it was told of among `told`, or a version a switch of its own
- * moves it onto — and otherwise the one it is on. Weighed by the version it is
- * leaving, an add-on would end for features it no longer brings, and never
- * reach the ones it moves on to.
- */
-function versionIdAt(
-    booking: SubscriptionBundleRecord,
-    at: Date,
-    told: readonly AddOnAhead[],
-): string {
-    const reached = versionsAheadOf(booking, toldRetirementOf(booking, told)).filter(
-        (step) => new Date(step.effectiveAt) <= at,
-    );
-    return reached.at(-1)?.replacementBundleVersionId ?? booking.bundleVersionId;
-}
-
-function runningOf(
-    booking: SubscriptionBundleRecord,
-    version: BundleVersionRow,
-    subscription: PlanChangeBesideAddOns['subscription'],
-): Running {
-    const billingCycle = booking.billingCycle ?? subscription.billingCycle;
-    return {
-        booking,
-        subscriptionBundleId: booking.id,
-        label: version.label,
-        features: version.features,
-        quotas: version.quotas,
-        priceNet: resolveBundlePriceNet(version, subscription.plan, billingCycle) ?? 0,
-        billingCycle,
-        startedAt: booking.startedAt,
-        cancelled: booking.canceledAt !== null,
     };
 }
 

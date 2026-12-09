@@ -125,7 +125,7 @@ export interface VersionedEntityBase {
  * - `bundleVersionId` binds the booking to an *exact* BundleVersion. A newer
  *   version of the add-on does not change it by being published: an add-on
  *   retirement moves the booking onto its replacement at its date
- *   (`SC-BUN-049`), and the subscriber moves it by taking a newer version
+ *   (`SC-BUN-080`), and the subscriber moves it by taking a newer version
  *   offered (`SC-BUN-058`).
  * - `startedAt` is the contract start of this booking.
  * - `minimumTermEndsAt` = end of the minimum term; `null` = no minimum term

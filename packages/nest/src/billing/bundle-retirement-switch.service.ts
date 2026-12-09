@@ -41,6 +41,7 @@ import {
 } from '@nestjs/common';
 import {
     BILLING_ERROR_CODES,
+    addsToAQuota,
     dayInZone,
     installationZoneOf,
     retirementSwitchTerms,
@@ -303,7 +304,11 @@ export class BundleRetirementSwitchService {
             };
         }
         const coverage = await coverageOfAVersionMovedTo(
-            { bookings: this.bookings, bundles: this.bundles },
+            {
+                bookings: this.bookings,
+                bundles: this.bundles,
+                addOnsAhead: { of: (id) => this.retirements.addOnsAhead(id) },
+            },
             booking.subscriptionId,
             replacement,
             sub.planVersion,
@@ -311,7 +316,14 @@ export class BundleRetirementSwitchService {
         );
         if (coverage.covered) {
             const coveredBy = holdersNamed(await planNamed(this.catalogs, plan.planKey), coverage);
-            return { refusal: replacementCovered(bundleName, coveredBy, movesOn) };
+            return {
+                refusal: replacementCovered(
+                    bundleName,
+                    coveredBy,
+                    movesOn,
+                    addsToAQuota(replacement),
+                ),
+            };
         }
         // Not null: `addOnMisfits` refuses a replacement without a price here.
         const terms = retirementSwitchTerms(
@@ -341,21 +353,37 @@ export class BundleRetirementSwitchService {
 
 /**
  * The refusal for a switch to the replacement of the add-on named `bundleName`
- * that `coveredBy` — the plan first, then each add-on — hold whole already, the
- * booking moving onto it on `date` (a day) by itself.
+ * that `coveredBy` — the plan first, then each add-on — hold whole already.
+ * Whether the booking ends on `date` (a day) instead of moving is asked again
+ * on that date (`heldAtItsDate`), of the plan and the add-ons of that day and
+ * with every booking due to move then weighed together, so the sentence
+ * promises the end only where they still hold it — unless the replacement
+ * `addsToQuota`: then it moves on that date all the same.
  */
 function replacementCovered(
     bundleName: string,
     coveredBy: string,
     date: string,
+    addsToQuota: boolean,
 ): UnprocessableEntityException {
+    const paidTwice =
+        `Every feature of the new version of ${bundleName} is already included in ` +
+        `${coveredBy}, so switching to it would mean paying for them twice.`;
     return new UnprocessableEntityException({
-        code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED,
-        message:
-            `Every feature of the new version of ${bundleName} is already included in ` +
-            `${coveredBy}, so switching to it would mean paying for them twice. Cancel ` +
-            `${bundleName}: otherwise it moves to the new version on ${date}, and you pay for ` +
-            `it beside ${coveredBy}.`,
+        ...(addsToQuota
+            ? {
+                  code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA,
+                  message:
+                      `${paidTwice} It still moves to the new version on ${date}, because it ` +
+                      `adds to your quotas: cancel ${bundleName} if you do not need them.`,
+              }
+            : {
+                  code: BILLING_ERROR_CODES.BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED,
+                  message:
+                      `${paidTwice} You need not do anything: on ${date} this is looked at ` +
+                      `again, and ${bundleName} ends then instead of moving where your plan and ` +
+                      'your other add-ons still include it. You can cancel it sooner.',
+              }),
         params: { bundleName, coveredBy, date },
         dayParams: ['date'],
     });

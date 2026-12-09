@@ -216,16 +216,21 @@ export type BundleStanding =
  * from `byPlan` and `byBundles`. `otherBundles` must not contain the bundle
  * itself, or every bundle would cover itself. Quotas do not count: they add up
  * rather than duplicate, so a bundle of quotas alone is never covered.
+ *
+ * `featuresHeldBy` says which features another bundle holds for this one —
+ * all of its own where it is not given. `bundle` is always weighed by every
+ * feature it brings.
  */
 export function resolveBundleCoverage<B extends BundleFeatureShape>(
     bundle: BundleFeatureShape,
     planFeatures: readonly string[],
     otherBundles: readonly B[],
+    featuresHeldBy: (other: B) => readonly string[] = (other) => other.features,
 ): BundleCoverage<B> {
     const plan = new Set(planFeatures);
     const heldFeatures: HeldFeature<B>[] = [];
     for (const featureKey of new Set(bundle.features)) {
-        const heldBy = holderOf(featureKey, plan, otherBundles);
+        const heldBy = holderOf(featureKey, plan, otherBundles, featuresHeldBy);
         if (heldBy !== null) heldFeatures.push({ featureKey, heldBy });
     }
     const holders = heldFeatures.map((held) => held.heldBy);
@@ -244,9 +249,10 @@ function holderOf<B extends BundleFeatureShape>(
     featureKey: string,
     plan: ReadonlySet<string>,
     otherBundles: readonly B[],
+    featuresHeldBy: (other: B) => readonly string[],
 ): FeatureHolder<B> | null {
     if (plan.has(featureKey)) return { kind: 'plan' };
-    const bundle = otherBundles.find((other) => other.features.includes(featureKey));
+    const bundle = otherBundles.find((other) => featuresHeldBy(other).includes(featureKey));
     return bundle === undefined ? null : { kind: 'bundle', bundle };
 }
 

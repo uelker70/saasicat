@@ -14,10 +14,11 @@ import type {
 } from '@saasicat/core';
 
 import { coverageOfAVersionMovedTo } from './add-on-covered.js';
+import type { AddOnsAhead } from './add-on-fits-plan.js';
 import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { featuresTheChangeBinds } from './features-the-change-binds.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
-import { planFeaturesAt, plansAheadOf, plansInRhythmAheadOf } from './plans-ahead.js';
+import { planAt, plansAheadOf, plansInRhythmAheadOf } from './plans-ahead.js';
 
 /** A subscription asked about at a date: what its plan holds then, beside the add-ons it holds. */
 export interface PlanAtTheDate {
@@ -34,19 +35,21 @@ export interface HeldWholeSources {
     readonly bundles: Pick<BundleRepository, 'findVersionById'>;
     readonly plans: Pick<PlanRepository, 'findVersionById' | 'findActivePlanVersion'> | null;
     readonly catalogs: PlanCatalogSource | null;
+    /** The add-on retirements told, which move the other add-ons by their date. */
+    readonly addOnsAhead: AddOnsAhead | null;
 }
 
 /**
  * Whether the plan the subscription `asked` is on at `asked.at`, together with
- * the other add-ons running at `asOf` that no cancellation is declared for,
- * holds every feature of `version` already (`coverageOfAVersionMovedTo`), so
- * moving or booking onto it would mean paying for them twice; `'unread'` where
- * what that plan holds cannot be read, the subscription named in `unread`.
+ * the other add-ons that no cancellation is declared for, each on the version
+ * it runs on then, holds every feature of `version` already
+ * (`coverageOfAVersionMovedTo`), so moving or booking onto it would mean paying
+ * for them twice; `'unread'` where what that plan holds cannot be read, the
+ * subscription named in `unread`.
  */
 export async function replacementHeldWhole(
     asked: PlanAtTheDate,
     version: BundleVersionRow,
-    asOf: Date,
     sources: HeldWholeSources,
     unread: UnreadPlans,
 ): Promise<boolean | 'unread'> {
@@ -57,36 +60,49 @@ export async function replacementHeldWhole(
         asked.subscriptionId,
         version,
         { features },
-        asOf,
+        asked.at,
     );
     return coverage.covered;
 }
 
 /**
  * What the plan the subscription `asked` is on at `asked.at` holds
- * (`planFeaturesAt`): the version it is bound to, unless a move lands by then —
- * a plan retirement it was told of, whose notice names what the replacement
- * holds, or a change it scheduled, whose version is read
- * (`featuresTheChangeBinds`). Null where that cannot be read, the subscription
- * named in `unread`.
+ * (`planOnTheDate`); null where that cannot be read, the subscription named
+ * in `unread`.
  */
 async function planFeaturesOn(
-    { subscription, told, at }: PlanAtTheDate,
+    asked: PlanAtTheDate,
     sources: HeldWholeSources,
     unread: UnreadPlans,
 ): Promise<readonly string[] | null> {
-    const ahead = plansInRhythmAheadOf(subscription, told);
-    if (!ahead.some((plan) => plan.from <= at)) return subscription.planVersion.features;
     try {
-        const changeFeatures = await featuresTheChangeBinds(subscription, sources);
-        return planFeaturesAt(subscription, plansAheadOf(subscription, told, changeFeatures), at);
+        return (await planOnTheDate(asked, sources)).features;
     } catch (error) {
         unread.set(
-            subscription.id ?? '(without an id)',
+            asked.subscription.id ?? '(without an id)',
             error instanceof Error ? error.message : String(error),
         );
         return null;
     }
+}
+
+/**
+ * The plan the subscription `asked` is on at `asked.at`, by its key and with
+ * what it holds (`planAt`): the version it is bound to, unless a move lands
+ * by then — a plan retirement it was told of, whose notice names what the
+ * replacement holds, or a change it scheduled, whose version is read
+ * (`featuresTheChangeBinds`), and which throws where it cannot be.
+ */
+export async function planOnTheDate(
+    { subscription, told, at }: Omit<PlanAtTheDate, 'subscriptionId'>,
+    sources: Pick<HeldWholeSources, 'plans' | 'catalogs'>,
+): Promise<{ readonly planKey: string; readonly features: readonly string[] }> {
+    const ahead = plansInRhythmAheadOf(subscription, told);
+    if (!ahead.some((plan) => plan.from <= at)) {
+        return { planKey: subscription.plan, features: subscription.planVersion.features };
+    }
+    const changeFeatures = await featuresTheChangeBinds(subscription, sources);
+    return planAt(subscription, plansAheadOf(subscription, told, changeFeatures), at);
 }
 
 /**

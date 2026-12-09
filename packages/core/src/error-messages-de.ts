@@ -244,7 +244,9 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES:
         '{bundleName} zieht am {date} auf seine neue Version um, und Ihr Paket ändert sich vorher. Der Preis, den ein Wechsel halten würde, steht deshalb noch nicht fest. Wechseln Sie, sobald Ihr Paket gewechselt hat, oder lassen Sie es an diesem Tag umziehen.',
     BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED:
-        'Alle Funktionen der neuen Version von {bundleName} sind schon in {coveredBy} enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Kündigen Sie {bundleName}: Sonst zieht es am {date} auf die neue Version um, und Sie zahlen sie zusätzlich zu {coveredBy}.',
+        'Alle Funktionen der neuen Version von {bundleName} sind schon in {coveredBy} enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Sie müssen nichts tun: Am {date} wird das neu geprüft, und {bundleName} endet dann, statt umzuziehen, sofern Ihr Paket und Ihre anderen Add-ons es weiterhin enthalten. Sie können es auch früher kündigen.',
+    BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA:
+        'Alle Funktionen der neuen Version von {bundleName} sind schon in {coveredBy} enthalten; mit dem Wechsel würden Sie sie doppelt bezahlen. Am {date} zieht es trotzdem auf die neue Version um, weil es Ihre Kontingente erweitert: Kündigen Sie {bundleName}, wenn Sie diese nicht brauchen.',
     BUNDLE_VERSION_OFFER_CHANGED:
         'Das Angebot hat sich seit der Anzeige geändert. Bitte sehen Sie sich das aktuelle an, bevor Sie wechseln.',
     FEATURE_WITHDRAWAL_UNAVAILABLE:

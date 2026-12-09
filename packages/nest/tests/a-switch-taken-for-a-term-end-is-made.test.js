@@ -74,7 +74,7 @@ describe('the contract a switch taken for the end of the term is made in', () =>
     });
 });
 
-// @requirement SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
 describe('a switch whose moment has come', () => {
     // @requirement SC-AUD-021 — An audit entry names the tenant it concerns, so the tenant's deletion takes it along
     test('moves the booking, writes the contract that marks it, clears the schedule and records it', async () => {
@@ -222,7 +222,7 @@ describe('a switch whose moment has come', () => {
     });
 });
 
-// @requirement SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
 describe('a switch that never comes', () => {
     test('is cleared where the booking ends by its moment, and the booking stays on its version', async () => {
         const world = scheduled({
@@ -300,7 +300,7 @@ describe('a switch that never comes', () => {
     });
 });
 
-// @requirement SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
 describe('a booking that ran past its moment and ended before a run came', () => {
     test('has the journal asked once for the periods it ran on, before its switch is cleared', async () => {
         const world = scheduled({ bookings: [endedAfterTheMoment('t1')] });
@@ -379,7 +379,7 @@ describe('a booking that ran past its moment and ended before a run came', () =>
     });
 });
 
-// @requirement SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
+// @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
 describe('a switch the run cannot make', () => {
     test('for want of a party is left as it is, recorded once, and tried again by the next run', async () => {
         const world = scheduled({ noParty: ['t1'] });

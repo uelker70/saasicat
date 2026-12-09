@@ -1,5 +1,6 @@
 // Which running add-ons end because something newly holds them whole: a
-// change of plan, or the booking of another add-on. Pure: the caller reads the
+// change of plan, the booking of another add-on, or a booking's own move onto
+// another version at its date. Pure: the caller reads the
 // bookings and the features each version grants, and this decides which end —
 // by the same coverage a booking is refused by (`resolveBundleCoverage`).
 
@@ -19,6 +20,16 @@ export interface RunningAddOn extends BundleFeatureShape {
      * one it is on today.
      */
     readonly features: readonly string[];
+    /**
+     * What it holds for another add-on: those of `features` that every
+     * version it is set to move onto afterwards — a switch of its own, or the
+     * replacement of a retirement it was told of — brings too. A feature it is
+     * about to give up holds nothing, as a booking cancelled for later holds
+     * nothing (`cancelled`): what ended because of it would be lost once it
+     * has moved. `features` where not given. Whether the booking is itself
+     * held whole is asked of `features`, whatever it keeps.
+     */
+    readonly keeps?: readonly string[];
     /** What it adds to the quotas. An add-on that adds to any never ends. */
     readonly quotas: Readonly<Record<string, number>>;
     /** Its price for one period of its own rhythm, net. */
@@ -109,7 +120,7 @@ export function addOnsAChangeEnds<A extends RunningAddOn>(change: {
 }): AddOnEnding<A>[] {
     if (change.keepsVersion) return [];
     return endingInTurn(change.running, (addOn, staying) =>
-        resolveBundleCoverage(addOn, change.target.features, staying),
+        resolveBundleCoverage(addOn, change.target.features, staying, featuresHeldForOthers),
     );
 }
 
@@ -142,7 +153,12 @@ export function addOnsAChangeKeepsForTheirQuota<A extends RunningAddOn>(change: 
     const staying = change.running.filter((addOn) => !ended.has(addOn));
     return [...staying].sort(dearerThenOlder).flatMap((addOn) => {
         const others = holding(staying.filter((other) => other !== addOn));
-        const coverage = resolveBundleCoverage(addOn, change.target.features, others);
+        const coverage = resolveBundleCoverage(
+            addOn,
+            change.target.features,
+            others,
+            featuresHeldForOthers,
+        );
         return coverage.covered ? [{ addOn, coverage }] : [];
     });
 }
@@ -174,8 +190,15 @@ export function addOnsABookingEnds<
     );
     return endingInTurn(running, (addOn, staying) => {
         const others = holding(running.filter((other) => other !== addOn));
-        if (resolveBundleCoverage(addOn, plan.features, others).covered) return null;
-        return resolveBundleCoverage<A | Z>(addOn, plan.features, [added, ...staying]);
+        if (resolveBundleCoverage(addOn, plan.features, others, featuresHeldForOthers).covered) {
+            return null;
+        }
+        return resolveBundleCoverage<A | Z>(
+            addOn,
+            plan.features,
+            [added, ...staying],
+            featuresHeldForOthers,
+        );
     });
 }
 
@@ -196,8 +219,53 @@ export function addOnsAnOfferEnds<A extends RunningAddOn, O extends BundleFeatur
     readonly running: readonly A[];
 }): AddOnEnding<A, A | O>[] {
     return endingInTurn(offer.running, (addOn, staying) =>
-        resolveBundleCoverage<A | O>(addOn, offer.plan.features, [...offer.offered, ...staying]),
+        resolveBundleCoverage<A | O>(
+            addOn,
+            offer.plan.features,
+            [...offer.offered, ...staying],
+            featuresHeldForOthers,
+        ),
     );
+}
+
+/**
+ * The bookings `due` to move on one date onto another version of their add-on
+ * — a switch taken for the end of the term, or a retirement's replacement —
+ * that end on that date instead, in the order they end: each the plan of that
+ * day with the features `plan`, the bookings `staying` and those due not
+ * ended yet hold whole. Each due booking is handed over on the version it
+ * moves onto, each staying one on the version it runs on that day.
+ *
+ * Weighed in the order `addOnsAChangeEnds` weighs them, so of two due whose
+ * versions hold each other with the plan, the dearer ends and the other
+ * moves, the older ending where they cost the same — whichever of them a run
+ * asks first. A booking that stays never ends here, whatever holds it: no
+ * move of its own is due. One that adds to a quota never ends; one cancelled
+ * for later holds nothing (`RunningAddOn.cancelled`).
+ */
+export function addOnsADateEnds<A extends RunningAddOn>(date: {
+    readonly plan: { readonly features: readonly string[] };
+    readonly due: readonly A[];
+    readonly staying: readonly A[];
+}): AddOnEnding<A>[] {
+    const due = new Set(date.due);
+    return endingInTurn([...date.due, ...date.staying], (addOn, staying) =>
+        due.has(addOn)
+            ? resolveBundleCoverage(addOn, date.plan.features, staying, featuresHeldForOthers)
+            : null,
+    );
+}
+
+/**
+ * The features an add-on holds for another: those it keeps
+ * (`RunningAddOn.keeps`), or all of its own where that is not given — as for
+ * an add-on being booked, or one an offer names.
+ */
+export function featuresHeldForOthers(holder: {
+    readonly features: readonly string[];
+    readonly keeps?: readonly string[];
+}): readonly string[] {
+    return holder.keeps ?? holder.features;
 }
 
 /** The add-ons that hold features for another: those not cancelled for later. */
@@ -246,7 +314,11 @@ function centsPerYear(addOn: RunningAddOn): number {
     return addOn.billingCycle === 'YEARLY' ? cents : cents * MONTHS_PER_YEAR;
 }
 
-/** Quotas add up rather than duplicate, so ending one would take away what was paid for. */
-function addsToAQuota(addOn: RunningAddOn): boolean {
+/**
+ * Whether an add-on adds to any quota. Quotas add up rather than duplicate, so
+ * ending one would take away what was paid for: no change ends it, nor does a
+ * booking's move at its date (`SC-BUN-079`).
+ */
+export function addsToAQuota(addOn: Pick<RunningAddOn, 'quotas'>): boolean {
     return Object.values(addOn.quotas).some((amount) => amount !== 0);
 }

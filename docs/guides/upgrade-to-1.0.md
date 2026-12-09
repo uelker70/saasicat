@@ -6809,10 +6809,9 @@ What the tenant and the operator see, and the limits:
    one. Without the plan repository, the retirement does not weigh a booking whose plan changes by
    its date, and that booking's notice waits.
 
-- **What is not asked again**: the run that makes a scheduled add-on version switch, and the run
-  that moves a booking at its retirement's date, do not weigh the version against the plan and the
-  add-ons on that day. A switch taken for the end of the term, followed by a plan change that
-  includes that version, still lands the booking on it.
+- **On the date itself**: the run that makes a scheduled add-on version switch, and the run that
+  moves a booking at its retirement's date, weigh the version again —
+  [An add-on the plan already includes on its date ends instead of moving](#an-add-on-the-plan-already-includes-on-its-date-ends-instead-of-moving).
 - **What it does not reach yet**: taking or moving onto a newer version of a running add-on ends no
   other add-on it comes to include.
 - **Requirement identifiers** you wrote down: `SC-BUN-077` supersedes `SC-BUN-052`, which named
@@ -6821,6 +6820,80 @@ What the tenant and the operator see, and the limits:
   and the rest is behaviour — what your pages do with a refusal, how your stand-ins answer. The
   compiler names a `NotToldReasons` without `covered` and a whole catalogue missing a key; it does
   not name a sum of reasons of your own that leaves `covered` out.
+
+### An add-on the plan already includes on its date ends instead of moving
+
+A tenant books the Archive add-on, version 1, and takes version 2 for the end of the booking's term
+on 1 February — version 2 brings only the document store. In January the tenant changes to Business,
+which includes the document store. On 1 February the booking moved onto version 2 all the same, and
+was charged beside Business for what Business holds. A retirement of version 1 onto version 2 did
+the same at its date. Now both runs ask on the date whether the plan of that day and the other
+add-ons running, each on the version it runs on that day, hold the version whole, as an offer is
+asked, and where they do the booking ends on the date instead of moving (`SC-BUN-079`). The bookings
+due to move that day are weighed together, as a change of plan weighs them (`SC-CHG-029`): of two
+whose versions hold each other with the plan, the dearer ends and the other moves, the older ending
+where they cost the same, whichever run comes first. The end is recorded, the contract the run
+writes names it and no longer bills the booking, and nothing of it is charged from the date. The
+tenant loses no feature, since the plan and the add-ons bring every one. A version that adds to a
+quota moves as before, and so does one held only in part, and a booking cancelled for a later day
+that the booking store cannot bring forward. Where it cannot be read whether the version is held,
+the booking stays where it is and the step stays due. What the tenant and the operator see:
+[Retiring an Add-on Version](wire-the-backend.md#retiring-an-add-on-version).
+
+| before                                                                                         | after                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the move at a retirement's date onto a replacement the plan and the add-ons hold whole         | the booking ends on the date; an `add-on-ended-by-change` notice is recorded, the contract names the end; audit `BUNDLE_VERSION_RETIREMENT_ENDED_INCLUDED` `{ …, coveredBy, endedAt }`                        |
+| the switch at the end of the term onto a version they hold whole                               | the booking ends at that moment and the switch is cleared, recorded and named the same way; audit `BUNDLE_VERSION_SWITCH_ENDED_INCLUDED` `{ …, coveredBy, endedAt }`                                          |
+| `AddOnEndedBy` (`@saasicat/core`)                                                              | `+ { kind: 'add-on-version-switch' \| 'add-on-retirement-move'; toBundleVersionId }`                                                                                                                          |
+| `addsToAQuota` (`@saasicat/core`)                                                              | exported: whether an add-on adds to any quota                                                                                                                                                                 |
+| `addOnsADateEnds` (`@saasicat/core`)                                                           | new: which of the bookings due to move on one date end there, weighed as `addOnsAChangeEnds` weighs them; the bookings without a step that day hold, and never end                                            |
+| `RunningAddOn` (`@saasicat/core`)                                                              | `+ keeps?: readonly string[]`: what the booking holds for another add-on; without it, `features`, as before                                                                                                   |
+| `resolveBundleCoverage` (`@saasicat/core`)                                                     | `+` an optional last argument, `featuresHeldBy(other)`: which features another bundle holds; without it, all of its own                                                                                       |
+| `featuresHeldForOthers` (`@saasicat/core`)                                                     | new: `keeps`, or `features` where there is none                                                                                                                                                               |
+| the sentence of `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED`                                 | says that the tenant need not do anything, and that `date` asks again: the add-on ends then instead of moving where the plan and the other add-ons still hold it                                              |
+| `POST billing/subscription-bundles/:id/retirement/switch` onto a held replacement with a quota | `422 BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA` `{ bundleName, coveredBy, date }`, `dayParams: ['date']`: it moves on that date all the same                                                    |
+| `reason` of `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` and `BUNDLE_VERSION_SWITCH_FAILED`         | `+ 'held-not-read'`, `'add-on-not-ended'`; `'contract-not-written'` carries `ended: true` where the contract of an end failed                                                                                 |
+| what a run answers (`{ moved, failed }`, `{ switched, failed }`)                               | unchanged; a booking ended at its date counts in neither number                                                                                                                                               |
+| `new BundleRetirementMoveService(…)`                                                           | four optional last arguments: `CoveredAddOnEndService`, the add-on repository (`BUNDLE_REPOSITORY_TOKEN`), the plan repository (`PLAN_REPOSITORY_TOKEN`) and the plan catalogue (`PLAN_CATALOG_SOURCE_TOKEN`) |
+| `new BundleVersionSwitchRunService(…)`                                                         | five: the same, with the notices (`SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN`) after the add-on repository                                                                                                         |
+
+1. **Where your code switches over `AddOnEndedBy.kind`** — a port that writes the mail of an
+   `add-on-ended-by-change` notice itself, a report —, take the two new kinds in. A switch that
+   checks it handled every kind fails to compile until it does; one with a default branch does not.
+2. **Where a catalogue of yours copies `ERROR_MESSAGES_EN` or `ERROR_MESSAGES_DE`**, take the new
+   sentence of `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` — the old one told the tenant to
+   cancel, or the add-on would move and be paid for twice — and add
+   `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`. The compiler names the missing key of
+   a catalogue typed `Record<PlatformErrorCode, string>`; it does not name the changed wording.
+3. **Where a page of your own shows the early switch's refusal** in words of its own, show the new
+   code as well.
+4. **Where you construct `BundleRetirementMoveService` or `BundleVersionSwitchRunService` by
+   hand**, pass the new arguments from the table. Nest injects them, and `TenantBillingModule` puts
+   them in scope wherever it runs these steps; without `CoveredAddOnEndService` or the add-on
+   repository — or, for the switch, the notices — the run moves every booking as before, and
+   without the plan repository a booking whose plan changes by its date stays due, logged.
+5. **Where you alert on the audit log**, the two actions and the two reasons are new. A
+   `held-not-read` failure is a plan version the repository no longer has; the booking stays on its
+   version, and the add-on page counts it overdue until a run decides it.
+
+- **Requirement identifiers** you wrote down: `SC-BUN-080` supersedes `SC-BUN-049` and `SC-BUN-081`
+  supersedes `SC-BUN-059`, each now saying where the booking ends instead; `SC-BUN-079` is new.
+- **What stays**: an add-on retirement's announcement still refuses a replacement held at its date,
+  and a notice to a booking that comes to be held still waits.
+- **The other add-ons on the day asked about**: wherever it is asked whether the plan and the other
+  add-ons hold a version — an offer, an announcement, a notice, undoing a cancellation — each other
+  add-on is weighed on the version it runs on that day, a switch of its own or a retirement it was
+  told of landing by then included, where before it was weighed on the version it was on when asked.
+- **What an add-on keeps**: wherever another add-on is held whole by the add-ons that stay — a change
+  of plan, taking a newer version, a booking, undoing a cancellation, a booking's move at its date,
+  an offer, a notice, an announcement — each holds only the features it keeps on every version it is
+  set to move onto afterwards. Premium, which brings the calendar today and switches on 1 March to a
+  version without it, no longer ends Archive for its calendar before then. Code of your own that
+  calls `addOnsAChangeEnds`, `addOnsABookingEnds`, `addOnsAnOfferEnds` or `addOnsADateEnds` passes
+  `keeps` where it knows what a booking moves onto; without it, a booking holds every feature it has,
+  as before.
+- **No codemod step**: nothing here is mechanical — the branches of a switch of yours and the
+  wording of your translations are yours to write, and the rest is behaviour on the date.
 
 ## What the codemod leaves to you
 

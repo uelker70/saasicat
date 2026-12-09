@@ -49,8 +49,58 @@ export const ADD_ONS = {
         compatibility: { planIds: ['STANDARD'] },
     }),
 };
+/**
+ * Versions a booking moves onto, not on sale beside the others: version 2 of
+ * Archive takes the export away; a second one brings the calendar instead,
+ * and a third adds storage. Versions 2 of Premium Allround and of DMS, below.
+ */
+export const LATER_VERSIONS = {
+    archive2: addOn('bv-archive-2', 'Archive', ['DMS'], 12, {
+        bundleId: 'b-bv-archive-1',
+        version: 2,
+    }),
+    archive2Calendar: addOn('bv-archive-2c', 'Archive', ['DMS', 'CALENDAR'], 12, {
+        bundleId: 'b-bv-archive-1',
+        version: 2,
+    }),
+    archive2Storage: addOn('bv-archive-2s', 'Archive', ['DMS'], 14, {
+        bundleId: 'b-bv-archive-1',
+        version: 2,
+        quotas: { storageGb: 10 },
+    }),
+    // Premium Allround's version 2 takes the calendar away.
+    premium2: addOn('bv-premium-2', 'Premium Allround', ['DMS', 'AUDIT'], 25, {
+        bundleId: 'b-bv-premium',
+        version: 2,
+    }),
+    // Premium Allround's version 2 that keeps the calendar, and brings signing.
+    premium2Sign: addOn(
+        'bv-premium-2s',
+        'Premium Allround',
+        ['DMS', 'CALENDAR', 'AUDIT', 'SIGN'],
+        25,
+        {
+            bundleId: 'b-bv-premium',
+            version: 2,
+        },
+    ),
+    // DMS's version 2 brings the calendar too.
+    dms2: addOn('bv-dms-2', 'DMS', ['DMS', 'CALENDAR'], 15, {
+        bundleId: 'b-bv-dms',
+        version: 2,
+    }),
+    // The same, at the price of Archive's version 2 with the calendar.
+    dms2AtTwelve: addOn('bv-dms-2-12', 'DMS', ['DMS', 'CALENDAR'], 12, {
+        bundleId: 'b-bv-dms',
+        version: 2,
+    }),
+    // A calendar dearer than Archive's version 2 with the calendar, not on sale.
+    calendarAtTwenty: addOn('bv-calendar-20', 'Calendar', ['CALENDAR'], 20),
+};
 export const versionOf = (id) =>
-    Object.values(ADD_ONS).find((version) => version.id === id) ?? null;
+    [...Object.values(ADD_ONS), ...Object.values(LATER_VERSIONS)].find(
+        (version) => version.id === id,
+    ) ?? null;
 
 /** The price of `version` in `cycle` ('monthly' or 'yearly'), as a number. */
 const priceIn = (version, cycle) =>
@@ -311,6 +361,54 @@ export function subscriptionStore(
             return { plan: input.planId, billingCycle: input.cycle, claimed: true };
         },
     };
+}
+
+/**
+ * The changes the run finds due: the subscription's scheduled change, where
+ * its moment has come and it is not in a trial, as the query port answers.
+ */
+export function dueChangesOf(account) {
+    return {
+        async findDuePendingPlanChanges(now) {
+            const sub = account.subscription;
+            if (!sub.pendingPlan || sub.pendingEffectiveAt > now || sub.status === 'TRIAL') {
+                return [];
+            }
+            return [
+                {
+                    tenantId: 't1',
+                    pendingPlan: sub.pendingPlan,
+                    pendingBillingCycle: sub.pendingBillingCycle,
+                    pendingChangeVersionId: sub.pendingChangeVersionId ?? null,
+                    pendingEffectiveAt: sub.pendingEffectiveAt,
+                    canceledAt: sub.canceledAt,
+                    canceledEffectiveAt: sub.canceledEffectiveAt,
+                },
+            ];
+        },
+    };
+}
+
+/**
+ * The subscription store, which clears the scheduled change when it makes it
+ * and writes it back with a subscription it puts back, as the adapters do.
+ */
+export function clearingTheChange(account, writes) {
+    const changePlanImmediate = writes.changePlanImmediate;
+    writes.changePlanImmediate = async (tenantId, input) => {
+        const result = await changePlanImmediate(tenantId, input);
+        Object.assign(
+            account.subscription,
+            input.putsBack?.scheduledChange ?? {
+                pendingPlan: null,
+                pendingBillingCycle: null,
+                pendingEffectiveAt: null,
+                pendingChangeVersionId: null,
+            },
+        );
+        return result;
+    };
+    return writes;
 }
 
 /**

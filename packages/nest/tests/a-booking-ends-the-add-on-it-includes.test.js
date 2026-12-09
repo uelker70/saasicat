@@ -79,7 +79,25 @@ const DMS_CALENDAR = addOn('bv-dms-calendar', 'DMS Calendar', ['DMS', 'CALENDAR'
 /** Booked on day 15 of 30, charged one cent more, or one cent less, than DMS credits. */
 const DMS_DEAR = addOn('bv-dms-dear', 'DMS Dear', ['DMS', 'AUDIT'], 15.02);
 const DMS_CHEAP = addOn('bv-dms-cheap', 'DMS Cheap', ['DMS', 'AUDIT'], 14.98);
-const MORE = [DMS_CALENDAR, DMS_DEAR, DMS_CHEAP];
+/** The export and signing: booked beside Archive, it holds Archive's export. */
+const EXPORT_SIGN = addOn('bv-export-sign', 'Export Sign', ['ARCHIVE_EXPORT', 'SIGN'], 6);
+/** DMS Dear's version 2, which a switch of it moves onto: without DMS, and with it. */
+const DMS_DEAR_AUDIT_ONLY = addOn('bv-dms-dear-2', 'DMS Dear', ['AUDIT'], 15.02, {
+    bundleId: 'b-bv-dms-dear',
+    version: 2,
+});
+const DMS_DEAR_SIGNING = addOn('bv-dms-dear-2s', 'DMS Dear', ['DMS', 'AUDIT', 'SIGN'], 15.02, {
+    bundleId: 'b-bv-dms-dear',
+    version: 2,
+});
+const MORE = [
+    DMS_CALENDAR,
+    DMS_DEAR,
+    DMS_CHEAP,
+    EXPORT_SIGN,
+    DMS_DEAR_AUDIT_ONLY,
+    DMS_DEAR_SIGNING,
+];
 const versionIn = (id) => MORE.find((version) => version.id === id) ?? versionOf(id);
 
 /**
@@ -376,6 +394,43 @@ describe('what a booking leaves running', () => {
         await book(ADD_ONS.archive);
         assert.deepEqual(cancellationOf(bookingOf(account, ADD_ONS.dms)), [null, null]);
         assert.deepEqual(ends(account), []);
+    });
+
+    /**
+     * Archive and DMS Dear on Standard, DMS Dear switching on 1 December to
+     * `later`: booking Export Sign holds Archive's export, DMS Dear its DMS.
+     */
+    async function besideDmsSwitching(t, later) {
+        const tenant = await aTenant(t, { addOns: [ADD_ONS.archive, DMS_DEAR] });
+        Object.assign(bookingOf(tenant.account, DMS_DEAR), {
+            pendingBundleVersionId: later.id,
+            pendingVersionEffectiveAt: DECEMBER,
+        });
+        return tenant;
+    }
+
+    test('an add-on that gives DMS up later holds nothing of it: Archive, which the booking and it would hold, stays', async (t) => {
+        const { preview, book, account } = await besideDmsSwitching(t, DMS_DEAR_AUDIT_ONLY);
+
+        assert.deepEqual(endingIn(await preview(EXPORT_SIGN)), []);
+        await book(EXPORT_SIGN);
+
+        assert.deepEqual(cancellationOf(bookingOf(account, ADD_ONS.archive)), [null, null]);
+        assert.deepEqual(ends(account), []);
+    });
+
+    test('one that keeps DMS on the version it switches to holds it: Archive ends with the booking', async (t) => {
+        const { preview, book, account } = await besideDmsSwitching(t, DMS_DEAR_SIGNING);
+
+        assert.deepEqual(endingIn(await preview(EXPORT_SIGN)), [
+            ['Archive', 'Export Sign, DMS Dear', 6],
+        ]);
+        await book(EXPORT_SIGN);
+
+        assert.deepEqual(
+            ends(account).map(([id]) => id),
+            [bookingOf(account, ADD_ONS.archive).id],
+        );
     });
 
     test('an add-on that adds to a quota never ends', async (t) => {

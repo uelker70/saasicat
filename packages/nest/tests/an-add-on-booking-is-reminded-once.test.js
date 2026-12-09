@@ -389,7 +389,7 @@ describe('the one reminder of an add-on retirement', () => {
 
 // @requirement SC-BUN-056 — Where staying put costs something, a booking is reminded once
 describe('the quarter-hour run and the add-on reminders', () => {
-    // @requirement SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
+    // @requirement SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
     // @requirement SC-BUN-060 — A subscriber is told once of each newer add-on version offered to a booking
     test('reminds add-on bookings after the plans and before any move', async () => {
         const calls = [];

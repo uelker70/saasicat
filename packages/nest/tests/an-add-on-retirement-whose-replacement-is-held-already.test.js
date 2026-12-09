@@ -11,10 +11,12 @@ import { Logger, UnprocessableEntityException } from '@nestjs/common';
 
 import {
     ACTOR,
+    ARCHIVE_VERSIONS,
     NOW,
     REPLACEMENT,
     RETIRED,
     addOnVersion,
+    archiveSwitching,
     bookingOf,
     codesOf,
     rejection,
@@ -69,6 +71,8 @@ const movingToBusiness = (version) => ({
 const NOBODY = { recipients: [], channel: 'email' };
 const ADMIN = { recipients: ['admin@example.com'], channel: 'email' };
 const LATER = new Date('2026-10-20T09:00:00.000Z');
+/** Archive holding the export, then without it, then holding it again (`ARCHIVE_VERSIONS`). */
+const [ARCHIVE_EXPORTING, ARCHIVE_ALONE, ARCHIVE_EXPORTING_AGAIN] = ARCHIVE_VERSIONS;
 const coveredCount = (preview) =>
     preview.blockers.find((blocker) => blocker.code === 'BUNDLE_RETIREMENT_REPLACEMENT_COVERED')
         ?.params.count ?? 0;
@@ -289,6 +293,27 @@ describe('an add-on retirement whose replacement a booking’s plan holds alread
         assert.equal(lines.length, 1, 'one line for the preview');
         assert.match(lines[0], /sub-t2.*sub-t3/);
     });
+
+    test('counts a booking whose add-on beside it switches to a version with the export before the date, not one whose add-on switches away from it', async () => {
+        // Archive, beside the booking, switches on 25 October.
+        const coveredWith = async (archive) => {
+            const { service } = retiring({
+                subscriptions: [holding('t1', ['REPORTS'])],
+                bookings: [bookingOf('t1'), archive],
+                versions: [RETIRED, WITH_EXPORT, ...ARCHIVE_VERSIONS],
+            });
+            return coveredCount(await service.preview(RETIRED.id, WITH_EXPORT.id, NOW));
+        };
+
+        assert.equal(
+            await coveredWith(archiveSwitching('t1', ARCHIVE_ALONE, ARCHIVE_EXPORTING_AGAIN)),
+            1,
+        );
+        assert.equal(
+            await coveredWith(archiveSwitching('t1', ARCHIVE_EXPORTING, ARCHIVE_ALONE)),
+            0,
+        );
+    });
 });
 
 describe('a notice to a booking whose plan and add-ons came to hold the replacement', () => {
@@ -347,6 +372,47 @@ describe('a notice to a booking whose plan and add-ons came to hold the replacem
         await service.sendUndelivered(evenLater);
 
         assert.ok(await service.pendingForBooking('sub-t1', 'sb-t1', evenLater));
+    });
+
+    /**
+     * Reports v1 retired onto v2 with the export, announced while nobody was
+     * reached; t1's Standard holds reports, and t1's Archive is then set as
+     * `archive` says.
+     */
+    async function announcedBesideArchive(archive) {
+        let answer = NOBODY;
+        const bookings = [bookingOf('t1')];
+        const world = retiring({
+            subscriptions: [holding('t1', ['REPORTS'])],
+            bookings,
+            versions: [RETIRED, WITH_EXPORT, ...ARCHIVE_VERSIONS],
+            port: sendingPort(() => answer),
+        });
+        await world.service.announce(RETIRED.id, WITH_EXPORT.id, ['sb-t1'], ACTOR, NOW);
+        bookings.push(archive);
+        answer = ADMIN;
+        await world.service.sendUndelivered(LATER);
+        return world.service;
+    }
+
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    test('waits where the add-on beside it switches before the date to a version with the export', async () => {
+        const service = await announcedBesideArchive(
+            archiveSwitching('t1', ARCHIVE_ALONE, ARCHIVE_EXPORTING_AGAIN),
+        );
+
+        assert.equal(await service.pendingForBooking('sub-t1', 'sb-t1', LATER), null);
+        const [retirement] = await service.list(LATER);
+        assert.equal(retirement.progress.notToldReasons.covered, 1);
+    });
+
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    test('goes out where the add-on holding the export today switches before the date to a version without it', async () => {
+        const service = await announcedBesideArchive(
+            archiveSwitching('t1', ARCHIVE_EXPORTING, ARCHIVE_ALONE),
+        );
+
+        assert.ok(await service.pendingForBooking('sub-t1', 'sb-t1', LATER));
     });
 
     // @requirement SC-BUN-051 — A retirement keeps its promise, and the add-on stays until its bookings have moved
@@ -476,7 +542,7 @@ describe('reinstating a booking the retirement did not reach, whose replacement 
                 }),
                 ...t2Others,
             ],
-            versions: [RETIRED, replacement, EXPORT],
+            versions: [RETIRED, replacement, EXPORT, ...ARCHIVE_VERSIONS],
             plans,
         });
         await service.announce(RETIRED.id, replacement.id, ['sb-t1'], ACTOR, NOW);
@@ -524,6 +590,29 @@ describe('reinstating a booking the retirement did not reach, whose replacement 
         assert.equal(withExport.refusal?.code, 'BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED');
         assert.equal(exportCancelled.refusal?.code, 'BUNDLE_RETIREMENT_REINSTATE_REFUSED');
         assert.equal(movingOn.refusal?.code, 'BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED');
+    });
+
+    // @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+    test('asks of each add-on that stays on the version it runs on the day it could be booked', async () => {
+        // t2's Archive switches on 25 October; the replacement could be booked
+        // from 1 November.
+        const gainsTheExport = await refusalForT2({
+            t2: holding('t2', ['REPORTS']),
+            t2Others: [archiveSwitching('t2', ARCHIVE_ALONE, ARCHIVE_EXPORTING_AGAIN)],
+            replacement: WITH_EXPORT,
+        });
+        const losesTheExport = await refusalForT2({
+            t2: holding('t2', ['REPORTS']),
+            t2Others: [archiveSwitching('t2', ARCHIVE_EXPORTING, ARCHIVE_ALONE)],
+            replacement: WITH_EXPORT,
+        });
+
+        assert.equal(
+            gainsTheExport.refusal?.code,
+            'BUNDLE_RETIREMENT_REINSTATE_REPLACEMENT_COVERED',
+        );
+        assert.equal(losesTheExport.refusal?.code, 'BUNDLE_RETIREMENT_REINSTATE_REFUSED');
+        assert.equal(losesTheExport.refusal?.params.bookableFrom, '2026-11-01');
     });
 
     // @requirement SC-BUN-078 — A booking a retirement did not reach is not reinstated on the retired version

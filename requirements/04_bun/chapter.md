@@ -1163,6 +1163,8 @@ _Tested by:_
         - an add-on cancelled for later holds nothing for another: one it would complete the booking
           for stays
         - an add-on only one cancelled for later held before the booking ends with it
+        - an add-on holds for another only what it keeps: one that gives DMS up later does not end
+          Archive
 - `packages/nest/tests/a-booking-ends-the-add-on-it-includes.test.js`
     - the preview of a booking names the add-ons it ends, and what each credits
         - day 15 of 30: DMS ends with 7.50 credited, and 5.00 of the 12.50 is left to pay (Example
@@ -1178,6 +1180,9 @@ _Tested by:_
           (SC-BUN-075)
         - an add-on the booked one holds only in part stays, and the overlap is a warning as before
         - an add-on held whole before the booking, by another that stays, stays as it was
+        - an add-on that gives DMS up later holds nothing of it: Archive, which the booking and it
+          would hold, stays
+        - one that keeps DMS on the version it switches to holds it: Archive ends with the booking
         - an add-on that adds to a quota never ends
         - one cancelled for later that the store cannot bring forward runs on, paid twice to its
           last day, and the booking goes through
@@ -2359,10 +2364,20 @@ _Tested by:_
 
 ### SC-BUN-049 — A booking continues on the replacement at the date it was told
 
-🟢 💰 At its date, a booking still on the retired version continues on the replacement, keeping its
-period and its term, and is charged from then at the replacement's price for its plan.
+🔵 _(Superseded on 2026-12-09 by `SC-BUN-080`.)_ 💰 At its date, a booking still on the retired
+version continues on the replacement, keeping its period and its term, and is charged from then at
+the replacement's price for its plan.
 
 _Source:_ #357
+
+### SC-BUN-080 — A booking continues on the replacement at the date it was told
+
+🟢 💰 At its date, a booking still on the retired version continues on the replacement, keeping its
+period and its term, and is charged from then at the replacement's price for its plan — unless the
+plan and the other add-ons already include the replacement on that date, where the booking ends
+instead (`SC-BUN-079`).
+
+_Source:_ #357 · #539
 
 <!-- BEGIN proof -->
 
@@ -2486,6 +2501,10 @@ _Tested by:_
 - `packages/nest/tests/an-add-on-retirement-whose-replacement-is-held-already.test.js`
     - a notice to a booking whose plan and add-ons came to hold the replacement
         - keeps the add-on from being deleted, since it still moves once told
+- `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
+    - how far an add-on retirement has come
+        - counts a booking ended at its date in place of its move as ended, and one left because
+          that could not be decided as overdue, which alone holds the add-on back
 
 <!-- END proof -->
 
@@ -2556,6 +2575,8 @@ _Tested by:_
     - how far an add-on retirement has come
         - counts its bookings waiting, not told, ended by their date and overdue
         - counts a booking that ended past its date before anything moved it as ended
+        - counts a booking ended at its date in place of its move as ended, and one left because
+          that could not be decided as overdue, which alone holds the add-on back
         - says why each notice not told yet waits, as the run that sends them would
 - `packages/ui-vue/tests/component/an-operator-retires-an-add-on-version.test.ts`
     - retiring an add-on version where the add-on is managed
@@ -2753,7 +2774,7 @@ set to change — by a change scheduled, or by a retirement told to move the sub
 plan — the version runs beside that plan in the booking's rhythm, and the add-on is not kept for
 special contracts. One that takes something away is offered only where it would happen: the booking
 and its subscription still run at the end of the booking's term, the version is still sold then,
-and the installation runs the quarter-hourly steps that make the switch (`SC-BUN-059`). Beside a
+and the installation runs the quarter-hourly steps that make the switch (`SC-BUN-081`). Beside a
 retirement told for the version booked (`SC-BUN-046`), the way to the replacement is the early
 switch, at no more than the booking paid (`SC-BUN-054`): the replacement itself is not offered, and
 neither is a version that takes something away, which would be scheduled into the retirement's way;
@@ -2928,21 +2949,40 @@ _Tested by:_
 
 ### SC-BUN-059 — A switch taken for the end of a booking's term is made at that moment
 
-🟢 💰 The quarter-hourly run makes every switch whose moment has come: it moves the booking onto the
-version taken, keeps its period, terms and rhythm, writes the contract that marks the booking's new
-line, and records the switch in the audit trail. A run that did not happen is caught up by the
-next. Until the switch is made, the journal charges no period of the booking that starts from that
-moment, and once it is, it prices those periods from the new line however late the run came. A
-booking that has ended by the time the run comes — by the moment, or after it where the run came
-late — or whose subscription has, never reaches the new version: its switch is cleared, and it is
-charged at the version it ran on. A switch whose contract cannot be written is put back, recorded
-once as failed, and tried again by the next run. A booking a
+🔵 _(Superseded on 2026-12-09 by `SC-BUN-081`.)_ 💰 The quarter-hourly run makes every switch whose
+moment has come: it moves the booking onto the version taken, keeps its period, terms and rhythm,
+writes the contract that marks the booking's new line, and records the switch in the audit trail. A
+run that did not happen is caught up by the next. Until the switch is made, the journal charges no
+period of the booking that starts from that moment, and once it is, it prices those periods from the
+new line however late the run came. A booking that has ended by the time the run comes — by the
+moment, or after it where the run came late — or whose subscription has, never reaches the new
+version: its switch is cleared, and it is charged at the version it ran on. A switch whose contract
+cannot be written is put back, recorded once as failed, and tried again by the next run. A booking a
 retirement moved meanwhile is switched from the version it is on, as a subscription's scheduled
 change is carried along (`SC-SUB-031`), and an add-on retirement does not reach a booking whose
 switch lands by its date. The two columns that hold a switch are both set or both empty, and the
 migration that adds them changes nothing when it runs a second time.
 
 _Source:_ #357
+
+### SC-BUN-081 — A switch taken for the end of a booking's term is made at that moment
+
+🟢 💰 The quarter-hourly run makes every switch whose moment has come — unless the plan and the other
+add-ons already include the version taken on that day, where the booking ends instead
+(`SC-BUN-079`): it moves the booking onto the version taken, keeps its period, terms and rhythm,
+writes the contract that marks the booking's new line, and records the switch in the audit trail. A
+run that did not happen is caught up by the next. Until the switch is made, the journal charges no
+period of the booking that starts from that moment, and once it is, it prices those periods from the
+new line however late the run came. A booking that has ended by the time the run comes — by the
+moment, or after it where the run came late — or whose subscription has, never reaches the new
+version: its switch is cleared, and it is charged at the version it ran on. A switch whose contract
+cannot be written is put back, recorded once as failed, and tried again by the next run. A booking a
+retirement moved meanwhile is switched from the version it is on, as a subscription's scheduled
+change is carried along (`SC-SUB-031`), and an add-on retirement does not reach a booking whose
+switch lands by its date. The two columns that hold a switch are both set or both empty, and the
+migration that adds them changes nothing when it runs a second time.
+
+_Source:_ #357 · #539
 
 <!-- BEGIN proof -->
 
@@ -3083,6 +3123,15 @@ _Tested by:_
         - a version that applies at once is judged against the plan of today
         - where the version a change binds by then cannot be read, none is offered, and nothing
           throws
+    - a newer version held whole by the other add-ons on the day it would take effect
+        - is offered where the add-on holding the export today switches to a version without it
+          before then
+        - is not offered where the add-on beside it switches to a version with the export before
+          then
+        - is offered where the add-on holding the export then switches to a version without it
+          afterwards
+        - is not offered where the add-on holding the export then keeps it on the version it
+          switches to afterwards
 - `packages/nest/tests/a-newer-add-on-version-is-taken.test.js`
     - an offer taken after the plan and the other add-ons came to hold it whole
         - is refused as changed, carrying no offer, and nothing moves or is written
@@ -3111,7 +3160,8 @@ _Tested by:_
           others, and says so once
 - `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
     - a replacement the plan and the other add-ons came to hold whole after the notice
-        - is refused, naming the plan and the add-on that hold it and the date it moves on
+        - is refused, naming the plan and the add-on that hold it and the date it ends on instead
+        - is refused as moving on the date all the same where the replacement adds to a quota
         - is not shown as open on the page
         - goes through where they hold only part of it
         - goes through where the add-on that holds the rest is cancelled for later
@@ -3132,14 +3182,20 @@ _Tested by:_
           whatever the retirement moves to
         - asks of the version a change scheduled by the date binds, and leaves out one whose version
           nothing reads, saying so once
+        - counts a booking whose add-on beside it switches to a version with the export before the
+          date, not one whose add-on switches away from it
     - a notice to a booking whose plan and add-ons came to hold the replacement
         - waits, and the operator’s list says why
         - goes out once the add-on that held the rest is cancelled
+        - waits where the add-on beside it switches before the date to a version with the export
+        - goes out where the add-on holding the export today switches before the date to a version
+          without it
         - waits where what the plan holds at the date cannot be read; the run tells the others, and
           says so once
     - reinstating a booking the retirement did not reach, whose replacement is held already
         - says the plan and add-ons hold it already, and names no day to book it from
         - asks of the plan and the add-ons that stay on the day it could be booked
+        - asks of each add-on that stays on the version it runs on the day it could be booked
 - `packages/ui-vue/tests/component/an-operator-retires-an-add-on-version.test.ts`
     - an add-on retirement whose replacement the plan and add-ons beside it already include
         - refuses the announcement in the cockpit’s words, not the server’s
@@ -3156,6 +3212,150 @@ _Tested by:_
         - is refused in the reader’s language where the plan and add-ons already include the
           replacement, with the day as the app writes it
         - is refused on the page of the tenant’s add-ons in its words too
+
+<!-- END proof -->
+
+### SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
+
+🟢 💰 Where a booking is set to continue on another version of its add-on — a switch it took for the
+end of its term (`SC-BUN-081`), or the replacement of a retired version (`SC-BUN-080`) — and, on
+that date, the plan together with the other running add-ons not cancelled holds every feature of
+that version, the booking ends on the date instead of moving: its tenant would pay from then for
+what the plan already gives them, and loses no feature by the end. Held is the question an offer is
+left out by (`SC-BUN-076`), asked of the plan of that day — the one a change scheduled for the day,
+or a retirement told for it, moves the subscription onto, whether that was made by then or not — so
+the runs of one day end in the same state in either order. The end is recorded, the contract written
+for it names it and carries no line for the booking, and nothing is charged for the booking from the
+date. A version that adds to a quota moves as before, since ending it would take away a quota that
+was paid for; so does one held only in part, and a booking cancelled for later that the booking
+store cannot bring forward. Where it cannot be read whether the version is held, the booking stays
+on the version it is on and the step stays due: the run counts it as failed, logs it once per run
+and writes it to the audit log once until the server restarts, and the next run decides again.
+Where the booking cannot be ended, or the contract of its end cannot be written, the booking is put
+back and the step stays due; where it cannot be put back, it stays ended and recorded, and the
+account writes the contract that names the end. In a trial the booking ends with nothing recorded
+and no contract. The early switch to a replacement that is held says that the add-on ends on the
+date while that holds, and for a replacement that adds to a quota that it moves all the same.
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-change-ends-the-add-ons-it-includes.test.js`
+    - the bookings due to move on one date end where the plan of that day and the others hold them whole
+        - of two due that hold each other with the plan, the dearer ends and the other moves
+        - where the two cost the same per month, the older ends
+        - a booking that stays never ends here, though it is held whole, and holds for one due
+        - one due that adds to a quota never ends, and holds for another
+        - one cancelled for later holds nothing: the booking due that it would complete moves
+        - of three due, where two hold each other and the plan holds the third, the dearer of the
+          two and the third end
+        - a booking that stays holds only what it keeps: one that gives the calendar up later leaves
+          the booking due to move
+        - one due holds for another only what it keeps past the date
+- `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
+    - a replacement the plan and the other add-ons came to hold whole after the notice
+        - is refused, naming the plan and the add-on that hold it and the date it ends on instead
+        - is refused as moving on the date all the same where the replacement adds to a quota
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - ${what}, onto a version the plan of its date and the other add-ons hold whole
+        - ends the booking on the date instead, recorded, named in the contract, and nothing of it
+          charged from the date
+        - ends it on the date where the run comes days late, and a second run does nothing more
+        - ends it where the plan holds part and another add-on that stays the rest, naming both
+        - ends it in a trial, recording nothing to credit and writing no contract
+        - ends it on the date where it was cancelled for a later day the store can bring forward
+        - reads the plan of the date: a change to Business on the date, made or still to come, ends
+          it alike
+        - reads the plan of the date: a plan retirement told for the date, onto a version with DMS,
+          ends it
+        - ends it as the installation composes the run: a change to Business on the date, named as
+          the catalogue names it
+    - ${what}, onto a version not held whole at its date
+        - moves the booking as before where the plan holds only part of it
+        - moves it where the add-on holding the rest is cancelled for later, and so holds nothing
+        - moves it where a change to Business lands only after the date
+        - moves it where the version adds to a quota: ending it would take away storage it pays for
+        - moves it where it is cancelled for a later day the store cannot bring forward: it runs to
+          that day
+    - ${what} whose end at the date cannot be made
+        - leaves the booking as it was where whether the plan holds the version cannot be read, says
+          so once a run, and the next run ends it
+        - leaves it as it was where the booking store fails to end it, and the next run ends it once
+        - puts the booking back where the contract that names the end cannot be written, and the
+          next run makes both
+        - leaves it ended and recorded where it cannot be put back either, and the account writes
+          the contract that names the end
+    - ${what}, beside another add-on weighed on the version it runs on at the date
+        - moves the booking where the add-on that holds the rest today switches on the same date
+          onto a version without it
+        - ends it where another add-on moves on the same date, by a retirement it was told of, onto
+          a version that holds the rest — as the installation composes the run
+        - moves it where the version the add-on holding the rest runs on at the date cannot be read:
+          that add-on holds nothing for it
+        - moves the booking where the add-on holding the rest at the date moves on afterwards,
+          ${how}, onto a version without it, and the calendar stays
+        - ends it where that add-on moves on afterwards, ${how}, onto a version that keeps the rest
+        - moves the booking where the version the add-on holding the rest moves on to afterwards
+          cannot be read: that add-on keeps nothing for it
+    - two add-ons moving on one date onto versions that hold each other with the plan
+        - ends the dearer and moves the other, the tenant keeping every feature: the ${order.join('
+          run, then the ')} run
+        - ends the older where both cost the same, and moves the other: the ${order.join(' run, then
+          the ')} run
+        - ends the cheaper where it gives the calendar up after the date, rather than the dearer it
+          would hold
+        - ends the dearer where both switch in the same run, the cheaper asked first
+    - the plan change, the add-on moves and the add-on switches of one date
+        - end in the same state in whichever order the runs come
+        - end the dearer of two that hold each other with Business in whichever order the runs come
+        - end the dearer of one that switches and one that stays, holding each other with Business,
+          in whichever order the runs come
+- `packages/ui-vue-tenant/tests/component/a-retired-add-on-version-is-announced-beside-the-add-on.test.ts`
+    - the switch beside a retired add-on version
+        - is refused in the reader’s language where the plan and add-ons already include the
+          replacement, with the day as the app writes it
+        - is refused on the page of the tenant’s add-ons in its words too
+
+<!-- END proof -->
+
+### SC-BUN-082 — An add-on holds for another only the features it keeps
+
+🟢 💰 Wherever an add-on ends, or a version of one is left out, because the plan and the other running
+add-ons hold every feature of it (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-SUB-054`,
+`SC-BUN-072`, `SC-BUN-076`, `SC-BUN-079`), another add-on counts only with the features it keeps:
+those it brings on the version it runs on that day and on every version it is already set to move
+onto afterwards, by a switch of its own or a retirement it was told of. One whose next version
+cannot be read holds nothing, as one cancelled for later holds nothing. Otherwise an add-on would
+end on account of a feature the other is about to give up, and its tenant would lose that feature
+for good. The add-on that is weighed is itself measured by every feature it brings on that day. Two
+questions are asked of the day alone, whatever comes after it: whether an add-on that is being
+booked is held already (`SC-BUN-075`), and which add-ons a checkout offer includes when it is
+concluded (`SC-MKT-032`).
+
+_Source:_ #539
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-change-ends-the-add-ons-it-includes.test.js`
+    - a change of plan ends the add-ons the new plan holds whole
+        - an add-on holds for another only what it keeps: one that gives DMS up later does not end
+          DMS
+        - whether one that gives a feature up later is itself held is asked of every feature it
+          brings now
+    - a change of plan keeps an add-on for its quota, though the new plan holds its features
+        - an add-on that gives a feature up later is not what holds it for one kept for its quota
+    - a booking ends the running add-ons it comes to hold whole
+        - an add-on holds for another only what it keeps: one that gives DMS up later does not end
+          Archive
+- `packages/nest/tests/a-covered-add-on-is-not-booked.test.js`
+    - an add-on a plan ahead holds whole only with an add-on that stays
+        - is refused all the same where the add-on beside it gives the feature up after the move:
+          the refusal asks of the day alone
 
 <!-- END proof -->
 

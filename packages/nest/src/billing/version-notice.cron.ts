@@ -21,8 +21,8 @@ import { VersionRetirementService } from './version-retirement.service.js';
  * announcement could not send at once, of a plan version or of an add-on
  * version, and the reminders whose day has come (`SC-SUB-034`, `SC-BUN-056`) —
  * and moves the subscriptions and the add-on bookings whose retirement has
- * taken effect (`SC-SUB-031`, `SC-BUN-049`), and the bookings whose switch to a
- * newer version was taken for the end of their term (`SC-BUN-059`). It also
+ * taken effect (`SC-SUB-031`, `SC-BUN-080`), and the bookings whose switch to a
+ * newer version was taken for the end of their term (`SC-BUN-081`). It also
  * sends the notices of a feature withdrawal an announcement or a lift could not
  * send at once.
  *

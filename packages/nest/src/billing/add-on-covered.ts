@@ -1,6 +1,7 @@
 import {
     BILLING_ERROR_CODES,
     coveredBundlesInSelection,
+    featuresHeldForOthers,
     resolveBundleCoverage,
     selectChargeableBundles,
     type BundleCoverage,
@@ -13,7 +14,7 @@ import {
 } from '@saasicat/core';
 
 import { sameAddOn, stayingBundleVersions } from './add-on-already-booked.js';
-import type { PlanAhead, PlanAheadNamed, PlanBeside } from './add-on-fits-plan.js';
+import type { AddOnsAhead, PlanAhead, PlanAheadNamed, PlanBeside } from './add-on-fits-plan.js';
 import type { BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { findPlan } from './plan-helpers.js';
@@ -66,45 +67,53 @@ export interface AddOnBeside extends BundleFeatureShape, Named {}
 /**
  * What `version` would duplicate beside `plan` and the add-ons `running` on
  * the subscription: the plan's features — of the version the subscription is
- * bound to, never a plan granted over it — and those of every running add-on
- * other than `version`'s own. A booking of the same add-on is not "another"
- * one: it is the booking itself where a cancellation is undone, and a second
- * booking of it is refused for being one (`addOnAlreadyBooked`).
+ * bound to, never a plan granted over it — and those every running add-on
+ * other than `version`'s own holds for it: what it keeps where that was read
+ * (`StayingVersion`), otherwise its features. A booking of the same add-on is
+ * not "another" one: it is the booking itself where a cancellation is undone,
+ * and a second booking of it is refused for being one (`addOnAlreadyBooked`).
  */
 export function addOnCoverage(
     version: BundleVersionRow,
     plan: Pick<PlanBeside, 'features'>,
-    running: readonly BundleVersionRow[],
+    running: readonly (BundleVersionRow & { readonly keeps?: readonly string[] })[],
 ): BundleCoverage<BundleVersionRow> {
     const others = running.filter((held) => !sameAddOn(held, version));
-    return resolveBundleCoverage(version, plan.features, others);
+    return resolveBundleCoverage(version, plan.features, others, featuresHeldForOthers);
 }
 
 /**
  * How much of `version`, a version a booking of the subscription
- * `subscriptionId` would move to, the plan holding `plan.features` and the
- * add-ons that stay hold already (`addOnCoverage`): those running at `asOf`
- * that no cancellation is declared for (`stayingBundleVersions`). One
- * cancelled for later holds nothing, since the version moved to runs on past
- * its end. Asked of a newer version offered beside a booking and of a
- * retirement's replacement taken early: one held whole would be paid for
- * twice.
+ * `subscriptionId` would move to at `asOf`, the plan holding `plan.features`
+ * and the add-ons that stay hold already (`addOnCoverage`): those running then
+ * that no cancellation is declared for, each on the version it runs on at
+ * `asOf` (`stayingBundleVersions`) — a switch of its own, or a retirement it
+ * was told of (`stores.addOnsAhead`, where add-on versions are retired), that
+ * lands by then moves it — and holding only what it keeps past that moment,
+ * since a feature it moves on without would be lost then. One cancelled for
+ * later holds nothing, since the version moved to runs on past its end; one
+ * ended holds nothing either. Asked of a newer version offered beside a
+ * booking, and of a retirement's replacement taken early or announced: one
+ * held whole would be paid for twice.
  */
 export async function coverageOfAVersionMovedTo(
     stores: {
         readonly bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>;
         readonly bundles: Pick<BundleRepository, 'findVersionById'>;
+        readonly addOnsAhead?: AddOnsAhead | null;
     },
     subscriptionId: string,
     version: BundleVersionRow,
     plan: Pick<PlanBeside, 'features'>,
     asOf: Date,
 ): Promise<BundleCoverage<BundleVersionRow>> {
+    const told = (await stores.addOnsAhead?.of(subscriptionId)) ?? [];
     const staying = await stayingBundleVersions(
         stores.bookings,
         stores.bundles,
         subscriptionId,
         asOf,
+        told,
     );
     return addOnCoverage(version, plan, staying);
 }

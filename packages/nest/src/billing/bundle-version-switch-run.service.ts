@@ -1,5 +1,5 @@
 // The switches a subscriber took for the end of a booking's term, made at that
-// moment (`SC-BUN-059`).
+// moment (`SC-BUN-081`).
 //
 // A newer add-on version that takes something away is taken for the end of the
 // booking's running term (`SC-BUN-058`), and nothing moves the booking at that
@@ -24,14 +24,25 @@
 // its switch is cleared, and the run asks the journal to charge it at the
 // version it ran on. One that ends after the moment is switched, and ends on
 // the new version.
+//
+// A booking whose version taken the plan of that moment and the other add-ons
+// that stay, each on the version it runs on then, hold whole is not switched: it ends at the moment
+// (`heldAtItsDate`), its end recorded and named in the contract the run
+// writes, and its switch is cleared. The end and that contract are one, as
+// the switch and its contract are. Where it cannot be read whether the
+// version is held, the booking stays as it is, switch and all, and the next
+// run asks again.
 
 import { Inject, Injectable, Logger, type OnModuleInit, Optional } from '@nestjs/common';
 import type {
     BillingCycle,
+    BundleRepository,
     ContractAgreement,
+    PlanRepository,
     RlsBypassPort,
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
+    SubscriptionNoticeRepository,
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
     TenantSubscriptionUsage,
@@ -40,19 +51,34 @@ import type {
 import { AdminAuditService, platformJobActor } from '../admin/admin-audit.service.js';
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
+import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import type { AddOnsAhead } from './add-on-fits-plan.js';
+import {
+    endInsteadOfMoving,
+    heldAtItsDate,
+    unreadAtItsDateMessage,
+} from './add-on-held-at-its-date.js';
 import { chargeWhatItRanOn, putBookingBack, type BookingMove } from './booking-move-guards.js';
+import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { ownersOf } from './bundle-bookings-of-version.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
+import { CoveredAddOnEndService, type CoveredAddOn } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf } from './freeze-contract-after.js';
 import { partyRefusalOf, type PartyRefusal } from './party-refusal.js';
+import type { PlanCatalogSource } from './plan-catalog-source.js';
+import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
-import { SUBSCRIPTION_USAGE_PORT_TOKEN } from './tenant-billing.tokens.js';
+import {
+    ADD_ONS_AHEAD_TOKEN,
+    SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
+    SUBSCRIPTION_USAGE_PORT_TOKEN,
+} from './tenant-billing.tokens.js';
 
 /** What one run did: switches made, and switches that failed and wait for the next run. */
 export interface BundleVersionSwitchRun {
@@ -63,8 +89,12 @@ export interface BundleVersionSwitchRun {
 /** The name the run writes its audit entries under: `job:platform:add-on-version-switches`. */
 const JOB = 'add-on-version-switches';
 
-/** Why a switch was not made, as its audit entry and the log say it. */
-type SwitchFailure = PartyRefusal | 'contract-not-written';
+/**
+ * Why a switch was not made, as its audit entry and the log say it: also an
+ * end at the moment in its place that could not be written, or whether the
+ * version taken is held that could not be read.
+ */
+type SwitchFailure = PartyRefusal | 'contract-not-written' | 'add-on-not-ended' | 'held-not-read';
 
 /** A switch due: the booking's move, and the moment it was taken for. */
 interface DueSwitch extends BookingMove {
@@ -104,6 +134,35 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         @Optional()
         @Inject(AdminAuditService)
         private readonly audit: AdminAuditService | null = null,
+        // Ends a booking at the moment in place of the switch, where the plan
+        // and the other add-ons hold the version taken whole. Provided
+        // wherever this run is; null only for a run built by hand, which then
+        // switches every booking.
+        @Inject(CoveredAddOnEndService)
+        private readonly addOnEnds: CoveredAddOnEndService | null = null,
+        // What the version taken holds; provided wherever bookings are.
+        @Inject(BUNDLE_REPOSITORY_TOKEN)
+        private readonly bundles: BundleRepository | null = null,
+        // The plan retirements the subscription was told of, which set its
+        // plan at the moment; provided wherever this run is.
+        @Inject(SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN)
+        private readonly notices: SubscriptionNoticeRepository | null = null,
+        // Where the version a change scheduled by the moment binds is read
+        // (`planOnTheDate`). Optional as everywhere else the plan versions are
+        // read: without them, a booking whose plan changes by the moment
+        // stays due, logged.
+        @Optional()
+        @Inject(PLAN_REPOSITORY_TOKEN)
+        private readonly plans: PlanRepository | null = null,
+        @Optional()
+        @Inject(PLAN_CATALOG_SOURCE_TOKEN)
+        private readonly catalogs: PlanCatalogSource | null = null,
+        // The add-on retirements told, which move the other add-ons the
+        // version is weighed beside by their date; present where add-on
+        // versions are retired, and without it only their own switches do.
+        @Optional()
+        @Inject(ADD_ONS_AHEAD_TOKEN)
+        private readonly addOnsAhead: AddOnsAhead | null = null,
     ) {}
 
     /**
@@ -138,15 +197,17 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         return readAcrossTenants(this.rlsBypass, async () => {
             const due = await this.bookings.listScheduledVersionsDue!(now);
             const owners = await ownersOf(this.subscriptions, due);
+            const unread: UnreadPlans = new Map();
             let switched = 0;
             let failed = 0;
             for (const booking of due) {
                 const owner = owners.get(booking.subscriptionId);
                 if (!owner) continue;
-                const outcome = await this.switchOne(booking, owner, now);
+                const outcome = await this.switchOne(booking, owner, now, unread);
                 if (outcome === 'switched') switched += 1;
                 if (outcome === 'failed') failed += 1;
             }
+            if (unread.size > 0) this.logger.error(unreadAtItsDateMessage(unread));
             return { switched, failed };
         });
     }
@@ -155,7 +216,8 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         booking: SubscriptionBundleRecord,
         { tenantId, subscription: readByTheRun }: TenantSubscriptionUsage,
         now: Date,
-    ): Promise<'switched' | 'failed' | 'changed' | 'cleared'> {
+        unread: UnreadPlans,
+    ): Promise<'switched' | 'ended' | 'failed' | 'changed' | 'cleared'> {
         // Listed because it has a switch scheduled, which sets both.
         const due: DueSwitch = {
             tenantId,
@@ -196,6 +258,9 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             const { reason, extra } = partyRefusalOf(error);
             return this.failed(due, reason, extra);
         }
+        const held = await this.heldAtTheMoment(due, booking, readByTheRun, unread);
+        if (held === 'unread') return this.failed(due, 'held-not-read', {}, { logged: false });
+        if (held) return this.endAtTheMoment(due, booking, held, now);
         // `canRun` holds the store to having it. Nothing claimed: the booking
         // moved between the read and the write, and the next run decides afresh.
         const moved = await this.bookings.moveToVersion!(
@@ -234,6 +299,119 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             );
         }
         return 'switched';
+    }
+
+    /**
+     * Whether the plan of the moment and the other add-ons hold the version
+     * taken whole (`heldAtItsDate`); null where the run is built without what
+     * it takes to end a booking, and switches it.
+     */
+    private async heldAtTheMoment(
+        due: DueSwitch,
+        booking: SubscriptionBundleRecord,
+        subscription: SubscriptionUsageRecord,
+        unread: UnreadPlans,
+    ): Promise<CoveredAddOn | null | 'unread'> {
+        if (!this.addOnEnds || !this.bundles || !this.notices) return null;
+        return heldAtItsDate(
+            {
+                bookings: this.bookings,
+                bundles: this.bundles,
+                notices: this.notices,
+                plans: this.plans,
+                catalogs: this.catalogs,
+                addOnsAhead: this.addOnsAhead,
+            },
+            { subscription, booking, to: due.to, at: due.effectiveAt },
+            unread,
+        );
+    }
+
+    /**
+     * Ends the booking at the moment in place of the switch, writes the
+     * contract that names the end, and clears the switch. Where that contract
+     * cannot be written the booking is put back, its switch still scheduled,
+     * and the next run decides afresh; where it cannot be put back either, it
+     * stays ended, its end recorded, the journal writes the contract that
+     * credits it, and the next run clears the switch of a booking that ended.
+     */
+    private async endAtTheMoment(
+        due: DueSwitch,
+        booking: SubscriptionBundleRecord,
+        addOn: CoveredAddOn,
+        now: Date,
+    ): Promise<'ended' | 'failed' | 'changed'> {
+        const { tenantId } = due;
+        // As the run reads it now: a cancellation declared since ends the
+        // contract the end writes, and a trial may have converted.
+        const sub = await this.subscriptions.findForTenant(tenantId);
+        if (sub?.id !== due.subscriptionId || endsBy(booking, sub, now)) return 'changed';
+        // A trial commits to no period and is charged nothing, so nothing is
+        // credited; its contract is frozen when it converts.
+        const isTrial = sub.status === 'TRIAL';
+        const ended = await endInsteadOfMoving(this.addOnEnds!, {
+            tenantId,
+            subscriptionId: due.subscriptionId,
+            addOn,
+            at: due.effectiveAt,
+            by: { kind: 'add-on-version-switch', toBundleVersionId: due.to },
+            recorded: !isTrial,
+        });
+        if (ended === 'changed') return 'changed';
+        if ('failed' in ended) {
+            return this.failed(due, 'add-on-not-ended', { error: String(ended.failed) });
+        }
+        this.entitlements.invalidateTenant(tenantId);
+        if (!isTrial && !(await this.writeEndContract(due, sub, now))) {
+            await this.addOnEnds!.putBack(tenantId, ended);
+            this.entitlements.invalidateTenant(tenantId);
+            return this.failed(due, 'contract-not-written', { ended: true });
+        }
+        this.logger.log(
+            `Booking ${due.subscriptionBundleId} of tenant ${tenantId} ended at ` +
+                `${due.effectiveAt.toISOString()} instead of switching to version ${due.to}: ` +
+                `${addOn.coveredBy} includes every feature of it.`,
+        );
+        await this.clear(due, 'BUNDLE_VERSION_SWITCH_ENDED_INCLUDED', {
+            coveredBy: addOn.coveredBy,
+            endedAt: (ended[0]?.endedAt ?? due.effectiveAt).toISOString(),
+        });
+        if (!isTrial) {
+            await recordChargesAfter(this.charges, tenantId, 'an add-on switch end', this.logger);
+        }
+        return 'ended';
+    }
+
+    /**
+     * Freezes the contract of the booking's end at the moment, which names the
+     * end and no longer the booking; whether it was written.
+     */
+    private async writeEndContract(
+        due: DueSwitch,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<boolean> {
+        if (!this.contractFreeze) return true;
+        try {
+            await this.contractFreeze.freezeOnPlanChange(
+                due.tenantId,
+                sub.planVersion.planId,
+                // SAFETY: the usage port types the rhythm as a string, but the
+                // column behind it is the `BillingCycle` enum in the canonical
+                // schema, so the database holds it to the two values.
+                sub.billingCycle as BillingCycle,
+                now,
+                cancellationLandsAt(sub),
+                { endsAddOns: [due.subscriptionBundleId] },
+            );
+            return true;
+        } catch (error) {
+            this.logger.error(
+                `The contract for the end of booking ${due.subscriptionBundleId} at the moment of ` +
+                    `its switch could not be written (tenant ${due.tenantId}): ${String(error)}`,
+            );
+            return false;
+        }
     }
 
     /**
@@ -276,7 +454,11 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
      * Clears the switch scheduled, where it is still the one read, and records
      * why under `action` where one is given.
      */
-    private async clear(due: DueSwitch, action: string | null): Promise<'cleared'> {
+    private async clear(
+        due: DueSwitch,
+        action: string | null,
+        extra: { readonly coveredBy?: string; readonly endedAt?: string } = {},
+    ): Promise<'cleared'> {
         const cleared = await this.bookings.unscheduleVersion!(due.subscriptionBundleId, due.to);
         if (!cleared) {
             this.logger.warn(
@@ -284,14 +466,19 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
                     `version ${due.to} was no longer scheduled when the run came to clear it.`,
             );
         }
-        if (action) await this.record(due, action);
+        if (action) await this.record(due, action, extra);
         return 'cleared';
     }
 
+    /**
+     * Says that the switch was not made and audits it once; `logged: false`
+     * where the run says it once for all the bookings it concerns.
+     */
     private async failed(
         due: DueSwitch,
         reason: SwitchFailure,
         extra: Record<string, unknown> = {},
+        { logged = true }: { readonly logged?: boolean } = {},
     ): Promise<'failed'> {
         // A booking that could not be put back is no longer on the version it
         // left, so the next run finds it on the version taken and only clears.
@@ -299,10 +486,12 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             extra.putBack === false
                 ? 'It is on the version taken without its contract.'
                 : 'The next run tries again.';
-        this.logger.error(
-            `Booking ${due.subscriptionBundleId} of tenant ${due.tenantId} could not be ` +
-                `switched to version ${due.to}: ${reason}. ${next}`,
-        );
+        if (logged) {
+            this.logger.error(
+                `Booking ${due.subscriptionBundleId} of tenant ${due.tenantId} could not be ` +
+                    `switched to version ${due.to}: ${reason}. ${next}`,
+            );
+        }
         const key = `${due.subscriptionBundleId}:${due.to}:${reason}`;
         // Reserved before the write, so a run overlapping this one writes no
         // second entry, and released where the write fails, so the next run

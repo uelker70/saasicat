@@ -13,7 +13,11 @@ import {
     PlansAheadService,
     buildTenantSubscriptionBundlesController,
 } from '../dist/billing/index.js';
-import { subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
+import {
+    ARCHIVE_VERSIONS,
+    archiveSwitching,
+    subscriptionOf,
+} from './helpers/add-on-retirement-fixtures.js';
 import {
     BOOKED,
     EXPORT,
@@ -704,6 +708,50 @@ describe('a newer version held whole by the plan on the day it would take effect
             ],
             plansAhead: new PlansAheadService(null, null, null),
         });
+
+        assert.equal(await offerOf(world), null);
+    });
+});
+
+// @requirement SC-BUN-076 — An add-on version already included is not offered, told, switched to or announced
+describe('a newer version held whole by the other add-ons on the day it would take effect', () => {
+    // Reports v2 with the export and five reports takes something away, so it
+    // would take effect on 1 November. The plan holds reports; Archive, beside
+    // it, switches on 25 October, or on 1 December.
+    const WITH_EXPORT_FEWER = offeredVersion({
+        features: ['REPORTS', 'EXPORT'],
+        quotas: { reports: 5 },
+    });
+    const [ARCHIVE_EXPORTING, ARCHIVE_ALONE, ARCHIVE_EXPORTING_AGAIN] = ARCHIVE_VERSIONS;
+    const besideArchive = (from, to, at) =>
+        offering({
+            versions: [BOOKED, WITH_EXPORT_FEWER, ...ARCHIVE_VERSIONS],
+            subscriptions: [onAPlanHolding('t1', ['STANDARD_FEATURE', 'REPORTS'])],
+            bookings: [bookedOf('t1'), archiveSwitching('t1', from, to, at)],
+        });
+
+    test('is offered where the add-on holding the export today switches to a version without it before then', async () => {
+        const offer = await offerOf(besideArchive(ARCHIVE_EXPORTING, ARCHIVE_ALONE));
+
+        assert.equal(offer?.offered.bundleVersionId, WITH_EXPORT_FEWER.id);
+        assert.equal(offer?.takesEffectAt, PERIOD_END);
+    });
+
+    test('is not offered where the add-on beside it switches to a version with the export before then', async () => {
+        assert.equal(await offerOf(besideArchive(ARCHIVE_ALONE, ARCHIVE_EXPORTING_AGAIN)), null);
+    });
+
+    // On 1 December, a month after the version would take effect.
+    const AFTERWARDS = new Date('2026-12-01T00:00:00.000Z');
+
+    test('is offered where the add-on holding the export then switches to a version without it afterwards', async () => {
+        const world = besideArchive(ARCHIVE_EXPORTING, ARCHIVE_ALONE, AFTERWARDS);
+
+        assert.equal((await offerOf(world))?.offered.bundleVersionId, WITH_EXPORT_FEWER.id);
+    });
+
+    test('is not offered where the add-on holding the export then keeps it on the version it switches to afterwards', async () => {
+        const world = besideArchive(ARCHIVE_EXPORTING, ARCHIVE_EXPORTING_AGAIN, AFTERWARDS);
 
         assert.equal(await offerOf(world), null);
     });
