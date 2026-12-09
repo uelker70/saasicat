@@ -3118,6 +3118,11 @@ _Tested by:_
         - a version that applies at once is judged against the plan of today
         - where the version a change binds by then cannot be read, none is offered, and nothing
           throws
+    - a newer version held whole by the other add-ons on the day it would take effect
+        - is offered where the add-on holding the export today switches to a version without it
+          before then
+        - is not offered where the add-on beside it switches to a version with the export before
+          then
 - `packages/nest/tests/a-newer-add-on-version-is-taken.test.js`
     - an offer taken after the plan and the other add-ons came to hold it whole
         - is refused as changed, carrying no offer, and nothing moves or is written
@@ -3168,14 +3173,20 @@ _Tested by:_
           whatever the retirement moves to
         - asks of the version a change scheduled by the date binds, and leaves out one whose version
           nothing reads, saying so once
+        - counts a booking whose add-on beside it switches to a version with the export before the
+          date, not one whose add-on switches away from it
     - a notice to a booking whose plan and add-ons came to hold the replacement
         - waits, and the operator’s list says why
         - goes out once the add-on that held the rest is cancelled
+        - waits where the add-on beside it switches before the date to a version with the export
+        - goes out where the add-on holding the export today switches before the date to a version
+          without it
         - waits where what the plan holds at the date cannot be read; the run tells the others, and
           says so once
     - reinstating a booking the retirement did not reach, whose replacement is held already
         - says the plan and add-ons hold it already, and names no day to book it from
         - asks of the plan and the add-ons that stay on the day it could be booked
+        - asks of each add-on that stays on the version it runs on the day it could be booked
 - `packages/ui-vue/tests/component/an-operator-retires-an-add-on-version.test.ts`
     - an add-on retirement whose replacement the plan and add-ons beside it already include
         - refuses the announcement in the cockpit’s words, not the server’s

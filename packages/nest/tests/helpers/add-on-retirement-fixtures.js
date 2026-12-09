@@ -58,6 +58,34 @@ export const REPLACEMENT = addOnVersion('bv-2', {
     pricingOverrides: [{ planId: 'PRO', monthlyNet: '10.90', yearlyNet: '109.00' }],
 });
 
+/** A version of Archive, another add-on, granting `features`. */
+const archiveVersion = (version, features) =>
+    addOnVersion(`bv-archive-${version}`, {
+        bundleId: 'b-archive',
+        bundleKey: 'ARCHIVE',
+        label: 'Archive',
+        version,
+        features,
+        quotas: {},
+    });
+/** Archive's versions: the first holds the export, the second takes it away, the third brings it back. */
+export const ARCHIVE_VERSIONS = [
+    archiveVersion(1, ['ARCHIVE', 'EXPORT']),
+    archiveVersion(2, ['ARCHIVE']),
+    archiveVersion(3, ['ARCHIVE', 'EXPORT']),
+];
+/** When a booking of Archive switches to the version it took: after it is 15 October, before 1 November. */
+export const ARCHIVE_SWITCHES_AT = new Date('2026-10-25T00:00:00.000Z');
+
+/** A booking of Archive on the subscription of `tenantId`, on `from` and switching to `to` on 25 October. */
+export const archiveSwitching = (tenantId, from, to) =>
+    bookingOf(tenantId, {
+        id: `sb-${tenantId}-archive`,
+        bundleVersionId: from.id,
+        pendingBundleVersionId: to.id,
+        pendingVersionEffectiveAt: ARCHIVE_SWITCHES_AT,
+    });
+
 /** The add-on catalogue over `versions`, each add-on live unless `deleted` names it. */
 export function catalogueOf(versions, { deleted = [] } = {}) {
     const bundles = new FakeBundleRepository();

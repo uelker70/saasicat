@@ -6876,8 +6876,11 @@ the booking stays where it is and the step stays due. What the tenant and the op
 - **Requirement identifiers** you wrote down: `SC-BUN-080` supersedes `SC-BUN-049` and `SC-BUN-081`
   supersedes `SC-BUN-059`, each now saying where the booking ends instead; `SC-BUN-079` is new.
 - **What stays**: an add-on retirement's announcement still refuses a replacement held at its date,
-  and a notice to a booking that comes to be held still waits. The other add-ons are weighed on the
-  version each is on when the run comes.
+  and a notice to a booking that comes to be held still waits.
+- **The other add-ons on the day asked about**: wherever it is asked whether the plan and the other
+  add-ons hold a version — an offer, an announcement, a notice, undoing a cancellation — each other
+  add-on is weighed on the version it runs on that day, a switch of its own or a retirement it was
+  told of landing by then included, where before it was weighed on the version it was on when asked.
 - **No codemod step**: nothing here is mechanical — the branches of a switch of yours and the
   wording of your translations are yours to write, and the rest is behaviour on the date.
 
