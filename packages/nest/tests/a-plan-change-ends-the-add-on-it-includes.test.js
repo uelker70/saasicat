@@ -227,6 +227,11 @@ async function aTenant(
         checked,
         preview: (planKey, cycle = 'MONTHLY') =>
             planPreview.preview('t1', planKey, cycle, new Date()),
+        // As the activation asks it: about today, and applied today.
+        previewOfAnActivation: (planKey, cycle = 'MONTHLY') => {
+            const appliedAt = new Date();
+            return planPreview.preview('t1', planKey, cycle, appliedAt, { appliedAt });
+        },
         change: (planKey, billingCycle = 'MONTHLY') =>
             routes.changePlan(request, { plan: planKey, billingCycle }),
         onboard: (planKey, billingCycle = 'MONTHLY', bundleVersionIds) =>
@@ -1196,6 +1201,43 @@ describe('a plan change made now states the tax it is charged at', () => {
             assert.equal(account.subscription.plan, 'STANDARD');
         });
     }
+
+    for (const [subscriber, details] of [
+        ['the adapter cannot treat', { country: 'FR' }],
+        ['whose invoice address has gaps', { city: null }],
+    ]) {
+        // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
+        test(`in a trial, a plan chosen in onboarding that does not go up is set for a subscriber ${subscriber}: the activation writes no contract`, async (t) => {
+            const tenant = await anInvoicedSubscriber(invoicingAdapter(), details);
+            const { onboard, account, checked } = await aTenant(t, {
+                addOns: [],
+                charged: false,
+                subscription: { plan: 'BUSINESS', status: 'TRIAL', trialEndsAt: DECEMBER },
+                subscribers: tenant.invoicing.subscribers,
+            });
+
+            await onboard('STANDARD');
+
+            assert.equal(account.subscription.plan, 'STANDARD');
+            assert.deepEqual(checked, [], 'a contract was asked for');
+        });
+    }
+
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+    test('an activation onto a plan that does not go up is taxed over the window it opens today, not from the end of the term', async (t) => {
+        const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-20'));
+        const { preview, previewOfAnActivation } = await aTenant(t, {
+            addOns: [],
+            subscription: { plan: 'BUSINESS' },
+            subscribers: tenant.invoicing.subscribers,
+        });
+
+        const scheduled = await preview('STANDARD');
+        const activated = await previewOfAnActivation('STANDARD');
+
+        assert.deepEqual(scheduled.tax, { basis: 'decided', kind: 'standard', rate: 16 });
+        assert.deepEqual(activated.tax, { basis: 'decided', kind: 'standard', rate: 19 });
+    });
 
     // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('in a trial, which ends in no contract, the refusal is stated and blocks nothing', async (t) => {

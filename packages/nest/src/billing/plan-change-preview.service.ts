@@ -658,16 +658,29 @@ export class PlanChangePreviewService {
             );
         }
 
+        // An activation sets the plan at once, whatever day the same change
+        // would be scheduled for.
+        const madeNow = isImmediate || options.appliedAt !== undefined;
+
         // The tax the change is charged at, and the adapter's refusal of the
         // subscriber as the contract the change ends in would meet it — named
-        // here, before the tenant confirms. A change made in a trial ends in no
-        // contract, and nothing refuses it.
+        // here, before the tenant confirms. A change made now in a trial ends
+        // in no contract, and nothing refuses it; one scheduled in a trial
+        // asks its contract when it is scheduled.
         const zone = installationZoneOf(this.settings);
         const tax = await this.subscribers?.quotedTaxFor(
             { tenantId },
-            taxPeriodOfPlanChange({ proration, effectiveAt, sub, now, targetCycle, zone }),
+            taxPeriodOfPlanChange({
+                proration,
+                effectiveAt,
+                appliedAt: options.appliedAt ?? null,
+                sub,
+                now,
+                targetCycle,
+                zone,
+            }),
         );
-        const endsInAContract = !(isImmediate && ctx.status === 'TRIAL');
+        const endsInAContract = !(madeNow && ctx.status === 'TRIAL');
         const refusal = tax && endsInAContract ? this.subscribers!.refusalOfQuoted(tax) : null;
         if (refusal) blockers.push(refusal);
 
@@ -677,7 +690,6 @@ export class PlanChangePreviewService {
         // credits nothing. "Does not fit" is asked first, and a change refused
         // ends nothing.
         const chargeNet = proration?.prorataDeltaNet ?? 0;
-        const madeNow = isImmediate || options.appliedAt !== undefined;
         // A subscription that ends by the time a scheduled change would take
         // effect takes its add-ons with it, and the change is declined then.
         const endsFirst = !madeNow && landsAt !== null && landsAt <= changeLandsAt;
@@ -1016,11 +1028,13 @@ function planNotInCatalog(planKey: string): NotFoundException {
  * over: for a change charged now, the period its charge covers — from now to
  * the end of the period it runs inside, or the period a longer rhythm opens
  * today (`SC-CHG-020`, `SC-CHG-021`); otherwise the first period in the target
- * rhythm from the day it takes effect, or from the end of a trial.
+ * rhythm from the end of a trial, from the day an activation outside one opens
+ * its window (`appliedAt`), or from the day the change takes effect.
  */
 function taxPeriodOfPlanChange(change: {
     proration: ProrationDto | null;
     effectiveAt: Date | null;
+    appliedAt: Date | null;
     sub: { trialEndsAt: Date | null; status: string };
     now: Date;
     targetCycle: BillingCycle;
@@ -1030,7 +1044,10 @@ function taxPeriodOfPlanChange(change: {
     if (proration?.basis === 'difference') return { from: now, until: proration.periodEnd };
     if (proration) return shownTaxPeriod(now, targetCycle, zone);
     const trialEnd = change.sub.status === 'TRIAL' ? change.sub.trialEndsAt : null;
-    return shownTaxPeriod(change.effectiveAt ?? trialEnd ?? now, targetCycle, zone);
+    const opensAt = change.appliedAt
+        ? (trialEnd ?? change.appliedAt)
+        : (change.effectiveAt ?? trialEnd ?? now);
+    return shownTaxPeriod(opensAt, targetCycle, zone);
 }
 
 function priceForCycle(snap: PlanSnapshotDto, cycle: string): number | null {

@@ -16027,6 +16027,8 @@ _Tested by:_
         - its rate is decided over the period the invoice covers, not a month from today
         - a downgrade, which waits for the end of the term, states the rate of its first period and
           no gross
+        - an activation onto a plan that does not go up is taxed over the window it opens today, not
+          from the end of the term
         - without a subscriber service it states neither
 - `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
     - the tax a tenant coming back is told
@@ -16219,6 +16221,8 @@ _Tested by:_
           named, before anything is written
         - for a subscriber ${subscriber}, a plan chosen in onboarding is refused with the blocker
           the preview named, before anything is written
+        - in a trial, a plan chosen in onboarding that does not go up is set for a subscriber
+          ${subscriber}: the activation writes no contract
         - in a trial, which ends in no contract, the refusal is stated and blocks nothing
         - an adapter that fails, rather than refuses, fails the preview: it never says net alone
 - `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
