@@ -121,7 +121,15 @@ export class EntitlementModule {
             global: options.global ?? false,
             imports: options.imports ?? [],
             providers,
-            exports: [EntitlementService, ENTITLEMENT_SERVICE_TOKEN, SUBSCRIPTION_REPOSITORY_TOKEN],
+            // The runner and the subscriptions go out with the service: an add-on
+            // booking takes the same row lock `enforceLimit` takes, on the same
+            // runner (`BookingLock`), so an installation binds neither twice.
+            exports: [
+                EntitlementService,
+                ENTITLEMENT_SERVICE_TOKEN,
+                SUBSCRIPTION_REPOSITORY_TOKEN,
+                TRANSACTION_RUNNER_TOKEN,
+            ],
         };
     }
 }

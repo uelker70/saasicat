@@ -8,7 +8,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTenantSubscriptionBundlesController } from '../dist/billing/index.js';
+import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 
 const REQ = { user: { tenantId: 't1' } };
 
@@ -30,7 +30,6 @@ function buildSub() {
 }
 
 function buildController() {
-    const Ctrl = buildTenantSubscriptionBundlesController();
     const captured = {};
     const service = {
         addBundleToSubscription: async (input) => {
@@ -49,15 +48,13 @@ function buildController() {
             return { ok: true };
         },
     };
-    const ctrl = new Ctrl(
+    const ctrl = subscriptionBundleRoutes({
         service,
         previewService,
-        { findForTenant: async () => buildSub() },
-        (req) => req.user?.tenantId ?? null,
-        null,
-        null,
-        NOTHING_AHEAD,
-    );
+        subscriptionUsage: { findForTenant: async () => buildSub() },
+        tenantIdResolver: (req) => req.user?.tenantId ?? null,
+        plansAhead: NOTHING_AHEAD,
+    });
     return { ctrl, captured };
 }
 

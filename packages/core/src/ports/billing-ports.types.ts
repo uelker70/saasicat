@@ -2,6 +2,7 @@ import type { TransactionContext } from './core-ports.types.js';
 import type { CustomLimits } from '../custom-limits.js';
 import type { PromoCodeRedemptionRecord } from './promo-ports.types.js';
 import type {
+    BookingVersionRead,
     CancelSubscriptionBundleData,
     CreateSubscriptionBundleData,
     SubscriptionBundleRecord,
@@ -143,6 +144,21 @@ export interface SubscriptionRecord {
      */
     canceledAt: Date | null;
     canceledEffectiveAt: Date | null;
+    /**
+     * The window the subscription is billed in, where the store reads it. An
+     * add-on booking is priced from it before the lock on the subscription and
+     * decided again where the record moved (`BookingLock`): a store that
+     * leaves it out lets a booking priced from a window that rolled meanwhile
+     * be written as decided.
+     */
+    billingWindow?: SubscriptionBillingWindow;
+}
+
+/** The rhythm a subscription is billed in and the period it is in; no period on a trial. */
+export interface SubscriptionBillingWindow {
+    billingCycle: string;
+    currentPeriodStart: Date | null;
+    currentPeriodEnd: Date | null;
 }
 
 /** Snapshot of a `PlanVersion` row. */
@@ -161,9 +177,15 @@ export interface SubscriptionRepository {
     /** Returns a tenant's subscription or null. */
     findByTenantId(tenantId: string): Promise<SubscriptionRecord | null>;
     /**
-     * Like `findByTenantId`, but within the transaction with a row lock
-     * (`SELECT ... FOR UPDATE`). Used by the transactional `enforceLimit`
-     * path to serialize concurrent creations on the same tenant.
+     * Like `findByTenantId`, but within the transaction with a row lock held
+     * until it ends (`SELECT ... FOR NO KEY UPDATE`): a second transaction
+     * locking the same tenant, and a write of the row itself, wait for it. A
+     * write that only refers to the row through a foreign key — a booking, a
+     * promo redemption — does not, since the holder changes no key; with
+     * `FOR UPDATE` it would, and a holder waiting on what such a writer holds
+     * would deadlock with it. Taken by the transactional `enforceLimit` path,
+     * an add-on booking and the conclusion of a checkout offer, to serialize
+     * them per tenant.
      */
     findByTenantIdLocked(
         tenantId: string,
@@ -244,8 +266,16 @@ export interface SubscriptionRepository {
 export interface SubscriptionBundleRepository {
     /** All bundle bookings of a subscription, newest first. */
     listBySubscription(subscriptionId: string): Promise<SubscriptionBundleRecord[]>;
-    /** A single booking (for the cancel/detail flow). */
-    findById(subscriptionBundleId: string): Promise<SubscriptionBundleRecord | null>;
+    /**
+     * A single booking (for the cancel/detail flow). Where `tx` is given, read
+     * on it: the caller holds the subscription's row locked there and decides
+     * from what its transaction sees, and a store that confines a request
+     * inside its transaction to its tenant refuses a read beside it.
+     */
+    findById(
+        subscriptionBundleId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null>;
     /**
      * Active bookings of a subscription (`canceledAt IS NULL OR
      * canceledEffectiveAt > NOW()`). Used by the Entitlement path.
@@ -259,14 +289,29 @@ export interface SubscriptionBundleRepository {
         asOf?: Date,
         tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord[]>;
-    add(data: CreateSubscriptionBundleData): Promise<SubscriptionBundleRecord>;
+    /**
+     * Writes a booking. Where `tx` is given, the write goes on it: the caller
+     * holds its subscription's row locked on that transaction
+     * (`SubscriptionRepository.findByTenantIdLocked`) and decided the booking
+     * there, so the booking stands or falls with that transaction, and whoever
+     * locks the subscription next sees it only once the transaction commits. A
+     * store that ignores `tx` writes the booking for good even where the
+     * caller rolls back; one that confines a request inside its transaction to
+     * its tenant (row-level security) refuses the write beside it.
+     */
+    add(
+        data: CreateSubscriptionBundleData,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord>;
     /**
      * Sets `canceledAt` + `canceledEffectiveAt`, only while the booking is
-     * not cancelled. Throws `subscriptionBundleAlreadyCancelled` on a booking
-     * cancelled already and `subscriptionBundleGone` on one that is gone:
-     * every path that ends a booking before its term reads both as one
-     * another request changed first — a plan change answers
-     * `SUBSCRIPTION_CHANGED`, an end at once after a feature withdrawal
+     * not cancelled and, where `data.whileOn` is given, still on that version
+     * with that switch. Throws `subscriptionBundleGone` on a booking that is
+     * gone, `subscriptionBundleAlreadyCancelled` on one cancelled already, and
+     * `subscriptionBundleMovedMeanwhile` on one that stands elsewhere than
+     * `whileOn`, asked in that order. Every path that ends a booking before its
+     * term reads each as one another request changed first — a plan change
+     * answers `SUBSCRIPTION_CHANGED`, an end at once after a feature withdrawal
      * `CANCELLATION_TERMS_CHANGED`.
      */
     cancel(
@@ -277,8 +322,13 @@ export interface SubscriptionBundleRepository {
      * "Undo cancellation": resets `canceledAt` + `canceledEffectiveAt` to
      * NULL. Only meaningful as long as the cancellation is not yet effective
      * (`canceledEffectiveAt > NOW()`); the validity check is done by the service.
+     * Where `tx` is given, the write goes on it, as `add`'s does: the caller
+     * holds the subscription's row locked there.
      */
-    reactivate(subscriptionBundleId: string): Promise<SubscriptionBundleRecord>;
+    reactivate(
+        subscriptionBundleId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord>;
     /**
      * Counts active bundle bookings for a BundleVersion (same
      * semantics as `SubscriptionRepository.countByBundleVersionId`, only
@@ -354,8 +404,10 @@ export interface SubscriptionBundleRepository {
     /**
      * Ends at `input.at` the booking `subscriptionBundleId` whose cancellation
      * was declared for a later date, provided its effective date is still
-     * `input.expectedCanceledEffectiveAt`, and answers it as it now stands;
-     * null where its cancellation moved meanwhile, or it is gone. Both
+     * `input.expectedCanceledEffectiveAt` and, where `input.whileOn` is given,
+     * it is still on that version with that switch, and answers it as it now
+     * stands; null where its cancellation or its version moved meanwhile, or
+     * it is gone. Both
      * cancellation fields become `input.at`. What a feature withdrawn for an
      * external reason lets a subscriber do, cancelled or not; a booking not
      * cancelled is ended through `cancel`.
@@ -402,6 +454,12 @@ export interface EndNowInput {
     readonly at: Date;
     /** The effective date of the cancellation the caller read: the write is conditional on it. */
     readonly expectedCanceledEffectiveAt: Date;
+    /**
+     * Where the caller read the booking, where it decided to end it for that
+     * version alone: the write is conditional on it too. Absent, the version
+     * does not matter.
+     */
+    readonly whileOn?: BookingVersionRead;
 }
 
 /**

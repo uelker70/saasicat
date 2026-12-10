@@ -35,6 +35,7 @@ import type {
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { asProvider, type ProviderSpec } from '../core/di.js';
+import { BookingLock } from './booking-lock.js';
 import { ComposedTenantAuthGuard } from './composed-tenant-auth.guard.js';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
@@ -101,7 +102,9 @@ export interface SubscriptionBundleModuleOptions {
      *
      * Prerequisite: the consumer has already registered `TenantBillingModule`
      * — the controller needs `SUBSCRIPTION_USAGE_PORT_TOKEN`
-     * + `TENANT_ID_RESOLVER_TOKEN` in the same DI scope.
+     * + `TENANT_ID_RESOLVER_TOKEN` in the same DI scope — and the entitlement
+     * stack: the routes book under `BookingLock`, which takes its
+     * `TRANSACTION_RUNNER_TOKEN` and `SUBSCRIPTION_REPOSITORY_TOKEN`.
      */
     controller?: SubscriptionBundleControllerOptions;
     imports?: Array<Type<unknown> | DynamicModule | Promise<DynamicModule> | ForwardReference>;
@@ -145,6 +148,10 @@ export class SubscriptionBundleModule {
 
         const controllers: Type[] = [];
         if (options.controller) {
+            // The routes book under the lock; the services alone do not, so a
+            // registration without routes binds neither a transaction runner
+            // nor the subscription repository.
+            providers.push(BookingLock);
             providers.push(ComposedTenantAuthGuard);
             if (options.controller.authGuards) {
                 providers.push(asProvider(TENANT_AUTH_GUARDS_TOKEN, options.controller.authGuards));

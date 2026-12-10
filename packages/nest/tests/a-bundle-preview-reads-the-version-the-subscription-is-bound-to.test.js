@@ -5,9 +5,9 @@ import {
     PlansAheadService,
     SubscriptionBundlePreviewService,
     SubscriptionBundlesService,
-    buildTenantSubscriptionBundlesController,
 } from '../dist/billing/index.js';
 import { FakeBundleRepository, FakeSubscriptionBundleRepository } from '../dist/testing/index.js';
+import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 import { usageRecord } from './helpers/subscription-fixtures.js';
 
 // What an add-on would add is read against the plan version the subscription
@@ -87,16 +87,14 @@ function routesFor({ bound, onSale, status = 'ACTIVE' }) {
         currentPeriodEnd: new Date('2099-01-01T00:00:00.000Z'),
         planVersion: { publishedAt: null, supersededAt: null, changeNote: null, ...bound },
     });
-    const Routes = buildTenantSubscriptionBundlesController();
-    const routes = new Routes(
-        new SubscriptionBundlesService(bookings, bundles, { defaultMinimumTermMonths: 0 }),
-        new SubscriptionBundlePreviewService(bookings, bundles),
-        { findForTenant: async () => subscription },
-        (req) => req.user?.tenantId ?? null,
-        null,
-        null,
-        new PlansAheadService(null, plans, null),
-    );
+    const routes = subscriptionBundleRoutes({
+        service: new SubscriptionBundlesService(bookings, bundles, { defaultMinimumTermMonths: 0 }),
+        previewService: new SubscriptionBundlePreviewService(bookings, bundles),
+        subscriptionUsage: { findForTenant: async () => subscription },
+        tenantIdResolver: (req) => req.user?.tenantId ?? null,
+        plansAhead: new PlansAheadService(null, plans, null),
+        bookings,
+    });
     return {
         preview: () => routes.preview(REQ, { bundleVersionId: ORGANISER.id }),
         /** What the store is told of the add-on, beside its price. */

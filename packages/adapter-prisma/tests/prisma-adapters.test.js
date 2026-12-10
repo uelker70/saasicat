@@ -466,7 +466,8 @@ describe('PrismaSubscriptionRepository', () => {
         assert.equal(await repo.findByTenantId('other'), null);
     });
 
-    test('findByTenantIdLocked takes the FOR UPDATE lock inside the tx', async () => {
+    // @requirement SC-COMP-022 — A subscription's lock keeps out another holder, not a write that only refers to it
+    test('findByTenantIdLocked takes the FOR NO KEY UPDATE lock inside the tx', async () => {
         const p = fakePrisma();
         p.state.subscriptionsByTenant.set('t1', subscriptionRow());
         p.state.planVersionsById.set('pv-1', planVersionRow());
@@ -475,7 +476,7 @@ describe('PrismaSubscriptionRepository', () => {
         const record = await repo.findByTenantIdLocked('t1', p);
         assert.equal(record.tenantId, 't1');
         assert.equal(p.calls.queryRaw.length, 1);
-        assert.match(p.calls.queryRaw[0].sql, /FOR UPDATE/);
+        assert.match(p.calls.queryRaw[0].sql, /FOR NO KEY UPDATE/);
         assert.deepEqual(p.calls.queryRaw[0].values, ['t1']);
     });
 

@@ -9,7 +9,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTenantSubscriptionBundlesController } from '../dist/billing/index.js';
+import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 
 const REQ = { user: { tenantId: 't1' } };
 
@@ -42,7 +42,6 @@ function buildSub(overrides = {}) {
 const NOTHING_AHEAD = { of: async () => [] };
 
 function buildController({ contractFreeze = null, charges = null, sub = buildSub() } = {}) {
-    const Ctrl = buildTenantSubscriptionBundlesController();
     const serviceCalls = [];
     const service = {
         addBundleToSubscription: async (input) => {
@@ -58,15 +57,15 @@ function buildController({ contractFreeze = null, charges = null, sub = buildSub
             return { id: input.subscriptionBundleId, canceledAt: null };
         },
     };
-    const ctrl = new Ctrl(
+    const ctrl = subscriptionBundleRoutes({
         service,
-        {},
-        { findForTenant: async () => sub },
-        (req) => req.user?.tenantId ?? null,
+        previewService: {},
+        subscriptionUsage: { findForTenant: async () => sub },
+        tenantIdResolver: (req) => req.user?.tenantId ?? null,
         contractFreeze,
         charges,
-        NOTHING_AHEAD,
-    );
+        plansAhead: NOTHING_AHEAD,
+    });
     return { ctrl, serviceCalls };
 }
 
@@ -156,23 +155,21 @@ test('freeze error is non-fatal — the mutation result still comes back', async
 
 test('a failed mutation triggers no freeze', async () => {
     const freezeCalls = [];
-    const Ctrl = buildTenantSubscriptionBundlesController();
-    const ctrl = new Ctrl(
-        {
+    const ctrl = subscriptionBundleRoutes({
+        service: {
             addBundleToSubscription: async () => {
                 throw new Error('422 BUNDLE_INCOMPATIBLE_WITH_PLAN');
             },
         },
-        {},
-        { findForTenant: async () => buildSub() },
-        (req) => req.user?.tenantId ?? null,
-        {
+        previewService: {},
+        subscriptionUsage: { findForTenant: async () => buildSub() },
+        tenantIdResolver: (req) => req.user?.tenantId ?? null,
+        contractFreeze: {
             assertPartyFor: async () => {},
             freezeOnPlanChange: async (...args) => freezeCalls.push(args),
         },
-        null,
-        NOTHING_AHEAD,
-    );
+        plansAhead: NOTHING_AHEAD,
+    });
     await assert.rejects(
         () => ctrl.add(REQ, { bundleVersionId: 'bv-1' }),
         /BUNDLE_INCOMPATIBLE_WITH_PLAN/,

@@ -12,7 +12,6 @@ import {
     SubscriptionBundlesService,
     TenantAdminGuard,
     VersionNoticeCron,
-    buildTenantSubscriptionBundlesController,
     bundleRetirementReach,
 } from '../dist/billing/index.js';
 import {
@@ -32,6 +31,7 @@ import {
     subscriptionOf,
     toldOfAPlanRetirementOntoPro,
 } from './helpers/add-on-retirement-fixtures.js';
+import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 describe('an installation that retires add-on versions', () => {
@@ -1445,7 +1445,6 @@ describe('reinstating a booking of a version being retired', () => {
  * `bundleSwitches`; t1's booking as `booking` says.
  */
 function routeOver(bundleRetirements, booking = {}, bundleSwitches = null, subscription = {}) {
-    const Ctrl = buildTenantSubscriptionBundlesController();
     const calls = [];
     const service = {
         listForSubscription: async () => [
@@ -1460,18 +1459,20 @@ function routeOver(bundleRetirements, booking = {}, bundleSwitches = null, subsc
         cancelBundleFromSubscription: async (input) => (calls.push(['cancel', input]), {}),
         reactivateBundle: async (input) => (calls.push(['reactivate', input]), {}),
     };
-    const ctrl = new Ctrl(
+    const ctrl = subscriptionBundleRoutes({
         service,
-        { previewCancel: async (_ctx, input) => (calls.push(['previewCancel', input]), {}) },
-        { findForTenant: async () => subscriptionOf('t1', subscription).subscription },
-        () => 't1',
-        null,
-        null,
-        { of: async () => [] },
+        previewService: {
+            previewCancel: async (_ctx, input) => (calls.push(['previewCancel', input]), {}),
+        },
+        subscriptionUsage: {
+            findForTenant: async () => subscriptionOf('t1', subscription).subscription,
+        },
+        tenantIdResolver: () => 't1',
+        plansAhead: { of: async () => [] },
         bundleRetirements,
         bundleSwitches,
-    );
-    return { ctrl, calls, Ctrl };
+    });
+    return { ctrl, calls, Ctrl: ctrl.constructor };
 }
 
 const REQ = { user: { tenantId: 't1', sub: 'user-1' } };

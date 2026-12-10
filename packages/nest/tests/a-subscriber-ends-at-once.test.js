@@ -990,7 +990,8 @@ describe('ending a booking at once', () => {
         assert.deepEqual(calls[2], [
             'cancelBooking',
             'sb-t1',
-            { canceledAt: NOW, canceledEffectiveAt: NOW },
+            // Ended whatever version it is on: an end at once is decided for none.
+            { canceledAt: NOW, canceledEffectiveAt: NOW, whileOn: undefined },
         ]);
         assert.deepEqual(kinds(calls), [
             'assertParty',
@@ -1016,7 +1017,7 @@ describe('ending a booking at once', () => {
         assert.deepEqual(calls[2], [
             'endBookingNow',
             'sb-t1',
-            { at: NOW, expectedCanceledEffectiveAt: declared },
+            { at: NOW, expectedCanceledEffectiveAt: declared, whileOn: undefined },
         ]);
     });
 

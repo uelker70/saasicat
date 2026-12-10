@@ -94,7 +94,7 @@ export type PersistenceProvider<T> =
  *
  * These flags describe the ADAPTER + DATABASE combination, not the abstract
  * ORM: an adapter may set `pessimisticLocking: false` when it targets a
- * backend without `SELECT ... FOR UPDATE` semantics.
+ * backend that cannot hold a row lock for the rest of a transaction.
  */
 export interface PersistenceCapabilities {
     /**
@@ -105,8 +105,11 @@ export interface PersistenceCapabilities {
     transactions: boolean;
     /**
      * `SubscriptionRepository.findByTenantIdLocked` takes a row lock
-     * (`SELECT ... FOR UPDATE`) that serializes concurrent transactions on
-     * the same tenant. Required for the transactional `enforceLimit()` path.
+     * (`SELECT ... FOR NO KEY UPDATE`) that serializes concurrent transactions
+     * on the same tenant. Required for the transactional `enforceLimit()` path,
+     * and for an add-on booking: a booking and the conclusion of a checkout
+     * offer for one tenant take that lock, so whichever comes second reads
+     * what the first wrote.
      */
     pessimisticLocking: boolean;
     /**

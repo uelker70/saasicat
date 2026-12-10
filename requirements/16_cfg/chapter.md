@@ -411,6 +411,7 @@ _Tested by:_
         - every rule fails in at least one probe
         - ${rule.id} renders a message a reader can act on
         - the capability rule names both capabilities it is missing
+        - the capability rule names the add-on booking where add-ons are booked, and only there
 - `packages/nest/tests/preflight.test.js`
     - formatPreflightReport
         - OK report contains OK checkmark

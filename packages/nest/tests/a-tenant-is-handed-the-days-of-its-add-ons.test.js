@@ -9,8 +9,8 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
-import { buildTenantSubscriptionBundlesController } from '../dist/billing/index.js';
 import { bookingOf, subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
+import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 
 const BERLIN = { timeZone: 'Europe/Berlin' };
 /** Midnight before 1 December in Berlin: 30 November in UTC. */
@@ -19,7 +19,6 @@ const REQ = { user: { tenantId: 't1', sub: 'user-1' } };
 
 /** The route over t1's subscription and one booking, reading days in `settings`' zone. */
 function routeIn(settings, booking = {}) {
-    const Ctrl = buildTenantSubscriptionBundlesController();
     const record = bookingOf('t1', {
         startedAt: MIDNIGHT_IN_BERLIN,
         minimumTermEndsAt: MIDNIGHT_IN_BERLIN,
@@ -50,24 +49,15 @@ function routeIn(settings, booking = {}) {
             takesEffectAt: MIDNIGHT_IN_BERLIN.toISOString(),
         }),
     };
-    return new Ctrl(
+    return subscriptionBundleRoutes({
         service,
-        previews,
-        { findForTenant: async () => subscriptionOf('t1').subscription },
-        () => 't1',
-        null,
-        null,
-        { of: async () => [] },
-        null,
-        null,
-        null,
-        switches,
-        null,
-        null,
-        null,
-        null,
+        previewService: previews,
+        subscriptionUsage: { findForTenant: async () => subscriptionOf('t1').subscription },
+        tenantIdResolver: () => 't1',
+        plansAhead: { of: async () => [] },
+        versionSwitches: switches,
         settings,
-    );
+    });
 }
 
 const AROUND_MIDNIGHT = { until: '2026-11-30', from: '2026-12-01' };

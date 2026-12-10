@@ -697,7 +697,12 @@ const RULE_SPECS: readonly RuleSpec[] = [
             'the entitlement stack needs a store that can do ' +
             `${list(absent(entitlementCapabilities(c)))}, and the persistence bundle declares ` +
             'it cannot. `enforceLimit()` reads a counter and writes it back; without a ' +
-            'transaction and a row lock two concurrent requests both pass the limit.',
+            'transaction and a row lock two concurrent requests both pass the limit.' +
+            (c.options.subscriptionBundles
+                ? ' An add-on booking is written under the same lock, which the conclusion ' +
+                  'of a checkout offer takes before it reads the add-ons running; without ' +
+                  'it a booking can land beside a contract that does not name it.'
+                : ''),
         // `PersistenceCapabilityError` carries `code:
         // 'PERSISTENCE_CAPABILITY_MISSING'`, which is a machine-readable part
         // of the published contract rather than prose. Raising it through the

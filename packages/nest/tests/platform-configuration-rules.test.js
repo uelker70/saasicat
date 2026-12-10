@@ -475,6 +475,57 @@ describe('every rule can actually fail', () => {
         );
         assert.match(messageOf(rule, PROBES[2]), /transactions, pessimistic locking/);
     });
+
+    test('the capability rule names the add-on booking where add-ons are booked, and only there', () => {
+        const [rule] = PLATFORM_RULES.filter(
+            (r) => r.id === 'entitlement.requires-transactional-persistence',
+        );
+        const booking = /An add-on booking is written under the same lock/;
+        const withAddOns = {
+            ...PROBES[2],
+            options: { ...PROBES[2].options, subscriptionBundles: true },
+        };
+        assert.match(messageOf(rule, withAddOns), booking);
+        assert.doesNotMatch(messageOf(rule, PROBES[2]), booking);
+    });
+});
+
+// @requirement SC-COMP-023 — An installation that books add-ons does not start on a store that cannot lock
+describe('an installation that books add-ons and enforces no limit itself', () => {
+    /** Add-on bookings and the tenant billing they need, on a bundle that can do `capabilities`. */
+    const bookingOn = (capabilities) => ({
+        options: {
+            planCatalog: MINIMAL_CATALOG,
+            controller: { guards: [] },
+            tenantBilling: {},
+            subscriptionBundles: {},
+            persistence: { core: {}, entitlement: {}, capabilities },
+        },
+        adapters: CORE_ADAPTERS,
+    });
+    const refusedAtStart = (c) =>
+        findViolations(c).some((v) => v.id === 'entitlement.requires-transactional-persistence');
+
+    test('does not start on a store that cannot lock a row', () => {
+        assert.equal(
+            refusedAtStart(bookingOn({ transactions: true, pessimisticLocking: false })),
+            true,
+        );
+    });
+
+    test('nor on one that cannot run a transaction', () => {
+        assert.equal(
+            refusedAtStart(bookingOn({ transactions: false, pessimisticLocking: true })),
+            true,
+        );
+    });
+
+    test('is not refused for its store on one that can do both', () => {
+        assert.equal(
+            refusedAtStart(bookingOn({ transactions: true, pessimisticLocking: true })),
+            false,
+        );
+    });
 });
 
 // @requirement SC-CFG-037 — An installation whose plans live in the database reads its settings from the file

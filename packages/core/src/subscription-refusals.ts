@@ -45,6 +45,16 @@ export function subscriptionBundleAlreadyCancelled(
     });
 }
 
+/**
+ * The booking to end stands elsewhere than its caller read it: another request
+ * moved it to another version, or scheduled or cleared a switch, first.
+ */
+export function subscriptionBundleMovedMeanwhile(subscriptionBundleId: string): PersistenceRefusal {
+    return refusal(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, 'moved', {
+        subscriptionBundleId,
+    });
+}
+
 /** No contract of the tenant named carries the id. */
 export function subscriptionContractGone(contractId: string): PersistenceRefusal {
     return refusal(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NOT_FOUND, 'gone', { contractId });

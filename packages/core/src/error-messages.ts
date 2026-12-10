@@ -163,6 +163,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     BUNDLE_COVERED_ON_UPCOMING_PLAN:
         'From {from}, when the subscription changes, every feature of {bundleName} is included in {coveredBy}. Booking it would mean paying for them twice.',
     SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED: 'This bundle booking is already cancelled.',
+    SUBSCRIPTION_BUNDLE_VERSION_MOVED:
+        'This bundle booking has moved to another version, or its version switch has changed, meanwhile, so it was not ended.',
     SUBSCRIPTION_BUNDLE_NOT_CANCELLED:
         "SubscriptionBundle '{subscriptionBundleId}' is not cancelled.",
     SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE:

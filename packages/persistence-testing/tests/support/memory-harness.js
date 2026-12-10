@@ -110,8 +110,10 @@ import {
     paymentMethodTypesInUseOf,
     subscriberPaymentMethodColumns,
     toSubscriberChargeRecord,
+    bookingIsStillOn,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
+    subscriptionBundleMovedMeanwhile,
     subscriptionContractGone,
     contractInsideWindow,
     subscriptionGone,
@@ -228,15 +230,26 @@ export function createMemoryHarness() {
         subscriberShrinks: [],
     });
 
+    // Bookings written on a transaction, by transaction: seen on it, and by
+    // everyone else only once it commits — what the database's isolation
+    // gives the adapters, and what a caller holding the subscription lock
+    // relies on. The other tables are not isolated here; no scenario reads
+    // them from outside a transaction that has written them.
+    const uncommittedBookings = new Map();
     let transactionCounter = 0;
     const transactionRunner = {
         async run(fn) {
             const snapshot = structuredClone(state);
+            const tx = { memoryTx: ++transactionCounter };
             try {
-                return await fn({ memoryTx: ++transactionCounter });
+                const result = await fn(tx);
+                state.subscriptionBundles.push(...(uncommittedBookings.get(tx.memoryTx) ?? []));
+                return result;
             } catch (err) {
                 state = snapshot;
                 throw err;
+            } finally {
+                uncommittedBookings.delete(tx.memoryTx);
             }
         },
     };
@@ -276,6 +289,11 @@ export function createMemoryHarness() {
                 status: row.status,
                 canceledAt: row.canceledAt ?? null,
                 canceledEffectiveAt: row.canceledEffectiveAt ?? null,
+                billingWindow: {
+                    billingCycle: row.billingCycle,
+                    currentPeriodStart: row.currentPeriodStart ?? null,
+                    currentPeriodEnd: row.currentPeriodEnd ?? null,
+                },
                 customLimits: readCustomLimits(row.customLimits).limits,
                 planVersionId: row.planVersionId,
                 planVersion: { planId: pv.planId, quotas: pv.quotas, features: pv.features },
@@ -828,7 +846,7 @@ export function createMemoryHarness() {
     // commit to is decided above it, and an adapter that decided any of it
     // would stop being interchangeable with the ones that do not.
     const subscriptionBundleRepository = {
-        async add(data) {
+        async add(data, tx) {
             const row = {
                 id: nextId('sb'),
                 subscriptionId: data.subscriptionId,
@@ -845,7 +863,12 @@ export function createMemoryHarness() {
                 canceledAt: null,
                 canceledEffectiveAt: null,
             };
-            state.subscriptionBundles.push(row);
+            if (tx) {
+                const written = uncommittedBookings.get(tx.memoryTx) ?? [];
+                uncommittedBookings.set(tx.memoryTx, [...written, row]);
+            } else {
+                state.subscriptionBundles.push(row);
+            }
             return toSubscriptionBundleRecord(row);
         },
         async listBySubscription(subscriptionId) {
@@ -854,8 +877,11 @@ export function createMemoryHarness() {
                 .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())
                 .map(toSubscriptionBundleRecord);
         },
-        async findById(id) {
-            const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
+        async findById(id, tx) {
+            const uncommitted = tx ? (uncommittedBookings.get(tx.memoryTx) ?? []) : [];
+            const row = [...state.subscriptionBundles, ...uncommitted].find(
+                (candidate) => candidate.id === id,
+            );
             return row ? toSubscriptionBundleRecord(row) : null;
         },
         async listOfVersion(bundleVersionId) {
@@ -867,8 +893,9 @@ export function createMemoryHarness() {
                 )
                 .map(toSubscriptionBundleRecord);
         },
-        async listActiveBySubscription(subscriptionId, now = new Date()) {
-            return state.subscriptionBundles
+        async listActiveBySubscription(subscriptionId, now = new Date(), tx) {
+            const uncommitted = tx ? (uncommittedBookings.get(tx.memoryTx) ?? []) : [];
+            return [...state.subscriptionBundles, ...uncommitted]
                 .filter(
                     (row) =>
                         row.subscriptionId === subscriptionId &&
@@ -876,23 +903,26 @@ export function createMemoryHarness() {
                 )
                 .map(toSubscriptionBundleRecord);
         },
-        async cancel(id, { canceledAt, canceledEffectiveAt }) {
+        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn }) {
             // Refuses an already-cancelled booking, as the port says and both
             // real adapters now do. A reference implementation that is lenient
             // where they are strict is not a reference.
             const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
             if (!row) throw subscriptionBundleGone(id);
             if (row.canceledAt !== null) throw subscriptionBundleAlreadyCancelled(id);
+            if (whileOn && !bookingIsStillOn(row, whileOn))
+                throw subscriptionBundleMovedMeanwhile(id);
             row.canceledAt = canceledAt;
             row.canceledEffectiveAt = canceledEffectiveAt;
             return toSubscriptionBundleRecord(row);
         },
-        async endNow(id, { at, expectedCanceledEffectiveAt }) {
+        async endNow(id, { at, expectedCanceledEffectiveAt, whileOn }) {
             const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
             if (
                 !row ||
                 row.canceledEffectiveAt === null ||
-                row.canceledEffectiveAt.getTime() !== expectedCanceledEffectiveAt.getTime()
+                row.canceledEffectiveAt.getTime() !== expectedCanceledEffectiveAt.getTime() ||
+                (whileOn && !bookingIsStillOn(row, whileOn))
             ) {
                 return null;
             }

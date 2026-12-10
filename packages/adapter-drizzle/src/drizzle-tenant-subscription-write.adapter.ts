@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNull, type Column, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, type SQL } from 'drizzle-orm';
 import type {
     ApplyOnboardingSelectionInput,
     CancelSubscriptionInput,
@@ -31,6 +31,7 @@ import {
     subscriptionGone,
 } from '@saasicat/core';
 import { DRIZZLE_DB_TOKEN, type DrizzleClient, resolveDb } from './client.js';
+import { columnIs } from './column-is.js';
 import { DrizzlePlanRepository } from './drizzle-plan.repository.js';
 import { subscriptions } from './schema.js';
 
@@ -540,9 +541,4 @@ function takesBookingsAt(
 /** `= NULL` is never true in SQL — an expected-null claim needs `IS NULL`. */
 function canceledAtIs(expected: Date | null): SQL {
     return columnIs(subscriptions.canceledAt, expected);
-}
-
-/** A column as the caller read it: `null` claims a row where it is empty. */
-function columnIs(column: Column, expected: string | number | Date | null): SQL {
-    return expected === null ? isNull(column) : eq(column, expected);
 }

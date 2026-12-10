@@ -313,9 +313,9 @@ suite is binding.**
 
 1. **Quota enforcement is serialized per tenant.**
    `SubscriptionRepository.findByTenantIdLocked(tenantId, tx)` takes a row
-   lock (`SELECT … FOR UPDATE`) so concurrent `enforceLimit()` transactions
-   on the same tenant execute their count-then-insert sections one after the
-   other. No lock → no transactional quota guarantee.
+   lock (`SELECT … FOR NO KEY UPDATE`) so concurrent `enforceLimit()`
+   transactions on the same tenant execute their count-then-insert sections
+   one after the other. No lock → no transactional quota guarantee.
 2. **Promo slot reservation is atomic.** `PromoCodeRepository.claimSlot`
    increments `redemptionsCount` only while
    `status = 'ACTIVE' AND (maxRedemptions IS NULL OR redemptionsCount +
@@ -534,6 +534,23 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     `forgetRecipients` keeps `recipientCount` — counted from `recipients` where
     it was never written — and a notice confirmed after its recipients were
     forgotten keeps its count and no recipients.
+27. **An add-on booking and a conclusion are serialized per tenant.** An add-on
+    booking, the withdrawal of a cancellation and the conclusion of a checkout
+    offer take the lock of invariant 1 (`SC-BUN-083`).
+    `SubscriptionBundleRepository.add`, `reactivate` and `findById` write and
+    read on the transaction they are given, so a booking stands or falls with
+    the transaction that holds the lock, and the next holder sees it only once
+    that commits. The lock is `FOR NO KEY UPDATE`: a second holder and a write
+    of the subscription's row wait for it, while a write that only refers to the
+    row through a foreign key — a booking stored without the lock, a promo code
+    redemption — does not (`SC-COMP-022`).
+28. **An end decided for a version is written only on it.**
+    `SubscriptionBundleRepository.cancel` and `endNow` take the version and the
+    switch the caller read the booking on (`whileOn`) into the condition of
+    their write: where the booking stands elsewhere, `cancel` refuses with
+    `subscriptionBundleMovedMeanwhile` — after `subscriptionBundleGone` and
+    `subscriptionBundleAlreadyCancelled` — and `endNow` answers null. Without
+    `whileOn` the version does not matter (`SC-BUN-084`).
 
 ## Capability requirements
 
@@ -542,6 +559,7 @@ Adapters declare `PersistenceCapabilities`; the platform fail-fasts at boot:
 | Platform feature                              | Requires                                                                     |
 | --------------------------------------------- | ---------------------------------------------------------------------------- |
 | `SaaSiCatModule` entitlement (`enforceLimit`) | `transactions`, `pessimisticLocking`                                         |
+| Add-on bookings (`subscriptionBundles`)       | `transactions`, `pessimisticLocking`                                         |
 | Promo redemption flow                         | `transactions` (atomic `claimSlot` is part of the port contract)             |
 | SuperAdmin over RLS-protected tables          | `rowLevelSecurity` integration (informational; policies stay consumer-owned) |
 | —                                             | `advisoryLocks` required by no platform path today                           |

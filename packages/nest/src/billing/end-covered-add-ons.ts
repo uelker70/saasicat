@@ -14,7 +14,9 @@ import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs
 import {
     BILLING_ERROR_CODES,
     addOnEndedByChangeSubjectOf,
+    bookingIsStillOn,
     type AddOnEndedBy,
+    type BookingVersionRead,
     type AddOnEndedByChangeNotice,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
@@ -44,22 +46,6 @@ export interface CoveredAddOn {
      * or with another switch, has moved since, and is not ended.
      */
     readonly readOn?: BookingVersionRead;
-}
-
-/** What a booking was read on: its version, and the switch it has scheduled. */
-export type BookingVersionRead = Pick<
-    SubscriptionBundleRecord,
-    'bundleVersionId' | 'pendingBundleVersionId' | 'pendingVersionEffectiveAt'
->;
-
-/** Whether `booking` is still on what `read` says it was read on. */
-function stillOn(booking: SubscriptionBundleRecord, read: BookingVersionRead): boolean {
-    return (
-        booking.bundleVersionId === read.bundleVersionId &&
-        (booking.pendingBundleVersionId ?? null) === (read.pendingBundleVersionId ?? null) &&
-        (booking.pendingVersionEffectiveAt?.getTime() ?? null) ===
-            (read.pendingVersionEffectiveAt?.getTime() ?? null)
-    );
 }
 
 /** An add-on asked for, and its booking as read, or null where the store holds none. */
@@ -128,9 +114,12 @@ export class CoveredAddOnEndService {
      * One that began after `at` ends when it began, never before (`endOf`).
      * A booking ended meanwhile, cancelled or removed since, no longer one
      * the store can bring forward, or moved off the version it was decided on
-     * (`CoveredAddOn.readOn`) is not ended and named in `changed`, and no end
-     * of it is recorded; what to do with the ones that did end is the
-     * caller's — the change is one whole.
+     * (`CoveredAddOn.readOn`) is not ended and named in `changed`; what to do
+     * with the ones that did end is the caller's — the change is one whole.
+     * Where it had moved before the bookings were read, no end of it is
+     * recorded; where it moves between that read and its end, the store
+     * refuses the end (`whileOn`) and the record stays, crediting nothing:
+     * the account credits an end only where the booking ends at its moment.
      *
      * Never throws for a store. Where reading the bookings or recording the
      * ends fails, nothing is ended; where ending one fails (`endBookingAt`
@@ -145,10 +134,14 @@ export class CoveredAddOnEndService {
         const changed: string[] = [];
         try {
             // Read last before anything is written: a booking whose version
-            // moved since the end was decided is left to be decided afresh.
+            // moved since the end was decided is left to be decided afresh,
+            // with nothing recorded of it. A move landing after this read is
+            // caught by the end itself, which the store writes only while the
+            // booking stands where it was decided (`whileOn`).
             found = (await this.find(asked.addOns, subscriptionId)).filter((one) => {
                 const { addOn, booking } = one;
-                if (!booking || !addOn.readOn || stillOn(booking, addOn.readOn)) return true;
+                if (!booking || !addOn.readOn || bookingIsStillOn(booking, addOn.readOn))
+                    return true;
                 changed.push(addOn.subscriptionBundleId);
                 return false;
             });
@@ -165,7 +158,9 @@ export class CoveredAddOnEndService {
             let endedNow: boolean;
             try {
                 endedNow =
-                    booking !== null && read !== null && (await this.endOne(booking, read.endedAt));
+                    booking !== null &&
+                    read !== null &&
+                    (await this.endOne(booking, read.endedAt, addOn.readOn));
             } catch (error) {
                 return { ended, changed, stoppedBy: { error } };
             }
@@ -205,11 +200,15 @@ export class CoveredAddOnEndService {
         }));
     }
 
-    private async endOne(booking: SubscriptionBundleRecord, at: Date): Promise<boolean> {
+    private async endOne(
+        booking: SubscriptionBundleRecord,
+        at: Date,
+        whileOn: BookingVersionRead | undefined,
+    ): Promise<boolean> {
         if (booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= at) return false;
         const declared = declaredEndOf(booking);
         if (declared && !canBringForward(this.bookings!, booking)) return false;
-        return endBookingAt(this.bookings!, booking, declared, at);
+        return endBookingAt(this.bookings!, booking, declared, at, { whileOn });
     }
 
     /** Records the end of each booking found, before any ends. */

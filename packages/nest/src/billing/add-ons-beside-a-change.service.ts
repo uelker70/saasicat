@@ -430,7 +430,7 @@ export class AddOnsBesideAChangeService {
         if (booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= at) return true;
         const declared = declaredEndOf(booking);
         if (declared && !canBringForward(this.bookings!, booking)) return false;
-        return endBookingAt(this.bookings!, booking, declared, at, now);
+        return endBookingAt(this.bookings!, booking, declared, at, { canceledAt: now });
     }
 
     /**

@@ -982,6 +982,7 @@ for (const way of ['switch', 'move']) {
         });
     });
 
+    // @requirement SC-BUN-084 — An add-on ends on its date only on the version and the switch the run decided for
     describe(`${what}, moved by the tenant while the run decides`, () => {
         test('ends nothing where the tenant moves the booking onto another version after the run read it, and the next run decides afresh', async (t) => {
             const world = await aTenant(t, { way });
@@ -1015,6 +1016,57 @@ for (const way of ['switch', 'move']) {
                 endsAtTheDate(world.booking);
             }
         });
+
+        for (const [writes, archive] of [
+            ['cancel', {}],
+            ['endNow', { canceledAt: JANUARY, canceledEffectiveAt: MARCH }],
+        ]) {
+            test(`ends nothing and credits nothing where the tenant moves the booking onto another version as the run writes its end (${writes}), and the next run decides afresh`, async (t) => {
+                const world = await aTenant(t, { way, archive });
+                const { account, booking } = world;
+                const declared = cancellationOf(booking);
+                rollIntoFebruary(account);
+                await world.charge(at('2027-02-01T00:05:00.000Z'));
+                const write = world.store[writes];
+                let tenantMoved = false;
+                // The tenant's own move, landing after the run read the
+                // booking and recorded its end, as the run writes the end.
+                world.store[writes] = async (...args) => {
+                    if (!tenantMoved) {
+                        tenantMoved = true;
+                        await world.store.moveToVersion(
+                            booking.id,
+                            ADD_ONS.archive.id,
+                            ARCHIVE_2_CALENDAR.id,
+                        );
+                    }
+                    return write(...args);
+                };
+
+                assert.deepEqual(await world.run(), madeNone(way));
+                await world.charge(at('2027-02-01T00:20:00.000Z'));
+
+                assert.ok(tenantMoved, 'the run never wrote the end');
+                assert.equal(booking.bundleVersionId, ARCHIVE_2_CALENDAR.id);
+                assert.deepEqual(cancellationOf(booking), declared);
+                assert.deepEqual(
+                    ends(account),
+                    [[booking.id, THE_DATE.toISOString()]],
+                    'the end is recorded before it is written',
+                );
+                assert.ok(
+                    !namesTheEnd(await contractNow(account), booking),
+                    'a contract names an end that was not written',
+                );
+                assert.deepEqual(credits(account), []);
+                assert.deepEqual(world.audited, []);
+                if (way === 'switch') {
+                    assert.equal(booking.pendingBundleVersionId, ARCHIVE_2.id);
+                    await world.run(at('2027-02-01T00:30:00.000Z'));
+                    endsAtTheDate(booking);
+                }
+            });
+        }
     });
 }
 

@@ -1,0 +1,56 @@
+// The tenant's add-on routes as `SubscriptionBundleModule` composes them, over
+// the ports a test names, and the lock they book under.
+
+import { BookingLock, buildTenantSubscriptionBundlesController } from '../../dist/billing/index.js';
+
+/** A transaction runner for a store with no connections: the work runs at once, on a context of its own. */
+const AT_ONCE = { run: (work) => work({}) };
+
+/** A booking store that holds no booking. */
+const NO_BOOKINGS = { listActiveBySubscription: async () => [] };
+
+/**
+ * The lock over the subscription the routes read (`ports.subscriptionUsage`)
+ * and the bookings in `ports.bookings`, or none: a real `BookingLock`, whose
+ * transaction excludes nobody. A test that races two writers builds its own
+ * and hands it in as `ports.bookingLock`.
+ */
+export function bookingLockOver(ports) {
+    const subscriptionOf = (tenantId) => ports.subscriptionUsage.findForTenant(tenantId);
+    return new BookingLock(
+        AT_ONCE,
+        { findByTenantId: subscriptionOf, findByTenantIdLocked: subscriptionOf },
+        ports.bookings ?? NO_BOOKINGS,
+    );
+}
+
+/**
+ * The add-on routes over `ports`, each named as the controller's constructor
+ * names it. A port left out is absent, as where the application wires none;
+ * the lock, which the module always provides, is `bookingLockOver(ports)`
+ * where the test names none.
+ */
+export function subscriptionBundleRoutes(ports) {
+    const Routes = buildTenantSubscriptionBundlesController();
+    return new Routes(
+        ports.service,
+        ports.previewService,
+        ports.subscriptionUsage,
+        ports.tenantIdResolver,
+        ports.contractFreeze,
+        ports.charges,
+        ports.plansAhead,
+        ports.bundleRetirements,
+        ports.bundleSwitches,
+        ports.versionOffers,
+        ports.versionSwitches,
+        ports.auditService,
+        ports.userIdResolver,
+        ports.userEmailResolver,
+        ports.auditContextResolver,
+        ports.settings,
+        ports.addOnBookings,
+        ports.listTaxes,
+        ports.bookingLock ?? bookingLockOver(ports),
+    );
+}

@@ -4,7 +4,12 @@
 // subscription store that writes what a change binds. Shared by the tests of
 // each way a change ends the add-ons it includes.
 
-import { subscriptionBundleAlreadyCancelled, subscriptionBundleGone } from '@saasicat/core';
+import {
+    bookingIsStillOn,
+    subscriptionBundleAlreadyCancelled,
+    subscriptionBundleGone,
+    subscriptionBundleMovedMeanwhile,
+} from '@saasicat/core';
 
 import {
     SubscriptionContractFreezeService,
@@ -166,12 +171,16 @@ export function bookingStore(
                 .filter((one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > asOf)
                 .map((one) => ({ ...one })),
         findById: async (id) => find(id),
-        async cancel(id, { canceledAt, canceledEffectiveAt }) {
+        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn }) {
             if (refused[id]) throw refused[id](id);
             if (fails[id]) throw fails[id];
-            // Claimed only while uncancelled, as the adapters claim it.
+            // Claimed only while uncancelled and where it was read, as the
+            // adapters claim it.
             if (!find(id)) throw subscriptionBundleGone(id);
             if (find(id).canceledAt !== null) throw subscriptionBundleAlreadyCancelled(id);
+            if (whileOn && !bookingIsStillOn(find(id), whileOn)) {
+                throw subscriptionBundleMovedMeanwhile(id);
+            }
             Object.assign(find(id), { canceledAt, canceledEffectiveAt });
             writes.push(['cancel', id, canceledAt, canceledEffectiveAt]);
             tick();
@@ -189,11 +198,12 @@ export function bookingStore(
         },
     };
     if (endNow) {
-        store.endNow = async (id, { at, expectedCanceledEffectiveAt }) => {
+        store.endNow = async (id, { at, expectedCanceledEffectiveAt, whileOn }) => {
             const booking = find(id);
             if (
                 moved.includes(id) ||
-                !same(booking.canceledEffectiveAt, expectedCanceledEffectiveAt)
+                !same(booking.canceledEffectiveAt, expectedCanceledEffectiveAt) ||
+                (whileOn && !bookingIsStillOn(booking, whileOn))
             ) {
                 return null;
             }

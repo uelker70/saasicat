@@ -4,7 +4,9 @@ import {
     pendingAgreementColumns,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
+    subscriptionBundleMovedMeanwhile,
     toSubscriptionBundleRecord,
+    type BookingVersionRead,
     type CancelSubscriptionBundleData,
     type CanonicalSubscriptionBundleRow,
     type ContractAgreement,
@@ -132,6 +134,7 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
             where: {
                 id: subscriptionBundleId,
                 canceledEffectiveAt: input.expectedCanceledEffectiveAt,
+                ...standingOn(input.whileOn),
             },
             data: { canceledAt: input.at, canceledEffectiveAt: input.at },
         });
@@ -160,8 +163,11 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         return count === 0 ? null : this.findById(subscriptionBundleId);
     }
 
-    async findById(subscriptionBundleId: string): Promise<SubscriptionBundleRecord | null> {
-        const row = await this.db().subscriptionBundle.findUnique({
+    async findById(
+        subscriptionBundleId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null> {
+        const row = await this.db(tx).subscriptionBundle.findUnique({
             where: { id: subscriptionBundleId },
         });
         return row ? toSubscriptionBundleRecord(row) : null;
@@ -182,8 +188,11 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         return rows.map(toSubscriptionBundleRecord);
     }
 
-    async add(data: CreateSubscriptionBundleData): Promise<SubscriptionBundleRecord> {
-        const row = await this.db().subscriptionBundle.create({
+    async add(
+        data: CreateSubscriptionBundleData,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord> {
+        const row = await this.db(tx).subscriptionBundle.create({
             data: {
                 subscriptionId: data.subscriptionId,
                 bundleVersionId: data.bundleVersionId,
@@ -213,7 +222,7 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         // said this method throws on an already-cancelled booking; until now
         // neither adapter did.
         const { count } = await this.db().subscriptionBundle.updateMany({
-            where: { id: subscriptionBundleId, canceledAt: null },
+            where: { id: subscriptionBundleId, canceledAt: null, ...standingOn(data.whileOn) },
             data: {
                 canceledAt: data.canceledAt,
                 canceledEffectiveAt: data.canceledEffectiveAt,
@@ -222,15 +231,22 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         const row = await this.db().subscriptionBundle.findUnique({
             where: { id: subscriptionBundleId },
         });
-        // Nothing claimed: the row is gone, or another request cancelled it
-        // between the caller's read and this write. The read says which.
+        // Nothing claimed: the row is gone, or another request cancelled it or
+        // moved it between the caller's read and this write. The read says which.
         if (!row) throw subscriptionBundleGone(subscriptionBundleId);
-        if (count === 0) throw subscriptionBundleAlreadyCancelled(subscriptionBundleId);
+        if (count === 0) {
+            throw data.whileOn && row.canceledAt === null
+                ? subscriptionBundleMovedMeanwhile(subscriptionBundleId)
+                : subscriptionBundleAlreadyCancelled(subscriptionBundleId);
+        }
         return toSubscriptionBundleRecord(row);
     }
 
-    async reactivate(subscriptionBundleId: string): Promise<SubscriptionBundleRecord> {
-        const row = await this.db().subscriptionBundle.update({
+    async reactivate(
+        subscriptionBundleId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord> {
+        const row = await this.db(tx).subscriptionBundle.update({
             where: { id: subscriptionBundleId },
             data: { canceledAt: null, canceledEffectiveAt: null },
         });
@@ -248,4 +264,18 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
             },
         });
     }
+}
+
+/**
+ * The `WHERE` that holds a write to where the booking was read, or nothing
+ * where the caller did not say. A `null` here is Prisma's `IS NULL`, so a
+ * booking read without a switch matches only while it still has none.
+ */
+function standingOn(read: BookingVersionRead | undefined) {
+    if (!read) return {};
+    return {
+        bundleVersionId: read.bundleVersionId,
+        pendingBundleVersionId: read.pendingBundleVersionId ?? null,
+        pendingVersionEffectiveAt: read.pendingVersionEffectiveAt ?? null,
+    };
 }

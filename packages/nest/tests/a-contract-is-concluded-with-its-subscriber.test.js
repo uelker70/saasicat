@@ -17,7 +17,6 @@ import {
     SubscriptionContractFreezeService,
     TenantBillingController,
     TenantBillingModule,
-    buildTenantSubscriptionBundlesController,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../dist/billing/index.js';
@@ -34,6 +33,7 @@ import {
 } from '../dist/testing/index.js';
 import { invoicingPlatform, refusal } from './helpers/invoicing-platform.js';
 import { SUBSCRIBER_CATALOG, subscribersFor } from './helpers/subscribers.js';
+import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 
 const EFFECTIVE_FROM = new Date('2026-06-01T00:00:00.000Z');
@@ -361,7 +361,6 @@ describe('a change that ends in a contract asks for the subscriber before it is 
 
     /** The bundle routes, over a service that records what it was asked to do. */
     async function bundleRoutes() {
-        const Ctrl = buildTenantSubscriptionBundlesController();
         const calls = [];
         const service = {
             addBundleToSubscription: async (input) => {
@@ -377,15 +376,14 @@ describe('a change that ends in a contract asks for the subscriber before it is 
                 return { id: input.subscriptionBundleId };
             },
         };
-        const ctrl = new Ctrl(
+        const ctrl = subscriptionBundleRoutes({
             service,
-            {},
-            { findForTenant: async () => SUBSCRIPTION },
-            () => 'tenant-without',
-            await freezeForTenantWithout(),
-            null,
-            { of: async () => [] },
-        );
+            previewService: {},
+            subscriptionUsage: { findForTenant: async () => SUBSCRIPTION },
+            tenantIdResolver: () => 'tenant-without',
+            contractFreeze: await freezeForTenantWithout(),
+            plansAhead: { of: async () => [] },
+        });
         return { ctrl, calls };
     }
 

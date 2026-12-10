@@ -146,12 +146,19 @@ const YEARLY_BOOKING = {
 /** Records every `asOf` the service asks with, and every booking it changes. */
 function bundleRepository(bookings) {
     const askedAt = [];
+    const readOn = [];
+    const lockedOn = [];
     const changed = [];
+    const foundOn = [];
     return {
         askedAt,
+        readOn,
+        lockedOn,
         changed,
-        listActiveBySubscription: async (_id, asOf) => {
+        foundOn,
+        listActiveBySubscription: async (_id, asOf, tx) => {
             askedAt.push(asOf ?? null);
+            readOn.push(tx?.id ?? null);
             return bookings.filter(
                 (b) =>
                     b.canceledEffectiveAt === null ||
@@ -160,8 +167,11 @@ function bundleRepository(bookings) {
             );
         },
         listBySubscription: async () => bookings,
-        findById: async (id) => bookings.find((b) => b.id === id) ?? null,
-        add: async (input) => {
+        findById: async (id, tx) => {
+            foundOn.push(tx?.id ?? null);
+            return bookings.find((b) => b.id === id) ?? null;
+        },
+        add: async (input, tx) => {
             const booking = {
                 id: `sb-${bookings.length + 1}-new`,
                 canceledAt: null,
@@ -171,14 +181,16 @@ function bundleRepository(bookings) {
             };
             bookings.push(booking);
             changed.push(['add', input.bundleVersionId]);
+            if (tx) changed.push(['add on', tx.id]);
             return booking;
         },
         cancel: async (id, patch) => {
             changed.push(['cancel', id, patch.canceledEffectiveAt?.toISOString() ?? null]);
             return { ...bookings.find((b) => b.id === id), ...patch };
         },
-        reactivate: async (id) => {
+        reactivate: async (id, tx) => {
             changed.push(['reactivate', id]);
+            if (tx) changed.push(['reactivate on', tx.id]);
             return { ...bookings.find((b) => b.id === id), canceledAt: null };
         },
     };
@@ -211,9 +223,24 @@ const SUBSCRIPTION = {
     },
 };
 
-/** The persistence bundle a consumer hands in, with the booking repo inside it. */
+/** The subscription the entitlement path reads. */
+const readSubscription = async () => ({
+    ...SUBSCRIPTION,
+    tenantId: 't1',
+    quotas: { users: 8 },
+    features: ['CORE'],
+    canceledAt: null,
+    canceledEffectiveAt: null,
+});
+
+/**
+ * The persistence bundle a consumer hands in, with the booking repo inside it.
+ * Its runner opens one transaction per call, and its lock on a subscription is
+ * named in `repo.lockedOn` with the transaction it was taken on.
+ */
 function persistenceWith(repo) {
     const spec = {};
+    let opened = 0;
     return {
         capabilities: {
             transactions: true,
@@ -232,21 +259,18 @@ function persistenceWith(repo) {
             // What an installation without row policies binds: the preview's
             // limits are read through it.
             rlsBypass: { runWithBypass: (work) => work() },
-            transactionRunner: spec,
+            transactionRunner: { run: (work) => work({ id: `tx-${++opened}` }) },
         },
         entitlement: {
             subscriberRepository: { findByTenantId: async () => null },
             // Enough of the entitlement path for the preview to compute limits;
             // what this test is about is one level above it.
             subscriptionRepository: {
-                findByTenantId: async () => ({
-                    ...SUBSCRIPTION,
-                    tenantId: 't1',
-                    quotas: { users: 8 },
-                    features: ['CORE'],
-                    canceledAt: null,
-                    canceledEffectiveAt: null,
-                }),
+                findByTenantId: readSubscription,
+                findByTenantIdLocked: async (tenantId, tx) => {
+                    repo.lockedOn.push([tenantId, tx.id]);
+                    return readSubscription();
+                },
             },
             planVersionRepository: {
                 findActive: async () => ({
@@ -534,6 +558,7 @@ describe('an add-on booking that holds another whole, in a real container', () =
         await moduleRef.close();
     });
 
+    // @requirement SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
     test('the booking ends it at the moment the new add-on starts', async () => {
         const { moduleRef, repo } = await bootWithBookings([DMS_BOOKING]);
 
@@ -542,10 +567,20 @@ describe('an add-on booking that holds another whole, in a real container', () =
             { bundleVersionId: 'bv-premium' },
         );
 
+        assert.deepEqual(repo.lockedOn, [['t1', 'tx-1']]);
         assert.deepEqual(repo.changed, [
             ['add', 'bv-premium'],
+            ['add on', 'tx-1'],
             ['cancel', 'sb-dms', booked.startedAt.toISOString()],
         ]);
+        // Judged on what the lock's transaction reads: once the lock is
+        // taken, every read of the bookings running is on it.
+        const underTheLock = repo.readOn.slice(repo.readOn.indexOf('tx-1'));
+        assert.ok(underTheLock.length > 1, JSON.stringify(repo.readOn));
+        assert.deepEqual(
+            underTheLock,
+            underTheLock.map(() => 'tx-1'),
+        );
         await moduleRef.close();
     });
 });
@@ -651,6 +686,7 @@ describe('the add-on route acts only on the bookings of the subscription it serv
         await moduleRef.close();
     });
 
+    // @requirement SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
     test('its own booking it does reinstate', async () => {
         const { moduleRef, repo } = await bootWithBookings([
             { ...ANOTHER_SUBSCRIPTIONS_BOOKING, subscriptionId: 'sub-1' },
@@ -658,7 +694,12 @@ describe('the add-on route acts only on the bookings of the subscription it serv
 
         await bundleRoute(moduleRef).reactivate({ user: { tenantId: 't1' } }, 'sb-2');
 
-        assert.deepEqual(repo.changed, [['reactivate', 'sb-2']]);
+        assert.deepEqual(repo.lockedOn, [['t1', 'tx-1']]);
+        assert.equal(repo.foundOn.at(-1), 'tx-1', 'the booking was read beside the lock');
+        assert.deepEqual(repo.changed, [
+            ['reactivate', 'sb-2'],
+            ['reactivate on', 'tx-1'],
+        ]);
         await moduleRef.close();
     });
 });

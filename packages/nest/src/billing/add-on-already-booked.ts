@@ -4,6 +4,7 @@ import {
     type BundleVersionRow,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
+    type TransactionContext,
 } from '@saasicat/core';
 
 import type { AddOnAhead } from './add-on-fits-plan.js';
@@ -49,14 +50,19 @@ export function addOnAlreadyBooked(
  * compared against, and what the preview reads the plan's neighbours from. A
  * booking whose version cannot be read is left out rather than refused for: a
  * booked version cannot be deleted from the catalogue, so the row is broken,
- * and the tenant cannot repair it.
+ * and the tenant cannot repair it. Read on `tx` where given: a booking judged
+ * under the lock on its subscription reads there (`BookingLock`).
  */
 export async function runningBundleVersions(
     bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
     bundles: Pick<BundleRepository, 'findVersionById'>,
     subscriptionId: string,
+    tx?: TransactionContext,
 ): Promise<BundleVersionRow[]> {
-    return versionsOf(bundles, await bookings.listActiveBySubscription(subscriptionId));
+    return versionsOf(
+        bundles,
+        await bookings.listActiveBySubscription(subscriptionId, undefined, tx),
+    );
 }
 
 /**
@@ -106,15 +112,17 @@ export async function stayingBundleVersions(
  * what the refusal of a booking under a plan ahead counts beside that plan
  * (`WhatLiesAhead.staying`). That refusal asks of the day alone, as the
  * refusal of a booking held already does (`SC-BUN-082`) — it does not follow
- * a staying add-on onto the versions it is set to move to afterwards.
+ * a staying add-on onto the versions it is set to move to afterwards. Read
+ * on `tx` where given, as `runningBundleVersions` is.
  */
 export async function stayingBundleVersionsToday(
     bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
     bundles: Pick<BundleRepository, 'findVersionById'>,
     subscriptionId: string,
+    tx?: TransactionContext,
 ): Promise<StayingVersion[]> {
     const now = new Date();
-    const running = await bookings.listActiveBySubscription(subscriptionId, now);
+    const running = await bookings.listActiveBySubscription(subscriptionId, now, tx);
     const versions = await versionsOf(
         bundles,
         running

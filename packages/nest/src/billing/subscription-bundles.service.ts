@@ -35,6 +35,7 @@ import type {
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
     SubscriptionBundleView,
+    TransactionContext,
 } from '@saasicat/core';
 
 import type { BillingCalendar } from './billing-period.js';
@@ -352,8 +353,16 @@ export class SubscriptionBundlesService {
         return Object.fromEntries(entries.filter((entry) => entry !== null));
     }
 
+    /**
+     * Books `input`, judged against the bookings running as `tx` reads them,
+     * and written on it, where given: the route books under the lock on the
+     * subscription (`BookingLock`), and what it judges and writes is then what
+     * a conclusion waiting for that lock reads. Without `tx` — a seed, a test —
+     * on the store's own connection.
+     */
     async addBundleToSubscription(
         input: AddBundleToSubscriptionInput,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
         const bundleVersion = await this.bundles.findVersionById(input.bundleVersionId);
         if (!bundleVersion) {
@@ -366,7 +375,7 @@ export class SubscriptionBundlesService {
         const refusal = await this.bookingRefusal(
             bundleVersion,
             input,
-            await this.surroundingsOf(input),
+            await this.surroundingsOf(input, tx),
         );
         if (refusal) throw new UnprocessableEntityException(refusal);
 
@@ -399,23 +408,26 @@ export class SubscriptionBundlesService {
             input.parentEndsAt,
         );
 
-        return this.repo.add({
-            subscriptionId: input.subscriptionId,
-            bundleVersionId: input.bundleVersionId,
-            startedAt,
-            minimumTermEndsAt,
-            billingCycle,
-            // Both ends together or neither. A start without an end is a window
-            // that cannot be reasoned about: it is not running (nothing says
-            // when it stops) and it is not absent (something is written), and
-            // every reader would have to pick one. A booking made while its plan
-            // had no period has no period of its own either, and says so.
-            currentPeriodStart: currentPeriodEnd === null ? null : startedAt,
-            currentPeriodEnd,
-            // In the plan's rhythm: the contract the booking is written into
-            // is the plan's, and its notice is that rhythm's.
-            agreement: agreementNamed(this.settings, input.planCycle, new Date()),
-        });
+        return this.repo.add(
+            {
+                subscriptionId: input.subscriptionId,
+                bundleVersionId: input.bundleVersionId,
+                startedAt,
+                minimumTermEndsAt,
+                billingCycle,
+                // Both ends together or neither. A start without an end is a window
+                // that cannot be reasoned about: it is not running (nothing says
+                // when it stops) and it is not absent (something is written), and
+                // every reader would have to pick one. A booking made while its plan
+                // had no period has no period of its own either, and says so.
+                currentPeriodStart: currentPeriodEnd === null ? null : startedAt,
+                currentPeriodEnd,
+                // In the plan's rhythm: the contract the booking is written into
+                // is the plan's, and its notice is that rhythm's.
+                agreement: agreementNamed(this.settings, input.planCycle, new Date()),
+            },
+            tx,
+        );
     }
 
     async cancelBundleFromSubscription(
@@ -460,9 +472,19 @@ export class SubscriptionBundlesService {
      * something to the plan and the other add-ons running, since it now runs
      * past the day it was going to end. The booking itself is not one of
      * those others.
+     *
+     * Where `tx` is given, the booking and the bookings running are read on
+     * it and the undoing is written on it — as `addBundleToSubscription` is.
      */
-    async reactivateBundle(input: ReactivateBundleInput): Promise<SubscriptionBundleRecord> {
-        const existing = await this.ownBooking(input.subscriptionId, input.subscriptionBundleId);
+    async reactivateBundle(
+        input: ReactivateBundleInput,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord> {
+        const existing = await this.ownBooking(
+            input.subscriptionId,
+            input.subscriptionBundleId,
+            tx,
+        );
         if (existing.canceledAt === null) {
             throw new UnprocessableEntityException({
                 code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_CANCELLED,
@@ -487,11 +509,11 @@ export class SubscriptionBundlesService {
         const refusal = whereItCannotRun(
             version,
             existing.billingCycle ?? input.planCycle,
-            await this.surroundingsOf(input),
+            await this.surroundingsOf(input, tx),
             installationZoneOf(this.settings),
         );
         if (refusal) throw new UnprocessableEntityException(refusal);
-        return this.repo.reactivate(input.subscriptionBundleId);
+        return this.repo.reactivate(input.subscriptionBundleId, tx);
     }
 
     /**
@@ -589,7 +611,8 @@ export class SubscriptionBundlesService {
     /**
      * What a booking on the subscription `of` names runs beside: its plan, by
      * the name the subscriber knows it by, the add-ons running, and what lies
-     * ahead — read once for every add-on judged beside them.
+     * ahead — read once for every add-on judged beside them, on `tx` where
+     * given.
      */
     private async surroundingsOf(
         of: Pick<
@@ -601,6 +624,7 @@ export class SubscriptionBundlesService {
             | 'parentEndsAt'
             | 'plansAhead'
         >,
+        tx?: TransactionContext,
     ): Promise<BookingSurroundings> {
         return {
             plan: {
@@ -609,13 +633,14 @@ export class SubscriptionBundlesService {
                 billingCycle: of.planCycle,
                 features: of.planFeatures,
             },
-            running: await runningBundleVersions(this.repo, this.bundles, of.subscriptionId),
+            running: await runningBundleVersions(this.repo, this.bundles, of.subscriptionId, tx),
             ahead: {
                 plans: await plansAheadNamed(this.catalogs, of.plansAhead),
                 staying: await stayingBundleVersionsToday(
                     this.repo,
                     this.bundles,
                     of.subscriptionId,
+                    tx,
                 ),
                 parentEndsAt: of.parentEndsAt,
             },
@@ -631,8 +656,9 @@ export class SubscriptionBundlesService {
     private async ownBooking(
         subscriptionId: string,
         subscriptionBundleId: string,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
-        const existing = await this.repo.findById(subscriptionBundleId);
+        const existing = await this.repo.findById(subscriptionBundleId, tx);
         if (!existing || existing.subscriptionId !== subscriptionId) {
             throw new NotFoundException({
                 code: BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND,

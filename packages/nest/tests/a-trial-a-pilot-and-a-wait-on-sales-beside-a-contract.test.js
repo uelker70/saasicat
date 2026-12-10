@@ -17,7 +17,6 @@ import { AdminAuditService } from '../dist/admin/index.js';
 import {
     ContractRefreshService,
     SubscriptionContractFreezeService,
-    buildTenantSubscriptionBundlesController,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { EntitlementService } from '../dist/entitlement/index.js';
@@ -29,6 +28,7 @@ import {
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
 import { partiesNamed } from './helpers/contract-parties.js';
+import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
 
 const DAY = 86_400_000;
@@ -203,9 +203,8 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
         });
     /** The contracts the routes asked the party about; `null` where a change writes none. */
     const askedAbout = [];
-    const Routes = buildTenantSubscriptionBundlesController();
-    const routes = new Routes(
-        {
+    const routes = subscriptionBundleRoutes({
+        service: {
             addBundleToSubscription: async (input) => {
                 bookings.push({
                     id: 'sb-team',
@@ -223,11 +222,11 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
                 return { id: input.subscriptionBundleId, canceledAt: null };
             },
         },
-        {},
-        { findForTenant: async () => usage() },
-        (req) => req.user?.tenantId ?? null,
+        previewService: {},
+        subscriptionUsage: { findForTenant: async () => usage() },
+        tenantIdResolver: (req) => req.user?.tenantId ?? null,
         // The real freeze, recording what the routes ask the party about.
-        {
+        contractFreeze: {
             assertPartyFor: (tenantId, intended) => {
                 askedAbout.push(intended);
                 return freeze.assertPartyFor(tenantId, intended);
@@ -235,9 +234,8 @@ async function tenantOnB(arrangement = IN_A_TRIAL, { concluded = true } = {}) {
             hasContractInForce: (tenantId, at) => freeze.hasContractInForce(tenantId, at),
             freezeOnPlanChange: (...args) => freeze.freezeOnPlanChange(...args),
         },
-        null,
-        { of: async () => [] },
-    );
+        plansAhead: { of: async () => [] },
+    });
     const refresh = new ContractRefreshService(
         contracts,
         entitlements,

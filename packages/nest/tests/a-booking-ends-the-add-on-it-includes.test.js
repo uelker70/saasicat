@@ -23,7 +23,6 @@ import {
     CoveredAddOnEndService,
     SubscriptionBundlePreviewService,
     SubscriptionBundlesService,
-    buildTenantSubscriptionBundlesController,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
@@ -42,6 +41,7 @@ import {
     refusedWith,
     versionOf,
 } from './helpers/covered-add-ons.js';
+import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 
 const NOVEMBER = utc('2026-11-01');
@@ -204,26 +204,17 @@ async function aTenant(
             },
         }),
     };
-    const Ctrl = buildTenantSubscriptionBundlesController();
-    const route = new Ctrl(
+    const route = subscriptionBundleRoutes({
         service,
-        previews,
-        usage,
-        () => 't1',
-        freeze,
-        account.service,
-        { of: async () => [] },
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        reading ? addOnBookings : null,
-    );
+        previewService: previews,
+        subscriptionUsage: usage,
+        tenantIdResolver: () => 't1',
+        contractFreeze: freeze,
+        charges: account.service,
+        plansAhead: { of: async () => [] },
+        addOnBookings: reading ? addOnBookings : null,
+        bookings: store,
+    });
     t.mock.timers.setTime(now.getTime());
     const request = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
     return {

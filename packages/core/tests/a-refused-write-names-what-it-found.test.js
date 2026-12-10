@@ -18,6 +18,7 @@ import {
     planNotInCatalog,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
+    subscriptionBundleMovedMeanwhile,
     subscriptionGone,
 } from '../dist/index.js';
 
@@ -123,6 +124,12 @@ describe('a write that lost a race names the case the check names', () => {
         [
             subscriptionBundleAlreadyCancelled('sb-1'),
             BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED,
+            'moved',
+            { subscriptionBundleId: 'sb-1' },
+        ],
+        [
+            subscriptionBundleMovedMeanwhile('sb-1'),
+            BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED,
             'moved',
             { subscriptionBundleId: 'sb-1' },
         ],
