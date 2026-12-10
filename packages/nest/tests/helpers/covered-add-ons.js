@@ -226,13 +226,14 @@ export function bookingStore(
 }
 
 /**
- * A transaction runner over the account's bookings and the notices it was
- * told, as a database keeps them: what work writes stands once it returns,
- * and is undone where it throws — a booking added is gone, a booking changed
- * is as it was read, a notice recorded is forgotten. `beside(write)` runs
- * `write` as another request's transaction, committed while one of these is
- * open: what it writes to a booking outlives that one's rollback. `runs`
- * counts the transactions opened, `rolledBack` those undone.
+ * A transaction runner over the account's subscription, its bookings and the
+ * notices it was told, as a database keeps them: what work writes stands once
+ * it returns, and is undone where it throws — the subscription is as it was
+ * read, a booking added is gone, a booking changed is as it was read, a notice
+ * recorded is forgotten. `beside(write)` runs `write` as another request's
+ * transaction, committed while one of these is open: what it writes to the
+ * subscription or a booking outlives that one's rollback. `runs` counts the
+ * transactions opened, `rolledBack` those undone.
  */
 export function transactionsOver(account) {
     const open = [];
@@ -242,6 +243,7 @@ export function transactionsOver(account) {
         async run(work) {
             runner.runs += 1;
             const read = {
+                subscription: account.subscription ? { ...account.subscription } : null,
                 bookings: account.bookings.map((one) => [one, { ...one }]),
                 told: account.told?.length ?? 0,
             };
@@ -250,6 +252,7 @@ export function transactionsOver(account) {
                 return await work({ over: 'the account' });
             } catch (error) {
                 runner.rolledBack += 1;
+                if (read.subscription) putBackAsRead(account.subscription, read.subscription);
                 account.bookings.splice(
                     0,
                     account.bookings.length,
@@ -262,10 +265,18 @@ export function transactionsOver(account) {
             }
         },
         async beside(write) {
+            const subscriptionBefore = account.subscription ? { ...account.subscription } : null;
             const before = account.bookings.map((one) => [one, { ...one }]);
             const written = await write();
+            for (const read of open) {
+                if (subscriptionBefore && read.subscription) {
+                    for (const key of changedKeys(account.subscription, subscriptionBefore)) {
+                        read.subscription[key] = account.subscription[key];
+                    }
+                }
+            }
             for (const [one, was] of before) {
-                const changed = Object.keys(one).filter((key) => one[key] !== was[key]);
+                const changed = changedKeys(one, was);
                 for (const read of open) {
                     const kept = read.bookings.find(([booking]) => booking === one)?.[1];
                     for (const key of kept ? changed : []) kept[key] = one[key];
@@ -275,6 +286,42 @@ export function transactionsOver(account) {
         },
     };
     return runner;
+}
+
+/** The keys of `row` whose value is no longer the one `was` holds. */
+const changedKeys = (row, was) =>
+    [...new Set([...Object.keys(row), ...Object.keys(was)])].filter((key) => row[key] !== was[key]);
+
+/** `row` back to `was`, the same object. */
+function putBackAsRead(row, was) {
+    for (const key of Object.keys(row)) if (!(key in was)) delete row[key];
+    Object.assign(row, was);
+}
+
+/**
+ * `freeze` as a change is decided through it, where `meanwhile` — another
+ * request of the tenant's, committed while the change is being decided — runs
+ * once, after the first check the decision asks of the contract: after the
+ * change read what it stands on and checked what it would conclude, and
+ * before it takes the lock.
+ */
+export function decidedWhile(freeze, meanwhile) {
+    let pending = meanwhile;
+    const checks = new Set(['assertPartyFor', 'assertContractFor']);
+    return new Proxy(freeze, {
+        get(target, key) {
+            const member = target[key];
+            if (typeof member !== 'function') return member;
+            if (!checks.has(key)) return member.bind(target);
+            return async (...args) => {
+                const checked = await member.apply(target, args);
+                const now = pending;
+                pending = null;
+                await now?.();
+                return checked;
+            };
+        },
+    });
 }
 
 /**
@@ -375,7 +422,13 @@ export function contractFreezeOver(account, store, entitlements, plans, { fails 
  * different moment. `takeBackFails` fails every write that puts a change back
  * (`restoresQuotedVersion`), as a store that is down does; `versionIdOf` names
  * the version a write binds. A change scheduled sets the pending fields, and
- * claims nothing where `scheduleUnclaimed`, as a row moved meanwhile does.
+ * claims nothing where `scheduleUnclaimed`, as a row moved meanwhile does; a
+ * change made now claims nothing where `changeUnclaimed`.
+ *
+ * A write handed a transaction of `transactions` (`transactionsOver`) goes on
+ * it, and is undone with it; one handed none is written beside it, as on
+ * another connection, and outlives its rollback. `calls.onTransaction` counts
+ * the writes handed one.
  */
 export function subscriptionStore(
     account,
@@ -383,46 +436,58 @@ export function subscriptionStore(
     {
         takeBackFails = false,
         scheduleUnclaimed = false,
+        changeUnclaimed = false,
         versionIdOf = (input) => `pv-${input.planId.toLowerCase()}`,
+        transactions = null,
     } = {},
 ) {
-    const calls = { changes: [], takenBack: [], scheduled: [] };
+    const calls = { changes: [], takenBack: [], scheduled: [], onTransaction: 0 };
+    const writeOn = (tx, write) => {
+        if (tx !== undefined) calls.onTransaction += 1;
+        return tx === undefined && transactions ? transactions.beside(write) : write();
+    };
     return {
         calls,
-        async schedulePlanChange(_tenantId, input) {
-            if (scheduleUnclaimed) return { claimed: false };
-            calls.scheduled.push(input);
-            Object.assign(account.subscription, {
-                pendingPlan: input.pendingPlan,
-                pendingBillingCycle: input.pendingBillingCycle,
-                pendingEffectiveAt: input.pendingEffectiveAt,
-                pendingChangeVersionId: input.pendingChangeVersionId ?? null,
-            });
-            t.mock.timers.tick(1);
-            return { claimed: true };
-        },
-        async changePlanImmediate(_tenantId, input) {
-            const putsBack = input.putsBack ?? null;
-            if (input.restoresQuotedVersion && takeBackFails) throw new Error('connection reset');
-            (putsBack ? calls.takenBack : calls.changes).push(input);
-            Object.assign(account.subscription, {
-                plan: input.planId,
-                billingCycle: input.cycle,
-                planVersion: { id: versionIdOf(input), planId: input.planId },
-            });
-            if (input.periodStart) {
-                account.subscription.currentPeriodStart = input.periodStart;
-                account.subscription.currentPeriodEnd = input.periodEnd;
-            }
-            if (putsBack) {
-                account.subscription.status = putsBack.status;
-                account.subscription.currentPeriodStart = putsBack.currentPeriodStart;
-                account.subscription.currentPeriodEnd = putsBack.currentPeriodEnd;
-            }
-            t.mock.timers.tick(1);
-            return { plan: input.planId, billingCycle: input.cycle, claimed: true };
-        },
+        schedulePlanChange: (_tenantId, input, tx) =>
+            writeOn(tx, async () => {
+                if (scheduleUnclaimed) return { claimed: false };
+                calls.scheduled.push(input);
+                Object.assign(account.subscription, {
+                    pendingPlan: input.pendingPlan,
+                    pendingBillingCycle: input.pendingBillingCycle,
+                    pendingEffectiveAt: input.pendingEffectiveAt,
+                    pendingChangeVersionId: input.pendingChangeVersionId ?? null,
+                });
+                t.mock.timers.tick(1);
+                return { claimed: true };
+            }),
+        changePlanImmediate: (_tenantId, input, tx) => writeOn(tx, () => changeNow(input)),
     };
+
+    async function changeNow(input) {
+        const putsBack = input.putsBack ?? null;
+        if (changeUnclaimed && !putsBack) {
+            return { plan: account.subscription.plan, billingCycle: input.cycle, claimed: false };
+        }
+        if (input.restoresQuotedVersion && takeBackFails) throw new Error('connection reset');
+        (putsBack ? calls.takenBack : calls.changes).push(input);
+        Object.assign(account.subscription, {
+            plan: input.planId,
+            billingCycle: input.cycle,
+            planVersion: { id: versionIdOf(input), planId: input.planId },
+        });
+        if (input.periodStart) {
+            account.subscription.currentPeriodStart = input.periodStart;
+            account.subscription.currentPeriodEnd = input.periodEnd;
+        }
+        if (putsBack) {
+            account.subscription.status = putsBack.status;
+            account.subscription.currentPeriodStart = putsBack.currentPeriodStart;
+            account.subscription.currentPeriodEnd = putsBack.currentPeriodEnd;
+        }
+        t.mock.timers.tick(1);
+        return { plan: input.planId, billingCycle: input.cycle, claimed: true };
+    }
 }
 
 /**
@@ -457,8 +522,8 @@ export function dueChangesOf(account) {
  */
 export function clearingTheChange(account, writes) {
     const changePlanImmediate = writes.changePlanImmediate;
-    writes.changePlanImmediate = async (tenantId, input) => {
-        const result = await changePlanImmediate(tenantId, input);
+    writes.changePlanImmediate = async (tenantId, input, tx) => {
+        const result = await changePlanImmediate(tenantId, input, tx);
         Object.assign(
             account.subscription,
             input.putsBack?.scheduledChange ?? {

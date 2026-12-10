@@ -30,8 +30,7 @@ question before undoing a cancellation name each add-on that ends with what it
 credits, what is left to pay and what goes to the account. They send the add-ons
 they showed; a step that ends others by now is refused with 409, nothing is
 written, and the page shows the step as it now stands. Where an add-on cannot
-end, the step goes back; a booking is not written, and the add-on can be booked
-again.
+end, nothing of the step is written, and it can be taken again.
 
 - Breaking for code of your own: `VersionOfferWithDays` and the new
   `AddOnsOfAChangeView` require `addOnsEnding`, `addOnsOverlapping`,

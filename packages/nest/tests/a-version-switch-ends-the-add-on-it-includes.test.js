@@ -36,6 +36,7 @@ import {
     cancellationOf,
     contractFreezeOver,
     credits,
+    decidedWhile,
     ends,
     entitlementsOf,
     refusedWith,
@@ -51,6 +52,7 @@ import {
     line as invoicedLine,
 } from './helpers/invoice-run.js';
 import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { version } from './helpers/version-offers.js';
 
 const NOVEMBER = utc('2026-11-01');
@@ -112,7 +114,8 @@ const DMS_YEARLY = { ...ADD_ONS.dms, yearlyNet: '180.00' };
  * it at `now`. `retirement` announces version 1 retired onto `offered`;
  * `paidNet` is what its contract bills for the plan, where not its list price.
  * `subscribers` is the subscriber service the offer and the early switch state
- * the tax from; none without.
+ * the tax from; none without. `meanwhile(account)` is what the tenant does in
+ * another tab while a switch is being decided (`decidedWhile`).
  */
 async function aTenant(
     t,
@@ -127,6 +130,7 @@ async function aTenant(
         store: storeOptions = {},
         freeze: freezeOptions = {},
         writes: writesOptions = {},
+        meanwhile = null,
         charged = true,
         retirement = false,
         paidNet = null,
@@ -200,15 +204,15 @@ async function aTenant(
         account.service,
         givenPlanCatalogSource(CATALOG),
     );
-    const endsAddOns = new CoveredAddOnEndService(
-        transactionsOver(account),
-        store,
-        account.notices,
-    );
+    const transactions = transactionsOver(account);
+    const endsAddOns = new CoveredAddOnEndService(transactions, store, account.notices);
     const writes = subscriptionStore(account, t, {
         versionIdOf: (input) => input.quotedPlanVersionId,
+        transactions,
         ...writesOptions,
     });
+    // The lock a switch is written under, on the transaction its ends roll back with.
+    const lock = bookingLockOver({ subscriptionUsage: usage, transactions, bookings: store });
     const offers = new VersionOfferService(
         usage,
         repository,
@@ -219,17 +223,18 @@ async function aTenant(
         account.contracts,
         subscribers,
     );
+    const decidedThrough = meanwhile ? decidedWhile(freeze, () => meanwhile(account)) : freeze;
     const switches = new VersionSwitchService(
         offers,
         usage,
         { snapshot: async () => ({}) },
         writes,
         entitlements,
-        freeze,
+        decidedThrough,
         account.service,
         null,
         endsAddOns,
-        weighs,
+        lock,
     );
     const notice = retirementOf(offered);
     const retirements = new RetirementSwitchService(
@@ -241,7 +246,7 @@ async function aTenant(
         writes,
         entitlements,
         null,
-        freeze,
+        decidedThrough,
         account.service,
         store,
         addOnVersions,
@@ -250,6 +255,7 @@ async function aTenant(
         weighs,
         endsAddOns,
         subscribers,
+        lock,
     );
     t.mock.timers.setTime(now.getTime());
     return {
@@ -309,6 +315,15 @@ const dmsPlusKeptOn = (account) => [
 ];
 
 /** That the switch was taken back whole: version 1 bound again, every add-on running, nothing credited. */
+/**
+ * That nothing of the switch stands: written on the transaction that rolled
+ * back, it left nothing to take back.
+ */
+async function assertNothingWritten(account, writes) {
+    assert.deepEqual(writes.calls.takenBack, [], 'the switch stood, and was taken back');
+    await assertTakenBack(account);
+}
+
 async function assertTakenBack(account) {
     assert.equal(account.subscription.planVersion.id, 'pv-1', 'the switch was not taken back');
     for (const booking of account.bookings) {
@@ -645,7 +660,7 @@ describe('taking the offer ends the add-ons the version includes, at the moment 
 });
 
 // @requirement SC-CHG-030 — Taking a newer version, or a replacement early, ends each add-on it includes
-describe('a switch whose add-ons cannot end with it, or whose contract cannot be written, is taken back', () => {
+describe('a switch whose add-ons cannot end is not written, and one whose contract fails is taken back', () => {
     test('where the contract cannot be written, the version and DMS go back, and nothing is credited', async (t) => {
         const { take, account } = await aTenant(t, { freeze: { fails: Infinity } });
 
@@ -654,29 +669,29 @@ describe('a switch whose add-ons cannot end with it, or whose contract cannot be
         await assertTakenBack(account);
     });
 
-    test('a booking another request cancelled first: the version goes back, and the caller is told to look again', async (t) => {
-        const { take, account } = await aTenant(t, {
+    test('a booking another request cancelled first: nothing of the switch is written, and the caller is told to look again', async (t) => {
+        const { take, account, writes } = await aTenant(t, {
             store: { refused: { 'booking-1': subscriptionBundleAlreadyCancelled } },
         });
 
         await assert.rejects(take(), refusedWith('SUBSCRIPTION_CHANGED'));
 
-        await assertTakenBack(account);
+        await assertNothingWritten(account, writes);
     });
 
-    test('a booking another request removed: the version goes back, and the caller is told to look again', async (t) => {
-        const { take, account } = await aTenant(t, {
+    test('a booking another request removed: nothing of the switch is written, and the caller is told to look again', async (t) => {
+        const { take, account, writes } = await aTenant(t, {
             store: { refused: { 'booking-1': subscriptionBundleGone } },
         });
 
         await assert.rejects(take(), refusedWith('SUBSCRIPTION_CHANGED'));
 
-        await assertTakenBack(account);
+        await assertNothingWritten(account, writes);
     });
 
-    test('where the store fails on the second add-on, the first goes back, the version goes back, and the request fails with that error', async (t) => {
+    test('where the store fails on the second add-on, the first stays, nothing of the switch is written, and the request fails with that error', async (t) => {
         const down = new Error('connection reset');
-        const { take, account } = await aTenant(t, {
+        const { take, account, writes } = await aTenant(t, {
             offered: V2_WITH_ALL,
             addOns: [ADD_ONS.dms, ADD_ONS.premium],
             store: { fails: { 'booking-1': down } },
@@ -684,6 +699,70 @@ describe('a switch whose add-ons cannot end with it, or whose contract cannot be
 
         await assert.rejects(take(), (error) => error === down);
 
+        await assertNothingWritten(account, writes);
+    });
+});
+
+// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
+// A switch is decided before the lock on the subscription and written under
+// it, while the subscription and the add-ons running are as it read them.
+describe('a switch and what the tenant writes meanwhile in another tab', () => {
+    /** DMS booked in another tab while the switch is being decided. */
+    const dmsBooked = (account) => {
+        account.book({ bundleVersionId: ADD_ONS.dms.id, startedAt: SWITCH, createdAt: SWITCH });
+    };
+
+    test('DMS booked while the offer was being taken: refused as changed, the version and DMS stay as they are', async (t) => {
+        const { take, account, writes } = await aTenant(t, { addOns: [], meanwhile: dmsBooked });
+
+        await assert.rejects(take(), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        assert.deepEqual(writes.calls.changes, [], 'the switch was written');
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
+        assert.deepEqual(ends(account), []);
+        await assertTakenBack(account);
+    });
+
+    test('a switch now and one waiting for the term are each written on the transaction that holds the lock', async (t) => {
+        const now = await aTenant(t);
+        await now.take([now.account.bookings[0].id]);
+        t.mock.timers.reset();
+        const later = await aTenant(t, { offered: V2_TAKES_AWAY });
+        await later.take([later.account.bookings[0].id]);
+
+        assert.equal(now.writes.calls.changes.length, 1, 'premise: the switch was written');
+        assert.equal(later.writes.calls.scheduled.length, 1, 'premise: the switch was scheduled');
+        assert.deepEqual(
+            [now.writes.calls.onTransaction, later.writes.calls.onTransaction],
+            [1, 1],
+            'a switch went on another connection than the lock',
+        );
+    });
+
+    test('taken again, the switch ends DMS with it', async (t) => {
+        const { take, account } = await aTenant(t, { addOns: [], meanwhile: dmsBooked });
+        await assert.rejects(take(), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        await take();
+
+        assert.equal(account.subscription.planVersion.id, 'pv-2');
+        assert.deepEqual(
+            ends(account).map(([id]) => id),
+            [account.bookings[0].id],
+        );
+    });
+
+    test('DMS booked while an early switch to the replacement was being decided: refused as changed, the retired version stays', async (t) => {
+        const { switchEarly, account, writes } = await aTenant(t, {
+            addOns: [],
+            retirement: true,
+            meanwhile: dmsBooked,
+        });
+
+        await assert.rejects(switchEarly(), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        assert.deepEqual(writes.calls.changes, [], 'the switch was written');
+        assert.deepEqual(ends(account), []);
         await assertTakenBack(account);
     });
 });
@@ -738,15 +817,15 @@ describe('switching to a retirement replacement early ends the add-ons it includ
         await assertTakenBack(account);
     });
 
-    test('a booking another request cancelled first: the retired version goes back, and the caller is told to look again', async (t) => {
-        const { switchEarly, account } = await aTenant(t, {
+    test('a booking another request cancelled first: nothing of the early switch is written, and the caller is told to look again', async (t) => {
+        const { switchEarly, account, writes } = await aTenant(t, {
             retirement: true,
             store: { refused: { 'booking-1': subscriptionBundleAlreadyCancelled } },
         });
 
         await assert.rejects(switchEarly(), refusedWith('SUBSCRIPTION_CHANGED'));
 
-        await assertTakenBack(account);
+        await assertNothingWritten(account, writes);
     });
 
     test('the card says an add-on that adds to a quota stays for it', async (t) => {

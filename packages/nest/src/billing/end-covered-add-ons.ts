@@ -6,12 +6,14 @@
 // the version the booking ended on. A booking that moved before its end leaves
 // no record; one that moves later is recorded as it then ends.
 //
-// A caller that holds a transaction of its own — a booking written under the
-// lock on its subscription — ends them on it, and its commit or rollback is
-// theirs too. Every other caller is given one here, and says by the method it
-// calls what a booking that moved does to the rest: undoes every end of the
-// call (a change is one whole), or leaves the others ended (onboarding takes
-// what it can). A store that fails rolls back every end of the call either way.
+// A caller that holds a transaction of its own — a booking, a change of plan or
+// an activation written under the lock on its subscription — ends them on it,
+// and its commit or rollback is theirs too; it says by the method it calls what
+// a booking that moved does to the rest: refuses the change as changed (a change
+// is one whole), or leaves the others ended (an activation takes what it can).
+// A run is given a transaction here, and every end of the call is undone where
+// one booking moved. A store that fails rolls back every end of the call
+// either way.
 
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -30,6 +32,7 @@ import {
 
 import { TRANSACTION_RUNNER_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { compareBookingIds } from './booking-id-order.js';
+import { SUBSCRIPTION_CHANGED, type UnderTheBookingLock } from './booking-lock.js';
 import type { ContractOrTakeBackPorts } from './contract-or-take-back.js';
 import {
     bookingCancellationOf,
@@ -169,6 +172,42 @@ export class CoveredAddOnEndService {
     }
 
     /**
+     * Ends them as `end` does, on the lock's transaction a change is written
+     * on (`BookingLock`), each while it still stands where it ran as read
+     * under the lock (`lock.running`) — which is where the change was decided
+     * for, or the lock refused it before. Answers the bookings ended. Where
+     * one of them moved since, this throws `SUBSCRIPTION_CHANGED`, and a store
+     * that fails throws its own error: the change rolls back with every end
+     * beside it.
+     */
+    async endUnderTheLock(
+        asked: CoveredAddOnsToEnd,
+        lock: UnderTheBookingLock,
+    ): Promise<readonly EndedBooking[]> {
+        const { ended, changed } = await this.endEachUnderTheLock(asked, lock);
+        if (changed.length > 0) throw new ConflictException(SUBSCRIPTION_CHANGED);
+        return ended;
+    }
+
+    /**
+     * Ends them as `endUnderTheLock` does, each that still stands where it
+     * ran as read under the lock: one that moved since keeps running and is
+     * named in `changed`, and the others end. For an activation, which stands
+     * whatever it could not end. A store that fails throws its own error, and
+     * the activation rolls back with every end beside it.
+     */
+    async endEachUnderTheLock(
+        asked: CoveredAddOnsToEnd,
+        lock: UnderTheBookingLock,
+    ): Promise<CoveredAddOnsEndedOn> {
+        const addOns = asked.addOns.map((addOn) => ({
+            ...addOn,
+            readOn: lock.running.find((one) => one.id === addOn.subscriptionBundleId),
+        }));
+        return this.end({ ...asked, addOns }, lock.tx);
+    }
+
+    /**
      * Ends them as `end` does, on a transaction of their own, as one whole:
      * where one of them moved, no end of the call is written, and the ids of
      * those that moved are answered in `changed`; otherwise all of them end.
@@ -190,25 +229,6 @@ export class CoveredAddOnEndService {
         } catch (error) {
             if (error instanceof OneOfThemMoved)
                 return { ...NOTHING_ENDED, changed: error.changed };
-            return { ...NOTHING_ENDED, stoppedBy: { error } };
-        }
-    }
-
-    /**
-     * Ends them as `end` does, on a transaction of their own, each that
-     * stands where it was decided: one that moved keeps running and is named
-     * in `changed`, and the others end. For an activation, which stands
-     * whatever it could not end.
-     *
-     * Never throws for a store: one that fails rolls back every end of the
-     * call, and its error is in `stoppedBy`.
-     */
-    async endEachThatStands(asked: CoveredAddOnsToEnd): Promise<CoveredAddOnsEnded> {
-        if (!this.hasAnyToEnd(asked)) return NOTHING_ENDED;
-        try {
-            const written = await this.transactions.run((tx) => this.end(asked, tx));
-            return { ...written, stoppedBy: null };
-        } catch (error) {
             return { ...NOTHING_ENDED, stoppedBy: { error } };
         }
     }

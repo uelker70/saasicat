@@ -8,7 +8,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { TenantBillingController } from '../dist/billing/index.js';
+import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
 const ACTIVE = {
     plan: 'STARTER',
@@ -41,12 +41,12 @@ function auditService() {
 }
 
 function buildController(audit, subscription = ACTIVE) {
-    return new TenantBillingController(
-        {
+    return tenantBillingRoutes({
+        entitlements: {
             computeLimits: async () => ({ plan: 'STARTER', quotas: {}, features: new Set() }),
             invalidateTenant() {},
         },
-        {
+        planPreview: {
             async preview() {
                 return {
                     isImmediate: true,
@@ -56,19 +56,17 @@ function buildController(audit, subscription = ACTIVE) {
                 };
             },
         },
-        { findForTenant: async () => subscription },
-        { snapshot: async () => ({}) },
-        {
+        subscriptionUsage: { findForTenant: async () => subscription },
+        usageSnapshot: { snapshot: async () => ({}) },
+        subscriptionWrite: {
             async changePlanImmediate(_tenantId, input) {
                 return { claimed: true, plan: input.planId, billingCycle: input.cycle };
             },
         },
-        () => 't1',
-        () => 'u1',
-        null,
-        null,
-        audit,
-    );
+        tenantIdResolver: () => 't1',
+        userIdResolver: () => 'u1',
+        auditService: audit,
+    });
 }
 
 describe('a plan change is recorded with what it was before and after', () => {

@@ -876,6 +876,9 @@ export class TenantBillingModule {
             AddOnsBesideAChangeService,
             VersionOfferService,
             VersionSwitchService,
+            // The lock on the subscription every add-on booking and every
+            // change of plan or plan version a tenant asks for is written under.
+            BookingLock,
             // What the cancel route and the account read of ending the subscription.
             SubscriptionCancellationService,
             PlansAheadService,
@@ -925,10 +928,7 @@ export class TenantBillingModule {
                 // switch to it (`SC-BUN-057`, `SC-BUN-058`).
                 BundleVersionOfferService,
                 BundleVersionSwitchService,
-                // The lock every add-on booking is written under, one for the
-                // add-ons chosen at onboarding and the add-on routes, which
-                // take it from here; and what books the former under it.
-                BookingLock,
+                // What books the add-ons chosen at onboarding under the lock.
                 OnboardingAddOnsService,
             );
         }
@@ -1296,6 +1296,7 @@ export class TenantBillingModule {
                 PlanChangePreviewService,
                 PLANS_AHEAD_TOKEN,
                 AddOnsBesideAChangeService,
+                BookingLock,
                 ...(subscriptionEnds
                     ? [
                           SubscriptionEndService,
@@ -1342,9 +1343,7 @@ export class TenantBillingModule {
                       ]
                     : []),
                 ...(versionNotices ? [VersionNoticeService] : []),
-                ...(hasBookings
-                    ? [BundleVersionOfferService, BundleVersionSwitchService, BookingLock]
-                    : []),
+                ...(hasBookings ? [BundleVersionOfferService, BundleVersionSwitchService] : []),
                 ...(versionNotices && hasBookings
                     ? [BundleVersionNoticeService, BundleVersionSwitchRunService]
                     : []),

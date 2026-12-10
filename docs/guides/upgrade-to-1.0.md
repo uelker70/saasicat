@@ -7025,10 +7025,11 @@ With the shipped adapters there is nothing to do.
 - **The persistence contract** (`@saasicat/persistence-testing`) checks each of 1–3 against a store
   that declares `transactions` and `pessimisticLocking`, in "a booking written under the lock on its
   subscription" and "an end decided for where a booking was read".
-- **What does not take the lock**: a change of plan, the activation at onboarding, and the
-  cancellation or version switch of an add-on take no lock; the run that ends add-ons with a change
-  of plan on its date ends them without a version read. The add-ons a booking or a withdrawal holds
-  whole, and the add-ons chosen at onboarding, are written under it — see the next section.
+- **What does not take the lock**: the cancellation or version switch of an add-on takes no lock;
+  the run that ends add-ons with a change of plan on its date ends them without a version read. The
+  add-ons a booking or a withdrawal holds whole, and the add-ons chosen at onboarding, are written
+  under it — see the next section —, and so are a change of plan and the activation at onboarding —
+  see [A change of plan and an add-on booking take one lock](#a-change-of-plan-and-an-add-on-booking-take-one-lock).
 - **Requirement identifiers** you wrote down: `SC-BUN-083`, `SC-BUN-084`, `SC-COMP-022` and
   `SC-COMP-023` are new; none is superseded.
 - **No codemod step**: nothing here is mechanical — what a store of your own writes, and on which
@@ -7097,13 +7098,88 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
 
 - **The persistence contract** (`@saasicat/persistence-testing`) checks 1 against a store that
   declares `transactions`, in "an end written on the caller's transaction".
-- **What does not take the lock yet**: a change of plan — the activation at onboarding included —
-  and the cancellation or version switch of an add-on; the add-ons a conclusion holds whole end after
-  it lets the lock go.
+- **What does not take the lock**: the cancellation or version switch of an add-on; the add-ons a
+  conclusion holds whole end after it lets the lock go. A change of plan and the activation at
+  onboarding take it — see the next section.
 - **Requirement identifiers** you wrote down: `SC-BUN-085` supersedes `SC-BUN-072` and `SC-BUN-086`
   supersedes `SC-BUN-083`; `SC-BUN-087` and `SC-ENTL-027` are new.
 - **No codemod step**: the controller's argument and the cancellation's `tenantId` need a value only
   your code has, and the compiler names both; nothing renamed here was in a released version.
+
+### A change of plan and an add-on booking take one lock
+
+A tenant moved from Standard to Business, which includes DMS, in one tab while booking DMS in
+another. Where the booking landed while the change was being written, the change did not see it:
+the tenant could go on paying 15 a month for DMS beside a plan that includes it, or lose a version
+of an add-on just taken as "included in Business". Now a change of plan or plan version the tenant
+asks for — `POST billing/plan`, made now or scheduled, `POST billing/version-offer/accept` and
+`POST billing/retirement/switch` — and the activation at onboarding,
+`POST billing/onboarding/initial-subscription`, take the lock on the subscription that an add-on
+booking and the conclusion of an offer take, and are written on its transaction together with the
+add-ons they end, each end only on the version read under the lock (`SC-BUN-088`). They are decided
+once, on what the page showed: where the subscription or the add-ons running moved since, they
+answer `409 SUBSCRIPTION_CHANGED` and nothing is written. An activation is refused with
+`409 SUBSCRIPTION_CONCLUDED_FROM_OFFER` while an agreement concluded from a checkout offer runs
+(`SC-CHG-032`). What each store has to guarantee:
+[Transactional invariants](../explanation/data-model.md#transactional-invariants-what-adapters-must-guarantee),
+7 and 27.
+
+| before                                                                                              | after                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST billing/plan`, `POST billing/version-offer/accept`, `POST billing/retirement/switch`          | decided, then written under the lock with the add-ons they end; `409 SUBSCRIPTION_CHANGED` and nothing written where the subscription or the add-ons running moved since the decision, or an add-on moved before its end            |
+| a change or a switch where the store fails while its add-ons end                                    | nothing of it is written, and the request fails with the store's error; it no longer stands with every add-on running where it could not be taken back                                                                              |
+| `POST billing/onboarding/initial-subscription`                                                      | decided, then written under the lock: `409 SUBSCRIPTION_CHANGED` and nothing written where the subscription or the add-ons running moved since the decision; an add-on that moves as it is ended runs on and is named in `warnings` |
+| an activation where the store fails while the add-ons its plan includes end                         | nothing of it is written — no plan, no end, no code redeemed — and the request fails with the store's error; the warning that not every add-on could be ended is gone                                                               |
+| an activation while an agreement concluded from a checkout offer runs                               | `409 SUBSCRIPTION_CONCLUDED_FROM_OFFER` with `offerId` and `effectiveFrom`, nothing written                                                                                                                                         |
+| `TenantSubscriptionWritePort.changePlanImmediate`, `schedulePlanChange`, `applyOnboardingSelection` | `+ tx?: TransactionContext`, the last argument; every read and write on it, and `redeemPromo` called with it                                                                                                                        |
+| the subscription row the shipped adapters lock while they write a plan                              | `FOR NO KEY UPDATE` wherever it was `FOR UPDATE`: Drizzle's `changePlanImmediate` and `startAgain`, Prisma's `startAgain`                                                                                                           |
+| `TenantBillingModule`                                                                               | provides and exports `BookingLock` with or without a `subscriptionBundleRepository`                                                                                                                                                 |
+| `new TenantBillingController(…)`, `new VersionSwitchService(…)`, `new RetirementSwitchService(…)`   | a `BookingLock`, required — the services' last argument; the controller's next to last, followed by the contract repository, optional                                                                                               |
+| `BookingLock`                                                                                       | `+ writeAsDecided(tenantId, at, decide, write)`: one decision, refused as changed rather than decided again                                                                                                                         |
+| `@saasicat/core`                                                                                    | `+ SUBSCRIPTION_CONCLUDED_FROM_OFFER` in `BILLING_ERROR_CODES`, with its English and German texts                                                                                                                                   |
+| the start-up refusal `entitlement.requires-transactional-persistence` with `tenantBilling`          | the same refusal, now saying that a change of plan and the activation are written under the lock (`SC-COMP-024`)                                                                                                                    |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `TenantSubscriptionWritePort` yourself**, take `tx` as the last argument of
+   `changePlanImmediate`, `schedulePlanChange` and `applyOnboardingSelection`, and where it is given
+   run every read the answer is decided or answered from and every write on it, opening no
+   transaction of your own; `applyOnboardingSelection` calls `redeemPromo` with that `tx`. A refusal
+   (`claimed: false`) answers from a read, so `tx` stays usable. The caller holds the subscription's
+   row locked on `tx`: a store that writes beside it waits for its own caller until the transaction
+   times out, and one that confines a request inside its transaction to its tenant (row-level
+   security) refuses the write. The compiler does not name a store that leaves `tx` unused; the
+   persistence contract does.
+2. **Where that store locks the subscription row itself**, lock it `FOR NO KEY UPDATE`. Taken with
+   `FOR UPDATE` under the platform's lock, the lock is raised and waits for every booking or promo
+   code redemption that refers to the subscription (`SC-COMP-022`).
+3. **Where you register `TenantBillingModule` yourself without a `subscriptionBundleRepository`**,
+   the lock needs `TRANSACTION_RUNNER_TOKEN`, `SUBSCRIPTION_REPOSITORY_TOKEN` and
+   `ENTITLEMENT_SERVICE_TOKEN` in scope, which `EntitlementModule.forRoot({ global: true })`
+   exports; without them Nest refuses to start and names what it misses. **Where you construct
+   `TenantBillingController`, `VersionSwitchService` or `RetirementSwitchService` by hand**, pass a
+   `BookingLock` where the table says; Nest injects it.
+4. **Where a page of your own changes the plan, takes a version offer or switches early**, read
+   `409 SUBSCRIPTION_CHANGED` as the subscription having moved while the step was being decided:
+   nothing was written, and the page reads the step again before asking. `PlanChangeWizard` and
+   `TenantPlanSection` do. **Where your onboarding page submits the activation**,
+   `OnboardingConfigurator` shows the message your `submit` hook throws: say the sentence of the
+   code there, with `resolveErrorMessage` and the catalogue of `@saasicat/core`, for
+   `SUBSCRIPTION_CHANGED` — the page asks again — and for `SUBSCRIPTION_CONCLUDED_FROM_OFFER`, where
+   the plan is changed on the plan page.
+
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 and 2 against a store that
+  declares `transactions` and `pessimisticLocking`, in "a change of plan written on the caller's
+  transaction".
+- **What does not take the lock**: the runs that make a scheduled change or a retirement's move on
+  its date (`PendingPlanMaterializationService`, `RetirementMoveService`) end the add-ons the plan
+  includes as they find them then (`SC-BUN-084`), and the cancellation or version switch of an
+  add-on takes no lock. The contract of a change, its charges and the take-back where the contract
+  cannot be written follow once the lock is let go, as before.
+- **Requirement identifiers** you wrote down: `SC-BUN-088` supersedes `SC-BUN-086`, `SC-COMP-024`
+  supersedes `SC-COMP-023`, and `SC-CHG-032` is new.
+- **No codemod step**: on which transaction a store of yours writes, and what your page says, are
+  yours to write; the constructor arguments need a value only your wiring has.
 
 ## What the codemod leaves to you
 

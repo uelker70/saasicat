@@ -616,6 +616,15 @@ export const BILLING_ERROR_CODES = {
     /** The subscription has ended, so nothing changes it any more: no plan change, no booking, no activation. */
     SUBSCRIPTION_ENDED: 'SUBSCRIPTION_ENDED',
     /**
+     * Onboarding would set the plan of a subscription concluded through a
+     * checkout offer whose agreement still runs — its contract, or a successor
+     * a booking or a plan change wrote, in force or beginning later: the
+     * contract it writes at the catalogue's prices would replace what the
+     * offer sold. Carries the `offerId` and the `effectiveFrom` of the
+     * contract the agreement runs on. The plan route changes such a plan.
+     */
+    SUBSCRIPTION_CONCLUDED_FROM_OFFER: 'SUBSCRIPTION_CONCLUDED_FROM_OFFER',
+    /**
      * There is no trial that ran out unbought for `TrialEndService.endRanOut`
      * to end. Either the trial is still running, and a later call ends it once
      * it has run out; or it converted, it never was one, or it ended another

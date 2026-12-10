@@ -230,14 +230,15 @@ export function createMemoryHarness() {
         subscriberShrinks: [],
     });
 
-    // Bookings written on a transaction, and the ends of bookings written on
-    // one, by transaction: seen on it, and by everyone else only once it
-    // commits — what the database's isolation gives the adapters, and what a
-    // caller holding the subscription lock relies on. The other tables are
-    // not isolated here; no scenario reads them from outside a transaction
-    // that has written them.
+    // Bookings written on a transaction, the ends of bookings and the changes
+    // of a subscription written on one, by transaction: seen on it, and by
+    // everyone else only once it commits — what the database's isolation
+    // gives the adapters, and what a caller holding the subscription lock
+    // relies on. The other tables are not isolated here; no scenario reads
+    // them from outside a transaction that has written them.
     const uncommittedBookings = new Map();
     const uncommittedEnds = new Map();
+    const uncommittedSubscriptionWrites = new Map();
     let transactionCounter = 0;
     const transactionRunner = {
         async run(fn) {
@@ -252,6 +253,13 @@ export function createMemoryHarness() {
                         end,
                     );
                 }
+                for (const [tenantId, columns] of uncommittedSubscriptionWrites.get(tx.memoryTx) ??
+                    []) {
+                    Object.assign(
+                        state.subscriptions.find((row) => row.tenantId === tenantId),
+                        columns,
+                    );
+                }
                 return result;
             } catch (err) {
                 state = snapshot;
@@ -259,9 +267,30 @@ export function createMemoryHarness() {
             } finally {
                 uncommittedBookings.delete(tx.memoryTx);
                 uncommittedEnds.delete(tx.memoryTx);
+                uncommittedSubscriptionWrites.delete(tx.memoryTx);
             }
         },
     };
+
+    /** The tenant's subscription as `tx` sees it; without one, the committed row itself. */
+    function subscriptionSeenOn(tenantId, tx) {
+        const row = state.subscriptions.find((subscription) => subscription.tenantId === tenantId);
+        const written = tx && uncommittedSubscriptionWrites.get(tx.memoryTx)?.get(tenantId);
+        return row && written ? { ...row, ...written } : row;
+    }
+
+    /** Writes `columns` of the tenant's subscription `row`, on `tx` where one is given. */
+    function writeSubscription(row, columns, tx) {
+        if (!tx) {
+            Object.assign(row, columns);
+            return;
+        }
+        const writes = uncommittedSubscriptionWrites.get(tx.memoryTx) ?? new Map();
+        uncommittedSubscriptionWrites.set(
+            tx.memoryTx,
+            writes.set(row.tenantId, { ...writes.get(row.tenantId), ...columns }),
+        );
+    }
 
     /** The bookings as `tx` sees them; without one, the committed rows themselves. */
     function bookingsSeenOn(tx) {
@@ -306,30 +335,35 @@ export function createMemoryHarness() {
         );
     };
 
+    /** A subscription row as `SubscriptionRepository` answers it. */
+    function recordOf(row) {
+        const pv = state.planVersions.find((v) => v.id === row.planVersionId);
+        return {
+            id: row.id,
+            tenantId: row.tenantId,
+            plan: row.plan,
+            status: row.status,
+            canceledAt: row.canceledAt ?? null,
+            canceledEffectiveAt: row.canceledEffectiveAt ?? null,
+            billingWindow: {
+                billingCycle: row.billingCycle,
+                currentPeriodStart: row.currentPeriodStart ?? null,
+                currentPeriodEnd: row.currentPeriodEnd ?? null,
+            },
+            customLimits: readCustomLimits(row.customLimits).limits,
+            planVersionId: row.planVersionId,
+            planVersion: { planId: pv.planId, quotas: pv.quotas, features: pv.features },
+        };
+    }
+
     const subscriptionRepository = {
         async findByTenantId(tenantId) {
             const row = state.subscriptions.find((s) => s.tenantId === tenantId) ?? null;
-            if (!row) return null;
-            const pv = state.planVersions.find((v) => v.id === row.planVersionId);
-            return {
-                id: row.id,
-                tenantId: row.tenantId,
-                plan: row.plan,
-                status: row.status,
-                canceledAt: row.canceledAt ?? null,
-                canceledEffectiveAt: row.canceledEffectiveAt ?? null,
-                billingWindow: {
-                    billingCycle: row.billingCycle,
-                    currentPeriodStart: row.currentPeriodStart ?? null,
-                    currentPeriodEnd: row.currentPeriodEnd ?? null,
-                },
-                customLimits: readCustomLimits(row.customLimits).limits,
-                planVersionId: row.planVersionId,
-                planVersion: { planId: pv.planId, quotas: pv.quotas, features: pv.features },
-            };
+            return row ? recordOf(row) : null;
         },
-        async findByTenantIdLocked(tenantId) {
-            return this.findByTenantId(tenantId);
+        async findByTenantIdLocked(tenantId, tx) {
+            const row = subscriptionSeenOn(tenantId, tx);
+            return row ? recordOf(row) : null;
         },
         async countByPlanVersionId(planVersionId) {
             return state.subscriptions.filter(
@@ -354,10 +388,8 @@ export function createMemoryHarness() {
     };
 
     const tenantSubscriptionWrite = {
-        async changePlanImmediate(tenantId, input) {
-            const row = state.subscriptions.find(
-                (subscription) => subscription.tenantId === tenantId,
-            );
+        async changePlanImmediate(tenantId, input, tx) {
+            const row = subscriptionSeenOn(tenantId, tx);
             if (!row) throw subscriptionGone(tenantId);
             const unclaimed = { plan: row.plan, billingCycle: row.billingCycle, claimed: false };
             // The binding the caller decided from, where it named one.
@@ -418,9 +450,8 @@ export function createMemoryHarness() {
             if (input.putsBack && !holdsEvery(row, columnsClaimedByPutBack(input.putsBack))) {
                 return unclaimed;
             }
-            Object.assign(
-                row,
-                scheduledChangeAfterWrite(
+            const columns = {
+                ...scheduledChangeAfterWrite(
                     {
                         plan: row.plan,
                         pendingPlan: row.pendingPlan ?? null,
@@ -433,42 +464,40 @@ export function createMemoryHarness() {
                     },
                     input,
                 ),
-            );
-            row.plan = input.planId;
-            row.billingCycle = input.cycle;
-            row.planVersionId = target.id;
-            if (input.nextStatus) row.status = input.nextStatus;
+                plan: input.planId,
+                billingCycle: input.cycle,
+                planVersionId: target.id,
+            };
+            if (input.nextStatus) columns.status = input.nextStatus;
             Object.assign(
-                row,
+                columns,
                 columnsOfPeriodOpened(input.periodStart, input.periodEnd, input.timeZone),
             );
-            if (input.putsBack) Object.assign(row, columnsPutBack(input.putsBack));
-            return { plan: row.plan, billingCycle: input.cycle, claimed: true };
+            if (input.putsBack) Object.assign(columns, columnsPutBack(input.putsBack));
+            writeSubscription(row, columns, tx);
+            return { plan: input.planId, billingCycle: input.cycle, claimed: true };
         },
-        async applyOnboardingSelection(tenantId, input, redeemPromo) {
-            return transactionRunner.run(async (tx) => {
-                const changed = await tenantSubscriptionWrite.changePlanImmediate(tenantId, {
-                    ...input,
-                    trialEndsAt: null,
-                    expectedCanceledAt: null,
-                    keepsBoundVersion: false,
-                    quotedPlanVersionId: null,
-                });
-                const row = state.subscriptions.find(
-                    (subscription) => subscription.tenantId === tenantId,
+        async applyOnboardingSelection(tenantId, input, redeemPromo, callersTx) {
+            const selectOn = async (tx) => {
+                const changed = await tenantSubscriptionWrite.changePlanImmediate(
+                    tenantId,
+                    {
+                        ...input,
+                        trialEndsAt: null,
+                        keepsBoundVersion: false,
+                        quotedPlanVersionId: null,
+                    },
+                    tx,
                 );
-                const promoRedemption = redeemPromo ? await redeemPromo(tx, row.id) : null;
-                return {
-                    ...changed,
-                    subscriptionId: row.id,
-                    promoRedemption,
-                };
-            });
+                const { id } = subscriptionSeenOn(tenantId, tx);
+                const promoRedemption =
+                    changed.claimed && redeemPromo ? await redeemPromo(tx, id) : null;
+                return { ...changed, subscriptionId: id, promoRedemption };
+            };
+            return callersTx ? selectOn(callersTx) : transactionRunner.run(selectOn);
         },
-        async schedulePlanChange(tenantId, input) {
-            const row = state.subscriptions.find(
-                (subscription) => subscription.tenantId === tenantId,
-            );
+        async schedulePlanChange(tenantId, input, tx) {
+            const row = subscriptionSeenOn(tenantId, tx);
             if (!row) throw subscriptionGone(tenantId);
             // The cancellation, and where the caller named them, the binding
             // and the change already scheduled.
@@ -479,11 +508,17 @@ export function createMemoryHarness() {
                 (input.expectedPendingPlan === undefined ||
                     (row.pendingPlan ?? null) === input.expectedPendingPlan);
             if (!holds) return { claimed: false };
-            row.pendingPlan = input.pendingPlan;
-            row.pendingBillingCycle = input.pendingBillingCycle;
-            row.pendingEffectiveAt = input.pendingEffectiveAt;
-            row.pendingChangeVersionId = input.pendingChangeVersionId;
-            Object.assign(row, pendingAgreementColumns(input.pendingAgreement));
+            writeSubscription(
+                row,
+                {
+                    pendingPlan: input.pendingPlan,
+                    pendingBillingCycle: input.pendingBillingCycle,
+                    pendingEffectiveAt: input.pendingEffectiveAt,
+                    pendingChangeVersionId: input.pendingChangeVersionId,
+                    ...pendingAgreementColumns(input.pendingAgreement),
+                },
+                tx,
+            );
             return { claimed: true };
         },
         // A conditional claim, as the adapters make it: written only while

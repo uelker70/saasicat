@@ -561,7 +561,7 @@ describe('an add-on booking that holds another whole, in a real container', () =
         await moduleRef.close();
     });
 
-    // @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+    // @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
     test('the booking ends it at the moment the new add-on starts', async () => {
         const { moduleRef, repo } = await bootWithBookings([DMS_BOOKING]);
 
@@ -689,7 +689,7 @@ describe('the add-on route acts only on the bookings of the subscription it serv
         await moduleRef.close();
     });
 
-    // @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+    // @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
     test('its own booking it does reinstate', async () => {
         const { moduleRef, repo } = await bootWithBookings([
             { ...ANOTHER_SUBSCRIPTIONS_BOOKING, subscriptionId: 'sub-1' },
@@ -725,7 +725,7 @@ const ACTIVATED = {
 // book under: one lock, so a booking in another tab waits for the selection.
 // Tenant billing provides it where it reads the bookings, and the add-on
 // module takes it from there — whether or not it mounts its routes.
-// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
 describe('the add-ons chosen at onboarding, in a real container', () => {
     test('are booked under the one lock the add-on routes take', async () => {
         const { moduleRef } = await bootWithBookings([]);

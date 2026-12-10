@@ -490,7 +490,41 @@ describe('every rule can actually fail', () => {
     });
 });
 
-// @requirement SC-COMP-023 — An installation that books add-ons does not start on a store that cannot lock
+// @requirement SC-COMP-024 — An installation that bills its tenants does not start on a store that cannot lock
+describe('an installation with tenant billing, and no add-ons', () => {
+    /** Tenant billing — or, `billing: false`, the entitlement stack alone — on a bundle that can do `capabilities`. */
+    const billingOn = (capabilities, { billing = true } = {}) => ({
+        options: {
+            planCatalog: MINIMAL_CATALOG,
+            controller: { guards: [] },
+            ...(billing ? { tenantBilling: {} } : { entitlement: {} }),
+            persistence: { core: {}, entitlement: {}, capabilities },
+        },
+        adapters: CORE_ADAPTERS,
+    });
+    const [rule] = PLATFORM_RULES.filter(
+        (r) => r.id === 'entitlement.requires-transactional-persistence',
+    );
+    const messageOf = (c) => rule.message(c);
+    const planChange = /A change of plan or plan version and the activation at onboarding/;
+    const cannotLock = { transactions: true, pessimisticLocking: false };
+
+    test('does not start on a store that cannot lock a row, and says a change of plan is written under the lock', () => {
+        const onAStoreThatCannotLock = billingOn(cannotLock);
+
+        assert.ok(
+            findViolations(onAStoreThatCannotLock).some((v) => v.id === rule.id),
+            'it started',
+        );
+        assert.match(messageOf(onAStoreThatCannotLock), planChange);
+    });
+
+    test('without tenant billing, the refusal says nothing of a change of plan', () => {
+        assert.doesNotMatch(messageOf(billingOn(cannotLock, { billing: false })), planChange);
+    });
+});
+
+// @requirement SC-COMP-024 — An installation that bills its tenants does not start on a store that cannot lock
 describe('an installation that books add-ons and enforces no limit itself', () => {
     /** Add-on bookings and the tenant billing they need, on a bundle that can do `capabilities`. */
     const bookingOn = (capabilities) => ({

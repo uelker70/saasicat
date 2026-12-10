@@ -521,7 +521,7 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
         });
     });
 
-    // @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+    // @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
     // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
     test('the booking, the end of DMS and its record are written on the transaction that holds the lock, before it commits; the contract follows the commit', async (t) => {
         const { book, account, transactions } = await aTenant(t);
@@ -669,6 +669,27 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
                 Object.assign(dms, { bundleVersionId: 'bv-dms-2' }),
             );
             return cancel(...args);
+        };
+
+        await assert.rejects(tenant.book(ADD_ONS.premium), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        assert.equal(dms.bundleVersionId, 'bv-dms-2');
+        await assertNothingWritten(tenant.account, ADD_ONS.premium);
+    });
+
+    test('a booking whose add-on another request moves onto another version once the lock read it, before its end, is not written, and the caller is told to look again', async (t) => {
+        const tenant = await aTenant(t);
+        const dms = tenant.account.bookings[0];
+        const { store, transactions } = tenant;
+        const add = store.add;
+        // A version switch takes no lock: it commits beside the booking's
+        // transaction, after the lock read DMS on its version and before its
+        // end reads it again.
+        store.add = async (...args) => {
+            await transactions.beside(async () =>
+                Object.assign(dms, { bundleVersionId: 'bv-dms-2' }),
+            );
+            return add(...args);
         };
 
         await assert.rejects(tenant.book(ADD_ONS.premium), refusedWith('SUBSCRIPTION_CHANGED'));

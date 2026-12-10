@@ -70,13 +70,13 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
     async changePlanImmediate(
         tenantId: string,
         input: ImmediatePlanChangeInput,
+        tx?: TransactionContext,
     ): Promise<{ plan: string; billingCycle: string; claimed: boolean }> {
         // A transaction because the plan binding and the version pinned to it
         // are one fact in two columns: a row carrying plan PRO beside a
         // STARTER version grants the wrong entitlements for as long as it
-        // stands.
-        return this.db.transaction(async (tx) => {
-            const db = tx as unknown as DrizzleClient;
+        // stands. The caller's, inside a savepoint, where it passes one.
+        return resolveDb(this.db, tx).transaction(async (db) => {
             // Locked, not merely read: everything below decides from this row —
             // which version stays bound, above all — and a decision made on a
             // row that then changes is applied to a state nobody looked at. The
@@ -98,11 +98,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
             const keepsVersion = input.keepsBoundVersion && current.plan === input.planId;
             const quoted = keepsVersion
                 ? null
-                : await this.quotedToBind(
-                      input,
-                      input.periodStart ?? new Date(),
-                      tx as unknown as TransactionContext,
-                  );
+                : await this.quotedToBind(input, input.periodStart ?? new Date(), db);
             if (!keepsVersion && input.quotedVersionOnly && quoted === null) {
                 return unclaimed;
             }
@@ -121,7 +117,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
                       (await this.activeVersionId(
                           input.planId,
                           input.periodStart ?? new Date(),
-                          tx as unknown as TransactionContext,
+                          db,
                       )));
             const written: Partial<typeof subscriptions.$inferInsert> = {
                 plan: input.planId,
@@ -158,6 +154,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
     async schedulePlanChange(
         tenantId: string,
         input: ScheduledPlanChangeInput,
+        tx?: TransactionContext,
     ): Promise<{ claimed: boolean }> {
         // The same claim as the immediate path: a change scheduled against a
         // subscription that has since been cancelled would sit in the row until
@@ -165,7 +162,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
         // And, where the caller named them, the binding and the change already
         // scheduled it decided from.
         const claimed = await this.claim(
-            this.db,
+            resolveDb(this.db, tx),
             tenantId,
             input.expectedCanceledAt,
             {
@@ -305,7 +302,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
                 })
                 .from(subscriptions)
                 .where(eq(subscriptions.tenantId, tenantId))
-                .for('update');
+                .for('no key update');
             const claimed = await transaction
                 .update(subscriptions)
                 .set({
@@ -366,17 +363,21 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
         };
     }
 
+    /**
+     * In the caller's transaction, inside a savepoint, where one is given, and
+     * in one of its own otherwise.
+     */
     async applyOnboardingSelection(
         tenantId: string,
         input: ApplyOnboardingSelectionInput,
         redeemPromo: RedeemPromoInTransactionCallback | null,
+        tx?: TransactionContext,
     ): Promise<ApplyOnboardingSelectionResult> {
-        return this.db.transaction(async (tx) => {
-            const db = tx as unknown as DrizzleClient;
+        return resolveDb(this.db, tx).transaction(async (db) => {
             const planVersionId = await this.activeVersionId(
                 input.planId,
                 input.periodStart ?? new Date(),
-                tx as unknown as TransactionContext,
+                db,
             );
             const claimed = await this.claim(db, tenantId, input.expectedCanceledAt, {
                 plan: input.planId,
@@ -402,10 +403,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
             // subscription that was sold on a discount it never got.
             let promoRedemption: PromoCodeRedemptionRecord | null = null;
             if (redeemPromo) {
-                promoRedemption = await redeemPromo(
-                    tx as unknown as TransactionContext,
-                    updated.id,
-                );
+                promoRedemption = await redeemPromo(db, updated.id);
             }
             return {
                 plan: updated.plan,
@@ -447,7 +445,11 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
      * `lock: true` takes the row for the rest of the transaction, so a caller
      * deciding from what it read cannot have the ground move underneath it. It
      * is only meaningful inside a transaction — outside one the lock is
-     * released with the statement.
+     * released with the statement. `FOR NO KEY UPDATE`, the lock the platform
+     * holds the row with (`findByTenantIdLocked`): the write changes no key of
+     * the row, so a booking or a promo redemption that only refers to it is
+     * not kept waiting, and under the platform's lock the row is not taken any
+     * harder than the caller took it.
      */
     private async requireSubscription(
         db: DrizzleClient,
@@ -455,7 +457,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
         options: { lock?: boolean } = {},
     ) {
         const query = db.select().from(subscriptions).where(eq(subscriptions.tenantId, tenantId));
-        const rows = await (options.lock ? query.for('update') : query).limit(1);
+        const rows = await (options.lock ? query.for('no key update') : query).limit(1);
         if (!rows[0]) throw subscriptionGone(tenantId);
         return rows[0];
     }

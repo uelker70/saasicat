@@ -21,7 +21,12 @@ export const NOTHING_CACHED = { invalidateTenant() {} };
  * builds its own and hands it in as `ports.bookingLock`.
  */
 export function bookingLockOver(ports) {
-    const subscriptionOf = (tenantId) => ports.subscriptionUsage.findForTenant(tenantId);
+    // A copy each time, as a database hands one out: a read kept is not
+    // moved by a write after it.
+    const subscriptionOf = async (tenantId) => {
+        const read = await ports.subscriptionUsage.findForTenant(tenantId);
+        return read && { ...read };
+    };
     return new BookingLock(
         ports.transactions ?? AT_ONCE,
         { findByTenantId: subscriptionOf, findByTenantIdLocked: subscriptionOf },

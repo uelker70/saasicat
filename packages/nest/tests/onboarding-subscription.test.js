@@ -147,6 +147,7 @@ function buildController(overrides = {}) {
         contractFreeze: overrides.contractFreeze ?? null,
         trialProjection: overrides.trialProjection ?? null,
         charges: overrides.charges ?? null,
+        transactions: overrides.transactions,
     });
 }
 
@@ -455,6 +456,44 @@ test('atomic path: applyOnboardingSelection is used, sequential calls are avoide
     assert.equal(appliedCalls, 1, 'the atomic path must be called');
     assert.equal(changePlanCalls, 0, 'sequential changePlanImmediate must NOT run additionally');
     assert.equal(result.plan, 'SPORT');
+});
+
+// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
+test('atomic path: the plan and the code are written on the transaction that holds the lock', async () => {
+    const lockHeldOn = { held: 'the lock' };
+    const writtenOn = [];
+    const redeemedOn = [];
+    const atomicWrite = {
+        async applyOnboardingSelection(tenantId, input, redeemCb, tx) {
+            writtenOn.push(tx);
+            const promoRedemption = await redeemCb(tx, 'sub-1');
+            return {
+                plan: input.planId,
+                billingCycle: input.cycle,
+                promoRedemption,
+                claimed: true,
+            };
+        },
+    };
+    const promo = {
+        async redeemInTransaction(input, tx) {
+            redeemedOn.push(tx);
+            return buildPromoStub().redeem(input);
+        },
+    };
+    const ctrl = buildController({
+        subscriptionWrite: atomicWrite,
+        promoCodes: promo,
+        transactions: { run: (work) => work(lockHeldOn) },
+    });
+
+    await ctrl.completeOnboardingSubscription(
+        { user: { tenantId: 't1', sub: 'u1' } },
+        { plan: 'SPORT', billingCycle: 'YEARLY', promoCode: 'SAVE20' },
+    );
+
+    assert.deepEqual(writtenOn, [lockHeldOn], 'the activation went on another connection');
+    assert.deepEqual(redeemedOn, [lockHeldOn], 'the code was redeemed on another connection');
 });
 
 /** An atomic onboarding write that records when it ran among `events`. */

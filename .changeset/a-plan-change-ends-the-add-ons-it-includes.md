@@ -27,11 +27,9 @@ an add-on that would end was cancelled or ended between the preview and the
 change, nothing is changed and the route answers 409; the wizard asks for the
 preview again. Where the contract cannot be written, the plan goes back, and the
 add-ons with it where the booking store can put them back. Where a store fails
-while the add-ons end, the plan and the add-ons already ended go back, and the
-request fails with that error; an activation stands, the add-ons not ended run
-on, and its `warnings` say so. A refusal that an
-add-on is already covered names the plan by its name in the catalogue rather
-than its key.
+while the add-ons end, nothing of the change or the activation is written, and
+the request fails with that error. A refusal that an add-on is already covered
+names the plan by its name in the catalogue rather than its key.
 
 - Breaking for code of your own:
   `SubscriberChargeService.creditOfEndingAtOnce` is now `creditOfEnding` and

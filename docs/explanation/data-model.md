@@ -361,8 +361,12 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
    application's reads, in the caller's frame.
 7. **Plan changes keep the concrete contract binding consistent.** Adapters
    that declare atomic plan-binding support update the semantic `plan`, its
-   active `planVersionId` and the scheduled change in one transaction.
-   A failed onboarding promo callback rolls the complete change back.
+   active `planVersionId` and the scheduled change in one transaction — the
+   caller's where `changePlanImmediate`, `schedulePlanChange` or
+   `applyOnboardingSelection` is given one (`tx`), every read the answer is
+   decided from on it too, and no transaction of their own. A failed
+   onboarding promo callback, called with that transaction, rolls the
+   complete change back.
 8. **The applied-settings record is replaced by one start at a time.**
    `AppliedSettingsPort.writeApplied` and `recordChange` take the fingerprint
    the caller read and write only while the row still carries it — `null`
@@ -534,17 +538,20 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     `forgetRecipients` keeps `recipientCount` — counted from `recipients` where
     it was never written — and a notice confirmed after its recipients were
     forgotten keeps its count and no recipients.
-27. **An add-on booking and a conclusion are serialized per tenant.** An add-on
-    booking, the withdrawal of a cancellation, the add-ons chosen at onboarding
-    and the conclusion of a checkout offer take the lock of invariant 1
-    (`SC-BUN-086`). `SubscriptionBundleRepository.add`, `reactivate`,
-    `findById`, `cancel` and `endNow` write and read on the transaction they
-    are given, so a booking and the ends it makes stand or fall with the
-    transaction that holds the lock, and the next holder sees them only once
-    that commits. The lock is `FOR NO KEY UPDATE`: a second holder and a write
-    of the subscription's row wait for it, while a write that only refers to the
-    row through a foreign key — a booking stored without the lock, a promo code
-    redemption — does not (`SC-COMP-022`).
+27. **An add-on booking, a change of plan and a conclusion are serialized per
+    tenant.** An add-on booking, the withdrawal of a cancellation, the add-ons
+    chosen at onboarding, a change of plan or plan version a tenant asks for,
+    the activation at onboarding and the conclusion of a checkout offer take
+    the lock of invariant 1 (`SC-BUN-088`). `SubscriptionBundleRepository.add`,
+    `reactivate`, `findById`, `cancel` and `endNow`, and the plan writes of
+    invariant 7, write and read on the transaction they are given, so a booking
+    or a change and the ends it makes stand or fall with the transaction that
+    holds the lock, and the next holder sees them only once that commits. The
+    lock is `FOR NO KEY UPDATE`: a second holder and a write of the
+    subscription's row wait for it, while a write that only refers to the row
+    through a foreign key — a booking stored without the lock, a promo code
+    redemption — does not (`SC-COMP-022`); a plan write that locks the row
+    itself takes the same lock, so it raises none.
 28. **An end decided for a version is written only on it.**
     `SubscriptionBundleRepository.cancel` and `endNow` take the version and the
     switch the caller read the booking on (`whileOn`) into the condition of

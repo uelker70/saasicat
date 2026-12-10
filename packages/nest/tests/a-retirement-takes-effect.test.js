@@ -30,6 +30,7 @@ import {
 } from './helpers/retirement-fixtures.js';
 import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
 import { auditLogFailing } from './helpers/audit-log.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const BEFORE = new Date('2026-03-20T10:00:00.000Z');
@@ -687,6 +688,10 @@ function aSwitch({
         bookings && ADD_ONS,
         addOnsAhead,
         settings,
+        null,
+        null,
+        null,
+        bookingLockOver({ subscriptionUsage: usageOver(subs), bookings }),
     );
     return { service, writes, sub, ...effects };
 }

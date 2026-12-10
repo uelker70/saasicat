@@ -104,7 +104,11 @@ function rawClientOf(client: unknown): RawSubscriptionClient {
  * Locks the tenant's subscription row for the rest of the transaction `client`
  * is on, and reads the fields that hold its special terms; null where the
  * tenant has no subscription. Addresses the canonical physical `subscriptions`
- * table, as the locked read of the subscription repository does.
+ * table, as the locked read of the subscription repository does, and takes
+ * the lock that read takes, `FOR NO KEY UPDATE`: the write changes no key of
+ * the row, so a booking or a promo redemption that only refers to it is not
+ * kept waiting, and under the platform's lock the row is not taken any harder
+ * than the caller took it.
  */
 async function lockedSpecialTerms(
     client: unknown,
@@ -112,7 +116,7 @@ async function lockedSpecialTerms(
 ): Promise<SpecialTermFields | null> {
     const rows = await rawClientOf(client).$queryRaw`
         SELECT "isPilot", "customLimits", "customMonthlyNet" FROM subscriptions
-        WHERE "tenantId" = ${tenantId} FOR UPDATE`;
+        WHERE "tenantId" = ${tenantId} FOR NO KEY UPDATE`;
     // SAFETY: the statement selects these three columns of the one row a
     // tenant's subscription has, or none.
     const [row] = rows as SpecialTermFields[];
@@ -125,8 +129,9 @@ async function lockedSpecialTerms(
  *
  * `changePlanImmediate` resolves the target plan through the configured plan
  * binding, selects its PlanVersion on sale, and writes `plan` +
- * `planVersionId` in one transaction: the subscription is bound to the version
- * it was sold, which is what the entitlements and a frozen contract read.
+ * `planVersionId` in one transaction — the caller's where it passes one: the
+ * subscription is bound to the version it was sold, which is what the
+ * entitlements and a frozen contract read.
  * `tenantSubscription.synchronizePlanVersion: false` opts out and writes the
  * semantic `plan` and cycle alone — for a schema whose `planVersionId` is kept
  * some other way. `bindsPlanVersion` says which, so a contract freeze can
@@ -138,8 +143,9 @@ async function lockedSpecialTerms(
  *
  * `applyOnboardingSelection` is an explicit opt-in capability. When
  * `tenantSubscription.atomicOnboardingSelection` is true it uses one
- * interactive transaction for the subscription write and optional promo
- * callback. In synchronized mode it also binds the concrete PlanVersion.
+ * interactive transaction — the caller's where it passes one — for the
+ * subscription write and optional promo callback. In synchronized mode it also
+ * binds the concrete PlanVersion.
  */
 @Injectable()
 export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionWritePort {
@@ -148,6 +154,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
         tenantId: string,
         input: ApplyOnboardingSelectionInput,
         redeemPromo: RedeemPromoInTransactionCallback | null,
+        tx?: TransactionContext,
     ) => Promise<ApplyOnboardingSelectionResult>;
 
     private readonly schema: ResolvedPrismaSchemaOptions;
@@ -164,18 +171,20 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
         this.planBinding = createPrismaPlanBindingResolver(options?.planBinding);
         this.assertConfiguration();
         if (this.schema.tenantSubscription.atomicOnboardingSelection) {
-            this.applyOnboardingSelection = (tenantId, input, redeemPromo) =>
-                this.applyOnboardingSelectionAtomic(tenantId, input, redeemPromo);
+            this.applyOnboardingSelection = (tenantId, input, redeemPromo, tx) =>
+                this.applyOnboardingSelectionAtomic(tenantId, input, redeemPromo, tx);
         }
     }
 
     async changePlanImmediate(
         tenantId: string,
         input: ImmediatePlanChangeInput,
+        tx?: TransactionContext,
     ): Promise<{ plan: string; billingCycle: string; claimed: boolean }> {
+        if (tx) return this.changePlanImmediateInClient(tx, tenantId, input);
         if (this.schema.tenantSubscription.synchronizePlanVersion) {
-            return this.prisma.$transaction((tx) =>
-                this.changePlanImmediateInClient(tx, tenantId, input),
+            return this.prisma.$transaction((own) =>
+                this.changePlanImmediateInClient(own, tenantId, input),
             );
         }
         return this.changePlanImmediateInClient(this.prisma, tenantId, input);
@@ -308,6 +317,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
     async schedulePlanChange(
         tenantId: string,
         input: ScheduledPlanChangeInput,
+        tx?: TransactionContext,
     ): Promise<{ claimed: boolean }> {
         // Same claim as the immediate path: a change scheduled against a
         // subscription that has since been cancelled would sit in the row until
@@ -316,7 +326,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
         // scheduled it decided from. A write that binds no version has no
         // binding to hold the row to.
         const binds = this.schema.tenantSubscription.synchronizePlanVersion;
-        const claim = await this.subscription(this.prisma).updateMany({
+        const claim = await this.subscription(tx ?? this.prisma).updateMany({
             where: {
                 tenantId,
                 canceledAt: input.expectedCanceledAt,
@@ -338,12 +348,14 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
         return { claimed: claim.count > 0 };
     }
 
+    /** In the caller's transaction where one is given, and in one of its own otherwise. */
     private async applyOnboardingSelectionAtomic(
         tenantId: string,
         input: ApplyOnboardingSelectionInput,
         redeemPromo: RedeemPromoInTransactionCallback | null,
+        callersTx?: TransactionContext,
     ): Promise<ApplyOnboardingSelectionResult> {
-        return this.prisma.$transaction(async (tx) => {
+        const selectIn = async (tx: unknown): Promise<ApplyOnboardingSelectionResult> => {
             const data: Record<string, unknown> = {
                 plan: input.planId,
                 billingCycle: input.cycle,
@@ -381,7 +393,7 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
             }
             let promoRedemption: PromoCodeRedemptionRecord | null = null;
             if (redeemPromo) {
-                promoRedemption = await redeemPromo(tx as TransactionContext, updated.id);
+                promoRedemption = await redeemPromo(tx, updated.id);
             }
             return {
                 plan: updated.plan,
@@ -390,7 +402,9 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
                 promoRedemption,
                 claimed: true,
             };
-        });
+        };
+        if (callersTx) return selectIn(callersTx);
+        return this.prisma.$transaction(selectIn);
     }
 
     async cancelSubscription(
