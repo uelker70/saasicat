@@ -3534,6 +3534,65 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
+        // @requirement SC-BUN-083
+        test('the record of a subscription carries the window it is billed in, read locked or not', async (t) => {
+            const { seed, adapter } = harness;
+            if (!adapter.tenantSubscriptionWrite) {
+                missing(t, 'atomicPlanBinding');
+                return;
+            }
+            const tenantId = 'tenant-window-on-the-record';
+            const { planVersionId } = await seed.createPlanVersion({
+                planKey: 'STARTER',
+                version: 1,
+                quotas: {},
+                features: [],
+                published: true,
+            });
+            await seed.createSubscription({
+                tenantId,
+                plan: 'STARTER',
+                planVersionId,
+                billingCycle: 'YEARLY',
+            });
+            const read = () => adapter.subscriptionRepository.findByTenantId(tenantId);
+            // A store that cannot lock answers the locked read as the plain one.
+            const readLocked = () =>
+                adapter.capabilities.transactions
+                    ? adapter.transactionRunner.run((tx) =>
+                          adapter.subscriptionRepository.findByTenantIdLocked(tenantId, tx),
+                      )
+                    : read();
+            const noPeriod = {
+                billingCycle: 'YEARLY',
+                currentPeriodStart: null,
+                currentPeriodEnd: null,
+            };
+            assert.deepEqual((await read())?.billingWindow, noPeriod);
+            assert.deepEqual((await readLocked())?.billingWindow, noPeriod);
+
+            const opened = {
+                billingCycle: 'MONTHLY',
+                currentPeriodStart: new Date('2026-03-15T00:00:00.000Z'),
+                currentPeriodEnd: new Date('2026-04-15T00:00:00.000Z'),
+            };
+            const change = await adapter.tenantSubscriptionWrite.changePlanImmediate(tenantId, {
+                planId: 'STARTER',
+                cycle: opened.billingCycle,
+                periodStart: opened.currentPeriodStart,
+                periodEnd: opened.currentPeriodEnd,
+                timeZone: UTC_INSTALLATION,
+                nextStatus: null,
+                expectedCanceledAt: null,
+                keepsBoundVersion: true,
+                quotedPlanVersionId: null,
+            });
+            assert.equal(change.claimed, true, 'premise: the window was opened');
+
+            assert.deepEqual((await read())?.billingWindow, opened);
+            assert.deepEqual((await readLocked())?.billingWindow, opened);
+        });
+
         // @requirement SC-COMP-022
         test('findByTenantIdLocked serializes concurrent transactions on the same tenant', async (t) => {
             const { seed, adapter } = harness;

@@ -485,6 +485,29 @@ describe('the lock a booking is written under', () => {
         assert.deepEqual(written, []);
     });
 
+    test('decides again where only the window the booking is priced from rolled', async () => {
+        const locks = rowLocks();
+        const march = { billingCycle: 'MONTHLY', currentPeriodEnd: new Date('2026-04-01') };
+        const april = { billingCycle: 'MONTHLY', currentPeriodEnd: new Date('2026-05-01') };
+        const rows = { t1: { id: 'sub-1', status: 'ACTIVE', billingWindow: march } };
+        const lock = aLockOver(locks, rows);
+        const pricedFrom = [];
+
+        const { written } = await lock.book(
+            't1',
+            async () => {
+                pricedFrom.push(rows.t1.billingWindow);
+                // The renewal rolls the period after this decision read it.
+                if (pricedFrom.length === 1) rows.t1.billingWindow = april;
+                return rows.t1.billingWindow;
+            },
+            async (window) => window,
+        );
+
+        assert.deepEqual(pricedFrom, [march, april]);
+        assert.equal(written, april);
+    });
+
     test('decides again where the subscription moved once, and writes what the second decision read', async () => {
         const locks = rowLocks();
         const rows = { t1: { id: 'sub-1', status: 'TRIAL' } };

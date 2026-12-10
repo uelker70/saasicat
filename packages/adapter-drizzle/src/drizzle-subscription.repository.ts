@@ -143,6 +143,11 @@ export class DrizzleSubscriptionRepository implements SubscriptionRepository {
             customLimits: this.customLimitsOf(row.id, row.customLimits),
             canceledAt: row.canceledAt ?? null,
             canceledEffectiveAt: row.canceledEffectiveAt ?? null,
+            billingWindow: {
+                billingCycle: row.billingCycle,
+                currentPeriodStart: row.currentPeriodStart ?? null,
+                currentPeriodEnd: row.currentPeriodEnd ?? null,
+            },
             planVersionId: row.planVersionId,
             planVersion: {
                 planId: planVersion.planId,

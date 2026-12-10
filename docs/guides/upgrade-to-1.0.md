@@ -7006,6 +7006,10 @@ With the shipped adapters there is nothing to do.
    `FOR NO KEY UPDATE`. With `FOR UPDATE` a booking or a promo code redemption on another
    connection waits for the lock: a conclusion that holds it and then locks its promo code
    deadlocks with a redemption of that code, and PostgreSQL rolls one of them back.
+   **Where `SubscriptionRepository` is your own**, return the window the subscription is billed in
+   on its record (`billingWindow`: the rhythm and the period). A booking is priced from that
+   window before the lock and decided again where the record moved; without it, a booking priced
+   from a period the renewal rolled meanwhile is written as decided.
 4. **Where code of yours relied on `enforceLimit`'s lock by writing a row that refers to the
    subscription**, that write no longer waits for it; take the lock itself with
    `findByTenantIdLocked` on your transaction.

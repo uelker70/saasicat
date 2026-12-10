@@ -1159,6 +1159,7 @@ _Tested by:_
         - is the tenant’s own: a booking of another tenant does not wait for it
         - writes nothing where the subscription moves before each of ${BOOKING_ATTEMPTS} attempts,
           and says it changed
+        - decides again where only the window the booking is priced from rolled
         - decides again where the subscription moved once, and writes what the second decision read
 - `packages/nest/tests/the-plan-preview-sees-the-bookings.test.js`
     - an add-on booking that holds another whole, in a real container

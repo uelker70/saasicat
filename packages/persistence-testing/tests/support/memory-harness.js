@@ -289,6 +289,11 @@ export function createMemoryHarness() {
                 status: row.status,
                 canceledAt: row.canceledAt ?? null,
                 canceledEffectiveAt: row.canceledEffectiveAt ?? null,
+                billingWindow: {
+                    billingCycle: row.billingCycle,
+                    currentPeriodStart: row.currentPeriodStart ?? null,
+                    currentPeriodEnd: row.currentPeriodEnd ?? null,
+                },
                 customLimits: readCustomLimits(row.customLimits).limits,
                 planVersionId: row.planVersionId,
                 planVersion: { planId: pv.planId, quotas: pv.quotas, features: pv.features },

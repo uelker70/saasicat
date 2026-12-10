@@ -144,6 +144,21 @@ export interface SubscriptionRecord {
      */
     canceledAt: Date | null;
     canceledEffectiveAt: Date | null;
+    /**
+     * The window the subscription is billed in, where the store reads it. An
+     * add-on booking is priced from it before the lock on the subscription and
+     * decided again where the record moved (`BookingLock`): a store that
+     * leaves it out lets a booking priced from a window that rolled meanwhile
+     * be written as decided.
+     */
+    billingWindow?: SubscriptionBillingWindow;
+}
+
+/** The rhythm a subscription is billed in and the period it is in; no period on a trial. */
+export interface SubscriptionBillingWindow {
+    billingCycle: string;
+    currentPeriodStart: Date | null;
+    currentPeriodEnd: Date | null;
 }
 
 /** Snapshot of a `PlanVersion` row. */

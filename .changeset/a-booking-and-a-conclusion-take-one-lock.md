@@ -42,8 +42,10 @@ lock is refused at start-up as before, and the refusal now names the booking
   `reactivate` and `findById` take an optional `tx` and write and read on it;
   `cancel` and `endNow` take an optional `whileOn` into the condition of their
   write, `cancel` refusing with `subscriptionBundleMovedMeanwhile`;
-  `SubscriptionRepository.findByTenantIdLocked` locks `FOR NO KEY UPDATE`. The
-  persistence contract checks each.
+  `SubscriptionRepository.findByTenantIdLocked` locks `FOR NO KEY UPDATE`, and
+  the record it answers carries the window the subscription is billed in
+  (`billingWindow`), which a booking is decided again for. The persistence
+  contract checks each.
 - Breaking for code that builds the add-on routes' controller by hand: its last
   argument, the `BookingLock`, is required. A row of your own that refers to
   the subscription no longer waits for `enforceLimit`'s lock.

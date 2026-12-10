@@ -222,6 +222,11 @@ export class PrismaSubscriptionRepository implements SubscriptionRepository {
             // them rather than defaulting them to null here.
             canceledAt: row.canceledAt ?? null,
             canceledEffectiveAt: row.canceledEffectiveAt ?? null,
+            billingWindow: {
+                billingCycle: row.billingCycle,
+                currentPeriodStart: row.currentPeriodStart ?? null,
+                currentPeriodEnd: row.currentPeriodEnd ?? null,
+            },
             planVersionId: row.planVersionId,
             planVersion: {
                 planId: planKey,
