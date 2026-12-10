@@ -16064,6 +16064,8 @@ _Tested by:_
           from the day it takes effect, and no gross
         - an early switch to a retirement’s replacement states the rate of the next period, the
           first it is invoiced for, and no gross
+        - an early switch states the rate of the invoice of the next period, on a subscription
+          ${calendar}
         - without a subscriber service, ${answer} states no tax
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a booking states the tax it is charged at
@@ -16081,6 +16083,9 @@ _Tested by:_
         - undoing a cancellation that credits an ending add-on states the rate of the rest of the
           period
         - the whole list reads the subscriber once
+    - a confirmation first invoiced for the booking’s next period states the rate of that period
+        - ${confirmation}, beside a plan billed on the 31st
+        - the early switch, beside a plan counted in Berlin where the installation counts in UTC
     - where no tax can be stated, the list still answers
         - without a subscriber service, nothing is stated
 - `packages/nest/tests/the-tax-of-a-confirmation-is-wired-where-the-platform-is-composed.test.js`

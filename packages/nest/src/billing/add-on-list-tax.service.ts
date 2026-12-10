@@ -25,7 +25,8 @@ import {
 } from '@saasicat/core';
 
 import { SubscriberService } from '../subscriber/subscriber.service.js';
-import { shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
+import { nextTaxPeriodOnCalendar, shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
+import { billingCalendarOf, type BillingCalendar } from './billing-period.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
 /** One booking of the list, with the confirmations it offers. */
@@ -59,6 +60,8 @@ interface Asking {
     /** The rhythm the plan is billed in, which a booking naming none of its own follows. */
     readonly planCycle: BillingCycle;
     readonly zone: string;
+    /** The calendar of the plan's window, which every booking's periods follow (`computeNextBundlePeriod`). */
+    readonly calendar: BillingCalendar;
     /** Whether undoing a cancellation re-freezes the contract (not in a trial without one). */
     readonly reactivationRefreezes: boolean;
 }
@@ -81,10 +84,14 @@ export class AddOnListTaxService {
     async withTaxes<Row extends AddOnListRow>(
         tenantId: string,
         rows: readonly Row[],
-        asking: Omit<Asking, 'zone'>,
+        asking: Omit<Asking, 'zone' | 'calendar'>,
     ): Promise<Array<Row & AddOnListRowTaxed>> {
         const subscribers = this.subscribers;
-        const at: Asking = { ...asking, zone: installationZoneOf(this.settings) };
+        const at: Asking = {
+            ...asking,
+            zone: installationZoneOf(this.settings),
+            calendar: billingCalendarOf(asking.sub),
+        };
         const asked = rows.map((row) => ({
             row,
             retirementSwitch: row.retirementSwitch && askedOfSwitch(row, at),
@@ -132,34 +139,42 @@ function rhythmOf(row: AddOnListRow, { planCycle }: Asking): BillingCycle {
 }
 
 /**
+ * The booking's period from `start`, a boundary of its running chain, on the
+ * plan's calendar, which the renewal of a booking keeps; from now in a window
+ * opened today where the booking has no period yet.
+ */
+function bookingPeriodFrom(start: Date | null, cycle: BillingCycle, asking: Asking): TaxPeriod {
+    return start
+        ? nextTaxPeriodOnCalendar(start, cycle, asking.calendar)
+        : shownTaxPeriod(asking.now, cycle, asking.zone);
+}
+
+/**
  * The early switch charges nothing now (`SC-BUN-055`): the replacement is
  * first invoiced for the booking's next period. It is not open in a trial, so
  * it always ends in a contract.
  */
 function askedOfSwitch(row: AddOnListRow, asking: Asking): Asked {
-    const { now, zone } = asking;
     return {
-        period: shownTaxPeriod(row.booking.currentPeriodEnd ?? now, rhythmOf(row, asking), zone),
+        period: bookingPeriodFrom(row.booking.currentPeriodEnd, rhythmOf(row, asking), asking),
         contract: true,
     };
 }
 
 /**
- * One that takes something away is scheduled, and first invoiced for the
- * period from the day it takes effect, with a contract from then. One taken
+ * One that takes something away is scheduled, moves the booking on the day
+ * it takes effect and keeps its periods: it is first invoiced for the
+ * booking's period from that day, with a contract from then. One taken
  * now in a trial is charged from the trial's end and freezes no contract.
  * Otherwise the journal charges the difference for the rest of the booking's
  * period (`SC-PRIC-109`), the invoice it is charged on covers exactly that,
  * and the switch writes a contract now.
  */
-function askedOfOffer(
-    row: AddOnListRow,
-    offer: BundleVersionOfferWithDays,
-    { sub, now, zone }: Asking,
-): Asked {
+function askedOfOffer(row: AddOnListRow, offer: BundleVersionOfferWithDays, asking: Asking): Asked {
+    const { sub, now, zone } = asking;
     if (offer.class === 'takes-something-away') {
         return {
-            period: shownTaxPeriod(new Date(offer.takesEffectAt), offer.billingCycle, zone),
+            period: bookingPeriodFrom(new Date(offer.takesEffectAt), offer.billingCycle, asking),
             contract: true,
         };
     }
@@ -190,14 +205,14 @@ function askedOfReactivation(
     reactivation: AddOnsOfAChangeView,
     asking: Asking,
 ): Asked {
-    const { now, zone, reactivationRefreezes } = asking;
+    const { now, reactivationRefreezes } = asking;
     const periodEnd = row.booking.currentPeriodEnd;
     const credits = reactivation.addOnsEnding.length > 0;
     return {
         period:
             credits && periodEnd && periodEnd > now
                 ? { from: now, until: periodEnd }
-                : shownTaxPeriod(periodEnd ?? now, rhythmOf(row, asking), zone),
+                : bookingPeriodFrom(periodEnd, rhythmOf(row, asking), asking),
         contract: reactivationRefreezes,
     };
 }

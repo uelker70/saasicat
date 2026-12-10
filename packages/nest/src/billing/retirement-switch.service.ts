@@ -95,7 +95,8 @@ import {
 } from './tenant-billing.tokens.js';
 import { VersionRetirementService } from './version-retirement.service.js';
 import { SubscriberService } from '../subscriber/subscriber.service.js';
-import { shownTaxPeriod } from '../tax/tax-treatments.js';
+import { nextTaxPeriodOnCalendar, shownTaxPeriod } from '../tax/tax-treatments.js';
+import { billingCalendarOf } from './billing-period.js';
 
 /** The switch a subscription could take now: the retirement it answers, and what it costs. */
 export interface OpenRetirementSwitch {
@@ -197,7 +198,8 @@ export class RetirementSwitchService {
      * The tax the replacement is charged at, and the refusal of the subscriber
      * the switch's contract would meet — named before the tenant confirms.
      * The switch charges nothing now (`SC-PRIC-062`), so no gross is due, and
-     * the rate is that of the next period, the first invoice after it. The
+     * the rate is that of the next period, the first invoice after it: the
+     * switch keeps the window, so that period runs on its calendar. The
      * terms ride on `GET billing/usage`, which stays readable where the
      * adapter fails: the tax is left out then, and the failure logged.
      */
@@ -210,9 +212,10 @@ export class RetirementSwitchService {
         if (!subscribers) return {};
         const cycle = sub.billingCycle;
         assertBillingCycle(cycle, `The subscription of tenant ${tenantId}`);
-        const zone = installationZoneOf(this.settings);
         const [tax] = await subscribers.quotedTaxesFor({ tenantId }, [
-            shownTaxPeriod(sub.currentPeriodEnd ?? now, cycle, zone),
+            sub.currentPeriodEnd
+                ? nextTaxPeriodOnCalendar(sub.currentPeriodEnd, cycle, billingCalendarOf(sub))
+                : shownTaxPeriod(now, cycle, installationZoneOf(this.settings)),
         ]);
         if (!tax) return {};
         const refusal = subscribers.refusalOfQuoted(tax);

@@ -25,6 +25,7 @@ import {
     RetirementSwitchService,
     VersionOfferService,
     VersionSwitchService,
+    computeNextPeriod,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
@@ -44,6 +45,7 @@ import {
 import {
     aRateCutAfter,
     anInvoicedSubscriber,
+    berlin,
     invoicingAdapter,
     line as invoicedLine,
 } from './helpers/invoice-run.js';
@@ -854,6 +856,34 @@ async function invoiceOfTheSwitch(account, { invoicing, subscriber }, priceNet) 
     return invoicing.store.invoices[0];
 }
 
+/**
+ * The invoice of the plan's period from `periodEnd`: the window the renewal
+ * opens there, as the application's job runs it, and the charge the journal
+ * derives for it.
+ */
+async function invoiceOfTheNextPeriod(account, { invoicing, subscriber }, periodEnd) {
+    Object.assign(account.subscription, computeNextPeriod(account.subscription, periodEnd));
+    await account.charge(periodEnd);
+    const charged = account.ledger.rows.filter(
+        (row) => row.source === 'plan' && row.periodStart.getTime() === periodEnd.getTime(),
+    );
+    assert.equal(charged.length, 1, 'the journal charged the next period');
+    const [next] = charged;
+    const contract = await invoicing.aContract(subscriber, {
+        lineItems: [invoicedLine('plan', 'STANDARD', next.amountNet)],
+    });
+    invoicing.charge(contract, 'plan', {
+        origin: next.origin,
+        periodStart: next.periodStart,
+        periodEnd: next.periodEnd,
+        amountNet: next.amountNet,
+        bookedAt: next.bookedAt,
+        createdAt: next.bookedAt,
+    });
+    assert.deepEqual(await invoicing.run(next.periodEnd), { issued: 1, held: 0, failed: 0 });
+    return invoicing.store.invoices[0];
+}
+
 /** The two answers, each with whether a retirement is told and how it is read. */
 const TERMS_READ = [
     ['the offer', false, (tenant) => tenant.offer()],
@@ -941,6 +971,48 @@ describe('an offer and an early switch state the tax they are charged at', () =>
         assert.deepEqual(terms.blockers, []);
         assert.equal(terms.dueGross, null);
     });
+
+    // A period opened afresh in the installation's zone would end a day before
+    // the subscription's own next period: on 30 December, at 19 %, where the
+    // invoice covers the period to 31 December, at 16 %.
+    for (const [calendar, window] of [
+        [
+            'billed on the 31st, whose period ends on 30 November',
+            {
+                periodStart: utc('2026-10-31'),
+                periodEnd: utc('2026-11-30'),
+                subscription: { billingAnchorDay: 31 },
+            },
+        ],
+        [
+            'counted in Berlin, where the installation counts in UTC',
+            {
+                periodStart: berlin('2026-11-01'),
+                periodEnd: berlin('2026-12-01'),
+                subscription: { billingAnchorDay: 1, billingTimeZone: 'Europe/Berlin' },
+            },
+        ],
+    ]) {
+        // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+        test(`an early switch states the rate of the invoice of the next period, on a subscription ${calendar}`, async (t) => {
+            const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-30'));
+            const { retirementTerms, account } = await aTenant(t, {
+                retirement: true,
+                addOns: [],
+                subscribers: tenant.invoicing.subscribers,
+                ...window,
+            });
+
+            const terms = await retirementTerms();
+            const invoice = await invoiceOfTheNextPeriod(account, tenant, window.periodEnd);
+
+            assert.deepEqual(
+                invoice.lines.map((one) => one.taxRate),
+                [16],
+            );
+            assert.deepEqual(terms.tax, { basis: 'decided', kind: 'standard', rate: 16 });
+        });
+    }
 
     for (const [subscriber, details, refusal] of [
         ['the adapter cannot treat', { country: 'FR' }, async () => unsupportedTaxCase()],

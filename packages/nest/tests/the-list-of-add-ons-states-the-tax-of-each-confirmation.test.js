@@ -19,22 +19,25 @@ import { Logger } from '@nestjs/common';
 import {
     AddOnListTaxService,
     buildTenantSubscriptionBundlesController,
+    computeNextBundlePeriod,
+    computeNextPeriod,
 } from '../dist/billing/index.js';
 import { SubscriberService } from '../dist/subscriber/index.js';
 import { anAccount, line, utc } from './helpers/charge-journal.js';
-import { ADDRESS, aRateCutAfter, anInvoicedSubscriber } from './helpers/invoice-run.js';
+import { ADDRESS, aRateCutAfter, anInvoicedSubscriber, berlin } from './helpers/invoice-run.js';
 import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
 
 const NOW = new Date('2026-11-16T09:00:00.000Z');
 const NOVEMBER = utc('2026-11-01');
 const DECEMBER = utc('2026-12-01');
 const JANUARY = utc('2027-01-01');
+const NOVEMBER_30 = utc('2026-11-30');
 
 const STANDARD_19 = { basis: 'decided', kind: 'standard', rate: 19 };
 const STANDARD_16 = { basis: 'decided', kind: 'standard', rate: 16 };
 
-/** The booking of `tenantId`, cancelled where `canceled` says so. */
-const bookingOf = (tenantId, canceled = null) => ({
+/** The booking of `tenantId`, cancelled where `canceled` says so, and as `overrides` say. */
+const bookingOf = (tenantId, canceled = null, overrides = {}) => ({
     id: `sb-${tenantId}`,
     subscriptionId: `sub-${tenantId}`,
     bundleId: 'b-reports',
@@ -50,6 +53,7 @@ const bookingOf = (tenantId, canceled = null) => ({
     canceledEffectiveAt: canceled,
     pendingBundleVersionId: null,
     pendingVersionEffectiveAt: null,
+    ...overrides,
 });
 
 const subscriptionOf = (tenantId, overrides = {}) => ({
@@ -88,8 +92,8 @@ const ENDS_DMS = {
     creditToAccountNet: 7.5,
 };
 
-/** Reports v2 offered beside the booking, of `kind`. */
-const offerOf = (kind) => ({
+/** Reports v2 offered beside the booking, of `kind`; one that takes something away at `at`. */
+const offerOf = (kind, at = DECEMBER) => ({
     subscriptionBundleId: 'sb-t1',
     planKey: 'STANDARD',
     billingCycle: 'MONTHLY',
@@ -97,8 +101,8 @@ const offerOf = (kind) => ({
     offered: { bundleVersionId: 'bv-2', version: 2 },
     class: kind,
     changes: [],
-    takesEffectAt: (kind === 'takes-something-away' ? DECEMBER : NOW).toISOString(),
-    takesEffectAtDay: kind === 'takes-something-away' ? '2026-12-01' : '2026-11-16',
+    takesEffectAt: (kind === 'takes-something-away' ? at : NOW).toISOString(),
+    takesEffectAtDay: (kind === 'takes-something-away' ? at : NOW).toISOString().slice(0, 10),
 });
 
 /** The subscribers of the installation: t1 in Germany unless `details` says otherwise, t2 in France. */
@@ -123,6 +127,7 @@ function aList(
         subscribers,
         tenantId = 't1',
         subscription = {},
+        booking = {},
         canceled = null,
         offer = offerOf('more-for-more'),
         reactivation = NO_ADD_ONS,
@@ -150,7 +155,7 @@ function aList(
         : [];
     const Ctrl = buildTenantSubscriptionBundlesController();
     const route = new Ctrl(
-        { listForSubscription: async () => [bookingOf(tenantId, canceled)] },
+        { listForSubscription: async () => [bookingOf(tenantId, canceled, booking)] },
         {},
         { findForTenant: async (id) => (id === tenantId ? sub : null) },
         (req) => req.user.tenantId,
@@ -276,6 +281,110 @@ describe('each confirmation in the list of add-ons states its tax', () => {
 
         assert.equal(asked.length, 1);
         assert.equal(asked[0].periods.length, 2, 'the switch and the offer');
+    });
+});
+
+// Where the booking's period ends on 30 November beside a plan billed on the
+// 31st, or on 1 December in Berlin where the installation counts in UTC, a
+// period opened afresh from that end would end on 30 December, at 19 %; the
+// journal charges the booking's next period to 31 December, at 16 %.
+const BILLED_ON_THE_31ST = {
+    subscription: {
+        currentPeriodStart: utc('2026-10-31'),
+        currentPeriodEnd: NOVEMBER_30,
+        billingAnchorDay: 31,
+    },
+    booking: {
+        startedAt: utc('2026-10-31'),
+        currentPeriodStart: utc('2026-10-31'),
+        currentPeriodEnd: NOVEMBER_30,
+    },
+};
+const COUNTED_IN_BERLIN = {
+    subscription: {
+        currentPeriodStart: berlin('2026-11-01'),
+        currentPeriodEnd: berlin('2026-12-01'),
+        billingAnchorDay: 1,
+        billingTimeZone: 'Europe/Berlin',
+    },
+    booking: {
+        startedAt: berlin('2026-11-01'),
+        currentPeriodStart: berlin('2026-11-01'),
+        currentPeriodEnd: berlin('2026-12-01'),
+    },
+};
+
+/**
+ * The period the journal charges a booking of `calendar` for once its period
+ * is over: the windows the renewals open at its end, as the application's
+ * jobs run them, and the charge derived for the booking's.
+ */
+async function periodChargedNext({ subscription, booking }) {
+    const start = subscription.currentPeriodStart;
+    const end = subscription.currentPeriodEnd;
+    const account = anAccount({ subscription: { startedAt: start, ...subscription } });
+    await account.contract({
+        effectiveFrom: start,
+        lineItems: [
+            line('plan', 'STANDARD', 49),
+            line('bundle', 'REPORTS', 9.9, { sourceVersionId: 'bv-1' }),
+        ],
+    });
+    const booked = account.book({ bundleVersionId: 'bv-1', createdAt: start, ...booking });
+    await account.charge(start);
+    Object.assign(
+        booked,
+        computeNextBundlePeriod(booked, { ...account.subscription, endsAt: null }, end),
+    );
+    Object.assign(account.subscription, computeNextPeriod(account.subscription, end));
+    await account.charge(end);
+    const next = account.ledger.rows.filter(
+        (row) => row.sourceRef === booked.id && row.periodStart.getTime() === end.getTime(),
+    );
+    assert.equal(next.length, 1, 'the journal charged the booking’s next period');
+    return { from: next[0].periodStart, until: next[0].periodEnd };
+}
+
+// @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+describe('a confirmation first invoiced for the booking’s next period states the rate of that period', () => {
+    for (const [confirmation, part, options] of [
+        ['the early switch', 'retirementSwitch', { offer: null }],
+        [
+            'an offer that takes something away',
+            'offer',
+            { retirement: false, offer: offerOf('takes-something-away', NOVEMBER_30) },
+        ],
+        [
+            'undoing a cancellation that credits nothing',
+            'reactivation',
+            { retirement: false, offer: null, canceled: NOVEMBER_30 },
+        ],
+    ]) {
+        test(`${confirmation}, beside a plan billed on the 31st`, async (t) => {
+            const { list, asked } = aList(t, {
+                subscribers: await subscribersWith(aRateCutAfter('2026-12-30')),
+                ...BILLED_ON_THE_31ST,
+                ...options,
+            });
+
+            const row = await list();
+
+            assert.deepEqual(asked[0].periods, [await periodChargedNext(BILLED_ON_THE_31ST)]);
+            assert.deepEqual(row[part].tax, STANDARD_16);
+        });
+    }
+
+    test('the early switch, beside a plan counted in Berlin where the installation counts in UTC', async (t) => {
+        const { list, asked } = aList(t, {
+            subscribers: await subscribersWith(aRateCutAfter('2026-12-30')),
+            ...COUNTED_IN_BERLIN,
+            offer: null,
+        });
+
+        const row = await list();
+
+        assert.deepEqual(asked[0].periods, [await periodChargedNext(COUNTED_IN_BERLIN)]);
+        assert.deepEqual(row.retirementSwitch.tax, STANDARD_16);
     });
 });
 
