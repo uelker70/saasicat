@@ -21,7 +21,6 @@ import type {
     ImmediatePlanChangeInput,
     PlanCatalogSettings,
     SubscriptionUsagePort,
-    SubscriptionBundleRecord,
     SubscriptionUsageRecord,
     TenantSubscriptionWritePort,
     UsageSnapshotPort,
@@ -79,10 +78,7 @@ import {
 } from './dto/tenant-billing.dto.js';
 import { CompleteOnboardingSubscriptionDto } from './dto/onboarding-subscription.dto.js';
 import { PromoCodesService } from '../promo/promo.service.js';
-import {
-    SubscriptionBundlesService,
-    type AddOnSelectionInput,
-} from './subscription-bundles.service.js';
+import { OnboardingAddOnsService } from './onboarding-add-ons.service.js';
 import type {
     AdminActor,
     OnboardingSelectionResponse,
@@ -100,7 +96,6 @@ import {
     type AuditContextResolver,
     type UserEmailResolver,
 } from './tenant-billing.tokens.js';
-import { resolvePlanCalendar } from './bundle-period.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import { assertNamesTheVersionShown } from './version-shown.js';
 import {
@@ -116,7 +111,6 @@ import {
 } from './freeze-contract-after.js';
 import { freezeOrTakeBack, takeBackPlanChange } from './contract-or-take-back.js';
 import { CoveredAddOnEndService, endWithTheChange } from './end-covered-add-ons.js';
-import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
 import {
     agreementNamed,
@@ -292,11 +286,11 @@ export class TenantBillingController {
         @Optional()
         @Inject(AUDIT_CONTEXT_RESOLVER_TOKEN)
         private readonly auditContextResolver: AuditContextResolver | null = null,
-        // P11.7.3 — bundle booking in the onboarding flow. Optional, because the
-        // SubscriptionBundleModule is registered additively by the consumer.
+        // P11.7.3 — the add-ons chosen in the onboarding flow. Optional:
+        // provided where tenant billing reads add-on bookings.
         @Optional()
-        @Inject(SubscriptionBundlesService)
-        private readonly subscriptionBundles: SubscriptionBundlesService | null = null,
+        @Inject(OnboardingAddOnsService)
+        private readonly onboardingAddOns: OnboardingAddOnsService | null = null,
         // #18: optional contract freeze after the plan change (non-TRIAL).
         // Without the hook, entitlement resolution stays version-/catalog-pinned.
         @Optional()
@@ -347,11 +341,6 @@ export class TenantBillingController {
         @Optional()
         @Inject(CoveredAddOnEndService)
         private readonly coveredAddOnEnds: CoveredAddOnEndService | null = null,
-        // Ends the add-ons an add-on booked in onboarding includes. Provided
-        // by this module, so required in the container; null only in a
-        // controller constructed directly.
-        @Inject(AddOnsBesideAChangeService)
-        private readonly addOnBookings: AddOnsBesideAChangeService | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -1165,9 +1154,9 @@ export class TenantBillingController {
         // The add-ons the plan includes end with the activation. Its contract
         // is not taken back (below), so neither are they; one that moved since
         // it was decided keeps running, and is named. A store that fails while
-        // ending them leaves the activation standing too, with the ones not
-        // ended running: the store's own words stay in the log.
-        const { changed, stoppedBy } = (await this.coveredAddOnEnds?.end({
+        // ending them leaves the activation standing too, with every one of
+        // them running: the store's own words stay in the log.
+        const { changed, stoppedBy } = (await this.coveredAddOnEnds?.endEachThatStands({
             tenantId,
             subscriptionId: sub.id ?? null,
             addOns: decision.addOnsEnding,
@@ -1214,93 +1203,26 @@ export class TenantBillingController {
         // `POST /billing/subscription-bundles`.
         const bundleVersionIds = dto.bundleVersionIds ?? [];
         let bundlesAdded = 0;
-        if (bundleVersionIds.length > 0 && this.subscriptionBundles && sub.id) {
-            // The version the write above bound, read back once: the add-ons
-            // are measured against what was booked, and the store, not this
-            // route, chose the version on sale.
-            const planFeatures = await this.boundPlanFeatures(tenantId);
-            const booking: AddOnSelectionInput = {
-                subscriptionId: sub.id,
-                currentPlanKey: planResult.plan,
-                planFeatures,
-                // Onboarding refuses an ended subscription above, and a
-                // cancellation still outstanding still caps the term.
-                parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                // The bundle runs in step with the plan it is booked beside —
-                // the plan whose window onboarding just opened.
-                planCycle: dto.billingCycle,
-                planPeriodStart: period?.start ?? null,
-                planPeriodEnd: period?.end ?? null,
-                // The window onboarding just opened decides, in the zone it
-                // opened it in, not any anchor stored from the subscription's
-                // previous life — the plan change reset the rhythm.
-                planCalendar: resolvePlanCalendar({
-                    billingTimeZone: zone,
-                    currentPeriodStart: period?.start ?? null,
-                }),
-                // The plan this onboarding just set is the one it runs on:
-                // nothing is scheduled after an activation yet.
-                plansAhead: [],
-            };
-            // Chosen together, the add-ons are judged together, by the rule
-            // the browser priced the choice by: one the plan and the others
-            // cover is not booked, and where two cover each other the one the
-            // browser left out of the price is the one left out here. Booked
-            // one by one in the order sent, each would instead be judged
-            // against the ones before it, and the order would decide. One its
-            // booking refuses anyway covers nothing and is refused for its
-            // own reason.
-            const covered = await this.subscriptionBundles.coveredInSelection(
-                bundleVersionIds,
-                booking,
-            );
-            for (const bundleVersionId of bundleVersionIds) {
-                const refusal = covered.get(bundleVersionId);
-                if (refusal) {
-                    warnings.push(
-                        `Bundle '${bundleVersionId}' could not be booked: ${refusal.message}`,
-                    );
-                    continue;
-                }
-                let booked: SubscriptionBundleRecord;
-                try {
-                    booked = await this.subscriptionBundles.addBundleToSubscription({
-                        ...booking,
-                        bundleVersionId,
-                        // The activation's moment, which the contract below
-                        // takes effect at and the add-ons it ends end at.
-                        startedAt: appliedAt,
-                    });
-                    bundlesAdded += 1;
-                } catch (err) {
-                    warnings.push(
-                        `Bundle '${bundleVersionId}' could not be booked: ` +
-                            (err instanceof Error ? err.message : String(err)),
-                    );
-                    continue;
-                }
-                // The add-ons booked before that it holds whole end with it.
-                warnings.push(
-                    ...((await this.addOnBookings?.endBesideAnOnboardingBooking(
-                        {
-                            tenantId,
-                            subscriptionId: sub.id,
-                            planKey: planResult.plan,
-                            planFeatures,
-                            billingCycle: dto.billingCycle,
-                            at: appliedAt,
-                            zone,
-                        },
-                        booked,
-                        !wasTrial,
-                    )) ?? []),
-                );
-            }
-        } else if (bundleVersionIds.length > 0 && !this.subscriptionBundles) {
+        if (bundleVersionIds.length > 0 && !this.onboardingAddOns) {
             warnings.push(
-                'Bundle bookings were requested during onboarding, but SubscriptionBundleModule ' +
-                    'is not registered in the consumer. No bundles were created.',
+                'Bundle bookings were requested during onboarding, but tenant billing reads no ' +
+                    'add-on bookings (`subscriptionBundleRepository`). No bundles were created.',
             );
+        } else if (bundleVersionIds.length > 0 && this.onboardingAddOns && sub.id) {
+            const booked = await this.onboardingAddOns.book(
+                {
+                    tenantId,
+                    before: { ...sub, id: sub.id },
+                    plan: planResult.plan,
+                    billingCycle: dto.billingCycle,
+                    period,
+                    at: appliedAt,
+                    zone,
+                },
+                bundleVersionIds,
+            );
+            bundlesAdded = booked.bundlesAdded;
+            warnings.push(...booked.warnings);
         }
 
         // Contract snapshots are a domain side effect of a successful plan
@@ -1393,13 +1315,6 @@ export class TenantBillingController {
             email: this.userEmailResolver,
             context: this.auditContextResolver,
         };
-    }
-
-    /** The features of the plan version `tenantId`'s subscription is bound to, as stored now. */
-    private async boundPlanFeatures(tenantId: string): Promise<readonly string[]> {
-        const bound = await this.subscriptionUsage.findForTenant(tenantId);
-        if (!bound) throw subscriptionNotFound(tenantId);
-        return bound.planVersion.features;
     }
 
     private toResponseRedemption(

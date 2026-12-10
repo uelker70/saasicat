@@ -5,8 +5,11 @@ import { Test } from '@nestjs/testing';
 
 import { SaaSiCatModule } from '../dist/platform/index.js';
 import {
+    BookingLock,
     CoveredAddOnEndService,
+    OnboardingAddOnsService,
     PlanChangePreviewService,
+    TenantBillingController,
     TenantBillingModule,
 } from '../dist/billing/index.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
@@ -290,7 +293,7 @@ function persistenceWith(repo) {
     };
 }
 
-async function bootWithBookings(bookings, subscription = SUBSCRIPTION) {
+async function bootWithBookings(bookings, subscription = SUBSCRIPTION, subscriptionBundles = {}) {
     const repo = bundleRepository(bookings);
     const moduleRef = await Test.createTestingModule({
         imports: [
@@ -308,7 +311,7 @@ async function bootWithBookings(bookings, subscription = SUBSCRIPTION) {
                     notices: { port: sendingPort(), record: noticeRecord() },
                     subscriptionEnds: { export: anExport(), deletion: aDeletion() },
                 },
-                subscriptionBundles: {},
+                subscriptionBundles,
                 entitlement: { defaultPlanId: 'PRO' },
             }),
         ],
@@ -540,7 +543,7 @@ const DMS_BOOKING = { ...YEARLY_BOOKING, id: 'sb-dms', bundleVersionId: 'bv-dms'
 // add-ons a booking holds whole is `TenantBillingModule`'s — siblings in the
 // composition an integrator boots, so only a booted container says whether the
 // one reaches the other.
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 describe('an add-on booking that holds another whole, in a real container', () => {
     test('the preview names the add-on the booking ends', async () => {
         const { moduleRef } = await bootWithBookings([DMS_BOOKING]);
@@ -558,7 +561,7 @@ describe('an add-on booking that holds another whole, in a real container', () =
         await moduleRef.close();
     });
 
-    // @requirement SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
+    // @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
     test('the booking ends it at the moment the new add-on starts', async () => {
         const { moduleRef, repo } = await bootWithBookings([DMS_BOOKING]);
 
@@ -686,7 +689,7 @@ describe('the add-on route acts only on the bookings of the subscription it serv
         await moduleRef.close();
     });
 
-    // @requirement SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
+    // @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
     test('its own booking it does reinstate', async () => {
         const { moduleRef, repo } = await bootWithBookings([
             { ...ANOTHER_SUBSCRIPTIONS_BOOKING, subscriptionId: 'sub-1' },
@@ -699,6 +702,67 @@ describe('the add-on route acts only on the bookings of the subscription it serv
         assert.deepEqual(repo.changed, [
             ['reactivate', 'sb-2'],
             ['reactivate on', 'tx-1'],
+        ]);
+        await moduleRef.close();
+    });
+});
+
+/** The one instance of `type` the container built, wherever it is provided. */
+const theOne = (moduleRef, type) => moduleRef.get(type, { strict: false });
+
+/** An activation that wrote `SUBSCRIPTION` as it reads, on 15 June. */
+const ACTIVATED = {
+    tenantId: 't1',
+    before: SUBSCRIPTION,
+    plan: SUBSCRIPTION.plan,
+    billingCycle: SUBSCRIPTION.billingCycle,
+    period: { start: SUBSCRIPTION.currentPeriodStart, end: SUBSCRIPTION.currentPeriodEnd },
+    at: new Date('2026-06-15'),
+    zone: 'UTC',
+};
+
+// The add-ons chosen at onboarding are booked under the lock the add-on routes
+// book under: one lock, so a booking in another tab waits for the selection.
+// Tenant billing provides it where it reads the bookings, and the add-on
+// module takes it from there — whether or not it mounts its routes.
+// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+describe('the add-ons chosen at onboarding, in a real container', () => {
+    test('are booked under the one lock the add-on routes take', async () => {
+        const { moduleRef } = await bootWithBookings([]);
+        const lock = theOne(moduleRef, BookingLock);
+
+        assert.ok(lock instanceof BookingLock);
+        assert.equal(bundleRoute(moduleRef).bookingLock, lock, 'the routes hold another lock');
+        assert.equal(theOne(moduleRef, OnboardingAddOnsService).lock, lock);
+        assert.equal(
+            theOne(moduleRef, TenantBillingController).onboardingAddOns,
+            theOne(moduleRef, OnboardingAddOnsService),
+            'onboarding books through another service',
+        );
+        await moduleRef.close();
+    });
+
+    test('are booked under that lock where the add-on routes are not mounted', async () => {
+        const { moduleRef } = await bootWithBookings([], SUBSCRIPTION, { controller: false });
+
+        assert.throws(() => bundleRoute(moduleRef), /not mounted/);
+        assert.ok(theOne(moduleRef, OnboardingAddOnsService).lock instanceof BookingLock);
+        await moduleRef.close();
+    });
+
+    test("end, on the lock's transaction, the add-on the one chosen holds whole", async () => {
+        const { moduleRef, repo } = await bootWithBookings([DMS_BOOKING]);
+
+        const booked = await theOne(moduleRef, OnboardingAddOnsService).book(ACTIVATED, [
+            'bv-premium',
+        ]);
+
+        assert.deepEqual(booked, { bundlesAdded: 1, warnings: [] });
+        assert.deepEqual(repo.lockedOn, [['t1', 'tx-1']]);
+        assert.deepEqual(repo.changed, [
+            ['add', 'bv-premium'],
+            ['add on', 'tx-1'],
+            ['cancel', 'sb-dms', ACTIVATED.at.toISOString()],
         ]);
         await moduleRef.close();
     });

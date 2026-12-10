@@ -1,0 +1,88 @@
+// `PrismaSubscriptionBundleRepository.endNow` answers the booking as its end
+// left it, read on the client the end was written on.
+//
+// An application that serves its tenants under row-level security overrides
+// `findById` for its own requests: the override reads through a frame of its
+// own, beside any transaction, and so sees a row as it was committed. An end
+// written on the platform's transaction is not committed yet when it is read
+// back; read through that override, it would answer the booking as it stood
+// before the end. The database semantics of the end itself are the contract's,
+// against PostgreSQL in tests/integration/.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { PrismaSubscriptionBundleRepository } from '../dist/index.js';
+
+const DECLARED = new Date('2026-12-01T00:00:00.000Z');
+const NOW = new Date('2026-11-16T00:00:00.000Z');
+
+const BOOKING = {
+    id: 'sb-1',
+    subscriptionId: 'sub-1',
+    bundleVersionId: 'bv-dms',
+    startedAt: new Date('2026-11-01T00:00:00.000Z'),
+    minimumTermEndsAt: null,
+    billingCycle: 'MONTHLY',
+    currentPeriodStart: new Date('2026-11-01T00:00:00.000Z'),
+    currentPeriodEnd: DECLARED,
+    canceledAt: new Date('2026-11-10T00:00:00.000Z'),
+    canceledEffectiveAt: DECLARED,
+    pendingBundleVersionId: null,
+    pendingVersionEffectiveAt: null,
+    createdAt: new Date('2026-11-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-11-01T00:00:00.000Z'),
+};
+
+/** A client holding `row`, whose writes change it in place, as a transaction sees its own writes. */
+function clientOver(row) {
+    return {
+        subscriptionBundle: {
+            async updateMany({ where, data }) {
+                if (where.id !== row.id) return { count: 0 };
+                Object.assign(row, data);
+                return { count: 1 };
+            },
+            findUnique: async ({ where }) => (where.id === row.id ? { ...row } : null),
+        },
+    };
+}
+
+/**
+ * The store of an application that reads `findById` beside any transaction,
+ * on the committed row, as a store under row-level security does for its own
+ * requests.
+ */
+class ReadsBesideTheTransaction extends PrismaSubscriptionBundleRepository {
+    constructor(root, committed) {
+        super(root);
+        this.committed = committed;
+    }
+
+    async findById() {
+        return { ...this.committed };
+    }
+}
+
+test('an end at once on a transaction answers the booking as the end left it, whatever `findById` answers', async () => {
+    const committed = { ...BOOKING };
+    const onTheTransaction = { ...BOOKING };
+    const store = new ReadsBesideTheTransaction(clientOver(committed), committed);
+
+    const ended = await store.endNow(
+        BOOKING.id,
+        { at: NOW, expectedCanceledEffectiveAt: DECLARED },
+        clientOver(onTheTransaction),
+    );
+
+    assert.deepEqual(
+        [ended.canceledAt, ended.canceledEffectiveAt],
+        [NOW, NOW],
+        'the answer is the booking as it stood before the end',
+    );
+    assert.equal(
+        committed.canceledEffectiveAt,
+        DECLARED,
+        'the end was written beside its transaction',
+    );
+});

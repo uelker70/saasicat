@@ -70,6 +70,8 @@ import type {
     NoticeToRecord,
     SubscriptionNoticeKey,
     SubscriptionNoticeRepository,
+    SubscriptionBundleRecord,
+    SubscriptionBundleRepository,
     SubscriptionUsageRecord,
     TransactionContext,
     VersionRetirementRepository,
@@ -3534,7 +3536,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-083
+        // @requirement SC-BUN-086
         test('the record of a subscription carries the window it is billed in, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             if (!adapter.tenantSubscriptionWrite) {
@@ -18880,7 +18882,328 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
-            // @requirement SC-BUN-083
+            // @requirement SC-BUN-085
+            // @requirement SC-BUN-087
+            describe("an end written on the caller's transaction", () => {
+                /** A cancellation declared for a later date, as an end at once expects to find it. */
+                const DECLARED = {
+                    canceledAt: new Date('2026-02-01T00:00:00.000Z'),
+                    canceledEffectiveAt: new Date('2099-01-01T00:00:00.000Z'),
+                };
+                /** The moment every end here ends a booking at. */
+                const ENDED_AT = new Date('2026-02-15T10:30:00.250Z');
+                const ENDING = { canceledAt: ENDED_AT, canceledEffectiveAt: ENDED_AT };
+                const ENDED = [ENDED_AT.toISOString(), ENDED_AT.toISOString()];
+
+                /** Both cancellation fields, as compared here. */
+                function cancellationOf(record: SubscriptionBundleRecord | null | undefined) {
+                    return [
+                        record?.canceledAt?.toISOString(),
+                        record?.canceledEffectiveAt?.toISOString(),
+                    ];
+                }
+
+                /** What a scenario needs of the store beyond bookings, and how its booking starts. */
+                interface Readying {
+                    needsEndNow?: boolean;
+                    /** Brings the booking to where the scenario expects to find it. */
+                    ready: (
+                        repository: SubscriptionBundleRepository,
+                        id: string,
+                    ) => Promise<unknown>;
+                }
+
+                const RUNNING: Readying = { ready: async () => undefined };
+                const CANCELLED_FOR_LATER: Readying = {
+                    needsEndNow: true,
+                    ready: (repository, id) => repository.cancel(id, DECLARED),
+                };
+
+                /**
+                 * A booking committed and readied, and how it stands before
+                 * the scenario writes; undefined where the store cannot run it.
+                 */
+                async function readied(t: TestContext, readying: Readying, tenantId: string) {
+                    const scenario = await bookable(t, { locking: false });
+                    if (!scenario) return undefined;
+                    const { repository, subscribe, bookingOn } = scenario;
+                    if (readying.needsEndNow && !repository.endNow) {
+                        missing(t, 'bookingsEndedNow');
+                        return undefined;
+                    }
+                    const subscriptionId = await subscribe(tenantId);
+                    const { id } = await repository.add(bookingOn(subscriptionId));
+                    await readying.ready(repository, id);
+                    const read = async () => {
+                        const found = await repository.findById(id);
+                        assert.ok(found, 'the booking is there');
+                        return found;
+                    };
+                    return { ...scenario, subscriptionId, id, read, before: await read() };
+                }
+
+                /**
+                 * The two ways a running booking is ended before its term, on
+                 * `tx`: a cancellation of one not cancelled, and an end at once
+                 * of one cancelled for later.
+                 */
+                const ENDS: ReadonlyArray<
+                    Readying & {
+                        what: string;
+                        end: (
+                            repository: SubscriptionBundleRepository,
+                            id: string,
+                            tx: TransactionContext,
+                        ) => Promise<SubscriptionBundleRecord | null | undefined>;
+                    }
+                > = [
+                    {
+                        what: 'a cancellation',
+                        ...RUNNING,
+                        end: (repository, id, tx) => repository.cancel(id, ENDING, tx),
+                    },
+                    {
+                        what: 'an end at once',
+                        ...CANCELLED_FOR_LATER,
+                        end: async (repository, id, tx) =>
+                            repository.endNow?.(
+                                id,
+                                {
+                                    at: ENDED_AT,
+                                    expectedCanceledEffectiveAt: DECLARED.canceledEffectiveAt,
+                                },
+                                tx,
+                            ),
+                    },
+                ];
+
+                for (const end of ENDS) {
+                    test(`${end.what} written on a transaction that rolls back is not written`, async (t) => {
+                        const booking = await readied(t, end, 'tenant-end-rolled-back');
+                        if (!booking) return;
+                        const givenUp = new Error('the caller gives up after ending the booking');
+
+                        await assert.rejects(
+                            booking.run(async (tx) => {
+                                await end.end(booking.repository, booking.id, tx);
+                                throw givenUp;
+                            }),
+                            (error) => error === givenUp,
+                        );
+
+                        assert.deepEqual(
+                            await booking.read(),
+                            booking.before,
+                            'the booking runs on as it was',
+                        );
+                    });
+
+                    test(`${end.what} written on a transaction is answered and seen on it, and elsewhere only once it commits`, async (t) => {
+                        const booking = await readied(t, end, 'tenant-end-on-its-transaction');
+                        if (!booking) return;
+                        const { repository, id } = booking;
+
+                        const { answered, onIt, elsewhere } = await booking.run(async (tx) => ({
+                            answered: await end.end(repository, id, tx),
+                            onIt: await repository.findById(id, tx),
+                            elsewhere: await repository.findById(id),
+                        }));
+
+                        assert.deepEqual(
+                            cancellationOf(answered),
+                            ENDED,
+                            'answered as it now stands',
+                        );
+                        assert.deepEqual(cancellationOf(onIt), ENDED, 'seen on the transaction');
+                        assert.deepEqual(
+                            elsewhere,
+                            booking.before,
+                            'another connection saw the end before the commit',
+                        );
+                        assert.deepEqual(
+                            cancellationOf(await booking.read()),
+                            ENDED,
+                            'and sees it after',
+                        );
+                    });
+
+                    test(`a booking and ${end.what} of another, written on one transaction, stand together once it commits`, async (t) => {
+                        const booking = await readied(t, end, 'tenant-booking-and-end-committed');
+                        if (!booking) return;
+                        const { repository, subscriptionId, bookingOn, id } = booking;
+
+                        const booked = await booking.run(async (tx) => {
+                            const written = await repository.add(bookingOn(subscriptionId), tx);
+                            await end.end(repository, id, tx);
+                            return written;
+                        });
+
+                        assert.deepEqual(
+                            (await repository.listBySubscription(subscriptionId))
+                                .map((listed) => listed.id)
+                                .sort(),
+                            [id, booked.id].sort(),
+                        );
+                        assert.deepEqual(cancellationOf(await booking.read()), ENDED);
+                    });
+
+                    test(`a booking and ${end.what} of another, written on one transaction, are both undone where it rolls back`, async (t) => {
+                        const booking = await readied(t, end, 'tenant-booking-and-end-rolled-back');
+                        if (!booking) return;
+                        const { repository, subscriptionId, bookingOn, id } = booking;
+                        const givenUp = new Error('the caller gives up after booking and ending');
+
+                        await assert.rejects(
+                            booking.run(async (tx) => {
+                                await repository.add(bookingOn(subscriptionId), tx);
+                                await end.end(repository, id, tx);
+                                throw givenUp;
+                            }),
+                            (error) => error === givenUp,
+                        );
+
+                        assert.deepEqual(await repository.listBySubscription(subscriptionId), [
+                            booking.before,
+                        ]);
+                    });
+                }
+
+                /**
+                 * Ends refused on a transaction by what the readied booking
+                 * holds; `refuse` asserts the refusal.
+                 */
+                const REFUSED: ReadonlyArray<
+                    Readying & {
+                        what: string;
+                        refuse: (
+                            repository: SubscriptionBundleRepository,
+                            tx: TransactionContext,
+                            booking: SubscriptionBundleRecord,
+                        ) => Promise<void>;
+                    }
+                > = [
+                    {
+                        what: 'a cancellation of a booking cancelled already',
+                        ready: (repository, id) => repository.cancel(id, DECLARED),
+                        refuse: (repository, tx, booking) =>
+                            assert.rejects(
+                                repository.cancel(booking.id, ENDING, tx),
+                                refusedAs(
+                                    BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED,
+                                    {
+                                        subscriptionBundleId: booking.id,
+                                    },
+                                ),
+                            ),
+                    },
+                    {
+                        what: 'a cancellation of a booking standing elsewhere than it was read',
+                        ...RUNNING,
+                        refuse: (repository, tx, booking) =>
+                            assert.rejects(
+                                repository.cancel(
+                                    booking.id,
+                                    {
+                                        ...ENDING,
+                                        // Read with a switch it does not have.
+                                        whileOn: {
+                                            bundleVersionId: booking.bundleVersionId,
+                                            pendingBundleVersionId: booking.bundleVersionId,
+                                            pendingVersionEffectiveAt: new Date(
+                                                '2026-09-01T00:00:00.000Z',
+                                            ),
+                                        },
+                                    },
+                                    tx,
+                                ),
+                                refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, {
+                                    subscriptionBundleId: booking.id,
+                                }),
+                            ),
+                    },
+                    {
+                        what: 'a cancellation of a booking that is not there',
+                        ...RUNNING,
+                        refuse: (repository, tx) =>
+                            assert.rejects(
+                                repository.cancel(NO_SUCH_BOOKING, ENDING, tx),
+                                refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_NOT_FOUND, {
+                                    subscriptionBundleId: NO_SUCH_BOOKING,
+                                }),
+                            ),
+                    },
+                    {
+                        what: 'an end at once of a booking whose cancellation moved',
+                        ...CANCELLED_FOR_LATER,
+                        refuse: async (repository, tx, booking) => {
+                            const moved = new Date('2098-01-01T00:00:00.000Z');
+                            assert.equal(
+                                await repository.endNow?.(
+                                    booking.id,
+                                    { at: ENDED_AT, expectedCanceledEffectiveAt: moved },
+                                    tx,
+                                ),
+                                null,
+                            );
+                        },
+                    },
+                ];
+
+                for (const refused of REFUSED) {
+                    test(`${refused.what}, refused on a transaction, leaves it to write on and commit`, async (t) => {
+                        const booking = await readied(
+                            t,
+                            refused,
+                            'tenant-end-refused-on-its-transaction',
+                        );
+                        if (!booking) return;
+                        const { repository, subscriptionId, bookingOn, id } = booking;
+
+                        const booked = await booking.run(async (tx) => {
+                            await refused.refuse(repository, tx, booking.before);
+                            return repository.add(bookingOn(subscriptionId), tx);
+                        });
+
+                        assert.deepEqual(
+                            (await repository.listBySubscription(subscriptionId))
+                                .map((listed) => listed.id)
+                                .sort(),
+                            [id, booked.id].sort(),
+                            'the booking written after the refusal stands',
+                        );
+                        assert.deepEqual(
+                            await booking.read(),
+                            booking.before,
+                            'the refused end wrote nothing',
+                        );
+                    });
+                }
+
+                test('a second cancellation on the transaction that wrote the first is refused as cancelled, as that transaction sees it', async (t) => {
+                    const booking = await readied(
+                        t,
+                        RUNNING,
+                        'tenant-cancelled-twice-on-one-transaction',
+                    );
+                    if (!booking) return;
+                    const { repository, id } = booking;
+                    const cancellation = { ...ENDING, whileOn: booking.before };
+
+                    await booking.run(async (tx) => {
+                        await repository.cancel(id, cancellation, tx);
+                        await assert.rejects(
+                            repository.cancel(id, cancellation, tx),
+                            refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED, {
+                                subscriptionBundleId: id,
+                            }),
+                        );
+                    });
+
+                    assert.deepEqual(cancellationOf(await booking.read()), ENDED);
+                });
+            });
+
+            // @requirement SC-BUN-086
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -18929,7 +19252,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
             });
 
-            // @requirement SC-BUN-083
+            // @requirement SC-BUN-086
             test('a booking asked for while another transaction holds the subscription lands only after it lets go', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -18986,7 +19309,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
-            // @requirement SC-BUN-083
+            // @requirement SC-BUN-086
             test('two tenants locking their subscriptions at once do not wait for each other', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;

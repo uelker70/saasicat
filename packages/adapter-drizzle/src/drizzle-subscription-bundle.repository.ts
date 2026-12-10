@@ -112,6 +112,7 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
     async cancel(
         subscriptionBundleId: string,
         data: CancelSubscriptionBundleData,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
         // Conditional on the booking still being uncancelled, so a second
         // request cannot overwrite the first one's dates.
@@ -121,7 +122,8 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
         // two requests passing that check together. The loser would then move
         // an effective date the tenant has already been told — the one field in
         // this row that decides when they stop being billed.
-        const rows = await this.db
+        const db = resolveDb(this.db, tx);
+        const rows = await db
             .update(subscriptionBundles)
             .set({
                 canceledAt: data.canceledAt,
@@ -138,8 +140,10 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
             .returning();
         if (rows[0]) return toSubscriptionBundleRecord(rows[0]);
         // Nothing claimed: the row is gone, or another request cancelled it or
-        // moved it between the caller's read and this write. A read says which.
-        const [row] = await this.db
+        // moved it between the caller's read and this write. A read on the
+        // write's own transaction says which: beside it, the read would miss
+        // what the transaction itself wrote first.
+        const [row] = await db
             .select({ canceledAt: subscriptionBundles.canceledAt })
             .from(subscriptionBundles)
             .where(eq(subscriptionBundles.id, subscriptionBundleId))
@@ -233,8 +237,9 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
     async endNow(
         subscriptionBundleId: string,
         input: EndNowInput,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null> {
-        const [row] = await this.db
+        const [row] = await resolveDb(this.db, tx)
             .update(subscriptionBundles)
             .set({ canceledAt: input.at, canceledEffectiveAt: input.at, updatedAt: new Date() })
             .where(

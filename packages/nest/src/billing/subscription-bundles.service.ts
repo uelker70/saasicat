@@ -64,6 +64,8 @@ import {
 } from './add-on-fits-plan.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
+import type { EntitlementService } from '../entitlement/entitlement.service.js';
+import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { bundleVersionNotOnSale, type BundleBookingRefusal } from './bundle-version-not-on-sale.js';
 import {
@@ -171,6 +173,8 @@ export interface AddBundleToSubscriptionInput {
 export type AddOnSelectionInput = Omit<AddBundleToSubscriptionInput, 'bundleVersionId'>;
 
 export interface CancelBundleFromSubscriptionInput {
+    /** The tenant the caller acts for, whose cached entitlements are dropped once the cancellation is written. */
+    tenantId: string;
     /** The subscription the caller acts for; a booking of another reads as not found. */
     subscriptionId: string;
     subscriptionBundleId: string;
@@ -259,6 +263,11 @@ export class SubscriptionBundlesService {
         @Optional()
         @Inject(PLAN_CATALOG_SOURCE_TOKEN)
         private readonly catalogs: PlanCatalogSource | null = null,
+        // What caches a tenant's limits; without it, nothing is cached and
+        // nothing has to be dropped.
+        @Optional()
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: Pick<EntitlementService, 'invalidateTenant'> | null = null,
     ) {
         this.defaultMinTermMonths =
             config.defaultMinimumTermMonths ?? DEFAULT_BUNDLE_MINIMUM_TERM_MONTHS;
@@ -365,13 +374,7 @@ export class SubscriptionBundlesService {
         tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
         const bundleVersion = await this.bundles.findVersionById(input.bundleVersionId);
-        if (!bundleVersion) {
-            throw new NotFoundException({
-                code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
-                message: `BundleVersion '${input.bundleVersionId}' not found`,
-                params: { bundleVersionId: input.bundleVersionId },
-            });
-        }
+        if (!bundleVersion) throw new NotFoundException(versionNotFound(input.bundleVersionId));
         const refusal = await this.bookingRefusal(
             bundleVersion,
             input,
@@ -458,9 +461,14 @@ export class SubscriptionBundlesService {
 
         // A booking cancelled or removed in the meantime is refused with the
         // code the checks above give.
-        return answeringRefusals(() =>
+        const cancelled = await answeringRefusals(() =>
             this.repo.cancel(input.subscriptionBundleId, { canceledAt, canceledEffectiveAt }),
         );
+        // Whoever cancels, the limits change where it takes effect at once,
+        // and only a re-frozen contract would drop them otherwise — a trial
+        // writes none.
+        this.entitlements?.invalidateTenant(input.tenantId);
+        return cancelled;
     }
 
     /**
@@ -518,45 +526,52 @@ export class SubscriptionBundlesService {
 
     /**
      * The add-ons of `bundleVersionIds`, chosen together and each to be booked
-     * with `booking` — a sign-up —, that the plan and the others chosen cover,
-     * each with its refusal, keyed by version: the members
+     * with `booking` — a sign-up —, that are not booked, each with its
+     * refusal, keyed by version: first each its booking refuses on its own,
+     * for the reason it would give were it chosen alone — not found, not on
+     * sale, sold through a contract only, unable to run beside the plan,
+     * booked already, covered by the plan and the add-ons running —; then of
+     * the rest those the plan and the others chosen cover, the members
      * `selectChargeableBundles` leaves out of the price a browser showed, so
      * the add-ons booked are the ones it charged for. Where two cover each
      * other, that rule drops the same one in the browser and here, since
      * neither orders them by anything but their version.
      *
-     * Only an add-on its booking would take on its own takes part. One it
-     * refuses whatever else is chosen — not on sale, sold through a contract
-     * only, unable to run beside the plan, booked already, covered by the plan
-     * and the add-ons running — is never booked, so it covers nothing: taking
-     * part, it would drop an add-on that can be booked and then be refused
-     * itself, and neither would be booked. It is left to its booking, which
-     * refuses it for its own reason, as it would were it chosen alone; so is
-     * one whose version cannot be read.
+     * One refused on its own covers nothing: taking part, it would drop an
+     * add-on that can be booked and then be refused itself, and neither would
+     * be booked.
      */
-    async coveredInSelection(
+    async refusedInSelection(
         bundleVersionIds: readonly string[],
         booking: AddOnSelectionInput,
     ): Promise<ReadonlyMap<string, BundleBookingRefusal>> {
         const surroundings = await this.surroundingsOf(booking);
+        const refused = new Map<string, BundleBookingRefusal>();
         const chosen: ChosenAddOn[] = [];
         for (const id of bundleVersionIds) {
             const version = await this.bundles.findVersionById(id);
-            if (!version || (await this.bookingRefusal(version, booking, surroundings))) {
-                continue;
+            const refusal = version
+                ? await this.bookingRefusal(version, booking, surroundings)
+                : versionNotFound(id);
+            if (refusal) refused.set(id, refusal);
+            else if (version) {
+                chosen.push({
+                    bundleVersionId: version.id,
+                    features: version.features,
+                    label: version.label,
+                });
             }
-            chosen.push({
-                bundleVersionId: version.id,
-                features: version.features,
-                label: version.label,
-            });
         }
-        return new Map(
-            coveredBundlesInSelection(booking.planFeatures, chosen).map(({ bundle, coverage }) => [
+        for (const { bundle, coverage } of coveredBundlesInSelection(
+            booking.planFeatures,
+            chosen,
+        )) {
+            refused.set(
                 bundle.bundleVersionId,
                 coveredRefusal(bundle.label, surroundings.plan.name, coverage),
-            ]),
-        );
+            );
+        }
+        return refused;
     }
 
     /**
@@ -739,4 +754,13 @@ export function resolveBundleCancelEffectiveAt(input: {
 export function clampToParent(ownTermEndsAt: Date | null, parentEndsAt: Date | null): Date | null {
     if (ownTermEndsAt === null || parentEndsAt === null) return ownTermEndsAt;
     return ownTermEndsAt < parentEndsAt ? ownTermEndsAt : parentEndsAt;
+}
+
+/** The refusal of a booking whose version the catalogue does not hold. */
+function versionNotFound(bundleVersionId: string): BundleBookingRefusal {
+    return {
+        code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,
+        message: `BundleVersion '${bundleVersionId}' not found`,
+        params: { bundleVersionId },
+    };
 }

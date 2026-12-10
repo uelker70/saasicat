@@ -108,6 +108,8 @@ import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.
 import { EndAtOnceService } from './end-at-once.service.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
+import { BookingLock } from './booking-lock.js';
+import { OnboardingAddOnsService } from './onboarding-add-ons.service.js';
 import { FeatureWithdrawalTenantController } from './feature-withdrawal-tenant.controller.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import {
@@ -923,6 +925,11 @@ export class TenantBillingModule {
                 // switch to it (`SC-BUN-057`, `SC-BUN-058`).
                 BundleVersionOfferService,
                 BundleVersionSwitchService,
+                // The lock every add-on booking is written under, one for the
+                // add-ons chosen at onboarding and the add-on routes, which
+                // take it from here; and what books the former under it.
+                BookingLock,
+                OnboardingAddOnsService,
             );
         }
         const hasBookings = Boolean(options.subscriptionBundleRepository);
@@ -1335,7 +1342,9 @@ export class TenantBillingModule {
                       ]
                     : []),
                 ...(versionNotices ? [VersionNoticeService] : []),
-                ...(hasBookings ? [BundleVersionOfferService, BundleVersionSwitchService] : []),
+                ...(hasBookings
+                    ? [BundleVersionOfferService, BundleVersionSwitchService, BookingLock]
+                    : []),
                 ...(versionNotices && hasBookings
                     ? [BundleVersionNoticeService, BundleVersionSwitchRunService]
                     : []),

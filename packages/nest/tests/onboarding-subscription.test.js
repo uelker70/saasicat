@@ -99,13 +99,42 @@ function buildPromoStub({ shouldFail = false } = {}) {
     };
 }
 
+/**
+ * The subscription as a store reads it: `before`, with what the sequential
+ * write port last wrote over it — the plan, the rhythm, the status and the
+ * window it opened, and no change scheduled.
+ */
+function writtenBy(write, before) {
+    return {
+        async findForTenant() {
+            const written = write.changePlanCalls?.at(-1)?.input;
+            if (!written) return before;
+            const read = {
+                ...before,
+                plan: written.planId,
+                billingCycle: written.cycle,
+                pendingPlan: null,
+            };
+            if (written.nextStatus) read.status = written.nextStatus;
+            if (written.periodStart) {
+                read.currentPeriodStart = written.periodStart;
+                read.currentPeriodEnd = written.periodEnd;
+            }
+            return read;
+        },
+    };
+}
+
 function buildController(overrides = {}) {
+    const subscriptionWrite = overrides.subscriptionWrite ?? buildWritePort();
     return tenantBillingRoutes({
         entitlements: overrides.entitlements ?? buildEntitlement(),
         planPreview: overrides.planPreview ?? buildPlanPreview(),
-        subscriptionUsage: overrides.subscriptionUsage ?? { findForTenant: async () => buildSub() },
+        subscriptionUsage:
+            overrides.subscriptionUsage ??
+            writtenBy(subscriptionWrite, overrides.before ?? buildSub()),
         usageSnapshot: overrides.usageSnapshot ?? { snapshot: async () => ({}) },
-        subscriptionWrite: overrides.subscriptionWrite ?? buildWritePort(),
+        subscriptionWrite,
         tenantIdResolver: overrides.tenantIdResolver ?? (() => 't1'),
         userIdResolver: overrides.userIdResolver ?? (() => 'u1'),
         blockedPlans: overrides.blockedPlans ?? null,
@@ -114,6 +143,7 @@ function buildController(overrides = {}) {
         userEmailResolver: overrides.userEmailResolver ?? null,
         auditContextResolver: overrides.auditContextResolver ?? null,
         subscriptionBundles: overrides.subscriptionBundles ?? null,
+        onboardingAddOns: overrides.onboardingAddOns,
         contractFreeze: overrides.contractFreeze ?? null,
         trialProjection: overrides.trialProjection ?? null,
         charges: overrides.charges ?? null,
@@ -719,15 +749,16 @@ function buildSubscriptionBundlesStub({ failOn = null } = {}) {
     return {
         addCalls: [],
         // No add-on chosen covers another: that judgement has its own suite.
-        async coveredInSelection() {
+        async refusedInSelection() {
             return new Map();
         },
         async addBundleToSubscription(input) {
             this.addCalls.push(input);
             if (failOn && input.bundleVersionId === failOn) {
-                const err = new Error(`Bundle '${failOn}' inkompatibel`);
-                err.response = { code: 'BUNDLE_INCOMPATIBLE_WITH_PLAN' };
-                throw err;
+                throw new UnprocessableEntityException({
+                    code: 'BUNDLE_INCOMPATIBLE_WITH_PLAN',
+                    message: `Bundle '${failOn}' inkompatibel`,
+                });
             }
             return {
                 id: `sub-bundle-${this.addCalls.length}`,
@@ -797,6 +828,22 @@ test('onboarding: bundleVersionIds without a registered module → warning, no c
     assert.match(result.warnings[0], /SubscriptionBundleModule is not/);
 });
 
+test('onboarding: bundleVersionIds where tenant billing reads no bookings → warning, no crash', async () => {
+    // Provided only where tenant billing is given its `subscriptionBundleRepository`.
+    const ctrl = buildController({ onboardingAddOns: null });
+    const result = await ctrl.completeOnboardingSubscription(
+        { user: { tenantId: 't1', sub: 'u1' } },
+        {
+            plan: 'SPORT',
+            billingCycle: 'YEARLY',
+            bundleVersionIds: ['11111111-2222-3333-4444-555555555555'],
+        },
+    );
+    assert.equal(result.bundlesAdded, 0);
+    assert.equal(result.plan, 'SPORT');
+    assert.match(result.warnings[0], /tenant billing reads no add-on bookings/);
+});
+
 test('onboarding: the contract is written after the add-ons it books, so it names them', async () => {
     const events = [];
     const bundles = buildSubscriptionBundlesStub();
@@ -807,7 +854,7 @@ test('onboarding: the contract is written after the add-ons it books, so it name
     };
     const ctrl = buildController({
         subscriptionBundles: bundles,
-        subscriptionUsage: { findForTenant: async () => buildSub({ status: 'ACTIVE' }) },
+        before: buildSub({ status: 'ACTIVE' }),
         contractFreeze: {
             async assertContractFor() {},
             async freezeOnPlanChange() {

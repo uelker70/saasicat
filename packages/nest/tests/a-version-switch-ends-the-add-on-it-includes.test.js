@@ -40,6 +40,7 @@ import {
     entitlementsOf,
     refusedWith,
     subscriptionStore,
+    transactionsOver,
     versionOf,
 } from './helpers/covered-add-ons.js';
 import {
@@ -199,7 +200,11 @@ async function aTenant(
         account.service,
         givenPlanCatalogSource(CATALOG),
     );
-    const endsAddOns = new CoveredAddOnEndService(store, account.notices);
+    const endsAddOns = new CoveredAddOnEndService(
+        transactionsOver(account),
+        store,
+        account.notices,
+    );
     const writes = subscriptionStore(account, t, {
         versionIdOf: (input) => input.quotedPlanVersionId,
         ...writesOptions,

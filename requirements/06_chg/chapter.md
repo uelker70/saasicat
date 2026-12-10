@@ -854,6 +854,10 @@ _Tested by:_
           later, and the plan goes back
         - where one booking moved and the store fails on the next, the request fails with the error
           of the store, not as a change to look at again
+        - where the second add-on moved as it is ended, the first is not ended either, though the
+          store cannot put a booking back, and nothing is recorded
+        - where the store fails on the second add-on, the first is not ended either, though the
+          store cannot put a booking back, and nothing is recorded
         - where the ends cannot be recorded, nothing ends, the plan goes back, and the request fails
           with that error
         - where the bookings cannot be read, nothing ends, the plan goes back, and the request fails
@@ -866,8 +870,10 @@ _Tested by:_
     - an activation ends the add-ons its plan includes
         - outside a trial, DMS ends with the activation, its end is recorded and credited
         - in a trial, DMS ends with nothing recorded
-        - where the store fails on the second add-on, the activation stands, the first stays ended
-          and credited, and the second runs on with a warning
+        - where the store fails on the second add-on, the activation stands, neither add-on ends,
+          nothing is recorded, and the warning says so
+        - where one of two add-ons moved as it is ended, the other ends and is recorded, and the one
+          that moved runs on with no record
         - a booking another request cancelled first runs on, and the activation names it
 - `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
     - a change says which add-ons it ends and what it credits for them

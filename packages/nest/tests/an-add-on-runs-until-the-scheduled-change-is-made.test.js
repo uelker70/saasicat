@@ -32,7 +32,7 @@ import {
     FakeTransactionRunner,
 } from '../dist/testing/index.js';
 import { PARTIES } from './helpers/charge-journal.js';
-import { addOn, bookingStore } from './helpers/covered-add-ons.js';
+import { addOn, bookingStore, transactionsOver } from './helpers/covered-add-ons.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 
 const plan = (id, name, features) => ({
@@ -223,7 +223,7 @@ async function aTenant() {
             null,
             entitlements,
         ),
-        new CoveredAddOnEndService(store, null),
+        new CoveredAddOnEndService(transactionsOver(account), store, null),
     );
 
     return {

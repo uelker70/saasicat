@@ -313,10 +313,21 @@ export interface SubscriptionBundleRepository {
      * term reads each as one another request changed first — a plan change
      * answers `SUBSCRIPTION_CHANGED`, an end at once after a feature withdrawal
      * `CANCELLATION_TERMS_CHANGED`.
+     *
+     * Where `tx` is given, the write and every read it answers from go on it:
+     * the caller ends the booking beside what it writes on that transaction
+     * (a booking, a record of the end), so the end stands or falls with it,
+     * and nobody else sees the end before it commits. A refusal leaves the
+     * transaction usable — it is answered from a read, not from a failed
+     * statement. A store that ignores `tx` ends the booking for good even
+     * where the caller rolls back, and the tenant loses an add-on nothing
+     * replaces; one that confines a request inside its transaction to its
+     * tenant (row-level security) refuses the write or the read beside it.
      */
     cancel(
         subscriptionBundleId: string,
         data: CancelSubscriptionBundleData,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord>;
     /**
      * "Undo cancellation": resets `canceledAt` + `canceledEffectiveAt` to
@@ -412,12 +423,17 @@ export interface SubscriptionBundleRepository {
      * external reason lets a subscriber do, cancelled or not; a booking not
      * cancelled is ended through `cancel`.
      *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `cancel`'s do, and a null leaves the transaction usable; a store that
+     * ignores `tx` ends the booking for good even where the caller rolls back.
+     *
      * Optional, so a repository written before it keeps working; without it, a
      * booking already cancelled for a later date cannot be ended at once.
      */
     endNow?(
         subscriptionBundleId: string,
         input: EndNowInput,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null>;
     /**
      * Writes back the cancellation the booking `subscriptionBundleId` had

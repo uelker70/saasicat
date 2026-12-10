@@ -18,8 +18,10 @@ import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
 import {
+    AddOnsBesideAChangeService,
     BOOKING_ATTEMPTS,
     BookingLock,
+    OnboardingAddOnsService,
     SubscriptionBundlesService,
 } from '../dist/billing/index.js';
 import { SubscriberService } from '../dist/subscriber/index.js';
@@ -37,7 +39,7 @@ import {
 import { anAccount, utc } from './helpers/charge-journal.js';
 import { fakeSubscriberRepo } from './helpers/conclusion.js';
 import { ADD_ONS, addOn, bookingStore } from './helpers/covered-add-ons.js';
-import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
+import { NOTHING_CACHED, subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 
 const TRIAL = utc('2026-11-01');
 const CONCLUDED = utc('2026-11-16');
@@ -244,18 +246,20 @@ function aTenantInTwoTabs(t, { cancelled = null } = {}) {
         );
 
     const refrozen = [];
-    const route = subscriptionBundleRoutes({
-        service: new SubscriptionBundlesService(store, bundles, {}, null, null, null),
-        previewService: {},
-        subscriptionUsage: {
-            findForTenant: async () => {
-                const sub = read();
-                return {
-                    ...sub,
-                    planVersion: { ...sub.planVersion, features: FEATURES_OF[sub.planVersion.id] },
-                };
-            },
+    const bookingService = new SubscriptionBundlesService(store, bundles, {}, null, null, null);
+    const usage = {
+        findForTenant: async () => {
+            const sub = read();
+            return {
+                ...sub,
+                planVersion: { ...sub.planVersion, features: FEATURES_OF[sub.planVersion.id] },
+            };
         },
+    };
+    const route = subscriptionBundleRoutes({
+        service: bookingService,
+        previewService: {},
+        subscriptionUsage: usage,
         tenantIdResolver: () => 't1',
         contractFreeze: {
             hasContractInForce: async (tenantId, at) =>
@@ -264,13 +268,40 @@ function aTenantInTwoTabs(t, { cancelled = null } = {}) {
             freezeOnPlanChange: async (tenantId) => refrozen.push(tenantId),
         },
         plansAhead: { of: async () => [] },
-        bookingLock: new BookingLock(runnerOf(locks, 'booking'), subscriptionRows, store),
+        bookingLock: new BookingLock(
+            runnerOf(locks, 'booking'),
+            subscriptionRows,
+            store,
+            NOTHING_CACHED,
+        ),
     });
     const request = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
     const book = (version) => route.add(request, { bundleVersionId: version.id });
     /** Undoes the cancellation of the add-on booked cancelled. */
     const reactivate = () => route.reactivate(request, account.bookings[0].id, {});
-    return { account, locks, conclude, book, reactivate, refrozen };
+    // A third tab finishes onboarding: its activation kept the trial on
+    // BASIC, and books the add-ons chosen with it.
+    const onboarding = new OnboardingAddOnsService(
+        new BookingLock(runnerOf(locks, 'onboarding'), subscriptionRows, store, NOTHING_CACHED),
+        usage,
+        new AddOnsBesideAChangeService(store, bundles),
+        bookingService,
+    );
+    const activated = read();
+    const onboard = (version) =>
+        onboarding.book(
+            {
+                tenantId: 't1',
+                before: activated,
+                plan: 'BASIC',
+                billingCycle: 'MONTHLY',
+                period: null,
+                at: CONCLUDED,
+                zone: 'UTC',
+            },
+            [version.id],
+        );
+    return { account, locks, conclude, book, reactivate, refrozen, onboard };
 }
 
 /** The add-on lines of the contract in force now, by version. */
@@ -296,7 +327,7 @@ async function race(locks, first, second) {
     return Promise.allSettled([firstDone, secondDone]);
 }
 
-// @requirement SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
+// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
 describe('a booking and a conclusion for one tenant, one after the other', () => {
     test('a conclusion that asks while a booking holds the lock reads the booking, is refused as changed, and writes nothing', async (t) => {
         const { account, locks, conclude, book } = aTenantInTwoTabs(t);
@@ -372,7 +403,61 @@ describe('a booking and a conclusion for one tenant, one after the other', () =>
     });
 });
 
-// @requirement SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
+// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+describe('the add-ons chosen at onboarding, and a booking or a conclusion in another tab', () => {
+    test('a conclusion that asks while onboarding books holds the lock reads the add-on, is refused as changed, and writes nothing', async (t) => {
+        const { account, locks, conclude, onboard } = aTenantInTwoTabs(t);
+
+        const [onboarded, concluded] = await race(
+            locks,
+            { who: 'onboarding', run: () => onboard(ADD_ONS.calendar) },
+            { who: 'conclusion', run: conclude },
+        );
+
+        assertWaited(locks, 'conclusion', 'onboarding');
+        assert.deepEqual(onboarded.value, { bundlesAdded: 1, warnings: [] });
+        assert.equal(concluded.status, 'rejected', 'the conclusion did not see the add-on');
+        assert.equal(concluded.reason.getResponse().code, 'CHECKOUT_OFFER_CHANGED');
+        assert.equal(await account.contracts.findActiveByTenantId('t1', new Date()), null);
+    });
+
+    test('onboarding that asks while a booking holds the lock reads it, and does not book the add-on twice', async (t) => {
+        const { account, locks, book, onboard } = aTenantInTwoTabs(t);
+
+        const [booked, onboarded] = await race(
+            locks,
+            { who: 'booking', run: () => book(ADD_ONS.calendar) },
+            { who: 'onboarding', run: () => onboard(ADD_ONS.calendar) },
+        );
+
+        assertWaited(locks, 'onboarding', 'booking');
+        assert.equal(booked.status, 'fulfilled', String(booked.reason));
+        assert.equal(onboarded.value.bundlesAdded, 0);
+        assert.match(onboarded.value.warnings[0], /has already actively booked this bundle/);
+        assert.deepEqual(
+            account.bookings.map((one) => one.bundleVersionId),
+            [ADD_ONS.calendar.id],
+        );
+    });
+
+    test('onboarding that asks while a conclusion holds the lock reads the subscription it left, and books nothing', async (t) => {
+        const { account, locks, conclude, onboard } = aTenantInTwoTabs(t);
+
+        const [concluded, onboarded] = await race(
+            locks,
+            { who: 'conclusion', run: conclude },
+            { who: 'onboarding', run: () => onboard(ADD_ONS.calendar) },
+        );
+
+        assertWaited(locks, 'onboarding', 'conclusion');
+        assert.equal(concluded.status, 'fulfilled', String(concluded.reason));
+        assert.equal(onboarded.value.bundlesAdded, 0);
+        assert.match(onboarded.value.warnings[0], /This subscription changed/);
+        assert.deepEqual(account.bookings, []);
+    });
+});
+
+// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
 describe('undoing a cancellation and a conclusion for one tenant, one after the other', () => {
     test('undoing a cancellation that asks while a conclusion holds the lock reads the contract concluded, and re-freezes it', async (t) => {
         const { account, locks, conclude, reactivate, refrozen } = aTenantInTwoTabs(t, {
@@ -423,10 +508,10 @@ function aLockOver(locks, rows, who = 'booking') {
         },
     };
     const bookings = { listActiveBySubscription: async () => [] };
-    return new BookingLock(runnerOf(locks, who), subscriptions, bookings);
+    return new BookingLock(runnerOf(locks, who), subscriptions, bookings, NOTHING_CACHED);
 }
 
-// @requirement SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
+// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
 describe('the lock a booking is written under', () => {
     test('is the tenant’s own: a booking of another tenant does not wait for it', async () => {
         const locks = rowLocks();

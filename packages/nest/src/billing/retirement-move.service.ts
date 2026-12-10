@@ -274,7 +274,7 @@ export class RetirementMoveService {
     /**
      * Ends the add-ons `addOns` names at the date, once the move is written,
      * and answers the bookings ended — or, where one moved meanwhile or a
-     * store failed, puts those back and the move with them, and answers why
+     * store failed, ends none of them, puts the move back, and answers why
      * the move was not made: `changed` for a booking that moved, which the
      * next run decides afresh, or `failed`. Where the move cannot be put
      * back, it stands with every add-on running.

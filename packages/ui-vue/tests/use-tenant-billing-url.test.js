@@ -307,7 +307,7 @@ describe('a plan change names the version its preview showed', () => {
     });
 });
 
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 describe('a booking or the undoing of a cancellation names the add-ons the page said end', () => {
     test('a booking sends them beside the rhythm, and the preview never does', async () => {
         const { client, calls } = makeRecordingHttp();

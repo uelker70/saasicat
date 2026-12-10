@@ -9,6 +9,7 @@ import {
     type BookingVersionRead,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
+    type TransactionContext,
 } from '@saasicat/core';
 
 /** A booking's cancellation as read before it was ended: none, or one for a later date. */
@@ -73,6 +74,11 @@ export interface EndBookingOptions {
      * the end only while the booking still stands there, in the same write.
      */
     readonly whileOn?: BookingVersionRead;
+    /**
+     * The transaction the end is written on, where it stands or falls with
+     * what the caller writes beside it; none writes it at once.
+     */
+    readonly tx?: TransactionContext;
 }
 
 /**
@@ -90,18 +96,18 @@ export async function endBookingAt(
     booking: SubscriptionBundleRecord,
     declared: Date | null,
     at: Date,
-    { canceledAt = at, whileOn }: EndBookingOptions = {},
+    { canceledAt = at, whileOn, tx }: EndBookingOptions = {},
 ): Promise<boolean> {
     if (declared) {
-        const ended = await bookings.endNow!(booking.id, {
-            at,
-            expectedCanceledEffectiveAt: declared,
-            whileOn,
-        });
+        const ended = await bookings.endNow!(
+            booking.id,
+            { at, expectedCanceledEffectiveAt: declared, whileOn },
+            tx,
+        );
         return Boolean(ended);
     }
     try {
-        await bookings.cancel(booking.id, { canceledAt, canceledEffectiveAt: at, whileOn });
+        await bookings.cancel(booking.id, { canceledAt, canceledEffectiveAt: at, whileOn }, tx);
     } catch (error) {
         if (movedMeanwhile(error)) return false;
         throw error;

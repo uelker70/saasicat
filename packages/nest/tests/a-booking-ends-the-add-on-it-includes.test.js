@@ -39,6 +39,7 @@ import {
     ends,
     entitlementsOf,
     refusedWith,
+    transactionsOver,
     versionOf,
 } from './helpers/covered-add-ons.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
@@ -162,6 +163,7 @@ async function aTenant(
     // Every write moves the clock on by a millisecond, as it does between two
     // statements, so a moment read after the booking is another moment.
     const store = bookingStore(account, { ...storeOptions, tick: () => t.mock.timers.tick(1) });
+    const transactions = transactionsOver(account);
     const entitlements = entitlementsOf(account, PLAN_WORLD);
     const freeze = contractFreezeOver(account, store, entitlements, PLAN_WORLD, freezeOptions);
     freezeOfJournal.freeze = freeze;
@@ -180,7 +182,7 @@ async function aTenant(
         bundles,
         journal ? account.service : null,
         catalogs,
-        new CoveredAddOnEndService(store, account.notices),
+        new CoveredAddOnEndService(transactions, store, account.notices),
         entitlements,
     );
     const service = new SubscriptionBundlesService(store, bundles, {}, null, null, catalogs);
@@ -214,11 +216,14 @@ async function aTenant(
         plansAhead: { of: async () => [] },
         addOnBookings: reading ? addOnBookings : null,
         bookings: store,
+        transactions,
     });
     t.mock.timers.setTime(now.getTime());
     const request = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
     return {
         account,
+        store,
+        transactions,
         preview: (version) => route.preview(request, { bundleVersionId: version.id }),
         book: (version, body = {}) => route.add(request, { bundleVersionId: version.id, ...body }),
         reactivate: (id, body) => route.reactivate(request, id, body),
@@ -236,21 +241,26 @@ async function contractNow(account) {
     return { contract, lines: contract.lineItems.map((item) => [item.kind, item.sourceKey]) };
 }
 
-/** That the booking of `version` was taken back: it ended at the moment it began, and is never charged. */
-async function assertTakenBack(account, version) {
-    const taken = bookingOf(account, version);
-    assert.deepEqual(cancellationOf(taken), [BOOKING, BOOKING], 'the booking was not taken back');
-    assert.equal(taken.startedAt.getTime(), BOOKING.getTime());
-    await account.charge(new Date());
-    assert.deepEqual(
-        account.ledger.rows.filter((row) => row.sourceRef === taken.id),
-        [],
-        'the booking taken back was charged',
+/**
+ * That booking `version` wrote nothing: no booking of it, not even one ended
+ * as it began, no add-on ended, no end recorded, the contract of November
+ * still in force, and nothing charged or credited for it.
+ */
+async function assertNothingWritten(account, version) {
+    assert.equal(bookingOf(account, version), undefined, 'the booking was written');
+    assert.ok(
+        account.bookings.every((one) => one.canceledAt === null),
+        'an add-on ended, or a booking stands cancelled',
     );
-    assert.deepEqual(credits(account), []);
+    assert.deepEqual(ends(account), [], 'an end was recorded');
+    const { contract } = await contractNow(account);
+    assert.equal(contract.effectiveFrom.getTime(), NOVEMBER.getTime(), 'a contract was written');
+    const rows = account.ledger.rows.length;
+    await account.charge(new Date());
+    assert.equal(account.ledger.rows.length, rows, 'something was charged or credited');
 }
 
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 describe('the preview of a booking names the add-ons it ends, and what each credits', () => {
     test('day 15 of 30: DMS ends with 7.50 credited, and 5.00 of the 12.50 is left to pay (Example L)', async (t) => {
         const { preview, account } = await aTenant(t);
@@ -338,7 +348,7 @@ describe('the preview of a booking names the add-ons it ends, and what each cred
     });
 });
 
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 describe('what a booking leaves running', () => {
     test('an add-on held whole itself is refused, and nothing ends that it would otherwise end (SC-BUN-075)', async (t) => {
         // A holds DMS; booked, DMS would hold A's DMS and B its ONLINE.
@@ -480,7 +490,7 @@ describe('what a booking leaves running', () => {
     });
 });
 
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 describe('the route ends the add-ons the booking holds whole at the moment it starts', () => {
     // @requirement SC-PRIC-109 — No charge is paid back, except the unused rest of what ends at once
     test('DMS ends, its end is recorded, the contract names it, and its rest is set off on one invoice (Example L)', async (t) => {
@@ -509,6 +519,39 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
             ],
             totalNet: 5,
         });
+    });
+
+    // @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    test('the booking, the end of DMS and its record are written on the transaction that holds the lock, before it commits; the contract follows the commit', async (t) => {
+        const { book, account, transactions } = await aTenant(t);
+        const dms = account.bookings[0];
+        const run = transactions.run;
+        // What a conclusion waiting on the lock reads once the booking commits.
+        let atTheCommit = null;
+        transactions.run = (work) =>
+            run(async (tx) => {
+                const written = await work(tx);
+                const { contract } = await contractNow(account);
+                atTheCommit = {
+                    booked: bookingOf(account, ADD_ONS.premium) !== undefined,
+                    dms: cancellationOf(dms),
+                    ends: ends(account),
+                    contractFrom: contract.effectiveFrom,
+                };
+                return written;
+            });
+
+        await book(ADD_ONS.premium);
+
+        assert.deepEqual(atTheCommit, {
+            booked: true,
+            dms: [BOOKING, BOOKING],
+            ends: [[dms.id, BOOKING.toISOString()]],
+            contractFrom: NOVEMBER,
+        });
+        const { contract } = await contractNow(account);
+        assert.equal(contract.effectiveFrom.getTime(), BOOKING.getTime());
     });
 
     test('a page that showed the add-ons the booking ends books it', async (t) => {
@@ -594,28 +637,47 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
         });
     });
 
-    test('a booking another request cancelled first ends nothing: the booking is taken back, and the caller is told to look again', async (t) => {
+    test('a booking another request cancelled first is not written, ends nothing, and the caller is told to look again', async (t) => {
         const { book, account } = await aTenant(t, {
             store: { refused: { 'booking-1': subscriptionBundleAlreadyCancelled } },
         });
 
         await assert.rejects(book(ADD_ONS.premium), refusedWith('SUBSCRIPTION_CHANGED'));
 
-        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS ended');
-        await assertTakenBack(account, ADD_ONS.premium);
+        await assertNothingWritten(account, ADD_ONS.premium);
     });
 
-    test('a booking another request removed ends nothing: the booking is taken back, and the caller is told to look again', async (t) => {
+    test('a booking another request removed is not written, ends nothing, and the caller is told to look again', async (t) => {
         const { book, account } = await aTenant(t, {
             store: { refused: { 'booking-1': subscriptionBundleGone } },
         });
 
         await assert.rejects(book(ADD_ONS.premium), refusedWith('SUBSCRIPTION_CHANGED'));
 
-        await assertTakenBack(account, ADD_ONS.premium);
+        await assertNothingWritten(account, ADD_ONS.premium);
     });
 
-    test('where the store fails on the second add-on, the first goes back, the booking is taken back, and the request fails with that error', async (t) => {
+    test('a booking whose add-on a run moves onto another version as it is ended is not written, and the caller is told to look again', async (t) => {
+        const tenant = await aTenant(t);
+        const dms = tenant.account.bookings[0];
+        const { store, transactions } = tenant;
+        const cancel = store.cancel;
+        // A run moves DMS, committed beside the booking's transaction, after
+        // the lock read it running on its version and before its end.
+        store.cancel = async (...args) => {
+            await transactions.beside(async () =>
+                Object.assign(dms, { bundleVersionId: 'bv-dms-2' }),
+            );
+            return cancel(...args);
+        };
+
+        await assert.rejects(tenant.book(ADD_ONS.premium), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        assert.equal(dms.bundleVersionId, 'bv-dms-2');
+        await assertNothingWritten(tenant.account, ADD_ONS.premium);
+    });
+
+    test('where the store fails on the second add-on, nothing is written, and the request fails with that error', async (t) => {
         const down = new Error('the booking store is down');
         const { book, account } = await aTenant(t, {
             addOns: [ADD_ONS.dms, ADD_ONS.calendar],
@@ -624,17 +686,15 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
 
         await assert.rejects(book(ADD_ONS.premium), (error) => error === down);
 
-        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS stayed ended');
-        assert.deepEqual(cancellationOf(account.bookings[1]), [null, null]);
-        await assertTakenBack(account, ADD_ONS.premium);
+        await assertNothingWritten(account, ADD_ONS.premium);
     });
 
-    test('a booking taken back is never charged, no contract the journal writes names it, and the add-on can be booked again', async (t) => {
+    test('a booking that could not end its add-ons is never charged, no contract the journal writes names it, and the add-on can be booked again', async (t) => {
         const down = new Error('the booking store is down');
         const fails = { 'booking-1': down };
         const { book, account } = await aTenant(t, { store: { fails } });
         await assert.rejects(book(ADD_ONS.premium), (error) => error === down);
-        const takenBack = bookingOf(account, ADD_ONS.premium);
+        assert.equal(bookingOf(account, ADD_ONS.premium), undefined);
 
         // The journal, a minute later, finds nothing the contract misses.
         t.mock.timers.tick(60_000);
@@ -650,48 +710,22 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
         delete fails['booking-1'];
         const again = await book(ADD_ONS.premium);
 
-        assert.notEqual(again.id, takenBack.id);
         assert.deepEqual(cancellationOf(account.bookings[0]), [again.startedAt, again.startedAt]);
         assert.deepEqual((await contractNow(account)).lines.slice(0, 2), [
             ['plan', 'STANDARD'],
             ['bundle', 'PREMIUM_ALLROUND'],
         ]);
-        // Across the renewal, the booking taken back is still charged nothing.
+        // Across the renewal, only the booking written is charged.
         await account.charge(utc('2026-12-15'));
         assert.deepEqual(
-            account.ledger.rows.filter((row) => row.sourceRef === takenBack.id),
-            [],
+            account.bookings.map((one) => one.id),
+            [account.bookings[0].id, again.id],
         );
         assert.ok(account.ledger.rows.some((row) => row.sourceRef === again.id));
     });
-
-    test('where the booking cannot be taken back either, it stands with every add-on running, and nothing is credited', async (t) => {
-        // DMS moved meanwhile, and cancelling Premium, the second booking, fails.
-        const down = new Error('the booking store is down');
-        const { book, account } = await aTenant(t, {
-            store: {
-                refused: { 'booking-1': subscriptionBundleAlreadyCancelled },
-                fails: { 'booking-2': down },
-            },
-        });
-
-        await book(ADD_ONS.premium);
-
-        const premium = bookingOf(account, ADD_ONS.premium);
-        assert.deepEqual(cancellationOf(premium), [null, null]);
-        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
-        const { lines } = await contractNow(account);
-        assert.deepEqual(lines, [
-            ['plan', 'STANDARD'],
-            ['bundle', 'DMS'],
-            ['bundle', 'PREMIUM_ALLROUND'],
-        ]);
-        await account.charge(new Date());
-        assert.deepEqual(credits(account), []);
-    });
 });
 
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 describe('undoing the cancellation of an add-on ends those it holds whole', () => {
     /**
      * Premium cancelled to 1 December beside DMS, both charged for November:
@@ -719,9 +753,9 @@ describe('undoing the cancellation of an add-on ends those it holds whole', () =
         });
     });
 
-    test('where DMS cannot be ended, Premium is cancelled again as it was, and DMS runs on', async (t) => {
+    test('where DMS cannot be ended, the cancellation of Premium stands as it was, never declared again, and DMS runs on', async (t) => {
         const down = new Error('the booking store is down');
-        const { reactivate, premium, dms } = await aTenantUndoing(t, {
+        const { reactivate, account, store, premium, dms } = await aTenantUndoing(t, {
             store: { fails: { 'booking-2': down } },
         });
 
@@ -729,6 +763,21 @@ describe('undoing the cancellation of an add-on ends those it holds whole', () =
 
         assert.deepEqual(cancellationOf(premium), [utc('2026-11-05'), DECEMBER]);
         assert.deepEqual(cancellationOf(dms), [null, null]);
+        assert.deepEqual(store.writes, [], 'a cancellation was written');
+        assert.deepEqual(ends(account), []);
+    });
+
+    test('where DMS moved meanwhile, the cancellation of Premium stands as it was, and the caller is told to look again', async (t) => {
+        const { reactivate, account, store, premium, dms } = await aTenantUndoing(t, {
+            store: { refused: { 'booking-2': subscriptionBundleAlreadyCancelled } },
+        });
+
+        await assert.rejects(reactivate(premium.id), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        assert.deepEqual(cancellationOf(premium), [utc('2026-11-05'), DECEMBER]);
+        assert.deepEqual(cancellationOf(dms), [null, null]);
+        assert.deepEqual(store.writes, [], 'a cancellation was written');
+        assert.deepEqual(ends(account), []);
     });
 
     test('the list says, beside the cancelled add-on, what undoing its cancellation ends and credits', async (t) => {

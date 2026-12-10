@@ -22,13 +22,14 @@ import {
     TenantExportDeliveryService,
     TrialEndService,
 } from '../dist/billing/index.js';
-import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
+import { ENTITLEMENT_SERVICE_TOKEN, TRANSACTION_RUNNER_TOKEN } from '../dist/entitlement/index.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
 import { SaaSiCatModule, findViolations } from '../dist/platform/index.js';
 import {
     FakeSubscriptionBundleRepository,
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
+    FakeTransactionRunner,
 } from '../dist/testing/index.js';
 import {
     bootable,
@@ -574,8 +575,13 @@ describe('the routes a tenant ends its subscription through', () => {
                                 invalidateTenant() {},
                             },
                         },
+                        // The runner the entitlement module exports beside the service.
+                        {
+                            provide: TRANSACTION_RUNNER_TOKEN,
+                            useValue: new FakeTransactionRunner(),
+                        },
                     ],
-                    exports: [ENTITLEMENT_SERVICE_TOKEN],
+                    exports: [ENTITLEMENT_SERVICE_TOKEN, TRANSACTION_RUNNER_TOKEN],
                 },
                 TenantBillingModule.forRoot({
                     authGuards: [class Guard {}],

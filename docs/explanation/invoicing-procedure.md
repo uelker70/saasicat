@@ -31,7 +31,7 @@ charge is invoiced once (`SC-PRIC-096`), and a billing period whose charges are 
 invoice (`SC-PRIC-048`). Each line names the charge and the contract line it came from
 (`SC-AUD-013`). A charge can be negative, such as the unused rest of an add-on that a plan change,
 a version switch, a booking or a retirement's move ended, which stands as a deduction line on the
-invoice of what ended it (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`, `SC-SUB-054`); an
+invoice of what ended it (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`); an
 invoice whose total is negative is issued all the same, and what it owes the subscriber becomes a
 credit the operator pays out (`SC-PRIC-083`).
 

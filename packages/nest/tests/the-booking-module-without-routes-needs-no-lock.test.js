@@ -11,9 +11,10 @@ import {
 } from '../dist/billing/index.js';
 
 // The lock an add-on booking is written under needs a transaction runner and
-// the subscription repository. The routes that book under it need both; an
-// application that registers the module for its services alone — to book from
-// its own code, or to preview — binds neither, and has to start all the same.
+// the subscription repository. Tenant billing provides it where it reads the
+// bookings, and the routes take it from there; an application that registers
+// the module for its services alone — to book from its own code, or to
+// preview — binds neither, and has to start all the same.
 
 const REPOS = {
     subscriptionBundleRepository: { useValue: {} },
@@ -31,8 +32,8 @@ describe('SubscriptionBundleModule.forRoot without the tenant routes', () => {
         assert.ok(app.get(SubscriptionBundlesService));
     });
 
-    test('registers the lock only beside the routes that book under it', () => {
+    test("registers no lock of its own, with the routes or without: the routes take tenant billing's", () => {
         assert.equal(providedBy(REPOS).includes(BookingLock), false);
-        assert.equal(providedBy({ ...REPOS, controller: {} }).includes(BookingLock), true);
+        assert.equal(providedBy({ ...REPOS, controller: {} }).includes(BookingLock), false);
     });
 });

@@ -14,7 +14,14 @@
 // (row-level security) refuses a read beside the transaction it runs in, so
 // nothing under the lock reads anywhere else. What the decision stood on — the
 // subscription and the bookings running — is read again under the lock; where
-// either moved, nothing is written and the booking is decided afresh.
+// either moved, nothing is written and the booking is decided afresh. A write
+// that finds something moved once it writes — an add-on it ends that a run
+// moved meanwhile — throws, rolling back with the transaction, and is not
+// decided again: what moved is what the tenant was shown.
+//
+// What is written under the lock changes what the tenant holds, so the
+// tenant's cached entitlements are dropped once it commits, never before: a
+// read in between would cache what is about to change.
 
 import { isDeepStrictEqual } from 'node:util';
 
@@ -29,10 +36,13 @@ import {
     type TransactionRunner,
 } from '@saasicat/core';
 
+import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import {
+    ENTITLEMENT_SERVICE_TOKEN,
     SUBSCRIPTION_REPOSITORY_TOKEN,
     TRANSACTION_RUNNER_TOKEN,
 } from '../entitlement/entitlement.tokens.js';
+import { compareBookingIds } from './booking-id-order.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 
 /** A booking that would be written beside another subscription than it was decided for: nothing is written, and the page reads again. */
@@ -64,8 +74,16 @@ export interface BookingWrittenUnderTheLock<D, R> {
 /** Decides a booking made at `at`, before the lock; a refusal throws. */
 export type DecideABooking<D> = (at: Date) => Promise<D>;
 
-/** Writes what was decided, on the lock's transaction. */
-export type WriteABooking<D, R> = (decided: D, tx: TransactionContext) => Promise<R>;
+/**
+ * Writes what was decided, on the lock's transaction, beside the bookings
+ * running at the booking's moment as read under the lock: what the decision
+ * stood on.
+ */
+export type WriteABooking<D, R> = (
+    decided: D,
+    tx: TransactionContext,
+    running: readonly SubscriptionBundleRecord[],
+) => Promise<R>;
 
 const MOVED = Symbol('moved');
 
@@ -81,6 +99,10 @@ export class BookingLock {
         >,
         @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
         private readonly bookings: Pick<SubscriptionBundleRepository, 'listActiveBySubscription'>,
+        // Exported with the runner and the subscriptions by the entitlement
+        // module, so bound wherever they are.
+        @Inject(ENTITLEMENT_SERVICE_TOKEN)
+        private readonly entitlements: Pick<EntitlementService, 'invalidateTenant'>,
     ) {}
 
     /**
@@ -89,7 +111,9 @@ export class BookingLock {
      * as the decision read them; otherwise decides it again, and after
      * `BOOKING_ATTEMPTS` refuses it with `SUBSCRIPTION_CHANGED`, nothing
      * written. A refusal of the decision or the write is thrown as it is, and
-     * a write that throws rolls back with the transaction.
+     * a write that throws rolls back with the transaction and is not decided
+     * again. Once a write commits, the tenant's cached entitlements are
+     * dropped.
      */
     async book<D, R>(
         tenantId: string,
@@ -107,9 +131,11 @@ export class BookingLock {
                 const locked = await this.subscriptions.findByTenantIdLocked(tenantId, tx);
                 const standing = await this.standingOf(locked, at, tx);
                 if (!isDeepStrictEqual(standing, read)) return MOVED;
-                return { result: await write(decided, tx) };
+                return { result: await write(decided, tx, standing.running) };
             });
-            if (written !== MOVED) return { decided, written: written.result };
+            if (written === MOVED) continue;
+            this.entitlements.invalidateTenant(tenantId);
+            return { decided, written: written.result };
         }
         throw new ConflictException(SUBSCRIPTION_CHANGED);
     }
@@ -125,7 +151,7 @@ export class BookingLock {
             : [];
         return {
             subscription,
-            running: [...running].sort((a, b) => a.id.localeCompare(b.id)),
+            running: [...running].sort((a, b) => compareBookingIds(a.id, b.id)),
         };
     }
 }

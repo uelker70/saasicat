@@ -3,9 +3,12 @@
 // and declares cancellations through, built from the same ports.
 
 import {
+    AddOnsBesideAChangeService,
+    OnboardingAddOnsService,
     SubscriptionCancellationService,
     TenantBillingController,
 } from '../../dist/billing/index.js';
+import { bookingLockOver } from './subscription-bundle-routes.js';
 
 /**
  * The cancellation service over `ports`, each named as the module provides it.
@@ -28,9 +31,26 @@ export function cancellationsOver(ports) {
 }
 
 /**
- * The controller over `ports`, as `cancellationsOver` reads them, and over
- * `ports.cancellations` where a test holds the service it projects and
- * declares through.
+ * What books the add-ons chosen at onboarding, over `ports` as the module
+ * provides it where tenant billing reads bookings: under `ports.bookingLock`,
+ * or the lock `bookingLockOver(ports)` builds, through `ports.subscriptionBundles`
+ * and `ports.addOnBookings`. `ports.onboardingAddOns` where a test names its
+ * own, `null` where none is provided.
+ */
+export function onboardingAddOnsOver(ports) {
+    if (ports.onboardingAddOns !== undefined) return ports.onboardingAddOns;
+    return new OnboardingAddOnsService(
+        ports.bookingLock ?? bookingLockOver(ports),
+        ports.subscriptionUsage,
+        ports.addOnBookings ?? new AddOnsBesideAChangeService(),
+        ports.subscriptionBundles ?? null,
+    );
+}
+
+/**
+ * The controller over `ports`, as `cancellationsOver` and
+ * `onboardingAddOnsOver` read them, and over `ports.cancellations` where a
+ * test holds the service it projects and declares through.
  */
 export function tenantBillingRoutes(ports) {
     const cancellations = ports.cancellations ?? cancellationsOver(ports);
@@ -47,7 +67,7 @@ export function tenantBillingRoutes(ports) {
         ports.auditService,
         ports.userEmailResolver,
         ports.auditContextResolver,
-        ports.subscriptionBundles,
+        onboardingAddOnsOver(ports),
         ports.contractFreeze,
         ports.trialProjection,
         ports.charges,
@@ -57,6 +77,5 @@ export function tenantBillingRoutes(ports) {
         ports.settings,
         cancellations,
         ports.coveredAddOnEnds,
-        ports.addOnBookings,
     );
 }

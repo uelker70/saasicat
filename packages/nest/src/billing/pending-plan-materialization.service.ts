@@ -319,7 +319,7 @@ export class PendingPlanMaterializationService {
     /**
      * Ends the add-ons `addOns` names at `at`, once the change is written, and
      * answers the bookings ended — or, where one moved meanwhile or a store
-     * failed, puts those back and the change with them, and answers that it
+     * failed, ends none of them, puts the change back, and answers that it
      * stays due: the next run decides a booking that moved afresh, and a
      * failure is audited. Where the change cannot be put back, it stands with
      * every add-on running, and its contract is written next.
