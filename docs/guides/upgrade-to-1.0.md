@@ -6985,7 +6985,7 @@ to guarantee:
 | `SubscriptionBundleRepository.cancel` on a booking that stands elsewhere than `whileOn`          | throws `subscriptionBundleMovedMeanwhile` (`SUBSCRIPTION_BUNDLE_VERSION_MOVED`, `{ subscriptionBundleId }`)                                                                                                                    |
 | `@saasicat/core`                                                                                 | `+ BookingVersionRead`, `bookingIsStillOn`, `subscriptionBundleMovedMeanwhile`, `SUBSCRIPTION_BUNDLE_VERSION_MOVED`                                                                                                            |
 | `@saasicat/nest/billing`                                                                         | `+ BookingLock`, `BOOKING_ATTEMPTS`; `addBundleToSubscription` and `reactivateBundle` of `SubscriptionBundlesService` `+ tx?`                                                                                                  |
-| the controller `buildTenantSubscriptionBundlesController` builds                                 | a last argument, the `BookingLock`, required; `SubscriptionBundleModule` provides it                                                                                                                                           |
+| the controller `buildTenantSubscriptionBundlesController` builds                                 | a last argument, the `BookingLock`, required; `SubscriptionBundleModule` provides it beside the routes                                                                                                                         |
 | the start-up refusal `entitlement.requires-transactional-persistence` with `subscriptionBundles` | the same refusal, now saying that an add-on booking is written under the lock (`SC-COMP-023`)                                                                                                                                  |
 
 With the shipped adapters there is nothing to do.
@@ -7011,7 +7011,10 @@ With the shipped adapters there is nothing to do.
    `findByTenantIdLocked` on your transaction.
 5. **Where you construct the add-on routes' controller by hand**, pass a `BookingLock` as its last
    argument — over the transaction runner, the subscription repository and the booking repository.
-   Nest injects it.
+   Nest injects it. **Where you register `SubscriptionBundleModule.forRoot` yourself with
+   `controller`**, the lock needs `TRANSACTION_RUNNER_TOKEN` and `SUBSCRIPTION_REPOSITORY_TOKEN` in
+   that module's scope: `EntitlementModule` exports both, so register it as global or pass it
+   through `imports`. Without `controller` the module registers no lock and needs neither.
 6. **Where a tenant page of your own books an add-on or undoes a cancellation**, read
    `409 SUBSCRIPTION_CHANGED` as the shipped pages do: the subscription changed while the request
    was being decided, and the page reads it again. A booking answered it before where the add-ons it

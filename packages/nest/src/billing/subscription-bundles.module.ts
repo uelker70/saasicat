@@ -102,7 +102,9 @@ export interface SubscriptionBundleModuleOptions {
      *
      * Prerequisite: the consumer has already registered `TenantBillingModule`
      * — the controller needs `SUBSCRIPTION_USAGE_PORT_TOKEN`
-     * + `TENANT_ID_RESOLVER_TOKEN` in the same DI scope.
+     * + `TENANT_ID_RESOLVER_TOKEN` in the same DI scope — and the entitlement
+     * stack: the routes book under `BookingLock`, which takes its
+     * `TRANSACTION_RUNNER_TOKEN` and `SUBSCRIPTION_REPOSITORY_TOKEN`.
      */
     controller?: SubscriptionBundleControllerOptions;
     imports?: Array<Type<unknown> | DynamicModule | Promise<DynamicModule> | ForwardReference>;
@@ -141,14 +143,15 @@ export class SubscriptionBundleModule {
             SubscriptionBundlesService,
             SubscriptionBundlePreviewService,
             AddOnListTaxService,
-            // On the runner and the subscriptions the entitlement stack binds,
-            // which every installation that books add-ons composes.
-            BookingLock,
             ...(options.extraProviders ?? []),
         ];
 
         const controllers: Type[] = [];
         if (options.controller) {
+            // The routes book under the lock; the services alone do not, so a
+            // registration without routes binds neither a transaction runner
+            // nor the subscription repository.
+            providers.push(BookingLock);
             providers.push(ComposedTenantAuthGuard);
             if (options.controller.authGuards) {
                 providers.push(asProvider(TENANT_AUTH_GUARDS_TOKEN, options.controller.authGuards));
@@ -182,7 +185,6 @@ export class SubscriptionBundleModule {
             exports: [
                 SubscriptionBundlesService,
                 SubscriptionBundlePreviewService,
-                BookingLock,
                 SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN,
             ],
         };
