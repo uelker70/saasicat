@@ -7137,6 +7137,7 @@ contract. An activation is refused with
 | an activation while an agreement concluded from a checkout offer runs                                                     | `409 SUBSCRIPTION_CONCLUDED_FROM_OFFER` with `offerId` and `effectiveFrom`, nothing written                                                                                                                                                                |
 | `TenantSubscriptionWritePort.changePlanImmediate`, `schedulePlanChange`, `applyOnboardingSelection`                       | `+ tx?: TransactionContext`, the last argument; every read and write on it, and `redeemPromo` called with it                                                                                                                                               |
 | `SubscriptionContractRepository.list(filter)`                                                                             | `list(filter, tx?)`: read on `tx` where it is given                                                                                                                                                                                                        |
+| `SubscriptionContractFilter`                                                                                              | `+ runningFrom?: Date`: only the contracts in force at that moment or beginning after it — a status of `ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES`, and no end or one after it                                                                                 |
 | the subscription row the shipped adapters lock while they write a plan                                                    | `FOR NO KEY UPDATE` wherever it was `FOR UPDATE`: Drizzle's `changePlanImmediate` and `startAgain`, Prisma's `startAgain`                                                                                                                                  |
 | `TenantBillingModule`                                                                                                     | provides and exports `BookingLock` with or without a `subscriptionBundleRepository`                                                                                                                                                                        |
 | `new TenantBillingController(…)`, `new VersionSwitchService(…)`, `new RetirementSwitchService(…)`                         | a `BookingLock`, required — the services' last argument; the controller's next to last, followed by the contract repository, optional                                                                                                                      |
@@ -7157,7 +7158,10 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
    take `tx` as the last argument of `list` and read on it where it is given: the lock reads the
    tenant's contracts again on its transaction, so a list beside it misses a contract written there,
    or is refused under row-level security. The compiler does not name a store that leaves `tx`
-   unused; the persistence contract does.
+   unused; the persistence contract does. Put `runningFrom` into the query too: the lock asks for
+   the tenant's contracts running from the write's moment, and a store that ignores the field hands
+   it the whole history — still correct, since the lock checks each contract again, but read while
+   every other writer of the tenant waits, and longer with every contract the tenant leaves behind.
 2. **Where that store locks the subscription row itself**, lock it `FOR NO KEY UPDATE`. Taken with
    `FOR UPDATE` under the platform's lock, the lock is raised and waits for every booking or promo
    code redemption that refers to the subscription (`SC-COMP-022`).

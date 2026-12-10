@@ -6952,6 +6952,147 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(counted.contracts, []);
         });
 
+        test("a tenant's contracts running from a moment are listed without its history", async (t) => {
+            // The lock a booking or a change of plan is written under reads
+            // the tenant's contracts running from the write's moment, and
+            // every other writer of the tenant waits behind that read: it
+            // costs what runs, not what the tenant superseded, terminated or
+            // let end over the years. Running is a running status AND no end
+            // or one after the moment, the rule of `listRunningIssuers` for
+            // one tenant. The superseded and the terminated contract end only
+            // after the moment, so their status alone keeps them out.
+            const { adapter } = harness;
+            const contracts = adapter.subscriptionContractRepository;
+            const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
+            if (!contracts || !createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            const { subscriberId } = await createSubscriber({ legalName: 'Laufzeit GmbH' });
+            const parties = partiesWith(subscriberId, 'Laufzeit GmbH');
+            const tenantId = 'tenant-running-from';
+            const at = new Date('2026-06-01T00:00:00.000Z');
+            const afterIt = new Date('2026-06-02T00:00:00.000Z');
+            const written = async (
+                offerId: string,
+                overrides: Partial<NewSubscriptionContractData>,
+                tx?: TransactionContext,
+            ) =>
+                contracts.create(
+                    { ...contractFromOffer(offerId, parties), tenantId, ...overrides },
+                    tx,
+                );
+
+            const cases = [
+                {
+                    name: 'superseded, ending after the moment',
+                    listed: false,
+                    contract: await written('running-from-superseded', {
+                        status: 'superseded',
+                        effectiveUntil: afterIt,
+                    }),
+                },
+                {
+                    name: 'terminated, ending after the moment',
+                    listed: false,
+                    contract: await written('running-from-terminated', {
+                        effectiveFrom: new Date('2026-02-01T00:00:00.000Z'),
+                        status: 'terminated',
+                        effectiveUntil: afterIt,
+                    }),
+                },
+                {
+                    name: 'active, with no end',
+                    listed: true,
+                    contract: await written('running-from-open', {
+                        effectiveFrom: new Date('2026-03-01T00:00:00.000Z'),
+                    }),
+                },
+                {
+                    name: 'active, ending 1 ms after the moment',
+                    listed: true,
+                    contract: await written('running-from-just-after', {
+                        effectiveFrom: new Date('2026-04-01T00:00:00.000Z'),
+                        effectiveUntil: new Date(at.getTime() + 1),
+                    }),
+                },
+                {
+                    name: 'active, ending at the moment',
+                    listed: false,
+                    contract: await written('running-from-at-the-moment', {
+                        effectiveFrom: new Date('2026-04-15T00:00:00.000Z'),
+                        effectiveUntil: at,
+                    }),
+                },
+                {
+                    name: 'active, ended before the moment',
+                    listed: false,
+                    contract: await written('running-from-before', {
+                        effectiveFrom: new Date('2026-05-01T00:00:00.000Z'),
+                        effectiveUntil: new Date('2026-05-31T00:00:00.000Z'),
+                    }),
+                },
+                {
+                    name: 'scheduled, beginning after the moment',
+                    listed: true,
+                    contract: await written('running-from-later', {
+                        effectiveFrom: new Date('2026-07-01T00:00:00.000Z'),
+                        status: 'scheduled',
+                    }),
+                },
+                {
+                    name: 'of another tenant, running',
+                    listed: false,
+                    contract: await written('running-from-elsewhere', {
+                        tenantId: 'tenant-running-from-elsewhere',
+                    }),
+                },
+            ];
+            const ids = (listed: SubscriptionContractRecord[]) =>
+                listed.map((contract) => contract.id);
+
+            const running = ids(await contracts.list({ tenantId, runningFrom: at }));
+            for (const { name, listed, contract } of cases) {
+                assert.equal(
+                    running.includes(contract.id),
+                    listed,
+                    `${name}: ${listed ? 'not listed' : 'listed'}`,
+                );
+            }
+
+            const idOf = (name: string) => cases.find((one) => one.name === name)?.contract.id;
+            // Later than the moment, so an end condition of one field written
+            // over the other's lists the contract that ended in between.
+            const asOf = new Date('2026-07-15T00:00:00.000Z');
+            assert.deepEqual(
+                ids(await contracts.list({ tenantId, runningFrom: at, asOf })),
+                [idOf('scheduled, beginning after the moment'), idOf('active, with no end')],
+                'beside asOf, only the running contracts in force then',
+            );
+            assert.deepEqual(
+                ids(await contracts.list({ tenantId, runningFrom: at, status: 'scheduled' })),
+                [idOf('scheduled, beginning after the moment')],
+                'beside status, only the running contracts of that status',
+            );
+
+            if (!adapter.capabilities.transactions) return;
+            const { concluded, onIt } = await adapter.transactionRunner.run(async (tx) => {
+                const one = await written(
+                    'running-from-on-the-transaction',
+                    { effectiveFrom: new Date('2026-08-01T00:00:00.000Z'), status: 'scheduled' },
+                    tx,
+                );
+                return {
+                    concluded: one,
+                    onIt: ids(await contracts.list({ tenantId, runningFrom: at }, tx)),
+                };
+            });
+            assert.ok(
+                onIt.includes(concluded.id),
+                'a running contract written on the transaction is not listed on it',
+            );
+        });
+
         // -------------------------------------------------------------
         // Payments — gateway events claimed once, and payment methods
         // -------------------------------------------------------------

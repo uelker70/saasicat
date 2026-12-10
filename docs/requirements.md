@@ -3745,6 +3745,8 @@ _Tested by:_
         - a contract that ends by its date between the decision and the lock: the clock alone moves
           nothing, and it is written as decided
         - under the lock, the contracts are read on its transaction, and before it beside any
+        - a store that ignores runningFrom and hands out the whole history, a contract ended before
+          the moment written meanwhile: written as decided, as over a store that honours it
         - an installation that keeps no contracts: what the decision stands on is the subscription
           and its bookings, as written
 - `packages/nest/tests/a-plan-change-and-a-booking-take-one-lock.test.js`

@@ -49,6 +49,11 @@ a scheduled change or a retirement's move on its date take no lock yet.
   again on its transaction. A store that reads beside it misses a contract
   written there, or is refused under row-level security. The persistence
   contract checks it.
+- New: `SubscriptionContractFilter.runningFrom`, the contracts in force at a
+  moment or beginning after it, which the lock reads. A store of your own
+  should put it into its query: one that ignores it hands the lock the whole
+  history, which stays correct but grows slower under the lock with every
+  contract the tenant leaves behind.
 - Breaking for hand wiring: `TenantBillingModule` provides and exports
   `BookingLock` with or without a `subscriptionBundleRepository`, so it needs
   `TRANSACTION_RUNNER_TOKEN`, `SUBSCRIPTION_REPOSITORY_TOKEN` and

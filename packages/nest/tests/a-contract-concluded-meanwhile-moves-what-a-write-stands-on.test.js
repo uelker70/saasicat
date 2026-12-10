@@ -164,13 +164,18 @@ const aContract = (id, effectiveFrom, { status = 'active', until = null, offer =
     lineItems: [],
 });
 
+/** Whether `row` runs from `at` on, as `runningFrom` selects: a running status, and no end or one after `at`. */
+const runsFrom = (row, at) =>
+    ['active', 'scheduled'].includes(row.status) &&
+    (row.effectiveUntil === null || row.effectiveUntil > at);
+
 /**
  * The tenant's contracts in `rows`, listed whole, newest first — or, where
- * `reorders`, oldest first every other time, as a store that names no order
- * may hand them out; each list is recorded in `reads` with the transaction it
- * was read on.
+ * `narrows`, only those `runningFrom` selects; where `reorders`, oldest first
+ * every other time, as a store that names no order may hand them out. Each
+ * list is recorded in `reads` with the transaction it was read on.
  */
-function contractStore(rows, { reorders = false } = {}) {
+function contractStore(rows, { reorders = false, narrows = false } = {}) {
     const reads = [];
     return {
         rows,
@@ -179,6 +184,9 @@ function contractStore(rows, { reorders = false } = {}) {
             reads.push({ filter, tx });
             const listed = rows
                 .filter((row) => row.tenantId === filter.tenantId)
+                .filter(
+                    (row) => !narrows || !filter.runningFrom || runsFrom(row, filter.runningFrom),
+                )
                 .sort((a, b) => b.effectiveFrom - a.effectiveFrom)
                 .map((row) => structuredClone(row));
             return reorders && reads.length % 2 === 0 ? listed.reverse() : listed;
@@ -291,11 +299,43 @@ describe('the contracts a write stands on', () => {
         assert.deepEqual(
             contracts.reads.map((read) => [read.filter, read.tx]),
             [
-                [{ tenantId: 't1' }, undefined],
-                [{ tenantId: 't1' }, tx],
+                [{ tenantId: 't1', runningFrom: AT }, undefined],
+                [{ tenantId: 't1', runningFrom: AT }, tx],
             ],
-            'the contracts under the lock were read beside its transaction',
+            'the contracts were not read as those running from the write’s moment, under the lock on its transaction',
         );
+    });
+
+    test('a store that ignores runningFrom and hands out the whole history, a contract ended before the moment written meanwhile: written as decided, as over a store that honours it', async () => {
+        const history = () => [
+            aContract('c-superseded', utc('2026-01-01'), {
+                status: 'superseded',
+                until: utc('2026-06-01'),
+            }),
+            aContract('c-in-force', NOVEMBER),
+        ];
+        const endedMeanwhile = aContract('c-ended-meanwhile', utc('2026-08-01'), {
+            status: 'terminated',
+            until: NOVEMBER,
+        });
+
+        for (const narrows of [false, true]) {
+            const contracts = contractStore(history(), { narrows });
+            const { written } = await aLockOn(contracts).writeAsDecided(
+                't1',
+                AT,
+                async () => {
+                    contracts.rows.push(structuredClone(endedMeanwhile));
+                },
+                async () => 'written',
+            );
+
+            assert.equal(
+                written,
+                'written',
+                narrows ? 'over a store that narrows' : 'over a store that lists whole',
+            );
+        }
     });
 
     test('an installation that keeps no contracts: what the decision stands on is the subscription and its bookings, as written', async () => {

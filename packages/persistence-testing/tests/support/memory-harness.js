@@ -1070,6 +1070,9 @@ export function createMemoryHarness() {
     const ACTIVE_CONTRACT_STATUSES = [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES];
     const inWindow = (row, asOf) =>
         row.effectiveFrom <= asOf && (row.effectiveUntil === null || row.effectiveUntil > asOf);
+    const runsFrom = (row, at) =>
+        ACTIVE_CONTRACT_STATUSES.includes(row.status) &&
+        (row.effectiveUntil === null || row.effectiveUntil > at);
     const byNewestFirst = (a, b) => b.effectiveFrom - a.effectiveFrom || b.createdAt - a.createdAt;
     const withLines = (row) => ({
         ...row,
@@ -1156,7 +1159,8 @@ export function createMemoryHarness() {
                         (!filter.tenantId || row.tenantId === filter.tenantId) &&
                         (!filter.subscriberId || row.subscriberId === filter.subscriberId) &&
                         (!filter.status || row.status === filter.status) &&
-                        (!filter.asOf || inWindow(row, filter.asOf)),
+                        (!filter.asOf || inWindow(row, filter.asOf)) &&
+                        (!filter.runningFrom || runsFrom(row, filter.runningFrom)),
                 )
                 .sort(byNewestFirst)
                 .map(withLines);
@@ -1175,11 +1179,7 @@ export function createMemoryHarness() {
         },
         async listRunningIssuers(limit, asOf = FIXED_NOW) {
             const running = contractsSeenOn()
-                .filter(
-                    (row) =>
-                        ACTIVE_CONTRACT_STATUSES.includes(row.status) &&
-                        (row.effectiveUntil === null || row.effectiveUntil > asOf),
-                )
+                .filter((row) => runsFrom(row, asOf))
                 .sort(
                     (a, b) =>
                         a.effectiveFrom - b.effectiveFrom ||

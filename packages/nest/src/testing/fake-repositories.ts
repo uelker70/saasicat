@@ -101,6 +101,7 @@ import type {
     VersionChange,
 } from '@saasicat/core';
 import {
+    ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
     contactHeldBy,
     forgottenCustomersOf,
     shrinkForgottenColumn,
@@ -352,6 +353,7 @@ export class FakeSubscriptionContractRepository implements SubscriptionContractR
             .filter((row) => !filter.subscriberId || row.subscriberId === filter.subscriberId)
             .filter((row) => !filter.status || row.status === filter.status)
             .filter((row) => !filter.asOf || this.isActiveAt(row, filter.asOf))
+            .filter((row) => !filter.runningFrom || this.runsFrom(row, filter.runningFrom))
             .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
             .map((row) => this.cloneRecord(row));
     }
@@ -507,6 +509,13 @@ export class FakeSubscriptionContractRepository implements SubscriptionContractR
                 effectiveFrom: new Date(row.effectiveFrom),
             })),
         };
+    }
+
+    private runsFrom(row: SubscriptionContractRecord, at: Date): boolean {
+        return (
+            ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES.includes(row.status) &&
+            (row.effectiveUntil === null || row.effectiveUntil.getTime() > at.getTime())
+        );
     }
 
     private isActiveAt(row: SubscriptionContractRecord, asOf: Date): boolean {

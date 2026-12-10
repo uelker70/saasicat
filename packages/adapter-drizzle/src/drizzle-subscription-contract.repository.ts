@@ -110,6 +110,7 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
                         : []),
                     ...(filter.status ? [eq(subscriptionContracts.status, filter.status)] : []),
                     ...(filter.asOf ? [inWindowAt(filter.asOf)] : []),
+                    ...(filter.runningFrom ? [runningFrom(filter.runningFrom)] : []),
                 ),
             )
             .orderBy(
@@ -266,13 +267,7 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
         limit: number,
         asOf: Date = new Date(),
     ): Promise<RunningContractIssuers> {
-        const running = and(
-            inArray(subscriptionContracts.status, [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES]),
-            or(
-                isNull(subscriptionContracts.effectiveUntil),
-                gt(subscriptionContracts.effectiveUntil, asOf),
-            ),
-        );
+        const running = runningFrom(asOf);
         const [totals, rows] = await Promise.all([
             this.db.select({ value: count() }).from(subscriptionContracts).where(running),
             // Oldest first, and `id` last so two contracts that start in the
@@ -395,6 +390,17 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
         }
         return rows.map((row) => toSubscriptionContractRecord(row, byContract.get(row.id) ?? []));
     }
+}
+
+/** In force at `at` or beginning after it: a running status, and no end or one after `at`. */
+function runningFrom(at: Date) {
+    return and(
+        inArray(subscriptionContracts.status, [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES]),
+        or(
+            isNull(subscriptionContracts.effectiveUntil),
+            gt(subscriptionContracts.effectiveUntil, at),
+        ),
+    );
 }
 
 /** In force at `asOf`: started, and not yet ended. */

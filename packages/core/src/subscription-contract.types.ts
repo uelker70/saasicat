@@ -297,6 +297,18 @@ export interface SubscriptionContractFilter {
     subscriberId?: string;
     status?: SubscriptionContractStatus;
     asOf?: Date;
+    /**
+     * Only the contracts running from this moment on: in force at it or
+     * beginning after it — a status of `ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES`,
+     * and no `effectiveUntil` or one after the moment. What a tenant has
+     * superseded, terminated or let end by its date is left out, so the read
+     * stays as small as what runs, however long the history grows.
+     *
+     * Like every field, it narrows together with the others: beside `status`
+     * only that status of the two is left, beside `asOf` only the contracts
+     * that have also begun by then.
+     */
+    runningFrom?: Date;
 }
 
 /** One contract still running, and the issuer it was concluded under. */

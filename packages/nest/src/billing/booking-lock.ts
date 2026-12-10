@@ -243,12 +243,11 @@ export class BookingLock {
 
     /**
      * The contracts of `tenantId` in force at `at` or beginning after it, as
-     * `ContractStanding`, ordered by id. Read whole: no filter of the port
-     * selects the contracts that begin later without the history, and the
-     * history — superseded, terminated, ended by its date — moves nothing a
-     * decision stands on. Ordered by the code-unit order the bookings are
-     * compared in, so two reads compare alike whatever order the store hands
-     * them out in.
+     * `ContractStanding`, ordered by id. The store is asked for only those
+     * (`runningFrom`), so a read under the lock, which every other writer of
+     * the tenant waits behind, costs what runs and not the whole history.
+     * Ordered by the code-unit order the bookings are compared in, so two
+     * reads compare alike whatever order the store hands them out in.
      */
     private async contractsRunningFrom(
         tenantId: string,
@@ -256,8 +255,12 @@ export class BookingLock {
         tx?: TransactionContext,
     ): Promise<readonly ContractStanding[]> {
         if (!this.contracts) return [];
-        const ofTheTenant = await this.contracts.list({ tenantId }, tx);
-        return ofTheTenant
+        const listed = await this.contracts.list({ tenantId, runningFrom: at }, tx);
+        // Held again here: a store of the application's own that does not
+        // know `runningFrom` hands out the whole history, and the history —
+        // superseded, terminated, ended by its date — moves nothing a decision
+        // stands on.
+        return listed
             .filter((contract) => contractRunsFrom(contract, at))
             .map(({ id, status, effectiveFrom, effectiveUntil }) => ({
                 id,
