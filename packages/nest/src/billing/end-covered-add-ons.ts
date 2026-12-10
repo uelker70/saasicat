@@ -134,7 +134,7 @@ export class CoveredAddOnEndService {
      * day forward, only while it still lands then. One that began after `at`
      * ends when it began, never before (`endOf`). The bookings are read on
      * `tx` and ended in the order of their ids, so two transactions that end
-     * the same ones never wait for each other in a circle.
+     * the same ones in one call each do not wait for each other in a circle.
      *
      * A booking that no longer runs at `at`, can no longer be brought
      * forward, or stands on another version or switch than the one it was
