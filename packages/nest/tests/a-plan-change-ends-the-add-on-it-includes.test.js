@@ -1239,6 +1239,24 @@ describe('a plan change made now states the tax it is charged at', () => {
         assert.deepEqual(activated.tax, { basis: 'decided', kind: 'standard', rate: 19 });
     });
 
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    test('an activation onto a plan that goes up is taxed over the window it opens today too, and quotes no gross of the difference', async (t) => {
+        const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-10'));
+        const { preview, previewOfAnActivation } = await aTenant(t, {
+            addOns: [],
+            subscribers: tenant.invoicing.subscribers,
+        });
+
+        const changed = await preview('BUSINESS');
+        const activated = await previewOfAnActivation('BUSINESS');
+
+        assert.deepEqual(changed.tax, { basis: 'decided', kind: 'standard', rate: 19 });
+        assert.equal(changed.dueGross, 29.75);
+        assert.deepEqual(activated.tax, { basis: 'decided', kind: 'standard', rate: 16 });
+        assert.equal(activated.dueGross, null);
+    });
+
     // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
     test('in a trial, which ends in no contract, the refusal is stated and blocks nothing', async (t) => {
         const tenant = await anInvoicedSubscriber(invoicingAdapter(), { country: 'FR' });

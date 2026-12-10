@@ -16029,6 +16029,8 @@ _Tested by:_
           no gross
         - an activation onto a plan that does not go up is taxed over the window it opens today, not
           from the end of the term
+        - an activation onto a plan that goes up is taxed over the window it opens today too, and
+          quotes no gross of the difference
         - without a subscriber service it states neither
 - `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
     - the tax a tenant coming back is told
@@ -16161,6 +16163,8 @@ _Tested by:_
           to collect: why a change with a credit states no gross
         - a downgrade, which waits for the end of the term, states the rate of its first period and
           no gross
+        - an activation onto a plan that goes up is taxed over the window it opens today too, and
+          quotes no gross of the difference
 - `packages/nest/tests/a-tenant-is-told-the-tax-of-what-it-confirms.test.js`
     - the gross of an amount charged as one invoice
         - is the net plus the tax the invoice computes, rounded once: 11.50 at 19 % is 13.69

@@ -754,9 +754,14 @@ export class PlanChangePreviewService {
             creditToAccountNet: addOns.creditToAccountNet,
             ...(tax && {
                 tax,
-                // One invoice: the change's own charge, with no credit beside it.
+                // One invoice: the change's own charge, with no credit beside
+                // it. An activation is charged the window it opens, not this
+                // difference.
                 dueGross:
-                    proration && blockers.length === 0 && addOns.addOnsEnding.length === 0
+                    proration &&
+                    options.appliedAt === undefined &&
+                    blockers.length === 0 &&
+                    addOns.addOnsEnding.length === 0
                         ? this.subscribers!.grossOfOneInvoice(tax, addOns.dueNet)
                         : null,
             }),
@@ -1025,11 +1030,12 @@ function planNotInCatalog(planKey: string): NotFoundException {
 
 /**
  * The period the invoice for a plan change covers, which its rate is decided
- * over: for a change charged now, the period its charge covers — from now to
- * the end of the period it runs inside, or the period a longer rhythm opens
- * today (`SC-CHG-020`, `SC-CHG-021`); otherwise the first period in the target
- * rhythm from the end of a trial, from the day an activation outside one opens
- * its window (`appliedAt`), or from the day the change takes effect.
+ * over. An activation (`appliedAt`) is charged for the window it opens,
+ * whichever way the plan moves: from that day, or from the end of a trial. A
+ * change charged now covers the rest of the period it runs inside, or the
+ * period a longer rhythm opens today (`SC-CHG-020`, `SC-CHG-021`); any other
+ * the first period in the target rhythm from the day it takes effect, or from
+ * the end of a trial.
  */
 function taxPeriodOfPlanChange(change: {
     proration: ProrationDto | null;
@@ -1041,13 +1047,11 @@ function taxPeriodOfPlanChange(change: {
     zone: string;
 }): TaxPeriod {
     const { proration, now, targetCycle, zone } = change;
+    const trialEnd = change.sub.status === 'TRIAL' ? change.sub.trialEndsAt : null;
+    if (change.appliedAt) return shownTaxPeriod(trialEnd ?? change.appliedAt, targetCycle, zone);
     if (proration?.basis === 'difference') return { from: now, until: proration.periodEnd };
     if (proration) return shownTaxPeriod(now, targetCycle, zone);
-    const trialEnd = change.sub.status === 'TRIAL' ? change.sub.trialEndsAt : null;
-    const opensAt = change.appliedAt
-        ? (trialEnd ?? change.appliedAt)
-        : (change.effectiveAt ?? trialEnd ?? now);
-    return shownTaxPeriod(opensAt, targetCycle, zone);
+    return shownTaxPeriod(change.effectiveAt ?? trialEnd ?? now, targetCycle, zone);
 }
 
 function priceForCycle(snap: PlanSnapshotDto, cycle: string): number | null {
