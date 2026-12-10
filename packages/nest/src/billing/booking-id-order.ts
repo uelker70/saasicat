@@ -10,9 +10,9 @@
 // The order is kept within one call, not across the calls of one transaction.
 // The add-ons chosen at onboarding are booked in turn, each ending what it
 // holds whole before the next is weighed beside what then runs, so their ends
-// follow the turns. Beside a change that takes no lock on the subscription the
-// two can wait in a circle; PostgreSQL ends one of them, and that one writes
-// nothing.
+// follow the turns. Beside the run that makes a change on its date, which takes
+// no lock on the subscription, the two can wait in a circle; PostgreSQL ends
+// one of them, and that one writes nothing.
 
 /** Orders two booking ids by their UTF-16 code units, the same on every instance. */
 export function compareBookingIds(a: string, b: string): number {

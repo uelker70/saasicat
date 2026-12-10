@@ -291,6 +291,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     RETIREMENT_SWITCH_CHANGED:
         'The retirement changed since it was shown. Look at it again before switching.',
     SUBSCRIPTION_ENDED: 'This subscription has ended, so it can no longer be changed.',
+    SUBSCRIPTION_CONCLUDED_FROM_OFFER:
+        'This subscription was concluded through an offer, so onboarding does not set its plan again. Change the plan on the plan page.',
     TRIAL_NOT_RUN_OUT:
         'There is no trial here that ran out unbought for this call to end: it is still running, and a later call ends it once it has run out; or it converted or ended another way, and then any end is recorded on its own.',
     PLAN_LOCKED:

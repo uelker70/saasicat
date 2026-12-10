@@ -92,8 +92,12 @@ function insideWindow(window: ContractRegisterWindow): SQL | undefined {
 export class DrizzleSubscriptionContractRepository implements SubscriptionContractRepository {
     constructor(@Inject(DRIZZLE_DB_TOKEN) private readonly db: DrizzleClient) {}
 
-    async list(filter: SubscriptionContractFilter): Promise<SubscriptionContractRecord[]> {
-        const rows = await this.db
+    async list(
+        filter: SubscriptionContractFilter,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord[]> {
+        const db = resolveDb(this.db, tx);
+        const rows = await db
             .select()
             .from(subscriptionContracts)
             .where(
@@ -106,13 +110,14 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
                         : []),
                     ...(filter.status ? [eq(subscriptionContracts.status, filter.status)] : []),
                     ...(filter.asOf ? [inWindowAt(filter.asOf)] : []),
+                    ...(filter.runningFrom ? [runningFrom(filter.runningFrom)] : []),
                 ),
             )
             .orderBy(
                 desc(subscriptionContracts.effectiveFrom),
                 desc(subscriptionContracts.createdAt),
             );
-        return this.withLineItems(this.db, rows);
+        return this.withLineItems(db, rows);
     }
 
     async listRegister(page: {
@@ -262,13 +267,7 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
         limit: number,
         asOf: Date = new Date(),
     ): Promise<RunningContractIssuers> {
-        const running = and(
-            inArray(subscriptionContracts.status, [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES]),
-            or(
-                isNull(subscriptionContracts.effectiveUntil),
-                gt(subscriptionContracts.effectiveUntil, asOf),
-            ),
-        );
+        const running = runningFrom(asOf);
         const [totals, rows] = await Promise.all([
             this.db.select({ value: count() }).from(subscriptionContracts).where(running),
             // Oldest first, and `id` last so two contracts that start in the
@@ -391,6 +390,17 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
         }
         return rows.map((row) => toSubscriptionContractRecord(row, byContract.get(row.id) ?? []));
     }
+}
+
+/** In force at `at` or beginning after it: a running status, and no end or one after `at`. */
+function runningFrom(at: Date) {
+    return and(
+        inArray(subscriptionContracts.status, [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES]),
+        or(
+            isNull(subscriptionContracts.effectiveUntil),
+            gt(subscriptionContracts.effectiveUntil, at),
+        ),
+    );
 }
 
 /** In force at `asOf`: started, and not yet ended. */

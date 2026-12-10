@@ -1,9 +1,10 @@
 // An add-on a change holds whole ends together with the record the account
 // credits its rest from: both on one transaction, the end first, so a booking
 // that does not end leaves no record, and the record names the version it
-// ended on. A caller with a transaction of its own hands it in; every other
-// caller says what a booking that moved does to the rest — undoes every end of
-// the call, or leaves the others ended. The bookings end in the order of their
+// ended on. A caller with a transaction of its own hands it in, and says what a
+// booking that moved does to the rest — refuses the change, or leaves the
+// others ended; a caller without one has every end of the call undone. The
+// bookings end in the order of their
 // ids, so two transactions ending the same ones never wait for each other in a
 // circle.
 //
@@ -219,14 +220,24 @@ describe('all of them or none', () => {
     });
 });
 
-describe('each that stands', () => {
+/** Ends `ids` each that stands, under the lock of an activation: on a transaction of `transactions`, beside the bookings `store` reads running. */
+const eachUnderTheLock = ({ service, store, transactions }, ids) =>
+    transactions.run(async (tx) =>
+        service.endEachUnderTheLock(asked(ids), {
+            tx,
+            running: await store.listActiveBySubscription('sub-1', AT),
+        }),
+    );
+
+describe('each that stands, on the transaction of the lock', () => {
     // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
     test('where the second moved, the first ends and is recorded, and the one that moved runs on, named, with no record', async () => {
-        const { account, service } = aTenant({
+        const tenant = aTenant({
             store: { refused: { 'booking-2': subscriptionBundleAlreadyCancelled } },
         });
+        const { account } = tenant;
 
-        const result = await service.endEachThatStands(asked(['booking-1', 'booking-2']));
+        const result = await eachUnderTheLock(tenant, ['booking-1', 'booking-2']);
 
         assert.deepEqual(
             result.ended.map((one) => one.subscriptionBundleId),
@@ -238,13 +249,16 @@ describe('each that stands', () => {
     });
 
     // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
-    test('where the store fails on the second, the first is not ended either, and the failure is answered', async () => {
+    test('where the store fails on the second, the failure is thrown, and the first is not ended either once the transaction rolls back', async () => {
         const down = new Error('the booking store is down');
-        const { account, service } = aTenant({ store: { fails: { 'booking-2': down } } });
+        const tenant = aTenant({ store: { fails: { 'booking-2': down } } });
+        const { account } = tenant;
 
-        const result = await service.endEachThatStands(asked(['booking-1', 'booking-2']));
+        await assert.rejects(
+            eachUnderTheLock(tenant, ['booking-1', 'booking-2']),
+            (error) => error === down,
+        );
 
-        assert.deepEqual(result, { ended: [], changed: [], stoppedBy: { error: down } });
         assert.deepEqual(account.bookings.map(cancellationOf), [RUNNING, RUNNING]);
         assert.deepEqual(ends(account), []);
     });

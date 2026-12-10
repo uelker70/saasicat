@@ -1471,7 +1471,7 @@ _Tested by:_
 
 🟢 The shipped stores lock a tenant's subscription (`findByTenantIdLocked`) so that two holders for
 the same tenant exclude each other — a limit enforced (`SC-ENTL-007`), an add-on booked or a
-checkout offer concluded (`SC-BUN-086`) — and a write of the subscription's own row waits until the
+checkout offer concluded (`SC-BUN-088`) — and a write of the subscription's own row waits until the
 lock is let go. A write on another connection that only refers to the subscription, such as an
 add-on booking stored without the lock or a promo code redemption, does not wait for it. A
 conclusion that holds the lock and then locks its promo code therefore does not deadlock with a
@@ -1491,10 +1491,24 @@ _Tested by:_
 
 ### SC-COMP-023 — An installation that books add-ons does not start on a store that cannot lock
 
-🟢 An add-on booking is written under a lock on the tenant's subscription, on a transaction
-(`SC-BUN-086`). An installation that books add-ons, whose persistence bundle says it cannot run a
-transaction or lock a row, is told at start-up — whether or not it enforces a limit itself — rather
-than when a booking lands beside a contract that does not name it.
+🔵 _(Superseded on 2026-12-10 by `SC-COMP-024`.)_ An add-on booking is written under a lock on the
+tenant's subscription, on a transaction (`SC-BUN-086`). An installation that books add-ons, whose
+persistence bundle says it cannot run a transaction or lock a row, is told at start-up — whether or
+not it enforces a limit itself — rather than when a booking lands beside a contract that does not
+name it.
+
+_Source:_ #339
+
+### SC-COMP-024 — An installation that bills its tenants does not start on a store that cannot lock
+
+🟢 A change of plan or plan version a tenant asks for, the activation at onboarding and an add-on
+booking are written under a lock on the tenant's subscription, on a transaction (`SC-BUN-088`). An
+installation with tenant billing, whose persistence bundle says it cannot run a transaction or lock
+a row, is told so at start-up — whether or not it books add-ons or enforces a limit itself — and the
+refusal names what is written under the lock, rather than a change landing beside an add-on its
+plan holds whole, or a booking beside a contract that does not name it. Where it stops: an
+installation that binds its stores one by one, with no persistence bundle, declares no capabilities,
+and is not asked.
 
 _Source:_ #339
 
@@ -1503,6 +1517,10 @@ _Source:_ #339
 _Tested by:_
 
 - `packages/nest/tests/platform-configuration-rules.test.js`
+    - an installation with tenant billing, and no add-ons
+        - does not start on a store that cannot lock a row, and says a change of plan is written
+          under the lock
+        - without tenant billing, the refusal says nothing of a change of plan
     - an installation that books add-ons and enforces no limit itself
         - does not start on a store that cannot lock a row
         - nor on one that cannot run a transaction

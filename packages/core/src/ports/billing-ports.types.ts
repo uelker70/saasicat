@@ -550,7 +550,16 @@ export interface EndTrialInput {
  * only via `terminate`, not overwrite LineItems/Snapshots.
  */
 export interface SubscriptionContractRepository {
-    list(filter: SubscriptionContractFilter): Promise<SubscriptionContractRecord[]>;
+    /**
+     * The contracts `filter` selects, with their lines; on `tx` where the
+     * caller holds one. The lock a booking or a change of plan is written
+     * under reads the tenant's contracts again on its transaction, and a store
+     * that confines a request to its tenant there refuses a read beside it.
+     */
+    list(
+        filter: SubscriptionContractFilter,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord[]>;
     /** The contract `contractId` with its lines; on `tx` where the caller holds one. */
     findById(
         contractId: string,
@@ -2137,10 +2146,26 @@ export interface TenantSubscriptionWritePort {
      */
     readonly bindsPlanVersion?: boolean;
 
-    /** Immediate change: set plan + cycle, clear pending fields, optionally reset the period. */
+    /**
+     * Immediate change: set plan + cycle, clear pending fields, optionally
+     * reset the period.
+     *
+     * Where `tx` is given, the write and every read it decides or answers from
+     * go on it, and no transaction of its own is opened: the caller holds the
+     * subscription's row locked there (`SubscriptionRepository.findByTenantIdLocked`)
+     * and writes the add-ons the change ends beside it, so the change stands or
+     * falls with that transaction, and nobody else sees it before it commits. A
+     * refusal (`claimed: false`) leaves the transaction usable — it is answered
+     * from a read or a conditional write that took no row, not from a failed
+     * statement. A store that writes beside `tx` waits for the lock its own
+     * caller holds until the transaction times out, and keeps the change where
+     * the caller rolls back; one that confines a request inside its transaction
+     * to its tenant (row-level security) refuses the write beside it.
+     */
     changePlanImmediate(
         tenantId: string,
         input: ImmediatePlanChangeInput,
+        tx?: TransactionContext,
     ): Promise<{
         plan: string;
         billingCycle: string;
@@ -2152,10 +2177,20 @@ export interface TenantSubscriptionWritePort {
         claimed: boolean;
     }>;
 
-    /** Change at period end: set pending fields. */
+    /**
+     * Change at period end: set pending fields.
+     *
+     * Where `tx` is given, the write goes on it, as `changePlanImmediate`'s
+     * does: the caller holds the subscription's row locked there, the change
+     * scheduled stands or falls with that transaction and is seen by nobody
+     * else before it commits, and a refusal (`claimed: false`) leaves the
+     * transaction usable. A store that writes beside `tx` waits for its
+     * caller's own lock, and keeps the change where the caller rolls back.
+     */
     schedulePlanChange(
         tenantId: string,
         input: ScheduledPlanChangeInput,
+        tx?: TransactionContext,
     ): Promise<{ claimed: boolean }>;
 
     /**
@@ -2257,11 +2292,21 @@ export interface TenantSubscriptionWritePort {
      *
      * Optional, because existing adapters can add the support
      * incrementally — a missing implementation is not a hard error.
+     *
+     * Where `tx` is given, everything goes on it — the write, the reads it
+     * answers from and `redeemPromo`, which is handed `tx` — and no
+     * transaction of its own is opened: the caller holds the subscription's
+     * row locked there, the selection stands or falls with that transaction,
+     * and nobody else sees it before it commits. A refusal (`claimed: false`)
+     * writes nothing, the promo redemption included, and leaves the
+     * transaction usable. A store that writes beside `tx` waits for its
+     * caller's own lock, and keeps the selection where the caller rolls back.
      */
     applyOnboardingSelection?(
         tenantId: string,
         input: ApplyOnboardingSelectionInput,
         redeemPromo: RedeemPromoInTransactionCallback | null,
+        tx?: TransactionContext,
     ): Promise<ApplyOnboardingSelectionResult>;
 }
 

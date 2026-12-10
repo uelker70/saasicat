@@ -22,6 +22,7 @@ import {
     VersionSwitchService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
 import { BOUND, NOW, V2, repositoryWith, subscription } from './helpers/version-offers.js';
@@ -382,6 +383,9 @@ function aSwitch({ sub = subscription(), freeze = async () => {}, claims } = {})
         { invalidateTenant() {} },
         contractFreeze,
         { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) },
+        null,
+        null,
+        bookingLockOver({ subscriptionUsage: subscriptions }),
     );
     const recordsWhatStands = async (result) => calls.recorded.push(result);
     const routes = tenantBillingRoutes({

@@ -670,8 +670,10 @@ describe('the statements a tenant write sends', () => {
                 sql.includes('from "subscriptions"'),
         );
         assert.ok(read, 'the change reads the subscription it is about to rewrite');
+        // `FOR NO KEY UPDATE`, as the platform's locked read takes it: a write
+        // that only refers to the row is not kept waiting.
         assert.ok(
-            read.toLowerCase().includes('for update'),
+            read.toLowerCase().includes('for no key update'),
             'everything below that read decides from it — an unlocked row can move in between',
         );
         assert.ok(

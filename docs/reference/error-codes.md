@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 346 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 347 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -236,6 +236,7 @@ Subscriptions, plan changes, entitlements.
 | `SUBSCRIPTION_BUNDLE_NOT_FOUND`                           | SubscriptionBundle '{subscriptionBundleId}' not found                                                                                                                                                                                                                                                                                  |
 | `SUBSCRIPTION_BUNDLE_VERSION_MOVED`                       | This bundle booking has moved to another version, or its version switch has changed, meanwhile, so it was not ended.                                                                                                                                                                                                                   |
 | `SUBSCRIPTION_CHANGED`                                    | This subscription changed while the request was being decided. Reload it.                                                                                                                                                                                                                                                              |
+| `SUBSCRIPTION_CONCLUDED_FROM_OFFER`                       | This subscription was concluded through an offer, so onboarding does not set its plan again. Change the plan on the plan page.                                                                                                                                                                                                         |
 | `SUBSCRIPTION_ENDED`                                      | This subscription has ended, so it can no longer be changed.                                                                                                                                                                                                                                                                           |
 | `SUBSCRIPTION_NOT_FOUND`                                  | No subscription for tenant {tenantId}                                                                                                                                                                                                                                                                                                  |
 | `SUBSCRIPTION_PK_MISSING`                                 | The adapter returned a subscription usage record without an id. Pass the subscription primary key through (see SubscriptionUsageRecord.id).                                                                                                                                                                                            |

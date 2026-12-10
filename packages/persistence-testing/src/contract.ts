@@ -68,6 +68,7 @@ import type {
     VatIdCheck,
     NewVersionRetirement,
     NoticeToRecord,
+    RedeemPromoInTransactionCallback,
     SubscriptionNoticeKey,
     SubscriptionNoticeRepository,
     SubscriptionBundleRecord,
@@ -3536,7 +3537,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-086
+        // @requirement SC-BUN-088
         test('the record of a subscription carries the window it is billed in, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             if (!adapter.tenantSubscriptionWrite) {
@@ -5186,6 +5187,54 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
             assert.equal(read?.id, written.id, 'the read did not see what its transaction wrote');
             assert.equal(read?.lineItems.length, 1, 'with its lines');
+        });
+
+        test("a tenant's contracts are listed on the transaction that wrote one, and not beside it", async (t) => {
+            // The lock a booking or a change of plan is written under reads
+            // the tenant's contracts again on its transaction, to see whether
+            // an offer concluded meanwhile. A list beside the transaction runs
+            // on another connection: it does not see what the transaction
+            // wrote, and an installation whose row policy is set on the
+            // transaction's connection sees no tenant there either.
+            const { adapter, seed } = harness;
+            const contracts = adapter.subscriptionContractRepository;
+            if (!contracts || !seed.createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            if (!adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const { subscriberId } = await seed.createSubscriber({ legalName: 'Listenzeit GmbH' });
+            const parties = partiesWith(subscriberId, 'Listenzeit GmbH');
+            const offerId = 'offer-listed-on-its-transaction';
+            const ofTheTenant = { tenantId: `tenant-${offerId}` };
+
+            const { written, onIt, beside } = await adapter.transactionRunner.run(async (tx) => {
+                const concluded = await contracts.create(contractFromOffer(offerId, parties), tx);
+                return {
+                    written: concluded,
+                    onIt: await contracts.list(ofTheTenant, tx),
+                    beside: await contracts.list(ofTheTenant),
+                };
+            });
+            assert.deepEqual(
+                onIt.map((contract) => contract.id),
+                [written.id],
+                'the list did not see what its transaction wrote',
+            );
+            assert.equal(onIt[0].lineItems.length, 1, 'with its lines');
+            assert.deepEqual(
+                beside,
+                [],
+                'a list beside the transaction saw what it had not committed',
+            );
+            assert.deepEqual(
+                (await contracts.list(ofTheTenant)).map((contract) => contract.id),
+                [written.id],
+                'committed, it is listed beside any transaction',
+            );
         });
 
         test("a contract is neither superseded nor ended under another tenant's id", async (t) => {
@@ -6901,6 +6950,147 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const counted = await contracts.listRunningIssuers(0, asOf);
             assert.equal(counted.total, 4);
             assert.deepEqual(counted.contracts, []);
+        });
+
+        test("a tenant's contracts running from a moment are listed without its history", async (t) => {
+            // The lock a booking or a change of plan is written under reads
+            // the tenant's contracts running from the write's moment, and
+            // every other writer of the tenant waits behind that read: it
+            // costs what runs, not what the tenant superseded, terminated or
+            // let end over the years. Running is a running status AND no end
+            // or one after the moment, the rule of `listRunningIssuers` for
+            // one tenant. The superseded and the terminated contract end only
+            // after the moment, so their status alone keeps them out.
+            const { adapter } = harness;
+            const contracts = adapter.subscriptionContractRepository;
+            const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
+            if (!contracts || !createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            const { subscriberId } = await createSubscriber({ legalName: 'Laufzeit GmbH' });
+            const parties = partiesWith(subscriberId, 'Laufzeit GmbH');
+            const tenantId = 'tenant-running-from';
+            const at = new Date('2026-06-01T00:00:00.000Z');
+            const afterIt = new Date('2026-06-02T00:00:00.000Z');
+            const written = async (
+                offerId: string,
+                overrides: Partial<NewSubscriptionContractData>,
+                tx?: TransactionContext,
+            ) =>
+                contracts.create(
+                    { ...contractFromOffer(offerId, parties), tenantId, ...overrides },
+                    tx,
+                );
+
+            const cases = [
+                {
+                    name: 'superseded, ending after the moment',
+                    listed: false,
+                    contract: await written('running-from-superseded', {
+                        status: 'superseded',
+                        effectiveUntil: afterIt,
+                    }),
+                },
+                {
+                    name: 'terminated, ending after the moment',
+                    listed: false,
+                    contract: await written('running-from-terminated', {
+                        effectiveFrom: new Date('2026-02-01T00:00:00.000Z'),
+                        status: 'terminated',
+                        effectiveUntil: afterIt,
+                    }),
+                },
+                {
+                    name: 'active, with no end',
+                    listed: true,
+                    contract: await written('running-from-open', {
+                        effectiveFrom: new Date('2026-03-01T00:00:00.000Z'),
+                    }),
+                },
+                {
+                    name: 'active, ending 1 ms after the moment',
+                    listed: true,
+                    contract: await written('running-from-just-after', {
+                        effectiveFrom: new Date('2026-04-01T00:00:00.000Z'),
+                        effectiveUntil: new Date(at.getTime() + 1),
+                    }),
+                },
+                {
+                    name: 'active, ending at the moment',
+                    listed: false,
+                    contract: await written('running-from-at-the-moment', {
+                        effectiveFrom: new Date('2026-04-15T00:00:00.000Z'),
+                        effectiveUntil: at,
+                    }),
+                },
+                {
+                    name: 'active, ended before the moment',
+                    listed: false,
+                    contract: await written('running-from-before', {
+                        effectiveFrom: new Date('2026-05-01T00:00:00.000Z'),
+                        effectiveUntil: new Date('2026-05-31T00:00:00.000Z'),
+                    }),
+                },
+                {
+                    name: 'scheduled, beginning after the moment',
+                    listed: true,
+                    contract: await written('running-from-later', {
+                        effectiveFrom: new Date('2026-07-01T00:00:00.000Z'),
+                        status: 'scheduled',
+                    }),
+                },
+                {
+                    name: 'of another tenant, running',
+                    listed: false,
+                    contract: await written('running-from-elsewhere', {
+                        tenantId: 'tenant-running-from-elsewhere',
+                    }),
+                },
+            ];
+            const ids = (listed: SubscriptionContractRecord[]) =>
+                listed.map((contract) => contract.id);
+
+            const running = ids(await contracts.list({ tenantId, runningFrom: at }));
+            for (const { name, listed, contract } of cases) {
+                assert.equal(
+                    running.includes(contract.id),
+                    listed,
+                    `${name}: ${listed ? 'not listed' : 'listed'}`,
+                );
+            }
+
+            const idOf = (name: string) => cases.find((one) => one.name === name)?.contract.id;
+            // Later than the moment, so an end condition of one field written
+            // over the other's lists the contract that ended in between.
+            const asOf = new Date('2026-07-15T00:00:00.000Z');
+            assert.deepEqual(
+                ids(await contracts.list({ tenantId, runningFrom: at, asOf })),
+                [idOf('scheduled, beginning after the moment'), idOf('active, with no end')],
+                'beside asOf, only the running contracts in force then',
+            );
+            assert.deepEqual(
+                ids(await contracts.list({ tenantId, runningFrom: at, status: 'scheduled' })),
+                [idOf('scheduled, beginning after the moment')],
+                'beside status, only the running contracts of that status',
+            );
+
+            if (!adapter.capabilities.transactions) return;
+            const { concluded, onIt } = await adapter.transactionRunner.run(async (tx) => {
+                const one = await written(
+                    'running-from-on-the-transaction',
+                    { effectiveFrom: new Date('2026-08-01T00:00:00.000Z'), status: 'scheduled' },
+                    tx,
+                );
+                return {
+                    concluded: one,
+                    onIt: ids(await contracts.list({ tenantId, runningFrom: at }, tx)),
+                };
+            });
+            assert.ok(
+                onIt.includes(concluded.id),
+                'a running contract written on the transaction is not listed on it',
+            );
         });
 
         // -------------------------------------------------------------
@@ -19203,7 +19393,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             });
 
-            // @requirement SC-BUN-086
+            // @requirement SC-BUN-088
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -19252,7 +19442,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
             });
 
-            // @requirement SC-BUN-086
+            // @requirement SC-BUN-088
             test('a booking asked for while another transaction holds the subscription lands only after it lets go', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -19309,7 +19499,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
-            // @requirement SC-BUN-086
+            // @requirement SC-BUN-088
             test('two tenants locking their subscriptions at once do not wait for each other', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -19476,6 +19666,621 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     written >= exit,
                     `the write landed at ${written}, before the lock was let go at ${exit}`,
                 );
+            });
+        });
+
+        // @requirement SC-BUN-088
+        describe("a change of plan written on the caller's transaction", () => {
+            /**
+             * How long a write on the transaction that holds the subscription's
+             * lock may take before it counts as waiting for that lock. A write
+             * that waits for its own caller lands only once the caller's
+             * transaction ends, so the scenario gives up and rolls back rather
+             * than hang. Far above a write that does not wait, and below
+             * Prisma's default transaction timeout of five seconds, which would
+             * answer first otherwise.
+             */
+            const OWN_LOCK_LIMIT_MS = 2_000;
+            const PERIOD_START = new Date('2026-03-01T00:00:00.000Z');
+            const PERIOD_END = new Date('2026-04-01T00:00:00.000Z');
+            const CHANGE_DUE_AT = new Date('2026-04-01T00:00:00.000Z');
+            /** A cancellation the subscription does not have: a write expecting it is refused. */
+            const CANCELLED_ELSEWHERE = new Date('2026-02-20T00:00:00.000Z');
+            const BOOKING_ENDED_AT = new Date('2026-03-01T00:00:00.000Z');
+
+            /**
+             * A tenant on STARTER, the plan TARGET it changes to, and how its
+             * subscription reads on another connection; undefined where the
+             * store cannot run what the scenario needs.
+             */
+            async function changeable(
+                t: TestContext,
+                tenantId: string,
+                needs: { locking?: boolean; onboarding?: boolean },
+            ) {
+                const { seed, adapter } = harness;
+                if (
+                    !adapter.capabilities.transactions ||
+                    (needs.locking && !adapter.capabilities.pessimisticLocking)
+                ) {
+                    t.skip('adapter declares no transactions or no pessimistic locking');
+                    return undefined;
+                }
+                const writer = adapter.tenantSubscriptionWrite;
+                if (!writer) {
+                    missing(t, 'atomicPlanBinding');
+                    return undefined;
+                }
+                if (needs.onboarding && !writer.applyOnboardingSelection) {
+                    missing(t, 'atomicOnboarding');
+                    return undefined;
+                }
+                const redemptions = adapter.promoCodeRedemptionRepository;
+                if (needs.onboarding && !redemptions) {
+                    missing(t, 'promoCodeRedemptions');
+                    return undefined;
+                }
+                const usage = adapter.subscriptionUsage;
+                if (!usage) {
+                    t.skip('the adapter reads no subscription usage');
+                    return undefined;
+                }
+                const starter = await seed.createPlanVersion({
+                    planKey: 'STARTER',
+                    version: 1,
+                    quotas: {},
+                    features: [],
+                    published: true,
+                });
+                const target = await seed.createPlanVersion({
+                    planKey: 'TARGET',
+                    version: 1,
+                    quotas: {},
+                    features: ['TARGET'],
+                    published: true,
+                });
+                const { subscriptionId } = await seed.createSubscription({
+                    tenantId,
+                    plan: 'STARTER',
+                    planVersionId: starter.planVersionId,
+                });
+                const promo = needs.onboarding
+                    ? await seed.createPromoCode({
+                          code: 'ON-ITS-TRANSACTION',
+                          maxRedemptions: null,
+                      })
+                    : undefined;
+                const redeem: RedeemPromoInTransactionCallback | null =
+                    promo && redemptions
+                        ? (tx, id) =>
+                              redemptions.create(
+                                  {
+                                      promoCodeId: promo.promoCodeId,
+                                      subscriptionId: id,
+                                      tenantId,
+                                      appliedValueType: 'PERCENT',
+                                      appliedValue: '10.00',
+                                      appliedDurationType: 'ONCE',
+                                      appliedDurationValue: null,
+                                      startsAt: PERIOD_START,
+                                      endsAt: null,
+                                  },
+                                  tx,
+                              )
+                        : null;
+                const read = () => usage.findForTenant(tenantId);
+                return {
+                    tenantId,
+                    writer,
+                    subscriptionId,
+                    starter: starter.planVersionId,
+                    target: target.planVersionId,
+                    redeem,
+                    promoCodeId: promo?.promoCodeId ?? null,
+                    /** The promo code redeemed for the subscription, as read on another connection. */
+                    redeemed: async () =>
+                        (await redemptions?.findBySubscription(subscriptionId))?.promoCodeId ??
+                        null,
+                    run: adapter.transactionRunner.run.bind(adapter.transactionRunner),
+                    lock: (tx: TransactionContext) =>
+                        adapter.subscriptionRepository.findByTenantIdLocked(tenantId, tx),
+                    read,
+                    before: await read(),
+                };
+            }
+
+            type Changeable = NonNullable<Awaited<ReturnType<typeof changeable>>>;
+
+            /**
+             * A running booking of the tenant's, and how to end it on a
+             * transaction; undefined where the store keeps no bookings.
+             */
+            async function bookedBeside(t: TestContext, given: Changeable) {
+                const repository = harness.adapter.subscriptionBundleRepository;
+                if (!repository || !harness.seed.createBundleVersion) {
+                    missing(t, 'bundleBookings');
+                    return undefined;
+                }
+                const { bundleVersionId } = await harness.seed.createBundleVersion({
+                    bundleKey: 'ENDED_WITH_THE_CHANGE',
+                    features: ['REPORTS'],
+                });
+                const { id } = await repository.add({
+                    subscriptionId: given.subscriptionId,
+                    bundleVersionId,
+                    startedAt: new Date('2026-01-01T00:00:00.000Z'),
+                    minimumTermEndsAt: null,
+                    agreement: null,
+                });
+                const read = () => repository.findById(id);
+                return {
+                    end: (tx: TransactionContext) =>
+                        repository.cancel(
+                            id,
+                            { canceledAt: BOOKING_ENDED_AT, canceledEffectiveAt: BOOKING_ENDED_AT },
+                            tx,
+                        ),
+                    read,
+                    before: await read(),
+                };
+            }
+
+            /**
+             * Answers `write`, or refuses naming the wait where it has not
+             * landed within `OWN_LOCK_LIMIT_MS`.
+             */
+            async function beforeTheLimit<T>(write: Promise<T>): Promise<T> {
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                const waited = new Promise<never>((_, reject) => {
+                    timer = setTimeout(
+                        () =>
+                            reject(
+                                new Error(
+                                    `the write did not land within ${OWN_LOCK_LIMIT_MS} ms: it ` +
+                                        'waits for the lock its own caller holds on the transaction it was given',
+                                ),
+                            ),
+                        OWN_LOCK_LIMIT_MS,
+                    );
+                });
+                try {
+                    return await Promise.race([write, waited]);
+                } finally {
+                    clearTimeout(timer);
+                }
+            }
+
+            /**
+             * Locks the subscription on a transaction and runs `write` on it,
+             * within `OWN_LOCK_LIMIT_MS`. A write that waits for that lock
+             * lands once the transaction gives up and rolls back; it settles
+             * here, before the next scenario resets the store. Every scenario
+             * whose transaction holds the row before it writes again goes
+             * through it: a store whose transactions have no deadline of their
+             * own would otherwise hang the suite rather than fail it.
+             */
+            async function underItsOwnLock<T>(
+                given: Changeable,
+                write: (tx: TransactionContext) => Promise<T>,
+            ): Promise<T> {
+                const asked: Array<Promise<T>> = [];
+                try {
+                    return await given.run(async (tx) => {
+                        await given.lock(tx);
+                        const written = write(tx);
+                        asked.push(written);
+                        return beforeTheLimit(written);
+                    });
+                } finally {
+                    await Promise.allSettled(asked);
+                }
+            }
+
+            /**
+             * Writes `change` on a transaction that holds the subscription's
+             * lock and keeps holding it, while `beside` runs on another
+             * connection: when that was asked for, when it landed, and when
+             * the holder let go.
+             */
+            async function besideAChangeUnderTheLock<T>(
+                given: Changeable,
+                change: (tx: TransactionContext) => Promise<unknown>,
+                beside: () => Promise<T>,
+            ) {
+                const holding = signal();
+                const first = given.run(async (tx) => {
+                    await given.lock(tx);
+                    await beforeTheLimit(change(tx));
+                    holding.reach();
+                    await sleep(LOCK_HOLD_MS);
+                    return Date.now();
+                });
+                await Promise.race([holding.reached, first]);
+                const asked = Date.now();
+                const written = await beside();
+                const landed = Date.now();
+                return { asked, landed, exit: await first, written };
+            }
+
+            /**
+             * A booking of the tenant's to write beside a change, on another
+             * connection; undefined where the store keeps no bookings.
+             */
+            async function aBookingToWrite(t: TestContext, given: Changeable) {
+                const repository = harness.adapter.subscriptionBundleRepository;
+                if (!repository || !harness.seed.createBundleVersion) {
+                    missing(t, 'bundleBookings');
+                    return undefined;
+                }
+                const { bundleVersionId } = await harness.seed.createBundleVersion({
+                    bundleKey: 'BOOKED_BESIDE_THE_CHANGE',
+                    features: ['REPORTS'],
+                });
+                return () =>
+                    repository.add({
+                        subscriptionId: given.subscriptionId,
+                        bundleVersionId,
+                        startedAt: new Date('2026-01-01T00:00:00.000Z'),
+                        minimumTermEndsAt: null,
+                        agreement: null,
+                    });
+            }
+
+            /** The fields a change of plan writes, as read; `planWritten` is how it leaves them. */
+            const planStanding = (usage: SubscriptionUsageRecord | null) => [
+                usage?.plan,
+                usage?.planVersion.id,
+                usage?.billingCycle,
+                usage?.status,
+                usage?.currentPeriodStart?.toISOString(),
+                usage?.currentPeriodEnd?.toISOString(),
+            ];
+            const planWritten = (given: Changeable) => [
+                'TARGET',
+                given.target,
+                'MONTHLY',
+                'ACTIVE',
+                PERIOD_START.toISOString(),
+                PERIOD_END.toISOString(),
+            ];
+            const OPENING = {
+                planId: 'TARGET',
+                cycle: 'MONTHLY',
+                periodStart: PERIOD_START,
+                periodEnd: PERIOD_END,
+                timeZone: UTC_INSTALLATION,
+                nextStatus: 'ACTIVE',
+            };
+
+            /** The three writes that change a plan, each claiming the cancellation it is handed. */
+            const CHANGES: ReadonlyArray<{
+                what: string;
+                onboarding?: boolean;
+                write: (
+                    given: Changeable,
+                    tx: TransactionContext,
+                    expectedCanceledAt: Date | null,
+                ) => Promise<{ claimed: boolean; plan?: string }>;
+                /** The plan the write answers with, where it answers one. */
+                answers?: string;
+                standing: (usage: SubscriptionUsageRecord | null) => unknown[];
+                written: (given: Changeable) => unknown[];
+                /** The promo code redeemed with it, where it redeems one. */
+                redeems?: boolean;
+            }> = [
+                {
+                    what: 'an immediate change',
+                    write: (given, tx, expectedCanceledAt) =>
+                        given.writer.changePlanImmediate(
+                            given.tenantId,
+                            {
+                                ...OPENING,
+                                expectedCanceledAt,
+                                keepsBoundVersion: false,
+                                quotedPlanVersionId: null,
+                            },
+                            tx,
+                        ),
+                    answers: 'TARGET',
+                    standing: planStanding,
+                    written: planWritten,
+                },
+                {
+                    what: 'a scheduled change',
+                    write: (given, tx, expectedCanceledAt) =>
+                        given.writer.schedulePlanChange(
+                            given.tenantId,
+                            {
+                                pendingPlan: 'TARGET',
+                                pendingBillingCycle: 'MONTHLY',
+                                pendingEffectiveAt: CHANGE_DUE_AT,
+                                pendingChangeVersionId: given.target,
+                                pendingAgreement: AGREEMENT,
+                                expectedCanceledAt,
+                            },
+                            tx,
+                        ),
+                    standing: (usage) => [
+                        usage?.pendingPlan,
+                        usage?.pendingBillingCycle,
+                        usage?.pendingEffectiveAt?.toISOString(),
+                        usage?.pendingChangeVersionId,
+                    ],
+                    written: (given) => [
+                        'TARGET',
+                        'MONTHLY',
+                        CHANGE_DUE_AT.toISOString(),
+                        given.target,
+                    ],
+                },
+                {
+                    what: 'an onboarding selection',
+                    onboarding: true,
+                    write: async (given, tx, expectedCanceledAt) => {
+                        const answered = await given.writer.applyOnboardingSelection?.(
+                            given.tenantId,
+                            { ...OPENING, expectedCanceledAt },
+                            given.redeem,
+                            tx,
+                        );
+                        assert.ok(answered, 'premise: the store onboards');
+                        return answered;
+                    },
+                    answers: 'TARGET',
+                    standing: planStanding,
+                    written: planWritten,
+                    redeems: true,
+                },
+            ];
+
+            for (const change of CHANGES) {
+                const needs = { onboarding: change.onboarding };
+
+                test(`${change.what} written on a transaction that rolls back leaves the subscription as it was`, async (t) => {
+                    const given = await changeable(t, 'tenant-change-rolled-back', needs);
+                    if (!given) return;
+                    const givenUp = new Error('the caller gives up after changing the plan');
+                    let answered: { claimed: boolean } | undefined;
+
+                    await assert.rejects(
+                        given.run(async (tx) => {
+                            answered = await change.write(given, tx, null);
+                            throw givenUp;
+                        }),
+                        (error) => error === givenUp,
+                    );
+
+                    assert.equal(answered?.claimed, true, 'premise: the write claimed the row');
+                    assert.deepEqual(await given.read(), given.before, 'the subscription stays');
+                    assert.equal(await given.redeemed(), null, 'and nothing is redeemed');
+                });
+
+                test(`${change.what} written on a transaction is answered from it, and seen elsewhere only once it commits`, async (t) => {
+                    const given = await changeable(t, 'tenant-change-on-its-transaction', needs);
+                    if (!given) return;
+
+                    const { answered, elsewhere } = await given.run(async (tx) => ({
+                        answered: await change.write(given, tx, null),
+                        elsewhere: await given.read(),
+                    }));
+
+                    assert.equal(answered.claimed, true);
+                    assert.equal(
+                        answered.plan,
+                        change.answers,
+                        'answered as its transaction sees it',
+                    );
+                    assert.deepEqual(
+                        elsewhere,
+                        given.before,
+                        'another connection saw the change before the commit',
+                    );
+                    assert.deepEqual(
+                        change.standing(await given.read()),
+                        change.written(given),
+                        'and sees it after',
+                    );
+                    assert.equal(await given.redeemed(), change.redeems ? given.promoCodeId : null);
+                });
+
+                test(`${change.what} on the transaction that holds the subscription's lock lands without waiting for it`, async (t) => {
+                    const given = await changeable(t, 'tenant-change-under-its-own-lock', {
+                        ...needs,
+                        locking: true,
+                    });
+                    if (!given) return;
+
+                    const answered = await underItsOwnLock(given, (tx) =>
+                        change.write(given, tx, null),
+                    );
+
+                    assert.equal(answered.claimed, true);
+                    assert.deepEqual(change.standing(await given.read()), change.written(given));
+                });
+
+                test(`${change.what} and the end of a booking, written under the lock on one transaction, stand together once it commits`, async (t) => {
+                    const given = await changeable(t, 'tenant-change-and-end-committed', needs);
+                    if (!given) return;
+                    const booking = await bookedBeside(t, given);
+                    if (!booking) return;
+
+                    await underItsOwnLock(given, async (tx) => {
+                        await change.write(given, tx, null);
+                        await booking.end(tx);
+                    });
+
+                    assert.deepEqual(change.standing(await given.read()), change.written(given));
+                    const ended = await booking.read();
+                    assert.deepEqual(
+                        [
+                            ended?.canceledAt?.toISOString(),
+                            ended?.canceledEffectiveAt?.toISOString(),
+                        ],
+                        [BOOKING_ENDED_AT.toISOString(), BOOKING_ENDED_AT.toISOString()],
+                    );
+                });
+
+                test(`${change.what} and the end of a booking, written under the lock on one transaction, are both undone where it rolls back`, async (t) => {
+                    const given = await changeable(t, 'tenant-change-and-end-rolled-back', needs);
+                    if (!given) return;
+                    const booking = await bookedBeside(t, given);
+                    if (!booking) return;
+                    const givenUp = new Error('the caller gives up after changing and ending');
+
+                    await assert.rejects(
+                        underItsOwnLock(given, async (tx) => {
+                            await change.write(given, tx, null);
+                            await booking.end(tx);
+                            throw givenUp;
+                        }),
+                        (error) => error === givenUp,
+                    );
+
+                    assert.deepEqual(await given.read(), given.before, 'the subscription stays');
+                    assert.deepEqual(await booking.read(), booking.before, 'the booking runs on');
+                });
+
+                test(`${change.what}, refused on a transaction, leaves it to write on and commit`, async (t) => {
+                    const given = await changeable(
+                        t,
+                        'tenant-change-refused-on-its-transaction',
+                        needs,
+                    );
+                    if (!given) return;
+
+                    const { refused, retried } = await given.run(async (tx) => ({
+                        refused: await change.write(given, tx, CANCELLED_ELSEWHERE),
+                        retried: await change.write(given, tx, null),
+                    }));
+
+                    assert.equal(refused.claimed, false, 'premise: refused for the cancellation');
+                    assert.equal(retried.claimed, true, 'the write after the refusal claims');
+                    assert.deepEqual(change.standing(await given.read()), change.written(given));
+                    assert.equal(
+                        await given.redeemed(),
+                        change.redeems ? given.promoCodeId : null,
+                        'redeemed once, by the write that claimed',
+                    );
+                });
+                // @requirement SC-COMP-022
+                test(`${change.what} written under the subscription's lock keeps no booking that only names the subscription waiting`, async (t) => {
+                    const given = await changeable(t, 'tenant-change-beside-a-booking', {
+                        ...needs,
+                        locking: true,
+                    });
+                    if (!given) return;
+                    const book = await aBookingToWrite(t, given);
+                    if (!book) return;
+
+                    const { asked, landed, exit } = await besideAChangeUnderTheLock(
+                        given,
+                        async (tx) => {
+                            const answered = await change.write(given, tx, null);
+                            assert.equal(answered.claimed, true, 'premise: the change claimed');
+                        },
+                        book,
+                    );
+
+                    assert.ok(
+                        asked < exit,
+                        'premise: the booking was asked for while the lock was held',
+                    );
+                    assert.ok(
+                        landed < exit,
+                        `the booking landed at ${landed}, only once the change let go at ${exit}`,
+                    );
+                });
+            }
+
+            // @requirement SC-COMP-022
+            test('a subscription started again under its lock keeps no booking that only names it waiting', async (t) => {
+                const given = await changeable(t, 'tenant-started-again-beside-a-booking', {
+                    locking: true,
+                });
+                if (!given) return;
+                const startAgain = given.writer.startAgain?.bind(given.writer);
+                if (!startAgain) {
+                    missing(t, 'subscriptionsStartedAgain');
+                    return;
+                }
+                const book = await aBookingToWrite(t, given);
+                if (!book) return;
+                await given.writer.cancelSubscription(given.tenantId, {
+                    canceledAt: CANCELLED_ELSEWHERE,
+                    effectiveAt: CANCELLED_ELSEWHERE,
+                    terminateNow: false,
+                });
+
+                const { asked, landed, exit } = await besideAChangeUnderTheLock(
+                    given,
+                    async (tx) => {
+                        const started = await startAgain(
+                            given.tenantId,
+                            {
+                                planId: 'TARGET',
+                                cycle: 'MONTHLY',
+                                periodStart: PERIOD_START,
+                                periodEnd: PERIOD_END,
+                                timeZone: UTC_INSTALLATION,
+                                expectedCanceledEffectiveAt: CANCELLED_ELSEWHERE,
+                                planVersionId: given.target,
+                            },
+                            tx,
+                        );
+                        assert.equal(started.claimed, true, 'premise: it was started again');
+                    },
+                    book,
+                );
+
+                assert.ok(
+                    asked < exit,
+                    'premise: the booking was asked for while the lock was held',
+                );
+                assert.ok(
+                    landed < exit,
+                    `the booking landed at ${landed}, only once the return let go at ${exit}`,
+                );
+            });
+
+            test('a second immediate change on one transaction decides from the binding the first wrote there', async (t) => {
+                const given = await changeable(t, 'tenant-changed-twice-on-one-transaction', {});
+                if (!given) return;
+
+                const second = await underItsOwnLock(given, async (tx) => {
+                    await given.writer.changePlanImmediate(
+                        given.tenantId,
+                        {
+                            ...OPENING,
+                            expectedCanceledAt: null,
+                            keepsBoundVersion: false,
+                            quotedPlanVersionId: null,
+                        },
+                        tx,
+                    );
+                    return given.writer.changePlanImmediate(
+                        given.tenantId,
+                        {
+                            planId: 'STARTER',
+                            cycle: 'YEARLY',
+                            periodStart: null,
+                            periodEnd: null,
+                            timeZone: UTC_INSTALLATION,
+                            nextStatus: null,
+                            expectedCanceledAt: null,
+                            expectedPlanVersionId: given.target,
+                            keepsBoundVersion: false,
+                            quotedPlanVersionId: null,
+                        },
+                        tx,
+                    );
+                });
+
+                assert.equal(
+                    second.claimed,
+                    true,
+                    'the second read the binding beside the transaction',
+                );
+                assert.equal((await given.read())?.planVersion.id, given.starter);
             });
         });
 

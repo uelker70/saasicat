@@ -9,6 +9,7 @@ import type {
     RetiredVersionRef,
     SubscriptionUsageRecord,
     TenantSubscriptionWritePort,
+    TransactionContext,
     VersionRetiredNotice,
 } from '@saasicat/core';
 
@@ -22,7 +23,9 @@ type Version = Pick<RetiredVersionRef, 'planVersionId' | 'planKey'>;
  * version retired with the cancellation as read, and binding the replacement
  * or nothing: one that no longer takes bookings is not bound.
  * `keepsPendingChange` keeps a change the subscriber scheduled; `timeZone` is
- * the installation's (`ImmediatePlanChangeInput.timeZone`).
+ * the installation's (`ImmediatePlanChangeInput.timeZone`). Written on `tx`
+ * where one is given: the lock's, which a switch a tenant asks for is written
+ * under.
  */
 export function bindReplacement(
     writes: TenantSubscriptionWritePort,
@@ -31,12 +34,17 @@ export function bindReplacement(
     notice: Retirement,
     timeZone: string,
     keepsPendingChange: boolean,
+    tx?: TransactionContext,
 ): Promise<{ claimed: boolean }> {
-    return rebind(writes, tenantId, sub, notice.retired, notice.replacement, {
-        timeZone,
-        keepsPendingChange,
-        restoresQuotedVersion: false,
-    });
+    return rebind(
+        writes,
+        tenantId,
+        sub,
+        notice.retired,
+        notice.replacement,
+        { timeZone, keepsPendingChange, restoresQuotedVersion: false },
+        tx,
+    );
 }
 
 /**
@@ -93,8 +101,9 @@ function rebind(
     options: Required<
         Pick<ImmediatePlanChangeInput, 'timeZone' | 'keepsPendingChange' | 'restoresQuotedVersion'>
     >,
+    tx?: TransactionContext,
 ): Promise<{ claimed: boolean }> {
-    return writes.changePlanImmediate(tenantId, {
+    const input: ImmediatePlanChangeInput = {
         planId: to.planKey,
         cycle: sub.billingCycle,
         // The period and the term stay as they are: no window opens.
@@ -109,5 +118,6 @@ function rebind(
         quotedVersionOnly: true,
         ...(options.keepsPendingChange ? { keepsPendingChange: true } : {}),
         ...(options.restoresQuotedVersion ? { restoresQuotedVersion: true } : {}),
-    });
+    };
+    return writes.changePlanImmediate(tenantId, input, tx);
 }

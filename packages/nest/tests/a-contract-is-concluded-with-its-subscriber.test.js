@@ -15,7 +15,6 @@ import { Test } from '@nestjs/testing';
 import { subscriberFromRegistration } from '@saasicat/core';
 import {
     SubscriptionContractFreezeService,
-    TenantBillingController,
     TenantBillingModule,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
@@ -34,6 +33,7 @@ import {
 import { invoicingPlatform, refusal } from './helpers/invoicing-platform.js';
 import { SUBSCRIBER_CATALOG, subscribersFor } from './helpers/subscribers.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
+import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 
 const EFFECTIVE_FROM = new Date('2026-06-01T00:00:00.000Z');
@@ -316,9 +316,9 @@ describe('a change that ends in a contract asks for the subscriber before it is 
 
     test('a plan change is refused, and no plan is written', async () => {
         const writes = [];
-        const controller = new TenantBillingController(
-            { computeLimits: async () => ({}), invalidateTenant() {} },
-            {
+        const controller = tenantBillingRoutes({
+            entitlements: { computeLimits: async () => ({}), invalidateTenant() {} },
+            planPreview: {
                 async preview() {
                     return {
                         isImmediate: true,
@@ -329,9 +329,9 @@ describe('a change that ends in a contract asks for the subscriber before it is 
                     };
                 },
             },
-            { findForTenant: async () => SUBSCRIPTION },
-            { snapshot: async () => ({}) },
-            {
+            subscriptionUsage: { findForTenant: async () => SUBSCRIPTION },
+            usageSnapshot: { snapshot: async () => ({}) },
+            subscriptionWrite: {
                 async changePlanImmediate(...args) {
                     writes.push(args);
                     return { claimed: true };
@@ -341,16 +341,10 @@ describe('a change that ends in a contract asks for the subscriber before it is 
                     return { claimed: true };
                 },
             },
-            () => 'tenant-without',
-            () => 'user-1',
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            await freezeForTenantWithout(),
-        );
+            tenantIdResolver: () => 'tenant-without',
+            userIdResolver: () => 'user-1',
+            contractFreeze: await freezeForTenantWithout(),
+        });
 
         await assert.rejects(
             () => controller.changePlan(request, { plan: 'STANDARD', billingCycle: 'MONTHLY' }),

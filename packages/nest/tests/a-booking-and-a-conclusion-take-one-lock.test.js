@@ -6,10 +6,7 @@
 // the add-on once concluded again; a conclusion made first is read by the
 // booking, which is decided again on the subscription the conclusion left.
 //
-// The lock is the test's own (`rowLocks`): one holder per tenant, let go when
-// its transaction ends, as `SELECT … FOR NO KEY UPDATE` holds a row. Each race
-// holds the first party inside the lock, checks that the second asked for it
-// before the first let go, and then what the second read and answered. The offer
+// The lock is the test's own (`helpers/row-locks.js`). The offer
 // service, the booking route and the lock are the platform's own; the stores
 // are kept in memory.
 
@@ -39,6 +36,16 @@ import {
 import { anAccount, utc } from './helpers/charge-journal.js';
 import { fakeSubscriberRepo } from './helpers/conclusion.js';
 import { ADD_ONS, addOn, bookingStore } from './helpers/covered-add-ons.js';
+import {
+    aLockOver,
+    assertWaited,
+    race,
+    rowLocks,
+    rowsUnder,
+    runnerOf,
+    untilSettled,
+    when,
+} from './helpers/row-locks.js';
 import { NOTHING_CACHED, subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 
 const TRIAL = utc('2026-11-01');
@@ -51,113 +58,6 @@ const TRIAL_VERSION = { id: 'pv-basic', planId: 'BASIC' };
 const FEATURES_OF = { [TRIAL_VERSION.id]: [], [PLAN_VERSION.id]: PLAN_VERSION.features };
 /** An add-on of the dashboard alone: the offer's plan holds it whole. */
 const DASHBOARD = addOn('bv-dashboard', 'Dashboard', ['DASHBOARD'], 7);
-
-/**
- * A lock on each tenant's subscription row: one holder at a time, let go when
- * the holder's transaction ends. `events` names who asked, who holds and who
- * let go, in order; `pauseInside(who)` holds `who` the next time it gets the
- * lock, until the pause is let go.
- */
-function rowLocks() {
-    const holders = new Map();
-    const pauses = new Map();
-    const events = [];
-    return {
-        events,
-        pauseInside(who) {
-            let reached;
-            let resume;
-            const pause = {
-                reached: new Promise((resolve) => (reached = resolve)),
-                resumed: new Promise((resolve) => (resume = resolve)),
-            };
-            pause.arrive = reached;
-            pause.letGo = resume;
-            pauses.set(who, pause);
-            return pause;
-        },
-        async take(tenantId, tx) {
-            events.push(['asks', tx.who, tenantId]);
-            while (holders.has(tenantId) && holders.get(tenantId).tx !== tx) {
-                await holders.get(tenantId).gone;
-            }
-            let free;
-            const gone = new Promise((resolve) => (free = resolve));
-            holders.set(tenantId, { tx, gone, free });
-            events.push(['holds', tx.who, tenantId]);
-            const pause = pauses.get(tx.who);
-            if (pause) {
-                pauses.delete(tx.who);
-                pause.arrive();
-                await pause.resumed;
-            }
-        },
-        letGo(tx) {
-            for (const [tenantId, holder] of holders) {
-                if (holder.tx !== tx) continue;
-                holders.delete(tenantId);
-                events.push(['lets go', tx.who, tenantId]);
-                holder.free();
-            }
-        },
-    };
-}
-
-/** A runner whose transactions are `who`'s, and let go of the locks they took when they end. */
-const runnerOf = (locks, who, onThrow = () => {}) => ({
-    async run(work) {
-        const tx = { who };
-        try {
-            return await work(tx);
-        } catch (error) {
-            onThrow();
-            throw error;
-        } finally {
-            locks.letGo(tx);
-        }
-    },
-});
-
-/** The position of the first event `[what, who]`, or -1. */
-const when = (events, what, who) => events.findIndex(([w, by]) => w === what && by === who);
-
-/** Waits until `who` has asked for the lock, or `settled` has settled — whichever comes first. */
-async function untilAsked(locks, who, settled) {
-    let done = false;
-    settled.then(
-        () => (done = true),
-        () => (done = true),
-    );
-    for (let turn = 0; turn < 1000 && !done && when(locks.events, 'asks', who) < 0; turn++) {
-        await new Promise((resolve) => setImmediate(resolve));
-    }
-}
-
-/** Waits a thousand turns of the event loop for `promise` to settle, and no longer. */
-async function untilSettled(promise) {
-    let done = false;
-    promise.then(
-        () => (done = true),
-        () => (done = true),
-    );
-    for (let turn = 0; turn < 1000 && !done; turn++) {
-        await new Promise((resolve) => setImmediate(resolve));
-    }
-}
-
-/** That `second` asked for the lock before `first` let go of it, and held it only after. */
-function assertWaited(locks, second, first) {
-    const asked = when(locks.events, 'asks', second);
-    const letGo = when(locks.events, 'lets go', first);
-    assert.ok(
-        asked >= 0 && asked < letGo,
-        `the ${second} did not ask for the lock while the ${first} held it: ${JSON.stringify(locks.events)}`,
-    );
-    assert.ok(
-        when(locks.events, 'holds', second) > letGo,
-        `the ${second} held the lock before the ${first} let go: ${JSON.stringify(locks.events)}`,
-    );
-}
 
 /**
  * A tenant in its trial on BASIC until 16 November, with an offer of STANDARD
@@ -194,13 +94,9 @@ function aTenantInTwoTabs(t, { cancelled = null } = {}) {
     const store = bookingStore(account);
     const locks = rowLocks();
     const read = () => structuredClone(account.subscription);
-    const subscriptionRows = {
-        findByTenantId: async (tenantId) => (tenantId === 't1' ? read() : null),
-        async findByTenantIdLocked(tenantId, tx) {
-            await locks.take(tenantId, tx);
-            return tenantId === 't1' ? read() : null;
-        },
-    };
+    const subscriptionRows = rowsUnder(locks, async (tenantId) =>
+        tenantId === 't1' ? read() : null,
+    );
     const bundles = fakeBundleRepo([...Object.values(ADD_ONS), DASHBOARD]);
 
     const subscribers = new SubscriberService(fakeSubscriberRepo(['t1']), OFFER_CATALOG);
@@ -312,22 +208,7 @@ async function addOnLinesNow(account) {
         .map((item) => item.sourceVersionId);
 }
 
-/**
- * Runs `first` held inside the lock, then `second` until it asks for it, then
- * lets `first` go. A `first` that never takes the lock runs to its end before
- * `second` starts.
- */
-async function race(locks, first, second) {
-    const pause = locks.pauseInside(first.who);
-    const firstDone = first.run();
-    await Promise.race([pause.reached, firstDone.catch(() => {})]);
-    const secondDone = second.run();
-    await untilAsked(locks, second.who, secondDone);
-    pause.letGo();
-    return Promise.allSettled([firstDone, secondDone]);
-}
-
-// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
 describe('a booking and a conclusion for one tenant, one after the other', () => {
     test('a conclusion that asks while a booking holds the lock reads the booking, is refused as changed, and writes nothing', async (t) => {
         const { account, locks, conclude, book } = aTenantInTwoTabs(t);
@@ -403,7 +284,7 @@ describe('a booking and a conclusion for one tenant, one after the other', () =>
     });
 });
 
-// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
 describe('the add-ons chosen at onboarding, and a booking or a conclusion in another tab', () => {
     test('a conclusion that asks while onboarding books holds the lock reads the add-on, is refused as changed, and writes nothing', async (t) => {
         const { account, locks, conclude, onboard } = aTenantInTwoTabs(t);
@@ -457,7 +338,7 @@ describe('the add-ons chosen at onboarding, and a booking or a conclusion in ano
     });
 });
 
-// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
 describe('undoing a cancellation and a conclusion for one tenant, one after the other', () => {
     test('undoing a cancellation that asks while a conclusion holds the lock reads the contract concluded, and re-freezes it', async (t) => {
         const { account, locks, conclude, reactivate, refrozen } = aTenantInTwoTabs(t, {
@@ -498,20 +379,7 @@ describe('undoing a cancellation and a conclusion for one tenant, one after the 
     });
 });
 
-/** A lock over subscriptions read from `rows`, on a runner of `locks`, with no bookings running. */
-function aLockOver(locks, rows, who = 'booking') {
-    const subscriptions = {
-        findByTenantId: async (tenantId) => structuredClone(rows[tenantId] ?? null),
-        async findByTenantIdLocked(tenantId, tx) {
-            await locks.take(tenantId, tx);
-            return structuredClone(rows[tenantId] ?? null);
-        },
-    };
-    const bookings = { listActiveBySubscription: async () => [] };
-    return new BookingLock(runnerOf(locks, who), subscriptions, bookings, NOTHING_CACHED);
-}
-
-// @requirement SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
 describe('the lock a booking is written under', () => {
     test('is the tenant’s own: a booking of another tenant does not wait for it', async () => {
         const locks = rowLocks();

@@ -295,6 +295,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     RETIREMENT_SWITCH_CHANGED:
         'Die Einstellung hat sich seit der Anzeige geändert. Sehen Sie sie sich noch einmal an, bevor Sie wechseln.',
     SUBSCRIPTION_ENDED: 'Dieses Abonnement ist beendet und lässt sich nicht mehr ändern.',
+    SUBSCRIPTION_CONCLUDED_FROM_OFFER:
+        'Dieses Abonnement wurde über ein Angebot abgeschlossen; das Onboarding setzt sein Paket deshalb nicht erneut. Ändern Sie das Paket auf der Paketseite.',
     TRIAL_NOT_RUN_OUT:
         'Hier ist keine abgelaufene, nicht gekaufte Testphase zu beenden: Sie läuft noch, und ein späterer Aufruf beendet sie, sobald sie abgelaufen ist; oder sie wurde umgewandelt oder endete auf anderem Weg, und dann wird ein Ende von selbst festgehalten.',
     PLAN_LOCKED:

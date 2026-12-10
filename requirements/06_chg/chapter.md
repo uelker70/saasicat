@@ -842,36 +842,36 @@ _Tested by:_
         - where the contract cannot be written, the plan and DMS go back, and nothing is credited
         - where the change cannot be taken back either, DMS stays ended and the journal credits it
           under the contract it writes
-        - a booking whose cancellation moved meanwhile ends nothing: the plan goes back, and the
+        - a booking whose cancellation moved meanwhile ends nothing: nothing of the change is
+          written, and the caller is told to look again
+        - a booking another request cancelled first ends nothing: nothing of the change is written,
+          and the caller is told to look again
+        - a booking another request removed ends nothing: nothing of the change is written, and the
           caller is told to look again
-        - a booking another request cancelled first ends nothing: the plan goes back, and the caller
-          is told to look again
-        - a booking another request removed ends nothing: the plan goes back, and the caller is told
-          to look again
-        - where the store fails on the second add-on, the first goes back uncancelled, the plan goes
-          back, and the request fails with that error
-        - where the store fails on the second add-on, the first goes back to its cancellation for
-          later, and the plan goes back
+        - where the store fails on the second add-on, the first stays uncancelled, nothing of the
+          change is written, and the request fails with that error
+        - where the store fails on the second add-on, the first keeps its cancellation for later,
+          and nothing of the change is written
         - where one booking moved and the store fails on the next, the request fails with the error
           of the store, not as a change to look at again
         - where the second add-on moved as it is ended, the first is not ended either, though the
           store cannot put a booking back, and nothing is recorded
         - where the store fails on the second add-on, the first is not ended either, though the
           store cannot put a booking back, and nothing is recorded
-        - where the ends cannot be recorded, nothing ends, the plan goes back, and the request fails
-          with that error
-        - where the bookings cannot be read, nothing ends, the plan goes back, and the request fails
-          with that error
-        - where the store fails and the change cannot be taken back, it stands with every add-on
-          running, and nothing is credited
+        - where the ends cannot be recorded, nothing ends, nothing of the change is written, and the
+          request fails with that error
+        - where the bookings cannot be read, nothing ends, nothing of the change is written, and the
+          request fails with that error
+        - where the store fails, nothing of the change stands, though a change could not be taken
+          back
         - on a subscription cancelled to the end of the term, DMS ends and is credited, and the
           contract ends with it
         - in a trial, DMS ends, nothing is recorded, and no contract is written
     - an activation ends the add-ons its plan includes
         - outside a trial, DMS ends with the activation, its end is recorded and credited
         - in a trial, DMS ends with nothing recorded
-        - where the store fails on the second add-on, the activation stands, neither add-on ends,
-          nothing is recorded, and the warning says so
+        - where the store fails on the second add-on, nothing of the activation stands: no plan, no
+          end, no record, no contract, and the request fails with that error
         - where one of two add-ons moved as it is ended, the other ends and is recorded, and the one
           that moved runs on with no record
         - a booking another request cancelled first runs on, and the activation names it
@@ -915,11 +915,11 @@ to the account, which add-on cancelled for later runs to its day, paid for twice
 which stays for the quota it adds. The page names the add-ons it showed when the switch is taken,
 and a switch that would end others by now is refused with the offer or the terms as they stand, and
 nothing is written. An offer that takes something away waits for the end of the term, and ends
-nothing when it is taken. Where the contract of the switch cannot be written, an add-on's
-cancellation moved, or the booking store failed while the add-ons end, the version goes back and the
-add-ons with it; where an early switch can be put back by neither its contract nor the retired
-version, its add-ons stay ended and are credited under the contract the account writes. A version
-taken in a trial ends them with nothing to credit.
+nothing when it is taken. Where an add-on's cancellation moved, or the booking store failed, while
+the add-ons end, nothing of the switch is written (`SC-BUN-088`); where the contract of the switch
+cannot be written, the version goes back and the add-ons with it; where an early switch can be put
+back by neither its contract nor the retired version, its add-ons stay ended and are credited under
+the contract the account writes. A version taken in a trial ends them with nothing to credit.
 
 _Source:_ #539
 
@@ -962,14 +962,14 @@ _Tested by:_
         - a page that showed the add-ons the offer ends takes it
         - a page that showed other add-ons ending is refused with the offer as it stands, and
           nothing moves
-    - a switch whose add-ons cannot end with it, or whose contract cannot be written, is taken back
+    - a switch whose add-ons cannot end is not written, and one whose contract fails is taken back
         - where the contract cannot be written, the version and DMS go back, and nothing is credited
-        - a booking another request cancelled first: the version goes back, and the caller is told
-          to look again
-        - a booking another request removed: the version goes back, and the caller is told to look
-          again
-        - where the store fails on the second add-on, the first goes back, the version goes back,
-          and the request fails with that error
+        - a booking another request cancelled first: nothing of the switch is written, and the
+          caller is told to look again
+        - a booking another request removed: nothing of the switch is written, and the caller is
+          told to look again
+        - where the store fails on the second add-on, the first stays, nothing of the switch is
+          written, and the request fails with that error
     - switching to a retirement replacement early ends the add-ons it includes
         - the card says DMS ends and its 7.50 go to the account, as the plan costs nothing more
           until the date (Example G)
@@ -977,8 +977,8 @@ _Tested by:_
           credits (Example G)
         - where the contract cannot be written, the retired version and DMS go back, and nothing is
           credited
-        - a booking another request cancelled first: the retired version goes back, and the caller
-          is told to look again
+        - a booking another request cancelled first: nothing of the early switch is written, and the
+          caller is told to look again
         - the card says an add-on that adds to a quota stays for it
         - the card names the last day of one cancelled for later that the store cannot bring
           forward, and the switch leaves it running
@@ -1262,6 +1262,49 @@ _Tested by:_
       contract’s reason
     - an activation whose contract the store fails to write after it stands, and nothing is taken
       back
+
+<!-- END proof -->
+
+### SC-CHG-032 — An activation does not set the plan again while an offer's agreement runs
+
+🟢 💰 Otherwise a second click on "activate" in a tab opened before a checkout offer was concluded
+would set the plan chosen in that tab at once, and write a contract from the catalogue over the one
+the offer concluded: a tenant who concluded Business for a year could find themselves on Standard by
+the month, under a contract the operator never sold. While an agreement concluded from a checkout
+offer runs — the offer's contract, or a contract that replaced it successor by successor, as a
+booking or a plan change writes one, in force at the moment of the activation or beginning after it
+— the activation at onboarding is refused with `SUBSCRIPTION_CONCLUDED_FROM_OFFER`, naming the offer
+and when the contract the agreement runs on took effect, and nothing is written. The plan route
+still changes such a plan. Where it stops: a contract of the agreement that ends by its date, or is
+terminated, rather than replaced ends the agreement, and a contract after it — even one beginning at
+that very moment — begins a new one, which does not stop an activation; neither does a contract not
+concluded from an offer (`SC-CHG-029`), nor anything in an installation that keeps no contracts.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-contract-concluded-meanwhile-moves-what-a-write-stands-on.test.js`
+    - an offer concluded while a write is decided, moving neither the subscription row nor a booking
+        - an activation asked again once the page reads it: refused for the offer’s contract
+- `packages/nest/tests/an-activation-is-written-under-the-lock.test.js`
+    - an activation over a contract concluded from an offer
+        - in force: refused, and nothing is written — no plan, no end of DMS, no contract at list
+          prices
+        - beginning when the trial ends: refused, and nothing is written
+        - ending a millisecond after the activation: still in force, and refused
+        - ended at the moment of the activation: it goes through, and ends DMS
+    - an activation over an agreement concluded from an offer, through its successors
+        - an add-on booked over the offer’s contract: the agreement runs on in the contract the
+          booking wrote, and the activation is refused with nothing written
+        - a booking and then a plan change over it, both at one moment: two successors, the first
+          beginning and ending there, and the activation is refused
+        - ${name}: the activation goes through
+    - an activation and what another tab writes meanwhile
+        - activated again once the page reads the offer concluded, it is refused for the offer’s
+          contract
 
 <!-- END proof -->
 

@@ -698,6 +698,11 @@ const RULE_SPECS: readonly RuleSpec[] = [
             `${list(absent(entitlementCapabilities(c)))}, and the persistence bundle declares ` +
             'it cannot. `enforceLimit()` reads a counter and writes it back; without a ' +
             'transaction and a row lock two concurrent requests both pass the limit.' +
+            (c.options.tenantBilling
+                ? ' A change of plan or plan version and the activation at onboarding are ' +
+                  "written under a lock on the tenant's subscription; without it a change " +
+                  'can be written beside an add-on booked meanwhile that its plan holds.'
+                : '') +
             (c.options.subscriptionBundles
                 ? ' An add-on booking is written under the same lock, which the conclusion ' +
                   'of a checkout offer takes before it reads the add-ons running; without ' +

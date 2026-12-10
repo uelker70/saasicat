@@ -22,7 +22,8 @@ import {
     VersionSwitchService,
 } from '../dist/billing/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
-import { GUARDS, bootable } from './helpers/operator-routes.js';
+import { GUARDS, answersEverything, bootable } from './helpers/operator-routes.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import {
     BOUND,
     NOW,
@@ -77,15 +78,18 @@ function aSwitch({
         freezeOnPlanChange: async (...args) => calls.frozen.push(args),
     };
     const charges = { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) };
+    const entitlements = { invalidateTenant: (tenantId) => calls.invalidated.push(tenantId) };
     const service = new VersionSwitchService(
         offers,
         subscriptions,
         { snapshot: async () => usage },
         write,
-        { invalidateTenant: (tenantId) => calls.invalidated.push(tenantId) },
+        entitlements,
         contractFreeze,
         charges,
         settings,
+        null,
+        bookingLockOver({ subscriptionUsage: subscriptions, entitlements }),
     );
     return { calls, service, contractFreeze, take: (id = 'pv-2') => service.take('t1', id, NOW) };
 }
@@ -488,6 +492,20 @@ describe('POST billing/version-offer/accept', () => {
         const core = {
             ...options.persistence.core,
             audit: { write: async (entry) => audited.push(entry) },
+            // The lock the switch is written under: a transaction that runs
+            // at once, on the subscription the routes read, no add-on and no
+            // contract.
+            transactionRunner: { run: (work) => work({}) },
+        };
+        const ownSubscription = async (tenantId) => (tenantId === 't1' ? subscription() : null);
+        const entitlement = {
+            ...options.persistence.entitlement,
+            subscriptionRepository: {
+                findByTenantId: ownSubscription,
+                findByTenantIdLocked: ownSubscription,
+            },
+            subscriptionBundleRepository: { listActiveBySubscription: async () => [] },
+            subscriptionContractRepository: answersEverything({ list: async () => [] }),
         };
         // Without a contract freeze and a journal: what those do after a switch
         // is the service's part, above. This is about who is switched. Nor
@@ -515,6 +533,7 @@ describe('POST billing/version-offer/accept', () => {
                     persistence: {
                         ...options.persistence,
                         core,
+                        entitlement,
                         catalog: { ...catalog, planRepository },
                     },
                     tenantBilling,

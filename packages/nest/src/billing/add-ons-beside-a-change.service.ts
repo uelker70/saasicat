@@ -7,7 +7,7 @@
 // what a preview or an offer states and what the change that takes it ends are
 // one answer.
 
-import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { assertBillingCycle } from '@saasicat/core';
 import type {
     BillingCycle,
@@ -16,7 +16,6 @@ import type {
     PlanRepository,
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
-    TransactionContext,
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
@@ -37,7 +36,7 @@ import {
 } from './add-ons-a-plan-change-ends.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
-import { SUBSCRIPTION_CHANGED } from './booking-lock.js';
+import type { UnderTheBookingLock } from './booking-lock.js';
 import { canBringForward, declaredEndOf, endBookingAt } from './end-a-booking.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -104,12 +103,6 @@ export interface BookingWritten {
      * nothing, and its add-ons end with nothing to credit.
      */
     readonly recorded: boolean;
-}
-
-/** The transaction a booking is written on, and the bookings running as read there under the lock. */
-export interface UnderTheBookingLock {
-    readonly tx: TransactionContext;
-    readonly running: readonly SubscriptionBundleRecord[];
 }
 
 /** The add-ons a concluded checkout offer includes whole, as they are ended once it is committed. */
@@ -311,14 +304,11 @@ export class AddOnsBesideAChangeService {
     ): Promise<void> {
         if (!addOns || addOns.addOnsEnding.length === 0 || !this.ends) return;
         const version = await this.bundles?.findVersionById(written.bundleVersionId);
-        const { changed } = await this.ends.end(
+        await this.ends.endUnderTheLock(
             {
                 tenantId: beside.tenantId,
                 subscriptionId: beside.subscriptionId,
-                addOns: addOns.addOnsEnding.map((addOn) => ({
-                    ...addOn,
-                    readOn: lock.running.find((one) => one.id === addOn.subscriptionBundleId),
-                })),
+                addOns: addOns.addOnsEnding,
                 at: beside.at,
                 by: {
                     kind: written.kind,
@@ -326,9 +316,8 @@ export class AddOnsBesideAChangeService {
                 },
                 recorded: written.recorded,
             },
-            lock.tx,
+            lock,
         );
-        if (changed.length > 0) throw new ConflictException(SUBSCRIPTION_CHANGED);
     }
 
     /**

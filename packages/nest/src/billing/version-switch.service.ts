@@ -48,6 +48,7 @@ import type {
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
     TenantSubscriptionWritePort,
+    TransactionContext,
     UsageSnapshotPort,
     VersionOfferTerms,
     VersionSwitchResult,
@@ -60,9 +61,10 @@ import { answeringRefusals } from '../errors/answering-refusals.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
-import { freezeOrTakeBack, takeBackPlanChange } from './contract-or-take-back.js';
+import { freezeOrTakeBack } from './contract-or-take-back.js';
 import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
-import { CoveredAddOnEndService, endWithTheChange } from './end-covered-add-ons.js';
+import { BookingLock, type UnderTheBookingLock } from './booking-lock.js';
+import { CoveredAddOnEndService, type EndedBooking } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
 import { quotaOverTargetBlockers } from './quota-over-target.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -107,6 +109,9 @@ export class VersionSwitchService {
         @Optional()
         @Inject(CoveredAddOnEndService)
         private readonly addOnEnds: CoveredAddOnEndService | null = null,
+        // The lock a switch is written under; the module always provides it.
+        @Inject(BookingLock)
+        private readonly lock: BookingLock,
     ) {}
 
     /**
@@ -117,6 +122,11 @@ export class VersionSwitchService {
      * `addOnsShown` are the bookings the page said would end, where it names
      * them: the switch goes ahead only while the offer ends those and no
      * other, as it does the version.
+     *
+     * Decided before the lock on the subscription and written under it, while
+     * the subscription and the add-ons running are as the decision read them
+     * (`BookingLock.writeAsDecided`); otherwise refused with
+     * `SUBSCRIPTION_CHANGED`, nothing written.
      */
     async take(
         tenantId: string,
@@ -125,6 +135,29 @@ export class VersionSwitchService {
         recordsWhatStands: (result: VersionSwitchResult) => Promise<void> = async () => {},
         addOnsShown?: readonly string[],
     ): Promise<VersionSwitchResult> {
+        const { decided, written } = await this.unlessUnclaimed(tenantId, now, () =>
+            this.lock.writeAsDecided(
+                tenantId,
+                now,
+                () => this.decide(tenantId, planVersionId, now, addOnsShown),
+                ({ sub, offer, atTermEnd }, tx, running) =>
+                    atTermEnd
+                        ? this.scheduleAtTermEnd(tenantId, sub, offer, now, tx)
+                        : this.switchNow(tenantId, sub, offer, now, { tx, running }),
+            ),
+        );
+        if (!written) return resultOf(decided.offer, false, new Date(decided.offer.takesEffectAt));
+        await this.contractOfTheSwitch(tenantId, decided, written, now, recordsWhatStands);
+        return resultOf(decided.offer, true, now);
+    }
+
+    /** The switch `planVersionId` decided at `now`, before the lock, or its refusal, thrown. */
+    private async decide(
+        tenantId: string,
+        planVersionId: string,
+        now: Date,
+        addOnsShown: readonly string[] | undefined,
+    ): Promise<SwitchDecided> {
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (!sub) {
             throw subscriptionNotFound(tenantId);
@@ -146,6 +179,7 @@ export class VersionSwitchService {
         // alone.
         const atTermEnd = offer.class === 'takes-something-away';
         if (atTermEnd) {
+            await this.refuseWhatCannotWaitForTheTerm(tenantId, sub, offer);
             await this.contractFreeze?.assertPartyFor(
                 tenantId,
                 intendedContractOf(sub, new Date(offer.takesEffectAt)),
@@ -158,19 +192,26 @@ export class VersionSwitchService {
                 { endsAddOns: offer.addOnsEnding.map((ending) => ending.subscriptionBundleId) },
             );
         }
-
-        return atTermEnd
-            ? this.scheduleAtTermEnd(tenantId, sub, offer, now)
-            : this.switchNow(tenantId, sub, offer, now, recordsWhatStands);
+        return { sub, offer, atTermEnd };
     }
 
+    /**
+     * Writes the switch made now on the lock's transaction, and ends the
+     * add-ons the version offered includes beside it, each while it stands
+     * where it ran as read under the lock: what was written, and the bookings
+     * ended. A write that claims nothing throws `SwitchNotClaimed`, and the
+     * switch rolls back.
+     */
     private async switchNow(
         tenantId: string,
         sub: SubscriptionUsageRecord,
         offer: VersionOfferTerms,
         now: Date,
-        recordsWhatStands: (result: VersionSwitchResult) => Promise<void>,
-    ): Promise<VersionSwitchResult> {
+        lock: UnderTheBookingLock,
+    ): Promise<SwitchWritten> {
+        // SAFETY: the usage port types the rhythm as a string, but the
+        // column behind it is the `BillingCycle` enum in the canonical
+        // schema, so the database holds it to the two values.
         const cycle = sub.billingCycle as BillingCycle;
         // A version gone since the offer was read is refused by the store with
         // the code the offer would have given.
@@ -189,78 +230,90 @@ export class VersionSwitchService {
             quotedVersionOnly: true,
         };
         const result = await answeringRefusals(
-            () => this.subscriptionWrite.changePlanImmediate(tenantId, change),
+            () => this.subscriptionWrite.changePlanImmediate(tenantId, change, lock.tx),
             {},
             installationZoneOf(this.settings),
         );
-        if (!result.claimed) throw await this.refusedAfterTheRead(tenantId, offer, now);
-        this.entitlements.invalidateTenant(tenantId);
-        const made = {
-            read: sub,
-            wrote: change,
-            boundAfter: offer.offered.planVersionId,
-            what: 'a version switch',
-        };
+        if (!result.claimed) throw new SwitchNotClaimed(offer);
+        // The add-ons the version offered includes end with it, on its
+        // transaction and before its contract, which credits them. A trial
+        // was charged nothing, so their ends are not recorded.
+        const ended =
+            (await this.addOnEnds?.endUnderTheLock(
+                {
+                    tenantId,
+                    subscriptionId: sub.id ?? null,
+                    addOns: offer.addOnsEnding,
+                    at: now,
+                    by: { kind: 'version-switch', planKey: sub.plan },
+                    recorded: sub.status !== 'TRIAL',
+                },
+                lock,
+            )) ?? [];
+        return { change, ended };
+    }
+
+    /**
+     * The contract of a switch made now, once it has committed and the lock
+     * is let go, as a booking's is: it reads through the contract, tax and
+     * subscriber ports, which take no transaction. Where it cannot be
+     * written, the switch is taken back with the add-ons it ended.
+     */
+    private async contractOfTheSwitch(
+        tenantId: string,
+        { sub, offer }: SwitchDecided,
+        { change, ended }: SwitchWritten,
+        now: Date,
+        recordsWhatStands: (result: VersionSwitchResult) => Promise<void>,
+    ): Promise<void> {
+        // A trial commits to no period and is charged nothing; its contract is
+        // frozen when it converts.
+        if (sub.status === 'TRIAL') return;
         const ports = {
             contractFreeze: this.contractFreeze,
             writes: this.subscriptionWrite,
             entitlements: this.entitlements,
             logger: this.logger,
         };
-        const wasTrial = sub.status === 'TRIAL';
-        // The add-ons the version offered includes end with it, after the
-        // switch and before its contract, which credits them. A trial was
-        // charged nothing, so their ends are not recorded.
-        const endedAddOns = await endWithTheChange(
-            this.addOnEnds,
+        const recordCharges = (): Promise<void> =>
+            recordChargesAfter(this.charges, tenantId, 'a version switch', this.logger);
+        await freezeOrTakeBack(
             ports,
+            tenantId,
             {
-                tenantId,
-                subscriptionId: sub.id ?? null,
-                addOns: offer.addOnsEnding,
-                at: now,
-                by: { kind: 'version-switch', planKey: sub.plan },
-                recorded: !wasTrial,
+                plan: sub.plan,
+                // SAFETY: the usage port types the rhythm as a string, but the
+                // column behind it is the `BillingCycle` enum in the canonical
+                // schema, so the database holds it to the two values.
+                cycle: sub.billingCycle as BillingCycle,
+                effectiveFrom: now,
+                endsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
             },
-            { what: made.what, takeBack: () => takeBackPlanChange(ports, tenantId, made) },
+            {
+                read: sub,
+                wrote: change,
+                boundAfter: offer.offered.planVersionId,
+                what: 'a version switch',
+                putsBackWithIt: () => this.addOnEnds?.putBack(tenantId, ended) ?? Promise.resolve(),
+            },
+            async () => {
+                await recordCharges();
+                await recordsWhatStands(resultOf(offer, true, now));
+            },
         );
-        if (endedAddOns.length > 0) this.entitlements.invalidateTenant(tenantId);
-
-        // A trial commits to no period and is charged nothing; its contract is
-        // frozen when it converts.
-        if (!wasTrial) {
-            const recordCharges = (): Promise<void> =>
-                recordChargesAfter(this.charges, tenantId, 'a version switch', this.logger);
-            await freezeOrTakeBack(
-                ports,
-                tenantId,
-                {
-                    plan: sub.plan,
-                    cycle,
-                    effectiveFrom: now,
-                    endsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                },
-                {
-                    ...made,
-                    putsBackWithIt: () =>
-                        this.addOnEnds?.putBack(tenantId, endedAddOns) ?? Promise.resolve(),
-                },
-                async () => {
-                    await recordCharges();
-                    await recordsWhatStands(resultOf(offer, true, now));
-                },
-            );
-            await recordCharges();
-        }
-        return resultOf(offer, true, now);
+        await recordCharges();
     }
 
-    private async scheduleAtTermEnd(
+    /**
+     * Refused before a switch is scheduled for the end of the term: one the
+     * subscription ends before, one the version offered stops being sold
+     * before, and one today's usage would not fit.
+     */
+    private async refuseWhatCannotWaitForTheTerm(
         tenantId: string,
         sub: SubscriptionUsageRecord,
         offer: VersionOfferTerms,
-        now: Date,
-    ): Promise<VersionSwitchResult> {
+    ): Promise<void> {
         const takesEffectAt = new Date(offer.takesEffectAt);
         // A cancellation outstanding lands at the end of the term at the
         // latest, and a change due on a subscription that has ended is declined
@@ -292,27 +345,60 @@ export class VersionSwitchService {
             });
         }
         await this.refuseWhatWouldNotFit(tenantId, offer);
+    }
 
+    /**
+     * Schedules the switch for the end of the term on the lock's transaction;
+     * nothing more is written. A write that claims nothing throws
+     * `SwitchNotClaimed`.
+     */
+    private async scheduleAtTermEnd(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        offer: VersionOfferTerms,
+        now: Date,
+        tx: TransactionContext,
+    ): Promise<null> {
         // A subscription gone since the offer was read is refused by the store
         // with the code a read would have given.
         const scheduled = await answeringRefusals(
             () =>
-                this.subscriptionWrite.schedulePlanChange(tenantId, {
-                    pendingPlan: sub.plan,
-                    pendingBillingCycle: sub.billingCycle,
-                    pendingEffectiveAt: takesEffectAt,
-                    expectedCanceledAt: sub.canceledAt ?? null,
-                    expectedPlanVersionId: offer.bound.planVersionId,
-                    expectedPendingPlan: null,
-                    pendingChangeVersionId: offer.offered.planVersionId,
-                    pendingAgreement: agreementNamed(this.settings, sub.billingCycle, now),
-                }),
+                this.subscriptionWrite.schedulePlanChange(
+                    tenantId,
+                    {
+                        pendingPlan: sub.plan,
+                        pendingBillingCycle: sub.billingCycle,
+                        pendingEffectiveAt: new Date(offer.takesEffectAt),
+                        expectedCanceledAt: sub.canceledAt ?? null,
+                        expectedPlanVersionId: offer.bound.planVersionId,
+                        expectedPendingPlan: null,
+                        pendingChangeVersionId: offer.offered.planVersionId,
+                        pendingAgreement: agreementNamed(this.settings, sub.billingCycle, now),
+                    },
+                    tx,
+                ),
             {},
             installationZoneOf(this.settings),
         );
-        if (!scheduled.claimed) throw await this.refusedAfterTheRead(tenantId, offer, now);
-        this.entitlements.invalidateTenant(tenantId);
-        return resultOf(offer, false, takesEffectAt);
+        if (!scheduled.claimed) throw new SwitchNotClaimed(offer);
+        return null;
+    }
+
+    /**
+     * What `written` answers, or — where the write claimed nothing and rolled
+     * back — the refusal as far as can be told once the lock is let go.
+     */
+    private async unlessUnclaimed<T>(
+        tenantId: string,
+        now: Date,
+        written: () => Promise<T>,
+    ): Promise<T> {
+        try {
+            return await written();
+        } catch (error) {
+            if (!(error instanceof SwitchNotClaimed)) throw error;
+            throw await this.refusedAfterTheRead(tenantId, error.offer, now);
+        }
     }
 
     /**
@@ -383,4 +469,28 @@ function subscriptionChanged(): ConflictException {
         code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
         message: 'This subscription changed while the request was being decided. Reload it.',
     });
+}
+
+/** A switch decided before the lock: the subscription and the offer as read, and whether it waits for the end of the term. */
+interface SwitchDecided {
+    readonly sub: SubscriptionUsageRecord;
+    readonly offer: VersionOfferTerms;
+    readonly atTermEnd: boolean;
+}
+
+/** A switch made now, as written under the lock: its input, and the bookings it ended. */
+interface SwitchWritten {
+    readonly change: ImmediatePlanChangeInput;
+    readonly ended: readonly EndedBooking[];
+}
+
+/**
+ * Thrown on the lock's transaction where the store claimed nothing, so the
+ * transaction rolls back; why is told once the lock is let go, since telling
+ * it reads the offer through ports that take no transaction.
+ */
+class SwitchNotClaimed extends Error {
+    constructor(readonly offer: VersionOfferTerms) {
+        super('The version switch claimed nothing; nothing of it is written.');
+    }
 }

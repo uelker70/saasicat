@@ -18,11 +18,13 @@ import {
 } from '@nestjs/common';
 import type {
     BillingCycle,
-    ImmediatePlanChangeInput,
     PlanCatalogSettings,
+    PromoCodeRedemptionRecord,
+    SubscriptionContractRepository,
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
     TenantSubscriptionWritePort,
+    TransactionContext,
     UsageSnapshotPort,
     VersionOfferWithDays,
     VersionSwitchResult,
@@ -44,7 +46,6 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { ComposedTenantAuthGuard } from './composed-tenant-auth.guard.js';
 import { TenantAdminGuard } from './tenant-admin.guard.js';
 import { mayChangeWhatTheTenantPays } from './tenant-roles.js';
-import { initialPeriodWindow } from './billing-period.js';
 import {
     PlanChangePreviewService,
     type PlanChangePreviewDto,
@@ -87,7 +88,6 @@ import type {
     VersionRetiredNotice,
 } from '@saasicat/core';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
-import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { answerRefusal, answeringRefusals } from '../errors/answering-refusals.js';
 import { CancelSubscriptionDto } from './dto/tenant-billing.dto.js';
 import {
@@ -97,25 +97,24 @@ import {
     type UserEmailResolver,
 } from './tenant-billing.tokens.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
-import { assertNamesTheVersionShown } from './version-shown.js';
 import {
     requireTenantUserId,
     tenantActorOf,
     tenantUserEmailOf,
     type TenantAuditResolvers,
 } from './tenant-audit-actor.js';
+import { freezeHealedByTheJournal } from './freeze-contract-after.js';
+import { freezeOrTakeBack } from './contract-or-take-back.js';
+import { CoveredAddOnEndService } from './end-covered-add-ons.js';
+import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
+import { decidePlanChange, type PlanChangeDeciders } from './plan-change-decision.js';
 import {
-    contractUnlessTrialOf,
-    freezeHealedByTheJournal,
-    intendedContractOf,
-} from './freeze-contract-after.js';
-import { freezeOrTakeBack, takeBackPlanChange } from './contract-or-take-back.js';
-import { CoveredAddOnEndService, endWithTheChange } from './end-covered-add-ons.js';
-import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
-import {
-    agreementNamed,
-    type AgreementSettings,
-} from '../subscription-contract/contract-agreement.js';
+    decideActivation,
+    type ActivationDecided,
+    type ActivationDeciders,
+} from './activation-decision.js';
+import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
+import { type AgreementSettings } from '../subscription-contract/contract-agreement.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { Leaves, WritesNothing } from '../tenant-access/tenant-access-marks.js';
 import {
@@ -341,6 +340,15 @@ export class TenantBillingController {
         @Optional()
         @Inject(CoveredAddOnEndService)
         private readonly coveredAddOnEnds: CoveredAddOnEndService | null = null,
+        // Appended last for the same reason. The lock a change of plan is
+        // written under; `TenantBillingModule` always registers it.
+        @Inject(BookingLock)
+        private readonly bookingLock: BookingLock,
+        // Appended last for the same reason. Where contracts are kept: an
+        // activation reads whether one concluded from an offer runs.
+        @Optional()
+        @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
+        private readonly contracts: Pick<SubscriptionContractRepository, 'list'> | null = null,
     ) {}
 
     /** The installation's zone, which every day handed out here is read in. */
@@ -602,326 +610,147 @@ export class TenantBillingController {
             });
         }
 
-        const sub = await this.subscriptionUsage.findForTenant(tenantId);
-        if (!sub) {
-            throw subscriptionNotFound(tenantId);
-        }
-        // The moment a change made now takes effect, once for all it writes:
-        // its window, its contract, the add-ons it ends and the account read
-        // them at the same instant, so the charge and the credits stand on one
-        // invoice.
-        const at = new Date();
-
-        // A contract that is over cannot be changed, only started again — and
-        // there is no route for that yet, deliberately. Without this the
-        // immediate branch would prorate an upgrade and charge for it while
-        // entitlement resolution grants nothing, because the cancellation it
-        // reads has already landed.
-        if (cancellationHasLanded(sub, at)) {
-            throw new ConflictException({
-                code: 'SUBSCRIPTION_ENDED',
-                message: 'This subscription has ended. Its plan can no longer be changed.',
-                canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-            });
-        }
-
-        // A cancellation is measured against the term of the cycle it was
-        // declared under, so that cycle cannot change while it is outstanding.
-        //
-        // Allowing it produced a contract that contradicted itself. A monthly
-        // subscription ending on the 1st, upgraded to a yearly plan, is an
-        // immediate change — the plan goes up, the cycle gets longer — and the
-        // suppression below then keeps the monthly window while the write puts
-        // `YEARLY` beside it. The preview meanwhile prorates the yearly price
-        // across the days left in the monthly period: a year bought, billed,
-        // and over on the 1st.
-        //
-        // The plan may still move on the same cycle. What may not move is the
-        // rhythm the ending was calculated in.
-        const cancellationOutstanding = (sub.canceledEffectiveAt ?? sub.canceledAt) !== null;
-        if (cancellationOutstanding && dto.billingCycle !== sub.billingCycle) {
-            throw new ConflictException({
-                code: 'CANCELLATION_LOCKS_THE_CYCLE',
-                message:
-                    'This subscription is cancelled, so its billing cycle cannot change. ' +
-                    'The plan can.',
-                canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                billingCycle: sub.billingCycle,
-            });
-        }
-
-        // The same preview the wizard renders, and for the same reason: this
-        // route decides what happens, not the caller. Its blockers alone would
-        // not be enough: when the change lands — now, resetting the period, or
-        // at the end of a commitment the customer is still inside — carries
-        // money too, and a caller's flag would hand that to whoever calls.
-        const decision = await this.planPreview.preview(tenantId, dto.plan, dto.billingCycle, at);
-        if (decision.blockers.length > 0) {
-            throw new BadRequestException({
-                code: BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED,
-                message: 'Plan change is blocked.',
-                blockers: decision.blockers,
-            });
-        }
-        // The preview already resolved this against the trial, the period and
-        // the term; recomputing it here is a second answer waiting to differ.
-        const scheduledAt = decision.effectiveAt ?? sub.currentPeriodEnd ?? at;
-
-        // Where contracts are frozen, a plan change ends in one naming the
-        // tenant's subscriber, at the tax decided for it. Refused here, while
-        // nothing has moved, and asked of the contract the change ends in,
-        // which only the preview can say: from today, or from the date it is
-        // scheduled for, in the rhythm asked for. A change made today is one
-        // with its contract (`SC-CHG-025`), so that contract is composed at
-        // the version the preview quoted and checked whole; one made in a
-        // trial ends in none, and asks for the party alone.
-        const cycle = dto.billingCycle;
-        if (decision.isImmediate) {
-            await this.contractFreeze?.assertContractFor(
-                tenantId,
-                { plan: dto.plan, planVersionId: decision.target.planVersionId },
-                contractUnlessTrialOf(sub, at, cycle),
-                { endsAddOns: decision.addOnsEnding.map((ending) => ending.subscriptionBundleId) },
-            );
-        } else {
-            await this.contractFreeze?.assertPartyFor(
-                tenantId,
-                intendedContractOf(sub, scheduledAt, cycle),
-            );
-        }
-
-        // The version a change binds is the one its preview showed
-        // (`SC-CHG-023`). The preview is read again here, at the moment the
-        // change is submitted; a version that went on sale since — a successor
-        // whose start passed while the page was open — is not bound at a price
-        // nobody saw (`assertNamesTheVersionShown`). Only a change that keeps
-        // the version bound names none: the preview kept it, as it does when
-        // the plan stays (`SC-SUB-024`). A subscription bound to no version has
-        // nothing to keep, so its preview quotes the version on sale, and the
-        // change names it like a change to another plan.
-        const boundVersionId = sub.planVersion?.id ?? null;
-        const quotedVersionId =
-            decision.target.planVersionId !== boundVersionId ? decision.target.planVersionId : null;
-        // The binding those decisions were taken from, claimed by the write
-        // wherever the store binds versions: a change made in between — another
-        // plan bound by someone else — is refused rather than undone by this one.
-        const claimsBinding =
-            this.subscriptionWrite.bindsPlanVersion !== false
-                ? { expectedPlanVersionId: boundVersionId }
-                : {};
-        await assertNamesTheVersionShown(
-            { planKey: dto.plan, planVersionId: dto.planVersionId },
-            quotedVersionId,
-            () => Promise.resolve(this.previewHandedOut(req, decision)),
-        );
-
-        // The decisions above were taken against the cancellation as it stood
-        // when this route read it, and the write claims the row only while that
-        // still holds. A cancellation declared in between loses nothing and
-        // changes nothing: the caller is told to look again.
-        //
-        // The claim compares `canceledAt`, which a passing minute does not
-        // change — so a cancellation recorded BEFORE this request, landing
-        // while the preview was computed, would satisfy it. The boundary is
-        // therefore re-read here, against the clock as it is now rather than as
-        // it was when the subscription was fetched.
-        if (cancellationHasLanded(sub, new Date())) {
-            throw new ConflictException({
-                code: 'SUBSCRIPTION_ENDED',
-                message: 'This subscription ended while the request was being decided.',
-                canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-            });
-        }
-        const changedUnderneath = {
-            code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
-            message: 'This subscription changed while the request was being decided. Reload it.',
-        };
-        // What the subscriber agreed to is what the page showed them: a change
-        // that ends other add-ons by now is refused before anything is written.
-        if (dto.addOnsEnding && !endsTheAddOnsShown(decision, dto.addOnsEnding)) {
-            throw new ConflictException(changedUnderneath);
-        }
-
-        if (decision.isImmediate) {
-            const wasTrial = sub.status === 'TRIAL';
-            // The window is the one the preview priced. In the same rhythm the
-            // new plan runs inside the period already paid, on the same billing
-            // day, charged the difference (`SC-CHG-020`); a longer rhythm, or a
-            // subscription with no period yet, starts one today, charged in
-            // full less the unused rest (`SC-CHG-021`). Deciding it here again
-            // would be a second answer waiting to differ from the quote.
-            //
-            // Never during a trial, which commits to no period, and never with
-            // a cancellation still to come: that ends the subscription on a
-            // date this change does not move, and a fresh window would sell a
-            // period the customer loses partway through.
-            const opensPeriod = decision.proration?.basis === 'newPeriod';
-            const period =
-                wasTrial || cancellationOutstanding || !opensPeriod
-                    ? null
-                    : initialPeriodWindow(at, dto.billingCycle, this.zone());
-            // #17: in trial, carry the remaining time over to the target package
-            // (via the existing TrialProjectionPort — the same one that feeds the
-            // wizard preview). `null` → target without trial: trial end stays unchanged.
-            const trialEndsAt =
-                wasTrial && this.trialProjection
-                    ? await this.trialProjection.projectTrialEndsAt({
-                          currentPlan: sub.plan,
-                          targetPlan: dto.plan,
-                          currentTrialEndsAt: sub.trialEndsAt,
-                          status: sub.status,
-                          now: at,
-                      })
-                    : undefined;
-            const change: ImmediatePlanChangeInput = {
-                planId: dto.plan,
-                cycle: dto.billingCycle,
-                periodStart: period?.start ?? null,
-                periodEnd: period?.end ?? null,
-                timeZone: this.zone(),
-                nextStatus: wasTrial ? null : 'ACTIVE',
-                trialEndsAt,
-                expectedCanceledAt: sub.canceledAt ?? null,
-                ...claimsBinding,
-                // A change that keeps the plan keeps the version bound
-                // (`SC-SUB-024`): the preview priced it at that version, and
-                // moving the rhythm is no occasion to move it on to the one on
-                // sale.
-                keepsBoundVersion: dto.plan === sub.plan,
-                // The version checked above, and no other: one that stops
-                // taking bookings between the check and the write leaves the
-                // row unclaimed rather than binding its successor.
-                quotedPlanVersionId: quotedVersionId,
-                quotedVersionOnly:
-                    quotedVersionId !== null && this.subscriptionWrite.bindsPlanVersion !== false,
-            };
-            // A subscription gone or a plan version retired since the checks
-            // above is refused by the store with the code those checks give.
-            const result = await answeringRefusals(
-                () => this.subscriptionWrite.changePlanImmediate(tenantId, change),
-                {},
-                this.zone(),
-            );
-            if (!result.claimed) {
-                throw new ConflictException(changedUnderneath);
-            }
-            this.entitlements.invalidateTenant(tenantId);
-            const made = {
-                read: sub,
-                wrote: change,
-                boundAfter: decision.target.planVersionId,
-                what: 'a plan change',
-            };
-            const takeBackPorts = {
-                contractFreeze: this.contractFreeze,
-                writes: this.subscriptionWrite,
-                entitlements: this.entitlements,
-                logger: this.logger,
-            };
-            // The add-ons the target includes end with it, after the change
-            // and before its contract, which credits them (`SC-CHG-025`).
-            const endedAddOns = await endWithTheChange(
-                this.coveredAddOnEnds,
-                takeBackPorts,
-                {
-                    tenantId,
-                    subscriptionId: sub.id ?? null,
-                    addOns: decision.addOnsEnding,
-                    at,
-                    by: { kind: 'plan-change', planKey: dto.plan },
-                    recorded: !wasTrial,
-                },
-                {
-                    what: made.what,
-                    takeBack: () => takeBackPlanChange(takeBackPorts, tenantId, made),
-                },
-            );
-            this.entitlements.invalidateTenant(tenantId);
-            // What a change that stands records, with its contract or without it.
-            const recordChange = async (noted: { contractWritten?: false } = {}): Promise<void> => {
-                await recordChargesAfter(this.charges, tenantId, 'a plan change', this.logger);
-                await this.auditLog(req, userId, 'Subscription', tenantId, 'CHANGE_PLAN', {
-                    fromPlan: sub.plan,
-                    fromCycle: sub.billingCycle,
-                    toPlan: result.plan,
-                    toCycle: result.billingCycle,
-                    immediate: true,
-                    ...noted,
-                });
-            };
-            // A trial commits to no period; its contract is frozen when it
-            // converts.
-            if (!wasTrial) {
-                await freezeOrTakeBack(
-                    takeBackPorts,
-                    tenantId,
-                    {
-                        plan: dto.plan,
-                        cycle,
-                        effectiveFrom: at,
-                        // A plan change on a cancelled subscription is allowed;
-                        // the contract it freezes still ends when the
-                        // subscription does.
-                        endsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                    },
-                    {
-                        ...made,
-                        putsBackWithIt: () =>
-                            this.coveredAddOnEnds?.putBack(tenantId, endedAddOns) ??
-                            Promise.resolve(),
-                    },
-                    () => recordChange({ contractWritten: false }),
+        // Decided before the lock on the subscription and written under it,
+        // while the subscription and the add-ons running are as the decision
+        // read them (`BookingLock.writeAsDecided`): a booking or a version
+        // switch landing in between is refused as changed, and nothing is
+        // written. Its moment is the one a change made now takes effect at,
+        // once for all it writes: its window, its contract, the add-ons it ends
+        // and the account read them at the same instant, so the charge and the
+        // credits stand on one invoice.
+        const { decided, written } = await this.bookingLock.writeAsDecided(
+            tenantId,
+            new Date(),
+            (at) =>
+                decidePlanChange(this.planDeciders(), dto, tenantId, at, (preview) =>
+                    this.previewHandedOut(req, preview),
+                ),
+            async (decision, tx, running) => {
+                const { sub, at, now } = decision;
+                // A subscription gone or a plan version retired since the
+                // checks is refused by the store with the code those give.
+                if (!now) {
+                    const { scheduled } = decision;
+                    const { claimed } = await answeringRefusals(
+                        () => this.subscriptionWrite.schedulePlanChange(tenantId, scheduled, tx),
+                        {},
+                        this.zone(),
+                    );
+                    if (!claimed) throw new ConflictException(SUBSCRIPTION_CHANGED);
+                    return { now: null, scheduled };
+                }
+                const result = await answeringRefusals(
+                    () => this.subscriptionWrite.changePlanImmediate(tenantId, now.change, tx),
+                    {},
+                    this.zone(),
                 );
-            }
-            await recordChange();
-            return { plan: result.plan, billingCycle: result.billingCycle, immediate: true };
-        }
+                if (!result.claimed) throw new ConflictException(SUBSCRIPTION_CHANGED);
+                // The add-ons the target includes end with it, on its
+                // transaction and before its contract, which credits them
+                // (`SC-CHG-025`).
+                const ended =
+                    (await this.coveredAddOnEnds?.endUnderTheLock(
+                        {
+                            tenantId,
+                            subscriptionId: sub.id ?? null,
+                            addOns: now.addOnsEnding,
+                            at,
+                            by: { kind: 'plan-change', planKey: dto.plan },
+                            recorded: !now.wasTrial,
+                        },
+                        { tx, running },
+                    )) ?? [];
+                return { now: { ...now, result, ended }, scheduled: null };
+            },
+        );
+        const { sub, at } = decided;
 
-        // A subscription gone or a plan version retired since the checks above
-        // is refused by the store with the code those checks give.
-        const scheduled = await answeringRefusals(
-            () =>
-                this.subscriptionWrite.schedulePlanChange(tenantId, {
+        if (!written.now) {
+            await this.auditLog(req, userId, 'Subscription', tenantId, 'SCHEDULE_PLAN_CHANGE', {
+                fromPlan: sub.plan,
+                fromCycle: sub.billingCycle,
+                pendingPlan: dto.plan,
+                pendingCycle: dto.billingCycle,
+                effectiveAt: written.scheduled.pendingEffectiveAt.toISOString(),
+            });
+            return withDays(
+                {
+                    plan: sub.plan,
+                    billingCycle: sub.billingCycle,
                     pendingPlan: dto.plan,
                     pendingBillingCycle: dto.billingCycle,
-                    pendingEffectiveAt: scheduledAt,
-                    expectedCanceledAt: sub.canceledAt ?? null,
-                    ...claimsBinding,
-                    // The version the preview priced and the caller named, bound when
-                    // the change comes due (`SC-CHG-022`). A change that keeps the
-                    // version bound records none: it keeps whatever version is bound by
-                    // that day.
-                    pendingChangeVersionId: quotedVersionId,
-                    // What the subscriber agrees to by scheduling it, which the
-                    // contract it ends in records unless they agree to newer since.
-                    pendingAgreement: agreementNamed(this.settings, dto.billingCycle, at),
-                }),
-            {},
-            this.zone(),
-        );
-        if (!scheduled.claimed) {
-            throw new ConflictException(changedUnderneath);
+                    pendingEffectiveAt: written.scheduled.pendingEffectiveAt,
+                    immediate: false,
+                },
+                ['pendingEffectiveAt'],
+                this.zone(),
+            );
         }
-        this.entitlements.invalidateTenant(tenantId);
-        await this.auditLog(req, userId, 'Subscription', tenantId, 'SCHEDULE_PLAN_CHANGE', {
-            fromPlan: sub.plan,
-            fromCycle: sub.billingCycle,
-            pendingPlan: dto.plan,
-            pendingCycle: dto.billingCycle,
-            effectiveAt: scheduledAt.toISOString(),
-        });
-        return withDays(
-            {
-                plan: sub.plan,
-                billingCycle: sub.billingCycle,
-                pendingPlan: dto.plan,
-                pendingBillingCycle: dto.billingCycle,
-                pendingEffectiveAt: scheduledAt,
-                immediate: false,
-            },
-            ['pendingEffectiveAt'],
-            this.zone(),
-        );
+
+        const { change, result, ended, wasTrial } = written.now;
+        const made = {
+            read: sub,
+            wrote: change,
+            boundAfter: written.now.boundAfter,
+            what: 'a plan change',
+        };
+        const takeBackPorts = {
+            contractFreeze: this.contractFreeze,
+            writes: this.subscriptionWrite,
+            entitlements: this.entitlements,
+            logger: this.logger,
+        };
+        // What a change that stands records, with its contract or without it.
+        const recordChange = async (noted: { contractWritten?: false } = {}): Promise<void> => {
+            await recordChargesAfter(this.charges, tenantId, 'a plan change', this.logger);
+            await this.auditLog(req, userId, 'Subscription', tenantId, 'CHANGE_PLAN', {
+                fromPlan: sub.plan,
+                fromCycle: sub.billingCycle,
+                toPlan: result.plan,
+                toCycle: result.billingCycle,
+                immediate: true,
+                ...noted,
+            });
+        };
+        // A trial commits to no period; its contract is frozen when it
+        // converts. The contract is written once the change has committed and
+        // the lock is let go, as a booking's is: it reads through the
+        // contract, tax and subscriber ports, which take no transaction.
+        if (!wasTrial) {
+            await freezeOrTakeBack(
+                takeBackPorts,
+                tenantId,
+                {
+                    plan: dto.plan,
+                    cycle: dto.billingCycle,
+                    effectiveFrom: at,
+                    // A plan change on a cancelled subscription is allowed;
+                    // the contract it freezes still ends when the
+                    // subscription does.
+                    endsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
+                },
+                {
+                    ...made,
+                    putsBackWithIt: () =>
+                        this.coveredAddOnEnds?.putBack(tenantId, ended) ?? Promise.resolve(),
+                },
+                () => recordChange({ contractWritten: false }),
+            );
+        }
+        await recordChange();
+        return { plan: result.plan, billingCycle: result.billingCycle, immediate: true };
+    }
+
+    /** What a plan change is decided over (`decidePlanChange`). */
+    private planDeciders(): PlanChangeDeciders {
+        return {
+            subscriptionUsage: this.subscriptionUsage,
+            planPreview: this.planPreview,
+            subscriptionWrite: this.subscriptionWrite,
+            contractFreeze: this.contractFreeze,
+            trialProjection: this.trialProjection,
+            settings: this.settings,
+        };
     }
 
     // ---------------------------------------------------------------------
@@ -950,235 +779,57 @@ export class TenantBillingController {
             });
         }
 
-        const sub = await this.subscriptionUsage.findForTenant(tenantId);
-        if (!sub) {
-            throw subscriptionNotFound(tenantId);
-        }
-
-        // The moment the activation takes effect, once for all it writes, as
-        // on the plan route.
-        const appliedAt = new Date();
-
-        // Onboarding is a first activation, and a subscription that has ended
-        // is not one. Its own guard rather than the plan route's: they are two
-        // routes, and only one of them was checked.
-        if (cancellationHasLanded(sub, appliedAt)) {
-            throw new ConflictException({
-                code: 'SUBSCRIPTION_ENDED',
-                message: 'This subscription has ended and cannot be activated again.',
-                canceledEffectiveAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-            });
-        }
-
-        // Plan-change blockers (defense-in-depth, as in changePlan). Asked
-        // about today: onboarding sets the plan at once, whatever day the
-        // preview would schedule the same change for.
-        const decision = await this.planPreview.preview(
-            tenantId,
-            dto.plan,
-            dto.billingCycle,
-            appliedAt,
-            { appliedAt },
-        );
-        const { blockers } = decision;
-        if (blockers.length > 0) {
-            throw new BadRequestException({
-                code: BILLING_ERROR_CODES.PLAN_CHANGE_BLOCKED,
-                message: 'Plan change during onboarding is blocked.',
-                blockers,
-            });
-        }
-
-        const wasTrial = sub.status === 'TRIAL';
-        // Opened in the installation's zone, which the row records with it.
+        // Decided before the lock on the subscription and written under it,
+        // as a plan change is: an offer concluded, a booking or a version
+        // switch landing in between is refused as changed, and nothing is
+        // written. Its moment is the one the activation takes effect at, once
+        // for all it writes. The window opens in the installation's zone,
+        // which the row records with it.
         const zone = this.zone();
-        const period = wasTrial ? null : initialPeriodWindow(appliedAt, dto.billingCycle, zone);
-
-        // Outside a trial the activation ends in a contract: asked whole here,
-        // while nothing has moved, at the version on sale it binds, as the plan
-        // route asks it (`SC-CHG-027`). A trial commits to no period; its
-        // contract is frozen when it converts.
-        if (!wasTrial) {
-            await this.contractFreeze?.assertContractFor(
-                tenantId,
-                {
-                    plan: dto.plan,
-                    planVersionId: await this.planPreview.versionOnSaleOf(dto.plan, appliedAt),
-                },
-                { effectiveFrom: appliedAt, cycle: dto.billingCycle, endsAt: null },
-                { endsAddOns: decision.addOnsEnding.map((ending) => ending.subscriptionBundleId) },
-            );
-        }
-
-        // Promo-redeem callback: only when all preconditions are met
-        // (PromoCodesModule loaded + code in the DTO + subscription id in the sub record).
-        // In the atomic path the adapter invokes the callback INSIDE its transaction;
-        // in the sequential path the platform runs the redeem best-effort after the
-        // writes.
-        const canRedeem = !!dto.promoCode && !!this.promoCodes && !!sub.id;
-        const redeemPromoCallback = canRedeem
-            ? async (tx: import('@saasicat/core').TransactionContext, subscriptionId: string) =>
-                  this.promoCodes!.redeemInTransaction(
-                      {
-                          code: dto.promoCode!,
-                          subscriptionId,
-                          tenantId,
-                          email: userEmail ?? undefined,
-                      },
-                      tx,
-                  )
-            : null;
-
-        let planResult: { plan: string; billingCycle: string; claimed?: boolean };
-        // Assigned in the atomic branch and read after its catch. Declared
-        // without a value because the catch always throws, so there is no path
-        // that reads it unset — and an initialiser here would be dead.
-        let claimLost: boolean;
-        let promoRedemption: OnboardingSelectionResponse['promoRedemption'] = null;
-
-        // ─── Atomic path (preferred) ────────────────────────────────────────
-        if (this.subscriptionWrite.applyOnboardingSelection) {
-            try {
-                const result = await this.subscriptionWrite.applyOnboardingSelection(
-                    tenantId,
-                    {
-                        planId: dto.plan,
-                        cycle: dto.billingCycle,
-                        periodStart: period?.start ?? null,
-                        periodEnd: period?.end ?? null,
-                        timeZone: zone,
-                        nextStatus: wasTrial ? null : 'ACTIVE',
-                        expectedCanceledAt: sub.canceledAt ?? null,
-                    },
-                    redeemPromoCallback,
-                );
-                claimLost = !result.claimed;
-                planResult = { plan: result.plan, billingCycle: result.billingCycle };
-                if (result.promoRedemption) {
-                    promoRedemption = this.toResponseRedemption(
-                        result.promoRedemption,
-                        dto.promoCode!,
-                    );
-                } else if (dto.promoCode) {
-                    warnings.push(...this.collectPromoSkipReasons(dto.promoCode, sub));
-                }
-            } catch (err) {
-                // A store refusal is a race the checks above answer themselves:
-                // the subscription went, or the plan lost its version. It gets
-                // their answer, as the sequential path below gives it.
-                if (isPersistenceRefusal(err)) throw answerRefusal(err, {}, this.zone());
-                // Atomic path: a failure rolls back EVERYTHING (plan, redeem).
-                // The tenant sees a hard error message, because the
-                // subscription was in fact not modified — no
-                // half-baked best-effort result.
-                const reason = err instanceof Error ? err.message : null;
-                throw new BadRequestException({
-                    code: BILLING_ERROR_CODES.ONBOARDING_CREATE_FAILED,
-                    message: reason
-                        ? `Onboarding creation failed: ${reason}`
-                        : 'Onboarding creation failed',
-                    params: { reason },
-                });
-            }
-            // Outside the catch on purpose. A lost claim is not a failure of
-            // the write — nothing was written, deliberately, because somebody
-            // cancelled while this was being applied. Reporting it as
-            // ONBOARDING_CREATE_FAILED would tell the caller their adapter
-            // broke, when what happened is that their subscription moved.
-            if (claimLost) {
-                throw new ConflictException({
-                    code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
-                    message:
-                        'This subscription changed while onboarding was being applied. Reload it.',
-                });
-            }
-        } else {
-            // ─── Fallback: sequential best-effort path ──────────────────────
-            // The adapter does not (yet) implement applyOnboardingSelection —
-            // we apply plan + promo one after another. Atomicity is not
-            // guaranteed; failures may leave a half-state behind.
-            planResult = await answeringRefusals(
-                () =>
-                    this.subscriptionWrite.changePlanImmediate(tenantId, {
-                        planId: dto.plan,
-                        cycle: dto.billingCycle,
-                        periodStart: period?.start ?? null,
-                        periodEnd: period?.end ?? null,
-                        timeZone: zone,
-                        nextStatus: wasTrial ? null : 'ACTIVE',
-                        // What this route read, so a cancellation declared since then
-                        // takes the row instead of being written over. A landed one was
-                        // refused above; a pending one is legitimate and claims fine.
-                        expectedCanceledAt: sub.canceledAt ?? null,
-                        // Onboarding sells the chosen plan at the version in effect,
-                        // as the atomic path does.
-                        keepsBoundVersion: false,
-                        quotedPlanVersionId: null,
-                    }),
-                {},
-                this.zone(),
-            );
-            if (!planResult.claimed) {
-                throw new ConflictException({
-                    code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
-                    message:
-                        'This subscription changed while onboarding was being applied. Reload it.',
-                });
-            }
-            if (dto.promoCode) {
-                if (!this.promoCodes) {
-                    warnings.push(
-                        'A promo code was sent, but PromoCodesModule is not loaded — the code was NOT redeemed.',
-                    );
-                } else if (!sub.id) {
-                    warnings.push(
-                        'A promo code was sent, but the adapter returns no SubscriptionUsageRecord.id — the code was NOT redeemed.',
-                    );
-                } else {
-                    try {
-                        const redemption = await this.promoCodes.redeem({
-                            code: dto.promoCode,
-                            subscriptionId: sub.id,
-                            tenantId,
-                            email: userEmail ?? undefined,
-                        });
-                        promoRedemption = this.toResponseRedemption(redemption, dto.promoCode);
-                    } catch (err) {
-                        const message = err instanceof Error ? err.message : 'Unknown error';
-                        warnings.push(`The promo code could not be redeemed: ${message}`);
-                    }
-                }
-            }
-        }
-
-        // The add-ons the plan includes end with the activation. Its contract
-        // is not taken back (below), so neither are they; one that moved since
-        // it was decided keeps running, and is named. A store that fails while
-        // ending them leaves the activation standing too, with every one of
-        // them running: the store's own words stay in the log.
-        const { changed, stoppedBy } = (await this.coveredAddOnEnds?.endEachThatStands({
+        const { decided, written } = await this.bookingLock.writeAsDecided(
             tenantId,
-            subscriptionId: sub.id ?? null,
-            addOns: decision.addOnsEnding,
-            at: appliedAt,
-            by: { kind: 'onboarding', planKey: dto.plan },
-            recorded: !wasTrial,
-        })) ?? { changed: [], stoppedBy: null };
-        for (const subscriptionBundleId of changed) {
+            new Date(),
+            (at) => decideActivation(this.activationDeciders(), dto, tenantId, at, zone),
+            async (decision, tx, running) => ({
+                ...(await this.writeActivation(tenantId, dto, decision, zone, userEmail, tx)),
+                // The add-ons the plan includes end with it, on its
+                // transaction. Its contract is not taken back (below), so
+                // neither are they; one that moved since the lock read it
+                // keeps running, and is named. A store that fails rolls the
+                // activation back with them.
+                ends: (await this.coveredAddOnEnds?.endEachUnderTheLock(
+                    {
+                        tenantId,
+                        subscriptionId: decision.sub.id ?? null,
+                        addOns: decision.addOnsEnding,
+                        at: decision.at,
+                        by: { kind: 'onboarding', planKey: dto.plan },
+                        recorded: !decision.wasTrial,
+                    },
+                    { tx, running },
+                )) ?? { ended: [], changed: [] },
+            }),
+        );
+        const { sub, at: appliedAt, wasTrial, period } = decided;
+
+        let promoRedemption = written.redeemed
+            ? this.toResponseRedemption(written.redeemed, dto.promoCode!)
+            : null;
+        if (dto.promoCode && !written.redeemed) {
+            if (written.atomic) warnings.push(...this.collectPromoSkipReasons(dto.promoCode, sub));
+            else {
+                promoRedemption = await this.redeemBeside(
+                    { code: dto.promoCode, tenantId, email: userEmail ?? undefined },
+                    sub.id,
+                    warnings,
+                );
+            }
+        }
+        for (const subscriptionBundleId of written.ends.changed) {
             warnings.push(
                 `Booking '${subscriptionBundleId}' changed while onboarding was applied, and keeps running.`,
             );
         }
-        if (stoppedBy) {
-            this.logger.error(
-                `The add-ons the plan of tenant ${tenantId} includes could not all be ended with ` +
-                    `its activation, and those not ended keep running: ${String(stoppedBy.error)}`,
-            );
-            warnings.push(
-                'Not every add-on the plan includes could be ended with the activation; those not ended keep running.',
-            );
-        }
-        this.entitlements.invalidateTenant(tenantId);
 
         await this.auditLog(
             req,
@@ -1187,8 +838,8 @@ export class TenantBillingController {
             tenantId,
             'COMPLETE_ONBOARDING_SUBSCRIPTION',
             {
-                plan: planResult.plan,
-                billingCycle: planResult.billingCycle,
+                plan: written.plan,
+                billingCycle: written.billingCycle,
                 promoCode: dto.promoCode ?? null,
                 promoRedeemed: promoRedemption != null,
                 warnings,
@@ -1213,7 +864,7 @@ export class TenantBillingController {
                 {
                     tenantId,
                     before: { ...sub, id: sub.id },
-                    plan: planResult.plan,
+                    plan: written.plan,
                     billingCycle: dto.billingCycle,
                     period,
                     at: appliedAt,
@@ -1252,15 +903,171 @@ export class TenantBillingController {
         await recordChargesAfter(this.charges, tenantId, 'onboarding', this.logger);
 
         return {
-            plan: planResult.plan,
-            // The adapter returns `string`; the UI expects `'MONTHLY' | 'YEARLY'`.
-            // DTO pre-validation + the server-side PlanCatalog check
-            // guarantee that only valid values reach this point.
-            billingCycle: planResult.billingCycle as BillingCycle,
+            plan: written.plan,
+            // SAFETY: the adapter returns `string`, written from the DTO's
+            // cycle, which pre-validation and the server-side PlanCatalog
+            // check hold to `'MONTHLY' | 'YEARLY'`.
+            billingCycle: written.billingCycle as BillingCycle,
             bundlesAdded,
             promoRedemption,
             warnings,
         };
+    }
+
+    /** What an activation is decided over (`decideActivation`). */
+    private activationDeciders(): ActivationDeciders {
+        return {
+            subscriptionUsage: this.subscriptionUsage,
+            planPreview: this.planPreview,
+            contractFreeze: this.contractFreeze,
+            contracts: this.contracts,
+        };
+    }
+
+    /**
+     * Writes the activation `decided` on `tx`: the plan and the code
+     * redeemed with it in one write where the store can
+     * (`applyOnboardingSelection`, `atomic`), otherwise the plan alone, and
+     * the code is redeemed beside it once the activation commits
+     * (`redeemBeside`). A subscription that moved since it was read claims
+     * nothing, and the activation is refused as changed.
+     */
+    private async writeActivation(
+        tenantId: string,
+        dto: CompleteOnboardingSubscriptionDto,
+        { sub, wasTrial, period }: ActivationDecided,
+        zone: string,
+        userEmail: string | null,
+        tx: TransactionContext,
+    ): Promise<{
+        plan: string;
+        billingCycle: string;
+        redeemed: PromoCodeRedemptionRecord | null;
+        atomic: boolean;
+    }> {
+        const input = {
+            planId: dto.plan,
+            cycle: dto.billingCycle,
+            periodStart: period?.start ?? null,
+            periodEnd: period?.end ?? null,
+            timeZone: zone,
+            nextStatus: wasTrial ? null : ('ACTIVE' as const),
+            // What this route read, so a cancellation declared since then
+            // takes the row instead of being written over. A landed one was
+            // refused; a pending one is legitimate and claims fine.
+            expectedCanceledAt: sub.canceledAt ?? null,
+        };
+        const changed = new ConflictException({
+            code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
+            message: 'This subscription changed while onboarding was being applied. Reload it.',
+        });
+        if (!this.subscriptionWrite.applyOnboardingSelection) {
+            const result = await answeringRefusals(
+                () =>
+                    this.subscriptionWrite.changePlanImmediate(
+                        tenantId,
+                        // Onboarding sells the chosen plan at the version in
+                        // effect, as the atomic path does.
+                        { ...input, keepsBoundVersion: false, quotedPlanVersionId: null },
+                        tx,
+                    ),
+                {},
+                zone,
+            );
+            if (!result.claimed) throw changed;
+            return {
+                plan: result.plan,
+                billingCycle: result.billingCycle,
+                redeemed: null,
+                atomic: false,
+            };
+        }
+        // The code is redeemed on the activation's transaction, only where
+        // the promo module is loaded, a code was sent and the store names the
+        // subscription's id.
+        const redeemPromo =
+            dto.promoCode && this.promoCodes && sub.id
+                ? (on: TransactionContext, subscriptionId: string) =>
+                      this.promoCodes!.redeemInTransaction(
+                          {
+                              code: dto.promoCode!,
+                              subscriptionId,
+                              tenantId,
+                              email: userEmail ?? undefined,
+                          },
+                          on,
+                      )
+                : null;
+        let result: Awaited<
+            ReturnType<NonNullable<TenantSubscriptionWritePort['applyOnboardingSelection']>>
+        >;
+        try {
+            result = await this.subscriptionWrite.applyOnboardingSelection(
+                tenantId,
+                input,
+                redeemPromo,
+                tx,
+            );
+        } catch (err) {
+            // A store refusal is a race the checks answer themselves: the
+            // subscription went, or the plan lost its version.
+            if (isPersistenceRefusal(err)) throw answerRefusal(err, {}, zone);
+            // Anything else rolls back everything — plan, code, ends — so the
+            // tenant is told the activation failed, not that it half stands.
+            const reason = err instanceof Error ? err.message : null;
+            throw new BadRequestException({
+                code: BILLING_ERROR_CODES.ONBOARDING_CREATE_FAILED,
+                message: reason
+                    ? `Onboarding creation failed: ${reason}`
+                    : 'Onboarding creation failed',
+                params: { reason },
+            });
+        }
+        // Outside the catch on purpose. A lost claim is not a failure of the
+        // write — nothing was written, deliberately, because somebody
+        // cancelled while this was being applied. Reporting it as
+        // ONBOARDING_CREATE_FAILED would tell the caller their adapter broke,
+        // when what happened is that their subscription moved.
+        if (!result.claimed) throw changed;
+        return {
+            plan: result.plan,
+            billingCycle: result.billingCycle,
+            redeemed: result.promoRedemption ?? null,
+            atomic: true,
+        };
+    }
+
+    /**
+     * Redeems the code `asked` once an activation written without it commits
+     * on the subscription `subscriptionId`, where the store has no atomic
+     * onboarding: best effort, so a code that cannot be redeemed is a warning
+     * beside the plan that stands.
+     */
+    private async redeemBeside(
+        asked: { readonly code: string; readonly tenantId: string; readonly email?: string },
+        subscriptionId: string | undefined,
+        warnings: string[],
+    ): Promise<OnboardingSelectionResponse['promoRedemption']> {
+        if (!this.promoCodes) {
+            warnings.push(
+                'A promo code was sent, but PromoCodesModule is not loaded — the code was NOT redeemed.',
+            );
+            return null;
+        }
+        if (!subscriptionId) {
+            warnings.push(
+                'A promo code was sent, but the adapter returns no SubscriptionUsageRecord.id — the code was NOT redeemed.',
+            );
+            return null;
+        }
+        try {
+            const redemption = await this.promoCodes.redeem({ ...asked, subscriptionId });
+            return this.toResponseRedemption(redemption, asked.code);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Unknown error';
+            warnings.push(`The promo code could not be redeemed: ${message}`);
+            return null;
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -1318,7 +1125,7 @@ export class TenantBillingController {
     }
 
     private toResponseRedemption(
-        redemption: import('@saasicat/core').PromoCodeRedemptionRecord,
+        redemption: PromoCodeRedemptionRecord,
         code: string,
     ): NonNullable<OnboardingSelectionResponse['promoRedemption']> {
         return {

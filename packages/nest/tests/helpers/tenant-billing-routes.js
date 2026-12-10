@@ -50,7 +50,10 @@ export function onboardingAddOnsOver(ports) {
 /**
  * The controller over `ports`, as `cancellationsOver` and
  * `onboardingAddOnsOver` read them, and over `ports.cancellations` where a
- * test holds the service it projects and declares through.
+ * test holds the service it projects and declares through. Its changes of
+ * plan are written under `ports.bookingLock`, or the lock
+ * `bookingLockOver(ports)` builds; `ports.contracts` is the contract store an
+ * activation reads.
  */
 export function tenantBillingRoutes(ports) {
     const cancellations = ports.cancellations ?? cancellationsOver(ports);
@@ -77,5 +80,7 @@ export function tenantBillingRoutes(ports) {
         ports.settings,
         cancellations,
         ports.coveredAddOnEnds,
+        ports.bookingLock ?? bookingLockOver(ports),
+        ports.contracts,
     );
 }

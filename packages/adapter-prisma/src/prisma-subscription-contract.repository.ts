@@ -31,13 +31,28 @@ import {
 import { isRecordNotFound } from './prisma-record-not-found.js';
 import { idsOf } from './raw-ids.js';
 
+type EndsAfter = { OR: Array<{ effectiveUntil: null } | { effectiveUntil: { gt: Date } }> };
+type RunningFrom = EndsAfter & { status: { in: SubscriptionContractStatus[] } };
+
 /** The `where` of a contract list, each part only where the filter names it. */
 interface ContractListWhere {
     tenantId?: string;
     subscriberId?: string;
     status?: SubscriptionContractStatus;
     effectiveFrom?: { lte: Date };
-    OR?: Array<{ effectiveUntil: null } | { effectiveUntil: { gt: Date } }>;
+    // `asOf` and `runningFrom` each bound the end; one `OR` key would hold
+    // only the last of them, so each is a condition of its own.
+    AND: Array<EndsAfter | RunningFrom>;
+}
+
+/** No end, or one after `at`. */
+function endsAfter(at: Date): EndsAfter {
+    return { OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: at } }] };
+}
+
+/** In force at `at` or beginning after it: a running status, and no end or one after `at`. */
+function runningFrom(at: Date): RunningFrom {
+    return { status: { in: [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES] }, ...endsAfter(at) };
 }
 
 /**
@@ -131,16 +146,21 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
         return (tx ?? this.prisma) as unknown as SubscriptionContractPrisma;
     }
 
-    async list(filter: SubscriptionContractFilter): Promise<SubscriptionContractRecord[]> {
-        const where: ContractListWhere = {};
+    async list(
+        filter: SubscriptionContractFilter,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord[]> {
+        const conditions: ContractListWhere['AND'] = [];
+        const where: ContractListWhere = { AND: conditions };
         if (filter.tenantId) where.tenantId = filter.tenantId;
         if (filter.subscriberId) where.subscriberId = filter.subscriberId;
         if (filter.status) where.status = filter.status;
         if (filter.asOf) {
             where.effectiveFrom = { lte: filter.asOf };
-            where.OR = [{ effectiveUntil: null }, { effectiveUntil: { gt: filter.asOf } }];
+            conditions.push(endsAfter(filter.asOf));
         }
-        const rows = await this.db().subscriptionContract.findMany({
+        if (filter.runningFrom) conditions.push(runningFrom(filter.runningFrom));
+        const rows = await this.db(tx).subscriptionContract.findMany({
             where,
             include: { lineItems: true },
             orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
@@ -296,10 +316,7 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
         limit: number,
         asOf: Date = new Date(),
     ): Promise<RunningContractIssuers> {
-        const where = {
-            status: { in: [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES] },
-            OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: asOf } }],
-        };
+        const where = runningFrom(asOf);
         const contracts = (this.db() as unknown as RunningContractPrisma).subscriptionContract;
         const [total, rows] = await Promise.all([
             contracts.count({ where }),
