@@ -131,7 +131,10 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
         return (tx ?? this.prisma) as unknown as SubscriptionContractPrisma;
     }
 
-    async list(filter: SubscriptionContractFilter): Promise<SubscriptionContractRecord[]> {
+    async list(
+        filter: SubscriptionContractFilter,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord[]> {
         const where: ContractListWhere = {};
         if (filter.tenantId) where.tenantId = filter.tenantId;
         if (filter.subscriberId) where.subscriberId = filter.subscriberId;
@@ -140,7 +143,7 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
             where.effectiveFrom = { lte: filter.asOf };
             where.OR = [{ effectiveUntil: null }, { effectiveUntil: { gt: filter.asOf } }];
         }
-        const rows = await this.db().subscriptionContract.findMany({
+        const rows = await this.db(tx).subscriptionContract.findMany({
             where,
             include: { lineItems: true },
             orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],

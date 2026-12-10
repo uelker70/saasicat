@@ -1286,6 +1286,9 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-contract-concluded-meanwhile-moves-what-a-write-stands-on.test.js`
+    - an offer concluded while a write is decided, moving neither the subscription row nor a booking
+        - an activation asked again once the page reads it: refused for the offer’s contract
 - `packages/nest/tests/an-activation-is-written-under-the-lock.test.js`
     - an activation over a contract concluded from an offer
         - in force: refused, and nothing is written — no plan, no end of DMS, no contract at list

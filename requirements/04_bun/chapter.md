@@ -1233,6 +1233,25 @@ _Tested by:_
     - the route ends the add-ons the booking holds whole at the moment it starts
         - the booking, the end of DMS and its record are written on the transaction that holds the
           lock, before it commits; the contract follows the commit
+- `packages/nest/tests/a-contract-concluded-meanwhile-moves-what-a-write-stands-on.test.js`
+    - an offer concluded while a write is decided, moving neither the subscription row nor a booking
+        - an activation: refused as changed, and nothing of it is written — no plan, no end of DMS,
+          no contract of its own
+        - an activation asked again once the page reads it: refused for the offer’s contract
+        - a change of plan, the offer’s contract beginning only next month: refused as changed, and
+          nothing of it is written
+        - a booking in the trial: decided again against the offer’s contract, which then names the
+          add-on
+    - the contracts a write stands on
+        - a contract concluded at every decision of a booking: refused as changed after
+          BOOKING_ATTEMPTS, nothing written
+        - a history of contracts and one beginning later, none moving, read in another order under
+          the lock: written as decided
+        - a contract that ends by its date between the decision and the lock: the clock alone moves
+          nothing, and it is written as decided
+        - under the lock, the contracts are read on its transaction, and before it beside any
+        - an installation that keeps no contracts: what the decision stands on is the subscription
+          and its bookings, as written
 - `packages/nest/tests/a-plan-change-and-a-booking-take-one-lock.test.js`
     - a plan change and a booking for one tenant, one after the other
         - a change that asks while a booking holds the lock reads the add-on booked, is refused as

@@ -92,8 +92,12 @@ function insideWindow(window: ContractRegisterWindow): SQL | undefined {
 export class DrizzleSubscriptionContractRepository implements SubscriptionContractRepository {
     constructor(@Inject(DRIZZLE_DB_TOKEN) private readonly db: DrizzleClient) {}
 
-    async list(filter: SubscriptionContractFilter): Promise<SubscriptionContractRecord[]> {
-        const rows = await this.db
+    async list(
+        filter: SubscriptionContractFilter,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord[]> {
+        const db = resolveDb(this.db, tx);
+        const rows = await db
             .select()
             .from(subscriptionContracts)
             .where(
@@ -112,7 +116,7 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
                 desc(subscriptionContracts.effectiveFrom),
                 desc(subscriptionContracts.createdAt),
             );
-        return this.withLineItems(this.db, rows);
+        return this.withLineItems(db, rows);
     }
 
     async listRegister(page: {

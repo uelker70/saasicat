@@ -550,7 +550,16 @@ export interface EndTrialInput {
  * only via `terminate`, not overwrite LineItems/Snapshots.
  */
 export interface SubscriptionContractRepository {
-    list(filter: SubscriptionContractFilter): Promise<SubscriptionContractRecord[]>;
+    /**
+     * The contracts `filter` selects, with their lines; on `tx` where the
+     * caller holds one. The lock a booking or a change of plan is written
+     * under reads the tenant's contracts again on its transaction, and a store
+     * that confines a request to its tenant there refuses a read beside it.
+     */
+    list(
+        filter: SubscriptionContractFilter,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord[]>;
     /** The contract `contractId` with its lines; on `tx` where the caller holds one. */
     findById(
         contractId: string,

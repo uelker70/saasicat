@@ -5189,6 +5189,54 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(read?.lineItems.length, 1, 'with its lines');
         });
 
+        test("a tenant's contracts are listed on the transaction that wrote one, and not beside it", async (t) => {
+            // The lock a booking or a change of plan is written under reads
+            // the tenant's contracts again on its transaction, to see whether
+            // an offer concluded meanwhile. A list beside the transaction runs
+            // on another connection: it does not see what the transaction
+            // wrote, and an installation whose row policy is set on the
+            // transaction's connection sees no tenant there either.
+            const { adapter, seed } = harness;
+            const contracts = adapter.subscriptionContractRepository;
+            if (!contracts || !seed.createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            if (!adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const { subscriberId } = await seed.createSubscriber({ legalName: 'Listenzeit GmbH' });
+            const parties = partiesWith(subscriberId, 'Listenzeit GmbH');
+            const offerId = 'offer-listed-on-its-transaction';
+            const ofTheTenant = { tenantId: `tenant-${offerId}` };
+
+            const { written, onIt, beside } = await adapter.transactionRunner.run(async (tx) => {
+                const concluded = await contracts.create(contractFromOffer(offerId, parties), tx);
+                return {
+                    written: concluded,
+                    onIt: await contracts.list(ofTheTenant, tx),
+                    beside: await contracts.list(ofTheTenant),
+                };
+            });
+            assert.deepEqual(
+                onIt.map((contract) => contract.id),
+                [written.id],
+                'the list did not see what its transaction wrote',
+            );
+            assert.equal(onIt[0].lineItems.length, 1, 'with its lines');
+            assert.deepEqual(
+                beside,
+                [],
+                'a list beside the transaction saw what it had not committed',
+            );
+            assert.deepEqual(
+                (await contracts.list(ofTheTenant)).map((contract) => contract.id),
+                [written.id],
+                'committed, it is listed beside any transaction',
+            );
+        });
+
         test("a contract is neither superseded nor ended under another tenant's id", async (t) => {
             // The tenant is in the statement as well as the id, so an id that
             // reaches the write by mistake cannot end another tenant's contract

@@ -13,8 +13,9 @@ const NO_BOOKINGS = { listActiveBySubscription: async () => [] };
 export const NOTHING_CACHED = { invalidateTenant() {} };
 
 /**
- * The lock over the subscription the routes read (`ports.subscriptionUsage`)
- * and the bookings in `ports.bookings`, or none: a real `BookingLock`, whose
+ * The lock over the subscription the routes read (`ports.subscriptionUsage`),
+ * the bookings in `ports.bookings`, or none, and the contracts in
+ * `ports.contracts`, or none: a real `BookingLock`, whose
  * transaction excludes nobody, on `ports.transactions` — one that runs the
  * work at once where the test names none — dropping the cache of
  * `ports.entitlements` once a booking commits. A test that races two writers
@@ -32,6 +33,7 @@ export function bookingLockOver(ports) {
         { findByTenantId: subscriptionOf, findByTenantIdLocked: subscriptionOf },
         ports.bookings ?? NO_BOOKINGS,
         ports.entitlements ?? NOTHING_CACHED,
+        ports.contracts ?? null,
     );
 }
 

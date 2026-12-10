@@ -1765,13 +1765,16 @@ plan or plan version the tenant asks for and the activation at onboarding are wr
 each with the ends of the add-ons it holds whole: one that holds the lock is committed, with those
 ends, before the conclusion reads, and one that asks for it waits for the conclusion's commit, reads
 what it wrote, and is decided again — refused where the plan concluded holds the add-on, or written
-and the new contract re-frozen with it. A booking whose subscription or running add-ons move before
+and the new contract re-frozen with it. What a write was decided on is read again under the lock:
+the subscription, the add-ons running and the tenant's contracts running, in force or beginning
+later — a conclusion for a subscription that already exists may leave its row as it was and write
+only the contract. A booking whose subscription, running add-ons or running contracts move before
 each of `BOOKING_ATTEMPTS` decisions is refused with `409 SUBSCRIPTION_CHANGED`, and nothing is
 written; the add-ons chosen at onboarding where the subscription is no longer what the activation
 wrote are not booked, and the answer's `warnings` say so. A change of plan or plan version and an
-activation are not decided again, since the page priced them: where the subscription or the add-ons
-running moved since their decision, they are refused with `409 SUBSCRIPTION_CHANGED`, and nothing is
-written (`SC-BUN-088`).
+activation are not decided again, since the page priced them: where any of the three moved since
+their decision, they are refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written
+(`SC-BUN-088`).
 
 **Where something goes wrong.** Where an add-on's cancellation or version moved between what the
 page showed and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the

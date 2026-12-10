@@ -234,9 +234,13 @@ export function createMemoryHarness() {
     // of a subscription written on one, by transaction: seen on it, and by
     // everyone else only once it commits — what the database's isolation
     // gives the adapters, and what a caller holding the subscription lock
-    // relies on. The other tables are not isolated here; no scenario reads
-    // them from outside a transaction that has written them.
+    // relies on. A contract written on a transaction is stored at once, and
+    // the contract reads see it on that transaction alone until it commits
+    // (`uncommittedContracts`, the transaction by contract id). The other
+    // tables are not isolated here; no scenario reads them from outside a
+    // transaction that has written them.
     const uncommittedBookings = new Map();
+    const uncommittedContracts = new Map();
     const uncommittedEnds = new Map();
     const uncommittedSubscriptionWrites = new Map();
     let transactionCounter = 0;
@@ -266,6 +270,9 @@ export function createMemoryHarness() {
                 throw err;
             } finally {
                 uncommittedBookings.delete(tx.memoryTx);
+                for (const [contractId, writtenOn] of uncommittedContracts) {
+                    if (writtenOn === tx.memoryTx) uncommittedContracts.delete(contractId);
+                }
                 uncommittedEnds.delete(tx.memoryTx);
                 uncommittedSubscriptionWrites.delete(tx.memoryTx);
             }
@@ -1071,12 +1078,20 @@ export function createMemoryHarness() {
             .map((line) => ({ ...line })),
     });
 
+    /** The contracts as `tx` sees them: those committed, and those written on `tx`. */
+    const contractsSeenOn = (tx) =>
+        state.contracts.filter((row) => {
+            const writtenOn = uncommittedContracts.get(row.id);
+            return writtenOn === undefined || writtenOn === tx?.memoryTx;
+        });
+
     // Contracts, append-only. There is no `update` here on purpose: the port
     // has none, and an implementation that quietly offered one would let a
     // scenario pass against a shape no real adapter can produce.
     const subscriptionContractRepository = {
-        async create(data) {
+        async create(data, tx) {
             const contractId = nextId('contract');
+            if (tx) uncommittedContracts.set(contractId, tx.memoryTx);
             refuseARowForAJoinedSubscriber('subscription_contracts', data.parties.subscriberId);
             state.contracts.push({
                 id: contractId,
@@ -1111,18 +1126,20 @@ export function createMemoryHarness() {
                     createdAt: FIXED_NOW,
                 });
             }
-            return subscriptionContractRepository.findById(contractId);
+            return subscriptionContractRepository.findById(contractId, tx);
         },
-        async findById(contractId) {
-            const row = state.contracts.find((candidate) => candidate.id === contractId);
+        async findById(contractId, tx) {
+            const row = contractsSeenOn(tx).find((candidate) => candidate.id === contractId);
             return row ? withLines(row) : null;
         },
-        async findByOriginalOfferId(offerId) {
-            const row = state.contracts.find((candidate) => candidate.originalOfferId === offerId);
+        async findByOriginalOfferId(offerId, tx) {
+            const row = contractsSeenOn(tx).find(
+                (candidate) => candidate.originalOfferId === offerId,
+            );
             return row ? withLines(row) : null;
         },
-        async findActiveByTenantId(tenantId, asOf = FIXED_NOW) {
-            const live = state.contracts
+        async findActiveByTenantId(tenantId, asOf = FIXED_NOW, tx) {
+            const live = contractsSeenOn(tx)
                 .filter(
                     (row) =>
                         row.tenantId === tenantId &&
@@ -1132,8 +1149,8 @@ export function createMemoryHarness() {
                 .sort(byNewestFirst);
             return live[0] ? withLines(live[0]) : null;
         },
-        async list(filter) {
-            return state.contracts
+        async list(filter, tx) {
+            return contractsSeenOn(tx)
                 .filter(
                     (row) =>
                         (!filter.tenantId || row.tenantId === filter.tenantId) &&
@@ -1149,7 +1166,7 @@ export function createMemoryHarness() {
                 b.effectiveFrom - a.effectiveFrom ||
                 b.createdAt - a.createdAt ||
                 (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
-            const ordered = state.contracts
+            const ordered = contractsSeenOn()
                 .filter((row) => contractInsideWindow(row, window))
                 .sort(latestFirst);
             const cursor = state.contracts.find((row) => row.id === after);
@@ -1157,7 +1174,7 @@ export function createMemoryHarness() {
             return { contracts: rest.slice(0, limit).map(withLines), hasMore: rest.length > limit };
         },
         async listRunningIssuers(limit, asOf = FIXED_NOW) {
-            const running = state.contracts
+            const running = contractsSeenOn()
                 .filter(
                     (row) =>
                         ACTIVE_CONTRACT_STATUSES.includes(row.status) &&
@@ -1180,7 +1197,7 @@ export function createMemoryHarness() {
             };
         },
         async terminate(contractId, data) {
-            const row = state.contracts.find(
+            const row = contractsSeenOn().find(
                 (candidate) => candidate.id === contractId && candidate.tenantId === data.tenantId,
             );
             if (!row) throw subscriptionContractGone(contractId);
@@ -1189,8 +1206,8 @@ export function createMemoryHarness() {
             row.updatedAt = FIXED_NOW;
             return withLines(row);
         },
-        async supersede(contractId, data) {
-            const row = state.contracts.find(
+        async supersede(contractId, data, tx) {
+            const row = contractsSeenOn(tx).find(
                 (candidate) => candidate.id === contractId && candidate.tenantId === data.tenantId,
             );
             // The condition the adapters put on their update: in force under

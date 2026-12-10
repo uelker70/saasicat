@@ -22,7 +22,7 @@ import {
     VersionSwitchService,
 } from '../dist/billing/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
-import { GUARDS, bootable } from './helpers/operator-routes.js';
+import { GUARDS, answersEverything, bootable } from './helpers/operator-routes.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import {
     BOUND,
@@ -493,7 +493,8 @@ describe('POST billing/version-offer/accept', () => {
             ...options.persistence.core,
             audit: { write: async (entry) => audited.push(entry) },
             // The lock the switch is written under: a transaction that runs
-            // at once, on the subscription the routes read and no add-on.
+            // at once, on the subscription the routes read, no add-on and no
+            // contract.
             transactionRunner: { run: (work) => work({}) },
         };
         const ownSubscription = async (tenantId) => (tenantId === 't1' ? subscription() : null);
@@ -504,6 +505,7 @@ describe('POST billing/version-offer/accept', () => {
                 findByTenantIdLocked: ownSubscription,
             },
             subscriptionBundleRepository: { listActiveBySubscription: async () => [] },
+            subscriptionContractRepository: answersEverything({ list: async () => [] }),
         };
         // Without a contract freeze and a journal: what those do after a switch
         // is the service's part, above. This is about who is switched. Nor

@@ -73,7 +73,8 @@ export const PLAN_WORLD = {
  * preview still reads them. `subscribers` is the subscriber service the
  * preview states the tax from; none without. `meanwhile(account)` is what
  * the tenant does in another tab while a change is being decided
- * (`decidedWhile`). `locks` (`rowLocks`) is the lock on the subscription
+ * (`decidedWhile`), and `whileBooking(account)` what it does there while a
+ * booking of the add-on route is. `locks` (`rowLocks`) is the lock on the subscription
  * row a change and a booking of another tab are written under, each holding
  * it as `change` or `booking`; without it, the lock excludes nobody.
  */
@@ -88,6 +89,7 @@ export async function aTenant(
         writes: writeOptions = {},
         ends = {},
         meanwhile = null,
+        whileBooking = null,
         journal = true,
         bookings = true,
         charged = true,
@@ -202,6 +204,7 @@ export async function aTenant(
             rowsUnder(locks, async () => ({ ...account.subscription })),
             bookings ? store : null,
             entitlements,
+            account.contracts,
         );
     const routes = tenantBillingRoutes({
         entitlements,
@@ -240,11 +243,12 @@ export async function aTenant(
             }),
         },
         tenantIdResolver: () => 't1',
-        contractFreeze: freeze,
+        contractFreeze: whileBooking ? decidedWhile(freeze, () => whileBooking(account)) : freeze,
         charges,
         plansAhead: { of: async () => [] },
         addOnBookings,
         bookings: store,
+        contracts: account.contracts,
         transactions,
         bookingLock: lockOf('booking') ?? undefined,
     });

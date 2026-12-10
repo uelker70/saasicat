@@ -546,12 +546,15 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
     `reactivate`, `findById`, `cancel` and `endNow`, and the plan writes of
     invariant 7, write and read on the transaction they are given, so a booking
     or a change and the ends it makes stand or fall with the transaction that
-    holds the lock, and the next holder sees them only once that commits. The
-    lock is `FOR NO KEY UPDATE`: a second holder and a write of the
-    subscription's row wait for it, while a write that only refers to the row
-    through a foreign key — a booking stored without the lock, a promo code
-    redemption — does not (`SC-COMP-022`); a plan write that locks the row
-    itself takes the same lock, so it raises none.
+    holds the lock, and the next holder sees them only once that commits. What
+    a write was decided on — the subscription, the add-ons running and the
+    tenant's contracts running — is read again on that transaction, the
+    contracts through `SubscriptionContractRepository.list` with it; where any
+    moved, nothing is written. The lock is `FOR NO KEY UPDATE`: a second holder
+    and a write of the subscription's row wait for it, while a write that only
+    refers to the row through a foreign key — a booking stored without the lock,
+    a promo code redemption — does not (`SC-COMP-022`); a plan write that locks
+    the row itself takes the same lock, so it raises none.
 28. **An end decided for a version is written only on it.**
     `SubscriptionBundleRepository.cancel` and `endNow` take the version and the
     switch the caller read the booking on (`whileOn`) into the condition of

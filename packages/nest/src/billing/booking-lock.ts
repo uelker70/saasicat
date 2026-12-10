@@ -14,14 +14,18 @@
 // lock. A store that confines a request to its tenant inside a transaction
 // (row-level security) refuses a read beside the transaction it runs in, so
 // nothing under the lock reads anywhere else. What the decision stood on — the
-// subscription and the bookings running — is read again under the lock; where
-// either moved, nothing is written. A booking is then decided afresh (`book`);
-// a change of plan or plan version is refused as changed (`writeAsDecided`),
-// since the page priced it and named the add-ons it ends, and a decision taken
-// again could charge or end something nobody was shown. A write that finds
-// something moved once it writes — an add-on it ends that a run moved
-// meanwhile — throws, rolling back with the transaction, and is not decided
-// again: what moved is what the tenant was shown.
+// subscription, the bookings running and the tenant's contracts running — is
+// read again under the lock; where any of them moved, nothing is written. The
+// contracts belong to it because a checkout offer concluded for a subscription
+// that already exists writes its contract under the lock and may leave the
+// subscription row and the bookings as they were: a decision taken before it
+// would otherwise be written beside an agreement it never read. A booking is
+// then decided afresh (`book`); a change of plan or plan version is refused as
+// changed (`writeAsDecided`), since the page priced it and named the add-ons
+// it ends, and a decision taken again could charge or end something nobody was
+// shown. A write that finds something moved once it writes — an add-on it ends
+// that a run moved meanwhile — throws, rolling back with the transaction, and
+// is not decided again: what moved is what the tenant was shown.
 //
 // What is written under the lock changes what the tenant holds, so the
 // tenant's cached entitlements are dropped once it commits, never before: a
@@ -34,6 +38,8 @@ import {
     BILLING_ERROR_CODES,
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
+    type SubscriptionContractRecord,
+    type SubscriptionContractRepository,
     type SubscriptionRecord,
     type SubscriptionRepository,
     type TransactionContext,
@@ -46,6 +52,8 @@ import {
     SUBSCRIPTION_REPOSITORY_TOKEN,
     TRANSACTION_RUNNER_TOKEN,
 } from '../entitlement/entitlement.tokens.js';
+import { contractRunsFrom } from '../subscription-contract/contract-runs-from.js';
+import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
 import { compareBookingIds } from './booking-id-order.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tokens.js';
 
@@ -63,10 +71,21 @@ export const SUBSCRIPTION_CHANGED = {
  */
 export const BOOKING_ATTEMPTS = 3;
 
-/** What a write was decided on: the subscription, and the bookings running at its moment. */
+/**
+ * Of a contract, what makes it the one it is: which one, its status and its
+ * window. A contract that ends by its date keeps all four, so the clock alone
+ * moves no standing.
+ */
+type ContractStanding = Pick<
+    SubscriptionContractRecord,
+    'id' | 'status' | 'effectiveFrom' | 'effectiveUntil'
+>;
+
+/** What a write was decided on: the subscription, the bookings running and the tenant's contracts running from its moment. */
 interface BookingStanding {
     readonly subscription: SubscriptionRecord | null;
     readonly running: readonly SubscriptionBundleRecord[];
+    readonly contracts: readonly ContractStanding[];
 }
 
 /** A write decided, and what writing it answered. */
@@ -119,12 +138,19 @@ export class BookingLock {
         // module, so bound wherever they are.
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements: Pick<EntitlementService, 'invalidateTenant'>,
+        // Optional: an installation that keeps no contracts concludes no
+        // offer into one, and the subscription and its bookings are what a
+        // decision stands on.
+        @Optional()
+        @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
+        private readonly contracts: Pick<SubscriptionContractRepository, 'list'> | null = null,
     ) {}
 
     /**
      * Decides a booking of `tenantId` and writes it under the lock on its
-     * subscription, while the subscription and the bookings running are still
-     * as the decision read them; otherwise decides it again, and after
+     * subscription, while the subscription, the bookings running and the
+     * contracts running are still as the decision read them; otherwise
+     * decides it again, and after
      * `BOOKING_ATTEMPTS` refuses it with `SUBSCRIPTION_CHANGED`, nothing
      * written. A refusal of the decision or the write is thrown as it is, and
      * a write that throws rolls back with the transaction and is not decided
@@ -145,8 +171,9 @@ export class BookingLock {
 
     /**
      * Decides a change of `tenantId` made at `at` once, and writes it under
-     * the lock on its subscription while the subscription and the bookings
-     * running at `at` are still as the decision read them; otherwise refuses
+     * the lock on its subscription while the subscription, the bookings
+     * running at `at` and the contracts running from it are still as the
+     * decision read them; otherwise refuses
      * it with `SUBSCRIPTION_CHANGED`, nothing written and nothing decided
      * again. A refusal of the decision or the write is thrown as it is, and a
      * write that throws rolls back with the transaction. Once a write
@@ -175,11 +202,15 @@ export class BookingLock {
         decide: DecideABooking<D>,
         write: WriteABooking<D, R>,
     ): Promise<BookingWrittenUnderTheLock<D, R> | typeof MOVED> {
-        const read = await this.standingOf(await this.subscriptions.findByTenantId(tenantId), at);
+        const read = await this.standingOf(
+            tenantId,
+            await this.subscriptions.findByTenantId(tenantId),
+            at,
+        );
         const decided = await decide(at);
         const written = await this.transactions.run(async (tx) => {
             const locked = await this.subscriptions.findByTenantIdLocked(tenantId, tx);
-            const standing = await this.standingOf(locked, at, tx);
+            const standing = await this.standingOf(tenantId, locked, at, tx);
             if (!isDeepStrictEqual(standing, read)) return MOVED;
             return { result: await write(decided, tx, standing.running) };
         });
@@ -188,8 +219,13 @@ export class BookingLock {
         return { decided, written: written.result };
     }
 
-    /** The subscription as read, beside its bookings running at `at`, in one order whichever the store reads them in. */
+    /**
+     * The subscription of `tenantId` as read, beside its bookings running at
+     * `at` and its contracts running from `at`, each in one order whichever
+     * the store reads them in.
+     */
     private async standingOf(
+        tenantId: string,
         subscription: SubscriptionRecord | null,
         at: Date,
         tx?: TransactionContext,
@@ -201,6 +237,34 @@ export class BookingLock {
         return {
             subscription,
             running: [...running].sort((a, b) => compareBookingIds(a.id, b.id)),
+            contracts: await this.contractsRunningFrom(tenantId, at, tx),
         };
+    }
+
+    /**
+     * The contracts of `tenantId` in force at `at` or beginning after it, as
+     * `ContractStanding`, ordered by id. Read whole: no filter of the port
+     * selects the contracts that begin later without the history, and the
+     * history — superseded, terminated, ended by its date — moves nothing a
+     * decision stands on. Ordered by the code-unit order the bookings are
+     * compared in, so two reads compare alike whatever order the store hands
+     * them out in.
+     */
+    private async contractsRunningFrom(
+        tenantId: string,
+        at: Date,
+        tx?: TransactionContext,
+    ): Promise<readonly ContractStanding[]> {
+        if (!this.contracts) return [];
+        const ofTheTenant = await this.contracts.list({ tenantId }, tx);
+        return ofTheTenant
+            .filter((contract) => contractRunsFrom(contract, at))
+            .map(({ id, status, effectiveFrom, effectiveUntil }) => ({
+                id,
+                status,
+                effectiveFrom,
+                effectiveUntil,
+            }))
+            .sort((a, b) => compareBookingIds(a.id, b.id));
     }
 }

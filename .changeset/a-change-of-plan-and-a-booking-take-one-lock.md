@@ -16,13 +16,16 @@ retirement's replacement — and the activation at onboarding take the lock on
 the subscription that an add-on booking and the conclusion of an offer take,
 and are written on its transaction together with the add-ons they end, each end
 only on the version read under the lock. They are decided once: where the
-subscription or the add-ons running moved since, the route answers
-`409 SUBSCRIPTION_CHANGED`, and nothing is written — no plan, no end, no record,
-no code redeemed. Where a store fails while they are written, nothing is written
-either, and the request fails: a change no longer stands with its add-ons
-running where it could not be taken back, and an activation no longer stands
-without the ends it could not write. An activation still stands where an add-on
-moves as it is ended: that one runs on, and `warnings` name it (`SC-BUN-088`).
+subscription, the add-ons running or the tenant's contracts running moved since,
+the route answers `409 SUBSCRIPTION_CHANGED`, and nothing is written — no plan,
+no end, no record, no code redeemed. A checkout offer concluded in another tab
+counts, even one that left the subscription row as it was; an add-on booking
+decided before it is decided again against its contract. Where a store fails
+while they are written, nothing is written either, and the request fails: a
+change no longer stands with its add-ons running where it could not be taken
+back, and an activation no longer stands without the ends it could not write.
+An activation still stands where an add-on moves as it is ended: that one runs
+on, and `warnings` name it (`SC-BUN-088`).
 
 Onboarding no longer sets the plan of a subscription concluded through a
 checkout offer while that agreement runs, through every contract that replaced
@@ -41,6 +44,11 @@ a scheduled change or a retirement's move on its date take no lock yet.
   caller's lock until the transaction times out, or is refused under row-level
   security. The shipped adapters lock the subscription row `FOR NO KEY UPDATE`
   where they took `FOR UPDATE`. The persistence contract checks each.
+- Breaking for a store of your own: `SubscriptionContractRepository.list` takes
+  an optional last `tx` and reads on it: the lock reads the tenant's contracts
+  again on its transaction. A store that reads beside it misses a contract
+  written there, or is refused under row-level security. The persistence
+  contract checks it.
 - Breaking for hand wiring: `TenantBillingModule` provides and exports
   `BookingLock` with or without a `subscriptionBundleRepository`, so it needs
   `TRANSACTION_RUNNER_TOKEN`, `SUBSCRIPTION_REPOSITORY_TOKEN` and
