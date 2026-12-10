@@ -4,6 +4,7 @@
 
 import type { AddOnsOfAChangeView } from './add-ons-a-change-ends.js';
 import { sumToCents } from './money.js';
+import type { QuotedTaxBlockersView } from './quoted-tax.js';
 import type { RetirementSide } from './version-retirement.types.js';
 
 /** What the switch costs, per period of the subscriber's rhythm. */
@@ -30,7 +31,8 @@ export interface RetirementSwitchTerms {
  * costs nothing more until the date (`SC-PRIC-062`), so all that is credited
  * is left over for the account.
  */
-export interface PlanRetirementSwitchTerms extends RetirementSwitchTerms, AddOnsOfAChangeView {}
+export interface PlanRetirementSwitchTerms
+    extends RetirementSwitchTerms, AddOnsOfAChangeView, QuotedTaxBlockersView {}
 
 /**
  * A side of a retirement as its prices are compared: what it costs in each

@@ -6895,6 +6895,71 @@ the booking stays where it is and the step stays due. What the tenant and the op
 - **No codemod step**: nothing here is mechanical — the branches of a switch of yours and the
   wording of your translations are yours to write, and the rest is behaviour on the date.
 
+### A tenant confirming an amount is told the tax it is charged at
+
+A tenant whose subscriber is a business in Austria with a validated VAT number confirmed a plan
+change for 25.00 and was told nothing about tax; coming back, it read "including 0 % VAT", although
+its invoice charges none under the reverse charge. And a tenant whose billing
+address lacked the city confirmed, and only then met a `422`. Now every answer a tenant reads before
+it confirms an amount names the tax of its own subscriber, over the period the invoice will cover
+(`SC-PRIC-110`); the gross due now where it is exactly what one invoice will total (`SC-PRIC-111`);
+and, where confirming writes a contract, what the contract would be refused with for that tax, as a
+blocker (`SC-PRIC-112`). The fields, where each stands, and what a failing adapter does:
+[What a Tenant Is Told Before It Confirms an Amount](wire-the-backend.md#what-a-tenant-is-told-before-it-confirms-an-amount).
+
+| before                                                                                                                                               | after                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST billing/plan/preview`, `POST billing/subscription-bundles/preview`                                                                             | `+ tax?: QuotedTax`, `dueGross?: number \| null`; a refusal of the subscriber's tax among `blockers` where the change writes a contract                                              |
+| `GET billing/version-offer`, `retirementSwitch` in `GET billing/usage`                                                                               | `+ tax?`, `dueGross?` (always `null` on the early switch), `blockers?`                                                                                                               |
+| `offer`, `retirementSwitch` and `reactivation` of each row of `GET billing/subscription-bundles`                                                     | `+ tax?`, `dueGross: null`, `blockers?`                                                                                                                                              |
+| `POST billing/subscription/return/preview` for a subscriber the adapter refuses or whose address has gaps                                            | no longer `422`: `200` with the refusal among `blockers` and `price: null`; `+ tax?` always                                                                                          |
+| `POST billing/plan` and `POST billing/onboarding/initial-subscription` for such a subscriber                                                         | `400 PLAN_CHANGE_BLOCKED` with the refusal — `SUBSCRIBER_IDENTITY_INCOMPLETE` or `TAX_TREATMENT_NOT_SUPPORTED`, the same values — in `blockers`, instead of `422` with that code     |
+| `params` of a preview's issue (`PlanChangePreviewIssue`, `SubscriptionBundlePreviewIssue`, `PlanChangePreviewIssueShape`, `BundlePreviewIssueShape`) | `Record<string, string \| number \| readonly string[]>`: `missing` is an array                                                                                                       |
+| `@saasicat/core`                                                                                                                                     | `+ QuotedTax`, `QuotedTaxView`, `QuotedTaxBlockersView`, `QuotedTaxRefusal`; `VersionOfferTerms` and `PlanRetirementSwitchTerms` extend `QuotedTaxBlockersView`                      |
+| `SubscriberService`                                                                                                                                  | `+ quotedTaxFor`, `quotedTaxesFor`, `grossOfOneInvoice`, `refusalOfQuoted`                                                                                                           |
+| `@saasicat/nest/billing`                                                                                                                             | `+ AddOnListTaxService`, `AddOnListRow`, `AddOnListRowTaxed`; `SubscriptionBundlePreviewContext` `+ trialEndsAt?`, `writesAContract?`                                                |
+| `new PlanChangePreviewService(…)`, `SubscriptionBundlePreviewService`, `VersionOfferService`, `RetirementSwitchService`, `SubscriptionReturnService` | an optional last argument, `SubscriberService`; without it no answer states the tax                                                                                                  |
+| the controller `buildTenantSubscriptionBundlesController` builds                                                                                     | an optional last argument, `AddOnListTaxService`; without it the rows state no tax                                                                                                   |
+| `@saasicat/ui-vue`                                                                                                                                   | `+ VersionOfferShape`, which `loadVersionOffer` answers; `PlanChangePreviewShape`, `BundleAddPreviewShape`, `SubscriptionReturnTermsShape` and the row shapes carry the fields above |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                                                  | `+ taxNoteByKind` (six kinds), `taxNoteNet`, `taxNoteDetailsMissing`, `taxNoteDueGross`, `billingAddressIncomplete`, `returnPriceWithTax`; `returnPriceGross` is gone                |
+| `PlanChangeWizardI18n`                                                                                                                               | `+` the four `taxNote*` keys, `billingDetailsTitle`, `billingAddressIncomplete`, `billingDetailsTaxRefusal` and the six `billingDetails*` field names                                |
+| `refusalMessage`, `issueSentence` (`refusal-of.js`), `returnRefused` (`tenant-access/return-terms.js`)                                               | take the catalogue (`IssueSentenceI18n`) as their second argument instead of `issueMessages`                                                                                         |
+| `returnTermsLines` (`tenant-access/return-terms.js`)                                                                                                 | `ReturnFormats` without `intlLocale`; `ReturnTermsLines` `+ gross`, the contract's gross per period where `tax` adds a rate above 0; `price` is net alone                            |
+
+1. **Where code of yours checks the code a plan change or an onboarding is refused with**, read
+   `blockers` of the `400 PLAN_CHANGE_BLOCKED`: the refusal stands there with its code and values.
+   The preview names it first, so a page that already stops at a preview's blockers never sends
+   the request.
+2. **Where a page of yours treats a `422` from the return preview as "cannot come back"**, read its
+   `blockers` instead; a `price` of `null` with a blocker is a contract that cannot be concluded yet.
+3. **Where a checkout page of yours writes "plus {rate} % VAT"** from a rate it reads, read `tax`
+   and say the kind: a rate of `0` is a reverse charge, a small business, a supply not taxable or
+   an exempt one, and each reads differently. `dueGross`, where it is a number, is what the invoice
+   will total; do not compute a gross of `dueNet` where it is `null`.
+4. **Where code of yours reads the values of an issue's `params`** as `string | number`, take an
+   array in: `missing` lists the empty fields.
+5. **Where you override the `@saasicat/ui-vue-tenant` catalogue**, drop `returnPriceGross` and,
+   where you translate the return dialog's price, add `returnPriceWithTax`. An override of
+   `taxNoteByKind` names all six kinds — it replaces the object rather than merging into it. Where
+   you build `TenantPlanSectionI18n` or `PlanChangeWizardI18n` whole, the compiler names every new
+   key.
+6. **Where you call `refusalMessage`, `issueSentence` or `returnRefused` yourself**, pass the whole
+   catalogue — `useTenantI18n().value` — instead of its `issueMessages`.
+7. **Where you construct the services above by hand**, pass `SubscriberService`, and to the add-on
+   list's controller `AddOnListTaxService`. Nest injects both; `SubscriberService` is in scope
+   wherever contracts are frozen.
+
+- **What it does not change**: what a confirmation writes, the rate a contract is concluded at, and
+  the invoice. The tax named is the one decided when the tenant reads it; a rate that changes before
+  the invoice is issued is the invoice's, decided on its own day (`SC-PRIC-056`).
+- **A tenant without a subscriber** is told, where an adapter decides, that the tax is not decided
+  yet, with no blocker; the change itself is refused with `SUBSCRIBER_REQUIRED`, as before.
+- **Requirement identifiers** you wrote down: `SC-PRIC-110`, `SC-PRIC-111` and `SC-PRIC-112` are new;
+  none is superseded.
+- **No codemod step**: nothing here is mechanical — which code your page checks, how it words a
+  kind of tax and what your catalogue says are yours to decide, and the compiler names the
+  signatures and the keys.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

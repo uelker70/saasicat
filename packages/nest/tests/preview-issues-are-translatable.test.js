@@ -46,6 +46,9 @@ const SERVICES = [
     ['add-on-already-booked.ts', RETURNED],
     ['plan-helpers.ts', RETURNED],
     ['add-on-fits-plan.ts', RETURNED],
+    // The refusal of the subscriber's tax, which every preview of a change
+    // that ends in a contract names as the write refuses it.
+    ['../subscriber/quoted-tax-refusal.ts', RETURNED],
 ].map(([file, openers]) => [join(BILLING_SRC, file), openers]);
 
 /**

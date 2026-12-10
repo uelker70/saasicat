@@ -42,13 +42,25 @@
             "
         >
             <p class="sp-bundle-retired__text">{{ switchText }}</p>
+            <TaxNote
+                v-if="switchTerms"
+                :view="switchTerms"
+                :i18n="i18n"
+                :format-currency="formatCurrency"
+            />
+            <ConfirmBlockers :blockers="blockers" :format-date="formatDate" />
             <p class="sp-bundle-retired__text">{{ i18n.bundleRetiredSwitchCancelLapses }}</p>
 
             <template #footer>
                 <TenantButton @click="confirming = false">
                     {{ i18n.bundlePreviewClose }}
                 </TenantButton>
-                <TenantButton variant="solid" tone="accent" @click="confirm">
+                <TenantButton
+                    variant="solid"
+                    tone="accent"
+                    :disabled="blockers.length > 0"
+                    @click="confirm"
+                >
                     {{ i18n.versionRetiredSwitchConfirm }}
                 </TenantButton>
             </template>
@@ -62,19 +74,23 @@
 // plan the add-on runs beside — and until when it may be cancelled without its
 // minimum term. What it says is what the subscriber was told, read off the
 // notice. Where the booking may switch before the date, the notice offers it
-// and says what it costs; taking it is the parent's, which owns the request.
+// and says what it costs, the tax it is charged at and what refuses it; taking
+// it is the parent's, which owns the request.
 
 import { computed, ref, useId } from 'vue';
 import type {
     BundleRetirementSwitchTerms,
     BundleVersionRetiredNoticeWithDays,
     CalendarDay,
+    QuotedTaxBlockersView,
 } from '@saasicat/core';
 
 import { useTenantI18n } from '../tenant-i18n.js';
 import { useMayChangeSubscription } from '../may-change-subscription.js';
 import TenantButton from '../ui/TenantButton.vue';
 import TenantDialog from '../ui/TenantDialog.vue';
+import ConfirmBlockers from '../plan/ConfirmBlockers.vue';
+import TaxNote from '../plan/TaxNote.vue';
 import VersionComparison from './VersionComparison.vue';
 import { writeDay } from '../day-as-instant.js';
 
@@ -83,7 +99,7 @@ const props = defineProps<{
     /** The add-on's display name. */
     label: string;
     /** What switching now costs, where the booking may; null or absent where it may not. */
-    switchTerms?: BundleRetirementSwitchTerms | null;
+    switchTerms?: (BundleRetirementSwitchTerms & QuotedTaxBlockersView) | null;
     /** While the switch is being written. */
     busy?: boolean;
     /** The day the booking's next period starts, which is when a price that is not held applies. */
@@ -105,6 +121,8 @@ const confirming = ref(false);
 const retiredVersion = computed(() => String(props.notice.retired.version));
 const replacementVersion = computed(() => String(props.notice.replacement.version));
 const effectiveDate = computed(() => writeDay(props.formatDate, props.notice.effectiveDays?.from));
+/** What refuses the switch for the tax of the subscriber; none from a server that states no tax. */
+const blockers = computed(() => props.switchTerms?.blockers ?? []);
 
 const title = computed(() =>
     i18n.value.bundleRetiredTitle

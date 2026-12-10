@@ -25,6 +25,7 @@ import {
     RetirementSwitchService,
     VersionOfferService,
     VersionSwitchService,
+    computeNextPeriod,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
@@ -41,6 +42,14 @@ import {
     subscriptionStore,
     versionOf,
 } from './helpers/covered-add-ons.js';
+import {
+    aRateCutAfter,
+    anInvoicedSubscriber,
+    berlin,
+    invoicingAdapter,
+    line as invoicedLine,
+} from './helpers/invoice-run.js';
+import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
 import { version } from './helpers/version-offers.js';
 
 const NOVEMBER = utc('2026-11-01');
@@ -101,6 +110,8 @@ const DMS_YEARLY = { ...ADD_ONS.dms, yearlyNet: '180.00' };
  * start of its period, the version `offered` on sale, and the platform around
  * it at `now`. `retirement` announces version 1 retired onto `offered`;
  * `paidNet` is what its contract bills for the plan, where not its list price.
+ * `subscribers` is the subscriber service the offer and the early switch state
+ * the tax from; none without.
  */
 async function aTenant(
     t,
@@ -118,6 +129,7 @@ async function aTenant(
         charged = true,
         retirement = false,
         paidNet = null,
+        subscribers = null,
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: periodStart.getTime() });
@@ -200,6 +212,7 @@ async function aTenant(
         null,
         weighs,
         account.contracts,
+        subscribers,
     );
     const switches = new VersionSwitchService(
         offers,
@@ -231,6 +244,7 @@ async function aTenant(
         null,
         weighs,
         endsAddOns,
+        subscribers,
     );
     t.mock.timers.setTime(now.getTime());
     return {
@@ -811,4 +825,272 @@ describe('switching to a retirement replacement early ends the add-ons it includ
         assert.equal(dms.canceledEffectiveAt.getTime(), SWITCH.getTime(), 'DMS was put back');
         assert.deepEqual(ends(account), [[dms.id, SWITCH.toISOString()]]);
     });
+});
+
+/**
+ * The invoice the run issues for the charge taking the offer booked, as the
+ * journal derived it.
+ */
+async function invoiceOfTheSwitch(account, { invoicing, subscriber }, priceNet) {
+    const charged = account.ledger.rows.filter(
+        (row) => row.amountNet > 0 && row.bookedAt >= SWITCH,
+    );
+    assert.equal(charged.length, 1, 'taking it booked one charge');
+    const [change] = charged;
+    const contract = await invoicing.aContract(subscriber, {
+        lineItems: [invoicedLine('plan', 'STANDARD', priceNet)],
+    });
+    invoicing.charge(contract, 'plan', {
+        origin: change.origin,
+        periodStart: change.periodStart,
+        periodEnd: change.periodEnd,
+        amountNet: change.amountNet,
+        bookedAt: change.bookedAt,
+        createdAt: change.bookedAt,
+    });
+    assert.deepEqual(await invoicing.run(new Date('2026-11-16T09:00:00.000Z')), {
+        issued: 1,
+        held: 0,
+        failed: 0,
+    });
+    return invoicing.store.invoices[0];
+}
+
+/**
+ * The invoice of the plan's period from `periodEnd`: the window the renewal
+ * opens there, as the application's job runs it, and the charge the journal
+ * derives for it.
+ */
+async function invoiceOfTheNextPeriod(account, { invoicing, subscriber }, periodEnd) {
+    Object.assign(account.subscription, computeNextPeriod(account.subscription, periodEnd));
+    await account.charge(periodEnd);
+    const charged = account.ledger.rows.filter(
+        (row) => row.source === 'plan' && row.periodStart.getTime() === periodEnd.getTime(),
+    );
+    assert.equal(charged.length, 1, 'the journal charged the next period');
+    const [next] = charged;
+    const contract = await invoicing.aContract(subscriber, {
+        lineItems: [invoicedLine('plan', 'STANDARD', next.amountNet)],
+    });
+    invoicing.charge(contract, 'plan', {
+        origin: next.origin,
+        periodStart: next.periodStart,
+        periodEnd: next.periodEnd,
+        amountNet: next.amountNet,
+        bookedAt: next.bookedAt,
+        createdAt: next.bookedAt,
+    });
+    assert.deepEqual(await invoicing.run(next.periodEnd), { issued: 1, held: 0, failed: 0 });
+    return invoicing.store.invoices[0];
+}
+
+/** The two answers, each with whether a retirement is told and how it is read. */
+const TERMS_READ = [
+    ['the offer', false, (tenant) => tenant.offer()],
+    ['the early switch', true, (tenant) => tenant.retirementTerms()],
+];
+
+const FAILING_ADAPTER = {
+    ...invoicingAdapter(),
+    decide() {
+        throw new Error('rate table unreadable');
+    },
+};
+
+describe('an offer and an early switch state the tax they are charged at', () => {
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    test('the gross an offer states is the gross of the invoice taking it is charged on, at the rate of the rest of the period: 3.00 at 19 % is 3.57', async (t) => {
+        // 16 % for a period ending after 1 December: a month from today would
+        // be charged at 16 %, the rest of November the switch charges at 19 %.
+        const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-01'));
+        const { offer, take, account } = await aTenant(t, {
+            addOns: [],
+            subscribers: tenant.invoicing.subscribers,
+        });
+
+        const terms = await offer();
+        await take([]);
+        const invoice = await invoiceOfTheSwitch(account, tenant, Number(V2_WITH_DMS.monthlyNet));
+
+        assert.deepEqual(terms.tax, { basis: 'decided', kind: 'standard', rate: 19 });
+        assert.deepEqual(terms.blockers, []);
+        assert.deepEqual([terms.dueNet, terms.dueGross], [3, 3.57]);
+        assert.deepEqual([invoice.totalNet, invoice.totalGross], [terms.dueNet, terms.dueGross]);
+    });
+
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    test('an offer that credits an add-on states the rate and no gross: the credit is on another invoice', async (t) => {
+        const tenant = await anInvoicedSubscriber();
+        // Dearer by 46 a month: what is left to pay after DMS is credited is
+        // more than nothing, and still no single invoice's gross.
+        const { offer } = await aTenant(t, {
+            offered: standard('pv-2', 2, 95, 950, ['DMS']),
+            subscribers: tenant.invoicing.subscribers,
+        });
+
+        const terms = await offer();
+
+        assert.equal(terms.addOnsEnding.length, 1);
+        assert.ok(terms.dueNet > 0, `due ${terms.dueNet}`);
+        assert.deepEqual(terms.tax, { basis: 'decided', kind: 'standard', rate: 19 });
+        assert.equal(terms.dueGross, null);
+    });
+
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    test('one that takes something away, charged nothing now, states the rate of its first period from the day it takes effect, and no gross', async (t) => {
+        // 16 % for a period ending after 16 December: the period from the end
+        // of the term, not a month from today and not the rest of November.
+        const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-16'));
+        const { offer } = await aTenant(t, {
+            offered: V2_TAKES_AWAY,
+            addOns: [],
+            subscribers: tenant.invoicing.subscribers,
+        });
+
+        const terms = await offer();
+
+        assert.equal(terms.class, 'takes-something-away');
+        assert.deepEqual(terms.tax, { basis: 'decided', kind: 'standard', rate: 16 });
+        assert.equal(terms.dueGross, null);
+    });
+
+    // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    test('an early switch to a retirement’s replacement states the rate of the next period, the first it is invoiced for, and no gross', async (t) => {
+        const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-16'));
+        const { retirementTerms } = await aTenant(t, {
+            retirement: true,
+            addOns: [],
+            subscribers: tenant.invoicing.subscribers,
+        });
+
+        const terms = await retirementTerms();
+
+        assert.deepEqual(terms.tax, { basis: 'decided', kind: 'standard', rate: 16 });
+        assert.deepEqual(terms.blockers, []);
+        assert.equal(terms.dueGross, null);
+    });
+
+    // A period opened afresh in the installation's zone would end a day before
+    // the subscription's own next period: on 30 December, at 19 %, where the
+    // invoice covers the period to 31 December, at 16 %.
+    for (const [calendar, window] of [
+        [
+            'billed on the 31st, whose period ends on 30 November',
+            {
+                periodStart: utc('2026-10-31'),
+                periodEnd: utc('2026-11-30'),
+                subscription: { billingAnchorDay: 31 },
+            },
+        ],
+        [
+            'counted in Berlin, where the installation counts in UTC',
+            {
+                periodStart: berlin('2026-11-01'),
+                periodEnd: berlin('2026-12-01'),
+                subscription: { billingAnchorDay: 1, billingTimeZone: 'Europe/Berlin' },
+            },
+        ],
+    ]) {
+        // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+        test(`an early switch states the rate of the invoice of the next period, on a subscription ${calendar}`, async (t) => {
+            const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-30'));
+            const { retirementTerms, account } = await aTenant(t, {
+                retirement: true,
+                addOns: [],
+                subscribers: tenant.invoicing.subscribers,
+                ...window,
+            });
+
+            const terms = await retirementTerms();
+            const invoice = await invoiceOfTheNextPeriod(account, tenant, window.periodEnd);
+
+            assert.deepEqual(
+                invoice.lines.map((one) => one.taxRate),
+                [16],
+            );
+            assert.deepEqual(terms.tax, { basis: 'decided', kind: 'standard', rate: 16 });
+        });
+    }
+
+    for (const [subscriber, details, refusal] of [
+        ['the adapter cannot treat', { country: 'FR' }, async () => unsupportedTaxCase()],
+        [
+            'whose invoice address has gaps',
+            { city: null },
+            () => incompleteAddressRefusal(['city']),
+        ],
+    ]) {
+        for (const [answer, retirement, read] of TERMS_READ) {
+            // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
+            test(`for a subscriber ${subscriber}, ${answer} names the refusal its contract would meet`, async (t) => {
+                const tenant = await anInvoicedSubscriber(invoicingAdapter(), details);
+                const terms = await read(
+                    await aTenant(t, {
+                        retirement,
+                        addOns: [],
+                        subscribers: tenant.invoicing.subscribers,
+                    }),
+                );
+
+                assert.equal(terms.tax.basis, 'undecided');
+                assert.deepEqual(terms.blockers, [(await refusal()).getResponse()]);
+                assert.equal(terms.dueGross, null);
+            });
+        }
+    }
+
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
+    test('an offer taken now in a trial ends in no contract: the refusal is stated and blocks nothing', async (t) => {
+        const tenant = await anInvoicedSubscriber(invoicingAdapter(), { country: 'FR' });
+        const { offer } = await aTenant(t, {
+            addOns: [],
+            charged: false,
+            subscription: { status: 'TRIAL', trialEndsAt: DECEMBER },
+            subscribers: tenant.invoicing.subscribers,
+        });
+
+        const terms = await offer();
+
+        assert.equal(terms.tax.refusal, 'A consumer outside Germany is not supported.');
+        assert.deepEqual(terms.blockers, []);
+    });
+
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
+    test('an adapter that fails, rather than refuses, fails the offer: it never says net alone', async (t) => {
+        const tenant = await anInvoicedSubscriber(FAILING_ADAPTER);
+        const { offer } = await aTenant(t, {
+            addOns: [],
+            subscribers: tenant.invoicing.subscribers,
+        });
+
+        await assert.rejects(() => offer(), /rate table unreadable/);
+    });
+
+    // @requirement SC-PRIC-112 — What would refuse a confirmation for its tax is said before the tenant confirms
+    test('an adapter that fails leaves the early switch without its tax, so the usage it rides on stays readable', async (t) => {
+        const tenant = await anInvoicedSubscriber(FAILING_ADAPTER);
+        const { retirementTerms } = await aTenant(t, {
+            retirement: true,
+            addOns: [],
+            subscribers: tenant.invoicing.subscribers,
+        });
+
+        const terms = await retirementTerms();
+
+        assert.notEqual(terms, null);
+        for (const field of ['tax', 'blockers', 'dueGross']) assert.equal(field in terms, false);
+    });
+
+    for (const [answer, retirement, read] of TERMS_READ) {
+        // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
+        test(`without a subscriber service, ${answer} states no tax`, async (t) => {
+            const terms = await read(await aTenant(t, { retirement, addOns: [] }));
+
+            assert.notEqual(terms, null);
+            for (const field of ['tax', 'blockers', 'dueGross'])
+                assert.equal(field in terms, false);
+        });
+    }
 });

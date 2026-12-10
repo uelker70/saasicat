@@ -47,6 +47,7 @@ import {
     type BundleRepository,
     type PlanCatalogSettings,
     type PlanRetirementSwitchTerms,
+    type QuotedTaxBlockersView,
     type RetirementSwitchResult,
     type RetirementSwitchTerms,
     type SelfServiceBlockedPlans,
@@ -93,6 +94,9 @@ import {
     SUBSCRIPTION_WRITE_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
 import { VersionRetirementService } from './version-retirement.service.js';
+import { SubscriberService } from '../subscriber/subscriber.service.js';
+import { nextTaxPeriodOnCalendar, shownTaxPeriod } from '../tax/tax-treatments.js';
+import { billingCalendarOf } from './billing-period.js';
 
 /** The switch a subscription could take now: the retirement it answers, and what it costs. */
 export interface OpenRetirementSwitch {
@@ -147,6 +151,15 @@ export class RetirementSwitchService {
         private readonly addOns: AddOnsBesideAChangeService | null = null,
         @Inject(CoveredAddOnEndService)
         private readonly addOnEnds: CoveredAddOnEndService | null = null,
+        // The tax the tenant's subscriber is charged, which the terms state
+        // beside the amounts. Provided with contracts (`contractFreeze`), and
+        // without them there is no subscriber to decide it for.
+        @Optional()
+        @Inject(SubscriberService)
+        private readonly subscribers: Pick<
+            SubscriberService,
+            'quotedTaxesFor' | 'refusalOfQuoted'
+        > | null = null,
     ) {}
 
     /** The switch the subscription could take now, or null where it can take none. */
@@ -174,7 +187,39 @@ export class RetirementSwitchService {
         const open = await this.openFor(sub, now);
         if (!open) return null;
         const addOns = await this.addOnsOfSwitching(tenantId, sub, open.notice, now);
-        return { ...open.terms, ...addOnsViewOf(addOns) };
+        return {
+            ...open.terms,
+            ...addOnsViewOf(addOns),
+            ...(await this.taxOfSwitching(tenantId, sub, now)),
+        };
+    }
+
+    /**
+     * The tax the replacement is charged at, and the refusal of the subscriber
+     * the switch's contract would meet — named before the tenant confirms.
+     * The switch charges nothing now (`SC-PRIC-062`), so no gross is due, and
+     * the rate is that of the next period, the first invoice after it: the
+     * switch keeps the window, so that period runs on its calendar. The
+     * terms ride on `GET billing/usage`, which stays readable where the
+     * adapter fails: the tax is left out then, and the failure logged.
+     */
+    private async taxOfSwitching(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        now: Date,
+    ): Promise<QuotedTaxBlockersView> {
+        const subscribers = this.subscribers;
+        if (!subscribers) return {};
+        const cycle = sub.billingCycle;
+        assertBillingCycle(cycle, `The subscription of tenant ${tenantId}`);
+        const [tax] = await subscribers.quotedTaxesFor({ tenantId }, [
+            sub.currentPeriodEnd
+                ? nextTaxPeriodOnCalendar(sub.currentPeriodEnd, cycle, billingCalendarOf(sub))
+                : shownTaxPeriod(now, cycle, installationZoneOf(this.settings)),
+        ]);
+        if (!tax) return {};
+        const refusal = subscribers.refusalOfQuoted(tax);
+        return { tax, blockers: refusal ? [refusal] : [], dueGross: null };
     }
 
     /**

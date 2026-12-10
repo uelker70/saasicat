@@ -8,6 +8,7 @@ import { classifyBundleVersionDiff, type BundleVersionFields } from './version-d
 import type { VersionChange } from './subscription.types.js';
 import type { WithDays } from './days-beside-moments.js';
 import type { AddOnsOfAChangeView } from './add-ons-a-change-ends.js';
+import type { QuotedTaxBlockersView } from './quoted-tax.js';
 
 /**
  * - `improvement` — nothing dearer in any rhythm, no feature missing, no quota
@@ -78,7 +79,8 @@ export interface VersionOfferView {
  * when it takes effect, and the run that makes it decides that afresh.
  * `GET billing/version-offer` answers with it.
  */
-export interface VersionOfferTerms extends VersionOfferView, AddOnsOfAChangeView {}
+export interface VersionOfferTerms
+    extends VersionOfferView, AddOnsOfAChangeView, QuotedTaxBlockersView {}
 
 /**
  * What taking an offer did: the version left and the one taken, and whether it

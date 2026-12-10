@@ -334,6 +334,9 @@ function aSubscriber(state) {
  * `paymentMethod` is the subscriber's one in use there, `usage` what the
  * tenant uses today, `successorFrom` the moment V4 succeeds V3 on sale, and
  * `bindsPlanVersion: false` makes the subscription write bind no version.
+ * `subscribers` is the subscriber service the preview states the tax from and
+ * the contract names, with `taxes` the rates it is concluded at; without, a
+ * subscriber the contract names and the file's rate.
  */
 export async function aTenantThatEnded({
     row = {},
@@ -343,6 +346,8 @@ export async function aTenantThatEnded({
     usage = {},
     successorFrom = null,
     bindsPlanVersion = true,
+    subscribers = null,
+    taxes = null,
 } = {}) {
     const ports = aDatabase();
     ports.holds = new LockingHolds();
@@ -387,7 +392,12 @@ export async function aTenantThatEnded({
         invalidate(tenantId);
     };
     const subscriber = aSubscriber(state);
-    const contracts = new SubscriptionContractService(ports.contracts, subscriber);
+    const contracts = new SubscriptionContractService(
+        ports.contracts,
+        subscribers ?? subscriber,
+        null,
+        taxes,
+    );
     const freeze = new SubscriptionContractFreezeService(
         catalogs,
         entitlements,
@@ -470,6 +480,7 @@ export async function aTenantThatEnded({
         { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) },
         { log: async (entry) => calls.audited.push(entry) },
         access,
+        subscribers,
     );
     service.onModuleInit();
     const subscriptionEnds = new SubscriptionEndService(

@@ -409,6 +409,7 @@ _Tested by:_
         - an app's own catalogue wins, in a language the platform does not ship
         - a code the app left untranslated still reads, from the shipped text
         - a code nobody has a text for falls back to the message the backend sent
+        - an address with gaps names the fields as the app's billing details do
 - `packages/ui-vue-tenant/tests/component/message-parts.test.ts`
     - a message becomes parts
         - the substituted date is the emphasised one
@@ -528,6 +529,7 @@ _Tested by:_
         - an app's own catalogue wins, in a language the platform does not ship
         - a code the app left untranslated still reads, from the shipped text
         - a code nobody has a text for falls back to the message the backend sent
+        - an address with gaps names the fields as the app's billing details do
 
 <!-- END proof -->
 

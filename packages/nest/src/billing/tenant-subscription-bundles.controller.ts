@@ -98,6 +98,7 @@ import { SubscriptionBundlesService } from './subscription-bundles.service.js';
 import { BundleVersionRetirementService } from './bundle-version-retirement.service.js';
 import { BundleRetirementSwitchService } from './bundle-retirement-switch.service.js';
 import { BundleVersionOfferService } from './bundle-version-offer.service.js';
+import { AddOnListTaxService } from './add-on-list-tax.service.js';
 import { BundleVersionSwitchService } from './bundle-version-switch.service.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
 import { AdminAuditService } from '../admin/admin-audit.service.js';
@@ -246,6 +247,11 @@ export function buildTenantSubscriptionBundlesController(
             // constructed directly.
             @Inject(AddOnsBesideAChangeService)
             private readonly addOnBookings: AddOnsBesideAChangeService | null = null,
+            // The tax beside each confirmation the list offers; none is
+            // stated where the module does not provide it.
+            @Optional()
+            @Inject(AddOnListTaxService)
+            private readonly listTaxes: AddOnListTaxService | null = null,
         ) {}
 
         /** The installation's zone, which every day handed out here is read in. */
@@ -275,8 +281,9 @@ export function buildTenantSubscriptionBundlesController(
             // (`SC-BUN-054`), and a newer version offered, where there is one
             // it could take (`SC-BUN-057`): the two stand side by side. A
             // booking whose cancellation is still to land says what undoing
-            // it ends and credits, as a booking's preview does.
-            return Promise.all(
+            // it ends and credits, as a booking's preview does. Each of the
+            // three states its tax, the subscriber read once for the list.
+            const rows = await Promise.all(
                 views.map(async (view) => {
                     const retirement =
                         told.find(
@@ -293,16 +300,25 @@ export function buildTenantSubscriptionBundlesController(
                         ? ((await this.bundleSwitches?.openFor(sub, view, now)) ?? null)
                         : null;
                     const offer = (await this.versionOffers?.offerFor(sub, view, now)) ?? null;
-                    return {
-                        ...withDays(view, SUBSCRIPTION_BUNDLE_MOMENTS, this.zone()),
-                        retirement:
-                            retirement && withDays(retirement, ['effectiveAt'], this.zone()),
-                        retirementSwitch,
-                        offer,
-                        reactivation: await this.reactivationOf(tenantId, sub, view, now),
-                    };
+                    const reactivation = await this.reactivationOf(tenantId, sub, view, now);
+                    return { booking: view, retirement, retirementSwitch, offer, reactivation };
                 }),
             );
+            const taxed = this.listTaxes
+                ? await this.listTaxes.withTaxes(tenantId, rows, {
+                      sub,
+                      now,
+                      planCycle: planCycleOf(sub),
+                      reactivationRefreezes:
+                          rows.some((row) => row.reactivation) &&
+                          (await this.refreezesContract(tenantId, sub, now)),
+                  })
+                : rows;
+            return taxed.map(({ booking, retirement, ...confirmations }) => ({
+                ...withDays(booking, SUBSCRIPTION_BUNDLE_MOMENTS, this.zone()),
+                retirement: retirement && withDays(retirement, ['effectiveAt'], this.zone()),
+                ...confirmations,
+            }));
         }
 
         /**
@@ -432,6 +448,12 @@ export function buildTenantSubscriptionBundlesController(
                 planFeatures: sub.planVersion.features,
                 billingCycle: planCycleOf(sub),
                 status: sub.status,
+                trialEndsAt: sub.trialEndsAt,
+                // Asked as the booking asks it: only a booking that writes a
+                // contract meets the tax adapter's refusal of the subscriber.
+                writesAContract: hasAdd
+                    ? await this.refreezesContract(tenantId, sub, new Date())
+                    : undefined,
                 startedAt: sub.startedAt,
                 currentPeriodStart: sub.currentPeriodStart,
                 currentPeriodEnd: sub.currentPeriodEnd,

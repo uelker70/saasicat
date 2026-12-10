@@ -8,8 +8,10 @@
 import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN } from '@saasicat/core';
 import type { SaLocale } from '@saasicat/ui-vue';
 import type { AddOnCreditsI18n } from './plan/add-on-credits.js';
+import type { TaxNoteI18n } from './plan/tax-note.js';
+import type { IssueSentenceI18n } from './refusal-of.js';
 
-export interface TenantPlanSectionI18n {
+export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     sectionTitle: string;
     sectionSubtitle: string;
     loading: string;
@@ -448,6 +450,12 @@ export interface TenantPlanSectionI18n {
     billingDetailsHeldBack: string;
     /** `{fields}` are the labels of the empty address fields. */
     billingDetailsMissing: string;
+    /**
+     * In place of `SUBSCRIBER_IDENTITY_INCOMPLETE` beside a confirmation:
+     * `{fields}` are the labels of the empty address fields, `{section}` is
+     * `billingDetailsTitle`, where they are added.
+     */
+    billingAddressIncomplete: string;
     /** `{reason}` is the tax adapter's own sentence. */
     billingDetailsTaxRefusal: string;
     /** In place of a tax identifier the subscriber has none of. */
@@ -656,14 +664,14 @@ export interface TenantPlanSectionI18n {
     returnPlansLoadFailed: string;
     /** No plan is offered to come back on. */
     returnNoPlans: string;
-    /**
-     * One period of the new contract: `{net}` and `{gross}` as the application
-     * writes amounts, `{unit}` the period's word beside a net price, `{vatRate}`
-     * the rate in percent.
-     */
-    returnPriceGross: string;
-    /** As `returnPriceGross`, where the installation keeps no contract to say the tax: `{net} {unit}`. */
+    /** One period of the new contract, or of the catalogue's plan: `{net} {unit}`, `{unit}` the period's word beside a net price. */
     returnPriceNet: string;
+    /**
+     * Beneath it, the same period with its tax, where the contract adds a rate
+     * above 0: `{gross}` as the application writes amounts, `{per}` the
+     * period's word beside an amount.
+     */
+    returnPriceWithTax: string;
     /** The first period, from its first day, `{start}`, to and including its last, `{end}`. */
     returnPeriod: string;
     /** The days of notice a cancellation of the new subscription is owed: `{days}`. */
@@ -700,6 +708,21 @@ export interface TenantPlanSectionI18n {
 
 /** German default strings — apps can override them selectively. */
 export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
+    taxNoteByKind: {
+        standard: 'Alle Beträge sind Nettobeträge, zuzüglich {rate} % Umsatzsteuer.',
+        reduced: 'Alle Beträge sind Nettobeträge, zuzüglich {rate} % Umsatzsteuer.',
+        exempt: 'Die Leistung ist von der Umsatzsteuer befreit; es wird keine Umsatzsteuer berechnet.',
+        'reverse-charge':
+            'Alle Beträge sind Nettobeträge. Die Umsatzsteuer schulden Sie als Leistungsempfänger (Reverse Charge).',
+        'not-taxable':
+            'Alle Beträge sind Nettobeträge. Die Leistung ist im Land des Anbieters nicht steuerbar; es wird keine Umsatzsteuer berechnet.',
+        'small-business':
+            'Es wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung); die Beträge sind Endbeträge.',
+    },
+    taxNoteNet: 'Alle Beträge sind Nettobeträge.',
+    taxNoteDetailsMissing:
+        'Alle Beträge sind Nettobeträge. Welche Umsatzsteuer hinzukommt, steht fest, sobald Ihre Rechnungsangaben vollständig sind.',
+    taxNoteDueGross: 'Heute fällig mit Umsatzsteuer: {gross}',
     sectionTitle: 'Paket & Verbrauch',
     sectionSubtitle: 'Aktuelles Paket, Verbrauch und Bundles.',
     loading: 'Lade …',
@@ -1056,6 +1079,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     billingDetailsHeldBack:
         'Ein neuer Vertrag – etwa für einen Planwechsel – ist so noch nicht möglich.',
     billingDetailsMissing: 'Bitte ergänzen Sie: {fields}.',
+    billingAddressIncomplete:
+        'Ihre Rechnungsadresse ist noch nicht vollständig. Bitte ergänzen Sie unter „{section}“: {fields}.',
     billingDetailsTaxRefusal:
         'Für Ihren Fall können wir die Umsatzsteuer noch nicht berechnen ({reason}). Bitte melden Sie sich bei uns.',
     billingDetailsNotStated: 'nicht angegeben',
@@ -1165,8 +1190,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Wählen Sie einen Plan und einen Abrechnungsrhythmus. Das neue Abonnement gilt zu den heutigen Preisen und Bedingungen.',
     returnPlansLoadFailed: 'Die Pläne konnten nicht geladen werden.',
     returnNoPlans: 'Hier lässt sich derzeit kein Plan abonnieren.',
-    returnPriceGross: '{net} {unit}, {gross} inkl. {vatRate} % USt.',
     returnPriceNet: '{net} {unit}',
+    returnPriceWithTax: 'Mit Umsatzsteuer: {gross} {per}',
     returnPeriod: 'Beginnt am {start}; der erste Zeitraum läuft bis einschließlich {end}.',
     returnNotice: 'Kündbar zum Ende eines Zeitraums mit einer Frist von {days} Tagen.',
     returnNoNotice: 'Kündbar zum Ende jedes Zeitraums.',
@@ -1183,6 +1208,20 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
 
 /** English default strings — mirror of {@link DEFAULT_I18N_DE}. */
 export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
+    taxNoteByKind: {
+        standard: 'All amounts are net, plus {rate} % VAT.',
+        reduced: 'All amounts are net, plus {rate} % VAT.',
+        exempt: 'The service is exempt from VAT; no VAT is charged.',
+        'reverse-charge':
+            'All amounts are net. As the recipient, you owe the VAT (reverse charge).',
+        'not-taxable':
+            'All amounts are net. The service is not taxable where it is provided from; no VAT is charged.',
+        'small-business': 'No VAT is charged (small business scheme); the amounts are final.',
+    },
+    taxNoteNet: 'All amounts are net.',
+    taxNoteDetailsMissing:
+        'All amounts are net. Which VAT is added is settled once your billing details are complete.',
+    taxNoteDueGross: 'Due today including VAT: {gross}',
     sectionTitle: 'Plan & usage',
     sectionSubtitle: 'Current plan, usage and bundles.',
     loading: 'Loading …',
@@ -1538,6 +1577,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     billingDetailsHeldBack:
         'A new contract – for a plan change, say – is not possible like this yet.',
     billingDetailsMissing: 'Please add: {fields}.',
+    billingAddressIncomplete:
+        'Your billing address is not complete yet. Please add under “{section}”: {fields}.',
     billingDetailsTaxRefusal:
         'We cannot work out the VAT for your case yet ({reason}). Please get in touch with us.',
     billingDetailsNotStated: 'not stated',
@@ -1643,8 +1684,8 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
         "Choose a plan and a billing rhythm. The new subscription runs on today's prices and terms.",
     returnPlansLoadFailed: 'The plans could not be loaded.',
     returnNoPlans: 'No plan can be subscribed to here at the moment.',
-    returnPriceGross: '{net} {unit}, {gross} including {vatRate} % VAT',
     returnPriceNet: '{net} {unit}',
+    returnPriceWithTax: 'Including VAT: {gross} {per}',
     returnPeriod: 'Starts on {start}; the first period runs to the end of {end}.',
     returnNotice: "Can be cancelled to the end of a period with {days} days' notice.",
     returnNoNotice: 'Can be cancelled to the end of any period.',
@@ -1670,7 +1711,7 @@ export function defaultTenantPlanSectionI18n(locale: SaLocale): TenantPlanSectio
  * the wizard's own template reads `i18n.stepChoose` rather than
  * `i18n.wizardStepChoose`.
  */
-export interface PlanChangeWizardI18n {
+export interface PlanChangeWizardI18n extends TaxNoteI18n, IssueSentenceI18n {
     title: string;
     close: string;
     currentLabel: string;
@@ -1850,6 +1891,19 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         addOnOverlaps: i18n.addOnOverlaps,
         addOnDueAfterCredit: i18n.addOnDueAfterCredit,
         addOnCreditedToAccount: i18n.addOnCreditedToAccount,
+        taxNoteByKind: i18n.taxNoteByKind,
+        taxNoteNet: i18n.taxNoteNet,
+        taxNoteDetailsMissing: i18n.taxNoteDetailsMissing,
+        taxNoteDueGross: i18n.taxNoteDueGross,
         issueMessages: i18n.issueMessages,
+        billingDetailsTitle: i18n.billingDetailsTitle,
+        billingAddressIncomplete: i18n.billingAddressIncomplete,
+        billingDetailsTaxRefusal: i18n.billingDetailsTaxRefusal,
+        billingDetailsAddressLine1: i18n.billingDetailsAddressLine1,
+        billingDetailsAddressLine2: i18n.billingDetailsAddressLine2,
+        billingDetailsPostalCode: i18n.billingDetailsPostalCode,
+        billingDetailsCity: i18n.billingDetailsCity,
+        billingDetailsCountry: i18n.billingDetailsCountry,
+        billingDetailsInvoiceEmail: i18n.billingDetailsInvoiceEmail,
     };
 }

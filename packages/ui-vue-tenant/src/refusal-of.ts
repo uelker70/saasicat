@@ -1,7 +1,38 @@
-import { resolveErrorMessage, writeDayParams, type ResolvableErrorBody } from '@saasicat/core';
+import {
+    resolveErrorMessage,
+    SUBSCRIBER_ERROR_CODES,
+    TAX_ERROR_CODES,
+    writeDayParams,
+    type ResolvableErrorBody,
+} from '@saasicat/core';
 import type { PlanChangePreviewIssueShape } from '@saasicat/ui-vue';
 
 import { writeDay } from './day-as-instant.js';
+import { messageText } from './message-parts.js';
+import {
+    billingFieldNamed,
+    type BillingContactLabelsI18n,
+} from './tenant-billing-section/billing-contact-labels.js';
+
+/**
+ * The strings a refusal or a blocker is said in: the catalogue keyed by code,
+ * and the tenant's own sentences for the two reasons only the tenant's billing
+ * details can remove — said as the billing details card says them, its fields
+ * by the card's names, where the catalogue's sentence is the operator's.
+ */
+export interface IssueSentenceI18n extends BillingContactLabelsI18n {
+    /** Keyed by error code; see `TenantPlanSectionI18n.issueMessages`. */
+    issueMessages: Partial<Record<string, string>>;
+    /** The heading of the billing details card, where the missing fields are added. */
+    billingDetailsTitle: string;
+    /**
+     * In place of `SUBSCRIBER_IDENTITY_INCOMPLETE`: `{fields}` are the card's
+     * labels of the empty address fields, `{section}` the card's heading.
+     */
+    billingAddressIncomplete: string;
+    /** `{reason}` is the tax adapter's own sentence; also in place of `TAX_TREATMENT_NOT_SUPPORTED`. */
+    billingDetailsTaxRefusal: string;
+}
 
 /**
  * The coded body a refused request carried, where it carried one — with the
@@ -24,15 +55,16 @@ export function refusalOf(err: unknown): (ResolvableErrorBody & Record<string, u
  */
 export function refusalMessage(
     err: unknown,
-    messages: Partial<Record<string, string>>,
+    i18n: IssueSentenceI18n,
     formatDate: (iso: string) => string,
 ): string {
     const body = refusalOf(err);
     const resolved = body
-        ? resolveErrorMessage(
+        ? (tenantsOwnSentence(body.code, body.params, i18n) ??
+          resolveErrorMessage(
               { ...body, params: daysWritten(body.params, body.dayParams, formatDate) },
-              messages,
-          )
+              i18n.issueMessages,
+          ))
         : '';
     if (resolved) return resolved;
     return err instanceof Error ? err.message : String(err);
@@ -53,10 +85,11 @@ export function refusalBlockersOf(err: unknown): PlanChangePreviewIssueShape[] {
         const message = 'message' in entry ? entry.message : undefined;
         if (typeof code !== 'string' || typeof message !== 'string') return [];
         const given = 'params' in entry ? entry.params : undefined;
-        const params: Record<string, string | number> = {};
+        const params: Record<string, string | number | readonly string[]> = {};
         if (typeof given === 'object' && given !== null) {
             for (const [name, value] of Object.entries(given)) {
                 if (typeof value === 'string' || typeof value === 'number') params[name] = value;
+                else if (isListOfText(value)) params[name] = value;
             }
         }
         const named = 'dayParams' in entry ? entry.dayParams : undefined;
@@ -76,17 +109,52 @@ export function refusalBlockersOf(err: unknown): PlanChangePreviewIssueShape[] {
  */
 export function issueSentence(
     issue: PlanChangePreviewIssueShape,
-    messages: Partial<Record<string, string>>,
+    i18n: IssueSentenceI18n,
     formatDate: (iso: string) => string,
 ): string {
-    return resolveErrorMessage(
-        {
-            code: issue.code,
-            message: issue.message,
-            params: daysWritten(issue.params, issue.dayParams, formatDate),
-        },
-        messages,
+    return (
+        tenantsOwnSentence(issue.code, issue.params, i18n) ??
+        resolveErrorMessage(
+            {
+                code: issue.code,
+                message: issue.message,
+                params: daysWritten(issue.params, issue.dayParams, formatDate),
+            },
+            i18n.issueMessages,
+        )
     );
+}
+
+/**
+ * The tenant's own sentence for a reason its billing details remove — the
+ * empty address fields by the card's names and where to add them, or the tax
+ * adapter's refusal as the card says it —; `null` for every other code, and
+ * where the values that sentence names are not there to name.
+ */
+function tenantsOwnSentence(
+    code: unknown,
+    params: unknown,
+    i18n: IssueSentenceI18n,
+): string | null {
+    const given = typeof params === 'object' && params !== null ? params : {};
+    if (code === SUBSCRIBER_ERROR_CODES.SUBSCRIBER_IDENTITY_INCOMPLETE) {
+        const missing = 'missing' in given ? given.missing : undefined;
+        if (!isListOfText(missing) || missing.length === 0) return null;
+        return messageText(i18n.billingAddressIncomplete, {
+            section: i18n.billingDetailsTitle,
+            fields: missing.map((name) => billingFieldNamed(name, i18n)).join(', '),
+        });
+    }
+    if (code === TAX_ERROR_CODES.TAX_TREATMENT_NOT_SUPPORTED) {
+        const reason = 'reason' in given ? given.reason : undefined;
+        if (typeof reason !== 'string') return null;
+        return messageText(i18n.billingDetailsTaxRefusal, { reason });
+    }
+    return null;
+}
+
+function isListOfText(value: unknown): value is readonly string[] {
+    return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
 }
 
 /** `params` with each value `dayParams` names written as the application writes a day. */

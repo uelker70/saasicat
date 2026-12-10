@@ -37,6 +37,7 @@ import type {
     PlanCatalogSettings,
     PlanRepository,
     PlanVersionRow,
+    QuotedTaxBlockersView,
     SubscriptionContractRepository,
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
@@ -54,6 +55,8 @@ import {
 } from '@saasicat/core';
 
 import { PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
+import { SubscriberService } from '../subscriber/subscriber.service.js';
+import { shownTaxPeriod, type TaxPeriod } from '../tax/tax-treatments.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
 import {
@@ -126,6 +129,15 @@ export class VersionOfferService {
         @Optional()
         @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
         private readonly contracts: SubscriptionContractRepository | null = null,
+        // The tax the tenant's subscriber is charged, which the terms state
+        // beside the amounts. Provided with contracts (`contractFreeze`), and
+        // without them there is no subscriber to decide it for.
+        @Optional()
+        @Inject(SubscriberService)
+        private readonly subscribers: Pick<
+            SubscriberService,
+            'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
+        > | null = null,
     ) {}
 
     /**
@@ -149,7 +161,47 @@ export class VersionOfferService {
     ): Promise<VersionOfferWithDays | null> {
         const offer = await this.offerForSubscription(sub, now);
         if (!offer) return null;
-        return { ...offer, ...addOnsViewOf(await this.addOnsOfTaking(tenantId, sub, offer, now)) };
+        const addOns = await this.addOnsOfTaking(tenantId, sub, offer, now);
+        return {
+            ...offer,
+            ...addOnsViewOf(addOns),
+            ...(await this.taxOfTaking(tenantId, sub, offer, addOns, now)),
+        };
+    }
+
+    /**
+     * The tax taking `offer` is charged at, over the period its invoice
+     * covers, and the refusal of the subscriber its contract would meet —
+     * named here, before the tenant confirms. A switch made now in a trial
+     * ends in no contract, and nothing refuses it. Its gross where what it
+     * charges now is one invoice: none with a credit beside it.
+     */
+    private async taxOfTaking(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        offer: VersionOfferView,
+        addOns: AddOnsOfAPlanChange,
+        now: Date,
+    ): Promise<QuotedTaxBlockersView> {
+        const subscribers = this.subscribers;
+        if (!subscribers) return {};
+        const cycle = sub.billingCycle;
+        assertBillingCycle(cycle, `The subscription of tenant ${tenantId}`);
+        const tax = await subscribers.quotedTaxFor(
+            { tenantId },
+            taxPeriodOfTaking(sub, offer, { now, cycle, zone: installationZoneOf(this.settings) }),
+        );
+        const writesAContract = offer.class === 'takes-something-away' || sub.status !== 'TRIAL';
+        const refusal = writesAContract ? subscribers.refusalOfQuoted(tax) : null;
+        const blockers = refusal ? [refusal] : [];
+        return {
+            tax,
+            blockers,
+            dueGross:
+                blockers.length === 0 && addOns.addOnsEnding.length === 0
+                    ? subscribers.grossOfOneInvoice(tax, addOns.dueNet)
+                    : null,
+        };
     }
 
     /**
@@ -330,4 +382,25 @@ export class VersionOfferService {
         if (!offeredRow || offeredRow.planId !== sub.plan) return null;
         return { boundRow, offeredRow };
     }
+}
+
+/**
+ * The period the invoice for taking `offer` covers, which its rate is decided
+ * over: for a switch made now inside a paid period, the rest of that period,
+ * which its charge covers (`chargeOfSwitching`); otherwise the first period
+ * charged at the version offered — from the day it takes effect, from the end
+ * of a trial, or from now before a first period.
+ */
+function taxPeriodOfTaking(
+    sub: SubscriptionUsageRecord,
+    offer: VersionOfferView,
+    at: { now: Date; cycle: BillingCycle; zone: string },
+): TaxPeriod {
+    const { now, cycle, zone } = at;
+    if (offer.class === 'takes-something-away') {
+        return shownTaxPeriod(new Date(offer.takesEffectAt), cycle, zone);
+    }
+    if (sub.status === 'TRIAL') return shownTaxPeriod(sub.trialEndsAt ?? now, cycle, zone);
+    if (sub.currentPeriodEnd !== null) return { from: now, until: sub.currentPeriodEnd };
+    return shownTaxPeriod(now, cycle, zone);
 }

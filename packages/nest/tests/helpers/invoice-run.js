@@ -87,6 +87,50 @@ export function invoicingAdapter({
     };
 }
 
+/**
+ * The test adapter, at 16 % in Germany for a period whose last day in Berlin
+ * is after `day`: a rate that depends on the period asked about, as tax-de's
+ * depends on the period's last day.
+ */
+export function aRateCutAfter(day, adapter = invoicingAdapter()) {
+    const lastDay = (period) =>
+        new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Europe/Berlin',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).format(new Date(period.until.getTime() - 1));
+    return {
+        ...adapter,
+        decide(request) {
+            const decision = adapter.decide(request);
+            if (!decision.supported || decision.treatment.kind !== 'standard') return decision;
+            const rate = lastDay(request.period) > day ? 16 : 19;
+            return { supported: true, treatment: { ...decision.treatment, rate } };
+        },
+    };
+}
+
+/**
+ * The subscriber of `tenantId`, in Germany unless `details` says otherwise, in
+ * an installation that invoices with `adapter`: the subscribers a preview
+ * states the tax from, and the run that invoices what the change charges.
+ * Created without the adapter, as an operator's import may have, so `details`
+ * can leave gaps in the address.
+ */
+export async function anInvoicedSubscriber(
+    adapter = invoicingAdapter(),
+    details = {},
+    tenantId = 't1',
+) {
+    const invoicing = anInvoicingInstallation({ adapter });
+    const subscriber = await new SubscriberService(
+        invoicing.subscriberRepository,
+        invoicing.settings,
+    ).createForTenant(tenantId, { legalName: `Customer of ${tenantId}`, ...ADDRESS, ...details });
+    return { invoicing, subscriber };
+}
+
 /** A contract line as the freeze writes it. */
 export function line(kind, sourceKey, priceNet, title = sourceKey) {
     return {

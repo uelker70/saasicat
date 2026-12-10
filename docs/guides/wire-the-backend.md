@@ -1243,9 +1243,11 @@ longer value it lets through meets the platform's refusal after your own record 
 
 With an adapter, a contract names its subscriber only with the whole address an invoice names —
 street and number, postal code, city and country. Every way a contract comes about refuses a
-subscriber without it, naming the empty fields: `422 SUBSCRIBER_IDENTITY_INCOMPLETE`, `params.missing`.
-A sign-up always has it; a subscriber your application created another way — a backfill, a migration
-of existing tenants — gets it through `SubscriberService.changeContactOfTenant`.
+subscriber without it, naming the empty fields: `422 SUBSCRIBER_IDENTITY_INCOMPLETE`, `params.missing`
+— a plan change and an onboarding as `400 PLAN_CHANGE_BLOCKED` with that refusal among its
+`blockers` ([below](#what-a-tenant-is-told-before-it-confirms-an-amount)). A sign-up always has it;
+a subscriber your application created another way — a backfill, a migration of existing tenants —
+gets it through `SubscriberService.changeContactOfTenant`.
 `SubscriberService.readinessFor({ tenantId })` answers what holds a subscriber's next contract back,
 computed from the record and the adapter as they are then — the empty fields, and the adapter's
 sentence where it supports no treatment — and `null` without an adapter.
@@ -1288,6 +1290,54 @@ same in three steps — `SubscriberService.correctIdentity`, which writes only, 
 the correction, then `checkCorrectedVatId(correction)` outside any transaction — and checks the
 number held with `checkVatIdOf`. `SubscriberRecordPage` offers all of it; `TenantDetailPage` names
 the tenant's subscriber and leads into its record.
+
+### What a tenant is told before it confirms an amount
+
+Every amount a tenant confirms is net, and what comes on top depends on its subscriber: 19 % for a
+consumer in Germany, nothing but a sentence for a business elsewhere in the Union under the reverse
+charge, nothing at all under the small business scheme. So each answer the tenant reads before it
+confirms states the tax of its own subscriber (`SC-PRIC-110`), as a `tax` field (`QuotedTax` from
+`@saasicat/core`):
+
+- `{ basis: 'decided', kind, rate }` — the treatment the adapter decides over the period the invoice
+  for the amount will cover, with its rate in per cent, `0` for every kind that charges none;
+- `{ basis: 'file', rate }` — no adapter is bound, and the rate is `vatRate` from the file;
+- `{ basis: 'undecided', missing, refusal }` — the adapter decides nothing yet: the empty fields of
+  the address, or the adapter's sentence; both empty for a tenant with no subscriber.
+
+| the tenant confirms                    | where it reads `tax`                                                  | `dueGross` | `blockers`     |
+| -------------------------------------- | --------------------------------------------------------------------- | ---------- | -------------- |
+| a plan change                          | `POST billing/plan/preview`                                           | yes        | beside its own |
+| a booking                              | `POST billing/subscription-bundles/preview`                           | yes        | beside its own |
+| a newer version of the plan            | `GET billing/version-offer`                                           | yes        | yes            |
+| the early switch off a retired version | `GET billing/usage`, in `retirementSwitch`                            | `null`     | yes            |
+| an add-on's offer, its early switch    | `GET billing/subscription-bundles`, in `offer` and `retirementSwitch` | `null`     | yes            |
+| undoing an add-on's cancellation       | `GET billing/subscription-bundles`, in `reactivation`                 | `null`     | yes            |
+| coming back                            | `POST billing/subscription/return/preview`                            | —          | beside its own |
+
+`dueGross` is the gross of `dueNet` where confirming charges it at once as one invoice of its own —
+nothing set off against it, a treatment the adapter decided, a rate above 0 — and then the invoice
+totals the same to the cent; everywhere else it is `null`, since a credit beside it is an invoice of
+its own and a later charge is taxed on its own day (`SC-PRIC-111`). Where confirming writes a
+contract and the adapter decides, `blockers` names what that contract would be refused with —
+`SUBSCRIBER_IDENTITY_INCOMPLETE` with `params.missing`, an array, or `TAX_TREATMENT_NOT_SUPPORTED`
+with `adapter` and `reason` — before the tenant confirms (`SC-PRIC-112`). A plan change and an
+onboarding are then refused as `400 PLAN_CHANGE_BLOCKED` naming that blocker; the other routes meet
+the same code themselves, `422`, when they write their contract. The return preview answers it beside
+its other blockers, with `price: null`.
+
+An adapter that fails, rather than refuses, fails the previews, `GET billing/version-offer` and the
+return preview with it — they never say "net" instead. `GET billing/usage` and
+`GET billing/subscription-bundles` stay readable: the part whose tax could not be decided goes
+without `tax`, `dueGross` and `blockers`, and the failure is logged. Without contracts
+(`tenantBilling.contractFreeze` off) there is no subscriber to ask, and no answer carries the fields.
+
+`TenantPlanSection`, `PlanChangeWizard` and the return dialog of `@saasicat/ui-vue-tenant` say it
+once beneath the amounts, one sentence per treatment from their catalogue (`taxNoteByKind`,
+`taxNoteNet`, `taxNoteDetailsMissing`, `taxNoteDueGross`), keep the confirmation shut while a blocker
+stands, and word the two refusals as the billing details card does. **A checkout page of your own**
+reads `tax.basis` and `tax.kind`, not the rate alone: a "plus {rate} % VAT" built from `rate` says
+"plus 0 % VAT" for a reverse charge or a small business, where the invoice says something else.
 
 ### Joining a returning customer's subscriber
 
@@ -2806,7 +2856,11 @@ nothing to wire.
   period from now, `periodStart` and `periodEnd` with their days, the days of notice
   (`cancellationNoticeDays`), the deletion day it lifts (`deletesOn`), what stands in the way of the
   plan (`blockers`, as a plan change's preview lists them) and whether a payment method has to be
-  entered first (`paymentMethodRequired`). Where the tenant cannot come back it answers why,
+  entered first (`paymentMethodRequired`). It states the tax of the new contract, `tax`, and where
+  the adapter would refuse that contract, the refusal among the `blockers`, with `price: null`
+  ([what a tenant is told](#what-a-tenant-is-told-before-it-confirms-an-amount)). The dialog shows
+  the contract's gross per period only where `tax` adds a rate above 0. Where the tenant cannot
+  come back it answers why,
   `refusal`, and the deletion day. It writes nothing, and every user of the tenant may ask it.
 - **Coming back**, `POST billing/subscription/return`, takes the same two fields, the
   `planVersionId` the preview showed — as the plan route takes it, and required wherever your

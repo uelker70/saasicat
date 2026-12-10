@@ -107,6 +107,7 @@
                 <p class="sp-bundle-preview__note">
                     {{ i18n.bundlePreviewEndsWithPlanNote }}
                 </p>
+                <TaxNote :view="addPreview" :i18n="i18n" :format-currency="formatCurrency" />
             </section>
 
             <!-- Add preview: redundancy hint (AK-13) -->
@@ -190,6 +191,7 @@
 import { computed } from 'vue';
 import { addOnCreditsOnConfirmingI18n } from '../default-i18n.js';
 import AddOnCredits from '../plan/AddOnCredits.vue';
+import TaxNote from '../plan/TaxNote.vue';
 import { HINTS_THE_ADD_ON_LINES_SAY } from '../plan/add-on-credits.js';
 import { useTenantI18n } from '../tenant-i18n.js';
 import TenantButton from '../ui/TenantButton.vue';
@@ -286,7 +288,7 @@ function close() {
 // as well as code, since one code can come twice: a booking may meet two plans
 // it is set to move to.
 function issueText(issue: BundlePreviewIssueShape): string {
-    return issueSentence(issue, i18n.value.issueMessages, props.formatDate);
+    return issueSentence(issue, i18n.value, props.formatDate);
 }
 </script>
 

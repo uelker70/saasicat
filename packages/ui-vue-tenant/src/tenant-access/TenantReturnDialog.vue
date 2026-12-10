@@ -47,6 +47,13 @@
             </p>
             <template v-else-if="terms && lines">
                 <p v-if="lines.price" class="sp-return__price">{{ lines.price }}</p>
+                <p v-if="lines.gross" class="sp-return__line">{{ lines.gross }}</p>
+                <TaxNote
+                    v-if="lines.price"
+                    :view="terms"
+                    :i18n="i18n"
+                    :format-currency="formatCurrency"
+                />
                 <p class="sp-return__line">{{ lines.period }}</p>
                 <p class="sp-return__line">{{ lines.notice }}</p>
                 <p class="sp-return__line">{{ lines.deletion }} {{ lines.afterwards }}</p>
@@ -58,7 +65,7 @@
                             v-for="(blocker, index) in terms.blockers"
                             :key="`${blocker.code}:${index}`"
                         >
-                            {{ issueSentence(blocker, i18n.issueMessages, formatDate) }}
+                            {{ issueSentence(blocker, i18n, formatDate) }}
                         </li>
                     </ul>
                 </div>
@@ -82,7 +89,7 @@
                             v-for="(blocker, index) in submitBlockers"
                             :key="`${blocker.code}:${index}`"
                         >
-                            {{ issueSentence(blocker, i18n.issueMessages, formatDate) }}
+                            {{ issueSentence(blocker, i18n, formatDate) }}
                         </li>
                     </ul>
                 </div>
@@ -123,6 +130,7 @@ import { computed, ref, watch } from 'vue';
 import { defaultQuotaValue } from '../plan/quota-value.js';
 import PlanCycleToggle from '../plan/PlanCycleToggle.vue';
 import PlanGrid from '../plan/PlanGrid.vue';
+import TaxNote from '../plan/TaxNote.vue';
 import { issueSentence, refusalMessage } from '../refusal-of.js';
 import { useTenantI18n } from '../tenant-i18n.js';
 import TenantPaymentMethodCard from '../TenantPaymentMethodCard.vue';
@@ -232,7 +240,6 @@ const lines = computed(() => {
         {
             formatDate: props.formatDate,
             formatCurrency: props.formatCurrency,
-            intlLocale: intlLocale.value,
         },
     );
 });
@@ -307,7 +314,7 @@ async function ask(): Promise<void> {
         if (question === latestQuestion) preview.value = answered;
     } catch (err) {
         if (question !== latestQuestion) return;
-        previewError.value = refusalMessage(err, i18n.value.issueMessages, props.formatDate);
+        previewError.value = refusalMessage(err, i18n.value, props.formatDate);
     } finally {
         if (question === latestQuestion) previewLoading.value = false;
     }

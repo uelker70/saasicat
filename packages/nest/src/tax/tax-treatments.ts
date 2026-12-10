@@ -18,7 +18,11 @@ import {
     type VatIdCheckOutcome,
 } from '@saasicat/core';
 
-import { initialPeriodWindow } from '../billing/billing-period.js';
+import {
+    initialPeriodWindow,
+    periodEndAfter,
+    type BillingCalendar,
+} from '../billing/billing-period.js';
 import { codedError } from '../errors/coded-error.js';
 
 /** The period a charge covers: from `from` up to `until`, which is the first moment after it. */
@@ -65,13 +69,39 @@ function billingCycleOf(rhythm: TaxRhythm): BillingCycle {
 }
 
 /**
- * The first period of `cycle` from `asOf`: what a price shown at `asOf` would
- * first charge, counted in `timeZone` — the installation's, which a window
- * opened then would be counted in (`initialPeriodWindow`).
+ * The first period of `cycle` from `asOf` in a window opened then: what a
+ * price shown at `asOf` would first charge, counted in `timeZone` — the
+ * installation's, which a window opened then would be counted in
+ * (`initialPeriodWindow`). Right where a window is opened at `asOf`: the first
+ * paid one at the end of a trial, the one a scheduled change or a longer
+ * rhythm opens, a new contract. A period that follows on from a window
+ * already running is `nextTaxPeriodOnCalendar`.
  */
 export function shownTaxPeriod(asOf: Date, cycle: TaxRhythm, timeZone: string): TaxPeriod {
     const { start, end } = initialPeriodWindow(asOf, billingCycleOf(cycle), timeZone);
     return { from: start, until: end };
+}
+
+/**
+ * The period of `cycle` from `periodEnd`, a boundary of a window already
+ * running, on that window's own `calendar` (`billingCalendarOf`): the period
+ * the renewal of a subscription (`computeNextPeriod`) and of a booking
+ * (`computeNextBundlePeriod`) open there, and so the one the next invoice is
+ * decided over. Not a window opened afresh: that would read the day of a
+ * boundary a short month has clamped and count it in the zone the
+ * installation reads its days in now, so a subscription billed on the 31st
+ * whose period ends on 28 February would be quoted a period to 28 March while
+ * its invoice covers one to 31 March.
+ */
+export function nextTaxPeriodOnCalendar(
+    periodEnd: Date,
+    cycle: TaxRhythm,
+    calendar: BillingCalendar,
+): TaxPeriod {
+    return {
+        from: periodEnd,
+        until: periodEndAfter(periodEnd, billingCycleOf(cycle), periodEnd, calendar),
+    };
 }
 
 /**
@@ -237,11 +267,22 @@ export function taxRefusalOf(
         taxes.decide(origin, period);
         return null;
     } catch (error) {
-        if (!isTaxNotSupported(error)) throw error;
-        const response = (error as HttpException).getResponse() as {
-            params?: { reason?: unknown };
-        };
-        const reason = response.params?.reason;
-        return typeof reason === 'string' ? reason : '';
+        const refusal = taxRefusalIn(error);
+        if (refusal === null) throw error;
+        return refusal;
     }
+}
+
+/**
+ * The adapter's sentence where `error` is its refusal of a case
+ * (`TaxTreatments.decide`), or `null` for any other error.
+ */
+export function taxRefusalIn(error: unknown): string | null {
+    if (!isTaxNotSupported(error)) return null;
+    // SAFETY: `isTaxNotSupported` is true only for an `HttpException`.
+    const response = (error as HttpException).getResponse() as {
+        params?: { reason?: unknown };
+    };
+    const reason = response.params?.reason;
+    return typeof reason === 'string' ? reason : '';
 }
