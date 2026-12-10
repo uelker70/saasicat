@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import {
     SubscriptionBundlePreviewService,
     SubscriptionBundlesService,
-    buildTenantSubscriptionBundlesController,
     resolveBundleCancelEffectiveAt,
 } from '../dist/billing/index.js';
+import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 
 // A bundle hangs off the subscription that pays for it.
 //
@@ -46,7 +46,6 @@ const ENDED = subscription({
 const NOTHING_AHEAD = { of: async () => [] };
 
 function controllerFor(sub) {
-    const Ctrl = buildTenantSubscriptionBundlesController();
     const calls = { added: 0, previewed: 0, reactivated: 0, listed: 0, cancelled: 0, frozen: [] };
     const service = {
         addBundleToSubscription: async (input) => {
@@ -73,21 +72,20 @@ function controllerFor(sub) {
         },
         previewCancel: async () => ({ ok: true }),
     };
-    const ctrl = new Ctrl(
+    const ctrl = subscriptionBundleRoutes({
         service,
         previewService,
-        { findForTenant: async () => sub },
-        (req) => req.user?.tenantId ?? null,
-        {
+        subscriptionUsage: { findForTenant: async () => sub },
+        tenantIdResolver: (req) => req.user?.tenantId ?? null,
+        contractFreeze: {
             async assertPartyFor() {},
             async freezeOnPlanChange(tenantId, plan, cycle, effectiveFrom, endsAt) {
                 calls.frozen.push({ effectiveFrom, endsAt });
             },
             async endOnCancellation() {},
         },
-        null,
-        NOTHING_AHEAD,
-    );
+        plansAhead: NOTHING_AHEAD,
+    });
     return { ctrl, calls };
 }
 

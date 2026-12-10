@@ -6919,7 +6919,7 @@ blocker (`SC-PRIC-112`). The fields, where each stands, and what a failing adapt
 | `SubscriberService`                                                                                                                                  | `+ quotedTaxFor`, `quotedTaxesFor`, `grossOfOneInvoice`, `refusalOfQuoted`                                                                                                           |
 | `@saasicat/nest/billing`                                                                                                                             | `+ AddOnListTaxService`, `AddOnListRow`, `AddOnListRowTaxed`; `SubscriptionBundlePreviewContext` `+ trialEndsAt?`, `writesAContract?`                                                |
 | `new PlanChangePreviewService(…)`, `SubscriptionBundlePreviewService`, `VersionOfferService`, `RetirementSwitchService`, `SubscriptionReturnService` | an optional last argument, `SubscriberService`; without it no answer states the tax                                                                                                  |
-| the controller `buildTenantSubscriptionBundlesController` builds                                                                                     | an optional last argument, `AddOnListTaxService`; without it the rows state no tax                                                                                                   |
+| the controller `buildTenantSubscriptionBundlesController` builds                                                                                     | an optional argument before the `BookingLock`, `AddOnListTaxService`; without it the rows state no tax                                                                               |
 | `@saasicat/ui-vue`                                                                                                                                   | `+ VersionOfferShape`, which `loadVersionOffer` answers; `PlanChangePreviewShape`, `BundleAddPreviewShape`, `SubscriptionReturnTermsShape` and the row shapes carry the fields above |
 | `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                                                  | `+ taxNoteByKind` (six kinds), `taxNoteNet`, `taxNoteDetailsMissing`, `taxNoteDueGross`, `billingAddressIncomplete`, `returnPriceWithTax`; `returnPriceGross` is gone                |
 | `PlanChangeWizardI18n`                                                                                                                               | `+` the four `taxNote*` keys, `billingDetailsTitle`, `billingAddressIncomplete`, `billingDetailsTaxRefusal` and the six `billingDetails*` field names                                |
@@ -6959,6 +6959,75 @@ blocker (`SC-PRIC-112`). The fields, where each stands, and what a failing adapt
 - **No codemod step**: nothing here is mechanical — which code your page checks, how it words a
   kind of tax and what your catalogue says are yours to decide, and the compiler names the
   signatures and the keys.
+
+### An add-on booking and the conclusion of an offer take one lock
+
+A tenant opened the Reports add-on in one tab and, in another, concluded a checkout offer for
+Business, which includes reports. Where the booking landed while the conclusion was being written,
+the conclusion did not see it: the tenant could pay for reports twice, or keep an add-on its new
+contract does not name. Now an add-on booking, the withdrawal of a cancellation and the
+conclusion of a checkout offer take the same lock on the tenant's subscription, and whichever comes
+second reads what the first wrote: the conclusion is refused with `CHECKOUT_OFFER_CHANGED` as
+before, and the booking is decided again against the plan just concluded (`SC-BUN-083`). The runs
+that end an add-on on its date — a switch taken for the end of its term, a retired version's move —
+end it only while it still stands on the version and the switch they read it on (`SC-BUN-084`). The
+lock lets a write through that only refers to the subscription (`SC-COMP-022`). What each store has
+to guarantee:
+[Transactional invariants](../explanation/data-model.md#transactional-invariants-what-adapters-must-guarantee),
+27 and 28.
+
+| before                                                                                           | after                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST billing/subscription-bundles`, `POST billing/subscription-bundles/:id/reactivate`          | decided, then written under the lock; decided again where the subscription or the add-ons running moved meanwhile, and after `BOOKING_ATTEMPTS` decisions that each found it moved `409 SUBSCRIPTION_CHANGED`, nothing written |
+| `findByTenantIdLocked` in the shipped adapters                                                   | `SELECT … FOR NO KEY UPDATE` instead of `FOR UPDATE`                                                                                                                                                                           |
+| `SubscriptionBundleRepository.add(data)`, `reactivate(id)`, `findById(id)`                       | `+ tx?: TransactionContext`, written and read on it                                                                                                                                                                            |
+| `CancelSubscriptionBundleData`, `EndNowInput`                                                    | `+ whileOn?: BookingVersionRead`, a condition of the write                                                                                                                                                                     |
+| `SubscriptionBundleRepository.cancel` on a booking that stands elsewhere than `whileOn`          | throws `subscriptionBundleMovedMeanwhile` (`SUBSCRIPTION_BUNDLE_VERSION_MOVED`, `{ subscriptionBundleId }`)                                                                                                                    |
+| `@saasicat/core`                                                                                 | `+ BookingVersionRead`, `bookingIsStillOn`, `subscriptionBundleMovedMeanwhile`, `SUBSCRIPTION_BUNDLE_VERSION_MOVED`                                                                                                            |
+| `@saasicat/nest/billing`                                                                         | `+ BookingLock`, `BOOKING_ATTEMPTS`; `addBundleToSubscription` and `reactivateBundle` of `SubscriptionBundlesService` `+ tx?`                                                                                                  |
+| the controller `buildTenantSubscriptionBundlesController` builds                                 | a last argument, the `BookingLock`, required; `SubscriptionBundleModule` provides it                                                                                                                                           |
+| the start-up refusal `entitlement.requires-transactional-persistence` with `subscriptionBundles` | the same refusal, now saying that an add-on booking is written under the lock (`SC-COMP-023`)                                                                                                                                  |
+
+With the shipped adapters there is nothing to do.
+
+1. **Where you implement `SubscriptionBundleRepository` yourself**, write `add` and `reactivate`
+   on `tx` where it is given, and read `findById` on it. The caller holds the subscription's row
+   locked on that transaction; a write beside it stays written where the caller rolls back, and a
+   store that confines a request inside its transaction to its tenant (row-level security) refuses
+   it. A class that extends a shipped adapter and overrides `findById` passes `tx` on.
+2. **In the same store, hold `cancel` and `endNow` to `whileOn`**: write the end only while the
+   booking is still on `whileOn.bundleVersionId` with the same `pendingBundleVersionId` and
+   `pendingVersionEffectiveAt`, the two compared as equal where both are null, in the one write
+   that ends it. Where it stands elsewhere, `cancel` throws `subscriptionBundleMovedMeanwhile` —
+   after `subscriptionBundleGone` and `subscriptionBundleAlreadyCancelled`, as the port says — and
+   `endNow` answers null. A store that ignores `whileOn` ends a booking the tenant has just moved
+   onto another version, and the tenant loses the version it chose.
+3. **Where you implement `SubscriptionRepository.findByTenantIdLocked` yourself**, lock with
+   `FOR NO KEY UPDATE`. With `FOR UPDATE` a booking or a promo code redemption on another
+   connection waits for the lock: a conclusion that holds it and then locks its promo code
+   deadlocks with a redemption of that code, and PostgreSQL rolls one of them back.
+4. **Where code of yours relied on `enforceLimit`'s lock by writing a row that refers to the
+   subscription**, that write no longer waits for it; take the lock itself with
+   `findByTenantIdLocked` on your transaction.
+5. **Where you construct the add-on routes' controller by hand**, pass a `BookingLock` as its last
+   argument — over the transaction runner, the subscription repository and the booking repository.
+   Nest injects it.
+6. **Where a tenant page of your own books an add-on or undoes a cancellation**, read
+   `409 SUBSCRIPTION_CHANGED` as the shipped pages do: the subscription changed while the request
+   was being decided, and the page reads it again. A booking answered it before where the add-ons it
+   would end were not those shown; a plan change answers it too.
+
+- **The persistence contract** (`@saasicat/persistence-testing`) checks each of 1–3 against a store
+  that declares `transactions` and `pessimisticLocking`, in "a booking written under the lock on its
+  subscription" and "an end decided for where a booking was read".
+- **What does not take the lock**: the add-ons a booking or a withdrawal holds whole end after it is
+  let go; the add-ons chosen with the plan at onboarding, a change of plan, and the cancellation or
+  version switch of an add-on take no lock; the run that ends add-ons with a change of plan on its
+  date ends them without a version read.
+- **Requirement identifiers** you wrote down: `SC-BUN-083`, `SC-BUN-084`, `SC-COMP-022` and
+  `SC-COMP-023` are new; none is superseded.
+- **No codemod step**: nothing here is mechanical — what a store of your own writes, and on which
+  transaction, is yours to write, and the persistence contract checks it.
 
 ## What the codemod leaves to you
 

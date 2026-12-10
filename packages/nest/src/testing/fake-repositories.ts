@@ -111,8 +111,10 @@ import {
     catalogVersionGone,
     marketingProjectionTaken,
     planKeyTaken,
+    bookingIsStillOn,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
+    subscriptionBundleMovedMeanwhile,
     subscriptionContractGone,
     contractInsideWindow,
     formatCustomerNumber,
@@ -218,7 +220,10 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
             .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
     }
 
-    async findById(subscriptionBundleId: string): Promise<SubscriptionBundleRecord | null> {
+    async findById(
+        subscriptionBundleId: string,
+        _tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null> {
         return this.byId.get(subscriptionBundleId) ?? null;
     }
 
@@ -235,7 +240,11 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
         );
     }
 
-    async add(data: CreateSubscriptionBundleData): Promise<SubscriptionBundleRecord> {
+    /** Holds no lock, so the caller's transaction is taken and left unused. */
+    async add(
+        data: CreateSubscriptionBundleData,
+        _tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord> {
         const id = `sub-bundle-${this.nextId++}`;
         const createdAt = this.now();
         const row: SubscriptionBundleRecord = {
@@ -269,6 +278,9 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
         if (existing.canceledAt !== null) {
             throw subscriptionBundleAlreadyCancelled(subscriptionBundleId);
         }
+        if (data.whileOn && !bookingIsStillOn(existing, data.whileOn)) {
+            throw subscriptionBundleMovedMeanwhile(subscriptionBundleId);
+        }
         const updated: SubscriptionBundleRecord = {
             ...existing,
             canceledAt: data.canceledAt,
@@ -279,7 +291,10 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
         return updated;
     }
 
-    async reactivate(subscriptionBundleId: string): Promise<SubscriptionBundleRecord> {
+    async reactivate(
+        subscriptionBundleId: string,
+        _tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord> {
         const existing = this.byId.get(subscriptionBundleId);
         if (!existing) {
             throw new Error(`SubscriptionBundle '${subscriptionBundleId}' not found`);

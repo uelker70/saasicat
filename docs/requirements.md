@@ -110,7 +110,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 82      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 84      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 31      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
@@ -129,10 +129,10 @@ properties it has while doing it.
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 28      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
-| 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 21      |
+| 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 23      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 772 entries: 🟢 664 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 776 entries: 🟢 668 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 80 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -246,7 +246,7 @@ Of 772 entries: 🟢 664 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 772 requirements. Do not edit by hand:
+Generated from `requirements/` — 776 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -3610,6 +3610,55 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
+
+🟢 💰 Otherwise a tenant who books an add-on in one tab while concluding a checkout offer in another
+could pay twice for what the offer's plan already holds, or keep an add-on the new contract does not
+name. An add-on booking, the withdrawal of a cancellation and the conclusion of a checkout offer
+take the same lock on the tenant's subscription, and whichever comes second reads what the first
+wrote. A conclusion that then finds the add-ons running otherwise than it weighed them is refused
+with `CHECKOUT_OFFER_CHANGED`, and nothing is written (`SC-MKT-032`). A booking or a withdrawal
+whose subscription or running add-ons moved after it was decided is decided again, against what now
+runs (`SC-BUN-075`); where `BOOKING_ATTEMPTS` decisions in a row each find it moved, it is refused
+with `SUBSCRIPTION_CHANGED`, and nothing is written. Two tenants never wait for each other. Where
+it stops: the add-ons a booking or a withdrawal holds whole are ended after it lets the lock go,
+and the add-ons chosen with the plan at onboarding, a change of plan, and the cancellation or
+version switch of an add-on take no lock. A booking written after the conclusion of a contract that
+begins later is not added to that contract.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-booking-and-a-conclusion-take-one-lock.test.js`
+    - a booking and a conclusion for one tenant, one after the other
+        - a conclusion that asks while a booking holds the lock reads the booking, is refused as
+          changed, and writes nothing
+        - concluded again, the contract names the add-on booked meanwhile
+        - a booking that asks while a conclusion holds the lock reads the plan it concluded, and is
+          refused where that plan holds the add-on
+        - a booking that asks while a conclusion holds the lock, of an add-on the plan does not
+          hold, is written and re-freezes the contract concluded
+    - undoing a cancellation and a conclusion for one tenant, one after the other
+        - undoing a cancellation that asks while a conclusion holds the lock reads the contract
+          concluded, and re-freezes it
+        - a conclusion that asks while a cancellation is being undone waits for it, and names the
+          add-on running on
+    - the lock a booking is written under
+        - is the tenant’s own: a booking of another tenant does not wait for it
+        - writes nothing where the subscription moves before each of ${BOOKING_ATTEMPTS} attempts,
+          and says it changed
+        - decides again where the subscription moved once, and writes what the second decision read
+- `packages/nest/tests/the-plan-preview-sees-the-bookings.test.js`
+    - an add-on booking that holds another whole, in a real container
+        - the booking ends it at the moment the new add-on starts
+    - the add-on route acts only on the bookings of the subscription it serves
+        - its own booking it does reinstate
+
+<!-- END proof -->
+
 ### SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 
 🟢 💰 A tenant who books an add-on that includes another they already pay for does not pay for that
@@ -5809,6 +5858,32 @@ _Tested by:_
         - is refused in the reader’s language where the plan and add-ons already include the
           replacement, with the day as the app writes it
         - is refused on the page of the tenant’s add-ons in its words too
+
+<!-- END proof -->
+
+### SC-BUN-084 — An add-on ends on its date only on the version and the switch the run decided for
+
+🟢 💰 Otherwise a tenant who takes another version of an add-on just as the run ends it would lose the
+version they had just chosen. The run that makes a booking's switch at the end of its term and the
+run that moves bookings off a retired version end a booking the plan already holds (`SC-BUN-079`)
+only while it still stands on the version and with the switch the run read it on: the booking store
+is asked to write the end on that condition, and the shipped stores do. Where the booking moved
+between the read and the write, the end is not written, nothing is credited, no contract is written
+for it, and the next run decides afresh. Where it stops: the run that ends add-ons with a change of
+plan on its date decides without a version read, and ends what it finds.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - ${what}, moved by the tenant while the run decides
+        - ends nothing where the tenant moves the booking onto another version after the run read
+          it, and the next run decides afresh
+        - ends nothing and credits nothing where the tenant moves the booking onto another version
+          as the run writes its end (${writes}), and the next run decides afresh
 
 <!-- END proof -->
 
@@ -25895,6 +25970,7 @@ _Tested by:_
         - every rule fails in at least one probe
         - ${rule.id} renders a message a reader can act on
         - the capability rule names both capabilities it is missing
+        - the capability rule names the add-on booking where add-ons are booked, and only there
 - `packages/nest/tests/preflight.test.js`
     - formatPreflightReport
         - OK report contains OK checkmark
@@ -32612,7 +32688,7 @@ _Tested by:_
         - run passes the interactive tx client through as context
     - PrismaSubscriptionRepository
         - findByTenantId maps row + plan version to SubscriptionRecord
-        - findByTenantIdLocked takes the FOR UPDATE lock inside the tx
+        - findByTenantIdLocked takes the FOR NO KEY UPDATE lock inside the tx
         - countByPlanVersionId counts the version bound and the one a scheduled change binds, in one
           count
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
@@ -32961,7 +33037,7 @@ _Tested by:_
         - run passes the interactive tx client through as context
     - PrismaSubscriptionRepository
         - findByTenantId maps row + plan version to SubscriptionRecord
-        - findByTenantIdLocked takes the FOR UPDATE lock inside the tx
+        - findByTenantIdLocked takes the FOR NO KEY UPDATE lock inside the tx
         - countByPlanVersionId counts the version bound and the one a scheduled change binds, in one
           count
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
@@ -33250,6 +33326,49 @@ _Tested by:_
         - and the same through hasBackRelation directly
         - a field name with an alternation does not match a different field
         - an ordinary name still works, so the escaping did not break matching
+
+<!-- END proof -->
+
+### SC-COMP-022 — A subscription's lock keeps out another holder, not a write that only refers to it
+
+🟢 The shipped stores lock a tenant's subscription (`findByTenantIdLocked`) so that two holders for
+the same tenant exclude each other — a limit enforced (`SC-ENTL-007`), an add-on booked or a
+checkout offer concluded (`SC-BUN-083`) — and a write of the subscription's own row waits until the
+lock is let go. A write on another connection that only refers to the subscription, such as an
+add-on booking stored without the lock or a promo code redemption, does not wait for it. A
+conclusion that holds the lock and then locks its promo code therefore does not deadlock with a
+redemption of the same code that holds the code and then records it against the subscription.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/prisma-adapters.test.js`
+    - PrismaSubscriptionRepository
+        - findByTenantIdLocked takes the FOR NO KEY UPDATE lock inside the tx
+
+<!-- END proof -->
+
+### SC-COMP-023 — An installation that books add-ons does not start on a store that cannot lock
+
+🟢 An add-on booking is written under a lock on the tenant's subscription, on a transaction
+(`SC-BUN-083`). An installation that books add-ons, whose persistence bundle says it cannot run a
+transaction or lock a row, is told at start-up — whether or not it enforces a limit itself — rather
+than when a booking lands beside a contract that does not name it.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/platform-configuration-rules.test.js`
+    - an installation that books add-ons and enforces no limit itself
+        - does not start on a store that cannot lock a row
+        - nor on one that cannot run a transaction
+        - is not refused for its store on one that can do both
 
 <!-- END proof -->
 

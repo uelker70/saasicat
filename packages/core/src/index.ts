@@ -187,6 +187,7 @@ export * from './subscriber-join.js';
 export * from './subscriber-join-mapping.js';
 export * from './subscriber-join.types.js';
 export * from './subscription-bundle-mapping.js';
+export * from './booking-still-on.js';
 export * from './contract-agreement-mapping.js';
 export * from './contract-confirmation.types.js';
 export * from './contract-confirmation-mapping.js';

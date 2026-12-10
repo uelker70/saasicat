@@ -282,6 +282,16 @@ export interface CreateSubscriptionBundleData {
     agreement: ContractAgreement | null;
 }
 
+/**
+ * What a booking was read on: its version, and the switch it has scheduled. An
+ * end decided for that version alone carries it, and the store writes the end
+ * only while the booking still stands there.
+ */
+export type BookingVersionRead = Pick<
+    SubscriptionBundleRecord,
+    'bundleVersionId' | 'pendingBundleVersionId' | 'pendingVersionEffectiveAt'
+>;
+
 export interface CancelSubscriptionBundleData {
     canceledAt: Date;
     /**
@@ -289,6 +299,13 @@ export interface CancelSubscriptionBundleData {
      * max(canceledAt + 1 period, minimumTermEndsAt).
      */
     canceledEffectiveAt: Date;
+    /**
+     * Where the caller read the booking, where it decided to end it for that
+     * version alone: the cancellation is written only while the booking is
+     * still on that version with that switch, and refused as moved otherwise.
+     * Absent, the version does not matter.
+     */
+    whileOn?: BookingVersionRead;
 }
 
 export interface PlanVersion extends VersionedEntityBase {

@@ -222,11 +222,12 @@ export function unreadAtItsDateMessage(unread: UnreadPlans): string {
  * afresh; or the failure of a store, with whatever it had ended put back.
  * Never throws.
  *
- * The booking is read once more just before it ends and compared with what
- * the run decided on (`CoveredAddOn.readOn`). That narrows the race with the
- * tenant's own move to the moment between that read and the end, and does not
- * close it: no write of the booking store ends a booking only while it is on a
- * given version.
+ * The end is written only while the booking stands on the version and the
+ * switch the run decided for (`CoveredAddOn.readOn`): the store's write holds
+ * that condition, so a move of the tenant's landing at any moment before it
+ * leaves the booking running. The booking is also read once more before
+ * anything is written, which answers a move made by then without recording
+ * an end.
  */
 export async function endInsteadOfMoving(
     addOnEnds: CoveredAddOnEndService,

@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 345 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 346 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -234,6 +234,7 @@ Subscriptions, plan changes, entitlements.
 | `SUBSCRIPTION_BUNDLE_CANCELLATION_EFFECTIVE`              | Cancellation already in effect — book the bundle again.                                                                                                                                                                                                                                                                                |
 | `SUBSCRIPTION_BUNDLE_NOT_CANCELLED`                       | SubscriptionBundle '{subscriptionBundleId}' is not cancelled.                                                                                                                                                                                                                                                                          |
 | `SUBSCRIPTION_BUNDLE_NOT_FOUND`                           | SubscriptionBundle '{subscriptionBundleId}' not found                                                                                                                                                                                                                                                                                  |
+| `SUBSCRIPTION_BUNDLE_VERSION_MOVED`                       | This bundle booking has moved to another version, or its version switch has changed, meanwhile, so it was not ended.                                                                                                                                                                                                                   |
 | `SUBSCRIPTION_CHANGED`                                    | This subscription changed while the request was being decided. Reload it.                                                                                                                                                                                                                                                              |
 | `SUBSCRIPTION_ENDED`                                      | This subscription has ended, so it can no longer be changed.                                                                                                                                                                                                                                                                           |
 | `SUBSCRIPTION_NOT_FOUND`                                  | No subscription for tenant {tenantId}                                                                                                                                                                                                                                                                                                  |

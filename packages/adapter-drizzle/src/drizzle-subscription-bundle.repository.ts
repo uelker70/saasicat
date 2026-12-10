@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, lte, or, type SQL } from 'drizzle-orm';
 import {
     bookingAgreementColumns,
     pendingAgreementColumns,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
+    subscriptionBundleMovedMeanwhile,
     toSubscriptionBundleRecord,
+    type BookingVersionRead,
     type CancelSubscriptionBundleData,
     type ContractAgreement,
     type CreateSubscriptionBundleData,
@@ -17,6 +19,7 @@ import {
     type TransactionContext,
 } from '@saasicat/core';
 import { DRIZZLE_DB_TOKEN, resolveDb, type DrizzleClient } from './client.js';
+import { columnIs } from './column-is.js';
 import { subscriptionBundles } from './schema.js';
 
 /**
@@ -57,8 +60,11 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
         return rows.map(toSubscriptionBundleRecord);
     }
 
-    async findById(subscriptionBundleId: string): Promise<SubscriptionBundleRecord | null> {
-        const rows = await this.db
+    async findById(
+        subscriptionBundleId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord | null> {
+        const rows = await resolveDb(this.db, tx)
             .select()
             .from(subscriptionBundles)
             .where(eq(subscriptionBundles.id, subscriptionBundleId))
@@ -78,9 +84,12 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
         return rows.map(toSubscriptionBundleRecord);
     }
 
-    async add(data: CreateSubscriptionBundleData): Promise<SubscriptionBundleRecord> {
+    async add(
+        data: CreateSubscriptionBundleData,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord> {
         const now = new Date();
-        const rows = await this.db
+        const rows = await resolveDb(this.db, tx)
             .insert(subscriptionBundles)
             .values({
                 id: randomUUID(),
@@ -123,20 +132,22 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
                 and(
                     eq(subscriptionBundles.id, subscriptionBundleId),
                     isNull(subscriptionBundles.canceledAt),
+                    ...standingOn(data.whileOn),
                 ),
             )
             .returning();
         if (rows[0]) return toSubscriptionBundleRecord(rows[0]);
-        // Nothing claimed: the row is gone, or another request cancelled it
-        // between the caller's read and this write. A read says which.
+        // Nothing claimed: the row is gone, or another request cancelled it or
+        // moved it between the caller's read and this write. A read says which.
         const [row] = await this.db
-            .select({ id: subscriptionBundles.id })
+            .select({ canceledAt: subscriptionBundles.canceledAt })
             .from(subscriptionBundles)
             .where(eq(subscriptionBundles.id, subscriptionBundleId))
             .limit(1);
-        throw row
-            ? subscriptionBundleAlreadyCancelled(subscriptionBundleId)
-            : subscriptionBundleGone(subscriptionBundleId);
+        if (!row) throw subscriptionBundleGone(subscriptionBundleId);
+        throw data.whileOn && row.canceledAt === null
+            ? subscriptionBundleMovedMeanwhile(subscriptionBundleId)
+            : subscriptionBundleAlreadyCancelled(subscriptionBundleId);
     }
 
     async moveToVersion(
@@ -230,6 +241,7 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
                 and(
                     eq(subscriptionBundles.id, subscriptionBundleId),
                     eq(subscriptionBundles.canceledEffectiveAt, input.expectedCanceledEffectiveAt),
+                    ...standingOn(input.whileOn),
                 ),
             )
             .returning();
@@ -262,8 +274,11 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
         return row ? toSubscriptionBundleRecord(row) : null;
     }
 
-    async reactivate(subscriptionBundleId: string): Promise<SubscriptionBundleRecord> {
-        const rows = await this.db
+    async reactivate(
+        subscriptionBundleId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord> {
+        const rows = await resolveDb(this.db, tx)
             .update(subscriptionBundles)
             .set({ canceledAt: null, canceledEffectiveAt: null, updatedAt: new Date() })
             .where(eq(subscriptionBundles.id, subscriptionBundleId))
@@ -303,4 +318,21 @@ function stillActive(asOf: Date) {
         isNull(subscriptionBundles.canceledAt),
         gt(subscriptionBundles.canceledEffectiveAt, asOf),
     );
+}
+
+/**
+ * The conditions that hold a write to where the booking was read, or none
+ * where the caller did not say. Both switch columns are null on a booking
+ * without one, so each is compared as `IS NOT DISTINCT FROM` would.
+ */
+function standingOn(read: BookingVersionRead | undefined): SQL[] {
+    if (!read) return [];
+    return [
+        eq(subscriptionBundles.bundleVersionId, read.bundleVersionId),
+        columnIs(subscriptionBundles.pendingBundleVersionId, read.pendingBundleVersionId ?? null),
+        columnIs(
+            subscriptionBundles.pendingVersionEffectiveAt,
+            read.pendingVersionEffectiveAt ?? null,
+        ),
+    ];
 }

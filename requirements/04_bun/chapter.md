@@ -1119,6 +1119,55 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
+
+🟢 💰 Otherwise a tenant who books an add-on in one tab while concluding a checkout offer in another
+could pay twice for what the offer's plan already holds, or keep an add-on the new contract does not
+name. An add-on booking, the withdrawal of a cancellation and the conclusion of a checkout offer
+take the same lock on the tenant's subscription, and whichever comes second reads what the first
+wrote. A conclusion that then finds the add-ons running otherwise than it weighed them is refused
+with `CHECKOUT_OFFER_CHANGED`, and nothing is written (`SC-MKT-032`). A booking or a withdrawal
+whose subscription or running add-ons moved after it was decided is decided again, against what now
+runs (`SC-BUN-075`); where `BOOKING_ATTEMPTS` decisions in a row each find it moved, it is refused
+with `SUBSCRIPTION_CHANGED`, and nothing is written. Two tenants never wait for each other. Where
+it stops: the add-ons a booking or a withdrawal holds whole are ended after it lets the lock go,
+and the add-ons chosen with the plan at onboarding, a change of plan, and the cancellation or
+version switch of an add-on take no lock. A booking written after the conclusion of a contract that
+begins later is not added to that contract.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-booking-and-a-conclusion-take-one-lock.test.js`
+    - a booking and a conclusion for one tenant, one after the other
+        - a conclusion that asks while a booking holds the lock reads the booking, is refused as
+          changed, and writes nothing
+        - concluded again, the contract names the add-on booked meanwhile
+        - a booking that asks while a conclusion holds the lock reads the plan it concluded, and is
+          refused where that plan holds the add-on
+        - a booking that asks while a conclusion holds the lock, of an add-on the plan does not
+          hold, is written and re-freezes the contract concluded
+    - undoing a cancellation and a conclusion for one tenant, one after the other
+        - undoing a cancellation that asks while a conclusion holds the lock reads the contract
+          concluded, and re-freezes it
+        - a conclusion that asks while a cancellation is being undone waits for it, and names the
+          add-on running on
+    - the lock a booking is written under
+        - is the tenant’s own: a booking of another tenant does not wait for it
+        - writes nothing where the subscription moves before each of ${BOOKING_ATTEMPTS} attempts,
+          and says it changed
+        - decides again where the subscription moved once, and writes what the second decision read
+- `packages/nest/tests/the-plan-preview-sees-the-bookings.test.js`
+    - an add-on booking that holds another whole, in a real container
+        - the booking ends it at the moment the new add-on starts
+    - the add-on route acts only on the bookings of the subscription it serves
+        - its own booking it does reinstate
+
+<!-- END proof -->
+
 ### SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
 
 🟢 💰 A tenant who books an add-on that includes another they already pay for does not pay for that
@@ -3318,6 +3367,32 @@ _Tested by:_
         - is refused in the reader’s language where the plan and add-ons already include the
           replacement, with the day as the app writes it
         - is refused on the page of the tenant’s add-ons in its words too
+
+<!-- END proof -->
+
+### SC-BUN-084 — An add-on ends on its date only on the version and the switch the run decided for
+
+🟢 💰 Otherwise a tenant who takes another version of an add-on just as the run ends it would lose the
+version they had just chosen. The run that makes a booking's switch at the end of its term and the
+run that moves bookings off a retired version end a booking the plan already holds (`SC-BUN-079`)
+only while it still stands on the version and with the switch the run read it on: the booking store
+is asked to write the end on that condition, and the shipped stores do. Where the booking moved
+between the read and the write, the end is not written, nothing is credited, no contract is written
+for it, and the next run decides afresh. Where it stops: the run that ends add-ons with a change of
+plan on its date decides without a version read, and ends what it finds.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - ${what}, moved by the tenant while the run decides
+        - ends nothing where the tenant moves the booking onto another version after the run read
+          it, and the next run decides afresh
+        - ends nothing and credits nothing where the tenant moves the booking onto another version
+          as the run writes its end (${writes}), and the next run decides afresh
 
 <!-- END proof -->
 

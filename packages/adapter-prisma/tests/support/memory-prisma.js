@@ -82,8 +82,8 @@ function ordered(rows, orderBy = []) {
 
 /**
  * A memory client. `tables` seeds the rows under each delegate's name; `raw`
- * answers a raw query from its text and values, and by default answers a
- * `FOR UPDATE` with the row it names.
+ * answers a raw query from its text and values, and by default answers a row
+ * lock (`FOR UPDATE`, `FOR NO KEY UPDATE`) with the row it names.
  */
 export function memoryPrisma({ tables = {}, raw } = {}) {
     const rows = Object.fromEntries(
@@ -161,7 +161,11 @@ export function memoryPrisma({ tables = {}, raw } = {}) {
     };
 
     const answerRaw =
-        raw ?? ((sql, values) => (sql.includes('FOR UPDATE') ? [{ id: values[0] }] : []));
+        raw ??
+        ((sql, values) =>
+            sql.includes('FOR UPDATE') || sql.includes('FOR NO KEY UPDATE')
+                ? [{ id: values[0] }]
+                : []);
     const client = new Proxy(
         {
             statements,

@@ -35,6 +35,7 @@ import type {
 
 import { BUNDLE_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { asProvider, type ProviderSpec } from '../core/di.js';
+import { BookingLock } from './booking-lock.js';
 import { ComposedTenantAuthGuard } from './composed-tenant-auth.guard.js';
 import {
     SELF_SERVICE_BLOCKED_BUNDLES_TOKEN,
@@ -140,6 +141,9 @@ export class SubscriptionBundleModule {
             SubscriptionBundlesService,
             SubscriptionBundlePreviewService,
             AddOnListTaxService,
+            // On the runner and the subscriptions the entitlement stack binds,
+            // which every installation that books add-ons composes.
+            BookingLock,
             ...(options.extraProviders ?? []),
         ];
 
@@ -178,6 +182,7 @@ export class SubscriptionBundleModule {
             exports: [
                 SubscriptionBundlesService,
                 SubscriptionBundlePreviewService,
+                BookingLock,
                 SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN,
             ],
         };

@@ -826,7 +826,7 @@ _Tested by:_
         - run passes the interactive tx client through as context
     - PrismaSubscriptionRepository
         - findByTenantId maps row + plan version to SubscriptionRecord
-        - findByTenantIdLocked takes the FOR UPDATE lock inside the tx
+        - findByTenantIdLocked takes the FOR NO KEY UPDATE lock inside the tx
         - countByPlanVersionId counts the version bound and the one a scheduled change binds, in one
           count
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
@@ -1175,7 +1175,7 @@ _Tested by:_
         - run passes the interactive tx client through as context
     - PrismaSubscriptionRepository
         - findByTenantId maps row + plan version to SubscriptionRecord
-        - findByTenantIdLocked takes the FOR UPDATE lock inside the tx
+        - findByTenantIdLocked takes the FOR NO KEY UPDATE lock inside the tx
         - countByPlanVersionId counts the version bound and the one a scheduled change binds, in one
           count
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
@@ -1464,6 +1464,49 @@ _Tested by:_
         - and the same through hasBackRelation directly
         - a field name with an alternation does not match a different field
         - an ordinary name still works, so the escaping did not break matching
+
+<!-- END proof -->
+
+### SC-COMP-022 — A subscription's lock keeps out another holder, not a write that only refers to it
+
+🟢 The shipped stores lock a tenant's subscription (`findByTenantIdLocked`) so that two holders for
+the same tenant exclude each other — a limit enforced (`SC-ENTL-007`), an add-on booked or a
+checkout offer concluded (`SC-BUN-083`) — and a write of the subscription's own row waits until the
+lock is let go. A write on another connection that only refers to the subscription, such as an
+add-on booking stored without the lock or a promo code redemption, does not wait for it. A
+conclusion that holds the lock and then locks its promo code therefore does not deadlock with a
+redemption of the same code that holds the code and then records it against the subscription.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/prisma-adapters.test.js`
+    - PrismaSubscriptionRepository
+        - findByTenantIdLocked takes the FOR NO KEY UPDATE lock inside the tx
+
+<!-- END proof -->
+
+### SC-COMP-023 — An installation that books add-ons does not start on a store that cannot lock
+
+🟢 An add-on booking is written under a lock on the tenant's subscription, on a transaction
+(`SC-BUN-083`). An installation that books add-ons, whose persistence bundle says it cannot run a
+transaction or lock a row, is told at start-up — whether or not it enforces a limit itself — rather
+than when a booking lands beside a contract that does not name it.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/platform-configuration-rules.test.js`
+    - an installation that books add-ons and enforces no limit itself
+        - does not start on a store that cannot lock a row
+        - nor on one that cannot run a transaction
+        - is not refused for its store on one that can do both
 
 <!-- END proof -->
 

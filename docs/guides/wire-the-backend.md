@@ -1755,8 +1755,13 @@ is refused with `409 CHECKOUT_OFFER_CHANGED`, and nothing is written.
 The conclusion reads the add-ons running once more on its transaction, just before it writes the
 contract. Where one was booked, ended or moved to another version since its checks — in a second
 tab, say —, it is refused with `409 CHECKOUT_OFFER_CHANGED` and nothing is written; concluded again,
-its contract names what runs then. A booking takes no lock the conclusion could wait for, so one
-that lands after that read and before the commit is not seen.
+its contract names what runs then. It reads them under the lock on the tenant's subscription, which
+an add-on booking and the withdrawal of a cancellation are written under too: one that holds the
+lock is committed before the conclusion reads, and one that asks for it waits for the conclusion's
+commit, reads what it wrote, and is decided again — refused where the plan concluded holds the
+add-on, or written and the new contract re-frozen with it. A booking whose subscription or running
+add-ons move before each of `BOOKING_ATTEMPTS` decisions is refused with `409 SUBSCRIPTION_CHANGED`,
+and nothing is written (`SC-BUN-083`).
 
 **Where something goes wrong.** Where an add-on's cancellation moved between what the page showed
 and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the shipped pages
@@ -3876,7 +3881,12 @@ cancelled for a later day that your `SubscriptionBundleRepository` cannot bring 
 Where it cannot be read whether the version is held — a scheduled change names a plan version the
 repository no longer has, say —, the booking stays on the version it is on and the step stays due:
 the run counts it as failed, logs those bookings once per run, audits `…_FAILED` with the reason
-`held-not-read` once per booking until the server restarts, and the next run decides again. Where
+`held-not-read` once per booking until the server restarts, and the next run decides again. A
+booking the tenant moves onto another version, or gives another switch, between the run's read and
+its end is not ended: `cancel` and `endNow` write the end only while the booking stands on the
+version and the switch the run read (`whileOn`). Nothing is credited, no contract is written, the
+run neither counts it as failed nor audits it, the notice recorded before the write stays, and the
+next run decides afresh (`SC-BUN-084`). Where
 the booking cannot be ended (`add-on-not-ended`) or the contract of its end cannot be written
 (`contract-not-written`, with `ended: true`), the booking is put back and the step stays due; where
 it cannot be put back either, it stays ended, its end recorded, and the charge journal writes the

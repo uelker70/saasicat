@@ -251,11 +251,12 @@ export class CheckoutOfferService {
             SubscriptionReturnService,
             'assertMayBeTakenBack' | 'takeBackWithin' | 'auditReturnThroughOffer'
         > | null = null,
-        // Wherever `returns` is: tenant billing registers the entitlements,
-        // and this repository with them, for every module. It reads the
-        // subscription a tenant taken back was started again on, in the
-        // conclusion's transaction; without it the run that records the ends
-        // still refuses to hold such a tenant again, and says why.
+        // Wherever tenant billing is: it registers the entitlements, and this
+        // repository with them, for every module. The conclusion locks the
+        // subscription with it before it reads the add-ons running, and reads
+        // the subscription a tenant taken back was started again on, in its
+        // transaction; without it the run that records the ends still refuses
+        // to hold such a tenant again, and says why.
         @Optional()
         @Inject(SUBSCRIPTION_REPOSITORY_TOKEN)
         private readonly subscriptionRows: Pick<
@@ -593,8 +594,13 @@ export class CheckoutOfferService {
             // a booking made, ended or moved since the checks, from another
             // tab or another request, would otherwise run beside a contract
             // that does not say what it costs, or end an add-on the customer
-            // was not shown. The booking itself takes no lock this could wait
-            // on, so one landing between this read and the commit is not seen.
+            // was not shown. Read under the lock on the subscription, which an
+            // add-on booking is written under too (`BookingLock`): a booking
+            // that holds it is committed before this reads, and one that asks
+            // for it waits for this commit and reads what it wrote. After the
+            // offer and the reason of a return, as a return locks them; a
+            // subscription `within` creates has no row yet, and nothing to book.
+            await this.subscriptionRows?.findByTenantIdLocked(tenantId, tx);
             const again = this.weighBeside(
                 existing,
                 holds,

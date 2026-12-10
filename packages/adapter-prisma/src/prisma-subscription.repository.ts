@@ -93,11 +93,18 @@ export class PrismaSubscriptionRepository implements SubscriptionRepository {
         tx: TransactionContext,
     ): Promise<SubscriptionRecord | null> {
         const db = this.db(tx);
-        // Row lock first — serializes concurrent enforceLimit() transactions
-        // on the same tenant for the rest of the transaction. This intentionally
+        // Row lock first — serializes, for the rest of the transaction, every
+        // transaction that locks the same tenant (enforceLimit(), an add-on
+        // booking, the conclusion of an offer). `FOR NO KEY UPDATE`, not
+        // `FOR UPDATE`: the holder changes no key of the row, so a write that
+        // only refers to it — a booking, a promo redemption, whose foreign key
+        // takes `KEY SHARE` — goes through, while a second locker and a write
+        // of the row itself still wait. With `FOR UPDATE` a conclusion holding
+        // the row and waiting on a promo code would deadlock with a redemption
+        // of that code holding it and waiting on the row. This intentionally
         // targets the canonical physical `subscriptions` table even when the
         // Prisma model delegate has another name (via @@map("subscriptions")).
-        await db.$queryRaw`SELECT id FROM subscriptions WHERE "tenantId" = ${tenantId} FOR UPDATE`;
+        await db.$queryRaw`SELECT id FROM subscriptions WHERE "tenantId" = ${tenantId} FOR NO KEY UPDATE`;
         return this.loadByTenantId(db, tenantId);
     }
 

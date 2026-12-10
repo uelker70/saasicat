@@ -793,6 +793,15 @@ function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** A moment a scenario waits for, and the call that marks it reached. */
+function signal(): { reached: Promise<void>; reach: () => void } {
+    let reach = () => {};
+    const reached = new Promise<void>((resolve) => {
+        reach = resolve;
+    });
+    return { reached, reach };
+}
+
 /** Runs a write and answers what it answered, and the window of time it ran in. */
 async function timed<T>(
     write: () => Promise<T>,
@@ -3525,6 +3534,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
+        // @requirement SC-COMP-022
         test('findByTenantIdLocked serializes concurrent transactions on the same tenant', async (t) => {
             const { seed, adapter } = harness;
             if (!adapter.capabilities.transactions || !adapter.capabilities.pessimisticLocking) {
@@ -18651,6 +18661,681 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     null,
                 );
             });
+        });
+
+        describe('a booking written under the lock on its subscription', () => {
+            /**
+             * A plan and an add-on version to book on it, and a way to give a
+             * tenant a subscription on that plan; undefined where the store
+             * cannot run what the scenario needs.
+             */
+            async function bookable(t: TestContext, needs: { locking: boolean }) {
+                const { seed, adapter } = harness;
+                const repository = adapter.subscriptionBundleRepository;
+                if (
+                    !adapter.capabilities.transactions ||
+                    (needs.locking && !adapter.capabilities.pessimisticLocking)
+                ) {
+                    t.skip('adapter declares no transactions or no pessimistic locking');
+                    return undefined;
+                }
+                if (!repository || !seed.createBundleVersion) {
+                    missing(t, 'bundleBookings');
+                    return undefined;
+                }
+                const { planVersionId } = await seed.createPlanVersion({
+                    planKey: 'LOCKED_BOOKING',
+                    version: 1,
+                    quotas: {},
+                    features: [],
+                    published: true,
+                });
+                const { bundleVersionId } = await seed.createBundleVersion({
+                    bundleKey: 'LOCKED_ADD_ON',
+                    features: ['REPORTS'],
+                });
+                const subscribe = async (tenantId: string) => {
+                    const { subscriptionId } = await seed.createSubscription({
+                        tenantId,
+                        plan: 'LOCKED_BOOKING',
+                        planVersionId,
+                    });
+                    return subscriptionId;
+                };
+                const bookingOn = (subscriptionId: string) => ({
+                    subscriptionId,
+                    bundleVersionId,
+                    startedAt: new Date('2026-01-01T00:00:00.000Z'),
+                    minimumTermEndsAt: null,
+                    agreement: null,
+                });
+                return {
+                    repository,
+                    subscribe,
+                    bookingOn,
+                    run: adapter.transactionRunner.run.bind(adapter.transactionRunner),
+                    lock: (tenantId: string, tx: TransactionContext) =>
+                        adapter.subscriptionRepository.findByTenantIdLocked(tenantId, tx),
+                };
+            }
+
+            test('a booking written on a transaction that rolls back is not written', async (t) => {
+                const scenario = await bookable(t, { locking: false });
+                if (!scenario) return;
+                const { repository, subscribe, bookingOn, run } = scenario;
+                const subscriptionId = await subscribe('tenant-booking-rolled-back');
+                const givenUp = new Error('the caller gives up after booking');
+
+                await assert.rejects(
+                    run(async (tx) => {
+                        await repository.add(bookingOn(subscriptionId), tx);
+                        throw givenUp;
+                    }),
+                    (error) => error === givenUp,
+                );
+
+                assert.deepEqual(await repository.listBySubscription(subscriptionId), []);
+            });
+
+            test('a cancellation undone on a transaction that rolls back stays', async (t) => {
+                const scenario = await bookable(t, { locking: false });
+                if (!scenario) return;
+                const { repository, subscribe, bookingOn, run } = scenario;
+                const subscriptionId = await subscribe('tenant-reactivation-rolled-back');
+                const booked = await repository.add(bookingOn(subscriptionId));
+                const cancelledAt = new Date('2026-02-01T00:00:00.000Z');
+                const endsAt = new Date('2099-01-01T00:00:00.000Z');
+                await repository.cancel(booked.id, {
+                    canceledAt: cancelledAt,
+                    canceledEffectiveAt: endsAt,
+                });
+                const givenUp = new Error('the caller gives up after undoing the cancellation');
+
+                await assert.rejects(
+                    run(async (tx) => {
+                        await repository.reactivate(booked.id, tx);
+                        throw givenUp;
+                    }),
+                    (error) => error === givenUp,
+                );
+
+                const [stays] = await repository.listBySubscription(subscriptionId);
+                assert.deepEqual(
+                    [stays?.canceledAt, stays?.canceledEffectiveAt],
+                    [cancelledAt, endsAt],
+                );
+            });
+
+            test('a booking written on a transaction is seen on it, and elsewhere only once it commits', async (t) => {
+                const scenario = await bookable(t, { locking: false });
+                if (!scenario) return;
+                const { repository, subscribe, bookingOn, run } = scenario;
+                const subscriptionId = await subscribe('tenant-booking-on-its-transaction');
+
+                const { booked, onIt, elsewhere } = await run(async (tx) => {
+                    const written = await repository.add(bookingOn(subscriptionId), tx);
+                    return {
+                        booked: written,
+                        onIt: await repository.listActiveBySubscription(
+                            subscriptionId,
+                            undefined,
+                            tx,
+                        ),
+                        elsewhere: await repository.listActiveBySubscription(subscriptionId),
+                    };
+                });
+
+                assert.deepEqual(
+                    onIt.map(({ id }) => id),
+                    [booked.id],
+                );
+                assert.deepEqual(elsewhere, [], 'another connection saw it before the commit');
+                assert.deepEqual(
+                    (await repository.listActiveBySubscription(subscriptionId)).map(({ id }) => id),
+                    [booked.id],
+                    'and sees it after',
+                );
+            });
+
+            test('a booking written on a transaction is found by its id on it, and elsewhere only once it commits', async (t) => {
+                const scenario = await bookable(t, { locking: false });
+                if (!scenario) return;
+                const { repository, subscribe, bookingOn, run } = scenario;
+                const subscriptionId = await subscribe('tenant-booking-found-on-its-transaction');
+
+                const { booked, onIt, elsewhere } = await run(async (tx) => {
+                    const written = await repository.add(bookingOn(subscriptionId), tx);
+                    return {
+                        booked: written,
+                        onIt: await repository.findById(written.id, tx),
+                        elsewhere: await repository.findById(written.id),
+                    };
+                });
+
+                assert.equal(onIt?.id, booked.id);
+                assert.equal(elsewhere, null, 'another connection found it before the commit');
+                assert.equal(
+                    (await repository.findById(booked.id))?.id,
+                    booked.id,
+                    'and finds it after',
+                );
+            });
+
+            // @requirement SC-BUN-083
+            test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
+                const scenario = await bookable(t, { locking: true });
+                if (!scenario) return;
+                const { repository, subscribe, bookingOn, run, lock } = scenario;
+                const tenantId = 'tenant-booking-then-conclusion';
+                const subscriptionId = await subscribe(tenantId);
+
+                // Twice: the second round finds the first round's booking beside its own.
+                for (const round of [1, 2]) {
+                    const written = signal();
+                    const first = run(async (tx) => {
+                        await lock(tenantId, tx);
+                        const booked = await repository.add(bookingOn(subscriptionId), tx);
+                        written.reach();
+                        await sleep(LOCK_HOLD_MS);
+                        return { booked, exit: Date.now() };
+                    });
+                    // A failing first transaction rejects here rather than leave the wait open.
+                    await Promise.race([written.reached, first]);
+                    const second = await run(async (tx) => {
+                        const asked = Date.now();
+                        await lock(tenantId, tx);
+                        const enter = Date.now();
+                        const read = await repository.listActiveBySubscription(
+                            subscriptionId,
+                            undefined,
+                            tx,
+                        );
+                        return { asked, enter, read };
+                    });
+                    const { booked, exit } = await first;
+
+                    assert.ok(
+                        second.asked < exit,
+                        'premise: the second asked for the lock while the first held it',
+                    );
+                    assert.ok(
+                        second.enter >= exit,
+                        `round ${round}: the second entered at ${second.enter}, before the first let go at ${exit}`,
+                    );
+                    assert.ok(
+                        second.read.some(({ id }) => id === booked.id),
+                        `round ${round}: the second did not read the booking the first wrote`,
+                    );
+                    assert.equal(second.read.length, round);
+                }
+            });
+
+            // @requirement SC-BUN-083
+            test('a booking asked for while another transaction holds the subscription lands only after it lets go', async (t) => {
+                const scenario = await bookable(t, { locking: true });
+                if (!scenario) return;
+                const { repository, subscribe, bookingOn, run, lock } = scenario;
+                const tenantId = 'tenant-conclusion-then-booking';
+                const subscriptionId = await subscribe(tenantId);
+
+                const holding = signal();
+                const first = run(async (tx) => {
+                    await lock(tenantId, tx);
+                    const decidedFrom = await repository.listActiveBySubscription(
+                        subscriptionId,
+                        undefined,
+                        tx,
+                    );
+                    holding.reach();
+                    await sleep(LOCK_HOLD_MS);
+                    // A new statement in READ COMMITTED sees whatever was committed
+                    // meanwhile: what the first would write its decision beside.
+                    const beforeCommit = await repository.listActiveBySubscription(
+                        subscriptionId,
+                        undefined,
+                        tx,
+                    );
+                    return { decidedFrom, beforeCommit, exit: Date.now() };
+                });
+                await Promise.race([holding.reached, first]);
+                const second = run(async (tx) => {
+                    const asked = Date.now();
+                    await lock(tenantId, tx);
+                    const enter = Date.now();
+                    const booked = await repository.add(bookingOn(subscriptionId), tx);
+                    return { asked, enter, booked };
+                });
+                const [held, booking] = await Promise.all([first, second]);
+
+                assert.ok(
+                    booking.asked < held.exit,
+                    'premise: the booking asked for the lock while the first held it',
+                );
+                assert.deepEqual(held.decidedFrom, []);
+                assert.deepEqual(
+                    held.beforeCommit,
+                    [],
+                    'a booking landed while the first held the lock',
+                );
+                assert.ok(
+                    booking.enter >= held.exit,
+                    `the booking entered at ${booking.enter}, before the first let go at ${held.exit}`,
+                );
+                assert.deepEqual(
+                    (await repository.listActiveBySubscription(subscriptionId)).map(({ id }) => id),
+                    [booking.booked.id],
+                );
+            });
+
+            // @requirement SC-BUN-083
+            test('two tenants locking their subscriptions at once do not wait for each other', async (t) => {
+                const scenario = await bookable(t, { locking: true });
+                if (!scenario) return;
+                const { repository, subscribe, bookingOn, run, lock } = scenario;
+                await subscribe('tenant-lock-a');
+                const otherSubscriptionId = await subscribe('tenant-lock-b');
+
+                const holding = signal();
+                const first = run(async (tx) => {
+                    await lock('tenant-lock-a', tx);
+                    holding.reach();
+                    await sleep(LOCK_HOLD_MS);
+                    return Date.now();
+                });
+                await Promise.race([holding.reached, first]);
+                const other = await run(async (tx) => {
+                    const asked = Date.now();
+                    const locked = await lock('tenant-lock-b', tx);
+                    const enter = Date.now();
+                    await repository.add(bookingOn(otherSubscriptionId), tx);
+                    return { asked, enter, locked };
+                });
+                const exit = await first;
+
+                assert.ok(
+                    other.asked < exit,
+                    "premise: the other tenant asked for its lock while the first held the first tenant's",
+                );
+                assert.equal(other.locked?.tenantId, 'tenant-lock-b');
+                assert.ok(
+                    other.enter < exit,
+                    `the other tenant entered at ${other.enter}, only once the first let go at ${exit}`,
+                );
+            });
+
+            /**
+             * Runs `write` on another connection while a transaction holds the
+             * lock on the tenant's subscription: when it was asked for, when
+             * it landed, and when the lock was let go.
+             */
+            async function besideTheLock<T>(
+                scenario: NonNullable<Awaited<ReturnType<typeof bookable>>>,
+                tenantId: string,
+                write: () => Promise<T>,
+            ) {
+                const holding = signal();
+                const first = scenario.run(async (tx) => {
+                    await scenario.lock(tenantId, tx);
+                    holding.reach();
+                    await sleep(LOCK_HOLD_MS);
+                    return Date.now();
+                });
+                await Promise.race([holding.reached, first]);
+                const asked = Date.now();
+                const written = await write();
+                const landed = Date.now();
+                return { asked, landed, exit: await first, written };
+            }
+
+            // @requirement SC-COMP-022
+            test('a booking that only names a locked subscription is written without waiting for the lock', async (t) => {
+                const scenario = await bookable(t, { locking: true });
+                if (!scenario) return;
+                const { repository, subscribe, bookingOn } = scenario;
+                const tenantId = 'tenant-locked-beside-a-booking';
+                const subscriptionId = await subscribe(tenantId);
+
+                const {
+                    asked,
+                    landed,
+                    exit,
+                    written: booked,
+                } = await besideTheLock(scenario, tenantId, () =>
+                    repository.add(bookingOn(subscriptionId)),
+                );
+
+                assert.ok(
+                    asked < exit,
+                    'premise: the booking was asked for while the lock was held',
+                );
+                assert.ok(
+                    landed < exit,
+                    `the booking landed at ${landed}, only once the lock was let go at ${exit}`,
+                );
+                assert.deepEqual(
+                    (await repository.listActiveBySubscription(subscriptionId)).map(({ id }) => id),
+                    [booked.id],
+                );
+            });
+
+            // @requirement SC-COMP-022
+            test('a promo redemption that only names a locked subscription is recorded without waiting for the lock', async (t) => {
+                const scenario = await bookable(t, { locking: true });
+                if (!scenario) return;
+                const { seed, adapter } = harness;
+                const redemptions = adapter.promoCodeRedemptionRepository;
+                if (!redemptions) {
+                    missing(t, 'promoCodeRedemptions');
+                    return;
+                }
+                const tenantId = 'tenant-locked-beside-a-redemption';
+                const subscriptionId = await scenario.subscribe(tenantId);
+                const { promoCodeId } = await seed.createPromoCode({
+                    code: 'BESIDE10',
+                    maxRedemptions: null,
+                });
+
+                const { asked, landed, exit } = await besideTheLock(scenario, tenantId, () =>
+                    redemptions.create({
+                        promoCodeId,
+                        subscriptionId,
+                        tenantId,
+                        appliedValueType: 'PERCENT',
+                        appliedValue: '10.00',
+                        appliedDurationType: 'ONCE',
+                        appliedDurationValue: null,
+                        startsAt: new Date('2026-01-01T00:00:00.000Z'),
+                        endsAt: new Date('2026-02-01T00:00:00.000Z'),
+                    }),
+                );
+
+                assert.ok(
+                    asked < exit,
+                    'premise: the redemption was asked for while the lock was held',
+                );
+                assert.ok(
+                    landed < exit,
+                    `the redemption landed at ${landed}, only once the lock was let go at ${exit}`,
+                );
+            });
+
+            // @requirement SC-COMP-022
+            test('a write of the locked subscription itself waits for the lock', async (t) => {
+                const scenario = await bookable(t, { locking: true });
+                if (!scenario) return;
+                const writer = harness.adapter.tenantSubscriptionWrite;
+                if (!writer) {
+                    missing(t, 'atomicPlanBinding');
+                    return;
+                }
+                const { subscribe, run, lock } = scenario;
+                const tenantId = 'tenant-locked-against-a-write';
+                await subscribe(tenantId);
+
+                const holding = signal();
+                const first = run(async (tx) => {
+                    await lock(tenantId, tx);
+                    holding.reach();
+                    await sleep(LOCK_HOLD_MS);
+                    return Date.now();
+                });
+                await Promise.race([holding.reached, first]);
+                const asked = Date.now();
+                await writer.cancelSubscription(tenantId, {
+                    canceledAt: new Date('2026-02-01T00:00:00.000Z'),
+                    effectiveAt: new Date('2099-01-01T00:00:00.000Z'),
+                    terminateNow: false,
+                });
+                const written = Date.now();
+                const exit = await first;
+
+                assert.ok(asked < exit, 'premise: the write was asked for while the lock was held');
+                assert.ok(
+                    written >= exit,
+                    `the write landed at ${written}, before the lock was let go at ${exit}`,
+                );
+            });
+        });
+
+        // @requirement SC-BUN-084
+        describe('an end decided for where a booking was read', () => {
+            const SWITCH_AT = new Date('2026-09-01T00:00:00.000Z');
+            const LATER_SWITCH_AT = new Date('2026-10-01T00:00:00.000Z');
+
+            /**
+             * A running booking on one add-on version, and the writes that make
+             * it stand elsewhere; undefined where the store cannot move it or
+             * schedule a switch.
+             */
+            async function switchableBooking(t: TestContext, tenantId: string) {
+                const repository = harness.adapter.subscriptionBundleRepository;
+                const { seed } = harness;
+                if (!repository?.moveToVersion || !seed.createBundleVersion) {
+                    missing(t, 'bookingsMoved');
+                    return undefined;
+                }
+                if (!repository.scheduleVersion || !repository.unscheduleVersion) {
+                    missing(t, 'bookingsScheduled');
+                    return undefined;
+                }
+                const moveToVersion = repository.moveToVersion.bind(repository);
+                const scheduleVersion = repository.scheduleVersion.bind(repository);
+                const unscheduleVersion = repository.unscheduleVersion.bind(repository);
+                const { planVersionId } = await seed.createPlanVersion({
+                    planKey: 'READ_ADD_ON',
+                    version: 1,
+                    quotas: {},
+                    features: [],
+                    published: true,
+                });
+                const from = await seed.createBundleVersion({
+                    bundleKey: 'READ_ON',
+                    features: ['REPORTS'],
+                });
+                const to = await seed.createBundleVersion({
+                    bundleKey: 'MOVED_ON',
+                    features: ['REPORTS'],
+                });
+                const { subscriptionId } = await seed.createSubscription({
+                    tenantId,
+                    plan: 'READ_ADD_ON',
+                    planVersionId,
+                });
+                const booking = await repository.add({
+                    subscriptionId,
+                    bundleVersionId: from.bundleVersionId,
+                    agreement: null,
+                    startedAt: new Date('2026-02-01T00:00:00.000Z'),
+                    minimumTermEndsAt: null,
+                });
+                return {
+                    repository,
+                    id: booking.id,
+                    /** The booking as it stands now: what a caller reads before it decides. */
+                    read: async () => {
+                        const found = await repository.findById(booking.id);
+                        assert.ok(found, 'the booking is there');
+                        return found;
+                    },
+                    move: () => moveToVersion(booking.id, from.bundleVersionId, to.bundleVersionId),
+                    schedule: (effectiveAt: Date) =>
+                        scheduleVersion(booking.id, {
+                            from: from.bundleVersionId,
+                            to: to.bundleVersionId,
+                            effectiveAt,
+                            agreement: AGREEMENT,
+                        }),
+                    unschedule: () => unscheduleVersion(booking.id, to.bundleVersionId),
+                };
+            }
+
+            type SwitchableBooking = NonNullable<Awaited<ReturnType<typeof switchableBooking>>>;
+
+            /**
+             * The ways a booking comes to stand elsewhere than it was read: what
+             * it had before the read, and what another request wrote after it.
+             */
+            const ELSEWHERE: ReadonlyArray<{
+                what: string;
+                before?: (booking: SwitchableBooking) => Promise<unknown>;
+                after: (booking: SwitchableBooking) => Promise<unknown>;
+            }> = [
+                { what: 'moved to another version', after: (booking) => booking.move() },
+                { what: 'given a switch', after: (booking) => booking.schedule(SWITCH_AT) },
+                {
+                    what: 'rid of its switch',
+                    before: (booking) => booking.schedule(SWITCH_AT),
+                    after: (booking) => booking.unschedule(),
+                },
+                {
+                    what: 'given its switch for another moment',
+                    before: (booking) => booking.schedule(SWITCH_AT),
+                    after: async (booking) => {
+                        await booking.unschedule();
+                        await booking.schedule(LATER_SWITCH_AT);
+                    },
+                },
+            ];
+
+            const CANCELLATION = {
+                canceledAt: new Date('2026-05-10T00:00:00.000Z'),
+                canceledEffectiveAt: new Date('2026-06-01T00:00:00.000Z'),
+            };
+
+            /** Where a booking can stand when it is read: no switch, or one for a moment. */
+            const READ_ON: ReadonlyArray<{
+                what: string;
+                before?: (booking: SwitchableBooking) => Promise<unknown>;
+            }> = [
+                { what: 'without a switch' },
+                {
+                    what: 'with the switch it was read with',
+                    before: (booking) => booking.schedule(SWITCH_AT),
+                },
+            ];
+
+            for (const { what, before } of READ_ON) {
+                test(`a cancellation for where the booking was read is written while it stands there, ${what}`, async (t) => {
+                    const booking = await switchableBooking(t, 'tenant-cancel-where-read');
+                    if (!booking) return;
+                    await before?.(booking);
+                    const read = await booking.read();
+
+                    const cancelled = await booking.repository.cancel(booking.id, {
+                        ...CANCELLATION,
+                        whileOn: read,
+                    });
+
+                    assert.equal(
+                        cancelled.canceledEffectiveAt?.toISOString(),
+                        CANCELLATION.canceledEffectiveAt.toISOString(),
+                    );
+                });
+            }
+
+            for (const { what, before, after } of ELSEWHERE) {
+                test(`a cancellation for where the booking was read is refused once it was ${what}, and writes nothing`, async (t) => {
+                    const booking = await switchableBooking(t, 'tenant-cancel-elsewhere');
+                    if (!booking) return;
+                    await before?.(booking);
+                    const read = await booking.read();
+                    await after(booking);
+                    const standing = await booking.read();
+
+                    // Twice: a second try from the same read is refused the same way.
+                    for (const attempt of [1, 2]) {
+                        await assert.rejects(
+                            () =>
+                                booking.repository.cancel(booking.id, {
+                                    ...CANCELLATION,
+                                    whileOn: read,
+                                }),
+                            refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, {
+                                subscriptionBundleId: booking.id,
+                            }),
+                            `attempt ${attempt}`,
+                        );
+                    }
+                    assert.deepEqual(await booking.read(), standing, 'nothing of it changed');
+                });
+            }
+
+            test('a booking cancelled and moved since it was read is refused as cancelled', async (t) => {
+                const booking = await switchableBooking(t, 'tenant-cancel-cancelled-and-moved');
+                if (!booking) return;
+                const read = await booking.read();
+                await booking.repository.cancel(booking.id, CANCELLATION);
+                await booking.move();
+
+                await assert.rejects(
+                    () =>
+                        booking.repository.cancel(booking.id, {
+                            canceledAt: new Date('2026-05-11T00:00:00.000Z'),
+                            canceledEffectiveAt: new Date('2026-07-01T00:00:00.000Z'),
+                            whileOn: read,
+                        }),
+                    refusedAs(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_ALREADY_CANCELLED, {
+                        subscriptionBundleId: booking.id,
+                    }),
+                );
+            });
+
+            /** Cancels `booking` for a later date, as `endNow` expects to find it. */
+            async function cancelledForLater(booking: SwitchableBooking) {
+                await booking.repository.cancel(booking.id, CANCELLATION);
+                return CANCELLATION.canceledEffectiveAt;
+            }
+
+            for (const { what, before } of READ_ON) {
+                test(`an end at once for where the booking was read is written while it stands there, ${what}`, async (t) => {
+                    const booking = await switchableBooking(t, 'tenant-end-where-read');
+                    if (!booking) return;
+                    const endNow = booking.repository.endNow?.bind(booking.repository);
+                    if (!endNow) {
+                        missing(t, 'bookingsEndedNow');
+                        return;
+                    }
+                    const declared = await cancelledForLater(booking);
+                    await before?.(booking);
+                    const read = await booking.read();
+                    const at = new Date('2026-05-12T14:30:00.250Z');
+
+                    const ended = await endNow(booking.id, {
+                        at,
+                        expectedCanceledEffectiveAt: declared,
+                        whileOn: read,
+                    });
+
+                    assert.equal(ended?.canceledEffectiveAt?.toISOString(), at.toISOString());
+                });
+            }
+
+            for (const { what, before, after } of ELSEWHERE) {
+                test(`an end at once for where the booking was read claims nothing once it was ${what}`, async (t) => {
+                    const booking = await switchableBooking(t, 'tenant-end-elsewhere');
+                    if (!booking) return;
+                    const endNow = booking.repository.endNow?.bind(booking.repository);
+                    if (!endNow) {
+                        missing(t, 'bookingsEndedNow');
+                        return;
+                    }
+                    const declared = await cancelledForLater(booking);
+                    await before?.(booking);
+                    const read = await booking.read();
+                    await after(booking);
+                    const standing = await booking.read();
+
+                    assert.equal(
+                        await endNow(booking.id, {
+                            at: new Date('2026-05-12T14:30:00.250Z'),
+                            expectedCanceledEffectiveAt: declared,
+                            whileOn: read,
+                        }),
+                        null,
+                    );
+                    assert.deepEqual(await booking.read(), standing, 'nothing of it changed');
+                });
+            }
         });
 
         describe('subscriptions read by id', () => {
