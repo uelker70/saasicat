@@ -129,8 +129,9 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
     async endNow(
         subscriptionBundleId: string,
         input: EndNowInput,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord | null> {
-        const { count } = await this.db().subscriptionBundle.updateMany({
+        const { count } = await this.db(tx).subscriptionBundle.updateMany({
             where: {
                 id: subscriptionBundleId,
                 canceledEffectiveAt: input.expectedCanceledEffectiveAt,
@@ -138,7 +139,14 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
             },
             data: { canceledAt: input.at, canceledEffectiveAt: input.at },
         });
-        return count === 0 ? null : this.findById(subscriptionBundleId);
+        if (count === 0) return null;
+        // On the write's own client, and not through `findById`: a store that
+        // overrides that read for its own requests may answer from beside the
+        // transaction, with the row as it stood before this end.
+        const row = await this.db(tx).subscriptionBundle.findUnique({
+            where: { id: subscriptionBundleId },
+        });
+        return row ? toSubscriptionBundleRecord(row) : null;
     }
 
     /**
@@ -210,6 +218,7 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
     async cancel(
         subscriptionBundleId: string,
         data: CancelSubscriptionBundleData,
+        tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
         // Conditional on the booking still being uncancelled, so a second
         // request cannot overwrite the first one's dates.
@@ -218,17 +227,18 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         // CANCELLED`, which handles the ordinary case; what it cannot handle is
         // two requests passing that check together. The loser would then move an
         // effective date the tenant has already been told — the one field in
-        // this row that decides when they stop being billed. The port has always
-        // said this method throws on an already-cancelled booking; until now
-        // neither adapter did.
-        const { count } = await this.db().subscriptionBundle.updateMany({
+        // this row that decides when they stop being billed.
+        const { count } = await this.db(tx).subscriptionBundle.updateMany({
             where: { id: subscriptionBundleId, canceledAt: null, ...standingOn(data.whileOn) },
             data: {
                 canceledAt: data.canceledAt,
                 canceledEffectiveAt: data.canceledEffectiveAt,
             },
         });
-        const row = await this.db().subscriptionBundle.findUnique({
+        // On the write's own transaction: beside it, the read would answer the
+        // row as it was before the write, and a store confined to a tenant
+        // inside the transaction refuses it.
+        const row = await this.db(tx).subscriptionBundle.findUnique({
             where: { id: subscriptionBundleId },
         });
         // Nothing claimed: the row is gone, or another request cancelled it or

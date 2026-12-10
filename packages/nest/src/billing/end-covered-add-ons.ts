@@ -1,14 +1,17 @@
-// Ending the add-ons a change holds whole: each end recorded first, then each
-// booking ended at the change's moment, and every one put back where what has
-// to follow cannot be written. The record is what the account credits the
-// unused rest from, under the line the contract of the change writes for it,
-// so it exists wherever the end does; one whose booking was put back credits
-// nothing, because the booking no longer ends at its moment.
+// Ending the add-ons a change holds whole, each booking and the record of its
+// end written on one transaction: the bookings read on it, ended in the order
+// of their ids, and only those that ended recorded after. The record is what
+// the account credits the unused rest from, under the line the contract of
+// the change writes for it, so it exists exactly where the end does, and names
+// the version the booking ended on. A booking that moved before its end leaves
+// no record; one that moves later is recorded as it then ends.
 //
-// The ending never throws: a store that fails stops it, and what it ended up
-// to then is answered with the failure, so the caller can put those back with
-// the change. Thrown out of it, they would be lost — the change written, some
-// of its add-ons ended, and nothing left to say which.
+// A caller that holds a transaction of its own — a booking written under the
+// lock on its subscription — ends them on it, and its commit or rollback is
+// theirs too. Every other caller is given one here, and says by the method it
+// calls what a booking that moved does to the rest: undoes every end of the
+// call (a change is one whole), or leaves the others ended (onboarding takes
+// what it can). A store that fails rolls back every end of the call either way.
 
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -21,8 +24,12 @@ import {
     type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
     type SubscriptionNoticeRepository,
+    type TransactionContext,
+    type TransactionRunner,
 } from '@saasicat/core';
 
+import { TRANSACTION_RUNNER_TOKEN } from '../entitlement/entitlement.tokens.js';
+import { compareBookingIds } from './booking-id-order.js';
 import type { ContractOrTakeBackPorts } from './contract-or-take-back.js';
 import {
     bookingCancellationOf,
@@ -48,7 +55,7 @@ export interface CoveredAddOn {
     readonly readOn?: BookingVersionRead;
 }
 
-/** An add-on asked for, and its booking as read, or null where the store holds none. */
+/** An add-on asked for, and its booking as read, or null where none runs then. */
 interface FoundAddOn {
     readonly addOn: CoveredAddOn;
     readonly booking: SubscriptionBundleRecord | null;
@@ -75,28 +82,41 @@ export interface EndedBooking extends BookingCancellation {
     readonly endedAt: Date;
 }
 
-/**
- * What ending them did: the bookings ended, as read before, those that had
- * moved meanwhile, and the failure that stopped the ending, if one did.
- */
-export interface CoveredAddOnsEnded {
+/** What ending them on a transaction wrote there: the bookings ended, as read before, and those that had moved. */
+export interface CoveredAddOnsEndedOn {
     readonly ended: readonly EndedBooking[];
-    /** Ids of the bookings not ended because their cancellation moved since the change was decided. */
+    /** Ids of the bookings not ended because their cancellation or version moved since the change was decided. */
     readonly changed: readonly string[];
-    /**
-     * What a store threw that stopped the ending, or null where nothing did.
-     * The bookings after it were not ended, and are in neither list.
-     */
+}
+
+/**
+ * What ending them on a transaction of their own left standing once it
+ * committed or rolled back, and the failure of a store that rolled it back.
+ */
+export interface CoveredAddOnsEnded extends CoveredAddOnsEndedOn {
+    /** What a store threw, where it did: then nothing of the call stands, and both lists are empty. */
     readonly stoppedBy: { readonly error: unknown } | null;
 }
 
 const NOTHING_ENDED: CoveredAddOnsEnded = { ended: [], changed: [], stoppedBy: null };
+
+/** Thrown on the transaction to roll back every end of the call, where one booking had moved. */
+class OneOfThemMoved extends Error {
+    constructor(readonly changed: readonly string[]) {
+        super('An add-on to end moved since the change was decided; no end of it is written.');
+    }
+}
 
 @Injectable()
 export class CoveredAddOnEndService {
     private readonly logger = new Logger(CoveredAddOnEndService.name);
 
     constructor(
+        // Required: an end and its record stand or fall together, and only a
+        // transaction holds them so. Bound wherever bookings are, by the
+        // entitlement module this one needs anyway.
+        @Inject(TRANSACTION_RUNNER_TOKEN)
+        private readonly transactions: TransactionRunner,
         // Optional: without bookings no add-on runs, and nothing ends.
         @Optional()
         @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
@@ -109,70 +129,93 @@ export class CoveredAddOnEndService {
     ) {}
 
     /**
-     * Records each end, then ends each booking at `at`: one cancelled for a
-     * later day by bringing that day forward, only while it still lands then.
-     * One that began after `at` ends when it began, never before (`endOf`).
-     * A booking ended meanwhile, cancelled or removed since, no longer one
-     * the store can bring forward, or moved off the version it was decided on
-     * (`CoveredAddOn.readOn`) is not ended and named in `changed`; what to do
-     * with the ones that did end is the caller's — the change is one whole.
-     * Where it had moved before the bookings were read, no end of it is
-     * recorded; where it moves between that read and its end, the store
-     * refuses the end (`whileOn`) and the record stays, crediting nothing:
-     * the account credits an end only where the booking ends at its moment.
+     * Ends each booking `asked` names at `at`, on `tx`, then records the end
+     * of each that ended there: one cancelled for a later day by bringing that
+     * day forward, only while it still lands then. One that began after `at`
+     * ends when it began, never before (`endOf`). The bookings are read on
+     * `tx` and ended in the order of their ids, so two transactions that end
+     * the same ones in one call each do not wait for each other in a circle.
      *
-     * Never throws for a store. Where reading the bookings or recording the
-     * ends fails, nothing is ended; where ending one fails (`endBookingAt`
-     * answers a booking that moved, and throws only otherwise), the ones after
-     * it are not tried. Either way the failure is in `stoppedBy`, beside the
-     * bookings ended up to then.
+     * A booking that no longer runs at `at`, can no longer be brought
+     * forward, or stands on another version or switch than the one it was
+     * decided on (`CoveredAddOn.readOn`) — or, where none is named, than the
+     * one it was read on here — is not ended, not recorded, and named in
+     * `changed`; the store writes each end only while the booking still
+     * stands where it was read (`whileOn`), so a move landing between the read
+     * and the end is caught too. What to do with the others is the caller's.
+     *
+     * A store that fails throws: the transaction is broken by then, and the
+     * caller rolls it back.
      */
-    async end(asked: CoveredAddOnsToEnd): Promise<CoveredAddOnsEnded> {
+    async end(asked: CoveredAddOnsToEnd, tx: TransactionContext): Promise<CoveredAddOnsEndedOn> {
         const { subscriptionId } = asked;
         if (!this.bookings || !subscriptionId || asked.addOns.length === 0) return NOTHING_ENDED;
-        let found: readonly FoundAddOn[];
+        const ended: EndedBooking[] = [];
+        const recorded: FoundAddOn[] = [];
         const changed: string[] = [];
-        try {
-            // Read last before anything is written: a booking whose version
-            // moved since the end was decided is left to be decided afresh,
-            // with nothing recorded of it. A move landing after this read is
-            // caught by the end itself, which the store writes only while the
-            // booking stands where it was decided (`whileOn`).
-            found = (await this.find(asked.addOns, subscriptionId)).filter((one) => {
-                const { addOn, booking } = one;
-                if (!booking || !addOn.readOn || bookingIsStillOn(booking, addOn.readOn))
-                    return true;
+        for (const { addOn, booking } of await this.find(asked, subscriptionId, tx)) {
+            if (booking && (await this.endsNow(booking, addOn, asked.at, tx))) {
+                ended.push({
+                    ...bookingCancellationOf(booking),
+                    endedAt: endOf(booking, asked.at),
+                });
+                recorded.push({ addOn, booking });
+            } else {
                 changed.push(addOn.subscriptionBundleId);
-                return false;
+            }
+        }
+        if (asked.recorded) await this.record({ ...asked, subscriptionId }, recorded, tx);
+        return { ended, changed };
+    }
+
+    /**
+     * Ends them as `end` does, on a transaction of their own, as one whole:
+     * where one of them moved, no end of the call is written, and the ids of
+     * those that moved are answered in `changed`; otherwise all of them end.
+     * For a change that is taken back where it cannot end everything it
+     * includes, and for a run that ends one at its date.
+     *
+     * Never throws for a store: one that fails rolls back every end of the
+     * call, and its error is in `stoppedBy`.
+     */
+    async endAllOrNone(asked: CoveredAddOnsToEnd): Promise<CoveredAddOnsEnded> {
+        if (!this.hasAnyToEnd(asked)) return NOTHING_ENDED;
+        try {
+            const ended = await this.transactions.run(async (tx) => {
+                const written = await this.end(asked, tx);
+                if (written.changed.length > 0) throw new OneOfThemMoved(written.changed);
+                return written.ended;
             });
-            if (asked.recorded) await this.record({ ...asked, subscriptionId }, found);
+            return { ended, changed: [], stoppedBy: null };
+        } catch (error) {
+            if (error instanceof OneOfThemMoved)
+                return { ...NOTHING_ENDED, changed: error.changed };
+            return { ...NOTHING_ENDED, stoppedBy: { error } };
+        }
+    }
+
+    /**
+     * Ends them as `end` does, on a transaction of their own, each that
+     * stands where it was decided: one that moved keeps running and is named
+     * in `changed`, and the others end. For an activation, which stands
+     * whatever it could not end.
+     *
+     * Never throws for a store: one that fails rolls back every end of the
+     * call, and its error is in `stoppedBy`.
+     */
+    async endEachThatStands(asked: CoveredAddOnsToEnd): Promise<CoveredAddOnsEnded> {
+        if (!this.hasAnyToEnd(asked)) return NOTHING_ENDED;
+        try {
+            const written = await this.transactions.run((tx) => this.end(asked, tx));
+            return { ...written, stoppedBy: null };
         } catch (error) {
             return { ...NOTHING_ENDED, stoppedBy: { error } };
         }
-        const ended: EndedBooking[] = [];
-        for (const { addOn, booking } of found) {
-            // Read before it ends: what it is put back to.
-            const read: EndedBooking | null = booking
-                ? { ...bookingCancellationOf(booking), endedAt: endOf(booking, asked.at) }
-                : null;
-            let endedNow: boolean;
-            try {
-                endedNow =
-                    booking !== null &&
-                    read !== null &&
-                    (await this.endOne(booking, read.endedAt, addOn.readOn));
-            } catch (error) {
-                return { ended, changed, stoppedBy: { error } };
-            }
-            if (read && endedNow) ended.push(read);
-            else changed.push(addOn.subscriptionBundleId);
-        }
-        return { ended, changed, stoppedBy: null };
     }
 
     /**
      * Puts every booking `ended` back on the cancellation it was read with,
-     * because what had to follow their end — the change, or its contract —
+     * because what had to follow their end — the contract of the change —
      * was not written. One that cannot be put back stays ended, and the log
      * names it; its end is recorded, so the account credits it once a
      * contract names it.
@@ -188,36 +231,61 @@ export class CoveredAddOnEndService {
         }
     }
 
-    /** Each add-on asked for, with its booking as the store holds it, or null where it holds none. */
-    private async find(
-        addOns: readonly CoveredAddOn[],
-        subscriptionId: string,
-    ): Promise<readonly FoundAddOn[]> {
-        const bookings = await this.bookings!.listBySubscription(subscriptionId);
-        return addOns.map((addOn) => ({
-            addOn,
-            booking: bookings.find((one) => one.id === addOn.subscriptionBundleId) ?? null,
-        }));
+    private hasAnyToEnd(asked: CoveredAddOnsToEnd): boolean {
+        return this.bookings !== null && asked.subscriptionId !== null && asked.addOns.length > 0;
     }
 
-    private async endOne(
+    /**
+     * Each add-on asked for, with its booking as it runs at `asked.at` on
+     * `tx`, or null where none does — in the order of the booking ids.
+     */
+    private async find(
+        asked: CoveredAddOnsToEnd,
+        subscriptionId: string,
+        tx: TransactionContext,
+    ): Promise<readonly FoundAddOn[]> {
+        const bookings = await this.bookings!.listActiveBySubscription(
+            subscriptionId,
+            asked.at,
+            tx,
+        );
+        return [...asked.addOns]
+            .sort((a, b) => compareBookingIds(a.subscriptionBundleId, b.subscriptionBundleId))
+            .map((addOn) => ({
+                addOn,
+                booking: bookings.find((one) => one.id === addOn.subscriptionBundleId) ?? null,
+            }));
+    }
+
+    /**
+     * Whether `booking` ended at `at` on `tx`: written only while it stands
+     * where `addOn` was decided, or where it was read where nothing names that.
+     */
+    private async endsNow(
         booking: SubscriptionBundleRecord,
+        addOn: CoveredAddOn,
         at: Date,
-        whileOn: BookingVersionRead | undefined,
+        tx: TransactionContext,
     ): Promise<boolean> {
-        if (booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= at) return false;
+        const whileOn = addOn.readOn ?? booking;
+        if (!bookingIsStillOn(booking, whileOn)) return false;
+        const endedAt = endOf(booking, at);
+        if (booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= endedAt) {
+            return false;
+        }
         const declared = declaredEndOf(booking);
         if (declared && !canBringForward(this.bookings!, booking)) return false;
-        return endBookingAt(this.bookings!, booking, declared, at, { whileOn });
+        return endBookingAt(this.bookings!, booking, declared, endedAt, { whileOn, tx });
     }
 
-    /** Records the end of each booking found, before any ends. */
+    /** Records the end of each booking `ended`, on the transaction that ended it. */
     private async record(
         asked: CoveredAddOnsToEnd & { readonly subscriptionId: string },
-        found: readonly FoundAddOn[],
+        ended: readonly FoundAddOn[],
+        tx: TransactionContext,
     ): Promise<void> {
         if (!this.notices) return;
-        const records = found.flatMap(({ addOn, booking }) => {
+        const records = ended.flatMap(({ addOn, booking }) => {
             if (!booking) return [];
             const endedAt = endOf(booking, asked.at);
             const content: AddOnEndedByChangeNotice = {
@@ -241,7 +309,7 @@ export class CoveredAddOnEndService {
                 },
             ];
         });
-        if (records.length > 0) await this.notices.record(records, asked.at);
+        if (records.length > 0) await this.notices.record(records, asked.at, tx);
     }
 }
 
@@ -257,8 +325,8 @@ function endOf(booking: SubscriptionBundleRecord, at: Date): Date {
 }
 
 /**
- * A change written now, as the ending of its add-ons puts it back: what it is
- * called in the log, and the write that takes it back — a plan change, a
+ * A change written now, as the ending of its add-ons takes it back: what it
+ * is called in the log, and the write that takes it back — a plan change, a
  * version switch, or the switch to a retirement's replacement.
  */
 export interface ChangeToPutBack {
@@ -270,13 +338,13 @@ export interface ChangeToPutBack {
 
 /**
  * Ends the add-ons a change made now holds whole, once the change is written,
- * and answers the bookings ended — to put back with the change where its
- * contract cannot be written. Where one of them moved since the change was
- * decided, or a store failed while ending them, the ones ended are put back
- * and so is the change: the caller is told to look again for a booking that
- * moved, and gets the store's own error for a failure. Where the change cannot
- * be put back, it stands with every add-on running, as a change that ended
- * none, and its contract is written next.
+ * all of them or none (`endAllOrNone`), and answers the bookings ended — to
+ * put back with the change where its contract cannot be written. Where one of
+ * them moved since the change was decided, or a store failed while ending
+ * them, none ends, and the change is taken back: the caller is told to look
+ * again for a booking that moved, and gets the store's own error for a
+ * failure. Where the change cannot be taken back, it stands with every add-on
+ * running, as a change that ended none, and its contract is written next.
  */
 export async function endWithTheChange(
     service: CoveredAddOnEndService | null,
@@ -285,9 +353,8 @@ export async function endWithTheChange(
     change: ChangeToPutBack,
 ): Promise<readonly EndedBooking[]> {
     if (!service) return [];
-    const { ended, changed, stoppedBy } = await service.end(asked);
+    const { ended, changed, stoppedBy } = await service.endAllOrNone(asked);
     if (!stoppedBy && changed.length === 0) return ended;
-    await service.putBack(asked.tenantId, ended);
     const takenBack = await change.takeBack();
     ports.entitlements.invalidateTenant(asked.tenantId);
     if (stoppedBy) {
@@ -301,9 +368,6 @@ export async function endWithTheChange(
         );
     }
     if (!takenBack) return [];
-    // A failure answers before a booking that moved: the ending stopped at
-    // it, so whether the bookings after it moved is not known, and telling
-    // the caller to look again would hide a store that is down.
     if (stoppedBy) throw stoppedBy.error;
     throw new ConflictException({
         code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,

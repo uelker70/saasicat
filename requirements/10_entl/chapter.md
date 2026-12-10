@@ -566,6 +566,28 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-ENTL-027 — An add-on booked or cancelled counts in the tenant's limits at once
+
+🟢 Otherwise a tenant in a trial, for whom no contract is written, would be refused an add-on just
+booked, or go on using one cancelled at once, for as long as a cached answer lasts — up to a minute
+(`SC-PLAN-026`). Once an add-on booking, the add-ons chosen at onboarding or the cancellation of an
+add-on is written, the tenant's cached entitlements are dropped, whether a contract is written for
+it or not. Where it stops: they are dropped in the instance of the application that wrote it;
+another instance answers from its own cache until that answer expires.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-trial-booking-is-entitled-at-once.test.js`
+    - in a trial, an add-on booked is in the limits at once, though no contract is written
+    - in a trial, an add-on cancelled at once is out of the limits at once
+    - in a trial, an add-on chosen at onboarding is in the limits at once
+
+<!-- END proof -->
+
 ### SC-ENTL-017 — A feature that was renamed keeps working for customers who bought the old name
 
 🟢 An existing contract holding a superseded key grants its successors, and keeps the old one too, so

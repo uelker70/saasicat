@@ -10,7 +10,7 @@ Taking a newer version, switching early or booking ends the add-ons it includes
 What a plan change made now does to an add-on the new plan includes, four more
 steps do: taking a newer version of the plan at once, switching early to a
 retired version's replacement (`SC-CHG-030`), booking an add-on and undoing an
-add-on's cancellation, also an add-on chosen at onboarding (`SC-BUN-072`). Each
+add-on's cancellation, also an add-on chosen at onboarding (`SC-BUN-085`). Each
 ends every add-on running beside it that the result holds whole, and sets off
 the unused rest on the invoice of the step:
 
@@ -30,9 +30,8 @@ question before undoing a cancellation name each add-on that ends with what it
 credits, what is left to pay and what goes to the account. They send the add-ons
 they showed; a step that ends others by now is refused with 409, nothing is
 written, and the page shows the step as it now stands. Where an add-on cannot
-end, the step goes back; a booking is taken back by ending it the moment it
-began — never charged, in no contract, bookable again, and listed as a cancelled
-row.
+end, the step goes back; a booking is not written, and the add-on can be booked
+again.
 
 - Breaking for code of your own: `VersionOfferWithDays` and the new
   `AddOnsOfAChangeView` require `addOnsEnding`, `addOnsOverlapping`,
@@ -41,8 +40,8 @@ row.
   `addOnEndsOnConfirming`, `addOnEndsOnConfirmingNothingToCredit` and
   `subscriptionChangedBeforeConfirming`; `409 RETIREMENT_SWITCH_CHANGED`
   carries `terms` beside `retirement`. `VersionOfferService`,
-  `RetirementSwitchService`, `TenantBillingController` and the add-on
-  controller take `AddOnsBesideAChangeService` as Nest-required injections;
+  `RetirementSwitchService` and the add-on controller take
+  `AddOnsBesideAChangeService` as Nest-required injections;
   constructed by hand without it, nothing ends.
 - A booking store of your own accepts a `cancel` that takes effect the moment
   it is made and leaves such a booking out of `listActiveBySubscription`, as

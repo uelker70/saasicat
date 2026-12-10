@@ -1471,7 +1471,7 @@ _Tested by:_
 
 🟢 The shipped stores lock a tenant's subscription (`findByTenantIdLocked`) so that two holders for
 the same tenant exclude each other — a limit enforced (`SC-ENTL-007`), an add-on booked or a
-checkout offer concluded (`SC-BUN-083`) — and a write of the subscription's own row waits until the
+checkout offer concluded (`SC-BUN-086`) — and a write of the subscription's own row waits until the
 lock is let go. A write on another connection that only refers to the subscription, such as an
 add-on booking stored without the lock or a promo code redemption, does not wait for it. A
 conclusion that holds the lock and then locks its promo code therefore does not deadlock with a
@@ -1492,7 +1492,7 @@ _Tested by:_
 ### SC-COMP-023 — An installation that books add-ons does not start on a store that cannot lock
 
 🟢 An add-on booking is written under a lock on the tenant's subscription, on a transaction
-(`SC-BUN-083`). An installation that books add-ons, whose persistence bundle says it cannot run a
+(`SC-BUN-086`). An installation that books add-ons, whose persistence bundle says it cannot run a
 transaction or lock a row, is told at start-up — whether or not it enforces a limit itself — rather
 than when a booking lands beside a contract that does not name it.
 

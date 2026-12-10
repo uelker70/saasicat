@@ -251,9 +251,10 @@ export function buildTenantSubscriptionBundlesController(
             @Optional()
             @Inject(AddOnListTaxService)
             private readonly listTaxes: AddOnListTaxService | null = null,
-            // Provided beside this route by its module: a booking is written
-            // under the lock on the subscription, which a conclusion of a
-            // checkout offer takes too.
+            // Exported by `TenantBillingModule`, where it reads the bookings:
+            // a booking is written under the lock on the subscription, which a
+            // conclusion of a checkout offer and the add-ons chosen at
+            // onboarding take too.
             @Inject(BookingLock)
             private readonly bookingLock: BookingLock,
         ) {}
@@ -357,28 +358,23 @@ export function buildTenantSubscriptionBundlesController(
             const tenantId = this.requireTenantId(req);
             // Decided, then written under the lock on the subscription, and
             // decided again where a conclusion, a plan change or another booking
-            // moved what the decision read in between.
+            // moved what the decision read in between. The add-ons it holds
+            // whole end on the same transaction, after the booking, whose
+            // checks refuse an add-on held whole itself before anything ends.
             const { decided, written: result } = await this.bookingLock.book(
                 tenantId,
                 (at) => this.decideABooking(tenantId, dto, at),
-                (booking, tx) => this.service.addBundleToSubscription(booking.input, tx),
+                async (booking, tx, running) => {
+                    const written = await this.service.addBundleToSubscription(booking.input, tx);
+                    const { bundleVersionId } = written;
+                    const { beside, addOns, refreezes: recorded } = booking;
+                    const booked = { kind: 'booking', bundleVersionId, recorded } as const;
+                    await this.addOnBookings?.endWith(beside, addOns, booked, { tx, running });
+                    return written;
+                },
             );
-            const { sub, at, refreezes, beside, addOns } = decided;
-            // After the booking, whose checks refuse an add-on held whole
-            // itself before anything ends, and before its contract, which
-            // names each end (`addOnsABookingEnds`).
-            if (addOns) {
-                await this.addOnBookings!.endWith(beside, addOns, {
-                    kind: 'booking',
-                    bundleVersionId: result.bundleVersionId,
-                    recorded: refreezes,
-                    takesBackTo: {
-                        subscriptionBundleId: result.id,
-                        canceledAt: at,
-                        canceledEffectiveAt: at,
-                    },
-                });
-            }
+            const { sub, at, refreezes } = decided;
+            // After the commit, and naming each end (`addOnsABookingEnds`).
             if (refreezes) await this.refreezeContract(tenantId, sub, at);
             await recordChargesAfter(this.charges, tenantId, 'an add-on booking', this.logger);
             return withDays(result, SUBSCRIPTION_BUNDLE_MOMENTS, this.zone());
@@ -525,6 +521,7 @@ export function buildTenantSubscriptionBundlesController(
             const subscriptionId = this.requireSubscriptionPk(sub);
             const canceledAt = dto.canceledAt ? new Date(dto.canceledAt) : undefined;
             const result = await this.service.cancelBundleFromSubscription({
+                tenantId,
                 subscriptionId,
                 subscriptionBundleId,
                 canceledAt,
@@ -648,23 +645,22 @@ export function buildTenantSubscriptionBundlesController(
             const tenantId = this.requireTenantId(req);
             // Decided, then written under the lock on the subscription, as a
             // booking is: undoing a cancellation keeps an add-on running that
-            // a conclusion reads beside its contract.
+            // a conclusion reads beside its contract. The add-on runs on now,
+            // so the ones it holds whole end beside it, as with a booking; it
+            // is not charged again, so their rest is credited.
             const { decided, written: result } = await this.bookingLock.book(
                 tenantId,
                 (at) => this.decideAReactivation(tenantId, subscriptionBundleId, dto, at),
-                (reactivation, tx) => this.service.reactivateBundle(reactivation.input, tx),
+                async (undoing, tx, running) => {
+                    const written = await this.service.reactivateBundle(undoing.input, tx);
+                    const { bundleVersionId } = written;
+                    const { beside, addOns, refreezes: recorded } = undoing;
+                    const undone = { kind: 'reactivation', bundleVersionId, recorded } as const;
+                    await this.addOnBookings?.endWith(beside, addOns, undone, { tx, running });
+                    return written;
+                },
             );
-            const { sub, at, refreezes, beside, reactivation } = decided;
-            // The add-on runs on now, so the ones it holds whole end, as with
-            // a booking; it is not charged again, so their rest is credited.
-            if (reactivation?.undoes) {
-                await this.addOnBookings!.endWith(beside, reactivation.addOns, {
-                    kind: 'reactivation',
-                    bundleVersionId: result.bundleVersionId,
-                    recorded: refreezes,
-                    takesBackTo: reactivation.undoes,
-                });
-            }
+            const { sub, at, refreezes } = decided;
             if (refreezes) await this.refreezeContract(tenantId, sub, at);
             await recordChargesAfter(this.charges, tenantId, 'an add-on reactivation', this.logger);
             return withDays(result, SUBSCRIPTION_BUNDLE_MOMENTS, this.zone());
@@ -702,7 +698,7 @@ export function buildTenantSubscriptionBundlesController(
                 (await this.addOnBookings?.ofReactivation(beside, subscriptionBundleId)) ?? null;
             // Checked before anything is written, as a booking is.
             if (
-                reactivation?.undoes &&
+                reactivation?.found &&
                 dto.addOnsEnding &&
                 !endsTheAddOnsShown(reactivation.addOns, dto.addOnsEnding)
             ) {
@@ -717,7 +713,7 @@ export function buildTenantSubscriptionBundlesController(
                 parentEndsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
                 plansAhead: await this.plansAheadOf(sub),
             };
-            return { sub, at, refreezes, beside, reactivation, input };
+            return { sub, at, refreezes, beside, addOns: reactivation?.addOns ?? null, input };
         }
 
         private requireUserId(req: RequestLike): string {

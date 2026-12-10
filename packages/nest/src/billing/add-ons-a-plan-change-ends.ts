@@ -23,6 +23,7 @@ import {
     type AddOnsOfAChangeView,
     type BillingCycle,
     type BundleRepository,
+    type RunningAddOn,
     type SubscriptionBundleRepository,
 } from '@saasicat/core';
 
@@ -259,6 +260,116 @@ export async function addOnsOfABooking(
         addOnsKeptForTheirQuota: [],
         endingHint: bookingEndingHint,
     });
+}
+
+/** An add-on chosen with others, as it runs once booked: its version, by its name, priced beside the plan. */
+export interface AddOnChosenInTurn extends Omit<
+    RunningAddOn,
+    'subscriptionBundleId' | 'startedAt' | 'cancelled'
+> {
+    readonly bundleVersionId: string;
+    readonly label: string;
+}
+
+/** Add-ons chosen together, as each is booked in turn beside the add-ons running. */
+export interface SelectionBesideAddOns extends Omit<BookingBesideAddOns, 'added' | 'chargeNet'> {
+    /** In the order they are booked. */
+    readonly chosen: readonly AddOnChosenInTurn[];
+}
+
+/** An add-on chosen before another in its selection, which the later one holds whole. */
+export interface ChosenAddOnEnding {
+    /** Its position in `SelectionBesideAddOns.chosen`. */
+    readonly position: number;
+    readonly bundleName: string;
+    readonly coveredBy: string;
+}
+
+/** What booking one add-on of a selection does, in its turn. */
+export interface AddOnsOfAChosenBooking {
+    readonly bundleVersionId: string;
+    /** The add-ons running before the selection that it ends, named and credited as a booking of it would. */
+    readonly addOns: AddOnsOfAPlanChange;
+    /** The add-ons chosen before it that it holds whole: booked as they are, they end as it starts. */
+    readonly endsChosen: readonly ChosenAddOnEnding[];
+}
+
+/** An add-on of the selection, weighed as running once its turn has come. */
+interface ChosenRunning extends RunningAddOn {
+    readonly label: string;
+    readonly position: number;
+}
+
+/**
+ * What booking the add-ons `selection.chosen` one after the other does to the
+ * add-ons beside them: each is weighed as a booking made beside the plan, the
+ * add-ons still running and those chosen before it (`addOnsABookingEnds`),
+ * and then runs beside the next. So a running add-on that two of them hold
+ * whole only together ends with the second, as it would were they booked one
+ * at a time; and one chosen before that a later one holds whole ends as it
+ * starts, never charged. Nothing is charged for a choice here, so whatever an
+ * end credits goes to the account.
+ */
+export async function addOnsOfASelection(
+    ports: AddOnsOfAPlanChangePorts,
+    selection: SelectionBesideAddOns,
+): Promise<AddOnsOfAChosenBooking[]> {
+    let running: readonly (Running | ChosenRunning)[] = await runningAt(ports, selection);
+    const turns: AddOnsOfAChosenBooking[] = [];
+    for (const [position, chosen] of selection.chosen.entries()) {
+        const endings = addOnsABookingEnds({ plan: selection.plan, added: chosen, running });
+        const ofRunning = endings.flatMap(({ addOn, coverage }) =>
+            isChosen(addOn) ? [] : [{ addOn, coverage }],
+        );
+        const addOns = await creditedEndings(
+            ports,
+            { ...selection, chargeNet: 0 },
+            {
+                endings: ofRunning,
+                holderName: selection.plan.name,
+                addOnsKeptForTheirQuota: [],
+                endingHint: bookingEndingHint,
+            },
+        );
+        const endsChosen = endings.flatMap(({ addOn, coverage }) =>
+            isChosen(addOn)
+                ? [
+                      {
+                          position: addOn.position,
+                          bundleName: addOn.label,
+                          coveredBy: holdersNamed(selection.plan.name, coverage),
+                      },
+                  ]
+                : [],
+        );
+        turns.push({ bundleVersionId: chosen.bundleVersionId, addOns, endsChosen });
+        // One cancelled for later that cannot end sooner is not among those
+        // ending, and runs on beside the next.
+        const endedBookings = new Set(
+            addOns.addOnsEnding.map((ending) => ending.subscriptionBundleId),
+        );
+        const endedChoices = new Set(endsChosen.map((ending) => ending.position));
+        running = [
+            ...running.filter((addOn) =>
+                isChosen(addOn)
+                    ? !endedChoices.has(addOn.position)
+                    : !endedBookings.has(addOn.subscriptionBundleId),
+            ),
+            {
+                ...chosen,
+                position,
+                // Weighed before it is booked, so under no booking's id.
+                subscriptionBundleId: `chosen#${position}`,
+                startedAt: selection.at,
+                cancelled: false,
+            },
+        ];
+    }
+    return turns;
+}
+
+function isChosen(addOn: Running | ChosenRunning): addOn is ChosenRunning {
+    return 'position' in addOn;
 }
 
 /** The ends a change or a booking decided, and how they are named and said. */

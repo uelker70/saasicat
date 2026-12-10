@@ -269,9 +269,11 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
         return row;
     }
 
+    /** Holds no lock, so the caller's transaction is taken and left unused. */
     async cancel(
         subscriptionBundleId: string,
         data: CancelSubscriptionBundleData,
+        _tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
         const existing = this.byId.get(subscriptionBundleId);
         if (!existing) throw subscriptionBundleGone(subscriptionBundleId);

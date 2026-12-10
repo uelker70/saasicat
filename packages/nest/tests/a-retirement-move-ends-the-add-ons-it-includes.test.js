@@ -37,6 +37,7 @@ import {
     entitlementsOf,
     noticeStoreOver,
     subscriptionStore,
+    transactionsOver,
     versionOf,
 } from './helpers/covered-add-ons.js';
 import { auditLogFailing } from './helpers/audit-log.js';
@@ -221,7 +222,7 @@ async function aTenant(
             null,
             { of: async (subscriptionId) => (subscriptionId === 'sub-1' ? addOnsAhead : []) },
         ),
-        new CoveredAddOnEndService(store, notices),
+        new CoveredAddOnEndService(transactionsOver(account), store, notices),
     );
     return {
         account,

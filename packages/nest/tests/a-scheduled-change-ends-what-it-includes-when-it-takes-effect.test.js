@@ -45,6 +45,7 @@ import {
     noticeStoreOver,
     refusedWith,
     subscriptionStore,
+    transactionsOver,
     versionOf,
 } from './helpers/covered-add-ons.js';
 import { auditLogFailing } from './helpers/audit-log.js';
@@ -205,7 +206,11 @@ async function aTenant(
         account.service,
     );
     const writes = clearingTheChange(account, subscriptionStore(account, t, writeOptions));
-    const coveredAddOnEnds = new CoveredAddOnEndService(store, noticeStoreOver(account));
+    const coveredAddOnEnds = new CoveredAddOnEndService(
+        transactionsOver(account),
+        store,
+        noticeStoreOver(account),
+    );
     const routes = tenantBillingRoutes({
         entitlements,
         planPreview,

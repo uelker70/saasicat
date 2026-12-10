@@ -66,7 +66,7 @@ export function coveredAddOnEndOf(content: unknown): CoveredAddOnEnd | null {
 
 /**
  * The lines a contract taking effect at `effectiveFrom` adds: one for each
- * recorded end whose booking ended then (one taken back did not), by that
+ * recorded end whose booking ended then (one put back did not), by that
  * moment, and that no contract of the tenant records yet (`recorded`).
  */
 export function coveredAddOnLines(

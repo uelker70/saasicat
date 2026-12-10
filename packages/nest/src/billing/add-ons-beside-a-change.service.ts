@@ -3,10 +3,11 @@
 // one, or moving to a retirement's replacement before the date
 // (`addOnsOfAPlanChange`) — and booking an add-on, or undoing the cancellation
 // of one (`addOnsABookingEnds`), with the ending of those a booking holds
-// whole once it is written. One reader for every change, so what a preview or
-// an offer states and what the change that takes it ends are one answer.
+// whole on the transaction it is written on. One reader for every change, so
+// what a preview or an offer states and what the change that takes it ends are
+// one answer.
 
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { assertBillingCycle } from '@saasicat/core';
 import type {
     BillingCycle,
@@ -15,6 +16,7 @@ import type {
     PlanRepository,
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
+    TransactionContext,
 } from '@saasicat/core';
 
 import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
@@ -26,22 +28,18 @@ import {
     addOnsOfABooking,
     addOnsOfAPlanChange,
     addOnsOfAScheduledChange,
+    addOnsOfASelection,
     noAddOnsOf,
+    type AddOnChosenInTurn,
+    type AddOnsOfAChosenBooking,
     type AddOnsOfAPlanChange,
+    type BookingBesideAddOns,
 } from './add-ons-a-plan-change-ends.js';
+import { resolveBundlePriceNet } from './bundle-price.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
-import {
-    bookingCancellationOf,
-    canBringForward,
-    declaredEndOf,
-    endBookingAt,
-    type BookingCancellation,
-} from './end-a-booking.js';
-import {
-    CoveredAddOnEndService,
-    endWithTheChange,
-    type CoveredAddOnsEnded,
-} from './end-covered-add-ons.js';
+import { SUBSCRIPTION_CHANGED } from './booking-lock.js';
+import { canBringForward, declaredEndOf, endBookingAt } from './end-a-booking.js';
+import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import {
@@ -95,7 +93,7 @@ export interface SubscriptionBesideABooking {
     readonly zone: string;
 }
 
-/** A booking written, as the add-ons it holds whole are ended after it. */
+/** A booking written on the lock's transaction, as the add-ons it holds whole end beside it. */
 export interface BookingWritten {
     readonly kind: 'booking' | 'reactivation';
     /** The add-on version it books, whose key the record of each end names. */
@@ -106,12 +104,12 @@ export interface BookingWritten {
      * nothing, and its add-ons end with nothing to credit.
      */
     readonly recorded: boolean;
-    /**
-     * What the booking is taken back to where the add-ons cannot all be
-     * ended: a new booking ends at the moment it began, and so is never
-     * charged; one whose cancellation was undone gets that cancellation again.
-     */
-    readonly takesBackTo: BookingCancellation;
+}
+
+/** The transaction a booking is written on, and the bookings running as read there under the lock. */
+export interface UnderTheBookingLock {
+    readonly tx: TransactionContext;
+    readonly running: readonly SubscriptionBundleRecord[];
 }
 
 /** The add-ons a concluded checkout offer includes whole, as they are ended once it is committed. */
@@ -137,11 +135,11 @@ export interface AddOnsEndedWithAConclusion {
     readonly notEnded: readonly string[];
 }
 
-/** What undoing a booking's cancellation does: the add-ons it ends, and the cancellation it undoes. */
+/** What undoing a booking's cancellation does: the add-ons it ends. */
 export interface ReactivationBesideAddOns {
     readonly addOns: AddOnsOfAPlanChange;
-    /** Null where the booking or its version cannot be read: the undoing refuses it. */
-    readonly undoes: BookingCancellation | null;
+    /** False where the booking or its version cannot be read: the undoing refuses it. */
+    readonly found: boolean;
 }
 
 @Injectable()
@@ -292,37 +290,35 @@ export class AddOnsBesideAChangeService {
         const found = await this.bookings?.findById(subscriptionBundleId);
         const booking = found?.subscriptionId === beside.subscriptionId ? found : null;
         const version = booking && (await this.bundles?.findVersionById(booking.bundleVersionId));
-        if (!booking || !version) return { addOns: noAddOnsOf(0), undoes: null };
-        return {
-            addOns: await this.weigh(beside, version, subscriptionBundleId, 0),
-            undoes: bookingCancellationOf(booking),
-        };
+        if (!booking || !version) return { addOns: noAddOnsOf(0), found: false };
+        return { addOns: await this.weigh(beside, version, subscriptionBundleId, 0), found: true };
     }
 
     /**
-     * Ends the add-ons `addOns` names, once the booking is written, and
-     * answers the bookings ended. Where one of them moved since it was read,
-     * or a store fails, the ones ended go back and so does the booking
-     * (`endWithTheChange`); where the booking cannot be taken back, it stands
-     * with every add-on running.
+     * Ends the add-ons `addOns` names, where it names any, beside the
+     * booking `written`, on the transaction it is written on, each while it
+     * still stands on the version it was running on under the lock
+     * (`lock.running`), and records each end there. Where one of them moved, or a store fails, this throws —
+     * `SUBSCRIPTION_CHANGED` for a move, the store's own error otherwise — and
+     * the booking rolls back with every end beside it: nothing is booked, and
+     * nothing ends.
      */
     async endWith(
         beside: SubscriptionBesideABooking,
-        addOns: AddOnsOfAPlanChange,
+        addOns: AddOnsOfAPlanChange | null,
         written: BookingWritten,
-    ): Promise<readonly BookingCancellation[]> {
-        if (addOns.addOnsEnding.length === 0) return [];
+        lock: UnderTheBookingLock,
+    ): Promise<void> {
+        if (!addOns || addOns.addOnsEnding.length === 0 || !this.ends) return;
         const version = await this.bundles?.findVersionById(written.bundleVersionId);
-        return endWithTheChange(
-            this.ends,
-            {
-                logger: this.logger,
-                entitlements: { invalidateTenant: (id) => this.entitlements?.invalidateTenant(id) },
-            },
+        const { changed } = await this.ends.end(
             {
                 tenantId: beside.tenantId,
                 subscriptionId: beside.subscriptionId,
-                addOns: addOns.addOnsEnding,
+                addOns: addOns.addOnsEnding.map((addOn) => ({
+                    ...addOn,
+                    readOn: lock.running.find((one) => one.id === addOn.subscriptionBundleId),
+                })),
                 at: beside.at,
                 by: {
                     kind: written.kind,
@@ -330,57 +326,97 @@ export class AddOnsBesideAChangeService {
                 },
                 recorded: written.recorded,
             },
-            {
-                what: `an add-on ${written.kind}`,
-                takeBack: () => this.takeBack(beside.tenantId, written.takesBackTo),
-            },
+            lock.tx,
         );
+        if (changed.length > 0) throw new ConflictException(SUBSCRIPTION_CHANGED);
     }
 
     /**
-     * Ends the add-ons `booked`, a booking onboarding has just written, holds
-     * whole, and answers the warnings onboarding reports. Onboarding takes
-     * nothing back — its add-ons are booked best effort beside the plan — so
-     * one that moved meanwhile, or that a failing store left running, keeps
-     * running and is named.
+     * What booking the add-on versions `bundleVersionIds`, chosen together
+     * at onboarding, one after the other in that order does to the add-ons
+     * beside them (`addOnsOfASelection`): for each, the add-ons running it
+     * ends, and those chosen before it that it holds whole, by their place in
+     * `bundleVersionIds`. Null in the place of a version that cannot be read,
+     * which ends nothing and holds nothing: its booking refuses it.
      */
-    async endBesideAnOnboardingBooking(
+    async ofAnOnboardingSelection(
+        beside: SubscriptionBesideABooking,
+        bundleVersionIds: readonly string[],
+    ): Promise<(AddOnsOfAChosenBooking | null)[]> {
+        const read: { readonly place: number; readonly version: BundleVersionRow }[] = [];
+        for (const [place, id] of bundleVersionIds.entries()) {
+            const version = await this.bundles?.findVersionById(id);
+            if (version) read.push({ place, version });
+        }
+        const answered: (AddOnsOfAChosenBooking | null)[] = bundleVersionIds.map(() => null);
+        if (read.length === 0) return answered;
+        const turns = this.bookings
+            ? await addOnsOfASelection(this.stores(this.bookings), {
+                  ...(await this.bookingBeside(beside)),
+                  chosen: read.map(({ version }) => chosenInTurn(version, beside)),
+              })
+            : read.map(({ version }) => ({
+                  bundleVersionId: version.id,
+                  addOns: noAddOnsOf(0),
+                  endsChosen: [],
+              }));
+        // Each turn back in the place its version was chosen in.
+        const placeOf = read.map(({ place }) => place);
+        turns.forEach(({ endsChosen, ...turn }, at) => {
+            answered[placeOf[at] ?? at] = {
+                ...turn,
+                endsChosen: endsChosen.map((ending) => ({
+                    ...ending,
+                    position: placeOf[ending.position] ?? ending.position,
+                })),
+            };
+        });
+        return answered;
+    }
+
+    /**
+     * Ends the add-ons `turn` names beside `booked`, one of the add-ons chosen
+     * at onboarding, on the lock's transaction, each while it still stands
+     * where it was read under the lock (`lock.running`) — one chosen before it
+     * where it was booked (`chosenBooked`, by place) — and records each end
+     * there. Answers the ids of those that moved instead: the caller does not
+     * book `booked` then, and rolls back. A store that fails throws.
+     */
+    async endBesideAChosenBooking(
         beside: SubscriptionBesideABooking,
         booked: SubscriptionBundleRecord,
-        recorded: boolean,
+        turn: AddOnsOfAChosenBooking,
+        written: {
+            readonly chosenBooked: ReadonlyMap<number, SubscriptionBundleRecord>;
+            readonly recorded: boolean;
+        },
+        lock: UnderTheBookingLock,
     ): Promise<readonly string[]> {
-        if (!this.ends) return [];
-        let ended: CoveredAddOnsEnded;
-        try {
-            const version = await this.bundles?.findVersionById(booked.bundleVersionId);
-            if (!version) return [];
-            const addOns = await this.weigh(beside, version, booked.id, 0);
-            ended = await this.ends.end({
+        const ofRunning = turn.addOns.addOnsEnding.map((addOn) => ({
+            ...addOn,
+            readOn: lock.running.find((one) => one.id === addOn.subscriptionBundleId),
+        }));
+        const ofChosen = turn.endsChosen.map(({ position, bundleName, coveredBy }) => {
+            const chosen = written.chosenBooked.get(position);
+            // A choice ends only one chosen before it, and each is booked in
+            // its turn or the selection is written again without it.
+            if (!chosen) throw new Error(`The add-on chosen in place ${position} is not booked.`);
+            return { subscriptionBundleId: chosen.id, bundleName, coveredBy, readOn: chosen };
+        });
+        if (!this.ends || ofRunning.length + ofChosen.length === 0) return [];
+        const version = await this.bundles?.findVersionById(booked.bundleVersionId);
+        const { changed } = await this.ends.end(
+            {
                 tenantId: beside.tenantId,
                 subscriptionId: beside.subscriptionId,
-                addOns: addOns.addOnsEnding,
+                addOns: [...ofRunning, ...ofChosen],
                 at: beside.at,
-                by: { kind: 'booking', bundleKey: version.bundleKey },
-                recorded,
-            });
-        } catch (error) {
-            ended = { ended: [], changed: [], stoppedBy: { error } };
-        }
-        if (ended.ended.length > 0) this.entitlements?.invalidateTenant(beside.tenantId);
-        const warnings = ended.changed.map(
-            (id) =>
-                `Booking '${id}' changed while onboarding booked '${booked.bundleVersionId}', and keeps running.`,
+                by: { kind: 'booking', bundleKey: version?.bundleKey ?? booked.bundleVersionId },
+                recorded: written.recorded,
+            },
+            lock.tx,
         );
-        if (!ended.stoppedBy) return warnings;
-        this.logger.error(
-            `The add-ons '${booked.bundleVersionId}' of tenant ${beside.tenantId} includes could ` +
-                `not all be ended with its booking, and those not ended keep running: ` +
-                String(ended.stoppedBy.error),
-        );
-        return [
-            ...warnings,
-            `Not every add-on '${booked.bundleVersionId}' includes could be ended with its booking; those not ended keep running.`,
-        ];
+        return changed;
     }
 
     /**
@@ -433,33 +469,6 @@ export class AddOnsBesideAChangeService {
         return endBookingAt(this.bookings!, booking, declared, at, { canceledAt: now });
     }
 
-    /**
-     * Writes the cancellation `to` onto its booking, which runs uncancelled
-     * since it was booked or its cancellation undone; whether that was
-     * written. A store that refuses or fails leaves the booking running, and
-     * the log names it.
-     */
-    private async takeBack(tenantId: string, to: BookingCancellation): Promise<boolean> {
-        const { subscriptionBundleId, canceledAt, canceledEffectiveAt } = to;
-        let why = 'the booking store is not bound';
-        if (this.bookings && canceledAt) {
-            try {
-                await this.bookings.cancel(subscriptionBundleId, {
-                    canceledAt,
-                    canceledEffectiveAt: canceledEffectiveAt ?? canceledAt,
-                });
-                return true;
-            } catch (error) {
-                why = String(error);
-            }
-        }
-        this.logger.error(
-            `Booking ${subscriptionBundleId} of tenant ${tenantId} could not be taken back, ` +
-                `and stands with every add-on it includes running: ${why}`,
-        );
-        return false;
-    }
-
     private async weigh(
         beside: SubscriptionBesideABooking,
         version: BundleVersionRow,
@@ -468,6 +477,21 @@ export class AddOnsBesideAChangeService {
     ): Promise<AddOnsOfAPlanChange> {
         if (!this.bookings) return noAddOnsOf(chargeNet);
         return addOnsOfABooking(this.stores(this.bookings), {
+            ...(await this.bookingBeside(beside)),
+            added: {
+                label: version.label,
+                features: version.features,
+                subscriptionBundleId: subscriptionBundleId ?? undefined,
+            },
+            chargeNet,
+        });
+    }
+
+    /** `beside` as the add-ons running are weighed against a booking on it. */
+    private async bookingBeside(
+        beside: SubscriptionBesideABooking,
+    ): Promise<Omit<BookingBesideAddOns, 'added' | 'chargeNet'>> {
+        return {
             tenantId: beside.tenantId,
             subscription: {
                 id: beside.subscriptionId,
@@ -478,15 +502,9 @@ export class AddOnsBesideAChangeService {
                 name: await planNamed(this.catalogs, beside.planKey),
                 features: beside.planFeatures,
             },
-            added: {
-                label: version.label,
-                features: version.features,
-                subscriptionBundleId: subscriptionBundleId ?? undefined,
-            },
             at: beside.at,
-            chargeNet,
             zone: beside.zone,
-        });
+        };
     }
 
     /** What every reading of the add-ons beside a change reads through. */
@@ -498,4 +516,19 @@ export class AddOnsBesideAChangeService {
             addOnsAhead: this.addOnsAhead,
         };
     }
+}
+
+/** `version`, chosen beside `beside`'s plan, as it runs once booked: in the plan's rhythm, as onboarding books it. */
+function chosenInTurn(
+    version: BundleVersionRow,
+    beside: SubscriptionBesideABooking,
+): AddOnChosenInTurn {
+    return {
+        bundleVersionId: version.id,
+        label: version.label,
+        features: version.features,
+        quotas: version.quotas,
+        priceNet: resolveBundlePriceNet(version, beside.planKey, beside.billingCycle) ?? 0,
+        billingCycle: beside.billingCycle,
+    };
 }

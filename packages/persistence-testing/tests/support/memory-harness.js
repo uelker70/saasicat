@@ -230,12 +230,14 @@ export function createMemoryHarness() {
         subscriberShrinks: [],
     });
 
-    // Bookings written on a transaction, by transaction: seen on it, and by
-    // everyone else only once it commits — what the database's isolation
-    // gives the adapters, and what a caller holding the subscription lock
-    // relies on. The other tables are not isolated here; no scenario reads
-    // them from outside a transaction that has written them.
+    // Bookings written on a transaction, and the ends of bookings written on
+    // one, by transaction: seen on it, and by everyone else only once it
+    // commits — what the database's isolation gives the adapters, and what a
+    // caller holding the subscription lock relies on. The other tables are
+    // not isolated here; no scenario reads them from outside a transaction
+    // that has written them.
     const uncommittedBookings = new Map();
+    const uncommittedEnds = new Map();
     let transactionCounter = 0;
     const transactionRunner = {
         async run(fn) {
@@ -244,15 +246,42 @@ export function createMemoryHarness() {
             try {
                 const result = await fn(tx);
                 state.subscriptionBundles.push(...(uncommittedBookings.get(tx.memoryTx) ?? []));
+                for (const [id, end] of uncommittedEnds.get(tx.memoryTx) ?? []) {
+                    Object.assign(
+                        state.subscriptionBundles.find((row) => row.id === id),
+                        end,
+                    );
+                }
                 return result;
             } catch (err) {
                 state = snapshot;
                 throw err;
             } finally {
                 uncommittedBookings.delete(tx.memoryTx);
+                uncommittedEnds.delete(tx.memoryTx);
             }
         },
     };
+
+    /** The bookings as `tx` sees them; without one, the committed rows themselves. */
+    function bookingsSeenOn(tx) {
+        if (!tx) return state.subscriptionBundles;
+        const ends = uncommittedEnds.get(tx.memoryTx) ?? new Map();
+        return [...state.subscriptionBundles, ...(uncommittedBookings.get(tx.memoryTx) ?? [])].map(
+            (row) => (ends.has(row.id) ? { ...row, ...ends.get(row.id) } : row),
+        );
+    }
+
+    /** Writes the cancellation fields `end` of `row`, on `tx` where one is given. */
+    function writeEnd(row, end, tx) {
+        if (!tx) {
+            Object.assign(row, end);
+            return toSubscriptionBundleRecord(row);
+        }
+        const ends = uncommittedEnds.get(tx.memoryTx) ?? new Map();
+        uncommittedEnds.set(tx.memoryTx, ends.set(row.id, end));
+        return toSubscriptionBundleRecord({ ...row, ...end });
+    }
 
     // What the triggers of `1.0-a-subscriber-is-joined.postgres.sql` do in a
     // database: a row for a subscriber joined into another is refused, and so
@@ -878,10 +907,7 @@ export function createMemoryHarness() {
                 .map(toSubscriptionBundleRecord);
         },
         async findById(id, tx) {
-            const uncommitted = tx ? (uncommittedBookings.get(tx.memoryTx) ?? []) : [];
-            const row = [...state.subscriptionBundles, ...uncommitted].find(
-                (candidate) => candidate.id === id,
-            );
+            const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
             return row ? toSubscriptionBundleRecord(row) : null;
         },
         async listOfVersion(bundleVersionId) {
@@ -894,8 +920,7 @@ export function createMemoryHarness() {
                 .map(toSubscriptionBundleRecord);
         },
         async listActiveBySubscription(subscriptionId, now = new Date(), tx) {
-            const uncommitted = tx ? (uncommittedBookings.get(tx.memoryTx) ?? []) : [];
-            return [...state.subscriptionBundles, ...uncommitted]
+            return bookingsSeenOn(tx)
                 .filter(
                     (row) =>
                         row.subscriptionId === subscriptionId &&
@@ -903,21 +928,19 @@ export function createMemoryHarness() {
                 )
                 .map(toSubscriptionBundleRecord);
         },
-        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn }) {
+        async cancel(id, { canceledAt, canceledEffectiveAt, whileOn }, tx) {
             // Refuses an already-cancelled booking, as the port says and both
-            // real adapters now do. A reference implementation that is lenient
+            // real adapters do. A reference implementation that is lenient
             // where they are strict is not a reference.
-            const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
+            const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
             if (!row) throw subscriptionBundleGone(id);
             if (row.canceledAt !== null) throw subscriptionBundleAlreadyCancelled(id);
             if (whileOn && !bookingIsStillOn(row, whileOn))
                 throw subscriptionBundleMovedMeanwhile(id);
-            row.canceledAt = canceledAt;
-            row.canceledEffectiveAt = canceledEffectiveAt;
-            return toSubscriptionBundleRecord(row);
+            return writeEnd(row, { canceledAt, canceledEffectiveAt }, tx);
         },
-        async endNow(id, { at, expectedCanceledEffectiveAt, whileOn }) {
-            const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
+        async endNow(id, { at, expectedCanceledEffectiveAt, whileOn }, tx) {
+            const row = bookingsSeenOn(tx).find((candidate) => candidate.id === id);
             if (
                 !row ||
                 row.canceledEffectiveAt === null ||
@@ -926,9 +949,7 @@ export function createMemoryHarness() {
             ) {
                 return null;
             }
-            row.canceledAt = at;
-            row.canceledEffectiveAt = at;
-            return toSubscriptionBundleRecord(row);
+            return writeEnd(row, { canceledAt: at, canceledEffectiveAt: at }, tx);
         },
         async restoreCancellation(id, { endedAt, canceledAt, canceledEffectiveAt }) {
             const row = state.subscriptionBundles.find((candidate) => candidate.id === id);

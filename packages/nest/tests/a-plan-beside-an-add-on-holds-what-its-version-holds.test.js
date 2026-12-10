@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 
 import { PlansAheadService, givenPlanCatalogSource } from '../dist/billing/index.js';
 import { subscriptionOf } from './helpers/add-on-retirement-fixtures.js';
+import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
 const MOVE = new Date('2027-01-01T00:00:00.000Z');
@@ -181,12 +182,19 @@ describe('an activation books its add-ons beside the version it bound', () => {
             },
             tenantIdResolver: () => 't1',
             userIdResolver: () => 'u1',
+            // The lock reads the subscription through its own store.
+            bookingLock: bookingLockOver({
+                subscriptionUsage: { findForTenant: async () => activated },
+            }),
             subscriptionBundles: {
-                coveredInSelection: async (_ids, booking) => {
+                refusedInSelection: async (_ids, booking) => {
                     judged.push(booking.planFeatures);
                     return new Map();
                 },
-                addBundleToSubscription: async (input) => booked.push(input),
+                addBundleToSubscription: async (input) => {
+                    booked.push(input);
+                    return { id: `booked-${booked.length}`, ...input };
+                },
             },
         });
 

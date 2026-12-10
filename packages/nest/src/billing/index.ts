@@ -343,6 +343,11 @@ export * from './configurator-catalog-builder.js';
 export * from './subscription-bundles.tokens.js';
 export * from './subscription-bundles.service.js';
 export { BOOKING_ATTEMPTS, BookingLock } from './booking-lock.js';
+export {
+    OnboardingAddOnsService,
+    type ActivationWritten,
+    type OnboardingAddOnsBooked,
+} from './onboarding-add-ons.service.js';
 export * from './subscription-bundle-preview.service.js';
 export * from './subscription-bundles.module.js';
 export * from './tenant-subscription-bundles.controller.js';

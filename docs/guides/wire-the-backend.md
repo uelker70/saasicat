@@ -1537,7 +1537,7 @@ a period already paid for it on the invoice of the step:
   (`SC-CHG-030`);
 - booking an add-on — `POST billing/subscription-bundles`, or an add-on chosen at onboarding —, and
   undoing an add-on's cancellation — `POST billing/subscription-bundles/:id/reactivate`
-  (`SC-BUN-072`);
+  (`SC-BUN-085`);
 - a change scheduled for later — a plan change to the end of the term, or a newer version that takes
   something away — on the day it takes effect, once the run makes it (`SC-CHG-031`);
 - a retirement's move onto the replacement on its date (`SC-SUB-054`);
@@ -1756,17 +1756,21 @@ The conclusion reads the add-ons running once more on its transaction, just befo
 contract. Where one was booked, ended or moved to another version since its checks — in a second
 tab, say —, it is refused with `409 CHECKOUT_OFFER_CHANGED` and nothing is written; concluded again,
 its contract names what runs then. It reads them under the lock on the tenant's subscription, which
-an add-on booking and the withdrawal of a cancellation are written under too: one that holds the
-lock is committed before the conclusion reads, and one that asks for it waits for the conclusion's
+an add-on booking, the withdrawal of a cancellation and the add-ons chosen at onboarding are written
+under too, each with the ends of the add-ons it holds whole: one that holds the lock is committed,
+with those ends, before the conclusion reads, and one that asks for it waits for the conclusion's
 commit, reads what it wrote, and is decided again — refused where the plan concluded holds the
 add-on, or written and the new contract re-frozen with it. A booking whose subscription or running
 add-ons move before each of `BOOKING_ATTEMPTS` decisions is refused with `409 SUBSCRIPTION_CHANGED`,
-and nothing is written (`SC-BUN-083`).
+and nothing is written; the add-ons chosen at onboarding where the subscription is no longer what
+the activation wrote are not booked, and the answer's `warnings` say so (`SC-BUN-086`).
 
-**Where something goes wrong.** Where an add-on's cancellation moved between what the page showed
-and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the shipped pages
-ask again. Where a store fails while the add-ons end, the ones already ended are put back and the
-request fails with that error. What else goes back depends on the step:
+**Where something goes wrong.** Where an add-on's cancellation or version moved between what the
+page showed and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the
+shipped pages ask again. Each end is written on one transaction with the record the account credits
+it from, so an end that is not written leaves no record (`SC-BUN-087`); where a store fails while
+the add-ons end, none of them ends and the request fails with that error. What else goes back
+depends on the step:
 
 - **A plan change or a version switch** goes back as well, so the plan or the version is as it was.
   Where its contract cannot be written once it is made, it goes back as described above, and each
@@ -1776,33 +1780,37 @@ request fails with that error. What else goes back depends on the step:
   A plan change that cannot be put back after a store failed while its add-ons ended — reading the
   bookings, recording the ends or ending one — stands with every add-on running and nothing
   credited.
-- **A booking** is taken back: it ends at the moment it began, so it is never charged, no contract
-  names it, and the add-on can be booked again. It stays in `GET billing/subscription-bundles` and
-  on `MySubscriptionBundlesPage` as a cancelled row whose cancellation took effect when it began.
-  Where it cannot be taken back, it stands with every add-on running, nothing is credited, and the
-  server log names it.
-- **Undoing a cancellation** is taken back by declaring the cancellation again as it was.
-- **An activation or an add-on chosen at onboarding** is not taken back: the add-ons already ended
-  stay ended, the others run on, and the answer's `warnings` say that not every add-on could be
-  ended.
-- **A change scheduled for later, or a retirement's move,** goes back with every add-on it ended and
-  stays due for the next run, where an add-on cannot be read or ended or the contract cannot be
-  written: the tenant keeps the add-on and every feature it grants until a later run makes the
-  change with its add-ons and its contract together (`SC-CHG-026`, `SC-SUB-031`). The audit entry —
-  `SCHEDULED_PLAN_CHANGE_FAILED` or `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says
-  `reason: 'add-ons-not-ended'` with the `error` where that was why; a booking another request moved
-  meanwhile is not recorded, and the next run decides again. A move that fails for any other reason
-  for one subscription is recorded with `reason: 'failed'` and the error, and the run moves the
-  others.
+- **A booking, or undoing a cancellation,** is written on the transaction that holds the lock, with
+  the ends it makes: where one of them moved or a store failed, nothing is written — no booking, no
+  end, no record, and a cancellation stays as it was — so nothing is charged and the add-on can be
+  booked again (`SC-BUN-085`). The contract is re-frozen and the charges recorded once that
+  transaction has committed.
+- **An activation** stands: an add-on that moved runs on, the others end, and the answer's
+  `warnings` name it; where a store fails, every add-on runs on, and the `warnings` say that not
+  every add-on could be ended.
+- **The add-ons chosen at onboarding** are written together under the lock, each with its ends: one
+  whose ends cannot all be written is not booked, the others are, and the answer's `warnings` name
+  it; where a store fails, none of them is booked. The plan stands either way.
+- **A change scheduled for later, or a retirement's move,** goes back and stays due for the next
+  run, where an add-on cannot be read or ended — then none of them ends — or the contract cannot be
+  written — then those it ended are put back: the tenant keeps the add-on and every feature it
+  grants until a later run makes the change with its add-ons and its contract together
+  (`SC-CHG-026`, `SC-SUB-031`). The audit entry — `SCHEDULED_PLAN_CHANGE_FAILED` or
+  `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says `reason: 'add-ons-not-ended'` with the `error` where
+  that was why; a booking another request moved meanwhile is not recorded, and the next run decides
+  again. A move that fails for any other reason for one subscription is recorded with
+  `reason: 'failed'` and the error, and the run moves the others.
 - **A concluded offer** stands: an add-on that cannot be ended runs on with no line in the contract,
   uncharged, and `addOnsEnded.notEnded` and the server log name it.
 
 **What your booking store needs.** `cancel` ends an add-on that is not cancelled; for one another
 request cancelled or removed first, it throws `subscriptionBundleAlreadyCancelled` or
 `subscriptionBundleGone` from `@saasicat/core`: every path that ends a booking early reads those as
-a booking that moved, and reads any other error as a store that failed. `cancel` also takes a
-booking back, with a cancellation that takes effect the moment it was made, and a booking cancelled
-so no longer counts in `listActiveBySubscription`. One cancelled for a later date needs `endNow` to
+a booking that moved, and reads any other error as a store that failed. `cancel` ends an add-on at
+once with a cancellation that takes effect the moment it was made, and a booking cancelled so no
+longer counts in `listActiveBySubscription`. `cancel` and `endNow` write, and read what they answer
+from, on the transaction they are given, and refuse without breaking it: the end stands or falls
+with the booking or the record written beside it. One cancelled for a later date needs `endNow` to
 end sooner; without it, the add-on runs to its day, nothing is credited for the days in between,
 and the preview names its last day in `addOnsOverlapping`, with the hint `ADD_ON_OVERLAPS_UNTIL`.
 Both shipped adapters implement `cancel`, `endNow` and `restoreCancellation`.
@@ -3885,9 +3893,9 @@ the run counts it as failed, logs those bookings once per run, audits `…_FAILE
 booking the tenant moves onto another version, or gives another switch, between the run's read and
 its end is not ended: `cancel` and `endNow` write the end only while the booking stands on the
 version and the switch the run read (`whileOn`). Nothing is credited, no contract is written, the
-run neither counts it as failed nor audits it, the notice recorded before the write stays, and the
-next run decides afresh (`SC-BUN-084`). Where
-the booking cannot be ended (`add-on-not-ended`) or the contract of its end cannot be written
+run neither counts it as failed nor audits it, no end is recorded, and the next run decides afresh
+(`SC-BUN-084`). Where the booking cannot be ended (`add-on-not-ended`), it is not, nothing is
+recorded, and the step stays due; where the contract of its end cannot be written
 (`contract-not-written`, with `ended: true`), the booking is put back and the step stays due; where
 it cannot be put back either, it stays ended, its end recorded, and the charge journal writes the
 contract that names the end. The add-on page counts a booking ended at its date as ended, and it no

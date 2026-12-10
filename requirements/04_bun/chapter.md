@@ -403,7 +403,7 @@ _Source:_ #239 · #212 · #357 · #539
 🟢 Up to the moment its next period begins. Cancelling pays nothing back: the tenant pays for the
 period they are in, and it ends normally. Ending a booking at once is a different act: open while a
 feature it grants is withdrawn (`SC-BUN-062`), and done where the plan or another add-on comes to
-hold every feature of the add-on (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`,
+hold every feature of the add-on (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`,
 `SC-SUB-054`).
 
 _Source:_ #239 · #212 · #357 · #539
@@ -723,9 +723,9 @@ discovered after it, and it is stated as a plain sentence rather than a warning,
 for every booking a tenant cancels and a warning that always fires teaches people to skip warnings.
 The two ends that are credited — ending at once while a feature the booking grants is withdrawn
 (`SC-BUN-062`), and the end of an add-on the plan or another add-on comes to hold whole
-(`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`, `SC-SUB-054`) — are not choices made when
+(`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`) — are not choices made when
 booking. Where the booking itself ends another add-on, the tenant reads that too before confirming:
-which, and what it credits (`SC-BUN-072`).
+which, and what it credits (`SC-BUN-085`).
 
 _Source:_ #222 · #357 · #539
 
@@ -942,7 +942,7 @@ Quotas do not count, and an add-on without features is never covered. One that o
 is sold, and the tenant is told before they confirm which features they would pay for twice. An
 add-on that was running before stays in its contract and can be cancelled like any other, unless
 the plan or another add-on comes to hold every feature of it and ends it (`SC-CHG-029`,
-`SC-CHG-030`, `SC-CHG-031`, `SC-BUN-072`, `SC-SUB-054`), and the line of a cancelled add-on is never
+`SC-CHG-030`, `SC-CHG-031`, `SC-BUN-085`, `SC-SUB-054`), and the line of a cancelled add-on is never
 refused.
 
 _Source:_ #539
@@ -1121,19 +1121,42 @@ _Tested by:_
 
 ### SC-BUN-083 — A booking and an offer's conclusion for one tenant are decided one after the other
 
+🔵 _(Superseded on 2026-12-10 by `SC-BUN-086`.)_ 💰 Otherwise a tenant who books an add-on in one tab
+while concluding a checkout offer in another could pay twice for what the offer's plan already
+holds, or keep an add-on the new contract does not name. An add-on booking, the withdrawal of a
+cancellation and the conclusion of a checkout offer take the same lock on the tenant's subscription,
+and whichever comes second reads what the first wrote. A conclusion that then finds the add-ons
+running otherwise than it weighed them is refused with `CHECKOUT_OFFER_CHANGED`, and nothing is
+written (`SC-MKT-032`). A booking or a withdrawal whose subscription or running add-ons moved after
+it was decided is decided again, against what now runs (`SC-BUN-075`); where `BOOKING_ATTEMPTS`
+decisions in a row each find it moved, it is refused with `SUBSCRIPTION_CHANGED`, and nothing is
+written. Two tenants never wait for each other. Where it stops: the add-ons a booking or a
+withdrawal holds whole are ended after it lets the lock go, and the add-ons chosen with the plan at
+onboarding, a change of plan, and the cancellation or version switch of an add-on take no lock. A
+booking written after the conclusion of a contract that begins later is not added to that contract.
+
+_Source:_ #339
+
+### SC-BUN-086 — One tenant's bookings, onboarding choice and offer conclusion are decided in turn
+
 🟢 💰 Otherwise a tenant who books an add-on in one tab while concluding a checkout offer in another
 could pay twice for what the offer's plan already holds, or keep an add-on the new contract does not
-name. An add-on booking, the withdrawal of a cancellation and the conclusion of a checkout offer
-take the same lock on the tenant's subscription, and whichever comes second reads what the first
-wrote. A conclusion that then finds the add-ons running otherwise than it weighed them is refused
-with `CHECKOUT_OFFER_CHANGED`, and nothing is written (`SC-MKT-032`). A booking or a withdrawal
-whose subscription or running add-ons moved after it was decided is decided again, against what now
-runs (`SC-BUN-075`); where `BOOKING_ATTEMPTS` decisions in a row each find it moved, it is refused
-with `SUBSCRIPTION_CHANGED`, and nothing is written. Two tenants never wait for each other. Where
-it stops: the add-ons a booking or a withdrawal holds whole are ended after it lets the lock go,
-and the add-ons chosen with the plan at onboarding, a change of plan, and the cancellation or
-version switch of an add-on take no lock. A booking written after the conclusion of a contract that
-begins later is not added to that contract.
+name. An add-on booking, the withdrawal of a cancellation, the add-ons chosen with the plan at
+onboarding and the conclusion of a checkout offer take the same lock on the tenant's subscription,
+and whichever comes second reads what the first wrote. The add-ons a booking, a withdrawal or an
+onboarding choice holds whole end on the transaction it is written on, so whoever comes second finds
+them ended. A conclusion that then finds the add-ons running otherwise than it weighed them is
+refused with `CHECKOUT_OFFER_CHANGED`, and nothing is written (`SC-MKT-032`). A booking or a
+withdrawal whose subscription or running add-ons moved after it was decided is decided again,
+against what now runs (`SC-BUN-075`); where `BOOKING_ATTEMPTS` decisions in a row each find it
+moved, it is refused with `SUBSCRIPTION_CHANGED`, and nothing is written. The add-ons chosen at
+onboarding are decided again the same way; where the subscription is no longer what the activation
+wrote — another tab concluded an offer, changed the plan or cancelled in between — none of them is
+booked, and the activation's warnings say so. Two tenants never wait for each other. Where it stops:
+the add-ons a conclusion holds whole end after it lets the lock go; the activation itself (the plan
+chosen at onboarding and the add-ons that plan holds whole), a change of plan, the runs that move or
+end an add-on on its date, and the cancellation or version switch of an add-on take no lock. A
+booking written after the conclusion of a contract that begins later is not added to that contract.
 
 _Source:_ #339
 
@@ -1150,6 +1173,13 @@ _Tested by:_
           refused where that plan holds the add-on
         - a booking that asks while a conclusion holds the lock, of an add-on the plan does not
           hold, is written and re-freezes the contract concluded
+    - the add-ons chosen at onboarding, and a booking or a conclusion in another tab
+        - a conclusion that asks while onboarding books holds the lock reads the add-on, is refused
+          as changed, and writes nothing
+        - onboarding that asks while a booking holds the lock reads it, and does not book the add-on
+          twice
+        - onboarding that asks while a conclusion holds the lock reads the subscription it left, and
+          books nothing
     - undoing a cancellation and a conclusion for one tenant, one after the other
         - undoing a cancellation that asks while a conclusion holds the lock reads the contract
           concluded, and re-freezes it
@@ -1161,15 +1191,58 @@ _Tested by:_
           and says it changed
         - decides again where only the window the booking is priced from rolled
         - decides again where the subscription moved once, and writes what the second decision read
+- `packages/nest/tests/a-booking-ends-the-add-on-it-includes.test.js`
+    - the route ends the add-ons the booking holds whole at the moment it starts
+        - the booking, the end of DMS and its record are written on the transaction that holds the
+          lock, before it commits; the contract follows the commit
+- `packages/nest/tests/the-add-ons-chosen-at-onboarding-are-written-together.test.js`
+    - the add-ons chosen at onboarding
+        - where the subscription is no longer as activated — ${what} — none is booked
+        - in a trial, the state and the window it kept are what it wrote
+        - bound to another version of the plan meanwhile, they are judged beside that one
 - `packages/nest/tests/the-plan-preview-sees-the-bookings.test.js`
     - an add-on booking that holds another whole, in a real container
         - the booking ends it at the moment the new add-on starts
     - the add-on route acts only on the bookings of the subscription it serves
         - its own booking it does reinstate
+    - the add-ons chosen at onboarding, in a real container
+        - are booked under the one lock the add-on routes take
+        - are booked under that lock where the add-on routes are not mounted
+        - end, on the lock's transaction, the add-on the one chosen holds whole
 
 <!-- END proof -->
 
 ### SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+
+🔵 _(Superseded on 2026-12-10 by `SC-BUN-085`.)_ 💰 A tenant who books an add-on that includes another
+they already pay for does not pay for that one twice. A booking, the undoing of an add-on's
+cancellation and an add-on chosen at onboarding end every add-on running beside it that the plan,
+the add-on booked and the add-ons that stay hold whole, and that was not held whole without it —
+cancelled for later or not, whatever its minimum term, the dearer per month weighed first and the
+older where two cost the same. An add-on held whole before the booking stays as it was, one the
+booking holds only in part stays, and one that adds to a quota never ends. The rest of an ended
+add-on is set off against the first charge of the booking, on one invoice: Premium at 25 a month
+booked on day 15 of 30 beside DMS at 15 costs 12.50 less 7.50, so 5.00, and a rest greater than that
+charge becomes a credit the operator pays out (`SC-PRIC-083`). Undoing a cancellation charges
+nothing again, so the rest goes to the account. The booking starts, the add-ons end and the contract
+takes effect at one moment, and the contract names each add-on ended. The preview of the booking,
+and the tenant's list beside an add-on whose cancellation can still be undone, name each add-on that
+ends with what it credits, what is left to pay and what goes to the account; the page names the
+add-ons it showed, and a booking or an undoing that would end others by now is refused, and nothing
+is written. The add-on booked is itself refused where it is held whole (`SC-BUN-075`), before
+anything ends. Where an add-on's cancellation moved or the booking store failed while the add-ons
+end, those ended go back and the booking is taken back: it ends at the moment it began, is never
+charged and is named in no contract, and the add-on can be booked again; a cancellation that was
+undone is declared again as it was. Where the booking cannot be taken back, it stands with every
+add-on running. An add-on chosen at onboarding ends the others as far as it can: one that could not
+be ended runs on, and the activation's warnings say so. Where the booking store cannot end an add-on
+cancelled for later early, it runs to its day and the preview names that day, paid for twice until
+then. Nothing is credited where nothing was charged, as in a trial, or where the installation keeps
+no account of charges.
+
+_Source:_ #539
+
+### SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 
 🟢 💰 A tenant who books an add-on that includes another they already pay for does not pay for that
 one twice. A booking, the undoing of an add-on's cancellation and an add-on chosen at onboarding end
@@ -1186,17 +1259,18 @@ ended. The preview of the booking, and the tenant's list beside an add-on whose 
 still be undone, name each add-on that ends with what it credits, what is left to pay and what goes
 to the account; the page names the add-ons it showed, and a booking or an undoing that would end
 others by now is refused, and nothing is written. The add-on booked is itself refused where it is
-held whole (`SC-BUN-075`), before anything ends. Where an add-on's cancellation moved or the booking
-store failed while the add-ons end, those ended go back and the booking is taken back: it ends at
-the moment it began, is never charged and is named in no contract, and the add-on can be booked
-again; a cancellation that was undone is declared again as it was. Where the booking cannot be taken
-back, it stands with every add-on running. An add-on chosen at onboarding ends the others as far as
-it can: one that could not be ended runs on, and the activation's warnings say so. Where the booking
-store cannot end an add-on cancelled for later early, it runs to its day and the preview names that
-day, paid for twice until then. Nothing is credited where nothing was charged, as in a trial, or
-where the installation keeps no account of charges.
+held whole (`SC-BUN-075`), before anything ends. The booking, or the undoing, and the ends it makes
+are written together: where an add-on's cancellation or version moved, or the booking store failed,
+while they end, nothing is written — the add-on is not booked, a cancellation stays as it was, no
+add-on ends and no end is recorded — and the tenant is told to look again with
+`SUBSCRIPTION_CHANGED`, or the request fails with the store's error. The add-ons chosen at onboarding
+are written with their ends in the same way: one whose ends cannot all be written is not booked, the
+others chosen are, the activation's warnings name it, and the plan stands; where the store fails,
+none of them is booked. Where the booking store cannot end an add-on cancelled for later early, it
+runs to its day and the preview names that day, paid for twice until then. Nothing is credited where
+nothing was charged, as in a trial, or where the installation keeps no account of charges.
 
-_Source:_ #539
+_Source:_ #539 · #339
 
 <!-- BEGIN proof -->
 
@@ -1241,6 +1315,8 @@ _Tested by:_
     - the route ends the add-ons the booking holds whole at the moment it starts
         - DMS ends, its end is recorded, the contract names it, and its rest is set off on one
           invoice (Example L)
+        - the booking, the end of DMS and its record are written on the transaction that holds the
+          lock, before it commits; the contract follows the commit
         - a page that showed the add-ons the booking ends books it
         - a page that showed other add-ons ending is refused, and nothing is written
         - one cancelled for later is ended now, and credited
@@ -1249,19 +1325,22 @@ _Tested by:_
           contract ends with it
         - where the contract cannot be written, the journal writes it with the booking and the end,
           on one invoice
-        - a booking another request cancelled first ends nothing: the booking is taken back, and the
-          caller is told to look again
-        - a booking another request removed ends nothing: the booking is taken back, and the caller
-          is told to look again
-        - where the store fails on the second add-on, the first goes back, the booking is taken
-          back, and the request fails with that error
-        - a booking taken back is never charged, no contract the journal writes names it, and the
-          add-on can be booked again
-        - where the booking cannot be taken back either, it stands with every add-on running, and
-          nothing is credited
+        - a booking another request cancelled first is not written, ends nothing, and the caller is
+          told to look again
+        - a booking another request removed is not written, ends nothing, and the caller is told to
+          look again
+        - a booking whose add-on a run moves onto another version as it is ended is not written, and
+          the caller is told to look again
+        - where the store fails on the second add-on, nothing is written, and the request fails with
+          that error
+        - a booking that could not end its add-ons is never charged, no contract the journal writes
+          names it, and the add-on can be booked again
     - undoing the cancellation of an add-on ends those it holds whole
         - DMS ends, and its rest is credited alone: nothing is charged again
-        - where DMS cannot be ended, Premium is cancelled again as it was, and DMS runs on
+        - where DMS cannot be ended, the cancellation of Premium stands as it was, never declared
+          again, and DMS runs on
+        - where DMS moved meanwhile, the cancellation of Premium stands as it was, and the caller is
+          told to look again
         - the list says, beside the cancelled add-on, what undoing its cancellation ends and credits
         - a cancellation that has landed has nothing to undo, and says nothing
         - a page that showed the add-ons it ends undoes the cancellation
@@ -1272,7 +1351,18 @@ _Tested by:_
         - outside a trial, DMS ends with Premium, its end is recorded and credited on the invoice of
           the activation
         - in a trial, DMS ends with nothing recorded
-        - where the store fails on DMS, Premium stays booked, DMS runs on, and onboarding says so
+        - where the store fails on DMS, nothing chosen is booked, DMS runs on, the plan stands, and
+          onboarding says so
+- `packages/nest/tests/the-add-ons-chosen-at-onboarding-are-written-together.test.js`
+    - the add-ons chosen at onboarding
+        - one that holds a running add-on whole is booked, and that one ends with it, recorded
+        - in a trial, the add-on it holds ends with nothing recorded
+        - several that hold nothing of each other are all booked, in one transaction
+        - a running add-on two of them hold whole only together ends with the second
+        - one chosen before another that, beside what runs, holds it whole ends as that one starts
+        - one whose running add-on moved meanwhile is not booked, ends nothing, and is named; the
+          others are booked
+        - where the store fails in the middle of the selection, none of it is written
 - `packages/nest/tests/the-plan-preview-sees-the-bookings.test.js`
     - an add-on booking that holds another whole, in a real container
         - the preview names the add-on the booking ends
@@ -3397,11 +3487,73 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+
+🟢 💰 Otherwise a contract could name an add-on as ended on a version it did not end on, or the
+account credit the rest of an end that was never written. Every step that ends an add-on because
+something now holds it whole — a booking, the undoing of a cancellation, an add-on chosen at
+onboarding, an activation, a change of plan or of plan version, the switch to a retirement's
+replacement, and the runs that end an add-on on its date — writes each end on one transaction with
+the record the account credits it from, where it records one: an end the booking store does not
+write leaves no record, and a later end of the same booking is recorded as it then ends. Where it
+stops: the conclusion of a checkout offer records no end of its own; an end put back because the
+contract that names it could not be written keeps its record, and while the booking runs on nothing
+is credited from it, but where the same booking later ends at that very moment, the record still
+names the version it first ended on.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-booking-ends-the-add-on-it-includes.test.js`
+    - the route ends the add-ons the booking holds whole at the moment it starts
+        - the booking, the end of DMS and its record are written on the transaction that holds the
+          lock, before it commits; the contract follows the commit
+- `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
+    - the route ends the add-ons the plan includes at the moment it changes it
+        - where the second add-on moved as it is ended, the first is not ended either, though the
+          store cannot put a booking back, and nothing is recorded
+        - where the store fails on the second add-on, the first is not ended either, though the
+          store cannot put a booking back, and nothing is recorded
+        - where the ends cannot be recorded, nothing ends, the plan goes back, and the request fails
+          with that error
+    - an activation ends the add-ons its plan includes
+        - where one of two add-ons moved as it is ended, the other ends and is recorded, and the one
+          that moved runs on with no record
+- `packages/nest/tests/an-add-on-end-and-its-record-are-written-together.test.js`
+    - an end and its record, on the transaction handed in
+        - read, ended and recorded on that transaction, and nowhere beside it
+        - a booking that moved is not ended and leaves no record; the others are ended and recorded,
+          and what to do is the caller’s
+    - all of them or none
+        - where the second moved, the first is not ended either, nothing is recorded, and the one
+          that moved is named
+        - where the store fails on the second, nothing is ended or recorded, and the failure is
+          answered
+        - where the record cannot be written, no booking stays ended
+    - each that stands
+        - where the second moved, the first ends and is recorded, and the one that moved runs on,
+          named, with no record
+        - where the store fails on the second, the first is not ended either, and the failure is
+          answered
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - ${what}, moved by the tenant while the run decides
+        - ends nothing and credits nothing where the tenant moves the booking onto another version
+          as the run writes its end (${writes}), and the next run decides afresh
+- `packages/nest/tests/the-add-ons-chosen-at-onboarding-are-written-together.test.js`
+    - the add-ons chosen at onboarding
+        - one whose running add-on moved meanwhile is not booked, ends nothing, and is named; the
+          others are booked
+
+<!-- END proof -->
+
 ### SC-BUN-082 — An add-on holds for another only the features it keeps
 
 🟢 💰 Wherever an add-on ends, or a version of one is left out, because the plan and the other running
 add-ons hold every feature of it (`SC-CHG-029`, `SC-CHG-030`, `SC-CHG-031`, `SC-SUB-054`,
-`SC-BUN-072`, `SC-BUN-076`, `SC-BUN-079`), another add-on counts only with the features it keeps:
+`SC-BUN-085`, `SC-BUN-076`, `SC-BUN-079`), another add-on counts only with the features it keeps:
 those it brings on the version it runs on that day and on every version it is already set to move
 onto afterwards, by a switch of its own or a retirement it was told of. One whose next version
 cannot be read holds nothing, as one cancelled for later holds nothing. Otherwise an add-on would

@@ -226,6 +226,58 @@ export function bookingStore(
 }
 
 /**
+ * A transaction runner over the account's bookings and the notices it was
+ * told, as a database keeps them: what work writes stands once it returns,
+ * and is undone where it throws — a booking added is gone, a booking changed
+ * is as it was read, a notice recorded is forgotten. `beside(write)` runs
+ * `write` as another request's transaction, committed while one of these is
+ * open: what it writes to a booking outlives that one's rollback. `runs`
+ * counts the transactions opened, `rolledBack` those undone.
+ */
+export function transactionsOver(account) {
+    const open = [];
+    const runner = {
+        runs: 0,
+        rolledBack: 0,
+        async run(work) {
+            runner.runs += 1;
+            const read = {
+                bookings: account.bookings.map((one) => [one, { ...one }]),
+                told: account.told?.length ?? 0,
+            };
+            open.push(read);
+            try {
+                return await work({ over: 'the account' });
+            } catch (error) {
+                runner.rolledBack += 1;
+                account.bookings.splice(
+                    0,
+                    account.bookings.length,
+                    ...read.bookings.map(([one, was]) => Object.assign(one, was)),
+                );
+                account.told?.splice(read.told);
+                throw error;
+            } finally {
+                open.splice(open.indexOf(read), 1);
+            }
+        },
+        async beside(write) {
+            const before = account.bookings.map((one) => [one, { ...one }]);
+            const written = await write();
+            for (const [one, was] of before) {
+                const changed = Object.keys(one).filter((key) => one[key] !== was[key]);
+                for (const read of open) {
+                    const kept = read.bookings.find(([booking]) => booking === one)?.[1];
+                    for (const key of kept ? changed : []) kept[key] = one[key];
+                }
+            }
+            return written;
+        },
+    };
+    return runner;
+}
+
+/**
  * What the tenant holds today: the features of the plan version it is bound
  * to (`plans.boundVersionOf`) and those of the add-ons running.
  */
@@ -442,7 +494,7 @@ export function noticeStoreOver(account) {
 
 /** The booking store the add-ons are ended through: `store`, whose read fails with `readFails`. */
 export const endingStoreOver = (store, { readFails }) =>
-    readFails ? { ...store, listBySubscription: () => Promise.reject(readFails) } : store;
+    readFails ? { ...store, listActiveBySubscription: () => Promise.reject(readFails) } : store;
 
 /** The add-ons a preview ends, as `[name, what includes it, credit]`. */
 export const endingIn = (preview) =>

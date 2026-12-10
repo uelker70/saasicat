@@ -323,7 +323,7 @@ describe('the plan section', () => {
         expect(server.pricesAsked()).toBe(2);
     });
 
-    // @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+    // @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
     test('offers an add-on whose booking ends one running as the server judges it, and leaves the ending to its preview', async () => {
         // Premium holds every feature of DMS, which runs beside it. That is
         // not the store's to weigh: the server judges Premium bookable, and

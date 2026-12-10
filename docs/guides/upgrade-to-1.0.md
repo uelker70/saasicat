@@ -6551,12 +6551,11 @@ account see, and the limits:
 | `POST billing/version-offer/accept`, `POST billing/retirement/switch`, `POST billing/subscription-bundles`, `POST billing/subscription-bundles/:id/reactivate` | an optional `addOnsEnding: string[]` in the body; where the step ends others by now, nothing is written and it answers `409 VERSION_OFFER_CHANGED` (with `offer`), `409 RETIREMENT_SWITCH_CHANGED` or `409 SUBSCRIPTION_CHANGED`                   |
 | the same four routes                                                                                                                                           | also `409 SUBSCRIPTION_CHANGED` where an add-on that would end moved meanwhile, and the store's error where it fails while the add-ons end; nothing is changed                                                                                     |
 | `409 RETIREMENT_SWITCH_CHANGED` carries `retirement`                                                                                                           | `+ terms`: the switch as it stands, `null` where the replacement is no longer the one shown                                                                                                                                                        |
-| a booking whose add-ons could not end                                                                                                                          | is taken back: it ends at the moment it began, is never charged, is named in no contract, and stays in the list as a cancelled row                                                                                                                 |
 | `new VersionOfferService(…)`                                                                                                                                   | two last arguments, `AddOnsBesideAChangeService`, which Nest now requires, and the contract store; `+ termsFor(tenantId, subscription, now)`                                                                                                       |
 | `new VersionSwitchService(…)`, `take(…)`                                                                                                                       | an optional last argument, `CoveredAddOnEndService`; `take` an optional fifth argument, the ids the page showed ending                                                                                                                             |
 | `new RetirementSwitchService(…)`, `switchNow(…)`                                                                                                               | two last arguments, `AddOnsBesideAChangeService` and `CoveredAddOnEndService`; `switchNow` an optional fourth argument, the ids shown; `+ termsFor(tenantId, subscription, now)`                                                                   |
 | `new SubscriptionBundlePreviewService(…)`                                                                                                                      | an optional last argument, `AddOnsBesideAChangeService`, after the plan catalogue source; `SubscriptionBundlePreviewContext` `+ tenantId?`                                                                                                         |
-| `new TenantBillingController(…)`, the class `buildTenantSubscriptionBundlesController()` returns                                                               | a last argument, `AddOnsBesideAChangeService`, which Nest now requires                                                                                                                                                                             |
+| the class `buildTenantSubscriptionBundlesController()` returns                                                                                                 | an argument after `settings`, `AddOnsBesideAChangeService`, which Nest now requires                                                                                                                                                                |
 | `UseTenantBillingResult` (`@saasicat/ui-vue`)                                                                                                                  | `acceptVersionOffer` and `switchToReplacement` an optional second argument `addOnsEnding`; `addBundle` takes `BundleBookingConfirmation` (`addOnsEnding?` beside the booking options); `reactivateBundle(id, addOnsEnding?)`                       |
 | `AddOnsOfAChangeShape`, `BundleAddPreviewShape`, `SubscriptionBundleShape`, `UsageSnapshotShape.retirementSwitch` (`@saasicat/ui-vue`)                         | lists `readonly`, `+ addOnsKeptForTheirQuota?` and `AddOnKeptForItsQuotaShape`; the booking preview extends `AddOnsOfAChangeShape`; a booking row `+ reactivation?`; `retirementSwitch` is `RetirementSwitchTerms & AddOnsOfAChangeShape`          |
 | `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                                                            | `+ addOnEndsOnConfirming`, `addOnEndsOnConfirmingNothingToCredit`, `subscriptionChangedBeforeConfirming`                                                                                                                                           |
@@ -6582,13 +6581,13 @@ again.
    `AddOnsOfAChangeView`** — a fixture or a stand-in included —, set the six fields: `[]`, `[]`,
    `[]`, `null`, `0`, `0` where nothing ends.
 4. **Where you construct `VersionOfferService`, `VersionSwitchService`, `RetirementSwitchService`,
-   `SubscriptionBundlePreviewService`, `TenantBillingController` or the add-on controller by hand**,
+   `SubscriptionBundlePreviewService` or the add-on controller by hand**,
    pass `AddOnsBesideAChangeService` and, where the table names it, `CoveredAddOnEndService`.
    Without them nothing ends on that path and the offer names no add-on. Nest injects them;
    `SaaSiCatModule.forRoot` puts them in scope, and a `SubscriptionBundleModule` you compose with
    `TenantBillingModule` in scope has them as it has `PLANS_AHEAD_TOKEN`.
 5. **Where you implement `SubscriptionBundleRepository` yourself**, accept a `cancel` whose
-   cancellation takes effect the moment it is made — the platform takes a booking back that way —
+   cancellation takes effect the moment it is made — the platform ends an add-on at once that way —
    and leave such a booking out of `listActiveBySubscription`. Both shipped adapters do.
 6. **Where your application books an add-on itself**, ask `addOnsABookingEnds` from
    `@saasicat/core` which running add-ons the plan and the add-on it books hold whole, and end them
@@ -6598,9 +6597,6 @@ again.
    them. `defaultTenantPlanSectionI18n` carries them in German and English. **Where you implement
    `UseTenantBillingResult` yourself**, accept the new optional arguments.
 
-- **A booking taken back stays visible**: in `GET billing/subscription-bundles` and on
-  `MySubscriptionBundlesPage` it is a cancelled row whose cancellation took effect when it began.
-  The add-on can be booked again.
 - **What it does not reach yet**: taking or moving onto a newer version of a running add-on ends no
   other add-on it comes to include. A change scheduled for later, a retirement's move on its date
   and a concluded checkout offer end it with the steps in the next section.
@@ -6985,7 +6981,7 @@ to guarantee:
 | `SubscriptionBundleRepository.cancel` on a booking that stands elsewhere than `whileOn`          | throws `subscriptionBundleMovedMeanwhile` (`SUBSCRIPTION_BUNDLE_VERSION_MOVED`, `{ subscriptionBundleId }`)                                                                                                                    |
 | `@saasicat/core`                                                                                 | `+ BookingVersionRead`, `bookingIsStillOn`, `subscriptionBundleMovedMeanwhile`, `SUBSCRIPTION_BUNDLE_VERSION_MOVED`                                                                                                            |
 | `@saasicat/nest/billing`                                                                         | `+ BookingLock`, `BOOKING_ATTEMPTS`; `addBundleToSubscription` and `reactivateBundle` of `SubscriptionBundlesService` `+ tx?`                                                                                                  |
-| the controller `buildTenantSubscriptionBundlesController` builds                                 | a last argument, the `BookingLock`, required; `SubscriptionBundleModule` provides it beside the routes                                                                                                                         |
+| the controller `buildTenantSubscriptionBundlesController` builds                                 | a last argument, the `BookingLock`, required; `TenantBillingModule` provides and exports it where it reads add-on bookings                                                                                                     |
 | the start-up refusal `entitlement.requires-transactional-persistence` with `subscriptionBundles` | the same refusal, now saying that an add-on booking is written under the lock (`SC-COMP-023`)                                                                                                                                  |
 
 With the shipped adapters there is nothing to do.
@@ -7014,11 +7010,13 @@ With the shipped adapters there is nothing to do.
    subscription**, that write no longer waits for it; take the lock itself with
    `findByTenantIdLocked` on your transaction.
 5. **Where you construct the add-on routes' controller by hand**, pass a `BookingLock` as its last
-   argument — over the transaction runner, the subscription repository and the booking repository.
-   Nest injects it. **Where you register `SubscriptionBundleModule.forRoot` yourself with
-   `controller`**, the lock needs `TRANSACTION_RUNNER_TOKEN` and `SUBSCRIPTION_REPOSITORY_TOKEN` in
-   that module's scope: `EntitlementModule` exports both, so register it as global or pass it
-   through `imports`. Without `controller` the module registers no lock and needs neither.
+   argument — over the transaction runner, the subscription repository, the booking repository and
+   the entitlement service. Nest injects it. **Where you register `SubscriptionBundleModule.forRoot`
+   yourself with `controller`**, the routes take the lock `TenantBillingModule` provides and exports
+   where it is given a `subscriptionBundleRepository`, so that module has to be in scope as it is
+   for `PLANS_AHEAD_TOKEN`; the lock needs `TRANSACTION_RUNNER_TOKEN`,
+   `SUBSCRIPTION_REPOSITORY_TOKEN` and `ENTITLEMENT_SERVICE_TOKEN` there, which `EntitlementModule`
+   exports. `SubscriptionBundleModule` registers no lock of its own, with `controller` or without.
 6. **Where a tenant page of your own books an add-on or undoes a cancellation**, read
    `409 SUBSCRIPTION_CHANGED` as the shipped pages do: the subscription changed while the request
    was being decided, and the page reads it again. A booking answered it before where the add-ons it
@@ -7027,14 +7025,85 @@ With the shipped adapters there is nothing to do.
 - **The persistence contract** (`@saasicat/persistence-testing`) checks each of 1–3 against a store
   that declares `transactions` and `pessimisticLocking`, in "a booking written under the lock on its
   subscription" and "an end decided for where a booking was read".
-- **What does not take the lock**: the add-ons a booking or a withdrawal holds whole end after it is
-  let go; the add-ons chosen with the plan at onboarding, a change of plan, and the cancellation or
-  version switch of an add-on take no lock; the run that ends add-ons with a change of plan on its
-  date ends them without a version read.
+- **What does not take the lock**: a change of plan, the activation at onboarding, and the
+  cancellation or version switch of an add-on take no lock; the run that ends add-ons with a change
+  of plan on its date ends them without a version read. The add-ons a booking or a withdrawal holds
+  whole, and the add-ons chosen at onboarding, are written under it — see the next section.
 - **Requirement identifiers** you wrote down: `SC-BUN-083`, `SC-BUN-084`, `SC-COMP-022` and
   `SC-COMP-023` are new; none is superseded.
 - **No codemod step**: nothing here is mechanical — what a store of your own writes, and on which
   transaction, is yours to write, and the persistence contract checks it.
+
+### An add-on booking and the add-ons it ends are written together
+
+A tenant booked Premium, which includes DMS. The booking was written under the lock on the
+subscription and DMS was ended after it, so where DMS could not be ended — another request had
+cancelled it, a run had just moved it onto a newer version, or the store failed — Premium was
+already written; and a tab concluding a checkout offer in between could read Premium booked and DMS
+still running, and name both in the contract. Now a booking, or the undoing of a cancellation, and
+the ends it makes are written on the transaction that holds the lock on the subscription: where one
+end cannot be written, nothing is — no booking, no end, no record of an end — and the tenant is
+asked to look again (`SC-BUN-085`); whoever waits for the lock finds the add-ons ended
+(`SC-BUN-086`). The add-ons chosen with the plan at onboarding are booked together under the same
+lock: one whose ends cannot all be written is not booked, the others are, the activation's
+`warnings` name it, and the plan stands. Every end that a change, a booking or a run makes because
+something now holds the add-on whole is written on one transaction with the record the account
+credits it from, so a contract line names the version the booking ended on (`SC-BUN-087`). A booking
+or a cancellation of an add-on counts in the tenant's limits at once, in a trial too, where no
+contract is re-frozen for it (`SC-ENTL-027`). What each store has to guarantee: [Transactional
+invariants](../explanation/data-model.md#transactional-invariants-what-adapters-must-guarantee), 27
+and 29.
+
+| before                                                                      | after                                                                                                                                                                 |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a booking or an undoing whose add-ons could not all end                     | nothing is written: `409 SUBSCRIPTION_CHANGED` where one moved, the store's error where it failed; no cancelled row, no record                                        |
+| an add-on chosen at onboarding whose add-ons to end could not all end       | is not booked and is named in `warnings`; the other add-ons chosen are booked, the plan stands                                                                        |
+| onboarding where the store fails while it books the add-ons chosen          | none of them is booked, each named in `warnings`; those booked before the failure stayed                                                                              |
+| an activation where the store fails while the add-ons its plan includes end | every one of them runs on; those ended before the failure stayed ended                                                                                                |
+| a run, a change or an activation whose add-on moved as its end was written  | no end is recorded; the record stayed, crediting nothing                                                                                                              |
+| `SubscriptionBundleRepository.cancel(id, data)`, `endNow(id, input)`        | `+ tx?: TransactionContext`, written, and read back, on it; a refusal leaves it usable                                                                                |
+| `TenantBillingModule`                                                       | `CoveredAddOnEndService` takes `TRANSACTION_RUNNER_TOKEN`, required; given a `subscriptionBundleRepository`, `+ BookingLock`, exported, and `OnboardingAddOnsService` |
+| `new TenantBillingController(…)`                                            | the 13th argument is `OnboardingAddOnsService`, where it was `SubscriptionBundlesService`                                                                             |
+| `new BookingLock(…)`                                                        | a fourth argument, the entitlement service, required                                                                                                                  |
+| `new SubscriptionBundlesService(…)`                                         | an optional last argument, the entitlement service                                                                                                                    |
+| `SubscriptionBundlesService.cancelBundleFromSubscription(input)`            | `+ input.tenantId`, required: the tenant whose cached entitlements are dropped                                                                                        |
+| `@saasicat/nest/billing`                                                    | `+ OnboardingAddOnsService`, `ActivationWritten`, `OnboardingAddOnsBooked`                                                                                            |
+| the warning where onboarding cannot book the add-ons chosen                 | names `subscriptionBundleRepository` where tenant billing reads no add-on bookings                                                                                    |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `SubscriptionBundleRepository` yourself**, write `cancel` and `endNow` on
+   `tx` where it is given, and read back what they answer from on it. A refusal answers from a read,
+   not from a statement that failed, so the transaction stays usable for what the caller writes
+   next. A store that writes beside `tx` ends an add-on for good even where the booking that ended
+   it rolls back: the tenant loses an add-on nothing replaces. One that confines a request inside its
+   transaction to its tenant (row-level security) refuses the write or the read beside it. A class
+   that extends a shipped adapter and overrides `findById` needs nothing for this: `endNow` reads
+   back on its own client.
+2. **Where you register `TenantBillingModule` yourself**, it needs `TRANSACTION_RUNNER_TOKEN` in
+   scope, and given a `subscriptionBundleRepository` also `SUBSCRIPTION_REPOSITORY_TOKEN` and
+   `ENTITLEMENT_SERVICE_TOKEN` for the lock: `EntitlementModule.forRoot({ global: true })`, which it
+   requires already, exports all three; a module of your own standing in for it exports them too.
+   **Where you register `SubscriptionBundleModule.forRoot` with `controller`**, the routes take the
+   lock from a `TenantBillingModule` given a `subscriptionBundleRepository`. Without either, Nest
+   refuses to start and names what it misses.
+3. **Where you construct `TenantBillingController`, `BookingLock` or `SubscriptionBundlesService` by
+   hand, or call `cancelBundleFromSubscription`**, pass what the table names; Nest injects them.
+   Without the entitlement service, a cancellation taking effect at once stays in a trial's cached
+   limits for up to a minute.
+4. **Where a page of your own reads onboarding's `warnings`**, an add-on chosen may now be named
+   there as not booked, where it was booked before with the add-on it includes still running and
+   charged; it can be booked again from the add-on page.
+
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 against a store that
+  declares `transactions`, in "an end written on the caller's transaction".
+- **What does not take the lock yet**: a change of plan — the activation at onboarding included —
+  and the cancellation or version switch of an add-on; the add-ons a conclusion holds whole end after
+  it lets the lock go.
+- **Requirement identifiers** you wrote down: `SC-BUN-085` supersedes `SC-BUN-072` and `SC-BUN-086`
+  supersedes `SC-BUN-083`; `SC-BUN-087` and `SC-ENTL-027` are new.
+- **No codemod step**: the controller's argument and the cancellation's `tenantId` need a value only
+  your code has, and the compiler names both; nothing renamed here was in a released version.
 
 ## What the codemod leaves to you
 

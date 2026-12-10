@@ -33,11 +33,11 @@ import {
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
 import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../dist/catalog/index.js';
+import { TRANSACTION_RUNNER_TOKEN } from '../dist/entitlement/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
 import { anAccount, line, utc } from './helpers/charge-journal.js';
 import {
     ADD_ONS,
-    LATER_VERSIONS,
     addOnLine,
     bookingStore,
     cancellationOf,
@@ -47,8 +47,10 @@ import {
     dueChangesOf,
     ends,
     entitlementsOf,
+    LATER_VERSIONS,
     noticeStoreOver,
     subscriptionStore,
+    transactionsOver,
     versionOf,
 } from './helpers/covered-add-ons.js';
 import { auditLogFailing } from './helpers/audit-log.js';
@@ -315,7 +317,8 @@ async function aTenant(
     };
     const audited = [];
     const bundles = { findVersionById: async (id) => versionOf(id) };
-    const ending = new CoveredAddOnEndService(store, notices);
+    const transactions = transactionsOver(account);
+    const ending = new CoveredAddOnEndService(transactions, store, notices);
     const catalogs = givenPlanCatalogSource(CATALOG);
     const audit = auditLogFailing(audited, 0);
     const toldAhead = addOnsAheadOf(account);
@@ -387,6 +390,7 @@ async function aTenant(
               [SubscriberChargeService, account.service],
               [AdminAuditService, audit],
               [RLS_BYPASS_PORT_TOKEN, { runWithBypass: (work) => work() }],
+              [TRANSACTION_RUNNER_TOKEN, transactions],
           ])
         : { switch: handBuilt.switch(), move: handBuilt.move(), plan: handBuilt.plan() };
     /** Runs `kind` at `now`: the add-on switches, the add-on moves, or the plan changes due. */
@@ -400,6 +404,7 @@ async function aTenant(
         account,
         booking,
         store,
+        transactions,
         audited,
         plans,
         /** Runs the step at `now`, as the run every quarter of an hour does. */
@@ -1021,6 +1026,7 @@ for (const way of ['switch', 'move']) {
             ['cancel', {}],
             ['endNow', { canceledAt: JANUARY, canceledEffectiveAt: MARCH }],
         ]) {
+            // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
             test(`ends nothing and credits nothing where the tenant moves the booking onto another version as the run writes its end (${writes}), and the next run decides afresh`, async (t) => {
                 const world = await aTenant(t, { way, archive });
                 const { account, booking } = world;
@@ -1029,15 +1035,18 @@ for (const way of ['switch', 'move']) {
                 await world.charge(at('2027-02-01T00:05:00.000Z'));
                 const write = world.store[writes];
                 let tenantMoved = false;
-                // The tenant's own move, landing after the run read the
-                // booking and recorded its end, as the run writes the end.
+                // The tenant's own move, committed beside the run's
+                // transaction after the run read the booking on it, as the
+                // run writes the end.
                 world.store[writes] = async (...args) => {
                     if (!tenantMoved) {
                         tenantMoved = true;
-                        await world.store.moveToVersion(
-                            booking.id,
-                            ADD_ONS.archive.id,
-                            ARCHIVE_2_CALENDAR.id,
+                        await world.transactions.beside(() =>
+                            world.store.moveToVersion(
+                                booking.id,
+                                ADD_ONS.archive.id,
+                                ARCHIVE_2_CALENDAR.id,
+                            ),
                         );
                     }
                     return write(...args);
@@ -1049,11 +1058,7 @@ for (const way of ['switch', 'move']) {
                 assert.ok(tenantMoved, 'the run never wrote the end');
                 assert.equal(booking.bundleVersionId, ARCHIVE_2_CALENDAR.id);
                 assert.deepEqual(cancellationOf(booking), declared);
-                assert.deepEqual(
-                    ends(account),
-                    [[booking.id, THE_DATE.toISOString()]],
-                    'the end is recorded before it is written',
-                );
+                assert.deepEqual(ends(account), [], 'an end that was not written is recorded');
                 assert.ok(
                     !namesTheEnd(await contractNow(account), booking),
                     'a contract names an end that was not written',
@@ -1064,6 +1069,12 @@ for (const way of ['switch', 'move']) {
                     assert.equal(booking.pendingBundleVersionId, ARCHIVE_2.id);
                     await world.run(at('2027-02-01T00:30:00.000Z'));
                     endsAtTheDate(booking);
+                    // Recorded once, as it ended: on the version it was moved to.
+                    assert.deepEqual(ends(account), [[booking.id, THE_DATE.toISOString()]]);
+                    assert.equal(
+                        account.told.at(-1).content.bundleVersionId,
+                        ARCHIVE_2_CALENDAR.id,
+                    );
                 }
             });
         }

@@ -33,7 +33,6 @@ import {
 } from './helpers/invoice-run.js';
 import {
     ADD_ONS,
-    LATER_VERSIONS,
     addOnHints,
     addOnLine,
     bookingStore,
@@ -44,8 +43,10 @@ import {
     endingStoreOver,
     ends,
     entitlementsOf,
+    LATER_VERSIONS,
     refusedWith,
     subscriptionStore,
+    transactionsOver,
     versionOf,
 } from './helpers/covered-add-ons.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
@@ -189,6 +190,7 @@ async function aTenant(
     );
     const writes = subscriptionStore(account, t, writeOptions);
     const coveredAddOnEnds = new CoveredAddOnEndService(
+        transactionsOver(account),
         bookings ? endingStoreOver(store, ends) : null,
         ends.recordFails ? { record: () => Promise.reject(ends.recordFails) } : account.notices,
     );
@@ -207,6 +209,10 @@ async function aTenant(
         contractFreeze,
         charges,
         coveredAddOnEnds,
+        // The lock the add-ons chosen at onboarding are written under, on a
+        // transaction that takes back what it wrote where it fails.
+        transactions: transactionsOver(account),
+        bookings: bookings ? store : null,
         // Onboarding books the add-ons chosen with the plan beside it.
         subscriptionBundles: bookings ? new SubscriptionBundlesService(store, catalogue) : null,
         addOnBookings: new AddOnsBesideAChangeService(
@@ -746,6 +752,38 @@ describe('the route ends the add-ons the plan includes at the moment it changes 
         await assertTakenBack(account, writes);
     });
 
+    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    test('where the second add-on moved as it is ended, the first is not ended either, though the store cannot put a booking back, and nothing is recorded', async (t) => {
+        const { change, account, writes } = await aTenant(t, {
+            addOns: [ADD_ONS.dms, ADD_ONS.calendar],
+            store: { restore: false, refused: { 'booking-2': subscriptionBundleAlreadyCancelled } },
+        });
+        const [dms, calendar] = account.bookings;
+
+        await assert.rejects(change('BUSINESS'), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        assert.deepEqual(cancellationOf(dms), [null, null], 'DMS stayed ended');
+        assert.deepEqual(cancellationOf(calendar), [null, null]);
+        assert.deepEqual(ends(account), [], 'an end not written is recorded');
+        await assertTakenBack(account, writes);
+    });
+
+    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    test('where the store fails on the second add-on, the first is not ended either, though the store cannot put a booking back, and nothing is recorded', async (t) => {
+        const down = new Error('the booking store is down');
+        const { change, account, writes } = await aTenant(t, {
+            addOns: [ADD_ONS.dms, ADD_ONS.calendar],
+            store: { restore: false, fails: { 'booking-2': down } },
+        });
+
+        await assert.rejects(change('BUSINESS'), (error) => error === down);
+
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null], 'DMS stayed ended');
+        assert.deepEqual(ends(account), [], 'an end not written is recorded');
+        await assertTakenBack(account, writes);
+    });
+
+    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
     test('where the ends cannot be recorded, nothing ends, the plan goes back, and the request fails with that error', async (t) => {
         const down = new Error('the notice store is down');
         const { change, account, writes } = await aTenant(t, { ends: { recordFails: down } });
@@ -860,7 +898,7 @@ describe('an activation ends the add-ons its plan includes', () => {
         assert.deepEqual(ends(account), []);
     });
 
-    test('where the store fails on the second add-on, the activation stands, the first stays ended and credited, and the second runs on with a warning', async (t) => {
+    test('where the store fails on the second add-on, the activation stands, neither add-on ends, nothing is recorded, and the warning says so', async (t) => {
         const down = new Error('the booking store is down');
         const { onboard, account } = await aTenant(t, {
             addOns: [ADD_ONS.dms, ADD_ONS.calendar],
@@ -871,13 +909,37 @@ describe('an activation ends the add-ons its plan includes', () => {
         const activated = await onboard('BUSINESS');
 
         assert.equal(account.subscription.plan, 'BUSINESS');
-        assert.equal(dms.canceledEffectiveAt.getTime(), CHANGE.getTime(), 'DMS did not end');
+        assert.deepEqual(cancellationOf(dms), [null, null], 'DMS stayed ended');
         assert.deepEqual(cancellationOf(calendar), [null, null], 'Calendar ended');
+        assert.deepEqual(ends(account), [], 'an end rolled back is recorded');
         // The store's own message stays in the log.
         assert.deepEqual(activated.warnings, [
             'Not every add-on the plan includes could be ended with the activation; those not ended keep running.',
         ]);
-        assert.deepEqual(credits(account), [[dms.id, -7.5]]);
+        assert.deepEqual(credits(account), []);
+    });
+
+    // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
+    test('where one of two add-ons moved as it is ended, the other ends and is recorded, and the one that moved runs on with no record', async (t) => {
+        const { onboard, account } = await aTenant(t, {
+            addOns: [ADD_ONS.dms, ADD_ONS.calendar],
+            store: { refused: { 'booking-1': subscriptionBundleAlreadyCancelled } },
+        });
+        const [dms, calendar] = account.bookings;
+
+        const activated = await onboard('BUSINESS');
+
+        assert.deepEqual(cancellationOf(dms), [null, null], 'DMS ended');
+        assert.equal(
+            calendar.canceledEffectiveAt.getTime(),
+            CHANGE.getTime(),
+            'Calendar did not end',
+        );
+        assert.deepEqual(ends(account), [[calendar.id, CHANGE.toISOString()]]);
+        assert.deepEqual(activated.warnings, [
+            "Booking 'booking-1' changed while onboarding was applied, and keeps running.",
+        ]);
+        assert.deepEqual(credits(account), [[calendar.id, -5]]);
     });
 
     test('a booking another request cancelled first runs on, and the activation names it', async (t) => {
@@ -896,7 +958,7 @@ describe('an activation ends the add-ons its plan includes', () => {
     });
 });
 
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 describe('an add-on chosen in onboarding ends the add-ons booked before it that it holds whole', () => {
     test('outside a trial, DMS ends with Premium, its end is recorded and credited on the invoice of the activation', async (t) => {
         const { onboard, account } = await aTenant(t);
@@ -925,20 +987,26 @@ describe('an add-on chosen in onboarding ends the add-ons booked before it that 
         assert.deepEqual(ends(account), []);
     });
 
-    test('where the store fails on DMS, Premium stays booked, DMS runs on, and onboarding says so', async (t) => {
+    test('where the store fails on DMS, nothing chosen is booked, DMS runs on, the plan stands, and onboarding says so', async (t) => {
         const down = new Error('the booking store is down');
-        const { onboard, account } = await aTenant(t, {
+        const { onboard, account, writes } = await aTenant(t, {
             store: { fails: { 'booking-1': down } },
         });
 
         const done = await onboard('STANDARD', 'MONTHLY', [ADD_ONS.premium.id]);
 
-        assert.ok(account.bookings.some((one) => one.bundleVersionId === ADD_ONS.premium.id));
-        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+        assert.equal(done.bundlesAdded, 0);
         assert.ok(
-            done.warnings.some((warning) => warning.startsWith('Not every add-on')),
-            'onboarding did not say so',
+            !account.bookings.some((one) => one.bundleVersionId === ADD_ONS.premium.id),
+            'Premium was booked without DMS ending',
         );
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+        assert.deepEqual(ends(account), []);
+        assert.equal(writes.calls.changes.length, 1, 'the plan was not written');
+        assert.deepEqual(writes.calls.takenBack, [], 'the plan was taken back');
+        assert.deepEqual(done.warnings, [
+            `Bundle '${ADD_ONS.premium.id}' could not be booked: The add-ons chosen could not be written. Book it again.`,
+        ]);
     });
 });
 

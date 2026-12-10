@@ -215,19 +215,18 @@ export function unreadAtItsDateMessage(unread: UnreadPlans): string {
 
 /**
  * Ends the booking `addOn` names at `at`, recorded where `recorded`, instead
- * of moving it: the bookings ended, to put back where the contract that names
- * the end cannot be written; `'changed'` where the booking moved since the
- * run read it — onto another version, to another switch, or out of the
- * cancellation it was read with — nothing was ended, and the next run decides
- * afresh; or the failure of a store, with whatever it had ended put back.
- * Never throws.
+ * of moving it, the end and its record on one transaction
+ * (`endAllOrNone`): the bookings ended, to put back where the contract that
+ * names the end cannot be written; `'changed'` where the booking moved since
+ * the run read it — onto another version, to another switch, or out of the
+ * cancellation it was read with — nothing was ended or recorded, and the next
+ * run decides afresh; or the failure of a store, with nothing ended or
+ * recorded. Never throws.
  *
  * The end is written only while the booking stands on the version and the
  * switch the run decided for (`CoveredAddOn.readOn`): the store's write holds
  * that condition, so a move of the tenant's landing at any moment before it
- * leaves the booking running. The booking is also read once more before
- * anything is written, which answers a move made by then without recording
- * an end.
+ * leaves the booking running, with no record of an end.
  */
 export async function endInsteadOfMoving(
     addOnEnds: CoveredAddOnEndService,
@@ -240,7 +239,7 @@ export async function endInsteadOfMoving(
         readonly recorded: boolean;
     },
 ): Promise<readonly EndedBooking[] | 'changed' | { readonly failed: unknown }> {
-    const { ended, changed, stoppedBy } = await addOnEnds.end({
+    const { ended, changed, stoppedBy } = await addOnEnds.endAllOrNone({
         tenantId: asked.tenantId,
         subscriptionId: asked.subscriptionId,
         addOns: [asked.addOn],
@@ -248,10 +247,7 @@ export async function endInsteadOfMoving(
         by: asked.by,
         recorded: asked.recorded,
     });
-    if (stoppedBy) {
-        await addOnEnds.putBack(asked.tenantId, ended);
-        return { failed: stoppedBy.error };
-    }
+    if (stoppedBy) return { failed: stoppedBy.error };
     if (changed.length > 0) return 'changed';
     return ended;
 }

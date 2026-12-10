@@ -50,7 +50,7 @@ async function bookingPremium(server: ReturnType<typeof aServerBesidePremium>) {
     return wrapper;
 }
 
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 // @requirement SC-BUN-074 — A tenant reads what a booking commits to before confirming it
 describe('the booking’s dialog names the add-ons the booking ends', () => {
     test('names an add-on that ends with what it credits, and what is left to pay (Example L)', async () => {
@@ -116,7 +116,7 @@ describe('the booking’s dialog names the add-ons the booking ends', () => {
     });
 });
 
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 describe('the booking names the add-ons its dialog said end', () => {
     test('sends their ids, for the server to check', async () => {
         const server = aServerBesidePremium({

@@ -388,7 +388,7 @@ describe('a change of plan keeps an add-on for its quota, though the new plan ho
     });
 });
 
-// @requirement SC-BUN-072 — Booking an add-on ends each add-on it comes to hold whole, and credits its rest
+// @requirement SC-BUN-085 — A booking ends each add-on it holds whole and credits its rest, or writes nothing
 describe('a booking ends the running add-ons it comes to hold whole', () => {
     const PREMIUM = { label: 'Premium', features: ['DMS', 'CALENDAR', 'AUDIT'] };
 

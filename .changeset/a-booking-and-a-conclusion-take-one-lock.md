@@ -19,10 +19,8 @@ refused where that plan holds the add-on, or written, and a contract in force
 re-frozen with it. A booking whose subscription keeps moving is refused after
 `BOOKING_ATTEMPTS` decisions with `409 SUBSCRIPTION_CHANGED`, the answer a plan
 change gives, and nothing is written. Two tenants never wait for each other
-(`SC-BUN-083`). The add-ons a booking holds whole end after the lock is let go,
-the add-ons chosen at onboarding and a change of plan take no lock, and a
-booking written after the conclusion of a contract that begins later is not
-added to that contract.
+(`SC-BUN-086`). A change of plan takes no lock, and a booking written after the
+conclusion of a contract that begins later is not added to that contract.
 
 The runs that end an add-on on its date — a switch taken for the end of its
 term, a retired version's move — end it only while it still stands on the

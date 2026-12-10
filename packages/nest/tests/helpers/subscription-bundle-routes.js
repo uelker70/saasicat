@@ -9,18 +9,24 @@ const AT_ONCE = { run: (work) => work({}) };
 /** A booking store that holds no booking. */
 const NO_BOOKINGS = { listActiveBySubscription: async () => [] };
 
+/** Entitlements nobody caches: there is nothing to drop. */
+export const NOTHING_CACHED = { invalidateTenant() {} };
+
 /**
  * The lock over the subscription the routes read (`ports.subscriptionUsage`)
  * and the bookings in `ports.bookings`, or none: a real `BookingLock`, whose
- * transaction excludes nobody. A test that races two writers builds its own
- * and hands it in as `ports.bookingLock`.
+ * transaction excludes nobody, on `ports.transactions` — one that runs the
+ * work at once where the test names none — dropping the cache of
+ * `ports.entitlements` once a booking commits. A test that races two writers
+ * builds its own and hands it in as `ports.bookingLock`.
  */
 export function bookingLockOver(ports) {
     const subscriptionOf = (tenantId) => ports.subscriptionUsage.findForTenant(tenantId);
     return new BookingLock(
-        AT_ONCE,
+        ports.transactions ?? AT_ONCE,
         { findByTenantId: subscriptionOf, findByTenantIdLocked: subscriptionOf },
         ports.bookings ?? NO_BOOKINGS,
+        ports.entitlements ?? NOTHING_CACHED,
     );
 }
 

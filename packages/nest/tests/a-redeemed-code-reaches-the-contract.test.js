@@ -15,11 +15,12 @@ import {
     PlanCatalogModule,
     TenantBillingModule,
 } from '../dist/billing/index.js';
-import { ENTITLEMENT_SERVICE_TOKEN } from '../dist/entitlement/index.js';
+import { ENTITLEMENT_SERVICE_TOKEN, TRANSACTION_RUNNER_TOKEN } from '../dist/entitlement/index.js';
 import { PromoCodesModule } from '../dist/promo/index.js';
 import {
     FakeSubscriberRepository,
     FakeSubscriptionContractRepository,
+    FakeTransactionRunner,
 } from '../dist/testing/index.js';
 import { ISSUER } from './helpers/invoice-run.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
@@ -101,8 +102,12 @@ async function composed({ promoVisibleToBilling }) {
             {
                 module: class FakeEntitlementModule {},
                 global: true,
-                providers: [{ provide: ENTITLEMENT_SERVICE_TOKEN, useValue: entitlements }],
-                exports: [ENTITLEMENT_SERVICE_TOKEN],
+                // The service and its runner, as the entitlement module exports them.
+                providers: [
+                    { provide: ENTITLEMENT_SERVICE_TOKEN, useValue: entitlements },
+                    { provide: TRANSACTION_RUNNER_TOKEN, useValue: new FakeTransactionRunner() },
+                ],
+                exports: [ENTITLEMENT_SERVICE_TOKEN, TRANSACTION_RUNNER_TOKEN],
             },
             PromoCodesModule.forRoot({ ...promoAdapters(), global: promoVisibleToBilling }),
             TenantBillingModule.forRoot({

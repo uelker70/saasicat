@@ -171,6 +171,9 @@ export function anAccount({
         minimumTermUntil: null,
         canceledAt: null,
         canceledEffectiveAt: null,
+        pendingPlan: null,
+        pendingBillingCycle: null,
+        pendingEffectiveAt: null,
         billingAnchorDay: 1,
         ...overrides,
     };
