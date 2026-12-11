@@ -95,7 +95,9 @@ export const PLAN_WORLD = {
  * does once the run has written the plan under the lock and before it ends
  * the add-ons: `beside(write)` commits `write` on another connection.
  * `planVersions` is where a version a scheduled change names is read; none
- * reads only the catalogue's plans.
+ * reads only the catalogue's plans. `asTheRunReadsIt(subscription)` is what
+ * the installation's usage adapter answers the run of the subscription; left
+ * out, every field.
  */
 export async function aTenant(
     t,
@@ -118,6 +120,7 @@ export async function aTenant(
         whileTheRunDecides = null,
         whileTheRunWrites = null,
         planVersions = null,
+        asTheRunReadsIt = null,
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: NOVEMBER.getTime() });
@@ -281,7 +284,9 @@ export async function aTenant(
         store: bookings ? store : null,
         entitlements,
         freeze,
-        usage,
+        usage: asTheRunReadsIt
+            ? { findForTenant: async () => asTheRunReadsIt({ ...account.subscription }) }
+            : usage,
         addOnBookings,
         coveredAddOnEnds,
         writes,

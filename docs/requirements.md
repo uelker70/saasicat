@@ -112,7 +112,7 @@ properties it has while doing it.
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 90      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
-| 6   | Changing a plan                              | `SC-CHG-…`   | 32      |
+| 6   | Changing a plan                              | `SC-CHG-…`   | 33      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 112     |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 24      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 786 entries: 🟢 671 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 787 entries: 🟢 672 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 87 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -253,7 +253,7 @@ Of 786 entries: 🟢 671 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 786 requirements. Do not edit by hand:
+Generated from `requirements/` — 787 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -10082,6 +10082,33 @@ _Tested by:_
     - a scheduled change, its contract and the journal
         - charges every period once, the new one from the moment it was scheduled for at its new
           price
+
+<!-- END proof -->
+
+### SC-CHG-033 — A scheduled change is made where the usage adapter does not answer its version
+
+🟢 💰 An installation whose subscription usage adapter was written before a scheduled change could
+name a plan version goes on having its scheduled changes made: the run holds the version of a due
+change against the subscription it reads only where that reading answers the version
+(`pendingChangeVersionId`), and where it does not, makes the change on the version its query found.
+Otherwise every change that names a version would be left unmade, run after run, with nothing
+recorded: a tenant who scheduled Business for 1 December would stay on Standard, and the operator
+would find no entry saying why. The plan, the rhythm and the moment are held against the reading
+either way (`SC-BUN-089`). Where it stops: with such an adapter, a change the subscriber scheduled
+anew onto another version of the same plan, for the same day and in the same rhythm, after the
+run's query found it is made on the version found.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-scheduled-change-is-made-under-the-lock.test.js`
+    - a usage adapter that does not answer the version of a scheduled change
+        - a change that names a version is made, on the version the run found
+        - scheduled for another plan once the run found it is still not made as found
+        - scheduled onto another version alone once the run found it is made on the version found
 
 <!-- END proof -->
 

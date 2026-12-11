@@ -433,6 +433,55 @@ describe('a change the subscriber schedules anew while the run makes it', () => 
     });
 });
 
+// @requirement SC-CHG-033 — A scheduled change is made where the usage adapter does not answer its version
+describe('a usage adapter that does not answer the version of a scheduled change', () => {
+    const withoutTheVersion = ({ pendingChangeVersionId: _left, ...answered }) => answered;
+    const planVersions = {
+        findVersionById: async (id) =>
+            id.startsWith('pv-business-') ? { id, features: PLANS.BUSINESS.features } : null,
+    };
+    const versionsWritten = (tenant) =>
+        tenant.writes.calls.changes.map((change) => change.quotedPlanVersionId);
+
+    test('a change that names a version is made, on the version the run found', async (t) => {
+        const tenant = await aTenant(t, { asTheRunReadsIt: withoutTheVersion, planVersions });
+        scheduleAnew(tenant.account, 'BUSINESS', 'MONTHLY', 'pv-business-2');
+
+        assert.deepEqual(await tenant.run(), { applied: 1 });
+
+        assert.equal(tenant.account.subscription.plan, 'BUSINESS');
+        assert.deepEqual(versionsWritten(tenant), ['pv-business-2']);
+        assert.deepEqual(tenant.audited, []);
+    });
+
+    test('scheduled for another plan once the run found it is still not made as found', async (t) => {
+        const tenant = await aTenant(t, {
+            asTheRunReadsIt: withoutTheVersion,
+            planVersions,
+            whileTheRunQueries: (account) => scheduleAnew(account, 'STANDARD_PLUS'),
+        });
+        scheduleAnew(tenant.account, 'BUSINESS', 'MONTHLY', 'pv-business-2');
+
+        assert.deepEqual(await tenant.run(), { applied: 0 });
+
+        nothingWritten(tenant);
+    });
+
+    test('scheduled onto another version alone once the run found it is made on the version found', async (t) => {
+        const tenant = await aTenant(t, {
+            asTheRunReadsIt: withoutTheVersion,
+            planVersions,
+            whileTheRunQueries: (account) =>
+                scheduleAnew(account, 'BUSINESS', 'MONTHLY', 'pv-business-3'),
+        });
+        scheduleAnew(tenant.account, 'BUSINESS', 'MONTHLY', 'pv-business-2');
+
+        assert.deepEqual(await tenant.run(), { applied: 1 });
+
+        assert.deepEqual(versionsWritten(tenant), ['pv-business-2']);
+    });
+});
+
 // @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
 describe('the run and a booking for one tenant, one after the other', () => {
     test('a run that asks while a booking holds the lock reads the add-on booked, and ends it with the change', async (t) => {

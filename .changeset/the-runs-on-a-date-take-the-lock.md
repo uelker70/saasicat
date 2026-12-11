@@ -40,6 +40,10 @@ moved since runs on, uncharged, and is answered in `notEnded`.
   `findByTenantIdLocked` answer. Left off, a change scheduled anew in its rhythm
   or version alone, between a run's decision and its lock, is made as the run
   found it. The persistence contract checks both reads.
+- For a `SubscriptionUsagePort` of your own that leaves `pendingChangeVersionId`
+  off its record: the run makes a due change on the version its query found
+  (`SC-CHG-033`); answer it, and a change scheduled anew onto another version
+  alone, after the run found it, is not made on the version found.
 - Breaking for hand wiring: `PendingPlanMaterializationService` and
   `RetirementMoveService` take a `BookingLock`, required, as their last
   argument; `TenantBillingModule` provides it.
@@ -55,7 +59,7 @@ moved since runs on, uncharged, and is answered in `notEnded`.
   no longer fails them.
 
 `SC-BUN-089` supersedes `SC-BUN-088`, `SC-BUN-090` supersedes `SC-BUN-084`, and
-`SC-MKT-033` supersedes `SC-MKT-032`. Composed through `SaaSiCatModule` with the
-shipped adapters, there is nothing to do. The upgrade guide says what a store, a
-wiring and a conclusion of your own do, in "The runs on a date take the lock,
-and a conclusion ends only what it weighed".
+`SC-MKT-033` supersedes `SC-MKT-032`; `SC-CHG-033` is new. Composed through
+`SaaSiCatModule` with the shipped adapters, there is nothing to do. The upgrade
+guide says what a store, a wiring and a conclusion of your own do, in "The runs
+on a date take the lock, and a conclusion ends only what it weighed".

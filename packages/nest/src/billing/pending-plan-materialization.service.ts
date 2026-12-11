@@ -611,14 +611,22 @@ function versionBoundBy(
  * Whether `read` still schedules the change the run's query found: the plan,
  * the version, the rhythm and the moment every part of the write is built
  * from.
+ *
+ * The version is held against the query only where `read` answers it. A usage
+ * adapter may leave `pendingChangeVersionId` off its record, and what it does
+ * not answer cannot say that the version moved: read as "none scheduled", it
+ * would leave every change that names a version unmade, run after run.
  */
 function isScheduledAsQueried(
     read: SubscriptionUsageRecord,
     change: DuePendingPlanChange,
 ): boolean {
+    const versionAsQueried =
+        read.pendingChangeVersionId === undefined ||
+        read.pendingChangeVersionId === (change.pendingChangeVersionId ?? null);
     return (
         read.pendingPlan === change.pendingPlan &&
-        (read.pendingChangeVersionId ?? null) === (change.pendingChangeVersionId ?? null) &&
+        versionAsQueried &&
         (read.pendingBillingCycle ?? null) === (change.pendingBillingCycle ?? null) &&
         read.pendingEffectiveAt?.getTime() === change.pendingEffectiveAt.getTime()
     );

@@ -7252,12 +7252,16 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
 
 - **The persistence contract** (`@saasicat/persistence-testing`) checks 1 in "the record of a
   subscription carries the whole change it schedules, read locked or not".
+- **A `SubscriptionUsagePort` of your own** that leaves `pendingChangeVersionId` off the record it
+  answers keeps working: the run makes a due change on the version its query found (`SC-CHG-033`).
+  Answer it, as both shipped adapters do, and a change the subscriber schedules anew onto another
+  version alone, after the run found it, is not made on the version found either.
 - **What does not take the lock**: the runs that move or end an add-on on its date, and the
   cancellation or version switch of an add-on. The contract of a change or a move, its charges and
   the write that takes it back where the contract cannot be written follow once the lock is let go:
   a booking decided in between is decided against the plan that write then takes back.
 - **Requirement identifiers** you wrote down: `SC-BUN-089` supersedes `SC-BUN-088`, `SC-BUN-090`
-  supersedes `SC-BUN-084`, and `SC-MKT-033` supersedes `SC-MKT-032`.
+  supersedes `SC-BUN-084`, and `SC-MKT-033` supersedes `SC-MKT-032`; `SC-CHG-033` is new.
 - **No codemod step**: what your store puts on a record, the lock your wiring hands over and how
   your code carries an answer are yours to write.
 

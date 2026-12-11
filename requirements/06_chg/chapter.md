@@ -1363,3 +1363,30 @@ _Tested by:_
           price
 
 <!-- END proof -->
+
+### SC-CHG-033 — A scheduled change is made where the usage adapter does not answer its version
+
+🟢 💰 An installation whose subscription usage adapter was written before a scheduled change could
+name a plan version goes on having its scheduled changes made: the run holds the version of a due
+change against the subscription it reads only where that reading answers the version
+(`pendingChangeVersionId`), and where it does not, makes the change on the version its query found.
+Otherwise every change that names a version would be left unmade, run after run, with nothing
+recorded: a tenant who scheduled Business for 1 December would stay on Standard, and the operator
+would find no entry saying why. The plan, the rhythm and the moment are held against the reading
+either way (`SC-BUN-089`). Where it stops: with such an adapter, a change the subscriber scheduled
+anew onto another version of the same plan, for the same day and in the same rhythm, after the
+run's query found it is made on the version found.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-scheduled-change-is-made-under-the-lock.test.js`
+    - a usage adapter that does not answer the version of a scheduled change
+        - a change that names a version is made, on the version the run found
+        - scheduled for another plan once the run found it is still not made as found
+        - scheduled onto another version alone once the run found it is made on the version found
+
+<!-- END proof -->
