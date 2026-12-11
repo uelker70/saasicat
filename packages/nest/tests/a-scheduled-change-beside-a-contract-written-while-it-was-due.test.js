@@ -21,7 +21,6 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    PendingPlanMaterializationService,
     SubscriptionContractFreezeService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
@@ -29,6 +28,7 @@ import { SubscriptionContractService } from '../dist/subscription-contract/index
 import { FakeSubscriptionContractRepository } from '../dist/testing/index.js';
 import { PARTIES } from './helpers/charge-journal.js';
 import { boundPlanVersion, rowWritingPort, usageRecord } from './helpers/subscription-fixtures.js';
+import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 const BERLIN = 'Europe/Berlin';
 const at = (iso) => new Date(iso);
@@ -105,8 +105,8 @@ function aTenant() {
             loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
         },
     );
-    const run = new PendingPlanMaterializationService(
-        {
+    const run = scheduledChangeRun({
+        query: {
             findDuePendingPlanChanges: async (now) =>
                 row.pendingPlan && row.pendingEffectiveAt <= now
                     ? [
@@ -122,14 +122,14 @@ function aTenant() {
                       ]
                     : [],
         },
-        rowWritingPort(row),
-        { invalidateTenant() {} },
-        freeze,
-        null,
-        { findForTenant: async () => ({ ...row }) },
-        { log: async () => {} },
-        { timeZone: BERLIN },
-    );
+        writes: rowWritingPort(row),
+        entitlements: { invalidateTenant() {} },
+        contractFreeze: freeze,
+        usage: { findForTenant: async () => ({ ...row }) },
+        audit: { log: async () => {} },
+        settings: { timeZone: BERLIN },
+        contracts,
+    });
     // Quiet: a case reads the row and the contracts, not the log.
     run.logger = { log() {}, error() {} };
     return {

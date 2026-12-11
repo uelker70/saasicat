@@ -511,7 +511,7 @@ describe('a booking ends the running add-ons it comes to hold whole', () => {
     });
 });
 
-// @requirement SC-MKT-032 — A concluded offer's contract names the add-ons beside it; those it includes end
+// @requirement SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
 describe('concluding an offer ends the running add-ons its plan and add-ons hold whole', () => {
     const PREMIUM = { label: 'Premium', features: ['DMS', 'CALENDAR', 'AUDIT'] };
 

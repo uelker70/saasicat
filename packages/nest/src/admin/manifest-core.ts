@@ -198,7 +198,7 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
             },
             {
                 key: 'SCHEDULED_PLAN_CHANGE_FAILED',
-                label: 'Scheduled plan change not made: its contract could not be written; tried again',
+                label: 'Scheduled plan change not made; it stays due and is tried again',
                 severity: 'high',
             },
             {

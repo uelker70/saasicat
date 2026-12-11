@@ -916,7 +916,7 @@ which stays for the quota it adds. The page names the add-ons it showed when the
 and a switch that would end others by now is refused with the offer or the terms as they stand, and
 nothing is written. An offer that takes something away waits for the end of the term, and ends
 nothing when it is taken. Where an add-on's cancellation moved, or the booking store failed, while
-the add-ons end, nothing of the switch is written (`SC-BUN-088`); where the contract of the switch
+the add-ons end, nothing of the switch is written (`SC-BUN-089`); where the contract of the switch
 cannot be written, the version goes back and the add-ons with it; where an early switch can be put
 back by neither its contract nor the retired version, its add-ons stay ended and are credited under
 the contract the account writes. A version taken in a trial ends them with nothing to credit.

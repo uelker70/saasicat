@@ -73,6 +73,7 @@ import type {
     SubscriptionNoticeRepository,
     SubscriptionBundleRecord,
     SubscriptionBundleRepository,
+    SubscriptionRecord,
     SubscriptionUsageRecord,
     TransactionContext,
     VersionRetirementRepository,
@@ -3537,7 +3538,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-BUN-088
+        // @requirement SC-BUN-089
         test('the record of a subscription carries the window it is billed in, read locked or not', async (t) => {
             const { seed, adapter } = harness;
             if (!adapter.tenantSubscriptionWrite) {
@@ -3594,6 +3595,105 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             assert.deepEqual((await read())?.billingWindow, opened);
             assert.deepEqual((await readLocked())?.billingWindow, opened);
+        });
+
+        // @requirement SC-BUN-089
+        test('the record of a subscription carries the whole change it schedules, read locked or not', async (t) => {
+            const { seed, adapter } = harness;
+            const writer = adapter.tenantSubscriptionWrite;
+            if (!writer) {
+                missing(t, 'atomicPlanBinding');
+                return;
+            }
+            const tenantId = 'tenant-change-on-the-record';
+            const { planVersionId } = await seed.createPlanVersion({
+                planKey: 'STARTER',
+                version: 1,
+                quotas: {},
+                features: [],
+                published: true,
+            });
+            const business = await seed.createPlanVersion({
+                planKey: 'BUSINESS',
+                version: 1,
+                quotas: {},
+                features: [],
+                published: true,
+            });
+            const businessAgain = await seed.createPlanVersion({
+                planKey: 'BUSINESS',
+                version: 2,
+                quotas: {},
+                features: [],
+                published: true,
+            });
+            await seed.createSubscription({ tenantId, plan: 'STARTER', planVersionId });
+            const scheduledOf = (record: SubscriptionRecord | null) => ({
+                pendingPlan: record?.pendingPlan,
+                pendingBillingCycle: record?.pendingBillingCycle,
+                pendingEffectiveAt: record?.pendingEffectiveAt,
+                pendingChangeVersionId: record?.pendingChangeVersionId,
+            });
+            const read = async () =>
+                scheduledOf(await adapter.subscriptionRepository.findByTenantId(tenantId));
+            // A store that cannot lock answers the locked read as the plain one.
+            const readLocked = async () =>
+                adapter.capabilities.transactions
+                    ? scheduledOf(
+                          await adapter.transactionRunner.run((tx) =>
+                              adapter.subscriptionRepository.findByTenantIdLocked(tenantId, tx),
+                          ),
+                      )
+                    : read();
+            const schedule = async (
+                pendingBillingCycle: string,
+                pendingChangeVersionId: string,
+            ) => {
+                const { claimed } = await writer.schedulePlanChange(tenantId, {
+                    pendingPlan: 'BUSINESS',
+                    pendingBillingCycle,
+                    pendingEffectiveAt: new Date('2027-05-01T00:00:00.000Z'),
+                    pendingChangeVersionId,
+                    pendingAgreement: SCHEDULED_AGREEMENT,
+                    expectedCanceledAt: null,
+                });
+                assert.equal(claimed, true, 'premise: the change was scheduled');
+            };
+            const scheduled = (pendingBillingCycle: string, pendingChangeVersionId: string) => ({
+                pendingPlan: 'BUSINESS',
+                pendingBillingCycle,
+                pendingEffectiveAt: new Date('2027-05-01T00:00:00.000Z'),
+                pendingChangeVersionId,
+            });
+
+            const nothing = {
+                pendingPlan: null,
+                pendingBillingCycle: null,
+                pendingEffectiveAt: null,
+                pendingChangeVersionId: null,
+            };
+            assert.deepEqual(await read(), nothing);
+            assert.deepEqual(await readLocked(), nothing);
+
+            await schedule('MONTHLY', business.planVersionId);
+            assert.deepEqual(await read(), scheduled('MONTHLY', business.planVersionId));
+            assert.deepEqual(await readLocked(), scheduled('MONTHLY', business.planVersionId));
+
+            await schedule('YEARLY', business.planVersionId);
+            assert.deepEqual(
+                await read(),
+                scheduled('YEARLY', business.planVersionId),
+                'rescheduled into another rhythm alone',
+            );
+            assert.deepEqual(await readLocked(), scheduled('YEARLY', business.planVersionId));
+
+            await schedule('YEARLY', businessAgain.planVersionId);
+            assert.deepEqual(
+                await read(),
+                scheduled('YEARLY', businessAgain.planVersionId),
+                'rescheduled onto another version alone',
+            );
+            assert.deepEqual(await readLocked(), scheduled('YEARLY', businessAgain.planVersionId));
         });
 
         // @requirement SC-COMP-022
@@ -19393,7 +19493,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             });
 
-            // @requirement SC-BUN-088
+            // @requirement SC-BUN-089
             test('a transaction that locks the subscription after a booking was written under the lock reads it', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -19442,7 +19542,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 }
             });
 
-            // @requirement SC-BUN-088
+            // @requirement SC-BUN-089
             test('a booking asked for while another transaction holds the subscription lands only after it lets go', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -19499,7 +19599,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
-            // @requirement SC-BUN-088
+            // @requirement SC-BUN-089
             test('two tenants locking their subscriptions at once do not wait for each other', async (t) => {
                 const scenario = await bookable(t, { locking: true });
                 if (!scenario) return;
@@ -19669,7 +19769,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-088
+        // @requirement SC-BUN-089
         describe("a change of plan written on the caller's transaction", () => {
             /**
              * How long a write on the transaction that holds the subscription's
@@ -19878,27 +19978,46 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             /**
              * Writes `change` on a transaction that holds the subscription's
-             * lock and keeps holding it, while `beside` runs on another
-             * connection: when that was asked for, when it landed, and when
-             * the holder let go.
+             * lock, and keeps holding it while `beside` runs on another
+             * connection — until `beside` has landed, or for
+             * `OWN_LOCK_LIMIT_MS`, so a `beside` that waits for the lock
+             * lands only once the holder lets go. Answers when `beside` was
+             * asked for, when it landed and when the holder let go, as steps
+             * counted in the order they happened: a busy machine stretches
+             * every clock reading between them, never their order.
              */
             async function besideAChangeUnderTheLock<T>(
                 given: Changeable,
                 change: (tx: TransactionContext) => Promise<unknown>,
                 beside: () => Promise<T>,
             ) {
+                let step = 0;
                 const holding = signal();
+                const besideLanded = signal();
                 const first = given.run(async (tx) => {
                     await given.lock(tx);
                     await beforeTheLimit(change(tx));
                     holding.reach();
-                    await sleep(LOCK_HOLD_MS);
-                    return Date.now();
+                    let timer: ReturnType<typeof setTimeout> | undefined;
+                    await Promise.race([
+                        besideLanded.reached,
+                        new Promise<void>((resolve) => {
+                            timer = setTimeout(resolve, OWN_LOCK_LIMIT_MS);
+                        }),
+                    ]);
+                    clearTimeout(timer);
+                    step += 1;
+                    return step;
                 });
                 await Promise.race([holding.reached, first]);
-                const asked = Date.now();
-                const written = await beside();
-                const landed = Date.now();
+                step += 1;
+                const asked = step;
+                let landed = 0;
+                const written = await beside().finally(() => {
+                    step += 1;
+                    landed = step;
+                    besideLanded.reach();
+                });
                 return { asked, landed, exit: await first, written };
             }
 
@@ -20187,7 +20306,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     );
                     assert.ok(
                         landed < exit,
-                        `the booking landed at ${landed}, only once the change let go at ${exit}`,
+                        `the booking landed at step ${landed}, only once the change let go at step ${exit}`,
                     );
                 });
             }
@@ -20238,7 +20357,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
                 assert.ok(
                     landed < exit,
-                    `the booking landed at ${landed}, only once the return let go at ${exit}`,
+                    `the booking landed at step ${landed}, only once the return let go at step ${exit}`,
                 );
             });
 
@@ -20284,7 +20403,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-BUN-084
+        // @requirement SC-BUN-090
         describe('an end decided for where a booking was read', () => {
             const SWITCH_AT = new Date('2026-09-01T00:00:00.000Z');
             const LATER_SWITCH_AT = new Date('2026-10-01T00:00:00.000Z');

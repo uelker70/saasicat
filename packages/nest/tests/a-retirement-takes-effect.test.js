@@ -10,6 +10,7 @@ import { Logger } from '@nestjs/common';
 import { scheduledChangeAfterWrite, subscriptionGone } from '@saasicat/core';
 
 import {
+    BookingLock,
     RetirementMoveService,
     RetirementSwitchService,
     VersionNoticeCron,
@@ -30,6 +31,7 @@ import {
 } from './helpers/retirement-fixtures.js';
 import { incompleteAddressRefusal, unsupportedTaxCase } from './helpers/tax-adapter.js';
 import { auditLogFailing } from './helpers/audit-log.js';
+import { rowLocks, rowsUnder, runnerOf } from './helpers/row-locks.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -114,6 +116,7 @@ async function aRun({
     delivered = true,
     auditFailures = 0,
     addOns = null,
+    locks = null,
 } = {}) {
     const effects = sideEffects({ party, freeze, auditFailures });
     const writes = writesOver(subs, claims, ended);
@@ -128,6 +131,18 @@ async function aRun({
         effects.audit,
         null,
         addOns,
+        null,
+        locks
+            ? new BookingLock(
+                  runnerOf(locks, 'move'),
+                  rowsUnder(locks, (tenantId) => usageOver(subs).findForTenant(tenantId)),
+                  { listActiveBySubscription: async () => [] },
+                  effects.entitlements,
+              )
+            : bookingLockOver({
+                  subscriptionUsage: usageOver(subs),
+                  entitlements: effects.entitlements,
+              }),
     );
     return { service, writes, subs, ...effects };
 }
@@ -557,6 +572,42 @@ describe('the move at the date', () => {
             ['pv-1', 'pv-9'],
         );
         assert.equal(audited[0].changes.reason, 'failed');
+    });
+
+    // @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+    test('each tenant is moved under its own lock, and one whose store throws there leaves the next moved', async () => {
+        const locks = rowLocks();
+        const { service, subs, audited } = await aRun({
+            subs: [subscriptionOf('t1'), subscriptionOf('t2')],
+            notices: [noticeFor('t1'), noticeFor('t2')],
+            claims: (tenantId) => {
+                if (tenantId === 't1') throw new Error('database gone');
+                return true;
+            },
+            locks,
+        });
+
+        assert.deepEqual(await service.moveDue(DATE), { moved: 1, failed: 1 });
+
+        assert.deepEqual(
+            subs.map((sub) => sub.planVersion.id),
+            ['pv-1', 'pv-9'],
+        );
+        assert.deepEqual(
+            audited.map(({ entityId, action, changes }) => [entityId, action, changes.reason]),
+            [
+                ['sub-t1', 'PLAN_VERSION_RETIREMENT_MOVE_FAILED', 'failed'],
+                ['sub-t2', 'PLAN_VERSION_RETIREMENT_MOVE', undefined],
+            ],
+        );
+        assert.deepEqual(locks.events, [
+            ['asks', 'move', 't1'],
+            ['holds', 'move', 't1'],
+            ['lets go', 'move', 't1'],
+            ['asks', 'move', 't2'],
+            ['holds', 'move', 't2'],
+            ['lets go', 'move', 't2'],
+        ]);
     });
 
     test('a move that cannot be put back either says so in the audit log', async () => {

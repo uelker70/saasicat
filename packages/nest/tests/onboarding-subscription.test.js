@@ -458,7 +458,7 @@ test('atomic path: applyOnboardingSelection is used, sequential calls are avoide
     assert.equal(result.plan, 'SPORT');
 });
 
-// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
+// @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
 test('atomic path: the plan and the code are written on the transaction that holds the lock', async () => {
     const lockHeldOn = { held: 'the lock' };
     const writtenOn = [];

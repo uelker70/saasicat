@@ -110,7 +110,7 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 88      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 90      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 32      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
@@ -119,7 +119,7 @@ properties it has while doing it.
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 32      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 33      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 29      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 24      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 783 entries: 🟢 671 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
-🔵 84 superseded, 🔴 7 withdrawn.
+Of 786 entries: 🟢 671 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+🔵 87 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -170,6 +170,7 @@ Of 783 entries: 🟢 671 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-BUN-071](#sc-bun-071--a-covered-add-on-is-refused-and-one-that-overlaps-in-part-is-sold-with-a-warning),
 [SC-BUN-083](#sc-bun-083--a-booking-and-an-offers-conclusion-for-one-tenant-are-decided-one-after-the-other),
 [SC-BUN-086](#sc-bun-086--one-tenants-bookings-onboarding-choice-and-offer-conclusion-are-decided-in-turn),
+[SC-BUN-088](#sc-bun-088--one-tenants-bookings-plan-changes-and-offer-conclusion-are-decided-in-turn),
 [SC-BUN-072](#sc-bun-072--booking-an-add-on-ends-each-add-on-it-comes-to-hold-whole-and-credits-its-rest),
 [SC-BUN-023](#sc-bun-023--only-a-published-current-version-of-an-add-on-can-be-booked),
 [SC-BUN-040](#sc-bun-040--an-add-on-retirements-date-is-an-end-of-the-bookings-own-period-three-months-on),
@@ -178,6 +179,7 @@ Of 783 entries: 🟢 671 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-BUN-049](#sc-bun-049--a-booking-continues-on-the-replacement-at-the-date-it-was-told),
 [SC-BUN-052](#sc-bun-052--the-operator-sees-why-an-add-on-retirements-notice-still-waits),
 [SC-BUN-059](#sc-bun-059--a-switch-taken-for-the-end-of-a-bookings-term-is-made-at-that-moment),
+[SC-BUN-084](#sc-bun-084--an-add-on-ends-on-its-date-only-on-the-version-and-the-switch-the-run-decided-for),
 [SC-SUB-012](#sc-sub-012--a-new-version-of-a-plan-does-not-move-a-customer-who-already-bought-one),
 [SC-SUB-018](#sc-sub-018--a-tenant-can-change-the-address-and-email-it-is-billed-at-but-not-clear-them),
 [SC-SUB-020](#sc-sub-020--a-newer-version-is-offered-classified-against-the-version-bound),
@@ -219,6 +221,7 @@ Of 783 entries: 🟢 671 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-MKT-009](#sc-mkt-009--at-most-one-plan-is-marked-as-the-recommended-one),
 [SC-MKT-011](#sc-mkt-011--the-public-catalogue-shows-base-prices-only),
 [SC-MKT-023](#sc-mkt-023--an-offers-amounts-are-computed-from-the-catalogue-never-taken-from-the-request),
+[SC-MKT-032](#sc-mkt-032--a-concluded-offers-contract-names-the-add-ons-beside-it-those-it-includes-end),
 [SC-ADM-022](#sc-adm-022--an-operator-lists-every-invoice-with-totals-per-period-and-tax-rate-and-exports-it),
 [SC-ADM-023](#sc-adm-023--an-operator-can-list-open-items-and-every-contract-including-former-subscribers),
 [SC-ADM-024](#sc-adm-024--a-suspended-tenants-users-cannot-act-and-a-read-only-tenant-cannot-write),
@@ -250,7 +253,7 @@ Of 783 entries: 🟢 671 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 783 requirements. Do not edit by hand:
+Generated from `requirements/` — 786 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -3658,38 +3661,95 @@ _Source:_ #339
 
 ### SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
 
+🔵 _(Superseded on 2026-12-11 by `SC-BUN-089`.)_ 💰 Otherwise a tenant who changes the plan in one
+tab while booking an add-on in another could go on paying for an add-on the new plan holds whole —
+15 a month for DMS beside Business, which includes it — or lose the version of an add-on just taken
+that the new plan does not hold whole. An add-on booking, the withdrawal of a cancellation, the
+add-ons chosen at onboarding, the conclusion of a checkout offer, a change of plan or of plan
+version a tenant asks for — made now or scheduled for later, a version offer taken, or the early
+switch to a retirement's replacement — and the activation at onboarding take the same lock on the
+tenant's subscription, and whichever comes second reads what the first wrote. Each of them but the
+conclusion is written on the transaction that holds the lock, with the ends of the add-ons it holds
+whole, each end written only while the add-on still stands on the version and with the switch it was
+read on under the lock, so whoever comes second finds them ended. A conclusion that then finds the
+add-ons running otherwise than it weighed them is refused with `CHECKOUT_OFFER_CHANGED`, and nothing
+is written (`SC-MKT-032`). A booking or a withdrawal whose subscription or running add-ons moved
+after it was decided is decided again, against what now runs (`SC-BUN-075`); where
+`BOOKING_ATTEMPTS` decisions in a row each find it moved, it is refused with `SUBSCRIPTION_CHANGED`,
+and nothing is written. A change of plan or plan version and an activation are decided once, on what
+the page showed: where the subscription or the add-ons running moved after the decision, or, for a
+change, an add-on it ends moved between the read under the lock and its end, it is refused with
+`SUBSCRIPTION_CHANGED`, and nothing of it is written — no plan, no end, no record of an end, and for
+an activation no code redeemed. An activation whose add-on moved there stands: that add-on runs on,
+the others end, and the activation's warnings name it. Where a store fails while a change or an
+activation is written, nothing of it is written either, and the request fails. The add-ons chosen at
+onboarding are decided again as a booking is; where the subscription is no longer what the
+activation wrote — another tab concluded an offer, changed the plan or cancelled in between — none
+of them is booked, and the activation's warnings say so. Two tenants never wait for each other.
+Where it stops: the add-ons a conclusion holds whole end after it lets the lock go. The runs that
+make a scheduled change or a retirement's move on its date, the runs that move or end an add-on on
+its date, and the cancellation or version switch of an add-on take no lock; the first two end the
+add-ons the plan holds whole as they find them then (`SC-BUN-084`). The contract of a change or an
+activation and the charges it records are written once the lock is let go, and so is the write that
+takes a change back where its contract cannot be written (`SC-CHG-025`). A booking written after the
+conclusion of a contract that begins later is not added to that contract.
+
+_Source:_ #339
+
+### SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+
 🟢 💰 Otherwise a tenant who changes the plan in one tab while booking an add-on in another could go
 on paying for an add-on the new plan holds whole — 15 a month for DMS beside Business, which
-includes it — or lose the version of an add-on just taken that the new plan does not hold whole. An
-add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding, the conclusion
-of a checkout offer, a change of plan or of plan version a tenant asks for — made now or scheduled
-for later, a version offer taken, or the early switch to a retirement's replacement — and the
-activation at onboarding take the same lock on the tenant's subscription, and whichever comes second
-reads what the first wrote. Each of them but the conclusion is written on the transaction that holds
-the lock, with the ends of the add-ons it holds whole, each end written only while the add-on still
-stands on the version and with the switch it was read on under the lock, so whoever comes second
-finds them ended. A conclusion that then finds the add-ons running otherwise than it weighed them is
-refused with `CHECKOUT_OFFER_CHANGED`, and nothing is written (`SC-MKT-032`). A booking or a
-withdrawal whose subscription or running add-ons moved after it was decided is decided again,
-against what now runs (`SC-BUN-075`); where `BOOKING_ATTEMPTS` decisions in a row each find it
-moved, it is refused with `SUBSCRIPTION_CHANGED`, and nothing is written. A change of plan or plan
-version and an activation are decided once, on what the page showed: where the subscription or the
-add-ons running moved after the decision, or, for a change, an add-on it ends moved between the read
-under the lock and its end, it is refused with `SUBSCRIPTION_CHANGED`, and nothing of it is written
-— no plan, no end, no record of an end, and for an activation no code redeemed. An activation whose
-add-on moved there stands: that add-on runs on, the others end, and the activation's warnings name
-it. Where a store fails while a change or an activation is written, nothing of it is written either,
-and the request fails. The add-ons chosen at onboarding are decided again as a booking is; where the
+includes it — or lose the version of an add-on just taken that the new plan does not hold whole; and
+so could a tenant who books while a change it scheduled for later, or a retirement's move, is made
+on its date. An add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding,
+the conclusion of a checkout offer, a change of plan or of plan version a tenant asks for — made now
+or scheduled for later, a version offer taken, or the early switch to a retirement's replacement —,
+the activation at onboarding, and the runs that make a scheduled change of plan or a retirement's
+move on its date take the same lock on the tenant's subscription, and whichever comes second reads
+what the first wrote. Each of them but the conclusion is written on the transaction that holds the
+lock, with the ends of the add-ons it holds whole, each end written only while the add-on still
+stands on the version and with the switch it was read on under the lock (`SC-BUN-090`), so whoever
+comes second finds them ended. What each of them decided on is read again under the lock and
+compared: the subscription's record, which carries the whole change it has scheduled — the plan, the
+rhythm, the plan version and the moment —, the add-ons running at the moment it is decided for, and
+the tenant's contracts in force then or beginning later. A conclusion that then finds the add-ons
+running otherwise than it weighed them is refused with `CHECKOUT_OFFER_CHANGED`, and nothing is
+written (`SC-MKT-033`). A booking or a withdrawal whose subscription, running add-ons or contracts
+moved after it was decided is decided again, against what now runs (`SC-BUN-075`); where
+`BOOKING_ATTEMPTS` decisions in a row each find it moved, it is refused with `SUBSCRIPTION_CHANGED`,
+and nothing is written. A change of plan or plan version a tenant asks for and an activation are
+decided once, on what the page showed: where what they were decided on moved after the decision, or,
+for a change, an add-on it ends moved between the read under the lock and its end, it is refused
+with `SUBSCRIPTION_CHANGED`, and nothing of it is written — no plan, no end, no record of an end,
+and for an activation no code redeemed. An activation whose add-on moved there stands: that add-on
+runs on, the others end, and the activation's warnings name it. A run was shown to nobody, so it
+refuses nobody: where what it was decided on moved, the change or the move is decided again, at the
+moment it takes effect, against what now runs; where `BOOKING_ATTEMPTS` decisions in a row each find
+it moved, nothing of it is written, it stays due, its audit entry says `subscription-moved`, and the
+next run decides it again. Where an add-on a run ends moved between the read under the lock and its
+end, nothing of the change or the move is written, nothing is recorded, and the next run decides it
+again. A run makes a scheduled change only as it is still scheduled: one the subscriber scheduled
+anew or withdrew after the run found it is not made as found, nothing is recorded, and the next run
+makes the change scheduled then. Where a store fails while a change, a move or an activation is
+written, nothing of it is written either: the request fails, and a run leaves the change or the move
+due and logs why. The add-ons chosen at onboarding are decided again as a booking is; where the
 subscription is no longer what the activation wrote — another tab concluded an offer, changed the
 plan or cancelled in between — none of them is booked, and the activation's warnings say so. Two
-tenants never wait for each other. Where it stops: the add-ons a conclusion holds whole end after it
-lets the lock go. The runs that make a scheduled change or a retirement's move on its date, the runs
-that move or end an add-on on its date, and the cancellation or version switch of an add-on take no
-lock; the first two end the add-ons the plan holds whole as they find them then (`SC-BUN-084`). The
-contract of a change or an activation and the charges it records are written once the lock is let
-go, and so is the write that takes a change back where its contract cannot be written
-(`SC-CHG-025`). A booking written after the conclusion of a contract that begins later is not added
-to that contract.
+tenants never wait for each other: a run takes each tenant's lock on a transaction of its own, one
+after the other, and one tenant that fails leaves the others made. Where it stops: the add-ons a
+conclusion holds whole end after it lets the lock go (`SC-MKT-033`), and the runs that move or end
+an add-on on its date and the cancellation or version switch of an add-on take no lock. The contract
+of a change, a move or an activation and the charges it records are written once the lock is let go,
+and so is the write that takes a change or a move back where its contract cannot be written
+(`SC-CHG-025`, `SC-CHG-026`): a booking decided in between is decided against the plan that write
+then takes back, and is not decided again. A subscription store of the installation's own that
+leaves the rhythm and the plan version of the scheduled change off the subscription's record lets a
+change scheduled anew in only those, between a run's decision and its lock, be made as the run found
+it; so does an installation that binds no subscription usage port, whose run reads nothing of the
+subscription before it writes. The tenant's cached entitlements are dropped once a write commits, in
+the instance that wrote it (`SC-ENTL-027`). A booking written after the conclusion of a contract
+that begins later is not added to that contract.
 
 _Source:_ #339
 
@@ -3755,6 +3815,9 @@ _Tested by:_
           changed, and writes nothing
         - a booking that asks while a change holds the lock reads the plan it wrote, and is refused
           where that plan holds the add-on
+    - a scheduled change moved into another rhythm in another tab, while a write is decided
+        - a change of plan: refused as changed, and nothing of it is written
+        - a booking: decided again, and booked
     - the lock a change of plan is written under
         - is the tenant’s own: a booking of another tenant does not wait for a change that holds it
 - `packages/nest/tests/a-plan-change-ends-the-add-on-it-includes.test.js`
@@ -3781,6 +3844,68 @@ _Tested by:_
     - an activation ends the add-ons its plan includes
         - where the store fails on the second add-on, nothing of the activation stands: no plan, no
           end, no record, no contract, and the request fails with that error
+- `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
+    - the move is decided before the lock and written under it
+        - DMS ends with the move, decided once
+        - a trial’s entitlements are dropped once its move is written
+        - an add-on booked while the run decides is read under the lock: the move is decided again,
+          and ends it
+        - an add-on moved meanwhile onto a version the replacement does not hold whole runs on
+        - an add-on moved meanwhile onto a version the replacement holds whole ends on that version
+        - a contract written while the run decides is read under the lock: the move is decided again
+        - where the add-ons move before every attempt, the move fails as moved, nothing is written,
+          and the next run makes it
+        - where an add-on is moved under the lock by a write that takes none, nothing is written,
+          and the next run decides it afresh
+    - the move and a booking for one tenant, one after the other
+        - a move that asks while a booking holds the lock reads the add-on booked, and ends it
+        - a booking that asks while the move holds the lock is decided again on the version it bound
+    - a subscription the tenant moves off the version retired while the run moves it
+        - ${what} once the run listed it is not moved
+        - ${what} while the run decides is read under the lock, and is not moved
+- `packages/nest/tests/a-retirement-takes-effect.test.js`
+    - the move at the date
+        - each tenant is moved under its own lock, and one whose store throws there leaves the next
+          moved
+- `packages/nest/tests/a-scheduled-change-is-made-under-the-lock.test.js`
+    - the run decides a scheduled change and writes it under the lock
+        - DMS ends with the change on its day, the contract names it, and the tenant’s entitlements
+          are dropped once it is written
+        - an add-on booked while the run decides is read under the lock: the run decides again, and
+          ends it with the change
+        - an add-on moved meanwhile onto a version the plan holds whole ends on that version
+        - an add-on moved meanwhile onto a version the plan does not hold whole runs on
+        - a contract written while the run decides is read under the lock: the run decides again,
+          and the change takes effect after it
+    - a scheduled change the run cannot write stays due, with nothing of it written
+        - where the add-ons move before every attempt, the change stays due, recorded as moved, and
+          the next run makes it
+        - where a store fails while the add-ons end, the plan goes back with them, the change stays
+          due, and the failure is recorded
+        - where an add-on is moved under the lock by a write that takes none, nothing is written,
+          and the next run decides it afresh
+        - where the write claims nothing, nothing is written and nothing is recorded
+        - where the contract cannot be written once the change committed, the change and DMS go
+          back, and it stays due
+    - a change the subscriber schedules anew while the run makes it
+        - scheduled for another plan once the run found it is not made as found; the next run makes
+          the one scheduled now
+        - scheduled in another rhythm once the run found it is not made in the rhythm found
+        - withdrawn once the run found it is not made, and the next run finds nothing due
+        - scheduled for another plan while the run decides is read under the lock, and is not made
+          as found
+        - scheduled in another rhythm while the run decides is read under the lock, and is not made
+          in the rhythm found; the next run makes it
+        - scheduled onto another version of the plan while the run decides is read under the lock,
+          and is not made on the version found; the next run makes it
+        - withdrawn while the run decides is read under the lock, and is not made
+    - the run and a booking for one tenant, one after the other
+        - a run that asks while a booking holds the lock reads the add-on booked, and ends it with
+          the change
+        - a booking that asks while the run holds the lock reads the plan it wrote, and is refused
+          where that plan holds the add-on
+    - the run takes one tenant’s lock at a time
+        - each tenant’s change is its own transaction, and one that fails leaves the next made
 - `packages/nest/tests/a-version-switch-ends-the-add-on-it-includes.test.js`
     - a switch and what the tenant writes meanwhile in another tab
         - DMS booked while the offer was being taken: refused as changed, the version and DMS stay
@@ -6077,14 +6202,31 @@ _Tested by:_
 
 ### SC-BUN-084 — An add-on ends on its date only on the version and the switch the run decided for
 
-🟢 💰 Otherwise a tenant who takes another version of an add-on just as the run ends it would lose the
-version they had just chosen. The run that makes a booking's switch at the end of its term and the
-run that moves bookings off a retired version end a booking the plan already holds (`SC-BUN-079`)
-only while it still stands on the version and with the switch the run read it on: the booking store
-is asked to write the end on that condition, and the shipped stores do. Where the booking moved
-between the read and the write, the end is not written, nothing is credited, no contract is written
-for it, and the next run decides afresh. Where it stops: the run that ends add-ons with a change of
-plan on its date decides without a version read, and ends what it finds.
+🔵 _(Superseded on 2026-12-11 by `SC-BUN-090`.)_ 💰 Otherwise a tenant who takes another version of
+an add-on just as the run ends it would lose the version they had just chosen. The run that makes a
+booking's switch at the end of its term and the run that moves bookings off a retired version end a
+booking the plan already holds (`SC-BUN-079`) only while it still stands on the version and with the
+switch the run read it on: the booking store is asked to write the end on that condition, and the
+shipped stores do. Where the booking moved between the read and the write, the end is not written,
+nothing is credited, no contract is written for it, and the next run decides afresh. Where it stops:
+the run that ends add-ons with a change of plan on its date decides without a version read, and ends
+what it finds.
+
+_Source:_ #339
+
+### SC-BUN-090 — A run ends an add-on on a date only on the version and the switch it decided for
+
+🟢 💰 Otherwise a tenant who takes another version of an add-on just as a run ends it would lose the
+version they had just chosen. Four runs end an add-on on a date because the plan holds it, and each
+ends it only while it still stands on the version and with the switch it was read on: the run that
+makes a booking's switch at the end of its term and the run that moves bookings off a retired
+version, for a booking the plan already holds (`SC-BUN-079`), as that run read it; the run that
+makes a scheduled change of plan and the run that makes a retirement's move, for an add-on the new
+plan holds whole, as it was read under the lock on the subscription (`SC-BUN-089`). The booking
+store is asked to write the end on that condition, and the shipped stores do. Where the booking
+moved between the read and the write, the end is not written, nothing is credited, no contract is
+written for it, and the next run decides afresh; a change of plan or a move whose add-on moved so is
+not made either, and stays due.
 
 _Source:_ #339
 
@@ -6092,6 +6234,14 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
+    - the move is decided before the lock and written under it
+        - where an add-on is moved under the lock by a write that takes none, nothing is written,
+          and the next run decides it afresh
+- `packages/nest/tests/a-scheduled-change-is-made-under-the-lock.test.js`
+    - a scheduled change the run cannot write stays due, with nothing of it written
+        - where an add-on is moved under the lock by a write that takes none, nothing is written,
+          and the next run decides it afresh
 - `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
     - ${what}, moved by the tenant while the run decides
         - ends nothing where the tenant moves the booking onto another version after the run read
@@ -6175,7 +6325,7 @@ end on account of a feature the other is about to give up, and its tenant would 
 for good. The add-on that is weighed is itself measured by every feature it brings on that day. Two
 questions are asked of the day alone, whatever comes after it: whether an add-on that is being
 booked is held already (`SC-BUN-075`), and which add-ons a checkout offer includes when it is
-concluded (`SC-MKT-032`).
+concluded (`SC-MKT-033`).
 
 _Source:_ #539
 
@@ -7673,6 +7823,8 @@ _Tested by:_
         - a tenant whose add-ons cannot be read is not moved, named in the audit log, and the run
           goes on
         - a tenant whose subscription store throws is not moved, and the run goes on
+        - each tenant is moved under its own lock, and one whose store throws there leaves the next
+          moved
         - a move that cannot be put back either says so in the audit log
         - a change of rhythm scheduled between the read and the write is left to the next run
         - a subscription already on the replacement is left alone
@@ -9485,7 +9637,7 @@ which stays for the quota it adds. The page names the add-ons it showed when the
 and a switch that would end others by now is refused with the offer or the terms as they stand, and
 nothing is written. An offer that takes something away waits for the end of the term, and ends
 nothing when it is taken. Where an add-on's cancellation moved, or the booking store failed, while
-the add-ons end, nothing of the switch is written (`SC-BUN-088`); where the contract of the switch
+the add-ons end, nothing of the switch is written (`SC-BUN-089`); where the contract of the switch
 cannot be written, the version goes back and the add-ons with it; where an early switch can be put
 back by neither its contract nor the retired version, its add-ons stay ended and are credited under
 the contract the account writes. A version taken in a trial ends them with nothing to credit.
@@ -19838,23 +19990,48 @@ _Tested by:_
 
 ### SC-MKT-032 — A concluded offer's contract names the add-ons beside it; those it includes end
 
+🔵 _(Superseded on 2026-12-11 by `SC-MKT-033`.)_ 💰 A customer who booked an add-on before
+concluding a checkout offer keeps it, and pays for it from the contract on: the contract an offer is
+concluded into names every add-on running beside the offer that the offer does not name itself, each
+as a line priced beside the offer's plan in the booking's own rhythm, and its totals count them. An
+add-on the offer's plan and add-ons hold whole, together with the add-ons that stay, gets no line,
+so nothing charges it, and it ends once the conclusion is committed — at once, or on the day the
+contract takes effect where that is later; one cancelled for later is brought forward where the
+booking store can. Nothing is credited, since nothing was charged for it without a contract. Where
+it cannot be ended, the conclusion stands and the add-on runs on uncharged; the answer names it. A
+conclusion made on the caller's own transaction ends nothing itself: its answer names the add-ons,
+and the application ends them once it has committed, which is refused for a conclusion that is not
+committed. An add-on that cannot run beside the offer's plan refuses the conclusion before anything
+is written. Before concluding, the application can read what the conclusion will end and which
+add-ons run on, with their lines; where it passes the add-ons the customer was shown and the
+conclusion would end others, it is refused with `CHECKOUT_OFFER_CHANGED`, and nothing is written.
+
+_Source:_ #539
+
+### SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
+
 🟢 💰 A customer who booked an add-on before concluding a checkout offer keeps it, and pays for it
 from the contract on: the contract an offer is concluded into names every add-on running beside the
 offer that the offer does not name itself, each as a line priced beside the offer's plan in the
 booking's own rhythm, and its totals count them. An add-on the offer's plan and add-ons hold whole,
 together with the add-ons that stay, gets no line, so nothing charges it, and it ends once the
 conclusion is committed — at once, or on the day the contract takes effect where that is later; one
-cancelled for later is brought forward where the booking store can. Nothing is credited, since
-nothing was charged for it without a contract. Where it cannot be ended, the conclusion stands and
-the add-on runs on uncharged; the answer names it. A conclusion made on the caller's own transaction
-ends nothing itself: its answer names the add-ons, and the application ends them once it has
-committed, which is refused for a conclusion that is not committed. An add-on that cannot run beside
-the offer's plan refuses the conclusion before anything is written. Before concluding, the
-application can read what the conclusion will end and which add-ons run on, with their lines; where
-it passes the add-ons the customer was shown and the conclusion would end others, it is refused with
-`CHECKOUT_OFFER_CHANGED`, and nothing is written.
+cancelled for later is brought forward where the booking store can. It ends only while it still
+stands on the version and with the switch the conclusion weighed it on, under the lock on the
+subscription (`SC-BUN-089`), or as read again by a conclusion that stands already; one moved since
+was weighed by nobody against the offer. Nothing is credited, since nothing was charged for it
+without a contract. Where it cannot be ended — it moved since, or the store fails —, the conclusion
+stands and the add-on runs on uncharged; the answer names it. A conclusion made on the caller's own
+transaction ends nothing itself: its answer names the add-ons, each with where it was weighed, and
+the application hands that answer back to end them once it has committed, which is refused for a
+conclusion that is not committed. An add-on that cannot run beside the offer's plan refuses the
+conclusion before anything is written. Before concluding, the application can read what the
+conclusion will end and which add-ons run on, with their lines; where it passes the add-ons the
+customer was shown and the conclusion would end others, it is refused with `CHECKOUT_OFFER_CHANGED`,
+and nothing is written. Where it stops: an answer the application builds itself, without where each
+add-on was weighed, ends each wherever it stands.
 
-_Source:_ #539
+_Source:_ #339
 
 <!-- BEGIN proof -->
 
@@ -19907,6 +20084,15 @@ _Tested by:_
         - ends nothing, and names what to end once it is committed
         - the caller ends them after the commit, once and only once
         - ending them for a conclusion that was never committed is refused, and nothing ends
+    - an add-on a conclusion includes, moved since the conclusion weighed it
+        - names where it was weighed: the version it is on, and no switch
+        - ${what} before it is ended: runs on, and the conclusion stands
+        - a switch scheduled while the conclusion is checked is weighed under the lock, and the
+          add-on ends
+        - it ends nothing, and so credits nothing: the plan alone is charged
+        - cancelled for a later day and moved before that day is brought forward: runs to its day
+        - on the caller’s transaction, moved before the caller ends them: runs on
+        - concluded again once a store failed, moved before it is ended again: runs on
     - concluding an offer whose contract takes effect later
         - cancels a running add-on it includes for that day, so nothing is lost until then
         - brings one cancelled for a later day forward to that day
@@ -33680,7 +33866,7 @@ _Tested by:_
 
 🟢 The shipped stores lock a tenant's subscription (`findByTenantIdLocked`) so that two holders for
 the same tenant exclude each other — a limit enforced (`SC-ENTL-007`), an add-on booked or a
-checkout offer concluded (`SC-BUN-088`) — and a write of the subscription's own row waits until the
+checkout offer concluded (`SC-BUN-089`) — and a write of the subscription's own row waits until the
 lock is let go. A write on another connection that only refers to the subscription, such as an
 add-on booking stored without the lock or a promo code redemption, does not wait for it. A
 conclusion that holds the lock and then locks its promo code therefore does not deadlock with a
@@ -33711,7 +33897,7 @@ _Source:_ #339
 ### SC-COMP-024 — An installation that bills its tenants does not start on a store that cannot lock
 
 🟢 A change of plan or plan version a tenant asks for, the activation at onboarding and an add-on
-booking are written under a lock on the tenant's subscription, on a transaction (`SC-BUN-088`). An
+booking are written under a lock on the tenant's subscription, on a transaction (`SC-BUN-089`). An
 installation with tenant billing, whose persistence bundle says it cannot run a transaction or lock
 a row, is told so at start-up — whether or not it books add-ons or enforces a limit itself — and the
 refusal names what is written under the lock, rather than a change landing beside an add-on its

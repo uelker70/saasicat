@@ -25,7 +25,6 @@ import {
     CONTRACT_FREEZE_PORT_TOKEN,
     CoveredAddOnEndService,
     PLAN_CATALOG_SOURCE_TOKEN,
-    PendingPlanMaterializationService,
     SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
     SUBSCRIPTION_USAGE_PORT_TOKEN,
@@ -56,6 +55,7 @@ import {
 import { auditLogFailing } from './helpers/audit-log.js';
 import { answersEverything, bootable, everythingOnOptions } from './helpers/operator-routes.js';
 import { version } from './helpers/version-offers.js';
+import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 const JANUARY = utc('2027-01-01');
 /** The date the booking moves at: the end of its January period. */
@@ -356,16 +356,15 @@ async function aTenant(
                 toldAhead,
             ),
         plan: () =>
-            new PendingPlanMaterializationService(
-                dueChangesOf(account),
-                clearingTheChange(account, subscriptionStore(account, t)),
+            scheduledChangeRun({
+                query: dueChangesOf(account),
+                writes: clearingTheChange(account, subscriptionStore(account, t)),
                 entitlements,
-                freeze,
-                null,
+                contractFreeze: freeze,
                 usage,
                 audit,
-                { timeZone: 'UTC' },
-                new AddOnsBesideAChangeService(
+                settings: { timeZone: 'UTC' },
+                addOns: new AddOnsBesideAChangeService(
                     store,
                     { ...bundles, findById: async () => ({ deletedAt: null }) },
                     account.service,
@@ -375,8 +374,11 @@ async function aTenant(
                     plans.repository,
                     toldAhead,
                 ),
-                ending,
-            ),
+                addOnEnds: ending,
+                transactions,
+                bookings: store,
+                contracts: account.contracts,
+            }),
     };
     const runs = composed
         ? await composedRun(t, way, [
@@ -987,7 +989,7 @@ for (const way of ['switch', 'move']) {
         });
     });
 
-    // @requirement SC-BUN-084 — An add-on ends on its date only on the version and the switch the run decided for
+    // @requirement SC-BUN-090 — A run ends an add-on on a date only on the version and the switch it decided for
     describe(`${what}, moved by the tenant while the run decides`, () => {
         test('ends nothing where the tenant moves the booking onto another version after the run read it, and the next run decides afresh', async (t) => {
             const world = await aTenant(t, { way });

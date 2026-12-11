@@ -19,7 +19,6 @@ import 'reflect-metadata';
 import {
     AddOnsBesideAChangeService,
     CoveredAddOnEndService,
-    PendingPlanMaterializationService,
     SubscriptionContractFreezeService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
@@ -34,6 +33,7 @@ import {
 import { PARTIES } from './helpers/charge-journal.js';
 import { addOn, bookingStore, transactionsOver } from './helpers/covered-add-ons.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 const plan = (id, name, features) => ({
     id,
@@ -182,8 +182,9 @@ async function aTenant() {
         },
     };
     let refusals = 0;
-    const run = new PendingPlanMaterializationService(
-        {
+    const transactions = transactionsOver(account);
+    const run = scheduledChangeRun({
+        query: {
             findDuePendingPlanChanges: async (now) =>
                 subscription.pendingPlan && subscription.pendingEffectiveAt <= now
                     ? [
@@ -201,7 +202,7 @@ async function aTenant() {
         },
         writes,
         entitlements,
-        {
+        contractFreeze: {
             assertContractFor: async () => {
                 if (refusals > 0) {
                     refusals -= 1;
@@ -211,11 +212,9 @@ async function aTenant() {
             hasContractInForce: (...args) => freeze.hasContractInForce(...args),
             freezeOnPlanChange: (...args) => freeze.freezeOnPlanChange(...args),
         },
-        null,
-        { findForTenant: async () => ({ ...subscription }) },
-        null,
-        { timeZone: 'UTC' },
-        new AddOnsBesideAChangeService(
+        usage: { findForTenant: async () => ({ ...subscription }) },
+        settings: { timeZone: 'UTC' },
+        addOns: new AddOnsBesideAChangeService(
             store,
             { findVersionById: async (id) => VERSIONS[id] ?? null },
             null,
@@ -223,8 +222,10 @@ async function aTenant() {
             null,
             entitlements,
         ),
-        new CoveredAddOnEndService(transactionsOver(account), store, null),
-    );
+        addOnEnds: new CoveredAddOnEndService(transactions, store, null),
+        transactions,
+        bookings: store,
+    });
 
     return {
         dms: () => account.bookings.find((b) => b.bundleVersionId === 'bv-dms'),

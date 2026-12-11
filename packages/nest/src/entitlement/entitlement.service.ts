@@ -794,6 +794,8 @@ function startedAgainOn(sub: SubscriptionRecord, version: PlanVersionRow): Subsc
         customLimits: null,
         pendingPlan: null,
         pendingEffectiveAt: null,
+        pendingBillingCycle: null,
+        pendingChangeVersionId: null,
         planVersionId: version.id,
         planVersion: {
             planId: version.planId,

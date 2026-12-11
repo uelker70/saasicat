@@ -21,7 +21,6 @@ import {
 } from '@saasicat/core';
 
 import {
-    PendingPlanMaterializationService,
     billingCalendarOf,
     bundleRetirementReach,
     decideCancellationFor,
@@ -30,6 +29,7 @@ import {
 } from '../dist/billing/index.js';
 import { anAccount, line } from './helpers/charge-journal.js';
 import { rowWritingPort, usageRecord } from './helpers/subscription-fixtures.js';
+import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 const BERLIN = 'Europe/Berlin';
 const NEW_YORK = 'America/New_York';
@@ -112,11 +112,11 @@ function theRun({
         state.row.pendingPlan && state.row.pendingEffectiveAt <= now ? [dueOf(state.row)] : [],
 } = {}) {
     const state = { row, written: [], checked: [], frozen: [], logged: [], errors: [] };
-    const service = new PendingPlanMaterializationService(
-        { findDuePendingPlanChanges: async (now) => query(state, now) },
-        rowWritingPort(state.row, state.written),
-        { invalidateTenant() {} },
-        {
+    const service = scheduledChangeRun({
+        query: { findDuePendingPlanChanges: async (now) => query(state, now) },
+        writes: rowWritingPort(state.row, state.written),
+        entitlements: { invalidateTenant() {} },
+        contractFreeze: {
             async assertContractFor(...args) {
                 state.checked.push(args);
             },
@@ -128,11 +128,10 @@ function theRun({
                 return inForceAt(moment);
             },
         },
-        null,
-        { findForTenant: async () => ({ ...state.row }) },
-        { log: async () => {} },
+        usage: { findForTenant: async () => ({ ...state.row }) },
+        audit: { log: async () => {} },
         settings,
-    );
+    });
     service.logger = {
         error: (entry) => state.errors.push(entry),
         log: (entry) => state.logged.push(entry),
@@ -318,10 +317,11 @@ describe('a scheduled change, whenever the run comes', () => {
     test('is refused when the query hands it over before it is due, stays due, and the others are made', async () => {
         const run = '2026-01-31T22:00:00.000Z';
         const { state, service } = theRun({
+            // Another tenant's change, due at the run, as its subscription schedules it.
+            row: rowBefore({ pendingEffectiveAt: at(run) }),
             query: (current) => [
-                { ...dueOf(current.row), tenantId: 't-early' },
-                // Another tenant's change, due at the run.
-                { ...dueOf(current.row), tenantId: 't2', pendingEffectiveAt: at(run) },
+                { ...dueOf(current.row), tenantId: 't-early', pendingEffectiveAt: at(AGREED) },
+                { ...dueOf(current.row), tenantId: 't2' },
             ],
         });
 
@@ -518,12 +518,12 @@ describe('a scheduled change, its contract and the journal', () => {
     /** The run over `account`, writing its row and its contracts as the platform does. */
     function runOver(account) {
         const sub = account.subscription;
-        return new PendingPlanMaterializationService(
-            {
+        return scheduledChangeRun({
+            query: {
                 findDuePendingPlanChanges: async (now) =>
                     sub.pendingPlan && sub.pendingEffectiveAt <= now ? [dueOf(sub)] : [],
             },
-            {
+            writes: {
                 async changePlanImmediate(_tenantId, input) {
                     Object.assign(sub, {
                         plan: input.planId,
@@ -539,8 +539,8 @@ describe('a scheduled change, its contract and the journal', () => {
                     return { plan: input.planId, billingCycle: input.cycle, claimed: true };
                 },
             },
-            { invalidateTenant() {} },
-            {
+            entitlements: { invalidateTenant() {} },
+            contractFreeze: {
                 async assertContractFor() {},
                 async freezeOnPlanChange(_tenantId, plan, _cycle, effectiveFrom) {
                     await account.supersede(effectiveFrom);
@@ -551,11 +551,11 @@ describe('a scheduled change, its contract and the journal', () => {
                 },
                 hasContractInForce: async (_tenantId, moment) => account.hasContractInForce(moment),
             },
-            null,
-            { findForTenant: async () => ({ ...sub }) },
-            { log: async () => {} },
-            { timeZone: BERLIN },
-        );
+            usage: { findForTenant: async () => ({ ...sub }) },
+            audit: { log: async () => {} },
+            settings: { timeZone: BERLIN },
+            contracts: account.contracts,
+        });
     }
 
     const periods = (account) =>

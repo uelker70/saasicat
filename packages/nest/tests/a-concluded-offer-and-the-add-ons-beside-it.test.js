@@ -10,7 +10,7 @@
 // are the platform's own; the stores are kept in memory
 // (`helpers/charge-journal.js`, `helpers/covered-add-ons.js`).
 
-// @requirement SC-MKT-032 — A concluded offer's contract names the add-ons beside it; those it includes end
+// @requirement SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -759,6 +759,158 @@ describe('concluding on the caller’s transaction', () => {
             /is not concluded for tenant 't1'.*Nothing was ended/s,
         );
         assert.deepEqual(store.writes, []);
+    });
+});
+
+/** DMS in a version of its own beyond the one the trial booked. */
+const DMS_2 = 'bv-dms-2';
+
+/** Puts `booking` on DMS 2 at once, as a switch committed in another tab writes it. */
+const ontoDms2 = (booking) => {
+    booking.bundleVersionId = DMS_2;
+};
+
+/** Schedules `booking` to switch to DMS 2 at the end of the month, as another tab does. */
+const switchingToDms2 = (booking) => {
+    Object.assign(booking, { pendingBundleVersionId: DMS_2, pendingVersionEffectiveAt: MONTH_END });
+};
+
+/**
+ * Runs `move` once the ending of the add-ons a conclusion includes has read
+ * the bookings and before it writes an end: another tab commits it in
+ * between.
+ */
+function movedOnceRead(store, move) {
+    const list = store.listBySubscription;
+    store.listBySubscription = async (...args) => {
+        const read = await list(...args);
+        store.listBySubscription = list;
+        move();
+        return read;
+    };
+}
+
+describe('an add-on a conclusion includes, moved since the conclusion weighed it', () => {
+    test('names where it was weighed: the version it is on, and no switch', async (t) => {
+        const { account, conclude } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
+        const dms = bookingOf(account, ADD_ONS.dms);
+        // No switch scheduled, as a store reads it.
+        Object.assign(dms, { pendingBundleVersionId: null, pendingVersionEffectiveAt: null });
+
+        const concluded = await conclude([ADD_ONS.premium.id], { tx: { id: 'callers-tx' } });
+
+        assert.deepEqual(
+            concluded.addOnsIncluded.addOns.map((addOn) => [
+                addOn.subscriptionBundleId,
+                addOn.readOn,
+            ]),
+            [
+                [
+                    dms.id,
+                    {
+                        bundleVersionId: ADD_ONS.dms.id,
+                        pendingBundleVersionId: null,
+                        pendingVersionEffectiveAt: null,
+                    },
+                ],
+            ],
+        );
+    });
+
+    for (const [what, move] of [
+        ['onto another version', ontoDms2],
+        ['to switch to another version', switchingToDms2],
+    ]) {
+        test(`${what} before it is ended: runs on, and the conclusion stands`, async (t) => {
+            const { account, store, conclude } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
+            const dms = bookingOf(account, ADD_ONS.dms);
+            movedOnceRead(store, () => move(dms));
+
+            const concluded = await conclude([ADD_ONS.premium.id]);
+
+            assert.deepEqual(concluded.addOnsEnded, { ended: [], notEnded: [dms.id] });
+            assert.deepEqual(cancellationOf(dms), [null, null]);
+            assert.deepEqual(store.writes, []);
+            assert.equal((await account.contracts.list({ tenantId: 't1' })).length, 1);
+        });
+    }
+
+    test('a switch scheduled while the conclusion is checked is weighed under the lock, and the add-on ends', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
+        const dms = bookingOf(account, ADD_ONS.dms);
+        meanwhile(store, () => switchingToDms2(dms));
+
+        const concluded = await conclude([ADD_ONS.premium.id]);
+
+        assert.deepEqual(concluded.addOnsEnded, { ended: [dms.id], notEnded: [] });
+        assert.deepEqual(cancellationOf(dms), [CONCLUDED, CONCLUDED]);
+    });
+
+    test('it ends nothing, and so credits nothing: the plan alone is charged', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t, DMS_BESIDE_PREMIUM);
+        movedOnceRead(store, () => ontoDms2(bookingOf(account, ADD_ONS.dms)));
+
+        await conclude([ADD_ONS.premium.id]);
+        await account.charge(utc('2026-11-17'));
+
+        assert.deepEqual(ends(account), []);
+        assert.deepEqual(credits(account), []);
+        assert.deepEqual(account.entries(), [['2026-11-16', 'plan', 'activation', 49]]);
+    });
+
+    test('cancelled for a later day and moved before that day is brought forward: runs to its day', async (t) => {
+        const { account, store, conclude } = await aTenantInItsTrial(t, {
+            ...DMS_BESIDE_PREMIUM,
+            cancelled: {
+                [ADD_ONS.dms.id]: { canceledAt: utc('2026-11-10'), canceledEffectiveAt: MONTH_END },
+            },
+        });
+        const dms = bookingOf(account, ADD_ONS.dms);
+        movedOnceRead(store, () => switchingToDms2(dms));
+
+        const concluded = await conclude([ADD_ONS.premium.id]);
+
+        assert.deepEqual(concluded.addOnsEnded, { ended: [], notEnded: [dms.id] });
+        assert.deepEqual(cancellationOf(dms), [utc('2026-11-10'), MONTH_END]);
+    });
+
+    test('on the caller’s transaction, moved before the caller ends them: runs on', async (t) => {
+        const { account, store, service, conclude } = await aTenantInItsTrial(
+            t,
+            DMS_BESIDE_PREMIUM,
+        );
+        const dms = bookingOf(account, ADD_ONS.dms);
+        const { addOnsIncluded } = await conclude([ADD_ONS.premium.id], {
+            tx: { id: 'callers-tx' },
+        });
+        ontoDms2(dms);
+
+        const ended = await service.endTheAddOnsIncluded(addOnsIncluded);
+
+        assert.deepEqual(ended, { ended: [], notEnded: [dms.id] });
+        assert.deepEqual(cancellationOf(dms), [null, null]);
+        assert.deepEqual(store.writes, []);
+    });
+
+    test('concluded again once a store failed, moved before it is ended again: runs on', async (t) => {
+        // The one booking of the trial.
+        const dmsId = 'booking-1';
+        const fails = { [dmsId]: new Error('connection reset') };
+        const { account, store, service, anOffer } = await aTenantInItsTrial(t, {
+            ...DMS_BESIDE_PREMIUM,
+            store: { fails },
+        });
+        const dms = bookingOf(account, ADD_ONS.dms);
+        const offer = await anOffer([ADD_ONS.premium.id]);
+        const options = { tenantId: 't1', effectiveFrom: CONCLUDED };
+        await service.conclude(offer.id, options);
+        delete fails[dmsId];
+        movedOnceRead(store, () => ontoDms2(dms));
+
+        const again = await service.conclude(offer.id, options);
+
+        assert.deepEqual(again.addOnsEnded, { ended: [], notEnded: [dmsId] });
+        assert.deepEqual(cancellationOf(dms), [null, null]);
     });
 });
 
