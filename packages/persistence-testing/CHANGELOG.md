@@ -1,5 +1,472 @@
 # @saasicat/persistence-testing
 
+## 1.0.0-rc.34
+
+### Minor Changes
+
+- bcb77dc: A billing window is counted in the installation's calendar
+
+    A subscription's billing window is opened in the installation's zone
+    (`config/saas.yaml#timeZone`, UTC where the file names none). It is billed on
+    the day it opens there, and every period begins on that day, or on the last
+    day of a shorter month, at the time of day it opened, summer and winter
+    (`SC-SUB-051`). A subscription concluded at half past midnight on 31 January
+    in Berlin is billed on the 31st, 28 February and 31 March, each at half past
+    midnight in Berlin. Counted in UTC, as before, it was billed on the 30th, an
+    hour later on the clock in summer.
+
+    The row records the zone in the new column `subscriptions.billingTimeZone`,
+    beside the billing day, and the window is counted in that zone until a new one
+    is opened, whatever `timeZone` says by then (`SC-SUB-052`). A window that is
+    running now records no zone and goes on being counted in UTC, so its stored
+    period ends, and the charges and invoices that stand on them, stay as they
+    are. It takes the installation's zone when a window is next opened for it. The
+    three months before a retirement takes effect, the twelve months between two
+    retirements a subscriber is told of, and the months of an add-on's minimum
+    term are counted in the installation's zone as well (`SC-SUB-053`).
+
+    - Apply `1.0-a-billing-window-keeps-its-time-zone.postgres.sql`. Do not fill
+      in `billingTimeZone` on the rows you have: a running window meets its stored
+      period ends only in UTC.
+    - Breaking where an application opens a window or counts periods itself.
+      `initialPeriodWindow`, `billingAnchorDay`, `columnsOfPeriodOpened` and
+      `contractTaxPeriod` take the zone; the period functions take a calendar,
+      which `billingCalendarOf(row)` reads off a subscription row;
+      `resolvePlanAnchorDay` is `resolvePlanCalendar`; `calendarMonthsAfter` and
+      `addMonths` are gone for `calendarMonthsAfterInZone` from `@saasicat/core`.
+      Every input read from a subscription row requires `billingTimeZone`.
+    - Breaking for an implementation of your own: a `SubscriptionUsagePort`
+      returns `billingTimeZone`, and a `TenantSubscriptionWritePort` is handed
+      `timeZone` on `changePlanImmediate`, `applyOnboardingSelection` and
+      `startAgain` and records it with the billing day wherever it opens a window.
+      A persistence contract harness without a `subscriptionUsage` member declares
+      that gap.
+    - Fixed: the minimum term of an add-on ran over the end of a shorter month. One
+      month booked on 31 January ended on 3 March; it ends on 28 February. And the
+      months of a retirement's lead and of the twelve months between two
+      retirements were counted in UTC, so a notice arriving at half past midnight
+      on 1 March in Berlin counted from 28 February.
+    - Fixed: a cancellation declared after its notice deadline, on a subscription
+      with a change of rhythm scheduled, was held one period of the old rhythm
+      past the term end: a year for a yearly plan moving to monthly. It lands at
+      the end of the next period of the window the change opens.
+
+    The upgrade guide lists every changed signature, in "A billing window is
+    counted in the installation's calendar".
+
+- bbc19b5: An add-on booking and the conclusion of an offer take one lock
+
+    A tenant who books the Reports add-on in one tab while concluding a checkout
+    offer for Business, which includes reports, in another could pay for reports
+    twice, or keep an add-on the new contract does not name. An add-on booking, the
+    withdrawal of a cancellation and the conclusion of a checkout offer now take the
+    same lock on the tenant's subscription, and whichever comes second reads what
+    the first wrote: the conclusion is refused with `CHECKOUT_OFFER_CHANGED` as
+    before, and the booking is decided again against the plan just concluded —
+    refused where that plan holds the add-on, or written, and a contract in force
+    re-frozen with it. A booking whose subscription keeps moving is refused after
+    `BOOKING_ATTEMPTS` decisions with `409 SUBSCRIPTION_CHANGED`, the answer a plan
+    change gives, and nothing is written. Two tenants never wait for each other
+    (`SC-BUN-086`). A booking written after the conclusion of a contract that begins
+    later is not added to that contract.
+
+    The runs that end an add-on on its date — a switch taken for the end of its
+    term, a retired version's move — end it only while it still stands on the
+    version and the switch they read it on: a tenant who takes another version as
+    the run writes keeps it, nothing is credited, and the next run decides afresh
+    (`SC-BUN-084`).
+
+    The shipped stores lock the subscription `FOR NO KEY UPDATE` instead of
+    `FOR UPDATE`: two holders still exclude each other and a write of the row
+    waits, while a booking or a promo code redemption on another connection does
+    not, so the conclusion's lock does not deadlock with a redemption of its own
+    code (`SC-COMP-022`). An installation that books add-ons on a store that cannot
+    lock is refused at start-up as before, and the refusal now names the booking
+    (`SC-COMP-023`).
+
+    - Breaking for a store of your own: `SubscriptionBundleRepository.add`,
+      `reactivate` and `findById` take an optional `tx` and write and read on it;
+      `cancel` and `endNow` take an optional `whileOn` into the condition of their
+      write, `cancel` refusing with `subscriptionBundleMovedMeanwhile`;
+      `SubscriptionRepository.findByTenantIdLocked` locks `FOR NO KEY UPDATE`, and
+      the record it answers carries the window the subscription is billed in
+      (`billingWindow`), which a booking is decided again for. The persistence
+      contract checks each.
+    - Breaking for code that builds the add-on routes' controller by hand: its last
+      argument, the `BookingLock`, is required. A row of your own that refers to
+      the subscription no longer waits for `enforceLimit`'s lock.
+    - New: `SUBSCRIPTION_BUNDLE_VERSION_MOVED`, `BookingVersionRead`,
+      `bookingIsStillOn` and `subscriptionBundleMovedMeanwhile` in
+      `@saasicat/core`; `BookingLock` and `BOOKING_ATTEMPTS` in `@saasicat/nest`;
+      an optional `tx` of `addBundleToSubscription` and `reactivateBundle`.
+
+    With the shipped adapters there is nothing to do. The upgrade guide says what a
+    store of your own does, in "An add-on booking and the conclusion of an offer
+    take one lock".
+
+- dc389bc: An add-on booking and the add-ons it ends are written together
+
+    A tenant who books Premium, which includes DMS, gets Premium with DMS ended and
+    its rest credited, or nothing at all: the booking, or the undoing of a
+    cancellation, and the ends it makes are written on the transaction that holds
+    the lock on the subscription. Where an add-on to end was cancelled or moved
+    meanwhile, the route answers `409 SUBSCRIPTION_CHANGED`; where the store fails,
+    it answers the store's error. Either way no booking, no end and no record of an
+    end is written (`SC-BUN-085`), and a checkout offer concluded in another tab
+    waits for the lock and finds the add-ons ended (`SC-BUN-086`).
+
+    The add-ons chosen with the plan at onboarding are booked together under the
+    same lock. One whose add-ons to end cannot all be ended is not booked and is
+    named in the activation's `warnings`; the others are booked, and the plan
+    stands. Where the store fails, none of them is booked; where the subscription
+    changed after the activation, none is booked, and the warnings say so.
+
+    Every end that a booking, an activation, a change of plan or version, or a run
+    on a date makes because something now holds the add-on whole is written on one
+    transaction with the record the account credits it from: an end not written
+    leaves no record, and the contract line names the version the booking ended on
+    (`SC-BUN-087`). An add-on booked, or cancelled to take effect at once, counts in
+    the tenant's limits at once, in a trial too (`SC-ENTL-027`).
+
+    - Breaking for a store of your own: `SubscriptionBundleRepository.cancel` and
+      `endNow` take an optional `tx`, write and read back on it, and refuse without
+      breaking it. The persistence contract checks each.
+    - Breaking for hand wiring: `TenantBillingModule` provides and exports
+      `BookingLock` where it is given a `subscriptionBundleRepository`, and the
+      add-on routes take it from there; `SubscriptionBundleModule` registers none.
+      The end of the add-ons a change includes needs `TRANSACTION_RUNNER_TOKEN`, the
+      lock also `ENTITLEMENT_SERVICE_TOKEN`; `EntitlementModule` exports both.
+    - Breaking for code that constructs or calls by hand: the 13th argument of
+      `TenantBillingController` is `OnboardingAddOnsService`, `BookingLock` takes
+      the entitlement service, and `cancelBundleFromSubscription` requires
+      `tenantId`.
+    - New: `OnboardingAddOnsService`, `ActivationWritten` and
+      `OnboardingAddOnsBooked` in `@saasicat/nest`.
+
+    `SC-BUN-085` and `SC-BUN-086` supersede `SC-BUN-072` and `SC-BUN-083`. Composed
+    through `SaaSiCatModule` with the shipped adapters, there is nothing to do. The
+    upgrade guide says what a store of your own and a hand wiring do, in "An add-on
+    booking and the add-ons it ends are written together".
+
+- a16c1d7: A change of plan and an add-on booking take one lock
+
+    A tenant who changes the plan in one tab while booking an add-on in another no
+    longer goes on paying for an add-on the new plan includes, nor loses the version
+    of an add-on just taken. A change of plan or plan version the tenant asks for —
+    made now or scheduled, a version offer taken, the early switch to a
+    retirement's replacement — and the activation at onboarding take the lock on
+    the subscription that an add-on booking and the conclusion of an offer take,
+    and are written on its transaction together with the add-ons they end, each end
+    only on the version read under the lock. They are decided once: where the
+    subscription, the add-ons running or the tenant's contracts running moved since,
+    the route answers `409 SUBSCRIPTION_CHANGED`, and nothing is written — no plan,
+    no end, no record, no code redeemed. A checkout offer concluded in another tab
+    counts, even one that left the subscription row as it was; an add-on booking
+    decided before it is decided again against its contract. Where a store fails
+    while they are written, nothing is written either, and the request fails: a
+    change no longer stands with its add-ons running where it could not be taken
+    back, and an activation no longer stands without the ends it could not write.
+    An activation still stands where an add-on moves as it is ended: that one runs
+    on, and `warnings` name it (`SC-BUN-088`).
+
+    Onboarding no longer sets the plan of a subscription concluded through a
+    checkout offer while that agreement runs, through every contract that replaced
+    the offer's: it answers `409 SUBSCRIPTION_CONCLUDED_FROM_OFFER` with the
+    `offerId` and the `effectiveFrom` of the contract the agreement runs on, and
+    writes nothing. The plan route changes such a plan (`SC-CHG-032`).
+
+    The contract of a change, its charges and the take-back where the contract
+    cannot be written follow once the lock is let go, as before.
+
+    - Breaking for a store of your own: `TenantSubscriptionWritePort`'s
+      `changePlanImmediate`, `schedulePlanChange` and `applyOnboardingSelection`
+      take an optional last `tx`, run every read and write on it and call
+      `redeemPromo` with it; a store that writes beside it waits for its own
+      caller's lock until the transaction times out, or is refused under row-level
+      security. The shipped adapters lock the subscription row `FOR NO KEY UPDATE`
+      where they took `FOR UPDATE`. The persistence contract checks each.
+    - Breaking for a store of your own: `SubscriptionContractRepository.list` takes
+      an optional last `tx` and reads on it: the lock reads the tenant's contracts
+      again on its transaction. A store that reads beside it misses a contract
+      written there, or is refused under row-level security. The persistence
+      contract checks it.
+    - New: `SubscriptionContractFilter.runningFrom`, the contracts in force at a
+      moment or beginning after it, which the lock reads. A store of your own
+      should put it into its query: one that ignores it hands the lock the whole
+      history, which stays correct but grows slower under the lock with every
+      contract the tenant leaves behind.
+    - Breaking for hand wiring: `TenantBillingModule` provides and exports
+      `BookingLock` with or without a `subscriptionBundleRepository`, so it needs
+      `TRANSACTION_RUNNER_TOKEN`, `SUBSCRIPTION_REPOSITORY_TOKEN` and
+      `ENTITLEMENT_SERVICE_TOKEN`, which `EntitlementModule` exports; and
+      `TenantBillingController`, `VersionSwitchService` and
+      `RetirementSwitchService` take a `BookingLock`, required. A persistence
+      bundle that cannot lock a row was refused at start-up with tenant billing
+      already; the refusal now says why (`SC-COMP-024`).
+    - A page of your own that changes the plan, takes a version offer or switches
+      early reads `409 SUBSCRIPTION_CHANGED` as a step to read again, as
+      `PlanChangeWizard` and `TenantPlanSection` do. `OnboardingConfigurator` shows
+      the message your `submit` hook throws.
+    - New: `SUBSCRIPTION_CONCLUDED_FROM_OFFER`, with English and German texts, and
+      `BookingLock.writeAsDecided`.
+
+    `SC-BUN-088` supersedes `SC-BUN-086`, `SC-COMP-024` supersedes `SC-COMP-023`,
+    and `SC-CHG-032` is new. Composed through `SaaSiCatModule` with the shipped
+    adapters, there is nothing to do. The upgrade guide says what a store, a wiring
+    and a page of your own do, in "A change of plan and an add-on booking take one
+    lock".
+
+- 55ef111: A subscriber without a tenant keeps only what its documents need
+
+    Once a subscriber's last tenant is deleted and nothing is left between the
+    subscriber and the operator, the platform forgets its invoice email, its
+    address but the country, its payment methods and the recipients of the notices
+    it was sent, and deletes its customer at the payment gateway first
+    (`SC-PRIV-028`, which supersedes `SC-PRIV-013`). A claim keeps everything
+    until then: a charge not yet on an invoice, an invoice that is open or still
+    to be refunded, a credit still to be paid out, a refund the gateway has not
+    settled yet, and every payment until the end of its own reversal period. The
+    quarter-hourly run does it after the deletions, in a database marked as the
+    installation's only, records each reduction with the subscriber in numbers,
+    and goes on where a run stopped. The subscriber's record shows what is still
+    kept, which claim keeps it — by the invoice, the amount and the day — and what
+    was forgotten when.
+
+    Breaking, each step in the upgrade guide under "A payment method needs its
+    reversal period" and "A subscriber is reduced once no claim is left":
+
+    - `config/saas.yaml#payments.reversalDays` is required for every payment
+      method an account offers or an open collection uses; a start without it is
+      refused, naming the key (`SC-CFG-039`).
+    - Two migrations: `subscriber_payments."reversibleUntil"`, filled for earlier
+      payments with the longest period there is, and the table
+      `subscriber_shrinks`; the join's migration runs again after the second.
+    - `PaymentGateway` gains `forgetCustomer`, which a gateway of your own
+      implements; `@saasicat/payment-stripe` detaches each payment method that is
+      still the customer's and deletes the customer.
+    - `SubscriberPaymentRepository.recordPayment` takes `reversibleUntil`, and the
+      payment and ledger repositories gain the reads the claims are decided from.
+    - Wherever tenants are served, the start asks for a place to record the
+      reductions: `persistence.core.subscriberShrinks`, which both shipped
+      adapters provide, or `subscriptionEnds.deletion.shrinks`.
+    - A scheduler of your own calls `SubscriberShrinkService.shrinkDue` after the
+      deletions.
+    - A join of two subscribers empties the contact data of the one joined into
+      the other, and is refused with `SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY` while
+      that one is being reduced.
+
+    New for the administration: `GET admin/subscribers/:id/shrink` and the section
+    "Personal data after the deletion" of the subscriber's record, under
+    `deletions.read`; the audit actions `SUBSCRIBER_SHRUNK` and
+    `SUBSCRIBER_SHRINK_ABANDONED`.
+
+    A subscriber joined into another before this release keeps the contact data
+    it had. A reversal that arrives after the period you named finds no contact
+    data and is yours to reconcile.
+
+- 15cd505: A tenant whose subscription ended can subscribe again before its deletion day
+
+    Until its deletion day, the administrator of a tenant whose subscription
+    ended takes out a new subscription at the catalogue's current terms: the
+    version on sale its preview showed, from the moment it confirms, without a
+    trial, an add-on or a code (`SC-CANC-034`, which supersedes `SC-CANC-028`).
+    The new subscription lifts the end, its deletion day and the read-only state
+    that end put the tenant in; an invoice still unpaid keeps the tenant
+    read-only until it is paid. A later end gets a deletion day of its own. From
+    the deletion day on, in the installation's zone, and while the tenant is
+    suspended or being deleted, a return is refused.
+
+    - `POST billing/subscription/return` and its `/preview` take the plan, the
+      rhythm, the version the preview showed and the deletion day it named. A
+      return is refused as a plan change to that plan would be; a pilot, limits
+      and a price of the operator's own end with the old subscription. Where a
+      payment gateway is wired, a confirmed payment
+      method comes first, and a read-only tenant may enter one (`SC-ADM-060`,
+      which supersedes `SC-ADM-055`).
+    - `TenantAccessBanner` offers "Subscribe again" to whoever the server says
+      may (`mayReturn`), in a dialog that states the price, the first period, the
+      notice and the deletion it lifts; `TenantPlanSection` offers the same dialog
+      on the plan card of an ended subscription. The banner now requires
+      `formatCurrency`, as `TenantPlanSection` does; `useTenantReturn` is the
+      composable beneath it.
+    - A subscription's add-ons end with it: before its end is recorded, every
+      booking that runs past the end is ended there, so none comes back with a
+      new subscription, through the return, a checkout offer or a conclusion of
+      your own.
+    - A checkout offer concluded for a tenant whose subscription ended lifts the
+      end in the same transaction; its `within` empties the subscription's
+      cancellation dates, as `startAgain` does, or the conclusion is refused and
+      nothing is written. An application that concludes in a way of its own calls
+      `SubscriptionReturnService.takeBackWithin` in its transaction and marks its
+      route `@Returns()`.
+    - Breaking for an implementation of your own: `SubscriptionEndPort.lift`,
+      `TenantSubscriptionWritePort.startAgain` and `ContractFreezePort.composeFor`
+      are new. Apply
+      `1.0-subscription-ends-are-lifted-by-a-new-subscription.postgres.sql`.
+    - Fixed: a plan change refused with `PLAN_CHANGE_QUOTE_CHANGED` carries its
+      preview with the days of its moments, so the day of a scheduled change
+      shows instead of a dash.
+
+- 004d8d5: An add-on the tenant already holds is refused
+
+    An add-on every feature of which the tenant already holds — through the plan
+    it booked, through another add-on running, or through the two together — is
+    refused with `BUNDLE_ALREADY_COVERED`, which names what covers it
+    (`SC-BUN-068`). It was sold with a warning, and the tenant paid twice for
+    features they had. The platform refuses it on a booking, on undoing a
+    cancellation, in the booking's preview, when a checkout offer is made, changed,
+    priced or concluded, and when a contract would be written with an add-on line
+    the contract in force does not carry; its onboarding route books the other
+    add-ons chosen and reports the covered one as a warning. An add-on that a plan
+    the subscription is set to move to includes whole is refused with
+    `BUNDLE_COVERED_ON_UPCOMING_PLAN`. Covered is measured against the version of
+    the plan the subscription is bound to, not against a plan a trial, a pilot or a
+    wait on sales grants over it: an add-on needed once a trial ends can be booked
+    during the trial. Quotas do not count. An add-on that overlaps only in part is
+    sold as before, and the preview names the features it would charge twice.
+
+    The tenant's store shows the server's judgement of each add-on: covered, with
+    what covers it and no button; overlapping in part, bookable, with the features
+    named; or bookable. It no longer greys out every add-on that shares a feature
+    with the plan granted now. The judgement arrives with the prices the store
+    already asks for, as `standing` on each entry of
+    `POST billing/subscription-bundles/prices`.
+
+    - An application that books add-ons or builds offers itself judges the choice
+      first, with `coveredBundlesInSelection` or `resolveBundleCoverage` from
+      `@saasicat/core`, against the plan version the subscription binds. Otherwise
+      the offer it updates is refused, and a booking it writes past the platform
+      makes the next contract fail.
+    - Bookings you have: one a contract in force carries goes on in every later
+      contract and can be cancelled as before. A covered booking no contract
+      carries makes the next contract that would add it fail; cancelling the
+      add-on clears the way, and it is billed until the cancellation lands. Where
+      a contract is in force beside such a booking, the contract written after a
+      booking, a cancellation or a reinstatement fails with only a log line, and
+      the charge journal charges nothing for that booking. Look for such bookings
+      before upgrading.
+    - Breaking for code of your own: `SubscriptionUsageRecord.planVersion` and
+      `PlanBeside` require `features`; a `SubscriptionUsagePort` of your own
+      returns the bound version's features. `bundleRetirementReach` requires
+      `ahead`; `SubscriptionBundlesService.addBundleToSubscription`,
+      `reactivateBundle` and `SubscriptionBundlePreviewService.previewAdd` require
+      the plan's features; `resolvePricesFor` takes the plan and the subscription;
+      `SubscriptionBundlePreviewService` takes no plan repository;
+      `CheckoutOfferPricing.assertPricedByCatalogue` takes the running add-ons.
+      A `PlansAhead` of your own adds `inRhythmOf`, the plans ahead without what
+      they hold.
+      `ResolvedBundlePrice` carries `standing`, `TenantBundleStore` requires
+      `standings`, and the text `bundleIncompatible` is replaced by
+      `bundleCovered`, `bundleCoveredBy` and `bundleOverlapsWith`.
+
+    Not refused yet: a plan change or a retirement onto a plan that includes an
+    add-on running, and a booking that includes one running.
+
+    The upgrade guide lists every changed signature, in "An add-on the tenant
+    already holds is refused".
+
+- eacd16e: The runs on a date take the lock, and a conclusion ends only what it weighed
+
+    A tenant who books an add-on, or moves one onto another version, while the run
+    makes the change of plan they scheduled no longer goes on paying for an add-on
+    the new plan includes, nor loses the version just taken; the same holds for a
+    retirement's move onto its replacement. The run that makes a scheduled change
+    and the run that makes a retirement's move take the lock on the subscription
+    that a booking and a change the tenant asks for take — one tenant at a time,
+    each on a transaction of its own — and write the change or the move together
+    with the add-ons it ends, each end only on the version read under the lock
+    (`SC-BUN-089`, `SC-BUN-090`). Where the subscription, the add-ons running or the
+    tenant's contracts running moved between the run's decision and the lock, the
+    run decides again, at the moment the change takes effect; where they moved
+    before each of `BOOKING_ATTEMPTS` decisions, nothing is written, the change
+    stays due, its audit entry says `subscription-moved`, and the next run makes it.
+    Where an add-on cannot be ended, nothing of the change or the move is written,
+    where it used to be written and taken back. A scheduled change the subscriber
+    scheduled anew or withdrew after the run found it is not made as found: the next
+    run makes the one scheduled then.
+
+    The subscription's record carries the rhythm and the plan version of the change
+    it schedules, so the lock sees a change scheduled anew in only those too: a
+    change of plan or an activation the tenant asks for meanwhile is refused with
+    `409 SUBSCRIPTION_CHANGED`, and a booking is decided again.
+
+    The conclusion of a checkout offer ends an add-on it includes only on the
+    version and with the switch it weighed it on (`SC-MKT-033`): one the tenant
+    moved since runs on, uncharged, and is answered in `notEnded`.
+
+    - For a store of your own: `SubscriptionRecord` gains `pendingBillingCycle` and
+      `pendingChangeVersionId`, optional, which `findByTenantId` and
+      `findByTenantIdLocked` answer. Left off, a change scheduled anew in its rhythm
+      or version alone, between a run's decision and its lock, is made as the run
+      found it. The persistence contract checks both reads.
+    - For a `SubscriptionUsagePort` of your own that leaves `pendingChangeVersionId`
+      off its record: the run makes a due change on the version its query found
+      (`SC-CHG-033`); answer it, and a change scheduled anew onto another version
+      alone, after the run found it, is not made on the version found. The shipped
+      Prisma usage adapter answers the version as the row carries it — on a schema
+      without the column, nothing, where it answered `null`. A change left because
+      it is no longer scheduled as found is said in the run's log.
+    - Breaking for hand wiring: `PendingPlanMaterializationService` and
+      `RetirementMoveService` take a `BookingLock`, required, as their last
+      argument; `TenantBillingModule` provides it.
+    - For a conclusion on a transaction of your own: hand `addOnsIncluded` to
+      `endTheAddOnsIncluded` as `conclude` answered it. Its add-ons carry `readOn`,
+      the type `AddOnAConclusionEnds` new in `@saasicat/nest/checkout-offer`; one
+      without it ends wherever it stands. `AddOnsToEndWithAConclusion` gains
+      `readOn`.
+    - New: the audit reason `subscription-moved` of `SCHEDULED_PLAN_CHANGE_FAILED`
+      and `PLAN_VERSION_RETIREMENT_MOVE_FAILED`.
+    - The persistence contract's cases of a booking written beside a change under
+      the lock compare the order of what happened, not the clock, so a busy machine
+      no longer fails them.
+
+    `SC-BUN-089` supersedes `SC-BUN-088`, `SC-BUN-090` supersedes `SC-BUN-084`, and
+    `SC-MKT-033` supersedes `SC-MKT-032`; `SC-CHG-033` is new. Composed through
+    `SaaSiCatModule` with the shipped adapters, there is nothing to do. The upgrade
+    guide says what a store, a wiring and a conclusion of your own do, in "The runs
+    on a date take the lock, and a conclusion ends only what it weighed".
+
+### Patch Changes
+
+- 7e30d55: The overdue-invoice run works under row-level security, and an invoice can be
+  cancelled where queries beside a transaction are refused
+
+    - The run that holds a tenant to reading once an invoice is overdue, and the
+      lift once it is paid, now read and write the tenant's access reasons through
+      the platform's RLS bypass. On an installation with row-level security whose
+      database role has no `BYPASSRLS`, they read nothing before: no reason was
+      recorded, none lifted, and nothing said so (`SC-PRIC-104`).
+    - Cancelling a subscription invoice, and its preview, make every read on the
+      cancellation's own transaction. An installation whose row-level-security
+      layer refuses a query beside an open transaction could not cancel an invoice
+      at all before (`SC-PRIC-095`).
+    - `SubscriptionContractRepository.findById` and
+      `SubscriberRepository.listCorrections` take an optional `tx`; a repository
+      of your own reads on it where it is given. The persistence contract holds
+      both.
+    - `SubscriptionInvoiceService.issuerFor` is removed. `issuerNaming()` returns
+      the function that names an issue's issuer, read once before a transaction
+      opens; code of your own that called `issuerFor` calls it instead.
+
+- Updated dependencies [bcb77dc]
+- Updated dependencies [bbc19b5]
+- Updated dependencies [dc389bc]
+- Updated dependencies [a16c1d7]
+- Updated dependencies [b62a51e]
+- Updated dependencies [3be841c]
+- Updated dependencies [464bead]
+- Updated dependencies [1b5fd30]
+- Updated dependencies [55ef111]
+- Updated dependencies [15cd505]
+- Updated dependencies [6f3e23c]
+- Updated dependencies [a98cf8a]
+- Updated dependencies [f7f76b2]
+- Updated dependencies [004d8d5]
+- Updated dependencies [d89e6f1]
+- Updated dependencies [7e30d55]
+- Updated dependencies [eacd16e]
+    - @saasicat/core@1.0.0-rc.34
+
 ## 1.0.0-rc.33
 
 ### Minor Changes
