@@ -423,7 +423,9 @@ export function contractFreezeOver(account, store, entitlements, plans, { fails 
  * (`restoresQuotedVersion`), as a store that is down does; `versionIdOf` names
  * the version a write binds. A change scheduled sets the pending fields, and
  * claims nothing where `scheduleUnclaimed`, as a row moved meanwhile does; a
- * change made now claims nothing where `changeUnclaimed`.
+ * change made now claims nothing where `changeUnclaimed`, or where the
+ * subscription is no longer bound to the version it expects
+ * (`expectedPlanVersionId`).
  *
  * A write handed a transaction of `transactions` (`transactionsOver`) goes on
  * it, and is undone with it; one handed none is written beside it, as on
@@ -466,7 +468,12 @@ export function subscriptionStore(
 
     async function changeNow(input) {
         const putsBack = input.putsBack ?? null;
-        if (changeUnclaimed && !putsBack) {
+        // Claimed only while the subscription is bound to the version the
+        // write expects, as the adapters claim it.
+        const movedOff =
+            input.expectedPlanVersionId !== undefined &&
+            account.subscription.planVersion?.id !== input.expectedPlanVersionId;
+        if ((changeUnclaimed && !putsBack) || movedOff) {
             return { plan: account.subscription.plan, billingCycle: input.cycle, claimed: false };
         }
         if (input.restoresQuotedVersion && takeBackFails) throw new Error('connection reset');
@@ -585,3 +592,33 @@ export const refusedWith = (code) => (error) => error.response?.code === code;
 
 /** The cancellation a booking holds, as `[declared, effective]`. */
 export const cancellationOf = (booking) => [booking.canceledAt, booking.canceledEffectiveAt];
+
+/**
+ * The subscription as the shipped subscription repositories hand it to the
+ * lock (`SubscriptionRecord`): of the change it schedules, the plan, the
+ * rhythm, the version and the moment, and nothing of what was agreed to.
+ */
+export function subscriptionRecordOf(sub) {
+    return {
+        id: sub.id,
+        tenantId: sub.tenantId,
+        plan: sub.plan,
+        status: sub.status,
+        isPilot: sub.isPilot,
+        trialEntitlementPlan: sub.trialEntitlementPlan,
+        pendingPlan: sub.pendingPlan,
+        pendingEffectiveAt: sub.pendingEffectiveAt,
+        customLimits: sub.customLimits,
+        canceledAt: sub.canceledAt ?? null,
+        canceledEffectiveAt: sub.canceledEffectiveAt ?? null,
+        billingWindow: {
+            billingCycle: sub.billingCycle,
+            currentPeriodStart: sub.currentPeriodStart ?? null,
+            currentPeriodEnd: sub.currentPeriodEnd ?? null,
+        },
+        pendingBillingCycle: sub.pendingBillingCycle ?? null,
+        pendingChangeVersionId: sub.pendingChangeVersionId ?? null,
+        planVersionId: sub.planVersion?.id,
+        planVersion: sub.planVersion,
+    };
+}

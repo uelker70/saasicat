@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import 'reflect-metadata';
 
 import { aTenant } from './helpers/a-tenant-changing-its-plan.js';
-import { ADD_ONS, cancellationOf, ends } from './helpers/covered-add-ons.js';
+import { ADD_ONS, cancellationOf, ends, refusedWith } from './helpers/covered-add-ons.js';
 import {
     aLockOver,
     assertWaited,
@@ -25,7 +25,7 @@ import {
     when,
 } from './helpers/row-locks.js';
 
-// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
+// @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
 describe('a plan change and a booking for one tenant, one after the other', () => {
     test('a change that asks while a booking holds the lock reads the add-on booked, is refused as changed, and writes nothing', async (t) => {
         const locks = rowLocks();
@@ -67,7 +67,52 @@ describe('a plan change and a booking for one tenant, one after the other', () =
     });
 });
 
-// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
+/** Schedules the change to Business for the year instead, as the subscriber does in another tab. */
+const rescheduleForTheYear = (account) => {
+    account.subscription.pendingBillingCycle = 'YEARLY';
+};
+
+/** How often `who` held the lock on the tenant's subscription. */
+const heldBy = (locks, who) =>
+    locks.events.filter(([what, holder]) => what === 'holds' && holder === who).length;
+
+// @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+describe('a scheduled change moved into another rhythm in another tab, while a write is decided', () => {
+    test('a change of plan: refused as changed, and nothing of it is written', async (t) => {
+        const locks = rowLocks();
+        const tenant = await aTenant(t, { locks, meanwhile: rescheduleForTheYear });
+        tenant.schedule('BUSINESS');
+
+        await assert.rejects(tenant.change('STANDARD_PLUS'), refusedWith('SUBSCRIPTION_CHANGED'));
+
+        assert.deepEqual(tenant.writes.calls.changes, [], 'the change was written');
+        assert.equal(tenant.account.subscription.plan, 'STANDARD');
+        assert.equal(tenant.account.subscription.pendingPlan, 'BUSINESS');
+        assert.equal(tenant.account.subscription.pendingBillingCycle, 'YEARLY');
+        assert.deepEqual(ends(tenant.account), []);
+    });
+
+    test('a booking: decided again, and booked', async (t) => {
+        const locks = rowLocks();
+        const tenant = await aTenant(t, {
+            addOns: [],
+            locks,
+            whileBooking: rescheduleForTheYear,
+        });
+        tenant.schedule('BUSINESS');
+
+        await tenant.book(ADD_ONS.calendar);
+
+        assert.equal(heldBy(locks, 'booking'), 2, 'the booking was not decided again');
+        assert.deepEqual(
+            tenant.account.bookings.map((one) => one.bundleVersionId),
+            [ADD_ONS.calendar.id],
+        );
+        assert.equal(tenant.account.subscription.pendingBillingCycle, 'YEARLY');
+    });
+});
+
+// @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
 describe('the lock a change of plan is written under', () => {
     test('is the tenant’s own: a booking of another tenant does not wait for a change that holds it', async () => {
         const locks = rowLocks();

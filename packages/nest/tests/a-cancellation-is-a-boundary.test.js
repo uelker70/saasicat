@@ -1,12 +1,9 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-    PendingPlanMaterializationService,
-    PlanChangePreviewService,
-    givenPlanCatalogSource,
-} from '../dist/billing/index.js';
+import { PlanChangePreviewService, givenPlanCatalogSource } from '../dist/billing/index.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
+import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 // A cancellation is a boundary, and two writes used to cross it.
 //
@@ -465,11 +462,11 @@ describe('a change scheduled before the customer cancelled', () => {
 
     function materialize(change) {
         const port = writePort();
-        const service = new PendingPlanMaterializationService(
-            { findDuePendingPlanChanges: async () => [change] },
-            port,
-            { computeLimits: async () => ({}), invalidateTenant() {} },
-        );
+        const service = scheduledChangeRun({
+            query: { findDuePendingPlanChanges: async () => [change] },
+            writes: port,
+            entitlements: { computeLimits: async () => ({}), invalidateTenant() {} },
+        });
         return service.materializeDuePlanChanges(new Date()).then((r) => ({ ...r, port }));
     }
 

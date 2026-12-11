@@ -53,6 +53,7 @@ import { bootable, everythingOnOptions } from './helpers/operator-routes.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
 import { version } from './helpers/version-offers.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
+import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 const NOVEMBER = utc('2026-11-01');
 const SCHEDULED = utc('2026-11-16');
@@ -206,8 +207,9 @@ async function aTenant(
         account.service,
     );
     const writes = clearingTheChange(account, subscriptionStore(account, t, writeOptions));
+    const transactions = transactionsOver(account);
     const coveredAddOnEnds = new CoveredAddOnEndService(
-        transactionsOver(account),
+        transactions,
         store,
         noticeStoreOver(account),
     );
@@ -225,18 +227,20 @@ async function aTenant(
         addOnBookings: addOnsBeside,
     });
     const audited = [];
-    const materialization = new PendingPlanMaterializationService(
-        dueChangesOf(account),
+    const materialization = scheduledChangeRun({
+        query: dueChangesOf(account),
         writes,
         entitlements,
-        freeze,
-        null,
+        contractFreeze: freeze,
         usage,
-        auditLogFailing(audited, 0),
-        { timeZone: 'UTC' },
-        addOnsBeside,
-        coveredAddOnEnds,
-    );
+        audit: auditLogFailing(audited, 0),
+        settings: { timeZone: 'UTC' },
+        addOns: addOnsBeside,
+        addOnEnds: coveredAddOnEnds,
+        transactions,
+        bookings: store,
+        contracts: account.contracts,
+    });
     t.mock.timers.setTime(SCHEDULED.getTime());
     const request = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
     return {

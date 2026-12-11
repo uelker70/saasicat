@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { PendingPlanMaterializationService } from '../dist/billing/index.js';
+import { scheduledChangeRun, schedulingThe } from './helpers/scheduled-change-run.js';
 
 /** The moment the changes below were scheduled for. */
 const SCHEDULED_FOR = new Date('2026-06-09T00:00:00.000Z');
@@ -35,13 +35,12 @@ function makeDeps(due, { rlsBypass = null, frame = null } = {}) {
     };
     return {
         calls,
-        service: new PendingPlanMaterializationService(
+        service: scheduledChangeRun({
             query,
-            subscriptionWrite,
+            writes: subscriptionWrite,
             entitlements,
-            null,
             rlsBypass,
-        ),
+        }),
     };
 }
 
@@ -109,7 +108,7 @@ test('is non-fatal per tenant — one failure does not abort the run', async () 
         },
     };
     const entitlements = { invalidateTenant: (t) => calls.invalidated.push(t) };
-    const service = new PendingPlanMaterializationService(query, subscriptionWrite, entitlements);
+    const service = scheduledChangeRun({ query, writes: subscriptionWrite, entitlements });
 
     const result = await service.materializeDuePlanChanges(now);
 
@@ -200,21 +199,18 @@ test('the contract a scheduled change ends in records what was agreed when it wa
     };
     let pending = agreed;
     const frozen = [];
-    const service = new PendingPlanMaterializationService(
-        {
-            findDuePendingPlanChanges: async () => [
-                { tenantId: 't1', pendingPlan: 'STANDARD', pendingEffectiveAt: SCHEDULED_FOR },
-            ],
-        },
-        {
+    const due = { tenantId: 't1', pendingPlan: 'STANDARD', pendingEffectiveAt: SCHEDULED_FOR };
+    const service = scheduledChangeRun({
+        query: { findDuePendingPlanChanges: async () => [due] },
+        writes: {
             async changePlanImmediate(_tenantId, input) {
                 // The write clears the scheduled change, and what was agreed with it.
                 pending = null;
                 return { plan: input.planId, billingCycle: input.cycle, claimed: true };
             },
         },
-        { invalidateTenant() {} },
-        {
+        entitlements: { invalidateTenant() {} },
+        contractFreeze: {
             async assertContractFor() {},
             async freezeOnPlanChange(...args) {
                 frozen.push(args);
@@ -223,9 +219,8 @@ test('the contract a scheduled change ends in records what was agreed when it wa
                 return true;
             },
         },
-        null,
-        { findForTenant: async () => ({ pendingAgreement: pending }) },
-    );
+        usage: { findForTenant: async () => schedulingThe(due, { pendingAgreement: pending }) },
+    });
 
     await service.materializeDuePlanChanges(new Date('2026-06-09T00:00:00.000Z'));
 

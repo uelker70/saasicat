@@ -916,7 +916,7 @@ which stays for the quota it adds. The page names the add-ons it showed when the
 and a switch that would end others by now is refused with the offer or the terms as they stand, and
 nothing is written. An offer that takes something away waits for the end of the term, and ends
 nothing when it is taken. Where an add-on's cancellation moved, or the booking store failed, while
-the add-ons end, nothing of the switch is written (`SC-BUN-088`); where the contract of the switch
+the add-ons end, nothing of the switch is written (`SC-BUN-089`); where the contract of the switch
 cannot be written, the version goes back and the add-ons with it; where an early switch can be put
 back by neither its contract nor the retired version, its add-ons stay ended and are credited under
 the contract the account writes. A version taken in a trial ends them with nothing to credit.
@@ -1361,5 +1361,38 @@ _Tested by:_
     - a scheduled change, its contract and the journal
         - charges every period once, the new one from the moment it was scheduled for at its new
           price
+
+<!-- END proof -->
+
+### SC-CHG-033 — A scheduled change is made where the usage adapter does not answer its version
+
+🟢 💰 An installation whose subscription usage adapter was written before a scheduled change could
+name a plan version goes on having its scheduled changes made: the run holds the version of a due
+change against the subscription it reads only where that reading answers the version
+(`pendingChangeVersionId`), and where it does not, makes the change on the version its query found.
+Otherwise every change that names a version would be left unmade, run after run, with nothing
+recorded: a tenant who scheduled Business for 1 December would stay on Standard, and the operator
+would find no entry saying why. The plan, the rhythm and the moment are held against the reading
+either way (`SC-BUN-089`). Where it stops: with such an adapter, a change the subscriber scheduled
+anew onto another version of the same plan, for the same day and in the same rhythm, after the
+run's query found it is made on the version found.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-prisma/tests/prisma-adapters.test.js`
+    - PrismaSubscriptionUsageAdapter
+        - the version of a scheduled change › a schema without the column answers nothing, not "none
+          scheduled"
+        - the version of a scheduled change › a change that names no version answers null
+        - the version of a scheduled change › a change that names a version answers it
+- `packages/nest/tests/a-scheduled-change-is-made-under-the-lock.test.js`
+    - a usage adapter that does not answer the version of a scheduled change
+        - a change that names a version is made, on the version the run found
+        - scheduled for another plan once the run found it is still not made as found
+        - scheduled onto another version alone once the run found it is made on the version found
 
 <!-- END proof -->

@@ -521,7 +521,7 @@ describe('the route ends the add-ons the booking holds whole at the moment it st
         });
     });
 
-    // @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
+    // @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
     // @requirement SC-BUN-087 — An add-on's end and the record its credit is read from are written together
     test('the booking, the end of DMS and its record are written on the transaction that holds the lock, before it commits; the contract follows the commit', async (t) => {
         const { book, account, transactions } = await aTenant(t);

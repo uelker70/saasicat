@@ -7,17 +7,17 @@
 // no record; one that moves later is recorded as it then ends.
 //
 // A caller that holds a transaction of its own — a booking, a change of plan or
-// an activation written under the lock on its subscription — ends them on it,
+// an activation written under the lock on its subscription, or a run that
+// makes a scheduled change or a retirement's move under it — ends them on it,
 // and its commit or rollback is theirs too; it says by the method it calls what
 // a booking that moved does to the rest: refuses the change as changed (a change
 // is one whole), or leaves the others ended (an activation takes what it can).
-// A run is given a transaction here, and every end of the call is undone where
-// one booking moved. A store that fails rolls back every end of the call
-// either way.
+// A run that ends one add-on at its date is given a transaction here, and
+// every end of the call is undone where one booking moved. A store that fails
+// rolls back every end of the call either way.
 
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
-    BILLING_ERROR_CODES,
     addOnEndedByChangeSubjectOf,
     bookingIsStillOn,
     type AddOnEndedBy,
@@ -33,7 +33,6 @@ import {
 import { TRANSACTION_RUNNER_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { compareBookingIds } from './booking-id-order.js';
 import { SUBSCRIPTION_CHANGED, type UnderTheBookingLock } from './booking-lock.js';
-import type { ContractOrTakeBackPorts } from './contract-or-take-back.js';
 import {
     bookingCancellationOf,
     canBringForward,
@@ -211,8 +210,7 @@ export class CoveredAddOnEndService {
      * Ends them as `end` does, on a transaction of their own, as one whole:
      * where one of them moved, no end of the call is written, and the ids of
      * those that moved are answered in `changed`; otherwise all of them end.
-     * For a change that is taken back where it cannot end everything it
-     * includes, and for a run that ends one at its date.
+     * For a run that ends one at its date.
      *
      * Never throws for a store: one that fails rolls back every end of the
      * call, and its error is in `stoppedBy`.
@@ -342,55 +340,4 @@ export class CoveredAddOnEndService {
  */
 function endOf(booking: SubscriptionBundleRecord, at: Date): Date {
     return booking.startedAt > at ? booking.startedAt : at;
-}
-
-/**
- * A change written now, as the ending of its add-ons takes it back: what it
- * is called in the log, and the write that takes it back — a plan change, a
- * version switch, or the switch to a retirement's replacement.
- */
-export interface ChangeToPutBack {
-    /** Named in the log, as `a plan change` or `a version switch`. */
-    readonly what: string;
-    /** Writes the subscription back as it was read; whether that was written. */
-    readonly takeBack: () => Promise<boolean>;
-}
-
-/**
- * Ends the add-ons a change made now holds whole, once the change is written,
- * all of them or none (`endAllOrNone`), and answers the bookings ended — to
- * put back with the change where its contract cannot be written. Where one of
- * them moved since the change was decided, or a store failed while ending
- * them, none ends, and the change is taken back: the caller is told to look
- * again for a booking that moved, and gets the store's own error for a
- * failure. Where the change cannot be taken back, it stands with every add-on
- * running, as a change that ended none, and its contract is written next.
- */
-export async function endWithTheChange(
-    service: CoveredAddOnEndService | null,
-    ports: Pick<ContractOrTakeBackPorts, 'logger' | 'entitlements'>,
-    asked: CoveredAddOnsToEnd,
-    change: ChangeToPutBack,
-): Promise<readonly EndedBooking[]> {
-    if (!service) return [];
-    const { ended, changed, stoppedBy } = await service.endAllOrNone(asked);
-    if (!stoppedBy && changed.length === 0) return ended;
-    const takenBack = await change.takeBack();
-    ports.entitlements.invalidateTenant(asked.tenantId);
-    if (stoppedBy) {
-        ports.logger.error(
-            `The add-ons ${change.what} of tenant ${asked.tenantId} includes could not all be ` +
-                'ended' +
-                (takenBack
-                    ? ', and the change was taken back'
-                    : '; the change stands with every add-on running') +
-                `: ${String(stoppedBy.error)}`,
-        );
-    }
-    if (!takenBack) return [];
-    if (stoppedBy) throw stoppedBy.error;
-    throw new ConflictException({
-        code: BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED,
-        message: 'This subscription changed while the request was being decided. Reload it.',
-    });
 }

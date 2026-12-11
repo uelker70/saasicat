@@ -21,6 +21,8 @@ import 'reflect-metadata';
 import { subscriptionBundleAlreadyCancelled } from '@saasicat/core';
 import {
     AddOnsBesideAChangeService,
+    BOOKING_ATTEMPTS,
+    BookingLock,
     CoveredAddOnEndService,
     RetirementMoveService,
     givenPlanCatalogSource,
@@ -28,6 +30,7 @@ import {
 import { anAccount, invoiceAt, line, utc } from './helpers/charge-journal.js';
 import {
     ADD_ONS,
+    LATER_VERSIONS,
     addOnLine,
     bookingStore,
     cancellationOf,
@@ -36,11 +39,13 @@ import {
     ends,
     entitlementsOf,
     noticeStoreOver,
+    subscriptionRecordOf,
     subscriptionStore,
     transactionsOver,
     versionOf,
 } from './helpers/covered-add-ons.js';
 import { auditLogFailing } from './helpers/audit-log.js';
+import { assertWaited, race, rowLocks, rowsUnder, runnerOf } from './helpers/row-locks.js';
 import { version } from './helpers/version-offers.js';
 
 const JANUARY = utc('2027-01-01');
@@ -117,7 +122,17 @@ function noticeOf(replacement) {
 /**
  * A tenant on STANDARD version 1 with `addOns` booked and charged from 1
  * January, told that version 1 is retired onto `replacement` from 1 February,
- * and the run that moves it.
+ * and the run that moves it, under the lock `locks` holds on the subscription
+ * row as `move`.
+ *
+ * `whileTheMoveLists(account)` is what the tenant does once the run has
+ * listed the subscriptions on the version retired and before it decides the
+ * move. `whileTheMoveDecides(account, decision)` is what the tenant does while the
+ * run decides the move, once it has read the add-ons the move ends and before
+ * it takes the lock — at each decision, counted from 1.
+ * `whileTheMoveWrites(account, beside)` is what a write that takes no lock
+ * does once the run has bound the replacement under the lock and before it
+ * ends the add-ons: `beside(write)` commits `write` on another connection.
  */
 async function aTenant(
     t,
@@ -129,6 +144,10 @@ async function aTenant(
         freeze: freezeOptions = {},
         addOnVersions = versionOf,
         addOnsAhead = [],
+        locks = rowLocks(),
+        whileTheMoveLists = null,
+        whileTheMoveDecides = null,
+        whileTheMoveWrites = null,
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: JANUARY.getTime() });
@@ -187,21 +206,68 @@ async function aTenant(
         boundVersionOf: (sub) => versions.find((row) => row.id === sub.planVersion?.id),
     };
     const store = bookingStore(account, storeOptions);
-    const entitlements = entitlementsOf(account, plans);
+    const invalidated = [];
+    const entitlements = {
+        ...entitlementsOf(account, plans),
+        invalidateTenant: (tenantId) =>
+            invalidated.push([tenantId, account.subscription.planVersion.id]),
+    };
     const freeze = contractFreezeOver(account, store, entitlements, plans, freezeOptions);
     freezeOfJournal.freeze = freeze;
     const notices = noticeStoreOver(account);
     const usage = {
         findForTenant: async () => ({ ...account.subscription }),
-        listBoundToVersion: async (id) =>
-            account.subscription.planVersion?.id === id
-                ? [{ tenantId: 't1', subscription: { ...account.subscription } }]
-                : [],
+        async listBoundToVersion(id) {
+            const listed =
+                account.subscription.planVersion?.id === id
+                    ? [{ tenantId: 't1', subscription: { ...account.subscription } }]
+                    : [];
+            await whileTheMoveLists?.(account);
+            return listed;
+        },
     };
     const audited = [];
+    // One transaction runner for the lock the move is written under, the
+    // binding it writes and the add-ons it ends: what fails on it is taken
+    // back whole.
+    const transactions = transactionsOver(account);
     const writes = subscriptionStore(account, t, {
         versionIdOf: (input) => input.quotedPlanVersionId,
+        transactions,
     });
+    const bound = writes.changePlanImmediate;
+    writes.changePlanImmediate = async (tenantId, input, tx) => {
+        const answer = await bound(tenantId, input, tx);
+        if (!input.restoresQuotedVersion) await whileTheMoveWrites?.(account, transactions.beside);
+        return answer;
+    };
+    const addOnsBeside = new AddOnsBesideAChangeService(
+        store,
+        { findVersionById: async (id) => addOnVersions(id) },
+        account.service,
+        givenPlanCatalogSource(CATALOG),
+        null,
+        null,
+        null,
+        { of: async (subscriptionId) => (subscriptionId === 'sub-1' ? addOnsAhead : []) },
+    );
+    let decisions = 0;
+    const addOnsOfTheMove = {
+        async ofScheduledVersionChange(change) {
+            const read = await addOnsBeside.ofScheduledVersionChange(change);
+            decisions += 1;
+            await whileTheMoveDecides?.(account, decisions);
+            return read;
+        },
+    };
+    const lockOf = (who) =>
+        new BookingLock(
+            runnerOf(locks, who, undefined, transactions),
+            rowsUnder(locks, async () => subscriptionRecordOf(account.subscription)),
+            store,
+            entitlements,
+            account.contracts,
+        );
     const service = new RetirementMoveService(
         usage,
         notices,
@@ -212,22 +278,37 @@ async function aTenant(
         account.service,
         auditLogFailing(audited, 0),
         null,
-        new AddOnsBesideAChangeService(
-            store,
-            { findVersionById: async (id) => addOnVersions(id) },
-            account.service,
-            givenPlanCatalogSource(CATALOG),
-            null,
-            null,
-            null,
-            { of: async (subscriptionId) => (subscriptionId === 'sub-1' ? addOnsAhead : []) },
-        ),
-        new CoveredAddOnEndService(transactionsOver(account), store, notices),
+        addOnsOfTheMove,
+        new CoveredAddOnEndService(transactions, store, notices),
+        lockOf('move'),
     );
     return {
         account,
         store,
+        writes,
         audited,
+        invalidated,
+        decisions: () => decisions,
+        /**
+         * Books `version` from now under the lock, as the add-on route of
+         * another tab does: decided before it from the version bound, which
+         * the booking answers, and decided again where that moved.
+         */
+        book: (version) =>
+            lockOf('booking').book(
+                't1',
+                async () => account.subscription.planVersion.id,
+                async (boundTo) => {
+                    account.book({
+                        bundleVersionId: version.id,
+                        startedAt: new Date(),
+                        currentPeriodStart: new Date(),
+                        currentPeriodEnd: MARCH,
+                        createdAt: new Date(),
+                    });
+                    return boundTo;
+                },
+            ),
         /** Runs the move at `now`, as the run every quarter of an hour does. */
         async run(now = ON_TIME) {
             t.mock.timers.setTime(now.getTime());
@@ -575,4 +656,253 @@ describe('a move whose add-ons cannot all be ended stays due', () => {
         assert.equal(audited.at(-1).action, 'PLAN_VERSION_RETIREMENT_MOVE_FAILED');
         assert.equal(audited.at(-1).changes.reason, 'add-ons-not-ended');
     });
+});
+
+/** Books `version` from now, as a booking committed in another tab writes it. */
+const bookNow = (account, version) =>
+    account.book({
+        bundleVersionId: version.id,
+        startedAt: new Date(),
+        currentPeriodStart: new Date(),
+        currentPeriodEnd: MARCH,
+        createdAt: new Date(),
+    });
+
+// @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+describe('the move is decided before the lock and written under it', () => {
+    test('DMS ends with the move, decided once', async (t) => {
+        const { account, run, decisions } = await aTenant(t);
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        endsAtTheDate(account.bookings[0]);
+        assert.equal(decisions(), 1);
+        assert.ok(namesTheEnd(await moveContractOf(account), account.bookings[0]));
+    });
+
+    // A trial's move writes no contract, whose freeze would drop them too.
+    test('a trial’s entitlements are dropped once its move is written', async (t) => {
+        const { run, invalidated } = await aTenant(t, {
+            subscription: { status: 'TRIAL', trialEndsAt: MARCH },
+        });
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        assert.deepEqual(invalidated, [['t1', 'pv-2']]);
+    });
+
+    test('an add-on booked while the run decides is read under the lock: the move is decided again, and ends it', async (t) => {
+        const { account, run, decisions } = await aTenant(t, {
+            addOns: [],
+            whileTheMoveDecides: (tenant, decision) => {
+                if (decision === 1) bookNow(tenant, ADD_ONS.dms);
+            },
+        });
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        const dms = account.bookings[0];
+        assert.equal(decisions(), 2, 'the move was not decided again');
+        assert.equal(account.subscription.planVersion.id, 'pv-2');
+        assert.deepEqual(cancellationOf(dms), [dms.startedAt, dms.startedAt], 'DMS runs on');
+        assert.deepEqual(ends(account), [[dms.id, dms.startedAt.toISOString()]]);
+    });
+
+    test('an add-on moved meanwhile onto a version the replacement does not hold whole runs on', async (t) => {
+        const { account, run, decisions } = await aTenant(t, {
+            addOns: [LATER_VERSIONS.archive2],
+            whileTheMoveDecides: (tenant, decision) => {
+                if (decision === 1) tenant.bookings[0].bundleVersionId = ADD_ONS.archive.id;
+            },
+        });
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        assert.equal(decisions(), 2);
+        assert.equal(account.subscription.planVersion.id, 'pv-2');
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+        assert.deepEqual(ends(account), []);
+    });
+
+    test('an add-on moved meanwhile onto a version the replacement holds whole ends on that version', async (t) => {
+        const { account, run, decisions } = await aTenant(t, {
+            addOns: [ADD_ONS.archive],
+            whileTheMoveDecides: (tenant, decision) => {
+                if (decision === 1) tenant.bookings[0].bundleVersionId = LATER_VERSIONS.archive2.id;
+            },
+        });
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        const archive = account.bookings[0];
+        assert.equal(decisions(), 2);
+        assert.equal(archive.bundleVersionId, LATER_VERSIONS.archive2.id);
+        endsAtTheDate(archive);
+    });
+
+    test('a contract written while the run decides is read under the lock: the move is decided again', async (t) => {
+        const written = at('2027-02-01T00:05:00.000Z');
+        const { account, run, decisions } = await aTenant(t, {
+            whileTheMoveDecides: async (tenant, decision) => {
+                if (decision !== 1) return;
+                const { lineItems } = await moveContractOf(tenant);
+                await tenant.supersede(written);
+                await tenant.contract({ effectiveFrom: written, lineItems });
+            },
+        });
+
+        assert.deepEqual(await run(), { moved: 1, failed: 0 });
+
+        assert.equal(decisions(), 2);
+        assert.equal(account.subscription.planVersion.id, 'pv-2');
+    });
+
+    test('where the add-ons move before every attempt, the move fails as moved, nothing is written, and the next run makes it', async (t) => {
+        const { account, run, audited, decisions } = await aTenant(t, {
+            whileTheMoveDecides: (tenant, decision) => {
+                if (decision <= BOOKING_ATTEMPTS) bookNow(tenant, ADD_ONS.calendar);
+            },
+        });
+
+        assert.deepEqual(await run(), { moved: 0, failed: 1 });
+
+        assert.equal(decisions(), BOOKING_ATTEMPTS);
+        assert.equal(account.subscription.planVersion.id, 'pv-1');
+        assert.ok(
+            account.bookings.every((one) => one.canceledAt === null),
+            'an add-on ended',
+        );
+        assert.deepEqual(
+            [audited.at(-1).action, audited.at(-1).changes.reason],
+            ['PLAN_VERSION_RETIREMENT_MOVE_FAILED', 'subscription-moved'],
+        );
+
+        assert.deepEqual(await run(at('2027-02-01T00:30:00.000Z')), { moved: 1, failed: 0 });
+
+        endsAtTheDate(account.bookings[0]);
+    });
+
+    // @requirement SC-BUN-090 — A run ends an add-on on a date only on the version and the switch it decided for
+    test('where an add-on is moved under the lock by a write that takes none, nothing is written, and the next run decides it afresh', async (t) => {
+        let moves = 1;
+        const { account, run, audited } = await aTenant(t, {
+            addOns: [LATER_VERSIONS.archive2],
+            whileTheMoveWrites: (tenant, beside) => {
+                if (moves-- !== 1) return undefined;
+                return beside(async () => {
+                    tenant.bookings[0].bundleVersionId = ADD_ONS.archive.id;
+                });
+            },
+        });
+
+        assert.deepEqual(await run(), { moved: 0, failed: 0 });
+
+        const archive = account.bookings[0];
+        assert.equal(account.subscription.planVersion.id, 'pv-1');
+        assert.equal(archive.bundleVersionId, ADD_ONS.archive.id);
+        assert.deepEqual(
+            cancellationOf(archive),
+            [null, null],
+            'Archive ended on a version nobody read',
+        );
+        assert.deepEqual(audited, []);
+
+        assert.deepEqual(await run(at('2027-02-01T00:30:00.000Z')), { moved: 1, failed: 0 });
+
+        assert.deepEqual(cancellationOf(archive), [null, null]);
+    });
+});
+
+// @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+describe('the move and a booking for one tenant, one after the other', () => {
+    test('a move that asks while a booking holds the lock reads the add-on booked, and ends it', async (t) => {
+        const locks = rowLocks();
+        const tenant = await aTenant(t, { addOns: [], locks });
+        t.mock.timers.setTime(ON_TIME.getTime());
+
+        const [booked, moved] = await race(
+            locks,
+            { who: 'booking', run: () => tenant.book(ADD_ONS.dms) },
+            { who: 'move', run: () => tenant.run() },
+        );
+
+        assertWaited(locks, 'move', 'booking');
+        assert.equal(booked.status, 'fulfilled', String(booked.reason));
+        assert.deepEqual(moved.value, { moved: 1, failed: 0 });
+        assert.notEqual(tenant.account.bookings[0].canceledAt, null, 'DMS runs on beside v2');
+    });
+
+    test('a booking that asks while the move holds the lock is decided again on the version it bound', async (t) => {
+        const locks = rowLocks();
+        const tenant = await aTenant(t, { addOns: [], locks });
+        t.mock.timers.setTime(ON_TIME.getTime());
+
+        const [moved, booked] = await race(
+            locks,
+            { who: 'move', run: () => tenant.run() },
+            { who: 'booking', run: () => tenant.book(ADD_ONS.calendar) },
+        );
+
+        assertWaited(locks, 'booking', 'move');
+        assert.deepEqual(moved.value, { moved: 1, failed: 0 });
+        assert.equal(booked.status, 'fulfilled', String(booked.reason));
+        assert.equal(
+            booked.value.written,
+            'pv-2',
+            'the booking was decided on the version retired',
+        );
+    });
+});
+
+/** Binds the subscription to `planVersion` of `plan`, as a change the tenant makes in another tab does. */
+const boundTo = (account, plan, planVersion) =>
+    Object.assign(account.subscription, {
+        plan,
+        planVersion: { id: planVersion, planId: plan },
+    });
+
+/** Asserts that the run moved nothing and recorded nothing, DMS left as the tenant left it. */
+const notMovedAgain = (tenant) => {
+    assert.deepEqual(tenant.writes.calls.changes, [], 'the run bound the replacement');
+    assert.deepEqual(cancellationOf(tenant.account.bookings[0]), [null, null], 'DMS ended');
+    assert.deepEqual(ends(tenant.account), []);
+    assert.deepEqual(tenant.audited, [], 'a failure was recorded');
+};
+
+// @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
+describe('a subscription the tenant moves off the version retired while the run moves it', () => {
+    for (const [what, plan, planVersion] of [
+        ['switched early to the replacement', 'STANDARD', 'pv-2'],
+        ['changed to another plan', 'BUSINESS', 'pv-business-1'],
+    ]) {
+        test(`${what} once the run listed it is not moved`, async (t) => {
+            const tenant = await aTenant(t, {
+                whileTheMoveLists: (account) => boundTo(account, plan, planVersion),
+            });
+
+            assert.deepEqual(await tenant.run(), { moved: 0, failed: 0 });
+
+            notMovedAgain(tenant);
+            assert.equal(tenant.decisions(), 0);
+            assert.equal(tenant.account.subscription.planVersion.id, planVersion);
+        });
+
+        test(`${what} while the run decides is read under the lock, and is not moved`, async (t) => {
+            const tenant = await aTenant(t, {
+                whileTheMoveDecides: (account, decision) => {
+                    if (decision === 1) boundTo(account, plan, planVersion);
+                },
+            });
+
+            assert.deepEqual(await tenant.run(), { moved: 0, failed: 0 });
+
+            notMovedAgain(tenant);
+            assert.equal(tenant.decisions(), 1, 'the move was decided again');
+            assert.equal(tenant.account.subscription.planVersion.id, planVersion);
+            assert.deepEqual(await tenant.run(at('2027-02-01T00:30:00.000Z')), {
+                moved: 0,
+                failed: 0,
+            });
+        });
+    }
 });

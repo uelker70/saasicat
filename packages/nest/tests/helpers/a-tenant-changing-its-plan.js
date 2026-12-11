@@ -1,8 +1,8 @@
 // A tenant on STANDARD whose plan is changed, and the platform around it: the
-// plan routes, the preview, the contract freeze, the account and the end of a
-// booking are the platform's own; the stores are kept in memory
-// (`helpers/charge-journal.js`). Shared by the tests of what a change of plan
-// ends, and of what it waits for.
+// plan routes, the preview, the run that makes a scheduled change on its date,
+// the contract freeze, the account and the end of a booking are the platform's
+// own; the stores are kept in memory (`helpers/charge-journal.js`). Shared by
+// the tests of what a change of plan ends, and of what it waits for.
 
 import {
     AddOnsBesideAChangeService,
@@ -12,20 +12,25 @@ import {
     SubscriptionBundlesService,
     givenPlanCatalogSource,
 } from '../../dist/billing/index.js';
+import { auditLogFailing } from './audit-log.js';
 import { anAccount, line, utc } from './charge-journal.js';
 import {
     ADD_ONS,
     addOnLine,
     bookingStore,
+    clearingTheChange,
     contractFreezeOver,
     decidedWhile,
+    dueChangesOf,
     endingStoreOver,
     entitlementsOf,
+    subscriptionRecordOf,
     subscriptionStore,
     transactionsOver,
     versionOf,
 } from './covered-add-ons.js';
-import { rowsUnder, runnerOf } from './row-locks.js';
+import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
+import { scheduledChangeRun } from './scheduled-change-run.js';
 import { subscriptionBundleRoutes } from './subscription-bundle-routes.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
 import { tenantBillingRoutes } from './tenant-billing-routes.js';
@@ -33,6 +38,8 @@ import { tenantBillingRoutes } from './tenant-billing-routes.js';
 export const NOVEMBER = utc('2026-11-01');
 export const DECEMBER = utc('2026-12-01');
 export const CHANGE = utc('2026-11-16');
+/** The morning of 1 December, when the run makes a change scheduled for that day. */
+export const ON_THE_DAY = new Date('2026-12-01T04:20:00.000Z');
 
 const plan = (id, name, monthlyNet, yearlyNet, features) => ({
     id,
@@ -76,7 +83,21 @@ export const PLAN_WORLD = {
  * (`decidedWhile`), and `whileBooking(account)` what it does there while a
  * booking of the add-on route is. `locks` (`rowLocks`) is the lock on the subscription
  * row a change and a booking of another tab are written under, each holding
- * it as `change` or `booking`; without it, the lock excludes nobody.
+ * it as `change` or `booking`, and the run as `run`; without it, the lock
+ * excludes nobody but the run's own turns.
+ *
+ * `whileTheRunQueries(account)` is what the tenant does once the run has
+ * found the due change and before it decides it.
+ * `whileTheRunDecides(account, decision)` is what the tenant does while the
+ * run decides a scheduled change, once it has read the add-ons the change
+ * ends and before it takes the lock — at each decision, counted from 1.
+ * `whileTheRunWrites(account, beside)` is what a write that takes no lock
+ * does once the run has written the plan under the lock and before it ends
+ * the add-ons: `beside(write)` commits `write` on another connection.
+ * `planVersions` is where a version a scheduled change names is read; none
+ * reads only the catalogue's plans. `asTheRunReadsIt(subscription)` is what
+ * the installation's usage adapter answers the run of the subscription; left
+ * out, every field.
  */
 export async function aTenant(
     t,
@@ -95,6 +116,11 @@ export async function aTenant(
         charged = true,
         subscribers = null,
         locks = null,
+        whileTheRunQueries = null,
+        whileTheRunDecides = null,
+        whileTheRunWrites = null,
+        planVersions = null,
+        asTheRunReadsIt = null,
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: NOVEMBER.getTime() });
@@ -195,13 +221,14 @@ export async function aTenant(
         givenPlanCatalogSource(CATALOG),
         coveredAddOnEnds,
         entitlements,
+        planVersions,
     );
     // The lock on the subscription row, held on a transaction of `transactions`.
     const lockOf = (who) =>
         locks &&
         new BookingLock(
             runnerOf(locks, who, undefined, transactions),
-            rowsUnder(locks, async () => ({ ...account.subscription })),
+            rowsUnder(locks, async () => subscriptionRecordOf(account.subscription)),
             bookings ? store : null,
             entitlements,
             account.contracts,
@@ -252,6 +279,23 @@ export async function aTenant(
         transactions,
         bookingLock: lockOf('booking') ?? undefined,
     });
+    const run = theRunOver({
+        account,
+        store: bookings ? store : null,
+        entitlements,
+        freeze,
+        usage: asTheRunReadsIt
+            ? { findForTenant: async () => asTheRunReadsIt({ ...account.subscription }) }
+            : usage,
+        addOnBookings,
+        coveredAddOnEnds,
+        writes,
+        transactions,
+        locks: locks ?? rowLocks(),
+        whileTheRunQueries,
+        whileTheRunDecides,
+        whileTheRunWrites,
+    });
     t.mock.timers.setTime(now.getTime());
     const request = { user: { tenantId: 't1', sub: 'u1' }, headers: {} };
     return {
@@ -260,6 +304,23 @@ export async function aTenant(
         writes,
         transactions,
         checked,
+        audited: run.audited,
+        invalidatedByTheRun: run.invalidated,
+        decisionsOfTheRun: () => run.decisions,
+        /** Schedules the change to `planKey` for `at`, as the route records one. */
+        schedule(planKey, billingCycle = 'MONTHLY', at = DECEMBER) {
+            Object.assign(account.subscription, {
+                pendingPlan: planKey,
+                pendingBillingCycle: billingCycle,
+                pendingEffectiveAt: at,
+                pendingChangeVersionId: null,
+            });
+        },
+        /** Runs the materialization at `moment`, as the run of the day does. */
+        run(moment = ON_THE_DAY) {
+            t.mock.timers.setTime(moment.getTime());
+            return run.service.materializeDuePlanChanges(moment);
+        },
         preview: (planKey, cycle = 'MONTHLY') =>
             planPreview.preview('t1', planKey, cycle, new Date()),
         // As the activation asks it: about today, and applied today.
@@ -277,4 +338,64 @@ export async function aTenant(
             }),
         book: (version) => bookingRoute.add(request, { bundleVersionId: version.id }),
     };
+}
+
+/**
+ * The run that makes the scheduled change of `world.account` on its date,
+ * under the lock `world.locks` holds as `run`, on the transactions the
+ * account's subscription and bookings are written on. `invalidated` names
+ * the plan each time it drops the tenant's cached entitlements, `audited`
+ * what it records, `decisions` how often it read the add-ons a change ends.
+ */
+function theRunOver(world) {
+    const { account, transactions } = world;
+    const invalidated = [];
+    const audited = [];
+    const entitlements = {
+        ...world.entitlements,
+        invalidateTenant: (tenantId) => invalidated.push([tenantId, account.subscription.plan]),
+    };
+    // Its own writes, which clear the change they make, as the adapters do.
+    const writes = clearingTheChange(account, { ...world.writes });
+    const written = writes.changePlanImmediate;
+    writes.changePlanImmediate = async (tenantId, input, tx) => {
+        const answer = await written(tenantId, input, tx);
+        if (!input.putsBack) await world.whileTheRunWrites?.(account, transactions.beside);
+        return answer;
+    };
+    const ran = { invalidated, audited, decisions: 0 };
+    const addOns = {
+        async ofADueChange(due) {
+            const read = await world.addOnBookings.ofADueChange(due);
+            ran.decisions += 1;
+            await world.whileTheRunDecides?.(account, ran.decisions);
+            return read;
+        },
+    };
+    const due = dueChangesOf(account);
+    ran.service = scheduledChangeRun({
+        query: {
+            async findDuePendingPlanChanges(now) {
+                const found = await due.findDuePendingPlanChanges(now);
+                await world.whileTheRunQueries?.(account);
+                return found;
+            },
+        },
+        writes,
+        entitlements,
+        contractFreeze: world.freeze,
+        usage: world.usage,
+        audit: auditLogFailing(audited, 0),
+        settings: { timeZone: 'UTC' },
+        addOns,
+        addOnEnds: world.coveredAddOnEnds,
+        lock: new BookingLock(
+            runnerOf(world.locks, 'run', undefined, transactions),
+            rowsUnder(world.locks, async () => subscriptionRecordOf(account.subscription)),
+            world.store,
+            entitlements,
+            account.contracts,
+        ),
+    });
+    return ran;
 }

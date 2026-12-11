@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PendingPlanMaterializationService, decideCancellationFor } from '../dist/billing/index.js';
+import { decideCancellationFor } from '../dist/billing/index.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 import {
     FLAT_ENTITLEMENTS,
@@ -9,6 +9,7 @@ import {
     recordingWritePort,
     usageRecord,
 } from './helpers/subscription-fixtures.js';
+import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 // The cases a tenant can actually reach, rather than the ones a rule was
 // written for.
@@ -92,8 +93,8 @@ describe('a change and a cancellation on the same day', () => {
 
     function materialize(now, scheduledFor = SAME_MOMENT) {
         const applied = [];
-        const service = new PendingPlanMaterializationService(
-            {
+        const service = scheduledChangeRun({
+            query: {
                 findDuePendingPlanChanges: async () => [
                     {
                         tenantId: 't1',
@@ -105,14 +106,14 @@ describe('a change and a cancellation on the same day', () => {
                     },
                 ],
             },
-            {
+            writes: {
                 async changePlanImmediate(tenantId, input) {
                     applied.push(input);
                     return { plan: input.planId, billingCycle: input.cycle, claimed: true };
                 },
             },
-            { computeLimits: async () => ({}), invalidateTenant() {} },
-        );
+            entitlements: { computeLimits: async () => ({}), invalidateTenant() {} },
+        });
         return service.materializeDuePlanChanges(now).then((r) => ({ ...r, applied }));
     }
 

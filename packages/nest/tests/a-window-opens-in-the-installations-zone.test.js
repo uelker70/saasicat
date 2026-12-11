@@ -15,7 +15,6 @@ import assert from 'node:assert/strict';
 import { columnsOfPeriodOpened } from '@saasicat/core';
 
 import {
-    PendingPlanMaterializationService,
     TaxTreatments,
     billingAnchorDay,
     computeNextPeriod,
@@ -27,6 +26,7 @@ import { SubscriptionContractService } from '../dist/subscription-contract/index
 import { anAccount, line } from './helpers/charge-journal.js';
 import { ADMIN, TENANT, V3, aTenantThatEnded } from './helpers/subscription-return.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
+import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 const BERLIN = 'Europe/Berlin';
 const NEW_YORK = 'America/New_York';
@@ -258,8 +258,8 @@ describe('a window opened in an installation in Berlin', () => {
 /** The run that applies due changes, in an installation that names `settings`. */
 function materializationIn(settings) {
     const written = [];
-    const service = new PendingPlanMaterializationService(
-        {
+    const service = scheduledChangeRun({
+        query: {
             findDuePendingPlanChanges: async () => [
                 {
                     tenantId: 't1',
@@ -269,19 +269,15 @@ function materializationIn(settings) {
                 },
             ],
         },
-        {
+        writes: {
             async changePlanImmediate(tenantId, input) {
                 written.push(input);
                 return { plan: input.planId, billingCycle: input.cycle, claimed: true };
             },
         },
-        { invalidateTenant() {} },
-        null,
-        null,
-        null,
-        null,
+        entitlements: { invalidateTenant() {} },
         settings,
-    );
+    });
     return { service, written };
 }
 

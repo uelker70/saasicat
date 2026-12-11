@@ -152,6 +152,18 @@ export interface SubscriptionRecord {
      * be written as decided.
      */
     billingWindow?: SubscriptionBillingWindow;
+    /**
+     * The rhythm and the plan version of the change the subscription has
+     * scheduled, beside `pendingPlan` and `pendingEffectiveAt`; null where
+     * nothing is scheduled or the change names no version. The run that makes
+     * a scheduled change decides it before the lock on the subscription and
+     * decides again where the record moved (`BookingLock`): a store that
+     * leaves them out lets a change the subscriber rescheduled meanwhile into
+     * another rhythm or another version of the same plan, for the same day, be
+     * written as it was found, and the change scheduled now be lost with it.
+     */
+    pendingBillingCycle?: string | null;
+    pendingChangeVersionId?: string | null;
 }
 
 /** The rhythm a subscription is billed in and the period it is in; no period on a trial. */

@@ -15,8 +15,8 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import { NO_SCHEDULED_CHANGE, SUBSCRIBER_ERROR_CODES } from '@saasicat/core';
 
 import { PLATFORM_CORE_MANIFEST_CONTRIBUTION } from '../dist/admin/index.js';
-import { PendingPlanMaterializationService } from '../dist/billing/index.js';
 import { usageRecord } from './helpers/subscription-fixtures.js';
+import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
 const NOW = new Date('2026-06-09T00:00:00.000Z');
 const AGREED = {
@@ -97,20 +97,20 @@ function theRun(
         errors: [],
         invalidated: [],
     };
-    const run = new PendingPlanMaterializationService(
-        {
+    const run = scheduledChangeRun({
+        query: {
             findDuePendingPlanChanges: async () =>
                 Object.keys(byTenant).map((t) => dueOf(byTenant[t], t)),
         },
-        {
+        writes: {
             async changePlanImmediate(tenantId, input) {
                 calls.written.push({ tenantId, input });
                 const claimed = input.putsBack ? takeBack(input) : true;
                 return { plan: input.planId, billingCycle: input.cycle, claimed };
             },
         },
-        { invalidateTenant: (tenantId) => calls.invalidated.push(tenantId) },
-        {
+        entitlements: { invalidateTenant: (tenantId) => calls.invalidated.push(tenantId) },
+        contractFreeze: {
             async assertContractFor(...args) {
                 calls.checked.push(args);
                 await check(...args);
@@ -125,10 +125,9 @@ function theRun(
                 return true;
             },
         },
-        null,
-        { findForTenant: async (tenantId) => byTenant[tenantId] ?? null },
-        audit ?? { log: async (entry) => calls.audited.push(entry) },
-    );
+        usage: { findForTenant: async (tenantId) => byTenant[tenantId] ?? null },
+        audit: audit ?? { log: async (entry) => calls.audited.push(entry) },
+    });
     run.logger = { error: (line) => calls.errors.push(line), log() {} };
     return { calls, run };
 }

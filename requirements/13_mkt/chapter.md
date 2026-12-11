@@ -845,23 +845,48 @@ _Tested by:_
 
 ### SC-MKT-032 — A concluded offer's contract names the add-ons beside it; those it includes end
 
+🔵 _(Superseded on 2026-12-11 by `SC-MKT-033`.)_ 💰 A customer who booked an add-on before
+concluding a checkout offer keeps it, and pays for it from the contract on: the contract an offer is
+concluded into names every add-on running beside the offer that the offer does not name itself, each
+as a line priced beside the offer's plan in the booking's own rhythm, and its totals count them. An
+add-on the offer's plan and add-ons hold whole, together with the add-ons that stay, gets no line,
+so nothing charges it, and it ends once the conclusion is committed — at once, or on the day the
+contract takes effect where that is later; one cancelled for later is brought forward where the
+booking store can. Nothing is credited, since nothing was charged for it without a contract. Where
+it cannot be ended, the conclusion stands and the add-on runs on uncharged; the answer names it. A
+conclusion made on the caller's own transaction ends nothing itself: its answer names the add-ons,
+and the application ends them once it has committed, which is refused for a conclusion that is not
+committed. An add-on that cannot run beside the offer's plan refuses the conclusion before anything
+is written. Before concluding, the application can read what the conclusion will end and which
+add-ons run on, with their lines; where it passes the add-ons the customer was shown and the
+conclusion would end others, it is refused with `CHECKOUT_OFFER_CHANGED`, and nothing is written.
+
+_Source:_ #539
+
+### SC-MKT-033 — An offer's contract names the add-ons beside it; those it includes end as weighed
+
 🟢 💰 A customer who booked an add-on before concluding a checkout offer keeps it, and pays for it
 from the contract on: the contract an offer is concluded into names every add-on running beside the
 offer that the offer does not name itself, each as a line priced beside the offer's plan in the
 booking's own rhythm, and its totals count them. An add-on the offer's plan and add-ons hold whole,
 together with the add-ons that stay, gets no line, so nothing charges it, and it ends once the
 conclusion is committed — at once, or on the day the contract takes effect where that is later; one
-cancelled for later is brought forward where the booking store can. Nothing is credited, since
-nothing was charged for it without a contract. Where it cannot be ended, the conclusion stands and
-the add-on runs on uncharged; the answer names it. A conclusion made on the caller's own transaction
-ends nothing itself: its answer names the add-ons, and the application ends them once it has
-committed, which is refused for a conclusion that is not committed. An add-on that cannot run beside
-the offer's plan refuses the conclusion before anything is written. Before concluding, the
-application can read what the conclusion will end and which add-ons run on, with their lines; where
-it passes the add-ons the customer was shown and the conclusion would end others, it is refused with
-`CHECKOUT_OFFER_CHANGED`, and nothing is written.
+cancelled for later is brought forward where the booking store can. It ends only while it still
+stands on the version and with the switch the conclusion weighed it on, under the lock on the
+subscription (`SC-BUN-089`), or as read again by a conclusion that stands already; one moved since
+was weighed by nobody against the offer. Nothing is credited, since nothing was charged for it
+without a contract. Where it cannot be ended — it moved since, or the store fails —, the conclusion
+stands and the add-on runs on uncharged; the answer names it. A conclusion made on the caller's own
+transaction ends nothing itself: its answer names the add-ons, each with where it was weighed, and
+the application hands that answer back to end them once it has committed, which is refused for a
+conclusion that is not committed. An add-on that cannot run beside the offer's plan refuses the
+conclusion before anything is written. Before concluding, the application can read what the
+conclusion will end and which add-ons run on, with their lines; where it passes the add-ons the
+customer was shown and the conclusion would end others, it is refused with `CHECKOUT_OFFER_CHANGED`,
+and nothing is written. Where it stops: an answer the application builds itself, without where each
+add-on was weighed, ends each wherever it stands.
 
-_Source:_ #539
+_Source:_ #339
 
 <!-- BEGIN proof -->
 
@@ -914,6 +939,15 @@ _Tested by:_
         - ends nothing, and names what to end once it is committed
         - the caller ends them after the commit, once and only once
         - ending them for a conclusion that was never committed is refused, and nothing ends
+    - an add-on a conclusion includes, moved since the conclusion weighed it
+        - names where it was weighed: the version it is on, and no switch
+        - ${what} before it is ended: runs on, and the conclusion stands
+        - a switch scheduled while the conclusion is checked is weighed under the lock, and the
+          add-on ends
+        - it ends nothing, and so credits nothing: the plan alone is charged
+        - cancelled for a later day and moved before that day is brought forward: runs to its day
+        - on the caller’s transaction, moved before the caller ends them: runs on
+        - concluded again once a store failed, moved before it is ended again: runs on
     - concluding an offer whose contract takes effect later
         - cancels a running add-on it includes for that day, so nothing is lost until then
         - brings one cancelled for a later day forward to that day

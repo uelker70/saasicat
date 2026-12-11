@@ -7184,15 +7184,90 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
   declares `transactions` and `pessimisticLocking`, in "a change of plan written on the caller's
   transaction", and the contract list in "a tenant's contracts are listed on the transaction that
   wrote one, and not beside it".
-- **What does not take the lock**: the runs that make a scheduled change or a retirement's move on
-  its date (`PendingPlanMaterializationService`, `RetirementMoveService`) end the add-ons the plan
-  includes as they find them then (`SC-BUN-084`), and the cancellation or version switch of an
-  add-on takes no lock. The contract of a change, its charges and the take-back where the contract
-  cannot be written follow once the lock is let go, as before.
+- **What does not take the lock**: the cancellation or version switch of an add-on takes no lock.
+  The contract of a change, its charges and the take-back where the contract cannot be written
+  follow once the lock is let go, as before. The runs that make a scheduled change or a retirement's
+  move on its date take the lock as well: [The runs on a date take the lock, and a conclusion ends
+  only what it
+  weighed](#the-runs-on-a-date-take-the-lock-and-a-conclusion-ends-only-what-it-weighed).
 - **Requirement identifiers** you wrote down: `SC-BUN-088` supersedes `SC-BUN-086`, `SC-COMP-024`
   supersedes `SC-COMP-023`, and `SC-CHG-032` is new.
 - **No codemod step**: on which transaction a store of yours writes, and what your page says, are
   yours to write; the constructor arguments need a value only your wiring has.
+
+### The runs on a date take the lock, and a conclusion ends only what it weighed
+
+A tenant on Standard had scheduled Business, which includes DMS, for 1 November, and booked DMS in
+another tab as the run made the change. The run did not see the booking: DMS could run on beside
+Business at 15 a month, and a tenant who moved DMS onto another version as the run ended it lost
+that version. A retirement's move did the same. Now the run that makes a scheduled change,
+`PendingPlanMaterializationService`, and the run that makes a retirement's move,
+`RetirementMoveService`, take the lock on the subscription that an add-on booking and a change the
+tenant asks for take — one tenant at a time, each on a transaction of its own — and write the change
+or the move on it together with the add-ons it ends, each end only on the version read under the
+lock (`SC-BUN-089`, `SC-BUN-090`). A run was shown to nobody, so it refuses nobody: where the
+subscription, the add-ons running or the tenant's contracts running moved between its decision and
+the lock, it decides again, at the moment the change takes effect; where they move before each of
+`BOOKING_ATTEMPTS` decisions, nothing is written, the change stays due with the audit reason
+`subscription-moved`, and the next run makes it. A scheduled change the subscriber has scheduled
+anew or withdrawn since the run found it is not made as found, and the next run makes the one
+scheduled then. What the lock compares includes the whole change the subscription schedules, so a
+change scheduled anew in its rhythm or plan version alone moves it too — for a change the tenant
+asks for, `409 SUBSCRIPTION_CHANGED`. And the conclusion of a checkout offer ends an add-on it
+includes only on the version and with the switch it weighed it on (`SC-MKT-033`): one moved since
+runs on, uncharged, and is answered as not ended.
+
+| before                                                                                                            | after                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the runs that make a scheduled change and a retirement's move                                                     | decided, then written under the lock, one tenant at a time, with the add-ons they end; decided again where what they stood on moved, and left due with the reason `subscription-moved` after `BOOKING_ATTEMPTS` decisions |
+| a run where an add-on cannot be read or ended                                                                     | nothing of the change or the move is written, and it stays due with the reason `add-ons-not-ended`; it is no longer written and then taken back                                                                           |
+| a scheduled change the subscriber schedules anew or withdraws after the run found it                              | not made as found, nothing recorded; the next run makes the change scheduled then                                                                                                                                         |
+| `SCHEDULED_PLAN_CHANGE_FAILED`, `PLAN_VERSION_RETIREMENT_MOVE_FAILED`                                             | `reason` `+ 'subscription-moved'`                                                                                                                                                                                         |
+| `SubscriptionRecord` (`@saasicat/core`)                                                                           | `+ pendingBillingCycle?`, `pendingChangeVersionId?`, each a string or `null`: the rhythm and the plan version of the change scheduled, read by `findByTenantId` and `findByTenantIdLocked`                                |
+| a change or an activation the tenant asks for, while the change scheduled is moved in its rhythm or version alone | `409 SUBSCRIPTION_CHANGED`, nothing written; a booking is decided again                                                                                                                                                   |
+| `new PendingPlanMaterializationService(…)`, `new RetirementMoveService(…)`                                        | a last argument, `BookingLock`, required                                                                                                                                                                                  |
+| `AddOnsAConclusionIncludes.addOns` (`@saasicat/nest/checkout-offer`)                                              | `AddOnAConclusionEnds[]`: `+ readOn?: BookingVersionRead`, where the booking stood as the conclusion weighed it                                                                                                           |
+| `AddOnsToEndWithAConclusion` (`@saasicat/nest/billing`)                                                           | `+ readOn?: ReadonlyMap<string, BookingVersionRead>`, by booking id                                                                                                                                                       |
+| an add-on a conclusion includes, moved onto another version or switch after it was weighed                        | runs on, uncharged, and is answered in `notEnded`; it is no longer ended                                                                                                                                                  |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `SubscriptionRepository` yourself**, put `pendingBillingCycle` and
+   `pendingChangeVersionId` on the record `findByTenantId` and `findByTenantIdLocked` answer, as
+   your store keeps them with the change scheduled, and `null` where nothing is scheduled or the
+   change names no version. Left off, a change the subscriber schedules anew in its rhythm or plan
+   version alone, between a run's decision and its lock, is made as the run found it, and the change
+   scheduled then is lost with it. The compiler does not name a store that leaves them off, since
+   both are optional; the persistence contract does.
+2. **Where you construct `PendingPlanMaterializationService` or `RetirementMoveService` by hand**,
+   pass a `BookingLock` as the last argument. Nest injects it; `TenantBillingModule` provides it.
+3. **Where you conclude a checkout offer on a transaction of your own** and call
+   `endTheAddOnsIncluded`, hand it `addOnsIncluded` as `conclude` answered it. Each add-on in it
+   carries `readOn`, and the end is written only on it; where your code builds that answer itself,
+   or serializes it, keep `readOn` as it was, with `pendingVersionEffectiveAt` a `Date`. An add-on
+   without `readOn` ends wherever it stands.
+4. **Where you read the audit log** of scheduled changes or retirement moves, read
+   `reason: 'subscription-moved'` as a tenant whose subscription, add-ons or contracts kept moving
+   while the run decided: nothing was written, and the next run makes the change.
+
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 in "the record of a
+  subscription carries the whole change it schedules, read locked or not".
+- **A `SubscriptionUsagePort` of your own** that leaves `pendingChangeVersionId` off the record it
+  answers keeps working: the run makes a due change on the version its query found (`SC-CHG-033`).
+  Answer it, as both shipped adapters do, and a change the subscriber schedules anew onto another
+  version alone, after the run found it, is not made on the version found either. The shipped Prisma
+  usage adapter answers the version as the row carries it: on a schema without the column it now
+  answers nothing, where it answered `null`. A change the run leaves because it is no longer
+  scheduled as found is said in its log, so a query and a usage adapter that disagree run after run
+  can be seen.
+- **What does not take the lock**: the runs that move or end an add-on on its date, and the
+  cancellation or version switch of an add-on. The contract of a change or a move, its charges and
+  the write that takes it back where the contract cannot be written follow once the lock is let go:
+  a booking decided in between is decided against the plan that write then takes back.
+- **Requirement identifiers** you wrote down: `SC-BUN-089` supersedes `SC-BUN-088`, `SC-BUN-090`
+  supersedes `SC-BUN-084`, and `SC-MKT-033` supersedes `SC-MKT-032`; `SC-CHG-033` is new.
+- **No codemod step**: what your store puts on a record, the lock your wiring hands over and how
+  your code carries an answer are yours to write.
 
 ## What the codemod leaves to you
 

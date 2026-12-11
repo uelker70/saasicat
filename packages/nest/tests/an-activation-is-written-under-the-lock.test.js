@@ -244,7 +244,7 @@ const anOfferConcluded = async (account) => {
     await concludedFrom(account, CHANGE);
 };
 
-// @requirement SC-BUN-088 — One tenant's bookings, plan changes and offer conclusion are decided in turn
+// @requirement SC-BUN-089 — A tenant's bookings, plan changes, conclusion and runs on a date are made in turn
 describe('an activation and what another tab writes meanwhile', () => {
     test('an offer concluded while the activation was decided: refused as changed, and nothing of it is written', async (t) => {
         const tenant = await aTenant(t, { charged: false, meanwhile: anOfferConcluded });

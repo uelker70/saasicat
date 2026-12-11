@@ -11,6 +11,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { assertBillingCycle } from '@saasicat/core';
 import type {
     BillingCycle,
+    BookingVersionRead,
     BundleRepository,
     BundleVersionRow,
     PlanRepository,
@@ -114,6 +115,13 @@ export interface AddOnsToEndWithAConclusion {
     readonly at: Date;
     /** Now: when a cancellation for that later moment is declared. */
     readonly now: Date;
+    /**
+     * Where each booking stood as the conclusion weighed it, by booking id:
+     * the store ends it only while it still stands there (`whileOn`). One
+     * moved onto another version or switch since was weighed by nobody
+     * against the offer, and runs on. One left out ends wherever it stands.
+     */
+    readonly readOn?: ReadonlyMap<string, BookingVersionRead>;
 }
 
 /** What ending them did, by booking id. */
@@ -414,7 +422,9 @@ export class AddOnsBesideAChangeService {
      * cancelled for it, one cancelled for a later day has that day brought
      * forward where the store can — and one that ends by then already is left
      * as it is, so a second call writes nothing. Nothing is recorded, since no
-     * contract charged them before the offer's, and nothing is credited.
+     * contract charged them before the offer's, and nothing is credited. One
+     * that stands on another version or switch than the conclusion weighed it
+     * on (`asked.readOn`) is not ended.
      *
      * Never throws for a store, and never takes the conclusion back: what is
      * not ended runs on, uncharged since the contract names no line for it,
@@ -431,7 +441,9 @@ export class AddOnsBesideAChangeService {
                 : [];
             for (const id of asked.subscriptionBundleIds) {
                 const booking = bookings.find((one) => one.id === id);
-                const ends = booking !== undefined && (await this.endsBy(booking, asked));
+                const ends =
+                    booking !== undefined &&
+                    (await this.endsBy(booking, asked, asked.readOn?.get(id)));
                 (ends ? ended : notEnded).push(id);
             }
         } catch (error) {
@@ -447,15 +459,20 @@ export class AddOnsBesideAChangeService {
         return { ended, notEnded };
     }
 
-    /** Whether `booking` runs no further than `asked.at`, once ended where it would run on. */
+    /**
+     * Whether `booking` runs no further than `asked.at`, once ended where it
+     * would run on — written only while it stands where `whileOn` says it was
+     * weighed, where that is named.
+     */
     private async endsBy(
         booking: SubscriptionBundleRecord,
         { at, now }: Pick<AddOnsToEndWithAConclusion, 'at' | 'now'>,
+        whileOn: BookingVersionRead | undefined,
     ): Promise<boolean> {
         if (booking.canceledEffectiveAt !== null && booking.canceledEffectiveAt <= at) return true;
         const declared = declaredEndOf(booking);
         if (declared && !canBringForward(this.bookings!, booking)) return false;
-        return endBookingAt(this.bookings!, booking, declared, at, { canceledAt: now });
+        return endBookingAt(this.bookings!, booking, declared, at, { canceledAt: now, whileOn });
     }
 
     private async weigh(

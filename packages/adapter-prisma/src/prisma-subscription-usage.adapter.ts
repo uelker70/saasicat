@@ -187,7 +187,11 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
             pendingPlan: subscription.pendingPlan,
             pendingBillingCycle: subscription.pendingBillingCycle ?? null,
             pendingEffectiveAt: subscription.pendingEffectiveAt,
-            pendingChangeVersionId: subscription.pendingChangeVersionId ?? null,
+            // Passed through as read: a schema may leave the column out, and
+            // "not answered" is not "no version scheduled" — the run that makes
+            // a scheduled change holds the version against its query only
+            // where this record answers it.
+            pendingChangeVersionId: subscription.pendingChangeVersionId,
             pendingAgreement: toContractAgreement(
                 {
                     termsVersion: subscription.pendingTermsVersion,

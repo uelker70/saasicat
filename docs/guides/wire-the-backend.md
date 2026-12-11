@@ -1478,8 +1478,10 @@ whose contract cannot be written stays due, and every later call of
 `PendingPlanMaterializationService.materializeDuePlanChanges` tries it again (`SC-CHG-026`). The
 platform audits it once per change and reason as `SCHEDULED_PLAN_CHANGE_FAILED`, by the actor
 `job:platform:scheduled-plan-changes`, with `reason` `contract-refused` and the contract's code,
-`contract-not-written`, or `add-ons-not-ended` where an add-on the change ends could not be read or
-ended ([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)).
+`contract-not-written`, `add-ons-not-ended` where an add-on the change ends could not be read or
+ended ([An add-on a change or a booking comes to include](#an-add-on-a-change-or-a-booking-comes-to-include)),
+or `subscription-moved` where the tenant's subscription, add-ons or contracts moved before each of
+`BOOKING_ATTEMPTS` decisions (`SC-BUN-089`).
 An activation in onboarding is asked the same before it is written, and stands where only writing
 its contract fails afterwards (`SC-CHG-027`). It is refused with
 `409 SUBSCRIPTION_CONCLUDED_FROM_OFFER`, `params.offerId` and `params.effectiveFrom` naming the offer
@@ -1546,7 +1548,7 @@ a period already paid for it on the invoice of the step:
   something away — on the day it takes effect, once the run makes it (`SC-CHG-031`);
 - a retirement's move onto the replacement on its date (`SC-SUB-054`);
 - a checkout offer concluded for a tenant that has add-ons running, which also names in its contract
-  every add-on running beside it that it does not include (`SC-MKT-032`).
+  every add-on running beside it that it does not include (`SC-MKT-033`).
 
 What holds an add-on whole is the plan and the add-ons that stay, and each of them holds for another
 only what it keeps: the features of the version it runs on at that moment that every version it is
@@ -1711,15 +1713,18 @@ is sent, and the tenant's retirement card says them with the date. What ends is 
 date.
 
 **A concluded offer.** A tenant who booked an add-on in a trial, before any contract, keeps it when
-it concludes a checkout offer. The contract names each add-on running beside the offer that the offer
-does not name itself, after the offer's own lines, priced beside the offer's plan in the booking's
-own rhythm, and its `priceSnapshot` counts them — a monthly add-on beside a yearly offer twelve
-times. One the offer's plan and add-ons hold whole, together with the add-ons that stay, gets no
-line, and ends once the conclusion is committed: at once, or cancelled for the moment the contract
-takes effect where that is later. One cancelled for later is brought forward where your store can.
-Nothing is recorded or credited. An add-on that cannot run beside the offer's plan refuses the
-conclusion with the code a booking gets — `BUNDLE_INCOMPATIBLE_WITH_PLAN`,
-`BUNDLE_NOT_PRICED_FOR_THIS_PLAN` or `BUNDLE_CYCLE_EXCEEDS_PLAN`, 422 — before anything is written.
+it concludes a checkout offer. The contract names each add-on running beside the offer that the
+offer does not name itself, after the offer's own lines, priced beside the offer's plan in the
+booking's own rhythm, and its `priceSnapshot` counts them — a monthly add-on beside a yearly offer
+twelve times. One the offer's plan and add-ons hold whole, together with the add-ons that stay, gets
+no line, and ends once the conclusion is committed: at once, or cancelled for the moment the
+contract takes effect where that is later. One cancelled for later is brought forward where your
+store can. It ends only while it still stands on the version and with the switch the conclusion
+weighed it on, under the lock: one moved onto another version or switch since runs on, uncharged,
+and is answered as `notEnded` (`SC-MKT-033`). Nothing is recorded or credited. An add-on that cannot
+run beside the offer's plan refuses the conclusion with the code a booking gets —
+`BUNDLE_INCOMPATIBLE_WITH_PLAN`, `BUNDLE_NOT_PRICED_FOR_THIS_PLAN` or `BUNDLE_CYCLE_EXCEEDS_PLAN`,
+422 — before anything is written.
 
 `CheckoutOfferService.conclude` answers a `CheckoutOfferConclusion`: the offer and the contract as
 before, `addOnsIncluded` — the bookings it includes, each with what includes it — and `addOnsEnded`,
@@ -1733,10 +1738,13 @@ const conclusion = await checkoutOffers.conclude(offerId, { tenantId, effectiveF
 await checkoutOffers.endTheAddOnsIncluded(conclusion.addOnsIncluded);
 ```
 
-A second call writes nothing and answers the same; a call for a conclusion that was not committed
-throws and ends nothing. Left out, the add-ons run on with no line in the contract, and nothing
-charges them. A tenant that signs up has no add-ons running, so its `addOnsIncluded.addOns` is
-empty.
+Hand `addOnsIncluded` back as `conclude` answered it: each add-on in it carries `readOn`, where its
+booking stood as the conclusion weighed it, and that is what the end is written on. Rebuilt or
+serialized by your code, keep `readOn` as it was, its moment a `Date`; an add-on without one ends
+wherever it stands. A second call writes nothing and answers the same; a call for a conclusion that
+was not committed throws and ends nothing. Left out, the add-ons run on with no line in the
+contract, and nothing charges them. A tenant that signs up has no add-ons running, so its
+`addOnsIncluded.addOns` is empty.
 
 **Concluding again** for the same tenant answers the conclusion that stands, and its
 `addOnsIncluded` names what it includes and has not ended yet, weighed again as the add-ons run
@@ -1761,20 +1769,27 @@ contract. Where one was booked, ended or moved to another version since its chec
 tab, say —, it is refused with `409 CHECKOUT_OFFER_CHANGED` and nothing is written; concluded again,
 its contract names what runs then. It reads them under the lock on the tenant's subscription, which
 an add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding, a change of
-plan or plan version the tenant asks for and the activation at onboarding are written under too,
-each with the ends of the add-ons it holds whole: one that holds the lock is committed, with those
-ends, before the conclusion reads, and one that asks for it waits for the conclusion's commit, reads
-what it wrote, and is decided again — refused where the plan concluded holds the add-on, or written
-and the new contract re-frozen with it. What a write was decided on is read again under the lock:
-the subscription, the add-ons running and the tenant's contracts running, in force or beginning
-later — a conclusion for a subscription that already exists may leave its row as it was and write
-only the contract. A booking whose subscription, running add-ons or running contracts move before
-each of `BOOKING_ATTEMPTS` decisions is refused with `409 SUBSCRIPTION_CHANGED`, and nothing is
-written; the add-ons chosen at onboarding where the subscription is no longer what the activation
-wrote are not booked, and the answer's `warnings` say so. A change of plan or plan version and an
-activation are not decided again, since the page priced them: where any of the three moved since
-their decision, they are refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written
-(`SC-BUN-088`).
+plan or plan version the tenant asks for, the activation at onboarding, and the runs that make a
+scheduled change or a retirement's move on its date are written under too, each with the ends of the
+add-ons it holds whole: one that holds the lock is committed, with those ends, before the conclusion
+reads, and one that asks for it waits for the conclusion's commit, reads what it wrote, and is
+decided again — refused where the plan concluded holds the add-on, or written and the new contract
+re-frozen with it. What a write was decided on is read again under the lock: the subscription, with
+the whole change it has scheduled — plan, rhythm, plan version and moment —, the add-ons running and
+the tenant's contracts running, in force or beginning later — a conclusion for a subscription that
+already exists may leave its row as it was and write only the contract. A booking whose
+subscription, running add-ons or running contracts move before each of `BOOKING_ATTEMPTS` decisions
+is refused with `409 SUBSCRIPTION_CHANGED`, and nothing is written; the add-ons chosen at onboarding
+where the subscription is no longer what the activation wrote are not booked, and the answer's
+`warnings` say so. A change of plan or plan version and an activation are not decided again, since
+the page priced them: where any of the three moved since their decision, they are refused with
+`409 SUBSCRIPTION_CHANGED`, and nothing is written. A run was shown to nobody: it decides the change
+or the move again, at the moment it takes effect, and where the three moved before each of
+`BOOKING_ATTEMPTS` decisions, it writes nothing, leaves it due with the audit reason
+`subscription-moved`, and the next run decides it. A scheduled change the subscriber has scheduled
+anew or withdrawn since the run found it is not made as found; the next run makes the one scheduled
+then (`SC-BUN-089`). Each tenant is a transaction of its own, so a run holds one tenant's row for
+the moment it writes that tenant's change, and no other tenant waits.
 
 **Where something goes wrong.** Where an add-on's cancellation or version moved between what the
 page showed and the step, nothing changes and the route answers `409 SUBSCRIPTION_CHANGED`; the
@@ -1786,7 +1801,7 @@ depends on it:
 - **A plan change, a version switch or the early switch to a retirement's replacement** is written
   on the transaction that holds the lock, with the ends it makes: where an add-on moved or a store
   failed — reading the bookings, recording the ends or ending one —, nothing of it is written, so the
-  plan or the version is as it was (`SC-BUN-088`). Where its contract cannot be written once it has
+  plan or the version is as it was (`SC-BUN-089`). Where its contract cannot be written once it has
   committed, it goes back as described above, and each add-on with it, through
   `restoreCancellation`, and nothing is credited. Where the step cannot be put back, the add-ons stay
   ended and the journal credits them under the contract it writes for it; an add-on your booking
@@ -1803,17 +1818,20 @@ depends on it:
 - **The add-ons chosen at onboarding** are written together under the lock, each with its ends: one
   whose ends cannot all be written is not booked, the others are, and the answer's `warnings` name
   it; where a store fails, none of them is booked. The plan stands either way.
-- **A change scheduled for later, or a retirement's move,** goes back and stays due for the next
-  run, where an add-on cannot be read or ended — then none of them ends — or the contract cannot be
-  written — then those it ended are put back: the tenant keeps the add-on and every feature it
+- **A change scheduled for later, or a retirement's move,** is written on the transaction that holds
+  the lock, with the ends it makes, and stays due for the next run where an add-on cannot be read or
+  ended — then nothing of it is written — or its contract cannot be written once it has committed —
+  then it goes back, and those it ended with it: the tenant keeps the add-on and every feature it
   grants until a later run makes the change with its add-ons and its contract together
-  (`SC-CHG-026`, `SC-SUB-031`). The audit entry — `SCHEDULED_PLAN_CHANGE_FAILED` or
+  (`SC-CHG-026`, `SC-SUB-031`, `SC-BUN-089`). The audit entry — `SCHEDULED_PLAN_CHANGE_FAILED` or
   `PLAN_VERSION_RETIREMENT_MOVE_FAILED` — says `reason: 'add-ons-not-ended'` with the `error` where
-  that was why; a booking another request moved meanwhile is not recorded, and the next run decides
+  that was why, and `reason: 'subscription-moved'` where what it stood on moved before every
+  decision; a booking another request moved meanwhile is not recorded, and the next run decides
   again. A move that fails for any other reason for one subscription is recorded with
   `reason: 'failed'` and the error, and the run moves the others.
-- **A concluded offer** stands: an add-on that cannot be ended runs on with no line in the contract,
-  uncharged, and `addOnsEnded.notEnded` and the server log name it.
+- **A concluded offer** stands: an add-on that cannot be ended — one moved since the conclusion
+  weighed it, or a store that fails — runs on with no line in the contract, uncharged, and
+  `addOnsEnded.notEnded` names it; the server log names a store that failed.
 
 **What your booking store needs.** `cancel` ends an add-on that is not cancelled; for one another
 request cancelled or removed first, it throws `subscriptionBundleAlreadyCancelled` or
@@ -3906,7 +3924,7 @@ booking the tenant moves onto another version, or gives another switch, between 
 its end is not ended: `cancel` and `endNow` write the end only while the booking stands on the
 version and the switch the run read (`whileOn`). Nothing is credited, no contract is written, the
 run neither counts it as failed nor audits it, no end is recorded, and the next run decides afresh
-(`SC-BUN-084`). Where the booking cannot be ended (`add-on-not-ended`), it is not, nothing is
+(`SC-BUN-090`). Where the booking cannot be ended (`add-on-not-ended`), it is not, nothing is
 recorded, and the step stays due; where the contract of its end cannot be written
 (`contract-not-written`, with `ended: true`), the booking is put back and the step stays due; where
 it cannot be put back either, it stays ended, its end recorded, and the charge journal writes the

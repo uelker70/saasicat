@@ -4,6 +4,7 @@
 export type { AddOnAnOfferIncludes } from './add-ons-beside-an-offer.js';
 export {
     CheckoutOfferService,
+    type AddOnAConclusionEnds,
     type AddOnsAConclusionIncludes,
     type AddOnsBesideAnOfferView,
     type CheckoutOfferConclusion,

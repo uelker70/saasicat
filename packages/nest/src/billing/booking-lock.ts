@@ -2,11 +2,12 @@
 // subscription, `SELECT … FOR NO KEY UPDATE` on the installation's transaction
 // runner — the lock `enforceLimit` takes, the one the conclusion of a checkout
 // offer takes before it reads the add-ons running, and the one a change of
-// plan or plan version made on a tenant's request is written under. Whichever
-// comes second waits for the first to commit, and reads what it wrote. A
-// write that only refers to the row, such as a booking or a promo redemption on
-// another connection, does not wait for it; what keeps a booking from slipping
-// past a holder is that every booking takes the lock first.
+// plan or plan version is written under, made on a tenant's request or by the
+// runs that make a scheduled change or a retirement's move on its date.
+// Whichever comes second waits for the first to commit, and reads what it
+// wrote. A write that only refers to the row, such as a booking or a promo
+// redemption on another connection, does not wait for it; what keeps a booking
+// from slipping past a holder is that every booking takes the lock first.
 //
 // A write is decided before the lock and written under it. The decision
 // reads through the application's own ports, which take no transaction; the
@@ -20,12 +21,15 @@
 // that already exists writes its contract under the lock and may leave the
 // subscription row and the bookings as they were: a decision taken before it
 // would otherwise be written beside an agreement it never read. A booking is
-// then decided afresh (`book`); a change of plan or plan version is refused as
-// changed (`writeAsDecided`), since the page priced it and named the add-ons
-// it ends, and a decision taken again could charge or end something nobody was
-// shown. A write that finds something moved once it writes — an add-on it ends
-// that a run moved meanwhile — throws, rolling back with the transaction, and
-// is not decided again: what moved is what the tenant was shown.
+// then decided afresh (`book`); a change of plan or plan version a tenant asks
+// for is refused as changed (`writeAsDecided`), since the page priced it and
+// named the add-ons it ends, and a decision taken again could charge or end
+// something nobody was shown. A change a run makes on its date was shown to
+// nobody at that moment, so it is decided afresh too, at that date; where it
+// never holds still, the run leaves it for its next pass and refuses nobody
+// (`decideUntilItHolds`). A write that finds something moved once it writes —
+// an add-on it ends that a run moved meanwhile — throws, rolling back with the
+// transaction, and is not decided again: what moved is what was decided on.
 //
 // What is written under the lock changes what the tenant holds, so the
 // tenant's cached entitlements are dropped once it commits, never before: a
@@ -64,10 +68,11 @@ export const SUBSCRIPTION_CHANGED = {
 };
 
 /**
- * How often a booking is decided before it is refused as changed. Each
- * attempt that loses had a conclusion, a plan change or another booking of the
- * same tenant committed between its decision and its lock; a third in a row is
- * a tenant whose subscription does not hold still, and the page reads again.
+ * How often a booking, or a change a run makes, is decided before it is given
+ * up. Each attempt that loses had a conclusion, a plan change or another
+ * booking of the same tenant committed between its decision and its lock; a
+ * third in a row is a tenant whose subscription does not hold still: the page
+ * reads again, or the run tries at its next pass.
  */
 export const BOOKING_ATTEMPTS = 3;
 
@@ -162,11 +167,32 @@ export class BookingLock {
         decide: DecideABooking<D>,
         write: WriteABooking<D, R>,
     ): Promise<BookingWrittenUnderTheLock<D, R>> {
-        for (let attempt = 0; attempt < BOOKING_ATTEMPTS; attempt++) {
-            const written = await this.attempt(tenantId, new Date(), decide, write);
-            if (written !== MOVED) return written;
-        }
-        throw new ConflictException(SUBSCRIPTION_CHANGED);
+        const written = await this.untilItHolds(tenantId, () => new Date(), decide, write);
+        if (written === MOVED) throw new ConflictException(SUBSCRIPTION_CHANGED);
+        return written;
+    }
+
+    /**
+     * Decides a change a run makes for `tenantId` and writes it under the
+     * lock on its subscription, as `book` does, with two differences. Every
+     * attempt is decided at `at`, the moment the change takes effect however
+     * late the run comes, so the bookings running and the contracts running
+     * are read at the moment the change reads them. And where what it stood
+     * on moved before each of `BOOKING_ATTEMPTS` locks, this answers null,
+     * nothing written: nobody was shown the change, so nobody is told to look
+     * again, and the run makes it at its next pass. A refusal of the decision
+     * or the write is thrown as it is, and a write that throws rolls back with
+     * the transaction and is not decided again. Once a write commits, the
+     * tenant's cached entitlements are dropped.
+     */
+    async decideUntilItHolds<D, R>(
+        tenantId: string,
+        at: Date,
+        decide: DecideABooking<D>,
+        write: WriteABooking<D, R>,
+    ): Promise<BookingWrittenUnderTheLock<D, R> | null> {
+        const written = await this.untilItHolds(tenantId, () => at, decide, write);
+        return written === MOVED ? null : written;
     }
 
     /**
@@ -188,6 +214,24 @@ export class BookingLock {
         const written = await this.attempt(tenantId, at, decide, write);
         if (written === MOVED) throw new ConflictException(SUBSCRIPTION_CHANGED);
         return written;
+    }
+
+    /**
+     * Decisions at the moment `momentOf` names for each attempt, each written
+     * under the lock where what it stood on held, until one is written, or
+     * `MOVED` after `BOOKING_ATTEMPTS` that were not.
+     */
+    private async untilItHolds<D, R>(
+        tenantId: string,
+        momentOf: () => Date,
+        decide: DecideABooking<D>,
+        write: WriteABooking<D, R>,
+    ): Promise<BookingWrittenUnderTheLock<D, R> | typeof MOVED> {
+        for (let attempt = 0; attempt < BOOKING_ATTEMPTS; attempt++) {
+            const written = await this.attempt(tenantId, momentOf(), decide, write);
+            if (written !== MOVED) return written;
+        }
+        return MOVED;
     }
 
     /**

@@ -34,8 +34,7 @@ the offer's: it answers `409 SUBSCRIPTION_CONCLUDED_FROM_OFFER` with the
 writes nothing. The plan route changes such a plan (`SC-CHG-032`).
 
 The contract of a change, its charges and the take-back where the contract
-cannot be written follow once the lock is let go, as before. The runs that make
-a scheduled change or a retirement's move on its date take no lock yet.
+cannot be written follow once the lock is let go, as before.
 
 - Breaking for a store of your own: `TenantSubscriptionWritePort`'s
   `changePlanImmediate`, `schedulePlanChange` and `applyOnboardingSelection`

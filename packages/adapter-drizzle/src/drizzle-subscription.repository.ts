@@ -148,6 +148,8 @@ export class DrizzleSubscriptionRepository implements SubscriptionRepository {
                 currentPeriodStart: row.currentPeriodStart ?? null,
                 currentPeriodEnd: row.currentPeriodEnd ?? null,
             },
+            pendingBillingCycle: row.pendingBillingCycle ?? null,
+            pendingChangeVersionId: row.pendingChangeVersionId ?? null,
             planVersionId: row.planVersionId,
             planVersion: {
                 planId: planVersion.planId,

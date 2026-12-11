@@ -32,18 +32,14 @@ import {
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import {
     freezeOrPutBack,
-    takeBackPlanChange,
     type ContractOrTakeBackPorts,
     type PlanChangeMade,
     type PlanChangeTerms,
 } from './contract-or-take-back.js';
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { noAddOnsOf, type AddOnsOfAPlanChange } from './add-ons-a-plan-change-ends.js';
-import {
-    CoveredAddOnEndService,
-    endWithTheChange,
-    type EndedBooking,
-} from './end-covered-add-ons.js';
+import { BookingLock, type UnderTheBookingLock } from './booking-lock.js';
+import { CoveredAddOnEndService, type EndedBooking } from './end-covered-add-ons.js';
 import { rhythmTheChangeLandsIn } from './scheduled-change.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 
@@ -73,10 +69,22 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 // decided here, from those running at that moment; what the preview said when
 // the change was scheduled was an announcement. Each end is recorded, the
 // contract of the change names it, and the journal credits a period of it
-// already charged from that moment on the invoice of the change. The change,
-// its add-ons and its contract are one: where an add-on cannot be ended — a
-// booking that moved meanwhile, a store that fails — or the contract cannot be
-// written, the change goes back with every add-on it ended, and stays due.
+// already charged from that moment on the invoice of the change.
+//
+// Each tenant's change is decided before the lock an add-on booking takes on
+// its subscription, and written under it with the ends of its add-ons, on one
+// transaction of that tenant's (`BookingLock.decideUntilItHolds`): an add-on
+// booked or moved onto another version in between is neither left running
+// beside a plan that includes it nor ended on a version nobody decided on.
+// Where the subscription, its add-ons or its contracts moved between the
+// decision and the lock, the change is decided again against what they are
+// now; where they moved before every attempt, it stays due, audited as
+// `subscription-moved`, and the next run decides it. The change, its add-ons
+// and its contract are one: where an add-on cannot be ended — one moved under
+// the lock by a write that takes none, a store that fails — nothing of the
+// change is written and it stays due; where the contract cannot be written
+// once it committed, the change goes back with every add-on it ended, and
+// stays due.
 //
 // The service is opt-in: it is only registered if the consumer provides a
 // `pendingPlanQueryPort`. The cron trigger (timing) is supplied by the
@@ -93,7 +101,41 @@ type ChangeFailure =
           readonly params?: unknown;
       }
     | { readonly reason: 'add-ons-not-ended'; readonly error: string }
+    | { readonly reason: 'subscription-moved' }
     | { readonly reason: 'contract-not-written'; readonly putBack: boolean };
+
+/** A due change as decided before the lock, for the moment it takes effect. */
+interface DueChangeDecided {
+    /** The subscription as read for it; null where no usage port reads it. */
+    readonly read: SubscriptionUsageRecord | null;
+    readonly terms: PlanChangeTerms;
+    readonly write: ImmediatePlanChangeInput;
+    readonly addOns: AddOnsOfAPlanChange;
+}
+
+/**
+ * Thrown where a due change is not made, before or under the lock: with the
+ * failure its audit entry records, or none where it is left due unrecorded.
+ */
+class DueChangeNotMade extends Error {
+    constructor(
+        readonly read: SubscriptionUsageRecord | null,
+        readonly failure: ChangeFailure | null,
+    ) {
+        super('The scheduled change was not made; it stays due.');
+    }
+}
+
+/**
+ * Thrown where something other than the change's add-ons failed — a port the
+ * decision reads, or the store writing the change itself: said in the log, as
+ * any failure of the run, and recorded under no reason that names the add-ons.
+ */
+class FailureOfTheRun extends Error {
+    constructor(readonly error: unknown) {
+        super(String(error));
+    }
+}
 
 @Injectable()
 export class PendingPlanMaterializationService {
@@ -139,6 +181,10 @@ export class PendingPlanMaterializationService {
         private readonly addOns: AddOnsBesideAChangeService | null = null,
         @Inject(CoveredAddOnEndService)
         private readonly addOnEnds: CoveredAddOnEndService | null = null,
+        // The lock each tenant's change is written under, beside its
+        // bookings; the module always provides it.
+        @Inject(BookingLock)
+        private readonly lock: BookingLock,
     ) {}
 
     /**
@@ -194,15 +240,115 @@ export class PendingPlanMaterializationService {
         return { applied };
     }
 
-    /** Applies one due change with its contract, or leaves it due. */
+    /**
+     * Applies one due change with its contract, or leaves it due: decided
+     * before the lock on the subscription, written under it with the add-ons
+     * it ends, and its contract written once that committed.
+     */
     private async apply(
         change: DuePendingPlanChange,
         now: Date,
     ): Promise<'applied' | 'declined' | 'left-due'> {
+        const scheduledFor = scheduledMomentOf(change, now);
+        // The subscription as the last decision read it, which a change given
+        // up after every attempt is recorded with.
+        let lastRead: SubscriptionUsageRecord | null = null;
+        let madeUnderTheLock;
+        try {
+            madeUnderTheLock = await this.lock.decideUntilItHolds(
+                change.tenantId,
+                scheduledFor,
+                async () => {
+                    const decided = await this.decided(change, scheduledFor, now);
+                    lastRead = decided.read;
+                    return decided;
+                },
+                (decided, tx, running) => this.write(change, decided, { tx, running }),
+            );
+        } catch (error) {
+            if (error instanceof FailureOfTheRun) throw error.error;
+            if (error instanceof DueChangeNotMade) {
+                if (error.failure) await this.failed(change, error.read, error.failure);
+                return 'left-due';
+            }
+            // Thrown by the lock itself: its reads of the subscription, the
+            // add-ons running and the contracts running, which the add-ons
+            // the change ends are weighed against, or its commit, which their
+            // ends are written with. The entry carries the error beside the
+            // reason.
+            await this.failed(change, lastRead, {
+                reason: 'add-ons-not-ended',
+                error: String(error),
+            });
+            return 'left-due';
+        }
+        if (!madeUnderTheLock) {
+            await this.failed(change, lastRead, { reason: 'subscription-moved' });
+            return 'left-due';
+        }
+        const { decided, written: ended } = madeUnderTheLock;
+        // A cancellation arrived between the query and the write. Same answer
+        // as the check in the run, reached the other way.
+        if (ended === null) return 'declined';
+        const { read } = decided;
+        if (!read) return 'applied';
+        const ports: ContractOrTakeBackPorts = {
+            contractFreeze: this.contractFreeze,
+            writes: this.subscriptionWrite,
+            entitlements: this.entitlements,
+            logger: this.logger,
+        };
+        const made: PlanChangeMade = {
+            read,
+            wrote: decided.write,
+            boundAfter: versionBoundBy(change, read),
+            what: 'a scheduled plan change',
+        };
+        const outcome = await freezeOrPutBack(ports, change.tenantId, decided.terms, {
+            ...made,
+            putsBackWithIt: () =>
+                this.addOnEnds?.putBack(change.tenantId, ended) ?? Promise.resolve(),
+        });
+        if (outcome.written) return 'applied';
+        await this.failed(change, read, {
+            reason: 'contract-not-written',
+            putBack: outcome.takenBack,
+        });
+        return 'left-due';
+    }
+
+    /**
+     * The decision of `decide`, or what kept it from being made: a port it
+     * reads that failed is a failure of the run, not of the change's add-ons.
+     */
+    private async decided(
+        change: DuePendingPlanChange,
+        scheduledFor: Date,
+        now: Date,
+    ): Promise<DueChangeDecided> {
+        try {
+            return await this.decide(change, scheduledFor, now);
+        } catch (error) {
+            if (error instanceof DueChangeNotMade) throw error;
+            throw new FailureOfTheRun(error);
+        }
+    }
+
+    /**
+     * Decides the due `change` scheduled for `scheduledFor`, before the lock:
+     * the moment it takes effect, the window it opens, what the store writes
+     * and the add-ons it ends then. A change that cannot be made — its
+     * contract refused, its add-ons not read — throws `DueChangeNotMade`.
+     */
+    private async decide(
+        change: DuePendingPlanChange,
+        scheduledFor: Date,
+        now: Date,
+    ): Promise<DueChangeDecided> {
         const cycle = rhythmTheChangeLandsIn(change);
         // Opened in the installation's zone, which the row records with it.
         const timeZone = installationZoneOf(this.settings);
-        const from = await this.takesEffectAt(change, now);
+        const from = await this.takesEffectAt(change.tenantId, scheduledFor, now);
         const period = initialPeriodWindow(from, cycle, timeZone);
         // Read before the write that clears the change: what the subscriber
         // agreed to when they scheduled it, and the row a contract that cannot
@@ -213,7 +359,28 @@ export class PendingPlanMaterializationService {
                 `The scheduled change of tenant ${change.tenantId} is due, and its subscription ` +
                     'could not be read, so nothing could be put back: it stays due.',
             );
-            return 'left-due';
+            throw new DueChangeNotMade(null, null);
+        }
+        // The write is built from the row the run's query found. Where the
+        // subscriber has since scheduled another change, or withdrawn it, that
+        // row is no longer theirs to make: nothing is written, nothing failed,
+        // and the next run reads the change as it is scheduled now. Asked at
+        // every decision; one rescheduled after it and before the lock is
+        // seen where the subscription record the lock compares moved with it,
+        // which carries the plan, the rhythm, the version and the moment of
+        // the change it schedules.
+        const moved = read ? movedSinceQueried(read, change) : [];
+        if (moved.length > 0) {
+            // Said in the log, since nothing else records it: a change left
+            // run after run is a query and a usage adapter that disagree, and
+            // this line is where an operator finds that — with what each of
+            // them says, so neither store has to be asked.
+            this.logger.log(
+                `The scheduled change of tenant ${change.tenantId} is no longer scheduled as ` +
+                    `the run found it (${moved.join('; ')}): left for the next run, which ` +
+                    'reads it as it is scheduled then.',
+            );
+            throw new DueChangeNotMade(read, null);
         }
         // The due change was declined above when the cancellation had landed,
         // so anything reaching here is a subscription still running — with an
@@ -234,15 +401,16 @@ export class PendingPlanMaterializationService {
                 { effectiveFrom: from, cycle, endsAt: terms.endsAt },
             );
         } catch (error) {
-            await this.failed(change, read, refusalOf(error));
-            return 'left-due';
+            throw new DueChangeNotMade(read, refusalOf(error));
         }
         let addOns: AddOnsOfAPlanChange;
         try {
             addOns = await this.addOnsAt(change, read, from, timeZone);
         } catch (error) {
-            await this.failed(change, read, { reason: 'add-ons-not-ended', error: String(error) });
-            return 'left-due';
+            throw new DueChangeNotMade(read, {
+                reason: 'add-ons-not-ended',
+                error: String(error),
+            });
         }
         const write: ImmediatePlanChangeInput = {
             planId: change.pendingPlan,
@@ -260,39 +428,61 @@ export class PendingPlanMaterializationService {
             keepsBoundVersion: (change.pendingChangeVersionId ?? null) === null,
             quotedPlanVersionId: change.pendingChangeVersionId,
         };
-        const result = await this.subscriptionWrite.changePlanImmediate(change.tenantId, write);
-        if (!result.claimed) {
-            // A cancellation arrived between the query and this write. Same
-            // answer as the check in the run, reached the other way.
-            return 'declined';
+        return { read, terms, write, addOns };
+    }
+
+    /**
+     * Writes the change `decided` on the lock's transaction, and ends the
+     * add-ons it includes beside it, each while it stands where it ran as read
+     * under the lock: the bookings ended, or null where the write claimed
+     * nothing and nothing was written. An add-on that moved under the lock, by
+     * a write that takes none, leaves the change due unrecorded, and a store
+     * that fails while ending them leaves it due recorded; either way the
+     * transaction rolls back with the change.
+     */
+    private async write(
+        change: DuePendingPlanChange,
+        decided: DueChangeDecided,
+        lock: UnderTheBookingLock,
+    ): Promise<readonly EndedBooking[] | null> {
+        const { tenantId, pendingPlan: planKey } = change;
+        let result;
+        try {
+            result = await this.subscriptionWrite.changePlanImmediate(
+                tenantId,
+                decided.write,
+                lock.tx,
+            );
+        } catch (error) {
+            throw new FailureOfTheRun(error);
         }
-        this.entitlements.invalidateTenant(change.tenantId);
-        if (!read) return 'applied';
-        const ports: ContractOrTakeBackPorts = {
-            contractFreeze: this.contractFreeze,
-            writes: this.subscriptionWrite,
-            entitlements: this.entitlements,
-            logger: this.logger,
-        };
-        const made: PlanChangeMade = {
-            read,
-            wrote: write,
-            boundAfter: versionBoundBy(change, read),
-            what: 'a scheduled plan change',
-        };
-        const ended = await this.endAddOns(change, read, addOns, from, ports, made);
-        if (ended === 'left-due') return 'left-due';
-        const outcome = await freezeOrPutBack(ports, change.tenantId, terms, {
-            ...made,
-            putsBackWithIt: () =>
-                this.addOnEnds?.putBack(change.tenantId, ended) ?? Promise.resolve(),
-        });
-        if (outcome.written) return 'applied';
-        await this.failed(change, read, {
-            reason: 'contract-not-written',
-            putBack: outcome.takenBack,
-        });
-        return 'left-due';
+        if (!result.claimed) return null;
+        const { read } = decided;
+        if (!read || !this.addOnEnds) return [];
+        try {
+            return await this.addOnEnds.endUnderTheLock(
+                {
+                    tenantId,
+                    subscriptionId: read.id ?? null,
+                    addOns: decided.addOns.addOnsEnding,
+                    at: decided.terms.effectiveFrom,
+                    by:
+                        planKey === read.plan
+                            ? { kind: 'version-switch', planKey }
+                            : { kind: 'plan-change', planKey },
+                    recorded: true,
+                },
+                lock,
+            );
+        } catch (error) {
+            // A booking that moved is decided afresh by the next run, and is
+            // no failure to record.
+            if (error instanceof ConflictException) throw new DueChangeNotMade(read, null);
+            throw new DueChangeNotMade(read, {
+                reason: 'add-ons-not-ended',
+                error: String(error),
+            });
+        }
     }
 
     /**
@@ -317,51 +507,8 @@ export class PendingPlanMaterializationService {
     }
 
     /**
-     * Ends the add-ons `addOns` names at `at`, once the change is written, and
-     * answers the bookings ended — or, where one moved meanwhile or a store
-     * failed, ends none of them, puts the change back, and answers that it
-     * stays due: the next run decides a booking that moved afresh, and a
-     * failure is audited. Where the change cannot be put back, it stands with
-     * every add-on running, and its contract is written next.
-     */
-    private async endAddOns(
-        change: DuePendingPlanChange,
-        read: SubscriptionUsageRecord,
-        addOns: AddOnsOfAPlanChange,
-        at: Date,
-        ports: ContractOrTakeBackPorts,
-        made: PlanChangeMade,
-    ): Promise<readonly EndedBooking[] | 'left-due'> {
-        const planKey = change.pendingPlan;
-        try {
-            return await endWithTheChange(
-                this.addOnEnds,
-                ports,
-                {
-                    tenantId: change.tenantId,
-                    subscriptionId: read.id ?? null,
-                    addOns: addOns.addOnsEnding,
-                    at,
-                    by:
-                        planKey === read.plan
-                            ? { kind: 'version-switch', planKey }
-                            : { kind: 'plan-change', planKey },
-                    recorded: true,
-                },
-                {
-                    what: made.what,
-                    takeBack: () => takeBackPlanChange(ports, change.tenantId, made),
-                },
-            );
-        } catch (error) {
-            if (error instanceof ConflictException) return 'left-due';
-            await this.failed(change, read, { reason: 'add-ons-not-ended', error: String(error) });
-            return 'left-due';
-        }
-    }
-
-    /**
-     * When `change` takes effect: the moment it was scheduled for, however late
+     * When the change of `tenantId` scheduled for `scheduledFor` takes effect:
+     * the moment it was scheduled for (`scheduledMomentOf`), however late
      * the run comes. The window it opens begins there, in the installation's
      * zone, and so does the contract it ends in. That moment is the date the
      * subscriber was shown, and every date shown in advance — when a
@@ -385,29 +532,7 @@ export class PendingPlanMaterializationService {
      * moment, however early — the store reads which contract is live, not
      * which one was.
      */
-    private async takesEffectAt(change: DuePendingPlanChange, now: Date): Promise<Date> {
-        const scheduledFor: unknown = change.pendingEffectiveAt;
-        if (!(scheduledFor instanceof Date) || Number.isNaN(scheduledFor.getTime())) {
-            throw new Error(
-                `The scheduled change of tenant ${change.tenantId} came without the moment it was ` +
-                    'scheduled for: `PendingPlanQueryPort.findDuePendingPlanChanges` returns ' +
-                    '`pendingEffectiveAt` on every change, and the window opens there.',
-            );
-        }
-        const { tenantId } = change;
-        // Only the application's query keeps a change that is not yet due out of
-        // the run. Made anyway, it would switch the plan at once, ahead of the
-        // moment the subscriber agreed to, and open a window that begins in the
-        // future. Refused before anything is written, so the change stays as it
-        // was and the first run at or after its moment makes it.
-        if (scheduledFor.getTime() > now.getTime()) {
-            throw new Error(
-                `The scheduled change of tenant ${tenantId} is scheduled for ` +
-                    `${scheduledFor.toISOString()}, after this run at ${now.toISOString()}: ` +
-                    '`PendingPlanQueryPort.findDuePendingPlanChanges` returns only changes ' +
-                    'that are due, scheduled for the moment of the run or before it.',
-            );
-        }
+    private async takesEffectAt(tenantId: string, scheduledFor: Date, now: Date): Promise<Date> {
         if (!this.contractFreeze) return scheduledFor;
         if (await this.contractFreeze.hasContractInForce(tenantId, momentBefore(scheduledFor))) {
             return scheduledFor;
@@ -515,6 +640,66 @@ function versionBoundBy(
     const named = change.pendingChangeVersionId ?? null;
     if (named !== null) return named;
     return change.pendingPlan === read.plan ? (read.planVersion?.id ?? null) : null;
+}
+
+/**
+ * Where `read` no longer schedules the change the run's query found, each part
+ * the write is built from as the query found it and as it is scheduled now:
+ * the plan, the version, the rhythm and the moment. Empty where it is still
+ * scheduled as found.
+ *
+ * The version is held against the query only where `read` answers it. A usage
+ * adapter may leave `pendingChangeVersionId` off its record, and what it does
+ * not answer cannot say that the version moved: read as "none scheduled", it
+ * would leave every change that names a version unmade, run after run.
+ */
+function movedSinceQueried(read: SubscriptionUsageRecord, change: DuePendingPlanChange): string[] {
+    const moment = (at: Date | null | undefined): string | null => at?.toISOString() ?? null;
+    const parts: ReadonlyArray<readonly [string, string | null, string | null]> = [
+        ['plan', change.pendingPlan, read.pendingPlan],
+        [
+            'version',
+            change.pendingChangeVersionId ?? null,
+            read.pendingChangeVersionId === undefined
+                ? (change.pendingChangeVersionId ?? null)
+                : read.pendingChangeVersionId,
+        ],
+        ['rhythm', change.pendingBillingCycle ?? null, read.pendingBillingCycle ?? null],
+        ['moment', moment(change.pendingEffectiveAt), moment(read.pendingEffectiveAt)],
+    ];
+    return parts
+        .filter(([, found, now]) => found !== now)
+        .map(([part, found, now]) => `${part}: found ${found ?? 'none'}, now ${now ?? 'none'}`);
+}
+
+/**
+ * The moment `change` was scheduled for, which the run reads its add-ons and
+ * contracts at, or a refusal, thrown before anything is read or written: a
+ * change that came without it, or one not yet due at `now`.
+ */
+function scheduledMomentOf(change: DuePendingPlanChange, now: Date): Date {
+    const scheduledFor: unknown = change.pendingEffectiveAt;
+    if (!(scheduledFor instanceof Date) || Number.isNaN(scheduledFor.getTime())) {
+        throw new Error(
+            `The scheduled change of tenant ${change.tenantId} came without the moment it was ` +
+                'scheduled for: `PendingPlanQueryPort.findDuePendingPlanChanges` returns ' +
+                '`pendingEffectiveAt` on every change, and the window opens there.',
+        );
+    }
+    // Only the application's query keeps a change that is not yet due out of
+    // the run. Made anyway, it would switch the plan at once, ahead of the
+    // moment the subscriber agreed to, and open a window that begins in the
+    // future. Refused before anything is written, so the change stays as it
+    // was and the first run at or after its moment makes it.
+    if (scheduledFor.getTime() > now.getTime()) {
+        throw new Error(
+            `The scheduled change of tenant ${change.tenantId} is scheduled for ` +
+                `${scheduledFor.toISOString()}, after this run at ${now.toISOString()}: ` +
+                '`PendingPlanQueryPort.findDuePendingPlanChanges` returns only changes ' +
+                'that are due, scheduled for the moment of the run or before it.',
+        );
+    }
+    return scheduledFor;
 }
 
 /**

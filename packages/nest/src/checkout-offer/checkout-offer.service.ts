@@ -23,6 +23,7 @@ import {
 } from '@nestjs/common';
 import type {
     AddOnsOfAChangeView,
+    BookingVersionRead,
     BundleRepository,
     BundleVersionRow,
     SubscriptionBundleRepository,
@@ -124,7 +125,20 @@ export interface AddOnsAConclusionIncludes {
      */
     readonly effectiveFrom: Date;
     /** Each booking, by name, with what includes it; empty where none is included. */
-    readonly addOns: readonly AddOnAnOfferIncludes[];
+    readonly addOns: readonly AddOnAConclusionEnds[];
+}
+
+/** A running add-on a conclusion ends, and where its booking stood as the conclusion weighed it. */
+export interface AddOnAConclusionEnds extends AddOnAnOfferIncludes {
+    /**
+     * The version the booking was on, and the switch it had scheduled, as the
+     * conclusion weighed it against the offer — under the lock on the
+     * subscription, or, for a conclusion that stands already, as read again.
+     * It ends only while it still stands there: one moved onto another
+     * version or switch since was weighed by nobody against the offer, and
+     * runs on. Left out, it ends wherever it stands.
+     */
+    readonly readOn?: BookingVersionRead;
 }
 
 /**
@@ -201,10 +215,14 @@ export type ConcludeCheckoutOfferWithin = (
     concluded: ConcludedCheckoutOffer,
 ) => Promise<void>;
 
-/** A conclusion, and the end of the tenant it took back, where it took one back. */
+/**
+ * A conclusion, the end of the tenant it took back, where it took one back,
+ * and the add-ons running beside it as it weighed them under the lock.
+ */
 interface ConcludedTakingBack {
     readonly concluded: ConcludedCheckoutOffer;
     readonly takenBack: SubscriptionEnd | null;
+    readonly weighedUnderTheLock: WeighedBeside;
 }
 
 @Injectable()
@@ -617,7 +635,7 @@ export class CheckoutOfferService {
             if (within) await within(tx, concluded);
             if (takenBack) await this.assertStartedAgain(id, tenantId, now, tx);
             if (handedOver) await this.promoCodes?.releaseCheckoutHold(id, tx);
-            return { concluded, takenBack };
+            return { concluded, takenBack, weighedUnderTheLock: again };
         };
         let outcome: ConcludedTakingBack;
         try {
@@ -643,7 +661,7 @@ export class CheckoutOfferService {
             }
             throw error;
         }
-        const { concluded, takenBack } = outcome;
+        const { concluded, takenBack, weighedUnderTheLock } = outcome;
         if (takenBack) {
             await this.returns?.auditReturnThroughOffer(tenantId, takenBack, {
                 offerId: id,
@@ -653,7 +671,10 @@ export class CheckoutOfferService {
                 planVersionId: concluded.offer.planVersionId,
             });
         }
-        const addOnsIncluded = { ...this.includedBy(concluded, contractOptions), addOns: ending };
+        const addOnsIncluded = {
+            ...this.includedBy(concluded, contractOptions),
+            addOns: readOnAsWeighed(weighedUnderTheLock.ending, weighedUnderTheLock.running),
+        };
         // After the commit, never before: ended ahead of a conclusion that is
         // then undone, the add-ons would be gone without the contract that
         // includes them. On the caller's transaction that commit is the
@@ -712,7 +733,7 @@ export class CheckoutOfferService {
         );
         return {
             ...this.includedBy({ offer, contract }, contract),
-            addOns: ending,
+            addOns: readOnAsWeighed(ending, running),
         };
     }
 
@@ -732,8 +753,10 @@ export class CheckoutOfferService {
      * names them.
      *
      * A second call writes nothing and answers the same. A booking that moved
-     * meanwhile, or a store that fails, leaves the add-on running with no line
-     * in the contract, uncharged, and the answer names it. Throws only for a
+     * since the conclusion weighed it — cancelled, removed, or onto another
+     * version or switch than its `readOn` — or a store that fails, leaves the
+     * add-on running with no line in the contract, uncharged, and the answer
+     * names it. Throws only for a
      * conclusion that is not committed for that tenant, ending nothing.
      */
     async endTheAddOnsIncluded(
@@ -756,12 +779,17 @@ export class CheckoutOfferService {
         if (!this.addOnsBeside || !subscription?.id || !stillBinds(standing.contract, now)) {
             return { ended: [], notEnded: ids };
         }
+        const readOn = new Map<string, BookingVersionRead>();
+        for (const addOn of included.addOns) {
+            if (addOn.readOn) readOn.set(addOn.subscriptionBundleId, addOn.readOn);
+        }
         return this.addOnsBeside.endWithAConclusion({
             tenantId: included.tenantId,
             subscriptionId: subscription.id,
             subscriptionBundleIds: ids,
             at: laterOf(now, included.effectiveFrom),
             now,
+            readOn,
         });
     }
 
@@ -1154,6 +1182,27 @@ function stillBinds(contract: SubscriptionContractRecord, now: Date): boolean {
         ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES.includes(contract.status) &&
         (contract.effectiveUntil === null || contract.effectiveUntil > now)
     );
+}
+
+/**
+ * The add-ons `ending`, each with the version its booking was on and the
+ * switch it had scheduled, as `running` read them where they were weighed.
+ */
+function readOnAsWeighed(
+    ending: readonly AddOnAnOfferIncludes[],
+    running: readonly BookedAddOn[],
+): AddOnAConclusionEnds[] {
+    const readOf = new Map(
+        running.map(({ booking }): [string, BookingVersionRead] => [
+            booking.id,
+            {
+                bundleVersionId: booking.bundleVersionId,
+                pendingBundleVersionId: booking.pendingBundleVersionId,
+                pendingVersionEffectiveAt: booking.pendingVersionEffectiveAt,
+            },
+        ]),
+    );
+    return ending.map((addOn) => ({ ...addOn, readOn: readOf.get(addOn.subscriptionBundleId) }));
 }
 
 /** The later of two moments. */
