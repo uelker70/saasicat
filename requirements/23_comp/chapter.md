@@ -832,6 +832,10 @@ _Tested by:_
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
     - PrismaSubscriptionUsageAdapter
         - maps the canonical subscription to the tenant billing display form
+        - the version of a scheduled change › a schema without the column answers nothing, not "none
+          scheduled"
+        - the version of a scheduled change › a change that names no version answers null
+        - the version of a scheduled change › a change that names a version answers it
         - lists the subscriptions on earlier versions of a plan, each with its tenant, in two reads
         - finds a plan stored by row id through its key, and a key no plan has lists nobody
     - PrismaPlanVersionRepository
@@ -1181,6 +1185,10 @@ _Tested by:_
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
     - PrismaSubscriptionUsageAdapter
         - maps the canonical subscription to the tenant billing display form
+        - the version of a scheduled change › a schema without the column answers nothing, not "none
+          scheduled"
+        - the version of a scheduled change › a change that names no version answers null
+        - the version of a scheduled change › a change that names a version answers it
         - lists the subscriptions on earlier versions of a plan, each with its tenant, in two reads
         - finds a plan stored by row id through its key, and a key no plan has lists nobody
     - PrismaPlanVersionRepository

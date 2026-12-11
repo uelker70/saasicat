@@ -1383,6 +1383,12 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/adapter-prisma/tests/prisma-adapters.test.js`
+    - PrismaSubscriptionUsageAdapter
+        - the version of a scheduled change › a schema without the column answers nothing, not "none
+          scheduled"
+        - the version of a scheduled change › a change that names no version answers null
+        - the version of a scheduled change › a change that names a version answers it
 - `packages/nest/tests/a-scheduled-change-is-made-under-the-lock.test.js`
     - a usage adapter that does not answer the version of a scheduled change
         - a change that names a version is made, on the version the run found

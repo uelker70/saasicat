@@ -3887,9 +3887,13 @@ _Tested by:_
         - where the write claims nothing, nothing is written and nothing is recorded
         - where the contract cannot be written once the change committed, the change and DMS go
           back, and it stays due
+        - where a port the decision reads fails, the run logs it, the change stays due, and no entry
+          names the add-ons
     - a change the subscriber schedules anew while the run makes it
         - scheduled for another plan once the run found it is not made as found; the next run makes
           the one scheduled now
+        - a change left as no longer scheduled as found is said in the log, which nothing else
+          records
         - scheduled in another rhythm once the run found it is not made in the rhythm found
         - withdrawn once the run found it is not made, and the next run finds nothing due
         - scheduled for another plan while the run decides is read under the lock, and is not made
@@ -10104,6 +10108,12 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/adapter-prisma/tests/prisma-adapters.test.js`
+    - PrismaSubscriptionUsageAdapter
+        - the version of a scheduled change › a schema without the column answers nothing, not "none
+          scheduled"
+        - the version of a scheduled change › a change that names no version answers null
+        - the version of a scheduled change › a change that names a version answers it
 - `packages/nest/tests/a-scheduled-change-is-made-under-the-lock.test.js`
     - a usage adapter that does not answer the version of a scheduled change
         - a change that names a version is made, on the version the run found
@@ -33254,6 +33264,10 @@ _Tested by:_
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
     - PrismaSubscriptionUsageAdapter
         - maps the canonical subscription to the tenant billing display form
+        - the version of a scheduled change › a schema without the column answers nothing, not "none
+          scheduled"
+        - the version of a scheduled change › a change that names no version answers null
+        - the version of a scheduled change › a change that names a version answers it
         - lists the subscriptions on earlier versions of a plan, each with its tenant, in two reads
         - finds a plan stored by row id through its key, and a key no plan has lists nobody
     - PrismaPlanVersionRepository
@@ -33603,6 +33617,10 @@ _Tested by:_
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
     - PrismaSubscriptionUsageAdapter
         - maps the canonical subscription to the tenant billing display form
+        - the version of a scheduled change › a schema without the column answers nothing, not "none
+          scheduled"
+        - the version of a scheduled change › a change that names no version answers null
+        - the version of a scheduled change › a change that names a version answers it
         - lists the subscriptions on earlier versions of a plan, each with its tenant, in two reads
         - finds a plan stored by row id through its key, and a key no plan has lists nobody
     - PrismaPlanVersionRepository

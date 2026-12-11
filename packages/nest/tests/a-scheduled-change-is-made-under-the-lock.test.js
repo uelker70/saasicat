@@ -18,6 +18,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 
 import { BOOKING_ATTEMPTS, BookingLock } from '../dist/billing/index.js';
 import { utc } from './helpers/charge-journal.js';
@@ -278,6 +279,22 @@ describe('a scheduled change the run cannot write stays due, with nothing of it 
             ['SCHEDULED_PLAN_CHANGE_FAILED', 'contract-not-written', true],
         );
     });
+
+    test('where a port the decision reads fails, the run logs it, the change stays due, and no entry names the add-ons', async (t) => {
+        const logged = t.mock.method(Logger.prototype, 'error', () => {});
+        const tenant = await aTenant(t, {
+            asTheRunReadsIt: () => {
+                throw new Error('the usage store is down');
+            },
+        });
+        tenant.schedule('BUSINESS');
+
+        assert.deepEqual(await tenant.run(), { applied: 0 });
+
+        nothingWritten(tenant);
+        assert.equal(tenant.account.subscription.pendingPlan, 'BUSINESS');
+        assert.match(String(logged.mock.calls.at(-1).arguments[0]), /the usage store is down/);
+    });
 });
 
 /** Schedules `plan` in `cycle` for 1 December instead, as the subscriber does in another tab. */
@@ -324,6 +341,24 @@ describe('a change the subscriber schedules anew while the run makes it', () => 
         assert.deepEqual(await tenant.run(LATER), { applied: 1 });
 
         assert.equal(tenant.account.subscription.plan, 'STANDARD_PLUS');
+    });
+
+    test('a change left as no longer scheduled as found is said in the log, which nothing else records', async (t) => {
+        const logged = t.mock.method(Logger.prototype, 'log', () => {});
+        const tenant = await aTenant(t, {
+            whileTheRunQueries: (account) => scheduleAnew(account, 'STANDARD_PLUS'),
+        });
+        tenant.schedule('BUSINESS');
+
+        await tenant.run();
+
+        assert.deepEqual(
+            logged.mock.calls.map((call) => String(call.arguments[0])),
+            [
+                'The scheduled change of tenant t1 to BUSINESS is no longer scheduled as the run ' +
+                    'found it: left for the next run, which reads it as it is scheduled then.',
+            ],
+        );
     });
 
     test('scheduled in another rhythm once the run found it is not made in the rhythm found', async (t) => {

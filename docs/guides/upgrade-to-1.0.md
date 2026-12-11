@@ -7255,7 +7255,11 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
 - **A `SubscriptionUsagePort` of your own** that leaves `pendingChangeVersionId` off the record it
   answers keeps working: the run makes a due change on the version its query found (`SC-CHG-033`).
   Answer it, as both shipped adapters do, and a change the subscriber schedules anew onto another
-  version alone, after the run found it, is not made on the version found either.
+  version alone, after the run found it, is not made on the version found either. The shipped Prisma
+  usage adapter answers the version as the row carries it: on a schema without the column it now
+  answers nothing, where it answered `null`. A change the run leaves because it is no longer
+  scheduled as found is said in its log, so a query and a usage adapter that disagree run after run
+  can be seen.
 - **What does not take the lock**: the runs that move or end an add-on on its date, and the
   cancellation or version switch of an add-on. The contract of a change or a move, its charges and
   the write that takes it back where the contract cannot be written follow once the lock is let go:

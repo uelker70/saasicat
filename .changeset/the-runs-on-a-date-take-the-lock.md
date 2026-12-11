@@ -43,7 +43,10 @@ moved since runs on, uncharged, and is answered in `notEnded`.
 - For a `SubscriptionUsagePort` of your own that leaves `pendingChangeVersionId`
   off its record: the run makes a due change on the version its query found
   (`SC-CHG-033`); answer it, and a change scheduled anew onto another version
-  alone, after the run found it, is not made on the version found.
+  alone, after the run found it, is not made on the version found. The shipped
+  Prisma usage adapter answers the version as the row carries it — on a schema
+  without the column, nothing, where it answered `null`. A change left because
+  it is no longer scheduled as found is said in the run's log.
 - Breaking for hand wiring: `PendingPlanMaterializationService` and
   `RetirementMoveService` take a `BookingLock`, required, as their last
   argument; `TenantBillingModule` provides it.

@@ -541,6 +541,29 @@ describe('PrismaSubscriptionUsageAdapter', () => {
         assert.equal(await new PrismaSubscriptionUsageAdapter(p).findForTenant('missing'), null);
     });
 
+    // @requirement SC-CHG-033 — A scheduled change is made where the usage adapter does not answer its version
+    describe('the version of a scheduled change', () => {
+        const versionRead = async (row) => {
+            const p = fakePrisma();
+            p.state.subscriptionsByTenant.set('t1', subscriptionRow(row));
+            p.state.planVersionsById.set('pv-1', planVersionRow());
+            const usage = await new PrismaSubscriptionUsageAdapter(p).findForTenant('t1');
+            return usage.pendingChangeVersionId;
+        };
+
+        test('a schema without the column answers nothing, not "none scheduled"', async () => {
+            assert.equal(await versionRead({}), undefined);
+        });
+
+        test('a change that names no version answers null', async () => {
+            assert.equal(await versionRead({ pendingChangeVersionId: null }), null);
+        });
+
+        test('a change that names a version answers it', async () => {
+            assert.equal(await versionRead({ pendingChangeVersionId: 'pv-2' }), 'pv-2');
+        });
+    });
+
     /**
      * A client that answers the reads a cross-tenant list makes and records
      * them: the plan's earlier versions, and the subscriptions on them.

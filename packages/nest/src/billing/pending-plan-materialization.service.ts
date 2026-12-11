@@ -126,8 +126,12 @@ class DueChangeNotMade extends Error {
     }
 }
 
-/** Thrown where the store failed to write the change itself: said in the log, as any failure of the run. */
-class ChangeNotWritten extends Error {
+/**
+ * Thrown where something other than the change's add-ons failed — a port the
+ * decision reads, or the store writing the change itself: said in the log, as
+ * any failure of the run, and recorded under no reason that names the add-ons.
+ */
+class FailureOfTheRun extends Error {
     constructor(readonly error: unknown) {
         super(String(error));
     }
@@ -255,21 +259,23 @@ export class PendingPlanMaterializationService {
                 change.tenantId,
                 scheduledFor,
                 async () => {
-                    const decided = await this.decide(change, scheduledFor, now);
+                    const decided = await this.decided(change, scheduledFor, now);
                     lastRead = decided.read;
                     return decided;
                 },
                 (decided, tx, running) => this.write(change, decided, { tx, running }),
             );
         } catch (error) {
-            if (error instanceof ChangeNotWritten) throw error.error;
+            if (error instanceof FailureOfTheRun) throw error.error;
             if (error instanceof DueChangeNotMade) {
                 if (error.failure) await this.failed(change, error.read, error.failure);
                 return 'left-due';
             }
-            // Thrown by the lock's own reads, before any decision: the
-            // subscription, the add-ons running and the contracts running,
-            // which the add-ons the change ends are weighed against.
+            // Thrown by the lock itself: its reads of the subscription, the
+            // add-ons running and the contracts running, which the add-ons
+            // the change ends are weighed against, or its commit, which their
+            // ends are written with. The entry carries the error beside the
+            // reason.
             await this.failed(change, lastRead, {
                 reason: 'add-ons-not-ended',
                 error: String(error),
@@ -312,6 +318,23 @@ export class PendingPlanMaterializationService {
     }
 
     /**
+     * The decision of `decide`, or what kept it from being made: a port it
+     * reads that failed is a failure of the run, not of the change's add-ons.
+     */
+    private async decided(
+        change: DuePendingPlanChange,
+        scheduledFor: Date,
+        now: Date,
+    ): Promise<DueChangeDecided> {
+        try {
+            return await this.decide(change, scheduledFor, now);
+        } catch (error) {
+            if (error instanceof DueChangeNotMade) throw error;
+            throw new FailureOfTheRun(error);
+        }
+    }
+
+    /**
      * Decides the due `change` scheduled for `scheduledFor`, before the lock:
      * the moment it takes effect, the window it opens, what the store writes
      * and the add-ons it ends then. A change that cannot be made — its
@@ -346,7 +369,17 @@ export class PendingPlanMaterializationService {
         // seen where the subscription record the lock compares moved with it,
         // which carries the plan, the rhythm, the version and the moment of
         // the change it schedules.
-        if (read && !isScheduledAsQueried(read, change)) throw new DueChangeNotMade(read, null);
+        if (read && !isScheduledAsQueried(read, change)) {
+            // Said in the log, since nothing else records it: a change left
+            // run after run is a query and a usage adapter that disagree, and
+            // this line is where an operator finds that.
+            this.logger.log(
+                `The scheduled change of tenant ${change.tenantId} to ${change.pendingPlan} is ` +
+                    'no longer scheduled as the run found it: left for the next run, which ' +
+                    'reads it as it is scheduled then.',
+            );
+            throw new DueChangeNotMade(read, null);
+        }
         // The due change was declined above when the cancellation had landed,
         // so anything reaching here is a subscription still running — with an
         // ending the contract has to carry.
@@ -419,7 +452,7 @@ export class PendingPlanMaterializationService {
                 lock.tx,
             );
         } catch (error) {
-            throw new ChangeNotWritten(error);
+            throw new FailureOfTheRun(error);
         }
         if (!result.claimed) return null;
         const { read } = decided;
