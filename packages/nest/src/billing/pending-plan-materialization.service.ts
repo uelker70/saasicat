@@ -369,13 +369,15 @@ export class PendingPlanMaterializationService {
         // seen where the subscription record the lock compares moved with it,
         // which carries the plan, the rhythm, the version and the moment of
         // the change it schedules.
-        if (read && !isScheduledAsQueried(read, change)) {
+        const moved = read ? movedSinceQueried(read, change) : [];
+        if (moved.length > 0) {
             // Said in the log, since nothing else records it: a change left
             // run after run is a query and a usage adapter that disagree, and
-            // this line is where an operator finds that.
+            // this line is where an operator finds that — with what each of
+            // them says, so neither store has to be asked.
             this.logger.log(
-                `The scheduled change of tenant ${change.tenantId} to ${change.pendingPlan} is ` +
-                    'no longer scheduled as the run found it: left for the next run, which ' +
+                `The scheduled change of tenant ${change.tenantId} is no longer scheduled as ` +
+                    `the run found it (${moved.join('; ')}): left for the next run, which ` +
                     'reads it as it is scheduled then.',
             );
             throw new DueChangeNotMade(read, null);
@@ -641,28 +643,33 @@ function versionBoundBy(
 }
 
 /**
- * Whether `read` still schedules the change the run's query found: the plan,
- * the version, the rhythm and the moment every part of the write is built
- * from.
+ * Where `read` no longer schedules the change the run's query found, each part
+ * the write is built from as the query found it and as it is scheduled now:
+ * the plan, the version, the rhythm and the moment. Empty where it is still
+ * scheduled as found.
  *
  * The version is held against the query only where `read` answers it. A usage
  * adapter may leave `pendingChangeVersionId` off its record, and what it does
  * not answer cannot say that the version moved: read as "none scheduled", it
  * would leave every change that names a version unmade, run after run.
  */
-function isScheduledAsQueried(
-    read: SubscriptionUsageRecord,
-    change: DuePendingPlanChange,
-): boolean {
-    const versionAsQueried =
-        read.pendingChangeVersionId === undefined ||
-        read.pendingChangeVersionId === (change.pendingChangeVersionId ?? null);
-    return (
-        read.pendingPlan === change.pendingPlan &&
-        versionAsQueried &&
-        (read.pendingBillingCycle ?? null) === (change.pendingBillingCycle ?? null) &&
-        read.pendingEffectiveAt?.getTime() === change.pendingEffectiveAt.getTime()
-    );
+function movedSinceQueried(read: SubscriptionUsageRecord, change: DuePendingPlanChange): string[] {
+    const moment = (at: Date | null | undefined): string | null => at?.toISOString() ?? null;
+    const parts: ReadonlyArray<readonly [string, string | null, string | null]> = [
+        ['plan', change.pendingPlan, read.pendingPlan],
+        [
+            'version',
+            change.pendingChangeVersionId ?? null,
+            read.pendingChangeVersionId === undefined
+                ? (change.pendingChangeVersionId ?? null)
+                : read.pendingChangeVersionId,
+        ],
+        ['rhythm', change.pendingBillingCycle ?? null, read.pendingBillingCycle ?? null],
+        ['moment', moment(change.pendingEffectiveAt), moment(read.pendingEffectiveAt)],
+    ];
+    return parts
+        .filter(([, found, now]) => found !== now)
+        .map(([part, found, now]) => `${part}: found ${found ?? 'none'}, now ${now ?? 'none'}`);
 }
 
 /**

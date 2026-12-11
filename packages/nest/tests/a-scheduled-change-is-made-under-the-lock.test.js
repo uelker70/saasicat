@@ -343,7 +343,7 @@ describe('a change the subscriber schedules anew while the run makes it', () => 
         assert.equal(tenant.account.subscription.plan, 'STANDARD_PLUS');
     });
 
-    test('a change left as no longer scheduled as found is said in the log, which nothing else records', async (t) => {
+    test('a change left as no longer scheduled as found is said in the log, with what was found and what is scheduled now', async (t) => {
         const logged = t.mock.method(Logger.prototype, 'log', () => {});
         const tenant = await aTenant(t, {
             whileTheRunQueries: (account) => scheduleAnew(account, 'STANDARD_PLUS'),
@@ -355,8 +355,9 @@ describe('a change the subscriber schedules anew while the run makes it', () => 
         assert.deepEqual(
             logged.mock.calls.map((call) => String(call.arguments[0])),
             [
-                'The scheduled change of tenant t1 to BUSINESS is no longer scheduled as the run ' +
-                    'found it: left for the next run, which reads it as it is scheduled then.',
+                'The scheduled change of tenant t1 is no longer scheduled as the run found it ' +
+                    '(plan: found BUSINESS, now STANDARD_PLUS): left for the next run, which ' +
+                    'reads it as it is scheduled then.',
             ],
         );
     });

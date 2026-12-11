@@ -3892,8 +3892,8 @@ _Tested by:_
     - a change the subscriber schedules anew while the run makes it
         - scheduled for another plan once the run found it is not made as found; the next run makes
           the one scheduled now
-        - a change left as no longer scheduled as found is said in the log, which nothing else
-          records
+        - a change left as no longer scheduled as found is said in the log, with what was found and
+          what is scheduled now
         - scheduled in another rhythm once the run found it is not made in the rhythm found
         - withdrawn once the run found it is not made, and the next run finds nothing due
         - scheduled for another plan while the run decides is read under the lock, and is not made
