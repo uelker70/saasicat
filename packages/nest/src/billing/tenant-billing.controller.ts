@@ -66,6 +66,7 @@ import {
 } from './tenant-billing.tokens.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
+import { recordChargesBefore } from './charges/record-charges-before.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import {
     SELF_SERVICE_BLOCKED_PLANS_TOKEN,
@@ -621,10 +622,24 @@ export class TenantBillingController {
         const { decided, written } = await this.bookingLock.writeAsDecided(
             tenantId,
             new Date(),
-            (at) =>
-                decidePlanChange(this.planDeciders(), dto, tenantId, at, (preview) =>
-                    this.previewHandedOut(req, preview),
-                ),
+            async (at) => {
+                const decision = await decidePlanChange(
+                    this.planDeciders(),
+                    dto,
+                    tenantId,
+                    at,
+                    (preview) => this.previewHandedOut(req, preview),
+                );
+                // Once nothing refuses the change, and only where it opens a
+                // window: one scheduled, or made in the window that runs,
+                // leaves every period where the journal finds it. Where the
+                // journal writes a contract the account lacked, the lock reads
+                // that as a move and the change is refused as changed, once.
+                if (decision.now?.change.periodStart) {
+                    await recordChargesBefore(this.charges, tenantId, at);
+                }
+                return decision;
+            },
             async (decision, tx, running) => {
                 const { sub, at, now } = decision;
                 // A subscription gone or a plan version retired since the
@@ -789,7 +804,17 @@ export class TenantBillingController {
         const { decided, written } = await this.bookingLock.writeAsDecided(
             tenantId,
             new Date(),
-            (at) => decideActivation(this.activationDeciders(), dto, tenantId, at, zone),
+            async (at) => {
+                const decision = await decideActivation(
+                    this.activationDeciders(),
+                    dto,
+                    tenantId,
+                    at,
+                    zone,
+                );
+                if (decision.period) await this.chargedBeforeAnActivation(tenantId, at);
+                return decision;
+            },
             async (decision, tx, running) => ({
                 ...(await this.writeActivation(tenantId, dto, decision, zone, userEmail, tx)),
                 // The add-ons the plan includes end with it, on its
@@ -912,6 +937,23 @@ export class TenantBillingController {
             promoRedemption,
             warnings,
         };
+    }
+
+    /**
+     * Charges what the periods before an activation at `at` owe, as before any
+     * change that opens a window, but logged where it fails: before a first
+     * activation nothing is owed, and nobody is kept from starting by a journal
+     * that is down.
+     */
+    private async chargedBeforeAnActivation(tenantId: string, at: Date): Promise<void> {
+        try {
+            await recordChargesBefore(this.charges, tenantId, at);
+        } catch (error) {
+            this.logger.error(
+                `Recording the charges before an activation failed (tenant ${tenantId}): ` +
+                    String(error),
+            );
+        }
     }
 
     /** What an activation is decided over (`decideActivation`). */

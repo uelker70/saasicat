@@ -29,6 +29,9 @@ import {
     type DuePendingPlanChange,
     type PendingPlanQueryPort,
 } from './tenant-billing.tokens.js';
+import { recordChargesAfter } from './charges/record-charges-after.js';
+import { recordChargesBefore } from './charges/record-charges-before.js';
+import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import {
     freezeOrPutBack,
@@ -85,6 +88,10 @@ import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 // change is written and it stays due; where the contract cannot be written
 // once it committed, the change goes back with every add-on it ended, and
 // stays due.
+//
+// The run moves the subscription's window, so it keeps the account around it
+// as a renewal job does: what the window that ends still owes is charged
+// before the change, and the change itself once it is made.
 //
 // The service is opt-in: it is only registered if the consumer provides a
 // `pendingPlanQueryPort`. The cron trigger (timing) is supplied by the
@@ -185,6 +192,10 @@ export class PendingPlanMaterializationService {
         // bookings; the module always provides it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
+        // Present where a charge journal is configured.
+        @Optional()
+        @Inject(SubscriberChargeService)
+        private readonly charges: SubscriberChargeService | null = null,
     ) {}
 
     /**
@@ -250,6 +261,9 @@ export class PendingPlanMaterializationService {
         now: Date,
     ): Promise<'applied' | 'declined' | 'left-due'> {
         const scheduledFor = scheduledMomentOf(change, now);
+        // The change moves the window. Where this fails it stays due, and the
+        // next run tries both again.
+        await recordChargesBefore(this.charges, change.tenantId, scheduledFor);
         // The subscription as the last decision read it, which a change given
         // up after every attempt is recorded with.
         let lastRead: SubscriptionUsageRecord | null = null;
@@ -309,6 +323,11 @@ export class PendingPlanMaterializationService {
             putsBackWithIt: () =>
                 this.addOnEnds?.putBack(change.tenantId, ended) ?? Promise.resolve(),
         });
+        // A change that could not be put back stands, and is charged as made:
+        // the journal writes the contract it lacks.
+        if (outcome.written || !outcome.takenBack) {
+            await recordChargesAfter(this.charges, change.tenantId, made.what, this.logger);
+        }
         if (outcome.written) return 'applied';
         await this.failed(change, read, {
             reason: 'contract-not-written',

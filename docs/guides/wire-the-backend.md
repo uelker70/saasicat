@@ -1412,9 +1412,10 @@ tenantBilling: {
 },
 ```
 
-The platform brings an account up to date where it writes a change itself: after onboarding, an
-immediate plan change and an add-on booking. Your application calls it where it writes one — when
-it activates a subscription, and from the job that renews billing periods:
+The platform brings an account up to date where it writes a change itself: after onboarding, a plan
+change — made at once, or on its date by `materializeDuePlanChanges` (`SC-PRIC-113`) —, a switch or
+a move to another version, an add-on booking and a return. Your application calls it where it writes
+one — when it activates a subscription, and from the job that renews billing periods:
 
 ```ts
 import { SubscriberChargeService } from '@saasicat/nest/billing';
@@ -1493,6 +1494,16 @@ was scheduled for: the window it opens and its contract begin there, so a job th
 hourly or after an outage moves no billing day, unless a contract began while the change was due
 (`SC-CHG-028`). Your `PendingPlanQueryPort` returns that moment as `pendingEffectiveAt` on each
 change.
+
+With a charge journal, whatever of the platform opens a billing window charges around it as the
+renewal job above does: first what the subscription owes for the periods before it, at the price it
+had (`SC-PRIC-114`), then the new period. That holds for a scheduled change made by
+`materializeDuePlanChanges`, whose invoice so follows then and not with the next renewal
+(`SC-PRIC-113`), for a plan change made at once into a longer rhythm, for an activation and for a
+return. Where the first charge cannot be written, the scheduled change stays due and the next call
+tries again — the log says so, the audit log does not —, and the plan change and the return fail
+with nothing written; an activation goes on. Where only the second fails, the change stands, and the
+next call of `recordDueCharges` writes it.
 
 Where the contract in force names another plan version than the one the subscription is bound to —
 such an activation, or a flow of your own that binds a version without freezing its contract — the

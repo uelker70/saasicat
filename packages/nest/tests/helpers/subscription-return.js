@@ -444,6 +444,7 @@ export async function aTenantThatEnded({
         methods: { current: async () => paymentMethod },
         gateways: { forNewPaymentMethods: () => (gateway ? { name: 'stripe' } : null) },
     };
+    const charges = { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) };
     const planChanges = new PlanChangePreviewService(
         catalogs,
         entitlements,
@@ -477,7 +478,7 @@ export async function aTenantThatEnded({
         keepsContracts ? contracts : null,
         payments.methods,
         payments.gateways,
-        { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) },
+        charges,
         { log: async (entry) => calls.audited.push(entry) },
         access,
         subscribers,
@@ -511,6 +512,7 @@ export async function aTenantThatEnded({
         subscriber,
         state,
         calls,
+        charges,
         service,
         access,
         subscriptionEnds,

@@ -633,7 +633,7 @@ test('an activation whose contract the store fails to write after it stands, and
         }),
         charges: {
             async recordDueCharges(tenantId) {
-                charged.push(tenantId);
+                charged.push([tenantId, events.at(-1)]);
                 return [];
             },
         },
@@ -646,7 +646,14 @@ test('an activation whose contract the store fails to write after it stands, and
 
     assert.equal(result.plan, 'SPORT');
     assert.deepEqual(events, ['asked', 'write', 'freeze'], 'written once, never put back');
-    assert.deepEqual(charged, ['t1'], 'the journal is asked, and waits for the contract');
+    assert.deepEqual(
+        charged,
+        [
+            ['t1', 'asked'],
+            ['t1', 'freeze'],
+        ],
+        'the journal is asked before and after, and waits for the contract',
+    );
 });
 
 test('a trial is not asked: it commits to no period, and its contract is frozen when it converts', async () => {
@@ -916,20 +923,20 @@ test('onboarding: the contract is written after the add-ons it books, so it name
 
 // @requirement SC-PRIC-054 — Every period of a subscription is charged, at the price in force when it starts
 describe('onboarding brings the account up to date', () => {
-    function recordingCharges({ fails = false } = {}) {
+    function recordingCharges({ fails = false, write = buildWritePort() } = {}) {
         return {
             calls: [],
             async recordDueCharges(tenantId) {
-                this.calls.push(tenantId);
+                this.calls.push([tenantId, write.changePlanCalls.length]);
                 if (fails) throw new Error('the journal is down');
                 return [];
             },
         };
     }
 
-    test('once, for the tenant, after the plan is written', async () => {
-        const charges = recordingCharges();
+    test('for the tenant, before the plan is written and once it is', async () => {
         const write = buildWritePort();
+        const charges = recordingCharges({ write });
         const ctrl = buildController({
             charges,
             subscriptionWrite: write,
@@ -941,8 +948,10 @@ describe('onboarding brings the account up to date', () => {
             { plan: 'SPORT', billingCycle: 'YEARLY' },
         );
 
-        assert.deepEqual(charges.calls, ['t1']);
-        assert.equal(write.changePlanCalls.length, 1);
+        assert.deepEqual(charges.calls, [
+            ['t1', 0],
+            ['t1', 1],
+        ]);
     });
 
     test('a journal that fails does not undo the onboarding', async () => {

@@ -186,7 +186,7 @@ describe('a tenant that comes back before its deletion day', () => {
             },
         );
         assert.deepEqual(tenant.calls.invalidated, [TENANT]);
-        assert.deepEqual(tenant.calls.charged, [TENANT]);
+        assert.deepEqual(tenant.calls.charged, [TENANT, TENANT], 'before its window, and after');
     });
 
     test('is audited for the tenant, naming the end it lifted', async () => {

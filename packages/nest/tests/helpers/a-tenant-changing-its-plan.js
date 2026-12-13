@@ -292,6 +292,7 @@ export async function aTenant(
         writes,
         transactions,
         locks: locks ?? rowLocks(),
+        charges,
         whileTheRunQueries,
         whileTheRunDecides,
         whileTheRunWrites,
@@ -396,6 +397,7 @@ function theRunOver(world) {
             entitlements,
             account.contracts,
         ),
+        charges: world.charges,
     });
     return ran;
 }

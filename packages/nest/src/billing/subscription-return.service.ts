@@ -98,6 +98,7 @@ import {
 import { TENANT_ACCESS_HOLDS_TOKEN } from '../tenant-access/tenant-access.tokens.js';
 import { initialPeriodWindow } from './billing-period.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
+import { recordChargesBefore } from './charges/record-charges-before.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import {
@@ -482,6 +483,9 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         }
         const contract = await this.contractOf(tenantId, returned);
         if (await this.contracts?.runningFrom(tenantId, now)) throw contractChanged(tenantId);
+        // What the subscription that ended still owes: the return opens a
+        // window of its own.
+        await recordChargesBefore(this.charges, tenantId, now);
         const endedSpecialTerms = await this.transactions.run(async (tx) => {
             const locked = await this.lockedStanding(holds, tenantId, returnable, now, tx);
             if (locked.refusal) throw refused(locked.refusal, locked);
