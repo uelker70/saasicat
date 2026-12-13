@@ -296,8 +296,8 @@ export class CheckoutOfferService {
         return this.repo.list(filter);
     }
 
-    async getById(id: string): Promise<CheckoutOfferRow> {
-        const row = await this.repo.findById(id);
+    async getById(id: string, tx?: TransactionContext): Promise<CheckoutOfferRow> {
+        const row = await this.repo.findById(id, tx);
         if (!row) {
             throw new NotFoundException({
                 code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_NOT_FOUND,
@@ -535,22 +535,27 @@ export class CheckoutOfferService {
             ...contractOptions
         } = options;
         const { tenantId } = contractOptions;
-        const onItsOwnTransaction = callersTransaction === undefined;
-        const standing = await this.standingConclusion(await this.getById(id), contracts, tenantId);
-        if (standing) return this.answerStanding(standing, onItsOwnTransaction);
+        const standing = await this.standingConclusion(
+            await this.getById(id, callersTransaction),
+            contracts,
+            tenantId,
+            callersTransaction,
+        );
+        if (standing) return this.answerStanding(standing, callersTransaction);
 
         // One moment for the check and the lift: the day it decides is the day
         // the end is lifted on.
         const now = new Date();
-        await this.returns?.assertMayBeTakenBack(tenantId, now);
-        const running = await this.runningAddOnsOf(tenantId);
+        await this.returns?.assertMayBeTakenBack(tenantId, now, callersTransaction);
+        const running = await this.runningAddOnsOf(tenantId, callersTransaction);
         const existing = await this.assertConsumable(
             id,
             running.map(({ version }) => version),
+            callersTransaction,
         );
-        await this.assertFirstContract(contracts, existing.id, contractOptions);
-        await this.assertBookedVersionsAgree(existing, running);
-        const holds = await this.pricing.heldByTheOffer(existing);
+        await this.assertFirstContract(contracts, existing.id, contractOptions, callersTransaction);
+        await this.assertBookedVersionsAgree(existing, running, callersTransaction);
+        const holds = await this.pricing.heldByTheOffer(existing, callersTransaction);
         const weighed = this.weighBeside(existing, holds, running, now, contractOptions);
         const { beside, ending } = weighed;
         if (addOnsShown && !endsTheAddOnsShown({ addOnsEnding: ending }, addOnsShown)) {
@@ -558,7 +563,7 @@ export class CheckoutOfferService {
         }
         // The party first: a subscriber that may not be created, or a tenant
         // without one, is refused as such before its tax is asked about.
-        await this.assertParty(subscribers, tenantId, subscriber);
+        await this.assertParty(subscribers, tenantId, subscriber, callersTransaction);
         // The offer shows the rate for a subscriber in the issuer's country; the
         // contract is concluded at the one decided for the subscriber who takes
         // it, and a case the tax adapter does not support is refused here.
@@ -572,6 +577,7 @@ export class CheckoutOfferService {
                 },
                 contracts.installationZone,
             ),
+            callersTransaction,
         );
         const checked = contracts.prepareFromOffer(existing, contractOptions, rate, beside.lines);
         let consumeFailed = false;
@@ -606,7 +612,7 @@ export class CheckoutOfferService {
                 (await this.returns?.takeBackWithin(tenantId, now, takenBackBy(id), tx)) ?? null;
             // Asked again, as late as it can be: a contract another conclusion
             // wrote since the check above would otherwise run beside this one.
-            await this.assertFirstContract(contracts, id, contractOptions);
+            await this.assertFirstContract(contracts, id, contractOptions, tx);
             if (subscriber) await subscribers.createForTenant(tenantId, subscriber, tx);
             // Read again, as late as it can be before the contract names them:
             // a booking made, ended or moved since the checks, from another
@@ -650,14 +656,15 @@ export class CheckoutOfferService {
             // stands, even if somebody concludes the offer while it rolls back.
             if (!consumeFailed) throw error;
             // A lookup that fails on its own must not replace the refusal.
-            const offer = await this.repo.findById(id).catch(() => null);
+            const offer = await this.repo.findById(id, callersTransaction).catch(() => null);
             const concludedMeanwhile = await this.standingConclusion(
                 offer,
                 contracts,
                 tenantId,
+                callersTransaction,
             ).catch(() => null);
             if (concludedMeanwhile) {
-                return this.answerStanding(concludedMeanwhile, onItsOwnTransaction);
+                return this.answerStanding(concludedMeanwhile, callersTransaction);
             }
             throw error;
         }
@@ -679,9 +686,8 @@ export class CheckoutOfferService {
         // then undone, the add-ons would be gone without the contract that
         // includes them. On the caller's transaction that commit is the
         // caller's, and so is the ending.
-        const addOnsEnded = onItsOwnTransaction
-            ? await this.endTheIncludedOnce(addOnsIncluded)
-            : null;
+        const addOnsEnded =
+            callersTransaction === undefined ? await this.endTheIncludedOnce(addOnsIncluded) : null;
         return { ...concluded, addOnsIncluded, addOnsEnded };
     }
 
@@ -692,17 +698,15 @@ export class CheckoutOfferService {
      * before it got there, refused by the store, or on a transaction whose
      * caller never ended them. So they are weighed again as they run now, and
      * ended again where this call concludes on a transaction of its own;
-     * ending is idempotent. On the caller's they are named only, as the first
-     * time.
+     * ending is idempotent. On the caller's, `tx`, they are read there and
+     * named only, as the first time.
      */
     private async answerStanding(
         concluded: ConcludedCheckoutOffer,
-        onItsOwnTransaction: boolean,
+        tx?: TransactionContext,
     ): Promise<CheckoutOfferConclusion> {
-        const addOnsIncluded = await this.stillIncluded(concluded);
-        const addOnsEnded = onItsOwnTransaction
-            ? await this.endTheIncludedOnce(addOnsIncluded)
-            : null;
+        const addOnsIncluded = await this.stillIncluded(concluded, tx);
+        const addOnsEnded = tx === undefined ? await this.endTheIncludedOnce(addOnsIncluded) : null;
         return { ...concluded, addOnsIncluded, addOnsEnded };
     }
 
@@ -714,15 +718,15 @@ export class CheckoutOfferService {
      * beside the offer, and is not the conclusion's to end. None is, once the
      * contract no longer stands (`stillBinds`).
      */
-    private async stillIncluded({
-        offer,
-        contract,
-    }: ConcludedCheckoutOffer): Promise<AddOnsAConclusionIncludes> {
+    private async stillIncluded(
+        { offer, contract }: ConcludedCheckoutOffer,
+        tx?: TransactionContext,
+    ): Promise<AddOnsAConclusionIncludes> {
         if (!stillBinds(contract, new Date())) {
             return { ...this.includedBy({ offer, contract }, contract), addOns: [] };
         }
-        const holds = await this.pricing.heldByTheOffer(offer);
-        const running = (await this.runningAddOnsOf(contract.tenantId)).filter(
+        const holds = await this.pricing.heldByTheOffer(offer, tx);
+        const running = (await this.runningAddOnsOf(contract.tenantId, tx)).filter(
             ({ booking }) => booking.startedAt <= contract.agreedAt,
         );
         const { ending } = this.endingsOf(
@@ -911,8 +915,9 @@ export class CheckoutOfferService {
         contracts: SubscriptionContractService,
         offerId: string,
         options: Pick<CreateContractFromOfferOptions, 'tenantId' | 'effectiveFrom'>,
+        tx?: TransactionContext,
     ): Promise<void> {
-        const running = await contracts.runningFrom(options.tenantId, options.effectiveFrom);
+        const running = await contracts.runningFrom(options.tenantId, options.effectiveFrom, tx);
         if (!running) return;
         throw new ConflictException({
             code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_CONTRACT_IN_FORCE,
@@ -948,10 +953,11 @@ export class CheckoutOfferService {
 
     /**
      * The add-ons `tenantId` has running now, each booking with the version it
-     * is on, read on `tx` where given; none where tenant billing, its bookings or the catalogue are not
-     * wired, or the tenant has no subscription. A booking whose version cannot
-     * be read is left out: a booked version cannot be deleted, so the row is
-     * broken, and the tenant cannot repair it.
+     * is on, read on `tx` where given; none where tenant billing, its bookings
+     * or the catalogue are not wired, or the tenant has no subscription. A
+     * booking whose version cannot be read is left out: a booked version
+     * cannot be deleted, so the row is broken, and the tenant cannot repair
+     * it.
      */
     private async runningAddOnsOf(
         tenantId: string,
@@ -959,13 +965,13 @@ export class CheckoutOfferService {
     ): Promise<BookedAddOn[]> {
         const { bundles, subscriptions, bookings } = this;
         if (!bundles || !subscriptions || !bookings) return [];
-        const sub = await subscriptions.findForTenant(tenantId);
+        const sub = await subscriptions.findForTenant(tenantId, tx);
         if (!sub?.id) return [];
         const running = await bookings.listActiveBySubscription(sub.id, new Date(), tx);
         const read = await Promise.all(
             running.map(async (booking) => ({
                 booking,
-                version: await bundles.findVersionById(booking.bundleVersionId),
+                version: await bundles.findVersionById(booking.bundleVersionId, tx),
             })),
         );
         return read.filter((entry): entry is BookedAddOn => entry.version !== null);
@@ -981,13 +987,14 @@ export class CheckoutOfferService {
     private async assertBookedVersionsAgree(
         offer: CheckoutOfferRow,
         running: readonly BookedAddOn[],
+        tx?: TransactionContext,
     ): Promise<void> {
         const named = offer.bundleVersionIds ?? [];
         if (!this.bundles || named.length === 0) return;
         for (const { booking, version: booked } of running) {
             for (const bundleVersionId of named) {
                 if (bundleVersionId === booking.bundleVersionId) continue;
-                const version = await this.bundles.findVersionById(bundleVersionId);
+                const version = await this.bundles.findVersionById(bundleVersionId, tx);
                 if (!version || !sameAddOn(version, booked)) continue;
                 throw new UnprocessableEntityException({
                     code: CONTRACT_ERROR_CODES.CHECKOUT_OFFER_ADD_ON_BOOKED_IN_ANOTHER_VERSION,
@@ -1012,11 +1019,12 @@ export class CheckoutOfferService {
     private async assertConsumable(
         id: string,
         running: readonly BundleVersionRow[],
+        tx?: TransactionContext,
     ): Promise<CheckoutOfferRow> {
-        const existing = await this.getById(id);
+        const existing = await this.getById(id, tx);
         this.assertOpen(existing, 'consumed');
-        await this.assertBundleVersionsStillBookable(existing);
-        await this.pricing.assertPricedByCatalogue(existing, running);
+        await this.assertBundleVersionsStillBookable(existing, tx);
+        await this.pricing.assertPricedByCatalogue(existing, running, tx);
         return existing;
     }
 
@@ -1029,9 +1037,10 @@ export class CheckoutOfferService {
         offer: CheckoutOfferRow | null,
         contracts: SubscriptionContractService,
         tenantId: string,
+        tx?: TransactionContext,
     ): Promise<ConcludedCheckoutOffer | null> {
         if (!offer || offer.status !== 'consumed') return null;
-        const contract = await contracts.findByOriginalOfferId(offer.id);
+        const contract = await contracts.findByOriginalOfferId(offer.id, tx);
         return contract && contract.tenantId === tenantId ? { offer, contract } : null;
     }
 
@@ -1063,22 +1072,26 @@ export class CheckoutOfferService {
         subscribers: SubscriberService,
         tenantId: string,
         subscriber: NewSubscriberDetails | undefined,
+        tx?: TransactionContext,
     ): Promise<void> {
         // The party only: the tax is decided after it, over the contract's own
         // first period.
         if (!subscriber) {
-            await subscribers.requireForTenant(tenantId);
+            await subscribers.requireForTenant(tenantId, tx);
             return;
         }
         settleNewSubscriberDetails(subscriber);
-        if (await subscribers.findByTenantId(tenantId)) {
+        if (await subscribers.findByTenantId(tenantId, tx)) {
             throw new ConflictException(
                 codedError(SUBSCRIBER_ERROR_CODES.SUBSCRIBER_ALREADY_EXISTS, { tenantId }),
             );
         }
     }
 
-    private async assertBundleVersionsStillBookable(offer: CheckoutOfferRow): Promise<void> {
+    private async assertBundleVersionsStillBookable(
+        offer: CheckoutOfferRow,
+        tx?: TransactionContext,
+    ): Promise<void> {
         if (!this.bundles || !offer.bundleVersionIds || offer.bundleVersionIds.length === 0) {
             return;
         }
@@ -1086,7 +1099,7 @@ export class CheckoutOfferService {
         const violations: Array<{ bundleVersionId: string; reason: string }> = [];
         const named: BundleVersionRow[] = [];
         for (const bundleVersionId of offer.bundleVersionIds) {
-            const version = await this.bundles.findVersionById(bundleVersionId);
+            const version = await this.bundles.findVersionById(bundleVersionId, tx);
             if (!version) {
                 violations.push({ bundleVersionId, reason: 'missing' });
                 continue;

@@ -17,7 +17,12 @@ import type {
  */
 export interface CheckoutOfferRepository {
     list(filter: CheckoutOfferFilter): Promise<CheckoutOfferRow[]>;
-    findById(id: string): Promise<CheckoutOfferRow | null>;
+    /**
+     * The offer `id`, or null; read on `tx` where it is given. An application
+     * that concludes on its own transaction may have created the offer there,
+     * and nobody else sees it before that commits.
+     */
+    findById(id: string, tx?: TransactionContext): Promise<CheckoutOfferRow | null>;
     create(data: CreateCheckoutOfferData): Promise<CheckoutOfferRow>;
     update(id: string, data: UpdateCheckoutOfferData): Promise<CheckoutOfferRow>;
     /**

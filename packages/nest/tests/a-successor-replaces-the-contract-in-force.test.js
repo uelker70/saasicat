@@ -22,6 +22,7 @@ import {
 import { anAccount, line, utc } from './helpers/charge-journal.js';
 import { partiesNamed } from './helpers/contract-parties.js';
 import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { TransactionsHeldToTheirConnection } from './helpers/transactions-held-to-their-connection.js';
 
 const SIGNED = new Date('2026-06-01T00:00:00.000Z');
 const LATER = new Date('2026-07-01T00:00:00.000Z');
@@ -68,8 +69,11 @@ function contractData(overrides = {}) {
     };
 }
 
-/** A contract service over an in-memory store whose writes are recorded with their transaction. */
-function contractsWith({ runner = new FakeTransactionRunner() } = {}) {
+/**
+ * A contract service over an in-memory store whose writes are recorded with
+ * their transaction; `kept` is how the service reaches that store.
+ */
+function contractsWith({ runner = new FakeTransactionRunner(), kept = (repo) => repo } = {}) {
     const repo = new FakeSubscriptionContractRepository();
     const writes = [];
     const supersede = repo.supersede.bind(repo);
@@ -84,7 +88,7 @@ function contractsWith({ runner = new FakeTransactionRunner() } = {}) {
     };
     const subscriber = { parties: partiesNamed('Tenant One GmbH') };
     const service = new SubscriptionContractService(
-        repo,
+        kept(repo),
         {
             requireForTenant: async () => ({ id: 'subscriber-t1' }),
             contractPartyFor: async () => ({ parties: subscriber.parties, origin: null }),
@@ -237,6 +241,32 @@ describe('writing a successor', () => {
         );
 
         assert.equal((await t.repo.findActiveByTenantId('t1', after)).id, first.id);
+    });
+
+    test('with nothing in force, it asks for a running contract on the transaction it is written on', async () => {
+        const transactions = new TransactionsHeldToTheirConnection();
+        const t = contractsWith({
+            runner: transactions.runner(),
+            kept: (repo) => transactions.held(repo, 'contracts'),
+        });
+
+        const first = await t.service.writeSuccessor(
+            null,
+            contractData({ effectiveFrom: LATER }),
+            LATER,
+        );
+        const second = await t.service.writeSuccessor(
+            null,
+            contractData({ effectiveFrom: LATER }),
+            LATER,
+        );
+
+        assert.deepEqual(transactions.refused, []);
+        assert.deepEqual(
+            (await t.repo.list({ tenantId: 't1' })).map(({ id }) => id),
+            [first.id],
+        );
+        assert.equal(second, null);
     });
 
     test('with nothing in force at its moment, it is not written beside a contract that begins later', async () => {

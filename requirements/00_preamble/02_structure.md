@@ -97,10 +97,10 @@ properties it has while doing it.
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 28      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
-| 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 24      |
+| 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 787 entries: 🟢 672 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 788 entries: 🟢 673 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 87 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),

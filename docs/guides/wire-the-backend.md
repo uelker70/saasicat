@@ -1746,6 +1746,12 @@ was not committed throws and ends nothing. Left out, the add-ons run on with no 
 contract, and nothing charges them. A tenant that signs up has no add-ons running, so its
 `addOnsIncluded.addOns` is empty.
 
+With `tx`, `conclude` reads and writes what belongs to the tenant on it, from its first check on: a
+tenant, a subscription or an offer you created there before the call is seen, and a connection that
+refuses a query beside an open transaction refuses none of it (`SC-COMP-025`). Two records are
+written beside it and stay where you roll back: the attempt at the offer's promo code, and the audit
+entry `SUBSCRIPTION_RETURNED` where the conclusion took a tenant back whose subscription had ended.
+
 **Concluding again** for the same tenant answers the conclusion that stands, and its
 `addOnsIncluded` names what it includes and has not ended yet, weighed again as the add-ons run
 now: where the first call's store failed (`addOnsEnded.notEnded`), its process stopped after the

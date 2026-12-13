@@ -1465,6 +1465,14 @@ _Tested by:_
     - an application that composes the platform
         - concludes an offer through it that takes a tenant whose subscription ended back
         - refuses through it an offer that leaves the subscription of that tenant ended
+- `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
+    - an offer concluded where a query beside its transaction is refused
+        - on ${where}, takes back a tenant whose subscription ended
+        - on ${where}, leaves a suspension without an end as it is
+        - on ${where}, is refused ${what}, and writes nothing
+    - an application taking a tenant back in its own transaction
+        - has everything read on that transaction
+        - is refused on it from the deletion day, and nothing is lifted
 - `packages/nest/tests/a-read-only-tenant-may-come-back.test.js`
     - a read-only tenant entering the payment method it comes back with
         - is let through until its deletion day, though no invoice is open

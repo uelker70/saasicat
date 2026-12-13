@@ -32,6 +32,7 @@ import type {
     PlanVersionRow,
     PromotionRepository,
     PromotionRow,
+    TransactionContext,
 } from '@saasicat/core';
 import {
     CONTRACT_ERROR_CODES,
@@ -202,10 +203,15 @@ export class CheckoutOfferPricing {
      * the reason it cannot be concluded is the add-on, not its price. An
      * add-on running in a version of an add-on the offer names is that
      * add-on, not another one; where no tenant is known, `running` is empty.
+     *
+     * Where `tx` is given, the offer is concluded on a transaction its caller
+     * has open: the promo code is checked there (`PromoCodesService.previewOn`)
+     * and the add-on versions are read there.
      */
     async assertPricedByCatalogue(
         offer: CheckoutOfferRow,
         running: readonly BundleVersionRow[],
+        tx?: TransactionContext,
     ): Promise<void> {
         const notCurrent = () =>
             new UnprocessableEntityException({
@@ -231,7 +237,7 @@ export class CheckoutOfferPricing {
         let repriced: PricedCheckoutOffer | null = null;
         try {
             this.assertPlanPriced(planVersion, input.billingCycle);
-            const bundleVersions = await this.bundleVersionsFor(input, pricedAt, false);
+            const bundleVersions = await this.bundleVersionsFor(input, pricedAt, false, tx);
             covered = coveredInOffer(
                 await this.planNamed(offer.planKey),
                 planVersion,
@@ -239,7 +245,7 @@ export class CheckoutOfferPricing {
                 running,
             );
             if (!covered) {
-                repriced = await this.compute(input, planVersion, bundleVersions, pricedAt);
+                repriced = await this.compute(input, planVersion, bundleVersions, pricedAt, tx);
             }
         } catch (error) {
             // A code the promo module no longer accepts is its own answer: the
@@ -257,15 +263,16 @@ export class CheckoutOfferPricing {
      * What an offer holds once concluded: its plan, by name, with the features
      * of the version it froze, and the add-on versions it names. Read after
      * `assertPricedByCatalogue` accepted it, so each exists; one that is gone
-     * meanwhile holds nothing.
+     * meanwhile holds nothing. The add-on versions are read on `tx` where
+     * given.
      */
-    async heldByTheOffer(offer: CheckoutOfferRow): Promise<HeldByAnOffer> {
+    async heldByTheOffer(offer: CheckoutOfferRow, tx?: TransactionContext): Promise<HeldByAnOffer> {
         const planVersion = offer.planVersionId
             ? await this.plans.findVersionById?.(offer.planVersionId)
             : null;
         const offered: BundleVersionRow[] = [];
         for (const id of offer.bundleVersionIds ?? []) {
-            const version = await this.bundles?.findVersionById(id);
+            const version = await this.bundles?.findVersionById(id, tx);
             if (version) offered.push(version);
         }
         return {
@@ -290,6 +297,7 @@ export class CheckoutOfferPricing {
         planVersion: PlanVersionRow,
         bundleVersions: BundleVersionRow[],
         asOf: Date,
+        tx?: TransactionContext,
     ): Promise<PricedCheckoutOffer> {
         // The subscriber's origin is not known yet: the offer shows the rate for
         // a subscriber in the issuer's country, and the contract is concluded
@@ -318,7 +326,12 @@ export class CheckoutOfferPricing {
             planNet,
             -(planLine.promotion?.resolvedAmountNet ?? 0),
         );
-        const promoCodeSnapshot = await this.pricePromoCode(input, planNetAfterPromotion, vatRate);
+        const promoCodeSnapshot = await this.pricePromoCode(
+            input,
+            planNetAfterPromotion,
+            vatRate,
+            tx,
+        );
         const effectiveNet = effectiveNetOf(
             regularNet,
             promotionDiscount,
@@ -407,13 +420,14 @@ export class CheckoutOfferPricing {
         input: CheckoutOfferPricingInput,
         asOf: Date,
         checkBookable: boolean,
+        tx?: TransactionContext,
     ): Promise<BundleVersionRow[]> {
         const ids = input.bundleVersionIds;
         if (ids.length === 0) return [];
         const out: BundleVersionRow[] = [];
         for (const bundleVersionId of ids) {
             const version = this.bundles
-                ? await this.bundles.findVersionById(bundleVersionId)
+                ? await this.bundles.findVersionById(bundleVersionId, tx)
                 : null;
             if (!this.bundles || !version) throw bundleNotOffered(bundleVersionId, 'missing');
             // An offer holds an add-on once (`SC-BUN-027`): two versions of one
@@ -536,17 +550,19 @@ export class CheckoutOfferPricing {
         input: CheckoutOfferPricingInput,
         planNet: number,
         vatRate: number,
+        tx?: TransactionContext,
     ): Promise<CheckoutOfferPromoCodeSnapshot | null> {
         if (!input.promoCode) return null;
         if (!this.promoCodes) throw promoCodeNotAccepted('PROMO_CODES_NOT_AVAILABLE');
-        const preview = await this.promoCodes.preview(
-            {
-                code: input.promoCode,
-                planId: input.planKey,
-                billingCycle: wireCycle(input.billingCycle),
-            },
-            { checkoutOfferId: input.checkoutOfferId, concluding: input.concluding },
-        );
+        const asked = {
+            code: input.promoCode,
+            planId: input.planKey,
+            billingCycle: wireCycle(input.billingCycle),
+        };
+        const options = { checkoutOfferId: input.checkoutOfferId, concluding: input.concluding };
+        const preview = tx
+            ? await this.promoCodes.previewOn(tx, asked, options)
+            : await this.promoCodes.preview(asked, options);
         if (!preview.valid) throw promoCodeNotAccepted(preview.reason);
         // The promo module measured the code against the plan's own price; it
         // comes off the price after the promotion, and must not take all that

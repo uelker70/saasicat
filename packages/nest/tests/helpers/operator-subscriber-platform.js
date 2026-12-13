@@ -90,6 +90,7 @@ export const validAnswer = (vatId) => ({
  * The platform with the subscribers above. `checkVatId` is what the VAT number
  * service answers where the adapter is bound; Wien's number holds a valid check
  * from before. With `payments`, payment methods through one scripted gateway.
+ * `runner` opens the transactions.
  */
 export async function aPlatform({
     adapter = true,
@@ -99,6 +100,7 @@ export async function aPlatform({
     keepsJoins = joins,
     payments = false,
     checkVatId = validAnswer,
+    runner = { run: (fn) => fn({}) },
 } = {}) {
     const seen = { lookups: [], reads: [], audited: [], checked: [] };
     let bypassed = 0;
@@ -203,7 +205,7 @@ export async function aPlatform({
                     },
                 },
                 rlsBypass,
-                transactionRunner: { run: (fn) => fn({}) },
+                transactionRunner: runner,
                 tenantAccessHolds: new FakeTenantAccessHoldRepository(),
                 subscriptionEnds: new FakeSubscriptionEndRepository(),
             },

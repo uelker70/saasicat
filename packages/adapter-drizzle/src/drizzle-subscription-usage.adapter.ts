@@ -5,9 +5,10 @@ import type {
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
     TenantSubscriptionUsage,
+    TransactionContext,
 } from '@saasicat/core';
 import { toContractAgreement } from '@saasicat/core';
-import { DRIZZLE_DB_TOKEN, toStringArray, type DrizzleClient } from './client.js';
+import { DRIZZLE_DB_TOKEN, resolveDb, toStringArray, type DrizzleClient } from './client.js';
 import { planVersions, subscriptions } from './schema.js';
 
 type PlanVersionTableRow = typeof planVersions.$inferSelect;
@@ -26,15 +27,19 @@ type SubscriptionTableRow = typeof subscriptions.$inferSelect;
 export class DrizzleSubscriptionUsageAdapter implements SubscriptionUsagePort {
     constructor(@Inject(DRIZZLE_DB_TOKEN) private readonly db: DrizzleClient) {}
 
-    async findForTenant(tenantId: string): Promise<SubscriptionUsageRecord | null> {
-        const [subscription] = await this.db
+    async findForTenant(
+        tenantId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionUsageRecord | null> {
+        const db = resolveDb(this.db, tx);
+        const [subscription] = await db
             .select()
             .from(subscriptions)
             .where(eq(subscriptions.tenantId, tenantId))
             .limit(1);
         if (!subscription) return null;
 
-        const [planVersion] = await this.db
+        const [planVersion] = await db
             .select()
             .from(planVersions)
             .where(eq(planVersions.id, subscription.planVersionId))

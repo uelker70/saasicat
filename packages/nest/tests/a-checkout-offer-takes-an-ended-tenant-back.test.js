@@ -33,7 +33,6 @@ import {
 import {
     BUNDLE_VERSION,
     PLAN_VERSION,
-    buildOfferService,
     fakeBundleRepo,
     fakeOfferRepo,
     fakePlanRepo,
@@ -41,6 +40,12 @@ import {
 import { fakeSubscriberRepo } from './helpers/conclusion.js';
 import { aDeletion } from './helpers/installation-mark.js';
 import { ISSUER } from './helpers/invoice-run.js';
+import {
+    anOfferFor,
+    concludedFor,
+    heldBy,
+    startingTheSubscription,
+} from './helpers/offer-for-a-tenant-that-ended.js';
 import {
     ADMIN,
     ADMIN_TAG,
@@ -72,63 +77,6 @@ const refusedWith = (code) => (error) => error.response?.code === code;
 /** A quarter of an hour after the end: the run that records it. */
 const RECORDED = new Date('2026-09-30T22:15:00.000Z');
 
-/** The offer's contract, in force from the moment the application concludes it. */
-const concludedFor = (at) => ({ tenantId: TENANT, effectiveFrom: at });
-
-/**
- * An offer service over `tenant`'s database, concluding with its subscriber
- * and its contract store, taking it back through its return service and
- * reading its subscription row, and an open offer of STANDARD, monthly,
- * naming the add-on versions `bundleVersionIds`; `services` replaces others
- * the offer service is built with. The offer store takes a consume back with
- * the transaction it ran on.
- */
-async function anOfferFor(tenant, { bundleVersionIds = [], ...services } = {}) {
-    const repo = fakeOfferRepo();
-    const consume = repo.consume.bind(repo);
-    repo.consume = async (id, tx) => {
-        const consumed = await consume(id, tx);
-        tx.undo.push(() => Object.assign(repo.rows.get(id), { status: 'open', consumedAt: null }));
-        return consumed;
-    };
-    const { service } = buildOfferService({
-        repo,
-        contracts: tenant.contractService,
-        transactions: tenant.transactions,
-        subscribers: tenant.subscriber,
-        returns: tenant.service,
-        subscriptionRows: tenant.subscription,
-        ...services,
-    });
-    const offer = await service.create({
-        planKey: 'STANDARD',
-        billingCycle: 'monthly',
-        bundleVersionIds,
-    });
-    return { offers: service, offer, statusOf: () => repo.rows.get(offer.id).status };
-}
-
-/**
- * What the application writes in the conclusion's transaction: its
- * subscription started again from `at`, taken back with the transaction.
- * `ran` counts the times it did.
- */
-function startingTheSubscription(tenant, at, ran = []) {
-    return async (tx) => {
-        ran.push(at);
-        const row = tenant.subscription.row;
-        const before = { ...row };
-        tx.undo.push(() => Object.assign(row, before));
-        Object.assign(row, {
-            status: 'ACTIVE',
-            currentPeriodStart: at,
-            currentPeriodEnd: new Date(at.getTime() + 30 * 24 * 60 * 60 * 1000),
-            canceledAt: null,
-            canceledEffectiveAt: null,
-        });
-    };
-}
-
 /** What `startingTheSubscription` writes, but with the subscription's cancellation left as it was. */
 function startingItAgainLeavingItsCancellation(tenant, at) {
     const starting = startingTheSubscription(tenant, at);
@@ -146,17 +94,6 @@ const WITHIN_OWES =
 
 /** Whether `error` is the application developer's, naming what `within` owes. */
 const owedByWithin = (error) => error.response === undefined && error.message.includes(WITHIN_OWES);
-
-/** Holds the tenant back with an open reason of `kind`. */
-const heldBy = (tenant, kind) =>
-    tenant.holds.record({
-        tenantId: TENANT,
-        kind,
-        reference: SUBSCRIPTION,
-        note: null,
-        since: ENDED,
-        recordedBy: kind === 'suspended' ? 'cli:ops' : RUN,
-    });
 
 /** What the stores hold of the tenant and the offer, to show a refused offer wrote nothing. */
 async function whatIsKept(tenant, statusOf) {

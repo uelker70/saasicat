@@ -267,7 +267,10 @@ export interface PromoCodeHoldRepository {
      * is given — and gives the slots back. A hold handed over on `tx` is left
      * to the conclusion running there; one handed over on another running
      * transaction is waited for, and is gone once that transaction ends.
-     * Returns how many ended.
+     * On `tx` it locks the code's row no further than an update of `heldCount`
+     * does (`FOR NO KEY UPDATE`), not `FOR UPDATE`: the attempt that asked is
+     * recorded beside `tx`, in a row that refers to the code, and would wait
+     * for a transaction that waits for it. Returns how many ended.
      */
     expireDue(now: Date, promoCodeId?: string, tx?: TransactionContext): Promise<number>;
 }

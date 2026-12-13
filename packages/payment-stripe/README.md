@@ -179,11 +179,11 @@ hand.
 `STRIPE_SECRET_KEY` does: no API creates an API key, so somebody reads it off
 Stripe's dashboard. Stripe recommends a **restricted key** (`rk_…`) over a secret
 one. What this adapter touches, so you can grant that and no more: customers
-(write), checkout sessions (write), setup intents (read), payment intents (write),
-refunds (read), disputes (read) — and the setup intent is read with
-`payment_method` and `mandate` expanded, a payment intent with `latest_charge`
-and a dispute with its charge, which Stripe lists as their own permissions
-(charges, read). A key that may not read refunds or disputes answers every
+(write), payment methods (write), checkout sessions (write), setup intents
+(read), payment intents (write), refunds (read), disputes (read) — and the setup
+intent is read with `payment_method` and `mandate` expanded, a payment intent
+with `latest_charge` and a dispute with its charge, which Stripe lists as their
+own permissions (charges, read). A key that may not read refunds or disputes answers every
 refund or dispute event with an error, and Stripe delivers it again until it
 gives up; nothing is paid out or taken back meanwhile, and nothing recorded.
 
@@ -194,6 +194,14 @@ Nothing is charged meanwhile. Exercise it once against the test account by colle
 by card and one by direct debit. Without the `latest_charge` expansion a direct
 debit the bank refused names the payment intent's last error instead of the
 charge's own failure code, which can be less precise about why.
+
+A key that may not write payment methods fails nothing until a former
+subscriber is reduced to what its documents need: the run detaches the payment
+methods of its customer before it deletes it, Stripe refuses, and the customer
+stays at Stripe with them. The subscriber's address and payment methods stay on
+the platform's side too. The run logs the failure and records it in
+`subscriber_shrinks`, and asks again every quarter of an hour until the grant is
+corrected.
 
 Creating the webhook endpoint through the API, as the end of this section
 describes, needs its own write permission beside those.

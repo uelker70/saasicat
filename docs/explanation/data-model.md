@@ -326,8 +326,14 @@ heldCount < maxRedemptions)` — as a single guarded UPDATE, exactly-once under
    deletes its row and moves its count once.
 3. **One redemption per subscription** is enforced by the unique constraint,
    not by application checks.
-4. **`TransactionRunner.run` is ACID**: a throw inside the callback rolls
-   back every write made through the passed `TransactionContext`.
+4. **`TransactionRunner.run` is ACID, and a statement in it sees what others
+   have committed by then**: a throw inside the callback rolls back every write
+   made through the passed `TransactionContext`, and the transaction runs at
+   `READ COMMITTED`, PostgreSQL's default and what both shipped runners leave it
+   at. A conclusion and a successor ask again, as late as they can, whether a
+   contract runs already; at a higher level that answer would be as old as the
+   transaction. A repository method given a `TransactionContext` runs every
+   statement on it (`SC-COMP-025`).
 5. **Publish-and-supersede is atomic** per version lineage (invariant "at
    most one live").
 6. **Tenant scoping**: repository reads scoped by `tenantId` never return

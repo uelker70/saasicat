@@ -546,7 +546,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     ): Promise<SubscriptionEnd | null> {
         const holds = this.holds;
         if (!holds) return null;
-        const returnable = await this.endToTakeBack(tenantId, at);
+        const returnable = await this.endToTakeBack(tenantId, at, tx);
         if (!returnable) return null;
         const locked = await this.lockedStanding(holds, tenantId, returnable, at, tx);
         if (locked.refusal === 'not-ended') return null;
@@ -556,12 +556,13 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     }
 
     /**
-     * Refuses, before the caller's transaction, what `takeBackWithin` would
-     * refuse at `at`: a tenant with an end it cannot come back from. Passes a
-     * tenant without an end, and one that can come back.
+     * Refuses, before anything is written, what `takeBackWithin` would refuse
+     * at `at`: a tenant with an end it cannot come back from. Passes a tenant
+     * without an end, and one that can come back. Reads on `tx` where the
+     * caller has one open already.
      */
-    async assertMayBeTakenBack(tenantId: string, at: Date): Promise<void> {
-        await this.endToTakeBack(tenantId, at);
+    async assertMayBeTakenBack(tenantId: string, at: Date, tx?: TransactionContext): Promise<void> {
+        await this.endToTakeBack(tenantId, at, tx);
     }
 
     /**
@@ -582,10 +583,10 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     }
 
     /** The tenant's open reasons, the one its end put it in, and that end as it stands. */
-    private async standingOf(tenantId: string): Promise<Standing> {
-        const holds = this.holds ? await this.holds.listOpen(tenantId) : [];
+    private async standingOf(tenantId: string, tx?: TransactionContext): Promise<Standing> {
+        const holds = this.holds ? await this.holds.listOpen(tenantId, tx) : [];
         const ended = openEndedHoldOf(holds);
-        const [end] = ended?.reference ? await this.ends.listFor([ended.reference]) : [];
+        const [end] = ended?.reference ? await this.ends.listFor([ended.reference], tx) : [];
         return { holds, ended, end: end ?? null };
     }
 
@@ -594,8 +595,12 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * stands, before anything else is asked of the tenant; refused as a return
      * is where one stands and the tenant cannot come back from it.
      */
-    private async endToTakeBack(tenantId: string, at: Date): Promise<Returnable | null> {
-        const standing = await this.standingOf(tenantId);
+    private async endToTakeBack(
+        tenantId: string,
+        at: Date,
+        tx?: TransactionContext,
+    ): Promise<Returnable | null> {
+        const standing = await this.standingOf(tenantId, tx);
         if (!standing.ended || !standing.end) return null;
         const returnable = this.decide(standing, at);
         if ('refusal' in returnable) throw refused(returnable.refusal, standing);

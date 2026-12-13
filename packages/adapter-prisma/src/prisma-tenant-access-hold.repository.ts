@@ -62,8 +62,8 @@ export class PrismaTenantAccessHoldRepository implements TenantAccessHoldPort {
         return (tx ?? this.prisma) as TenantAccessHoldPrisma;
     }
 
-    async listOpen(tenantId: string): Promise<TenantAccessHold[]> {
-        const rows = await this.db.tenantAccessHold.findMany({
+    async listOpen(tenantId: string, tx?: TransactionContext): Promise<TenantAccessHold[]> {
+        const rows = await this.dbOf(tx).tenantAccessHold.findMany({
             where: { tenantId, liftedAt: null },
             select: COLUMNS,
             orderBy: OLDEST_FIRST,

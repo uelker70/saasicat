@@ -18,8 +18,12 @@ import type { TransactionContext } from './core-ports.types.js';
  * operators acting at once, record a reason once.
  */
 export interface TenantAccessHoldPort {
-    /** The open reasons of `tenantId`, oldest first. */
-    listOpen(tenantId: string): Promise<TenantAccessHold[]>;
+    /**
+     * The open reasons of `tenantId`, oldest first; read on `tx` where it is
+     * given, so a tenant taken back in a transaction is decided from what that
+     * transaction sees, its own writes included.
+     */
+    listOpen(tenantId: string, tx?: TransactionContext): Promise<TenantAccessHold[]>;
     /** The open reasons of each of `tenantIds`, in one read; a tenant without any is absent. */
     listOpenFor(tenantIds: readonly string[]): Promise<TenantAccessHold[]>;
     /**

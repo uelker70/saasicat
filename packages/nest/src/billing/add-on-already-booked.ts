@@ -62,6 +62,7 @@ export async function runningBundleVersions(
     return versionsOf(
         bundles,
         await bookings.listActiveBySubscription(subscriptionId, undefined, tx),
+        tx,
     );
 }
 
@@ -128,6 +129,7 @@ export async function stayingBundleVersionsToday(
         running
             .filter((one) => one.canceledAt === null)
             .map((booking) => ({ bundleVersionId: versionIdAt(booking, now, []) })),
+        tx,
     );
     return versions.map((version) => ({ ...version, keeps: version.features }));
 }
@@ -135,9 +137,10 @@ export async function stayingBundleVersionsToday(
 async function versionsOf(
     bundles: Pick<BundleRepository, 'findVersionById'>,
     bookings: readonly Pick<SubscriptionBundleRecord, 'bundleVersionId'>[],
+    tx?: TransactionContext,
 ): Promise<BundleVersionRow[]> {
     const versions = await Promise.all(
-        bookings.map((booking) => bundles.findVersionById(booking.bundleVersionId)),
+        bookings.map((booking) => bundles.findVersionById(booking.bundleVersionId, tx)),
     );
     return versions.filter((version): version is BundleVersionRow => version !== null);
 }

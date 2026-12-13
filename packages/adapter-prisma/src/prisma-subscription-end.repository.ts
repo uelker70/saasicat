@@ -116,9 +116,12 @@ export class PrismaSubscriptionEndRepository implements SubscriptionEndPort {
         return row ? toSubscriptionEnd(row) : null;
     }
 
-    async listFor(subscriptionIds: readonly string[]): Promise<SubscriptionEnd[]> {
+    async listFor(
+        subscriptionIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<SubscriptionEnd[]> {
         if (subscriptionIds.length === 0) return [];
-        const rows = await this.db.subscriptionEnd.findMany({
+        const rows = await this.dbOf(tx).subscriptionEnd.findMany({
             where: { subscriptionId: { in: [...subscriptionIds] }, liftedAt: null },
             select: COLUMNS,
             orderBy: { subscriptionId: 'asc' },

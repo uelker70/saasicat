@@ -126,11 +126,21 @@ export class SubscriberJoinService implements OnModuleInit {
         joinedBy: string,
         present?: (decision: SubscriberJoinDecision) => Promise<unknown>,
     ): Promise<SubscriberJoinOutcome> {
-        return readAcrossTenants(this.rlsBypass, () =>
-            this.triedOnceMore(() =>
-                this.joined(fromSubscriberId, intoSubscriberId, request, joinedBy, present),
-            ),
-        );
+        return readAcrossTenants(this.rlsBypass, async () => {
+            const outcome = await this.triedOnceMore(() =>
+                this.joined(fromSubscriberId, intoSubscriberId, request, joinedBy),
+            );
+            if ('join' in outcome) return outcome;
+            // The transaction that decided it is over: `present` reads the
+            // subscribers as the operator is shown them, on connections of its
+            // own, and would wait for or be refused beside the locks it held.
+            throw new ConflictException(
+                codedError(
+                    SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_PREVIEW_CHANGED,
+                    present ? { preview: await present(outcome) } : undefined,
+                ),
+            );
+        });
     }
 
     /**
@@ -154,24 +164,22 @@ export class SubscriberJoinService implements OnModuleInit {
         }
     }
 
+    /**
+     * The join made, or — nothing written — the decision it would have been
+     * made from, where that is not the one `request.previewDigest` names.
+     */
     private joined(
         fromSubscriberId: string,
         intoSubscriberId: string,
         request: SubscriberJoinRequest,
         joinedBy: string,
-        present?: (decision: SubscriberJoinDecision) => Promise<unknown>,
-    ): Promise<SubscriberJoinOutcome> {
+    ): Promise<SubscriberJoinOutcome | SubscriberJoinDecision> {
         return this.runner.run(async (tx) => {
             const state = await this.held(fromSubscriberId, intoSubscriberId, tx);
             refuse(subscriberJoinRefusal(state, request));
             const decision = decisionOf(state);
             if (request.previewDigest !== undefined && request.previewDigest !== decision.digest) {
-                throw new ConflictException(
-                    codedError(
-                        SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_PREVIEW_CHANGED,
-                        present ? { preview: await present(decision) } : undefined,
-                    ),
-                );
+                return decision;
             }
             const join = await this.joins.join(
                 {

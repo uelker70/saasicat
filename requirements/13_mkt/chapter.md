@@ -553,6 +553,14 @@ _Source:_ autohauspro#352
 
 _Tested by:_
 
+- `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
+    - an offer concluded where a query beside its transaction is refused
+        - on ${where}, for a tenant without add-ons, reads nothing beside it
+        - on ${where}, concludes a sign-up whose subscription begins in \
+        - on ${where}, concludes over stores whose reads take no transaction
+        - concluded ${when} on the caller’s transaction, answers the conclusion that stands
+    - an offer with a promo code
+        - on ${where}, with ${what}, is ${refusal ?
 - `packages/nest/tests/an-offer-is-concluded-with-its-contract.test.js`
     - concluding an offer
         - consumes it, writes its contract and runs the application on one transaction
@@ -975,6 +983,11 @@ _Tested by:_
           names it
     - an application that composes the platform
         - concludes through it an offer that ends the running add-on it includes
+- `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
+    - an offer concluded where a query beside its transaction is refused
+        - on ${where}, names an add-on running that the offer does not
+        - ends the add-on running that the offer includes, once it has committed
+        - names the add-on of a subscription begun on the caller’s transaction just before it
 
 <!-- END proof -->
 

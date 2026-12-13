@@ -373,7 +373,7 @@ export class SubscriptionBundlesService {
         input: AddBundleToSubscriptionInput,
         tx?: TransactionContext,
     ): Promise<SubscriptionBundleRecord> {
-        const bundleVersion = await this.bundles.findVersionById(input.bundleVersionId);
+        const bundleVersion = await this.bundles.findVersionById(input.bundleVersionId, tx);
         if (!bundleVersion) throw new NotFoundException(versionNotFound(input.bundleVersionId));
         const refusal = await this.bookingRefusal(
             bundleVersion,
@@ -506,7 +506,7 @@ export class SubscriptionBundlesService {
                 message: 'Cancellation already in effect — book the bundle again.',
             });
         }
-        const version = await this.bundles.findVersionById(existing.bundleVersionId);
+        const version = await this.bundles.findVersionById(existing.bundleVersionId, tx);
         if (!version) {
             throw new NotFoundException({
                 code: CATALOG_ERROR_CODES.BUNDLE_VERSION_NOT_FOUND,

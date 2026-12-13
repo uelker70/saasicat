@@ -252,7 +252,7 @@ export class PromoCodesService {
     // ─── ADMIN: Creation / Editing ─────────────────────────────────────────
 
     async create(input: CreatePromoCodeData): Promise<PromoCodeRecord> {
-        const code = input.code.trim().toUpperCase();
+        const code = codeAsStored(input.code);
         if (!CODE_PATTERN.test(code)) {
             throw new BadRequestException({
                 code: PROMO_ERROR_CODES.PROMO_CODE_FORMAT_INVALID,
@@ -399,39 +399,74 @@ export class PromoCodesService {
     // ─── PUBLIC: Preview / Validation ──────────────────────────────────────
 
     async preview(input: PreviewInput, options: PreviewOptions = {}): Promise<PreviewResult> {
-        const code = input.code.trim().toUpperCase();
+        const code = codeAsStored(input.code);
+        if (CODE_PATTERN.test(code)) await this.lazyExpire();
+        return this.checkRecorded(code, input, options);
+    }
+
+    /**
+     * What `preview` answers, asked inside a transaction its caller has open:
+     * the code, its holds and the slots are read on `tx`, and a hold past its
+     * expiry gives its slot back there. The codes and redemptions whose time
+     * has passed are left to the next `preview`, which changes no answer: a
+     * code past its validity is refused as expired whatever its row still
+     * says.
+     */
+    async previewOn(
+        tx: TransactionContext,
+        input: PreviewInput,
+        options: PreviewOptions = {},
+    ): Promise<PreviewResult> {
+        return this.checkRecorded(codeAsStored(input.code), input, options, tx);
+    }
+
+    /**
+     * Answers a preview of `code` and records the attempt — never on `tx`: a
+     * refusal rolls that back, and would take its own record with it.
+     */
+    private async checkRecorded(
+        code: string,
+        input: PreviewInput,
+        options: PreviewOptions,
+        tx?: TransactionContext,
+    ): Promise<PreviewResult> {
+        const { promoCodeId, result } = await this.check(code, input, options, tx);
+        await this.validationLogRepo.log({
+            promoCodeId,
+            codeAttempt: code,
+            result: result.valid ? 'VALID' : result.reason,
+            ipHash: input.ipHash,
+            sessionId: input.sessionId,
+        });
+        return result;
+    }
+
+    /** The answer to a preview of `code`, and the code it found. */
+    private async check(
+        code: string,
+        input: PreviewInput,
+        options: PreviewOptions,
+        tx?: TransactionContext,
+    ): Promise<{ promoCodeId: string | null; result: PreviewResult }> {
         if (!CODE_PATTERN.test(code)) {
-            await this.validationLogRepo.log({
-                promoCodeId: null,
-                codeAttempt: code,
-                result: 'NOT_FOUND',
-                ipHash: input.ipHash,
-                sessionId: input.sessionId,
-            });
-            return { valid: false, reason: 'NOT_FOUND' };
+            return { promoCodeId: null, result: { valid: false, reason: 'NOT_FOUND' } };
         }
-
-        await this.lazyExpire();
-
         const now = new Date();
-        const promo = await this.findWithLiveHolds(code, now);
+        const found = await this.findWithLiveHolds(code, now, tx);
+        const promo = found && asExpiredBy(found, now);
         const ownSlot =
             promo !== null &&
             options.checkoutOfferId !== undefined &&
-            (await this.holdsLiveSlot(options.checkoutOfferId, promo, now));
+            (await this.holdsLiveSlot(options.checkoutOfferId, promo, now, tx));
         const verdict = await this.judge(promo, input, {
             ownSlot,
             held: ownSlot && options.concluding === true,
             countSlots: true,
         });
-        await this.validationLogRepo.log({
-            promoCodeId: promo?.id ?? null,
-            codeAttempt: code,
-            result: verdict.reason ?? 'VALID',
-            ipHash: input.ipHash,
-            sessionId: input.sessionId,
-        });
-        if (verdict.reason !== null) return { valid: false, reason: verdict.reason };
+        const promoCodeId = promo?.id ?? null;
+        if (verdict.reason !== null) {
+            return { promoCodeId, result: { valid: false, reason: verdict.reason } };
+        }
 
         const { planGross, discount, shownRate } = verdict;
         const regularStartsAt = computeRegularStartsAt(
@@ -440,7 +475,7 @@ export class PromoCodesService {
             verdict.promo.durationType,
             verdict.promo.durationValue,
         );
-        return {
+        const result: PreviewResult = {
             valid: true,
             code: verdict.promo.code,
             label: buildLabel(verdict.promo, input.billingCycle),
@@ -461,6 +496,7 @@ export class PromoCodesService {
                 regularStartsAt: regularStartsAt ? regularStartsAt.toISOString() : null,
             },
         };
+        return { promoCodeId, result };
     }
 
     // ─── Checkout: a slot held until the conclusion ────────────────────────
@@ -487,7 +523,7 @@ export class PromoCodesService {
         const holds = this.requireHolds();
         const offerId = input.checkoutOfferId;
         await this.lazyExpire();
-        const promo = await this.findWithLiveHolds(input.code.trim().toUpperCase(), new Date());
+        const promo = await this.findWithLiveHolds(codeAsStored(input.code), new Date());
         for (let attempt = 0; attempt < HOLD_ATTEMPTS; attempt += 1) {
             const own = await holds.findByCheckoutOffer(offerId);
             const ownSlot = own !== null && own.promoCodeId === promo?.id;
@@ -579,7 +615,7 @@ export class PromoCodesService {
         input: RedeemInput,
         tx: TransactionContext,
     ): Promise<PromoCodeRedemptionRecord> {
-        const code = input.code.trim().toUpperCase();
+        const code = codeAsStored(input.code);
 
         const promo = await this.promoRepo.findByCode(code, tx);
         if (!promo || promo.deletedAt) {
@@ -830,11 +866,15 @@ export class PromoCodesService {
      * it counts as held is what is held now. One code at a time: this runs on
      * every preview, and a sweep of one code locks one row.
      */
-    private async findWithLiveHolds(code: string, now: Date): Promise<PromoCodeRecord | null> {
-        const promo = await this.promoRepo.findByCode(code);
+    private async findWithLiveHolds(
+        code: string,
+        now: Date,
+        tx?: TransactionContext,
+    ): Promise<PromoCodeRecord | null> {
+        const promo = await this.promoRepo.findByCode(code, tx);
         if (!promo || !this.holds) return promo;
-        const ended = await this.holds.expireDue(now, promo.id);
-        return ended > 0 ? this.promoRepo.findByCode(code) : promo;
+        const ended = await this.holds.expireDue(now, promo.id, tx);
+        return ended > 0 ? this.promoRepo.findByCode(code, tx) : promo;
     }
 
     /**
@@ -854,8 +894,9 @@ export class PromoCodesService {
         checkoutOfferId: string,
         promo: PromoCodeRecord,
         now: Date,
+        tx?: TransactionContext,
     ): Promise<boolean> {
-        const hold = await this.holds?.findByCheckoutOffer(checkoutOfferId);
+        const hold = await this.holds?.findByCheckoutOffer(checkoutOfferId, tx);
         return hold != null && hold.promoCodeId === promo.id && hold.expiresAt > now;
     }
 
@@ -926,6 +967,22 @@ export class PromoCodesService {
         }
         return min === null ? null : { amount: min, basis };
     }
+}
+
+/** A code as it is stored, however it was typed. */
+function codeAsStored(typed: string): string {
+    return typed.trim().toUpperCase();
+}
+
+/**
+ * The code as `PromoCodeRepository.expireDueCodes` at `now` leaves it, whether
+ * or not that ran since its validity ended: one paused before it ended is
+ * refused as expired, not as paused.
+ */
+function asExpiredBy(promo: PromoCodeRecord, now: Date): PromoCodeRecord {
+    const lapses = promo.status === 'ACTIVE' || promo.status === 'PAUSED';
+    if (!lapses || !promo.validUntil || promo.validUntil >= now) return promo;
+    return { ...promo, status: 'EXPIRED' };
 }
 
 /**

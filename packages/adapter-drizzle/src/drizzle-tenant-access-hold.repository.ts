@@ -17,8 +17,8 @@ import { tenantAccessHolds } from './schema.js';
 export class DrizzleTenantAccessHoldRepository implements TenantAccessHoldPort {
     constructor(@Inject(DRIZZLE_DB_TOKEN) private readonly db: DrizzleClient) {}
 
-    async listOpen(tenantId: string): Promise<TenantAccessHold[]> {
-        const rows = await this.db
+    async listOpen(tenantId: string, tx?: TransactionContext): Promise<TenantAccessHold[]> {
+        const rows = await resolveDb(this.db, tx)
             .select()
             .from(tenantAccessHolds)
             .where(

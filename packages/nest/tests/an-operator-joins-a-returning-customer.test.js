@@ -16,7 +16,11 @@ import assert from 'node:assert/strict';
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 
-import { SubscriberJoinModule, SubscriberService } from '../dist/subscriber/index.js';
+import {
+    SubscriberJoinModule,
+    SubscriberJoinService,
+    SubscriberService,
+} from '../dist/subscriber/index.js';
 import { FakeSubscriberRepository } from '../dist/testing/index.js';
 import { RECORD_ROUTE, LIST_ROUTE, aPlatform } from './helpers/operator-subscriber-platform.js';
 import { THIS_INSTALLATION } from './helpers/installation-mark.js';
@@ -262,6 +266,66 @@ describe('a join the database aborts', () => {
             refusedWith('SUBSCRIBER_JOIN_ALREADY_JOINED'),
         );
         assert.equal(held, 1);
+    });
+});
+
+// @requirement SC-ADM-049 — A join is shown before it is made, and held to what was shown
+describe('a join whose preview changed', () => {
+    /** The join asked for under a digest nobody was shown, its transactions counted. */
+    async function joinedUnderAnotherPreview(present) {
+        const transactions = { run: 0, open: false };
+        const admin = await anAdministration({
+            runner: {
+                async run(work) {
+                    transactions.run += 1;
+                    transactions.open = true;
+                    try {
+                        return await work({});
+                    } finally {
+                        transactions.open = false;
+                    }
+                },
+            },
+        });
+        const service = admin.moduleRef.get(SubscriberJoinService, { strict: false });
+        const joining = service.join(
+            admin.idOf('wien'),
+            admin.idOf('fabrikam'),
+            { kind: 'same-entity', reason: REASON, previewDigest: 'shown-before' },
+            ANNA,
+            (decision) => present(decision, { admin, transactions }),
+        );
+        return { admin, transactions, joining };
+    }
+
+    test('is shown as it stands once the transaction that refused it is over, still for every tenant', async () => {
+        const shown = [];
+        const { admin, transactions, joining } = await joinedUnderAnotherPreview(
+            async (decision, { admin, transactions }) => {
+                await admin.repo.listTenantLinks(decision.state.from.subscriber.id);
+                shown.push({ open: transactions.open, ...admin.seen.reads.at(-1) });
+                return { digest: decision.digest };
+            },
+        );
+
+        await assert.rejects(joining, (error) => {
+            refusedWith('SUBSCRIBER_JOIN_PREVIEW_CHANGED')(error);
+            assert.equal(error.getStatus(), 409);
+            assert.notEqual(error.getResponse().params.preview.digest, 'shown-before');
+            return true;
+        });
+        assert.deepEqual(shown, [{ open: false, method: 'listTenantLinks', bypassed: true }]);
+        assert.equal(transactions.run, 1);
+        assert.deepEqual(await admin.joinRepo.listFor([admin.idOf('wien')]), []);
+    });
+
+    test('is not tried again where the new preview cannot be read', async () => {
+        const { transactions, joining } = await joinedUnderAnotherPreview(async () => {
+            throw new Error('connection lost');
+        });
+
+        await assert.rejects(joining, /connection lost/);
+        assert.equal(transactions.run, 1);
     });
 });
 
