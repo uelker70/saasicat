@@ -1396,3 +1396,42 @@ _Tested by:_
         - scheduled onto another version alone once the run found it is made on the version found
 
 <!-- END proof -->
+
+### SC-CHG-034 — The contract of a change is composed from what runs when it is written
+
+🟢 💰 Otherwise a contract could bring back an add-on that ended a moment before, or name a plan the
+subscription is no longer on, and stand so in the history an audit reads. The contract a change of
+plan, a booking, an end or a switch writes is composed after the contract in force was read, and
+replaces it only while that contract is still as read. Where another took its place in between — a
+change in another tab, an operator's refresh — the contract in force is read and the new one
+composed again, from the plan version bound and the add-ons running by then, and what was composed
+first is not written. Where the subscription is by then on another plan than the one the change was
+asked to record, nothing is written, and the error names both. Where the contract in force moved at
+both attempts, the change is refused with `SUBSCRIPTION_CONTRACT_CHANGED`.
+
+Where it stops: a contract an application hands over finished
+(`SubscriptionContractService.replaceActiveContract`) cannot be composed again, and is refused with
+the same code where the contract in force moved while it was being replaced. And a change that
+commits between a composition and its write without having replaced the contract yet is not seen —
+its own contract follows, and replaces this one.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
+    - replacing the contract in force
+        - is refused where it moved in between: the contract handed in was not composed beside the
+          new one
+        - writes against the new one once the caller, having decided again, asks again
+    - a plan change beside another writer
+        - a successor that lost its first attempt is composed again, from what is booked by then
+        - nor is one composed before another writer’s contract written over it as it was composed
+        - and refused where the subscription is bound to another plan by then, the other writer’s
+          contract left in force
+        - a plan change a moment before another writer’s successor is refused, not written beside it
+        - refuses with SUBSCRIPTION_CONTRACT_CHANGED rather than write a second contract in force
+
+<!-- END proof -->

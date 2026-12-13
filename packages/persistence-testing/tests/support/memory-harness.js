@@ -111,6 +111,7 @@ import {
     subscriberPaymentMethodColumns,
     toSubscriberChargeRecord,
     bookingIsStillOn,
+    cancellationStandsAsRead,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
@@ -1040,15 +1041,26 @@ export function createMemoryHarness() {
             row.canceledEffectiveAt = canceledEffectiveAt;
             return toSubscriptionBundleRecord(row);
         },
-        async moveToVersion(id, from, to) {
+        async moveToVersion(id, from, to, { whileCancellation } = {}) {
             const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
-            if (!row || row.bundleVersionId !== from) return null;
+            if (
+                !row ||
+                row.bundleVersionId !== from ||
+                (whileCancellation && !cancellationStandsAsRead(row, whileCancellation))
+            ) {
+                return null;
+            }
             row.bundleVersionId = to;
             return toSubscriptionBundleRecord(row);
         },
-        async scheduleVersion(id, { from, to, effectiveAt, agreement }) {
+        async scheduleVersion(id, { from, to, effectiveAt, agreement, whileCancellation }) {
             const row = state.subscriptionBundles.find((candidate) => candidate.id === id);
-            if (!row || row.bundleVersionId !== from || row.pendingBundleVersionId !== null) {
+            if (
+                !row ||
+                row.bundleVersionId !== from ||
+                row.pendingBundleVersionId !== null ||
+                (whileCancellation && !cancellationStandsAsRead(row, whileCancellation))
+            ) {
                 return null;
             }
             row.pendingBundleVersionId = to;

@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { cancellationStandsAsRead } from '@saasicat/core';
 
 import { AdminAuditService, RLS_BYPASS_PORT_TOKEN } from '../dist/admin/index.js';
 import {
@@ -275,9 +276,14 @@ async function aTenant(
         ...bookingStore(account, storeOptions),
         listOfVersion: async (id) =>
             account.bookings.filter((one) => one.bundleVersionId === id).map((one) => ({ ...one })),
-        async moveToVersion(id, from, onto) {
+        async moveToVersion(id, from, onto, { whileCancellation } = {}) {
             const one = account.bookings.find((row) => row.id === id);
-            if (!one || one.bundleVersionId !== from) return null;
+            if (
+                one?.bundleVersionId !== from ||
+                (whileCancellation && !cancellationStandsAsRead(one, whileCancellation))
+            ) {
+                return null;
+            }
             one.bundleVersionId = onto;
             return { ...one };
         },

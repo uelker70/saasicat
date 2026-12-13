@@ -15,9 +15,10 @@
 // booking an add-on retirement moved in the meantime is carried along, from
 // the version it is on, as a subscription's scheduled change is (`SC-SUB-031`).
 // The switch is claimed with a write conditional on that version, so a second
-// run never writes over it, and the switch and the contract it writes are one:
-// where the contract cannot be written, the booking goes back, and the next run
-// makes both.
+// run never writes over it, and on the cancellation the run read the booking
+// with, so one that ended meanwhile is left to the next run. The switch and the
+// contract it writes are one: where the contract cannot be written, the booking
+// goes back, and the next run makes both.
 //
 // A booking that has ended by the time the run comes — or whose subscription
 // has — never reaches the version taken, even where the run missed the moment:
@@ -61,7 +62,12 @@ import {
     heldAtItsDate,
     unreadAtItsDateMessage,
 } from './add-on-held-at-its-date.js';
-import { chargeWhatItRanOn, putBookingBack, type BookingMove } from './booking-move-guards.js';
+import {
+    chargeWhatItRanOn,
+    putBookingBack,
+    takeBackTheSwitch,
+    type BookingMove,
+} from './booking-move-guards.js';
 import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { ownersOf } from './bundle-bookings-of-version.js';
 import { bookingOverBy } from './bundle-retirement-reach.js';
@@ -262,11 +268,13 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         if (held === 'unread') return this.failed(due, 'held-not-read', {}, { logged: false });
         if (held) return this.endAtTheMoment(due, booking, held, now);
         // `canRun` holds the store to having it. Nothing claimed: the booking
-        // moved between the read and the write, and the next run decides afresh.
+        // or its cancellation moved between the read and the write, and the
+        // next run decides afresh.
         const moved = await this.bookings.moveToVersion!(
             due.subscriptionBundleId,
             due.from,
             due.to,
+            { whileCancellation: booking },
         );
         if (!moved) return 'changed';
         this.entitlements.invalidateTenant(tenantId);
@@ -284,10 +292,19 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         // A trial commits to no period and is charged nothing; its contract is
         // frozen when it converts, from the bookings as they stand by then.
         const isTrial = sub.status === 'TRIAL';
-        if (!isTrial && !(await this.writeContract(due, sub, now))) {
-            return this.failed(due, 'contract-not-written', {
-                putBack: await putBookingBack(this.bookings, this.entitlements, this.logger, due),
+        const unwritten = isTrial ? null : await this.writeContract(due, sub, now);
+        if (unwritten) {
+            const outcome = await takeBackTheSwitch(this.bookings, this.entitlements, this.logger, {
+                ...due,
+                error: unwritten.error,
             });
+            // Ended while its contract was written: the next run clears it.
+            if (outcome === 'ended') return 'changed';
+            this.logger.error(
+                `The contract for the switch of booking ${due.subscriptionBundleId} could not ` +
+                    `be written (tenant ${tenantId}): ${String(unwritten.error)}`,
+            );
+            return this.failed(due, 'contract-not-written', { putBack: outcome === 'put-back' });
         }
         await this.clear(due, 'BUNDLE_VERSION_SWITCH');
         if (!isTrial) {
@@ -416,14 +433,14 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
 
     /**
      * Freezes the switch's contract, the booking's new line marked with it;
-     * whether it was written.
+     * null once it is written, or what kept it from being written.
      */
     private async writeContract(
         due: DueSwitch,
         sub: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<boolean> {
-        if (!this.contractFreeze) return true;
+    ): Promise<{ readonly error: unknown } | null> {
+        if (!this.contractFreeze) return null;
         const addOnSwitch = {
             subscriptionBundleId: due.subscriptionBundleId,
             fromBundleVersionId: due.from,
@@ -440,13 +457,9 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
                 // What the subscriber agreed to when they scheduled it.
                 due.agreement ? { addOnSwitch, agreed: due.agreement } : { addOnSwitch },
             );
-            return true;
+            return null;
         } catch (error) {
-            this.logger.error(
-                `The contract for the switch of booking ${due.subscriptionBundleId} could not ` +
-                    `be written (tenant ${due.tenantId}): ${String(error)}`,
-            );
-            return false;
+            return { error };
         }
     }
 

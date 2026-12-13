@@ -162,15 +162,16 @@ export function bookingStore(
     const writes = [];
     const store = {
         writes,
-        // A subscription's own bookings, each a row of its own, as a database
-        // reads them: a change after the read does not reach what was read.
+        // A subscription's own bookings, and one by its id, each a row of its
+        // own, as a database reads them: a change after the read does not reach
+        // what was read.
         listBySubscription: async (subscriptionId) =>
             ownedBy(subscriptionId).map((one) => ({ ...one })),
         listActiveBySubscription: async (subscriptionId, asOf = new Date()) =>
             ownedBy(subscriptionId)
                 .filter((one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > asOf)
                 .map((one) => ({ ...one })),
-        findById: async (id) => find(id),
+        findById: async (id) => (find(id) ? { ...find(id) } : null),
         async cancel(id, { canceledAt, canceledEffectiveAt, whileOn }) {
             if (refused[id]) throw refused[id](id);
             if (fails[id]) throw fails[id];
@@ -358,9 +359,16 @@ export function entitlementsOf(account, plans) {
  * pricing the plan from `plans.catalog` and the version the subscription is
  * bound to (`plans.boundVersionOf`); `plans.repository` reads a version by id
  * where a change names one. The first `fails` contract writes fail, as a store
- * that is down does.
+ * that is down does. `namesVersions: false` is a contract source that leaves
+ * the add-on version off its lines.
  */
-export function contractFreezeOver(account, store, entitlements, plans, { fails = 0 } = {}) {
+export function contractFreezeOver(
+    account,
+    store,
+    entitlements,
+    plans,
+    { fails = 0, namesVersions = true } = {},
+) {
     let failing = fails;
     const contracts = {
         taxAdapterDecides: false,
@@ -393,9 +401,10 @@ export function contractFreezeOver(account, store, entitlements, plans, { fails 
             );
             return {
                 // Priced as a source hands them over; the freeze records the money.
-                lineItems: running.map((one) =>
-                    pricedLine(versionOf(one.bundleVersionId), cycleOf(one)),
-                ),
+                lineItems: running.map((one) => {
+                    const line = pricedLine(versionOf(one.bundleVersionId), cycleOf(one));
+                    return namesVersions ? line : { ...line, sourceVersionId: null };
+                }),
                 bundleVersionIds: running.map((one) => one.bundleVersionId),
             };
         },

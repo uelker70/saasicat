@@ -259,16 +259,21 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         endsAt: Date | null = null,
         terms?: ContractChangeTerms,
     ): Promise<void> {
-        const data = await this.composeOnPlanChange(
-            tenantId,
-            newPlan,
-            billingCycle,
-            effectiveFrom,
-            endsAt,
-            terms,
-        );
         for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {
+            // The contract in force is read before the successor is composed,
+            // and both again at each attempt. A writer that replaced it in
+            // between may have ended an add-on or bound another plan first:
+            // composed before that and written over its contract, this one
+            // would bring back what had ended.
             const previous = await this.contracts.findActiveByTenantId(tenantId, effectiveFrom);
+            const data = await this.composeOnPlanChange(
+                tenantId,
+                newPlan,
+                billingCycle,
+                effectiveFrom,
+                endsAt,
+                terms,
+            );
             const written = await this.contracts.writeSuccessor(previous, data, effectiveFrom, {
                 agreement: agreementOfChange(terms),
             });

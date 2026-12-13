@@ -6,6 +6,8 @@
 // and a monthly booking of Reports v1 (9.90 a month, 10 reports) whose period
 // runs from 1 October to 1 November. It is 15 October.
 
+import { cancellationStandsAsRead } from '@saasicat/core';
+
 import {
     BundleVersionOfferService,
     BundleVersionSwitchRunService,
@@ -106,16 +108,24 @@ export function bookingStore(rows) {
         async listOfVersion(bundleVersionId) {
             return rows.filter((row) => row.bundleVersionId === bundleVersionId);
         },
-        async moveToVersion(id, from, to) {
-            const at = rows.findIndex((row) => row.id === id && row.bundleVersionId === from);
+        async moveToVersion(id, from, to, { whileCancellation } = {}) {
+            const at = rows.findIndex(
+                (row) =>
+                    row.id === id &&
+                    row.bundleVersionId === from &&
+                    (!whileCancellation || cancellationStandsAsRead(row, whileCancellation)),
+            );
             if (at === -1) return null;
             rows[at] = { ...rows[at], bundleVersionId: to };
             return rows[at];
         },
-        async scheduleVersion(id, { from, to, effectiveAt, agreement }) {
+        async scheduleVersion(id, { from, to, effectiveAt, agreement, whileCancellation }) {
             const at = rows.findIndex(
                 (row) =>
-                    row.id === id && row.bundleVersionId === from && !row.pendingBundleVersionId,
+                    row.id === id &&
+                    row.bundleVersionId === from &&
+                    !row.pendingBundleVersionId &&
+                    (!whileCancellation || cancellationStandsAsRead(row, whileCancellation)),
             );
             if (at === -1) return null;
             rows[at] = {
@@ -164,7 +174,9 @@ export function usageOf(subscriptions) {
  * of; `withRun: false` leaves the run out, as an installation without the
  * quarter-hourly steps has none; `journalFailures` is how many times the
  * journal fails to record before it records again, `auditFailures` how many
- * times the audit log fails to write.
+ * times the audit log fails to write. `whileFreezing(rows)` is what happens to
+ * the bookings while a contract is being written; what it throws, the freeze
+ * throws.
  */
 export function offering({
     versions = [BOOKED, IMPROVEMENT],
@@ -180,6 +192,7 @@ export function offering({
     noParty = [],
     partyRefusal = null,
     freezeFails = false,
+    whileFreezing = null,
     journalFailures = 0,
     auditFailures = 0,
     settings = null,
@@ -205,6 +218,7 @@ export function offering({
         },
         async freezeOnPlanChange(...args) {
             if (freezeFails) throw new Error('the contract store is down');
+            await whileFreezing?.(store.rows);
             frozen.push(args);
         },
     };

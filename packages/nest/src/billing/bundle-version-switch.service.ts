@@ -6,8 +6,9 @@
 // and the switch goes ahead only while that is still the version offered — a
 // version published, ended or taken in between, or a booking that moved, is
 // refused with the offer as it now stands. The write is conditional on the
-// version the booking is on, so a change landing between the read and the
-// write is refused rather than written over.
+// version the booking is on and on the cancellation it was read with, so a
+// change landing between the read and the write — an end of the booking among
+// them — is refused rather than written over.
 //
 // What kind of offer it is decides how it is taken. An improvement and one that
 // costs more for more apply at once and keep the booking — its period, its
@@ -17,8 +18,10 @@
 // difference for the rest of the booking's period, and nothing where it is not
 // (`SC-PRIC-109`). The switch and that contract are one: where the contract
 // cannot be written, or the subscription moved meanwhile, the booking goes back
-// and the switch is refused. A trial commits to no period: there the booking
-// moves, and its contract is frozen when the trial converts.
+// and the switch is refused; where the booking ended before its contract was
+// written, it is refused as one that ended before it moved. A trial commits to
+// no period: there the booking moves, and its contract is frozen when the trial
+// converts.
 //
 // One that takes something away is scheduled for the end of the booking's
 // running term, and the quarter-hourly run makes it then
@@ -47,7 +50,7 @@ import {
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
-import { decidedAlike, putBookingBack, subscriptionChanged } from './booking-move-guards.js';
+import { decidedAlike, subscriptionChanged, takeBackTheSwitch } from './booking-move-guards.js';
 import { BundleVersionOfferService } from './bundle-version-offer.service.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
@@ -121,7 +124,9 @@ export class BundleVersionSwitchService {
         const from = offer.bound.bundleVersionId;
         const to = offer.offered.bundleVersionId;
         // `offerFor` offers nothing where the store cannot move a booking.
-        const moved = await this.bookings.moveToVersion!(booking.id, from, to);
+        const moved = await this.bookings.moveToVersion!(booking.id, from, to, {
+            whileCancellation: booking,
+        });
         if (!moved) throw await this.refusedAfterTheRead(tenantId, booking.id, to, now);
         this.entitlements.invalidateTenant(tenantId);
         if (sub.status === 'TRIAL') return resultOf(offer, true, now);
@@ -150,14 +155,18 @@ export class BundleVersionSwitchService {
         } catch (error) {
             // Without its contract the booking would run on the new version
             // under a contract naming the old one, and nothing would charge
-            // it: put back, and refused as it came.
-            await putBookingBack(this.bookings, this.entitlements, this.logger, {
+            // it: put back, and refused as it came — or, where the booking
+            // ended meanwhile, as the offer stands by now.
+            const outcome = await takeBackTheSwitch(this.bookings, this.entitlements, this.logger, {
                 tenantId,
                 subscriptionBundleId: booking.id,
                 from,
                 to,
+                error,
             });
-            throw error;
+            throw outcome === 'ended'
+                ? await this.refusedAfterTheRead(tenantId, booking.id, to, new Date())
+                : error;
         }
         await recordChargesAfter(this.charges, tenantId, 'an add-on version switch', this.logger);
         return resultOf(offer, true, now);
@@ -181,6 +190,7 @@ export class BundleVersionSwitchService {
             to: offer.offered.bundleVersionId,
             effectiveAt: takesEffectAt,
             agreement: agreementNamed(this.settings, sub.billingCycle, now),
+            whileCancellation: booking,
         });
         if (!scheduled) {
             throw await this.refusedAfterTheRead(
@@ -214,9 +224,10 @@ export class BundleVersionSwitchService {
     }
 
     /**
-     * Why a write claimed nothing, as far as can be told afterwards: where the
-     * version named is no longer the one offered, that is the answer, with the
-     * offer as it now stands; otherwise the booking moved.
+     * Why a write claimed nothing, or a switch did not stand, as far as can be
+     * told afterwards: where the version named is no longer the one offered at
+     * `now`, that is the answer, with the offer as it stands then — none for a
+     * booking that ended; otherwise the booking moved.
      */
     private async refusedAfterTheRead(
         tenantId: string,

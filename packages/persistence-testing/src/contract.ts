@@ -11,6 +11,8 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, test, type TestContext } from 'node:test';
 import type {
+    BookingCancellationRead,
+    BookingVersionRead,
     ContractAgreement,
     NewSubscriberCharge,
     AppliedSettingsValues,
@@ -20568,79 +20570,84 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
+        /**
+         * A running booking on one add-on version, and the writes that make
+         * it stand elsewhere; undefined where the store cannot move it or
+         * schedule a switch.
+         */
+        async function switchableBooking(t: TestContext, tenantId: string) {
+            const repository = harness.adapter.subscriptionBundleRepository;
+            const { seed } = harness;
+            if (!repository?.moveToVersion || !seed.createBundleVersion) {
+                missing(t, 'bookingsMoved');
+                return undefined;
+            }
+            if (!repository.scheduleVersion || !repository.unscheduleVersion) {
+                missing(t, 'bookingsScheduled');
+                return undefined;
+            }
+            const moveToVersion = repository.moveToVersion.bind(repository);
+            const scheduleVersion = repository.scheduleVersion.bind(repository);
+            const unscheduleVersion = repository.unscheduleVersion.bind(repository);
+            const { planVersionId } = await seed.createPlanVersion({
+                planKey: 'READ_ADD_ON',
+                version: 1,
+                quotas: {},
+                features: [],
+                published: true,
+            });
+            const from = await seed.createBundleVersion({
+                bundleKey: 'READ_ON',
+                features: ['REPORTS'],
+            });
+            const to = await seed.createBundleVersion({
+                bundleKey: 'MOVED_ON',
+                features: ['REPORTS'],
+            });
+            const { subscriptionId } = await seed.createSubscription({
+                tenantId,
+                plan: 'READ_ADD_ON',
+                planVersionId,
+            });
+            const booking = await repository.add({
+                subscriptionId,
+                bundleVersionId: from.bundleVersionId,
+                agreement: null,
+                startedAt: new Date('2026-02-01T00:00:00.000Z'),
+                minimumTermEndsAt: null,
+            });
+            return {
+                repository,
+                id: booking.id,
+                /** The version it is booked on, and the one a switch takes it to. */
+                from: from.bundleVersionId,
+                to: to.bundleVersionId,
+                /** The booking as it stands now: what a caller reads before it decides. */
+                read: async () => {
+                    const found = await repository.findById(booking.id);
+                    assert.ok(found, 'the booking is there');
+                    return found;
+                },
+                move: (options?: { whileCancellation?: BookingCancellationRead }) =>
+                    moveToVersion(booking.id, from.bundleVersionId, to.bundleVersionId, options),
+                schedule: (effectiveAt: Date, whileCancellation?: BookingCancellationRead) =>
+                    scheduleVersion(booking.id, {
+                        from: from.bundleVersionId,
+                        to: to.bundleVersionId,
+                        effectiveAt,
+                        agreement: AGREEMENT,
+                        whileCancellation,
+                    }),
+                unschedule: () => unscheduleVersion(booking.id, to.bundleVersionId),
+            };
+        }
+
+        type SwitchableBooking = NonNullable<Awaited<ReturnType<typeof switchableBooking>>>;
+
         // @requirement SC-BUN-090
         describe('an end decided for where a booking was read', () => {
             const SWITCH_AT = new Date('2026-09-01T00:00:00.000Z');
             const LATER_SWITCH_AT = new Date('2026-10-01T00:00:00.000Z');
-
-            /**
-             * A running booking on one add-on version, and the writes that make
-             * it stand elsewhere; undefined where the store cannot move it or
-             * schedule a switch.
-             */
-            async function switchableBooking(t: TestContext, tenantId: string) {
-                const repository = harness.adapter.subscriptionBundleRepository;
-                const { seed } = harness;
-                if (!repository?.moveToVersion || !seed.createBundleVersion) {
-                    missing(t, 'bookingsMoved');
-                    return undefined;
-                }
-                if (!repository.scheduleVersion || !repository.unscheduleVersion) {
-                    missing(t, 'bookingsScheduled');
-                    return undefined;
-                }
-                const moveToVersion = repository.moveToVersion.bind(repository);
-                const scheduleVersion = repository.scheduleVersion.bind(repository);
-                const unscheduleVersion = repository.unscheduleVersion.bind(repository);
-                const { planVersionId } = await seed.createPlanVersion({
-                    planKey: 'READ_ADD_ON',
-                    version: 1,
-                    quotas: {},
-                    features: [],
-                    published: true,
-                });
-                const from = await seed.createBundleVersion({
-                    bundleKey: 'READ_ON',
-                    features: ['REPORTS'],
-                });
-                const to = await seed.createBundleVersion({
-                    bundleKey: 'MOVED_ON',
-                    features: ['REPORTS'],
-                });
-                const { subscriptionId } = await seed.createSubscription({
-                    tenantId,
-                    plan: 'READ_ADD_ON',
-                    planVersionId,
-                });
-                const booking = await repository.add({
-                    subscriptionId,
-                    bundleVersionId: from.bundleVersionId,
-                    agreement: null,
-                    startedAt: new Date('2026-02-01T00:00:00.000Z'),
-                    minimumTermEndsAt: null,
-                });
-                return {
-                    repository,
-                    id: booking.id,
-                    /** The booking as it stands now: what a caller reads before it decides. */
-                    read: async () => {
-                        const found = await repository.findById(booking.id);
-                        assert.ok(found, 'the booking is there');
-                        return found;
-                    },
-                    move: () => moveToVersion(booking.id, from.bundleVersionId, to.bundleVersionId),
-                    schedule: (effectiveAt: Date) =>
-                        scheduleVersion(booking.id, {
-                            from: from.bundleVersionId,
-                            to: to.bundleVersionId,
-                            effectiveAt,
-                            agreement: AGREEMENT,
-                        }),
-                    unschedule: () => unscheduleVersion(booking.id, to.bundleVersionId),
-                };
-            }
-
-            type SwitchableBooking = NonNullable<Awaited<ReturnType<typeof switchableBooking>>>;
 
             /**
              * The ways a booking comes to stand elsewhere than it was read: what
@@ -20805,6 +20812,188 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         null,
                     );
                     assert.deepEqual(await booking.read(), standing, 'nothing of it changed');
+                });
+            }
+        });
+
+        // @requirement SC-BUN-091
+        describe('a version switch written for the cancellation a booking was read with', () => {
+            const SWITCH_AT = new Date('2026-09-01T00:00:00.000Z');
+            const DECLARED_AT = new Date('2026-05-10T08:15:30.123Z');
+            const EFFECTIVE_AT = new Date('2026-06-01T00:00:00.456Z');
+            const ENDED_AT = new Date('2026-05-12T14:30:00.250Z');
+
+            /** A cancellation as a store is told to write one, or null for none. */
+            type Declared = { canceledAt: Date; canceledEffectiveAt: Date } | null;
+
+            const FOR_A_LATER_DAY = { canceledAt: DECLARED_AT, canceledEffectiveAt: EFFECTIVE_AT };
+            const ENDED = { canceledAt: ENDED_AT, canceledEffectiveAt: ENDED_AT };
+
+            /** `moment`, a millisecond later: the nearest moment the columns tell apart. */
+            const justAfter = (moment: Date) => new Date(moment.getTime() + 1);
+
+            /**
+             * Leaves `booking` with `cancellation` and nothing else of it
+             * changed, as the requests that take a cancellation back and declare
+             * one do between a caller's read and its write.
+             */
+            async function cancellationBecomes(booking: SwitchableBooking, cancellation: Declared) {
+                await booking.repository.reactivate(booking.id);
+                if (cancellation) await booking.repository.cancel(booking.id, cancellation);
+            }
+
+            /** The cancellation of a booking as read: what a caller hands the write. */
+            const cancellationOf = ({
+                canceledAt,
+                canceledEffectiveAt,
+            }: SubscriptionBundleRecord): BookingCancellationRead => ({
+                canceledAt,
+                canceledEffectiveAt,
+            });
+
+            /** The version a booking is on and the switch it has scheduled. */
+            const standingOf = ({
+                bundleVersionId,
+                pendingBundleVersionId,
+                pendingVersionEffectiveAt,
+            }: SubscriptionBundleRecord): BookingVersionRead => ({
+                bundleVersionId,
+                pendingBundleVersionId,
+                pendingVersionEffectiveAt,
+            });
+
+            /**
+             * The two writes of a version switch: each as a caller makes it,
+             * with the cancellation it read or with none named, and where it
+             * leaves a booking it wrote.
+             */
+            const SWITCHES: ReadonlyArray<{
+                write: string;
+                switched: (
+                    booking: SwitchableBooking,
+                    whileCancellation?: BookingCancellationRead,
+                ) => Promise<SubscriptionBundleRecord | null>;
+                leavesItOn: (booking: SwitchableBooking) => BookingVersionRead;
+            }> = [
+                {
+                    write: 'a move',
+                    switched: (booking, whileCancellation) => booking.move({ whileCancellation }),
+                    leavesItOn: (booking) => ({
+                        bundleVersionId: booking.to,
+                        pendingBundleVersionId: null,
+                        pendingVersionEffectiveAt: null,
+                    }),
+                },
+                {
+                    write: 'a scheduled switch',
+                    switched: (booking, whileCancellation) =>
+                        booking.schedule(SWITCH_AT, whileCancellation),
+                    leavesItOn: (booking) => ({
+                        bundleVersionId: booking.from,
+                        pendingBundleVersionId: booking.to,
+                        pendingVersionEffectiveAt: SWITCH_AT,
+                    }),
+                },
+            ];
+
+            /** The cancellations a booking can be read with. */
+            const READ_WITH: ReadonlyArray<{ what: string; read: Declared }> = [
+                { what: 'not cancelled', read: null },
+                { what: 'cancelled for a later day', read: FOR_A_LATER_DAY },
+            ];
+
+            /**
+             * The ways a cancellation comes to stand otherwise than it was
+             * read: what the booking was read with, and what it has by the
+             * write.
+             */
+            const OTHERWISE: ReadonlyArray<{ what: string; read: Declared; since: Declared }> = [
+                { what: 'ended, read as not cancelled', read: null, since: ENDED },
+                {
+                    what: 'cancelled for a later day, read as not cancelled',
+                    read: null,
+                    since: FOR_A_LATER_DAY,
+                },
+                {
+                    what: 'ended, read as cancelled for a later day',
+                    read: FOR_A_LATER_DAY,
+                    since: ENDED,
+                },
+                {
+                    what: 'rid of the cancellation it was read with',
+                    read: FOR_A_LATER_DAY,
+                    since: null,
+                },
+                {
+                    what: 'cancelled for a moment a millisecond after the one read',
+                    read: FOR_A_LATER_DAY,
+                    since: { ...FOR_A_LATER_DAY, canceledEffectiveAt: justAfter(EFFECTIVE_AT) },
+                },
+                {
+                    what: 'cancelled anew a millisecond after the declaration read, for the same moment',
+                    read: FOR_A_LATER_DAY,
+                    since: { ...FOR_A_LATER_DAY, canceledAt: justAfter(DECLARED_AT) },
+                },
+            ];
+
+            for (const { write, switched, leavesItOn } of SWITCHES) {
+                for (const { what, read } of READ_WITH) {
+                    test(`${write} for the cancellation read is written while it stands so, ${what}, and keeps it`, async (t) => {
+                        const booking = await switchableBooking(t, 'tenant-switch-as-read');
+                        if (!booking) return;
+                        await cancellationBecomes(booking, read);
+                        // Read from the store and handed back as read: the
+                        // moments compared are the ones the columns hold.
+                        const asRead = await booking.read();
+
+                        const written = await switched(booking, cancellationOf(asRead));
+
+                        assert.ok(written, 'it is written');
+                        assert.deepEqual(standingOf(written), leavesItOn(booking));
+                        assert.deepEqual(
+                            cancellationOf(written),
+                            read ?? { canceledAt: null, canceledEffectiveAt: null },
+                            'its cancellation stays as it was',
+                        );
+                        assert.deepEqual(await booking.read(), written, 'and read so afterwards');
+                    });
+                }
+
+                for (const { what, read, since } of OTHERWISE) {
+                    test(`${write} for the cancellation read claims nothing once the booking was ${what}, and writes nothing`, async (t) => {
+                        const booking = await switchableBooking(t, 'tenant-switch-otherwise');
+                        if (!booking) return;
+                        await cancellationBecomes(booking, read);
+                        const asRead = await booking.read();
+                        await cancellationBecomes(booking, since);
+                        const standing = await booking.read();
+
+                        assert.equal(await switched(booking, cancellationOf(asRead)), null);
+                        assert.deepEqual(await booking.read(), standing, 'nothing of it changed');
+                    });
+                }
+
+                test(`${write} for the cancellation read claims nothing from a version the booking has left`, async (t) => {
+                    const booking = await switchableBooking(t, 'tenant-switch-from-elsewhere');
+                    if (!booking) return;
+                    const asRead = await booking.read();
+                    await booking.move();
+                    const standing = await booking.read();
+
+                    assert.equal(await switched(booking, cancellationOf(asRead)), null);
+                    assert.deepEqual(await booking.read(), standing, 'nothing of it changed');
+                });
+
+                test(`${write} that names no cancellation is written whatever it is: for a booking that ended`, async (t) => {
+                    const booking = await switchableBooking(t, 'tenant-switch-whatever');
+                    if (!booking) return;
+                    await cancellationBecomes(booking, ENDED);
+
+                    const written = await switched(booking);
+
+                    assert.ok(written, 'it is written');
+                    assert.deepEqual(standingOf(written), leavesItOn(booking));
+                    assert.deepEqual(cancellationOf(written), ENDED, 'and its end stays');
                 });
             }
         });

@@ -26,9 +26,9 @@
 // subscription is bound to and the add-ons that stay hold every feature of the
 // replacement already, since from the switch on they would be paid for twice
 // (the plan may have come to hold it after the notice). The write is claimed only
-// while the booking is still on the version retired, and the switch and the
-// contract it writes are one: where the contract cannot be written, the switch
-// is put back and refused.
+// while the booking is still on the version retired and its cancellation stands
+// as it was read, and the switch and the contract it writes are one: where the
+// contract cannot be written, the switch is put back and refused.
 
 import {
     ConflictException,
@@ -64,7 +64,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { coverageOfAVersionMovedTo, holdersNamed, planNamed } from './add-on-covered.js';
 import { addOnMisfits, misfitRefusal } from './add-on-fits-plan.js';
-import { decidedAlike, putBookingBack, subscriptionChanged } from './booking-move-guards.js';
+import { decidedAlike, subscriptionChanged, takeBackTheSwitch } from './booking-move-guards.js';
 import { bundleVersionSide } from './bundle-version-sides.js';
 import { bookingOverBy, planAt } from './bundle-retirement-reach.js';
 import { BundleVersionRetirementService } from './bundle-version-retirement.service.js';
@@ -171,6 +171,7 @@ export class BundleRetirementSwitchService {
             booking.id,
             notice.retired.bundleVersionId,
             notice.replacement.bundleVersionId,
+            { whileCancellation: booking },
         );
         if (!moved) throw subscriptionChanged();
         this.entitlements.invalidateTenant(tenantId);
@@ -207,14 +208,16 @@ export class BundleRetirementSwitchService {
         } catch (error) {
             // Without its contract the switch would hold no price, and from the
             // date nothing would charge it: whatever stopped it between the
-            // claim and the contract, put back, and refused as it came.
-            await putBookingBack(this.bookings, this.entitlements, this.logger, {
+            // claim and the contract, put back, and refused as it came — or,
+            // where the booking ended meanwhile, as one that changed.
+            const outcome = await takeBackTheSwitch(this.bookings, this.entitlements, this.logger, {
                 tenantId,
                 subscriptionBundleId: booking.id,
                 from: notice.retired.bundleVersionId,
                 to: notice.replacement.bundleVersionId,
+                error,
             });
-            throw error;
+            throw outcome === 'ended' ? subscriptionChanged() : error;
         }
         await recordChargesAfter(
             this.charges,

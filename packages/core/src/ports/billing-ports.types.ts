@@ -2,6 +2,7 @@ import type { TransactionContext } from './core-ports.types.js';
 import type { CustomLimits } from '../custom-limits.js';
 import type { PromoCodeRedemptionRecord } from './promo-ports.types.js';
 import type {
+    BookingCancellationRead,
     BookingVersionRead,
     CancelSubscriptionBundleData,
     CreateSubscriptionBundleData,
@@ -372,10 +373,31 @@ export interface SubscriptionBundleRepository {
     /**
      * Moves the booking `subscriptionBundleId` from the add-on version `from`
      * onto `to` and answers it as it now stands, or null where it is not on
-     * `from` any more, or gone. Nothing else changes: its period, its terms,
-     * its rhythm and its cancellation stay as they are. Conditional on `from`,
-     * so a move and the put-back of a move that could not write its contract
-     * never write over each other, nor two runs over one booking.
+     * `from` any more, where its cancellation does not stand as
+     * `options.whileCancellation` says it was read, or where it is gone.
+     * Nothing else changes: its period, its terms, its rhythm and its
+     * cancellation stay as they are. Conditional on `from`, so a move and the
+     * put-back of a move that could not write its contract never write over
+     * each other, nor two runs over one booking.
+     *
+     * `options.whileCancellation` is the cancellation the caller read the
+     * booking with — none, or the moment it was declared and the moment it
+     * takes effect — and a condition of the same write: where the booking
+     * ended, was cancelled, or had its cancellation taken back or moved to
+     * another day since that read, nothing is written. A booking read as
+     * cancelled for a later day, and still so, moves and keeps its
+     * cancellation. Every path that reads a booking and then moves it as a
+     * decision of its own hands it in: a newer version taken at once, the
+     * early switch to a retirement's replacement, and the run that makes a
+     * switch scheduled for the end of a term. Two writes leave it out, and
+     * move a booking whatever its cancellation: the put-back of a move whose
+     * contract could not be written, which has to succeed, and a retirement's
+     * move on its date, which takes along a booking cancelled for a later
+     * day. Absent, the cancellation does not matter. A store that ignores it
+     * moves the booking whatever its cancellation: one that ended between the
+     * caller's read and this write then stands ended and on `to`. The platform
+     * puts it back where the contract of the switch cannot be written; in a
+     * trial, where a switch writes no contract, it stays so.
      *
      * An add-on retirement moves a booking at its date, and a subscriber by
      * taking a newer version offered (`SC-BUN-058`). Optional, so a repository
@@ -386,14 +408,28 @@ export interface SubscriptionBundleRepository {
         subscriptionBundleId: string,
         from: string,
         to: string,
+        options?: {
+            /** The cancellation the caller read the booking with: the write is conditional on it. */
+            whileCancellation?: BookingCancellationRead;
+        },
     ): Promise<SubscriptionBundleRecord | null>;
     /**
      * Schedules the booking `subscriptionBundleId` to continue on the add-on
      * version `to` from `effectiveAt` — `pendingBundleVersionId` and
      * `pendingVersionEffectiveAt` — and answers it as it now stands, or null
-     * where it is not on `from` any more, already has a switch scheduled, or is
-     * gone. Nothing else changes, its version included: the switch is made at
-     * that moment by the run (`listScheduledVersionsDue`).
+     * where it is not on `from` any more, already has a switch scheduled, does
+     * not have the cancellation `switchTo.whileCancellation` says it was read
+     * with, or is gone. Nothing else changes, its version included: the switch
+     * is made at that moment by the run (`listScheduledVersionsDue`).
+     *
+     * `switchTo.whileCancellation` is a condition of the same write, as
+     * `moveToVersion`'s is: a newer version taken for the end of the term
+     * hands in the cancellation it read the booking with, so no switch is
+     * scheduled for a booking that ended, was cancelled, or had its
+     * cancellation taken back or moved to another day since. Absent, the
+     * cancellation does not matter. A store that ignores it schedules the
+     * switch whatever the cancellation; the run clears the switch of a booking
+     * that has ended by its moment (`SC-BUN-081`).
      *
      * Optional, and so are the two methods after it: without all three, a
      * newer version that takes something away is not offered.
@@ -406,6 +442,8 @@ export interface SubscriptionBundleRepository {
             effectiveAt: Date;
             /** What the subscriber agrees to by scheduling it, stored with it. */
             agreement: ContractAgreement;
+            /** The cancellation the caller read the booking with: the write is conditional on it. */
+            whileCancellation?: BookingCancellationRead;
         },
     ): Promise<SubscriptionBundleRecord | null>;
     /**

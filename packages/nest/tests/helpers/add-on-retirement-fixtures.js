@@ -3,6 +3,8 @@
 
 import assert from 'node:assert/strict';
 
+import { cancellationStandsAsRead } from '@saasicat/core';
+
 import { BundleVersionRetirementService } from '../../dist/billing/index.js';
 import { FakeBundleRepository } from '../../dist/testing/index.js';
 import { usageRecord } from './subscription-fixtures.js';
@@ -272,8 +274,13 @@ export function retiring({
                     (row.canceledEffectiveAt === null || row.canceledEffectiveAt > asOf),
             );
         },
-        async moveToVersion(id, from, to) {
-            const at = bookings.findIndex((row) => row.id === id && row.bundleVersionId === from);
+        async moveToVersion(id, from, to, { whileCancellation } = {}) {
+            const at = bookings.findIndex(
+                (row) =>
+                    row.id === id &&
+                    row.bundleVersionId === from &&
+                    (!whileCancellation || cancellationStandsAsRead(row, whileCancellation)),
+            );
             if (at === -1) return null;
             bookings[at] = { ...bookings[at], bundleVersionId: to };
             return bookings[at];

@@ -294,6 +294,26 @@ describe('the move at the date', () => {
         assert.equal(audited.length, 1);
     });
 
+    // @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+    test('takes along a booking cancelled for a later day between the read and the write', async () => {
+        const world = await announced();
+        const { rows } = world.bookingRepository;
+        const write = world.bookingRepository.moveToVersion;
+        const cancelled = { canceledAt: AT_THE_DATE, canceledEffectiveAt: A_MONTH_LATE };
+        world.bookingRepository.moveToVersion = async (...args) => {
+            if (args[0] === 'sb-t1') rows[0] = { ...rows[0], ...cancelled };
+            return write(...args);
+        };
+        const { service } = mover(world);
+
+        const run = await service.moveDue(AT_THE_DATE);
+
+        assert.deepEqual(run, { moved: 2, failed: 0 });
+        assert.equal(versionOf(world, 'sb-t1'), REPLACEMENT.id);
+        const { canceledAt, canceledEffectiveAt } = rows[0];
+        assert.deepEqual({ canceledAt, canceledEffectiveAt }, cancelled);
+    });
+
     test('moves a booking in a trial, and writes it no contract and no charge', async () => {
         const world = await announced({
             subscriptions: [subscriptionOf('t1', { status: 'TRIAL' }), subscriptionOf('t2')],
