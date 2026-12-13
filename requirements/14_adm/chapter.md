@@ -1794,6 +1794,9 @@ _Tested by:_
         - is tried once more, and recorded once
         - a second time, is answered with what aborted it, and nothing is recorded
         - is not tried again where the platform refuses it
+    - a join whose preview changed
+        - is shown as it stands once the transaction that refused it is over, still for every tenant
+        - is not tried again where the new preview cannot be read
     - a join is refused
         - without a reason, before anything about the subscribers is asked
         - where the operator declares another legal entity
@@ -3221,6 +3224,9 @@ _Tested by:_
         - the join answers the subscriber everything moved to, and both records say so
         - the list marks a subscriber joined with the one it was joined into
         - is announced and served only where joins are on
+    - a join whose preview changed
+        - is shown as it stands once the transaction that refused it is over, still for every tenant
+        - is not tried again where the new preview cannot be read
     - a join is refused
         - without a reason, before anything about the subscribers is asked
         - where the operator declares another legal entity

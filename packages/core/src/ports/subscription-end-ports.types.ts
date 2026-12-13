@@ -47,8 +47,15 @@ export interface SubscriptionEndPort {
      * `endsAt`; either is left as it was.
      */
     record(end: NewSubscriptionEnd): Promise<SubscriptionEnd | null>;
-    /** The end that is not lifted of those of `subscriptionIds` that have one, in one read. */
-    listFor(subscriptionIds: readonly string[]): Promise<SubscriptionEnd[]>;
+    /**
+     * The end that is not lifted of those of `subscriptionIds` that have one,
+     * in one read; on `tx` where it is given, so an end lifted there stands no
+     * longer.
+     */
+    listFor(
+        subscriptionIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<SubscriptionEnd[]>;
     /**
      * Every end not lifted whose deletion day is after `day`, whichever
      * tenant it is of, in one read: the soonest deletion first, and by

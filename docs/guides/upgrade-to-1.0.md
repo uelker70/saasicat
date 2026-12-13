@@ -7269,6 +7269,59 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
 - **No codemod step**: what your store puts on a record, the lock your wiring hands over and how
   your code carries an answer are yours to write.
 
+### A conclusion reads what belongs to the tenant on its own transaction
+
+Concluding a checkout offer failed with a server error on an installation whose database connection
+refuses a query beside an open transaction, for every tenant: the conclusion asked for the
+subscription, the reasons a tenant is held for, the end of its subscription and the contracts
+running on a second connection. Where the connection answers such a query instead, without the
+tenant, the conclusion was told there is nothing. Now everything the platform reads and writes of a
+tenant while it has a transaction open runs on that transaction (`SC-COMP-025`): on one of its own,
+and on the one you hand `conclude` as `tx`, from the first check on. A tenant, a subscription or an
+offer you created on it before the call is seen.
+
+| before                                                                                                 | after                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SubscriptionUsagePort.findForTenant(tenantId)`                                                        | `findForTenant(tenantId, tx?)`                                                                                                                                   |
+| `TenantAccessHoldPort.listOpen(tenantId)`                                                              | `listOpen(tenantId, tx?)`                                                                                                                                        |
+| `SubscriptionEndPort.listFor(subscriptionIds)`                                                         | `listFor(subscriptionIds, tx?)`                                                                                                                                  |
+| `CheckoutOfferRepository.findById(id)`                                                                 | `findById(id, tx?)`                                                                                                                                              |
+| `SubscriptionContractService.runningFrom(tenantId, at)`, `CheckoutOfferService.getById(id)`            | a last argument `tx?`                                                                                                                                            |
+| `conclude` with `tx`, for an offer with a promo code                                                   | the code is checked on `tx`; holds of it past their expiry give their slots back there, and the codes and redemptions whose time has passed are left as they are |
+| joining two subscribers after the preview changed, where a query beside an open transaction is refused | `409 SUBSCRIBER_JOIN_PREVIEW_CHANGED` with the new preview; it was a server error                                                                                |
+
+The last of these checks — whether the tenant has a contract running already — is now made under
+the lock on its subscription (`SC-MKT-034`). Two different offers concluded for one tenant at the
+same moment, in two tabs, used to become two contracts, each billed; the second now waits for the
+first and is refused with `409 CHECKOUT_OFFER_CONTRACT_IN_FORCE`.
+
+With the shipped adapters, the one store left to you is the `CheckoutOfferRepository`, which no
+adapter brings.
+
+1. **Where you implement one of the four ports yourself**, take `tx` and run every statement of the
+   method on it when it is given. The compiler does not name a store that leaves it off, since a
+   method with fewer parameters fits; the persistence contract does.
+2. **Where you override or wrap `SubscriptionContractRepository.list`**, hand on the `tx` it has
+   always been given. The platform now relies on it to ask, on the transaction that writes a
+   contract, whether one runs already.
+3. **Where you bring a `TransactionRunner` of your own**, run at `READ COMMITTED`, PostgreSQL's
+   default and what both shipped runners leave a transaction at. At a higher level, a contract
+   committed since the transaction began is not seen, and the last check before a first contract is
+   written finds none.
+4. **Where you implement `PromoCodeHoldRepository` yourself**, lock the code's row in `expireDue` no
+   further than an update of `heldCount` does, not with `FOR UPDATE`: the attempt at the code is
+   recorded beside the transaction, in a row that refers to the code, and would wait for it.
+
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 for each of the four
+  ports, 2 in "a tenant's contracts are listed on the transaction that wrote one", and 3 in "a list
+  on a transaction sees a contract another one committed since it began".
+- **What is written beside a transaction of yours**, and stays where you roll back: the attempt at
+  the offer's promo code, and the audit entry `SUBSCRIPTION_RETURNED` of a tenant the conclusion
+  took back.
+- **Requirement identifiers** you wrote down: `SC-MKT-034` supersedes `SC-MKT-028`; `SC-COMP-025`
+  is new.
+- **No codemod step**: on which transaction a store of yours reads is yours to write.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

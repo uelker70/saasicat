@@ -1126,7 +1126,7 @@ export class FakeTenantAccessHoldRepository implements TenantAccessHoldPort {
     readonly holds: TenantAccessHold[] = [];
     private nextId = 1;
 
-    async listOpen(tenantId: string): Promise<TenantAccessHold[]> {
+    async listOpen(tenantId: string, _tx?: TransactionContext): Promise<TenantAccessHold[]> {
         return this.open().filter((hold) => hold.tenantId === tenantId);
     }
 
@@ -1225,7 +1225,10 @@ export class FakeSubscriptionEndRepository implements SubscriptionEndPort {
         return { ...recorded };
     }
 
-    async listFor(subscriptionIds: readonly string[]): Promise<SubscriptionEnd[]> {
+    async listFor(
+        subscriptionIds: readonly string[],
+        _tx?: TransactionContext,
+    ): Promise<SubscriptionEnd[]> {
         return this.ends
             .filter((end) => standing(end) && subscriptionIds.includes(end.subscriptionId))
             .map((end) => ({ ...end }));

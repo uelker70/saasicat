@@ -311,7 +311,7 @@ export class AddOnsBesideAChangeService {
         lock: UnderTheBookingLock,
     ): Promise<void> {
         if (!addOns || addOns.addOnsEnding.length === 0 || !this.ends) return;
-        const version = await this.bundles?.findVersionById(written.bundleVersionId);
+        const version = await this.bundles?.findVersionById(written.bundleVersionId, lock.tx);
         await this.ends.endUnderTheLock(
             {
                 tenantId: beside.tenantId,
@@ -401,7 +401,7 @@ export class AddOnsBesideAChangeService {
             return { subscriptionBundleId: chosen.id, bundleName, coveredBy, readOn: chosen };
         });
         if (!this.ends || ofRunning.length + ofChosen.length === 0) return [];
-        const version = await this.bundles?.findVersionById(booked.bundleVersionId);
+        const version = await this.bundles?.findVersionById(booked.bundleVersionId, lock.tx);
         const { changed } = await this.ends.end(
             {
                 tenantId: beside.tenantId,

@@ -536,7 +536,7 @@ export class SubscriptionContractService implements OnModuleInit {
                     tx,
                 );
                 if (!superseded) return null;
-            } else if (await this.runsFrom(next.tenantId, at)) {
+            } else if (await this.runsFrom(next.tenantId, at, tx)) {
                 return null;
             }
             return this.repo.create(
@@ -554,17 +554,24 @@ export class SubscriptionContractService implements OnModuleInit {
     }
 
     /** Whether a contract of the tenant is in force at `at` or begins after it. */
-    private async runsFrom(tenantId: string, at: Date): Promise<boolean> {
-        return (await this.runningFrom(tenantId, at)) !== null;
+    private async runsFrom(tenantId: string, at: Date, tx?: TransactionContext): Promise<boolean> {
+        return (await this.runningFrom(tenantId, at, tx)) !== null;
     }
 
     /**
      * A contract of the tenant in force at `at` or beginning after it — the
      * earliest — or null where none is: what a first contract from `at` would
-     * run beside.
+     * run beside. Read on `tx` where given, by a statement of its own: under
+     * `READ COMMITTED`, which the shipped transaction runners leave a
+     * transaction in, it sees a contract another transaction committed since
+     * `tx` began.
      */
-    async runningFrom(tenantId: string, at: Date): Promise<SubscriptionContractRecord | null> {
-        const contracts = await this.repo.list({ tenantId });
+    async runningFrom(
+        tenantId: string,
+        at: Date,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord | null> {
+        const contracts = await this.repo.list({ tenantId }, tx);
         return (
             contracts
                 .filter((contract) => contractRunsFrom(contract, at))

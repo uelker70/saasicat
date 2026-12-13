@@ -1,6 +1,6 @@
 // Whether a contract runs from a moment on: in force at that moment, or
 // beginning after it. A first contract from that moment would run beside it
-// (`SC-MKT-028`), and a tenant whose subscription ended at that moment is not
+// (`SC-MKT-034`), and a tenant whose subscription ended at that moment is not
 // deleted while it runs, nor reminded of a deletion it is not due for
 // (`SC-PRIV-026`).
 

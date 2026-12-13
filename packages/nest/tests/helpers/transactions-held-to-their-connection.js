@@ -14,9 +14,8 @@ export class TransactionsHeldToTheirConnection {
     /** Every query refused, as `<store>.<method>`. */
     refused = [];
 
-    /** A runner whose transaction is open while its work runs. */
-    runner() {
-        const runner = new FakeTransactionRunner();
+    /** A runner whose transaction, one of `runner`'s, is open while its work runs. */
+    runner(runner = new FakeTransactionRunner()) {
         return { run: (work) => runner.run((tx) => this.#open.run(tx, () => work(tx))) };
     }
 

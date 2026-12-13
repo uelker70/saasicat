@@ -236,14 +236,42 @@ export function createMemoryHarness() {
     // gives the adapters, and what a caller holding the subscription lock
     // relies on. A contract written on a transaction is stored at once, and
     // the contract reads see it on that transaction alone until it commits
-    // (`uncommittedContracts`, the transaction by contract id). The other
+    // (`uncommittedContracts`, the transaction by contract id). A reason a
+    // tenant is held back, an end and an offer written on a transaction are
+    // stored at once too, each with the row as it stood before
+    // (`uncommittedRows`), which their reads answer beside it. The other
     // tables are not isolated here; no scenario reads them from outside a
     // transaction that has written them.
     const uncommittedBookings = new Map();
     const uncommittedContracts = new Map();
     const uncommittedEnds = new Map();
     const uncommittedSubscriptionWrites = new Map();
+    const uncommittedRows = new Map();
     let transactionCounter = 0;
+
+    /** Adds `row` to `rows`, for `tx` alone until it commits where one is given. */
+    function insertOn(rows, row, tx) {
+        if (tx) uncommittedRows.set(row, { writtenOn: tx.memoryTx, before: null });
+        rows.push(row);
+    }
+
+    /** Writes `columns` of `row`, for `tx` alone until it commits where one is given. */
+    function changeOn(row, columns, tx) {
+        if (tx && !uncommittedRows.has(row)) {
+            uncommittedRows.set(row, { writtenOn: tx.memoryTx, before: structuredClone(row) });
+        }
+        Object.assign(row, columns);
+    }
+
+    /** `rows` as `tx` sees them: what it wrote, and beside it the rows as they stood before. */
+    function rowsSeenOn(rows, tx) {
+        return rows.flatMap((row) => {
+            const written = uncommittedRows.get(row);
+            if (!written || written.writtenOn === tx?.memoryTx) return [row];
+            return written.before ? [written.before] : [];
+        });
+    }
+
     const transactionRunner = {
         async run(fn) {
             const snapshot = structuredClone(state);
@@ -272,6 +300,9 @@ export function createMemoryHarness() {
                 uncommittedBookings.delete(tx.memoryTx);
                 for (const [contractId, writtenOn] of uncommittedContracts) {
                     if (writtenOn === tx.memoryTx) uncommittedContracts.delete(contractId);
+                }
+                for (const [row, { writtenOn }] of uncommittedRows) {
+                    if (writtenOn === tx.memoryTx) uncommittedRows.delete(row);
                 }
                 uncommittedEnds.delete(tx.memoryTx);
                 uncommittedSubscriptionWrites.delete(tx.memoryTx);
@@ -2212,13 +2243,14 @@ export function createMemoryHarness() {
      * the partial unique index keeps it, and a lift conditional on the reason
      * still being open.
      */
-    const openHolds = () =>
-        state.tenantAccessHolds
+    const openHolds = (rows = state.tenantAccessHolds) =>
+        rows
             .filter((row) => row.liftedAt === null)
             .sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1));
     const tenantAccessHolds = {
-        async listOpen(tenantId) {
-            return structuredClone(openHolds().filter((row) => row.tenantId === tenantId));
+        async listOpen(tenantId, tx) {
+            const open = openHolds(rowsSeenOn(state.tenantAccessHolds, tx));
+            return structuredClone(open.filter((row) => row.tenantId === tenantId));
         },
         async listOpenFor(tenantIds) {
             return structuredClone(openHolds().filter((row) => tenantIds.includes(row.tenantId)));
@@ -2254,7 +2286,7 @@ export function createMemoryHarness() {
                 if (row.tenantId === tenantId) row.note = null;
             }
         },
-        async record(hold) {
+        async record(hold, tx) {
             const taken = openHolds().some(
                 (row) =>
                     row.tenantId === hold.tenantId &&
@@ -2268,16 +2300,15 @@ export function createMemoryHarness() {
                 liftedAt: null,
                 liftedBy: null,
             };
-            state.tenantAccessHolds.push(row);
+            insertOn(state.tenantAccessHolds, row, tx);
             return structuredClone(row);
         },
-        async lift(id, liftedAt, liftedBy) {
+        async lift(id, liftedAt, liftedBy, tx) {
             const row = state.tenantAccessHolds.find(
                 (candidate) => candidate.id === id && candidate.liftedAt === null,
             );
             if (!row) return null;
-            row.liftedAt = liftedAt;
-            row.liftedBy = liftedBy;
+            changeOn(row, { liftedAt, liftedBy }, tx);
             return structuredClone(row);
         },
     };
@@ -2308,9 +2339,9 @@ export function createMemoryHarness() {
             state.subscriptionEnds.push(row);
             return structuredClone(row);
         },
-        async listFor(subscriptionIds) {
+        async listFor(subscriptionIds, tx) {
             return structuredClone(
-                state.subscriptionEnds
+                rowsSeenOn(state.subscriptionEnds, tx)
                     .filter(
                         (row) =>
                             row.liftedAt === null && subscriptionIds.includes(row.subscriptionId),
@@ -2353,12 +2384,12 @@ export function createMemoryHarness() {
                     .sort((a, b) => (a.subscriptionId < b.subscriptionId ? -1 : 1)),
             );
         },
-        async lift(subscriptionId, liftedAt) {
+        async lift(subscriptionId, liftedAt, tx) {
             const standing = (row) =>
                 row.subscriptionId === subscriptionId && row.liftedAt === null;
             const end = state.subscriptionEnds.find(standing);
             if (!end) return false;
-            end.liftedAt = new Date(liftedAt);
+            changeOn(end, { liftedAt: new Date(liftedAt) }, tx);
             const announced = state.subscriptionEndAnnouncements.find(standing);
             if (announced) announced.liftedAt = new Date(liftedAt);
             return true;
@@ -2907,8 +2938,8 @@ export function createMemoryHarness() {
 
     /** The reads a retirement asks: one tenant's subscription, and those on one version, in every tenant. */
     const subscriptionUsage = {
-        async findForTenant(tenantId) {
-            const row = state.subscriptions.find((candidate) => candidate.tenantId === tenantId);
+        async findForTenant(tenantId, tx) {
+            const row = subscriptionSeenOn(tenantId, tx);
             return row ? usageOf(row) : null;
         },
         async listBoundToVersion(planVersionId) {
@@ -2955,8 +2986,10 @@ export function createMemoryHarness() {
                 .filter((row) => !status || row.status === status)
                 .map((row) => structuredClone(row));
         },
-        async findById(id) {
-            const row = state.checkoutOffers.find((candidate) => candidate.id === id);
+        async findById(id, tx) {
+            const row = rowsSeenOn(state.checkoutOffers, tx).find(
+                (candidate) => candidate.id === id,
+            );
             return row ? structuredClone(row) : null;
         },
         async create(data) {
@@ -2988,12 +3021,12 @@ export function createMemoryHarness() {
             Object.assign(row, structuredClone(data));
             return structuredClone(row);
         },
-        async consume(id) {
+        async consume(id, tx) {
             const row = state.checkoutOffers.find((candidate) => candidate.id === id);
             if (!row || row.status !== 'open') {
                 throw new Error(`Checkout offer '${id}' has already been consumed.`);
             }
-            Object.assign(row, { status: 'consumed', consumedAt: new Date().toISOString() });
+            changeOn(row, { status: 'consumed', consumedAt: new Date().toISOString() }, tx);
             return structuredClone(row);
         },
     };

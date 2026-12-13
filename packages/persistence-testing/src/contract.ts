@@ -1567,6 +1567,47 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
             });
 
+            // @requirement SC-COMP-025
+            test('is read on the transaction that changed it as changed, and beside it as it was', async (t) => {
+                const { adapter } = harness;
+                const tenantId = 'tenant-read-on-its-transaction';
+                const tenant = await onASupersededVersion(t, tenantId);
+                const usage = adapter.subscriptionUsage;
+                if (!tenant || !usage) {
+                    if (tenant) t.skip('the adapter reads no subscription usage');
+                    return;
+                }
+                if (!adapter.capabilities.transactions) {
+                    t.skip('adapter declares no transaction capability');
+                    return;
+                }
+
+                const before = await usage.findForTenant(tenantId);
+                const { onIt, beside } = await adapter.transactionRunner.run(async (tx) => {
+                    const change = await tenant.writer.changePlanImmediate(
+                        tenantId,
+                        {
+                            ...toYearly(false),
+                            quotedPlanVersionId: tenant.live,
+                            expectedPlanVersionId: tenant.bound,
+                        },
+                        tx,
+                    );
+                    assert.equal(change.claimed, true);
+                    return {
+                        onIt: await usage.findForTenant(tenantId, tx),
+                        beside: await usage.findForTenant(tenantId),
+                    };
+                });
+                assert.deepEqual(
+                    [onIt?.plan, onIt?.billingCycle, onIt?.planVersion?.id],
+                    ['LOYAL', 'YEARLY', tenant.live],
+                    'the read did not see what its transaction wrote',
+                );
+                assert.equal(before?.planVersion?.id, tenant.bound);
+                assert.deepEqual(beside, before, 'a read beside it saw what it had not committed');
+            });
+
             // @requirement SC-SUB-031
             describe('a write that keeps the change the subscription scheduled', () => {
                 /** A subscription on LOYAL's first version with `scheduled` waiting, moved to SUCCESSOR. */
@@ -5334,6 +5375,44 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 (await contracts.list(ofTheTenant)).map((contract) => contract.id),
                 [written.id],
                 'committed, it is listed beside any transaction',
+            );
+        });
+
+        // @requirement SC-COMP-025
+        test('a list on a transaction sees a contract another one committed since it began', async (t) => {
+            // A conclusion and a successor ask again on their own transaction
+            // whether a contract runs already, as late as they can: in a
+            // transaction that answers every statement as of its start, the
+            // second question would only repeat the first one's answer.
+            const { adapter, seed } = harness;
+            const contracts = adapter.subscriptionContractRepository;
+            if (!contracts || !seed.createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            if (!adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const { subscriberId } = await seed.createSubscriber({ legalName: 'Meanwhile GmbH' });
+            const parties = partiesWith(subscriberId, 'Meanwhile GmbH');
+            const offerId = 'offer-committed-meanwhile';
+            const ofTheTenant = { tenantId: `tenant-${offerId}` };
+
+            const { before, meanwhile, after } = await adapter.transactionRunner.run(
+                async (tx) => ({
+                    before: await contracts.list(ofTheTenant, tx),
+                    meanwhile: await adapter.transactionRunner.run((other) =>
+                        contracts.create(contractFromOffer(offerId, parties), other),
+                    ),
+                    after: await contracts.list(ofTheTenant, tx),
+                }),
+            );
+            assert.deepEqual(before, []);
+            assert.deepEqual(
+                after.map((contract) => contract.id),
+                [meanwhile.id],
+                'the transaction answers as of its start',
             );
         });
 
@@ -14361,6 +14440,35 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
+        // @requirement SC-COMP-025
+        test('an offer consumed on a transaction is read there as consumed, and beside it as open', async (t) => {
+            const { adapter } = harness;
+            const offers = adapter.checkoutOfferRepository;
+            if (!offers) {
+                missing(t, 'checkoutOffers');
+                return;
+            }
+            if (!adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const offer = await offers.create(OFFER);
+
+            const { onIt, beside } = await adapter.transactionRunner.run(async (tx) => {
+                await offers.consume(offer.id, tx);
+                return {
+                    onIt: await offers.findById(offer.id, tx),
+                    beside: await offers.findById(offer.id),
+                };
+            });
+            assert.equal(
+                onIt?.status,
+                'consumed',
+                'the read did not see what its transaction wrote',
+            );
+            assert.equal(beside?.status, 'open', 'a read beside it saw what it had not committed');
+        });
+
         test('a consume on a transaction that rolls back leaves the offer open', async (t) => {
             const { adapter } = harness;
             const offers = adapter.checkoutOfferRepository;
@@ -15259,6 +15367,38 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.notEqual(again.id, recorded.id);
         });
 
+        // @requirement SC-COMP-025
+        test('the open reasons of a tenant are read on the transaction that changed them, and not beside it', async (t) => {
+            const { adapter } = harness;
+            const port = adapter.tenantAccessHolds;
+            if (!port) {
+                missing(t, 'tenantAccessHolds');
+                return;
+            }
+            if (!adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const suspended = await port.record(holdOf());
+            assert.ok(suspended);
+            const overdue = holdOf({ kind: 'overdue', reference: 'invoice-1', note: null });
+
+            const { onIt, beside } = await adapter.transactionRunner.run(async (tx) => {
+                await port.lift(suspended.id, LIFTED_AT, HOLDING_OPERATOR, tx);
+                await port.record(overdue, tx);
+                return {
+                    onIt: await port.listOpen('tenant-held', tx),
+                    beside: await port.listOpen('tenant-held'),
+                };
+            });
+            assert.deepEqual(
+                onIt.map((hold) => hold.kind),
+                ['overdue'],
+                'the read did not see what its transaction wrote',
+            );
+            assert.deepEqual(beside, [suspended], 'a read beside it saw what it had not committed');
+        });
+
         test('the open reasons of many tenants are read at once, oldest first', async (t) => {
             const port = harness.adapter.tenantAccessHolds;
             if (!port) {
@@ -15779,6 +15919,31 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
                 assert.deepEqual(await port.listFor([SUBSCRIPTION]), []);
                 assert.deepEqual(await port.listAnnouncedFor([SUBSCRIPTION]), []);
+            });
+
+            // @requirement SC-COMP-025
+            test('stands no longer for the transaction that lifted it, and still does beside it', async (t) => {
+                const { adapter } = harness;
+                const port = adapter.subscriptionEnds;
+                if (!port) {
+                    missing(t, 'subscriptionEnds');
+                    return;
+                }
+                if (!adapter.capabilities.transactions) {
+                    t.skip('adapter declares no transaction capability');
+                    return;
+                }
+                const { end } = await endedOnce(port);
+
+                const { onIt, beside } = await adapter.transactionRunner.run(async (tx) => {
+                    await port.lift(SUBSCRIPTION, CAME_BACK, tx);
+                    return {
+                        onIt: await port.listFor([SUBSCRIPTION], tx),
+                        beside: await port.listFor([SUBSCRIPTION]),
+                    };
+                });
+                assert.deepEqual(onIt, [], 'the read did not see what its transaction wrote');
+                assert.deepEqual(beside, [end], 'a read beside it saw what it had not committed');
             });
 
             test("leaves another subscription's end and day as they were", async (t) => {

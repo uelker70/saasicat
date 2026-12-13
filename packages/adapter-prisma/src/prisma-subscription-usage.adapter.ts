@@ -4,6 +4,7 @@ import type {
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
     TenantSubscriptionUsage,
+    TransactionContext,
 } from '@saasicat/core';
 import { toContractAgreement } from '@saasicat/core';
 import {
@@ -20,7 +21,7 @@ import {
     type PrismaPlanBindingResolver,
     type PrismaSchemaOptions,
 } from './prisma-plan-binding.js';
-import { toStringArray } from './tx.js';
+import { resolveClient, toStringArray } from './tx.js';
 
 interface SubscriptionUsageClient {
     plan: unknown;
@@ -51,11 +52,15 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
         this.subscriptionDelegateName = schema.tenantSubscription.delegate;
     }
 
-    async findForTenant(tenantId: string): Promise<SubscriptionUsageRecord | null> {
-        const subscription = await this.subscriptions().findUnique({ where: { tenantId } });
+    async findForTenant(
+        tenantId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionUsageRecord | null> {
+        const client = resolveClient(this.prisma, tx);
+        const subscription = await this.subscriptions(client).findUnique({ where: { tenantId } });
         if (!subscription) return null;
 
-        const planVersion = await this.planVersions().findUnique({
+        const planVersion = await this.planVersions(client).findUnique({
             where: { id: subscription.planVersionId },
         });
         if (!planVersion) {
@@ -64,7 +69,7 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
             );
         }
 
-        return this.toRecord(subscription, planVersion);
+        return this.toRecord(subscription, planVersion, client);
     }
 
     /**
@@ -159,8 +164,9 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
     private async toRecord(
         subscription: SubscriptionRowLike,
         planVersion: PlanVersionRowLike,
+        client: SubscriptionUsageClient = this.prisma,
     ): Promise<SubscriptionUsageRecord & { id: string }> {
-        const planVersionRecord = await this.toPlanVersion(planVersion);
+        const planVersionRecord = await this.toPlanVersion(planVersion, client);
 
         return {
             id: subscription.id,
@@ -208,10 +214,11 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
 
     private async toPlanVersion(
         row: PlanVersionRowLike,
+        client: SubscriptionUsageClient,
     ): Promise<SubscriptionUsageRecord['planVersion']> {
         return {
             id: row.id,
-            planId: await this.binding.toPlanKey(this.prisma, row.planId),
+            planId: await this.binding.toPlanKey(client, row.planId),
             version: row.version,
             publishedAt: row.publishedAt,
             supersededAt: row.supersededAt,
@@ -220,11 +227,15 @@ export class PrismaSubscriptionUsageAdapter implements SubscriptionUsagePort {
         };
     }
 
-    private subscriptions(): PrismaModelDelegateLike<SubscriptionRowLike> {
-        return getPrismaDelegate(this.prisma, this.subscriptionDelegateName);
+    private subscriptions(
+        client: SubscriptionUsageClient = this.prisma,
+    ): PrismaModelDelegateLike<SubscriptionRowLike> {
+        return getPrismaDelegate(client, this.subscriptionDelegateName);
     }
 
-    private planVersions(): PrismaModelDelegateLike<PlanVersionRowLike> {
-        return getPrismaDelegate(this.prisma, this.planVersionDelegateName);
+    private planVersions(
+        client: SubscriptionUsageClient = this.prisma,
+    ): PrismaModelDelegateLike<PlanVersionRowLike> {
+        return getPrismaDelegate(client, this.planVersionDelegateName);
     }
 }

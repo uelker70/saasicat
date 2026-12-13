@@ -622,7 +622,7 @@ const contractOf = (tenantId, { from, until = null, status = 'active' }) => ({
     lineItems: [],
 });
 
-// @requirement SC-MKT-028 — A checkout offer concludes a first contract, and is refused beside a running one
+// @requirement SC-MKT-034 — A tenant's checkout offers conclude one first contract, never a second beside it
 describe('an offer for a tenant with a contract', () => {
     test('in force when the offer’s would take effect is refused, and nothing is written', async () => {
         const { service, contractRepo, offer } = await concluding();

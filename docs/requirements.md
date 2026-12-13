@@ -119,7 +119,7 @@ properties it has while doing it.
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 33      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 34      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 29      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
@@ -129,11 +129,11 @@ properties it has while doing it.
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 28      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
-| 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 24      |
+| 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 787 entries: 🟢 672 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
-🔵 87 superseded, 🔴 7 withdrawn.
+Of 789 entries: 🟢 673 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+🔵 88 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -221,6 +221,7 @@ Of 787 entries: 🟢 672 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-MKT-009](#sc-mkt-009--at-most-one-plan-is-marked-as-the-recommended-one),
 [SC-MKT-011](#sc-mkt-011--the-public-catalogue-shows-base-prices-only),
 [SC-MKT-023](#sc-mkt-023--an-offers-amounts-are-computed-from-the-catalogue-never-taken-from-the-request),
+[SC-MKT-028](#sc-mkt-028--a-checkout-offer-concludes-a-first-contract-and-is-refused-beside-a-running-one),
 [SC-MKT-032](#sc-mkt-032--a-concluded-offers-contract-names-the-add-ons-beside-it-those-it-includes-end),
 [SC-ADM-022](#sc-adm-022--an-operator-lists-every-invoice-with-totals-per-period-and-tax-rate-and-exports-it),
 [SC-ADM-023](#sc-adm-023--an-operator-can-list-open-items-and-every-contract-including-former-subscribers),
@@ -253,7 +254,7 @@ Of 787 entries: 🟢 672 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 787 requirements. Do not edit by hand:
+Generated from `requirements/` — 789 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -11516,7 +11517,7 @@ _Source:_ #276 · #337 (decided 2026-11-10)
 🟢 🔒 Until the day its end names, in the installation's days, and while its deletion has not begun,
 the tenant's administrator can enter a payment method and take out a new subscription at the
 catalogue's current terms, and a checkout offer concluded for the tenant does the same
-(`SC-MKT-028`). The new subscription lifts the end, its deletion day and the read-only state that
+(`SC-MKT-034`). The new subscription lifts the end, its deletion day and the read-only state that
 end put the tenant in, in the moment it is concluded; an invoice still unpaid keeps the tenant
 read-only until it is paid (`SC-PRIC-104`). From the deletion day on, or once the deletion has
 begun, it is refused with a stable code. The new subscription's own end records a day of its own.
@@ -11587,6 +11588,14 @@ _Tested by:_
     - an application that composes the platform
         - concludes an offer through it that takes a tenant whose subscription ended back
         - refuses through it an offer that leaves the subscription of that tenant ended
+- `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
+    - an offer concluded where a query beside its transaction is refused
+        - on ${where}, takes back a tenant whose subscription ended
+        - on ${where}, leaves a suspension without an end as it is
+        - on ${where}, is refused ${what}, and writes nothing
+    - an application taking a tenant back in its own transaction
+        - has everything read on that transaction
+        - is refused on it from the deletion day, and nothing is lifted
 - `packages/nest/tests/a-read-only-tenant-may-come-back.test.js`
     - a read-only tenant entering the payment method it comes back with
         - is let through until its deletion day, though no invoice is open
@@ -19735,6 +19744,14 @@ _Source:_ autohauspro#352
 
 _Tested by:_
 
+- `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
+    - an offer concluded where a query beside its transaction is refused
+        - on ${where}, for a tenant without add-ons, reads nothing beside it
+        - on ${where}, concludes a sign-up whose subscription begins in \
+        - on ${where}, concludes over stores whose reads take no transaction
+        - concluded ${when} on the caller’s transaction, answers the conclusion that stands
+    - an offer with a promo code
+        - on ${where}, with ${what}, is ${refusal ?
 - `packages/nest/tests/an-offer-is-concluded-with-its-contract.test.js`
     - concluding an offer
         - consumes it, writes its contract and runs the application on one transaction
@@ -19999,16 +20016,35 @@ _Tested by:_
 
 ### SC-MKT-028 — A checkout offer concludes a first contract, and is refused beside a running one
 
+🔵 _(Superseded on 2026-12-13 by `SC-MKT-034`.)_ 💰 A checkout offer is concluded only for a tenant
+without a contract in force when the offer's would take effect, and without one beginning after
+that — a tenant in a trial, or one whose earlier contract has ended. Otherwise it is refused with
+`CHECKOUT_OFFER_CONTRACT_IN_FORCE` and nothing is written: an offer ends no contract, so the two
+would run side by side and both be billed. A running subscription changes through its plan and its
+add-ons. An offer already concluded for the same tenant still answers with its contract
+(`SC-MKT-017`). The check is made before the conclusion and again in its transaction, and where it
+stops: two different offers concluded for one tenant at the same moment can each pass the second
+check before the other's contract is written.
+
+_Source:_ #357
+
+### SC-MKT-034 — A tenant's checkout offers conclude one first contract, never a second beside it
+
 🟢 💰 A checkout offer is concluded only for a tenant without a contract in force when the offer's
 would take effect, and without one beginning after that — a tenant in a trial, or one whose earlier
 contract has ended. Otherwise it is refused with `CHECKOUT_OFFER_CONTRACT_IN_FORCE` and nothing is
 written: an offer ends no contract, so the two would run side by side and both be billed. A running
 subscription changes through its plan and its add-ons. An offer already concluded for the same
 tenant still answers with its contract (`SC-MKT-017`). The check is made before the conclusion and
-again in its transaction, and where it stops: two different offers concluded for one tenant at the
-same moment can each pass the second check before the other's contract is written.
+again in its transaction, under the lock on the tenant's subscription: of two different offers
+concluded for one tenant at the same moment, in two tabs, the second waits for the first and is
+refused beside its contract.
 
-_Source:_ #357
+Where the absolute stops: a tenant without a subscription yet has no row to lock, and the contract
+the platform writes for a change of plan or an activation follows once the lock of that change is
+let go. A conclusion at that same moment can pass its check before the other contract is written.
+
+_Source:_ #357, #562
 
 <!-- BEGIN proof -->
 
@@ -20022,6 +20058,9 @@ _Tested by:_
         - ending a moment after it is refused
         - that was superseded, or of another tenant, is no hindrance
         - written between the checks and the transaction is refused there, and nothing is consumed
+- `packages/nest/tests/two-offers-of-one-tenant-are-concluded-into-one-contract.test.js`
+    - two offers concluded for one tenant at the same moment
+        - become one contract: the second waits for the first, and is refused beside it
 
 <!-- END proof -->
 
@@ -20157,6 +20196,11 @@ _Tested by:_
           names it
     - an application that composes the platform
         - concludes through it an offer that ends the running add-on it includes
+- `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
+    - an offer concluded where a query beside its transaction is refused
+        - on ${where}, names an add-on running that the offer does not
+        - ends the add-on running that the offer includes, once it has committed
+        - names the add-on of a subscription begun on the caller’s transaction just before it
 
 <!-- END proof -->
 
@@ -22010,6 +22054,9 @@ _Tested by:_
         - is tried once more, and recorded once
         - a second time, is answered with what aborted it, and nothing is recorded
         - is not tried again where the platform refuses it
+    - a join whose preview changed
+        - is shown as it stands once the transaction that refused it is over, still for every tenant
+        - is not tried again where the new preview cannot be read
     - a join is refused
         - without a reason, before anything about the subscribers is asked
         - where the operator declares another legal entity
@@ -23437,6 +23484,9 @@ _Tested by:_
         - the join answers the subscriber everything moved to, and both records say so
         - the list marks a subscriber joined with the one it was joined into
         - is announced and served only where joins are on
+    - a join whose preview changed
+        - is shown as it stands once the transaction that refused it is over, still for every tenant
+        - is not tried again where the new preview cannot be read
     - a join is refused
         - without a reason, before anything about the subscribers is asked
         - where the operator declares another legal entity
@@ -30524,7 +30574,7 @@ _Tested by:_
 🟢 🔒 A tenant whose subscription ended is due for deletion on the day its end names, and its
 deletion does not begin while a contract of the tenant is in force at that end or begins after it —
 one concluded since, as a checkout offer may be for a tenant whose earlier contract has ended
-(`SC-MKT-028`). The run holds it, writes nothing and says so in the server log, and asks again on
+(`SC-MKT-034`). The run holds it, writes nothing and says so in the server log, and asks again on
 its next run; a contract that ended before that end, or with it, does not hold it. It holds beside
 the new subscription that lifts the deletion day (`SC-CANC-034`), so that no tenant under contract
 is erased for an end its contracts have moved past. Where it stops: the contracts are read just
@@ -33201,6 +33251,8 @@ _Tested by:_
     - what the credits and invoices read
         - what each invoice owes is read in three statements, and nothing is asked for none
         - the accounts holding credits are asked with the kinds that give back
+- `packages/adapter-drizzle/tests/a-tenants-subscription-is-read-on-one-connection.test.js`
+    - the subscription and its version are both read on the transaction
 - `packages/adapter-drizzle/tests/drizzle-adapters.test.js`
     - schema table map
         - table names match the canonical @@map names
@@ -33264,6 +33316,7 @@ _Tested by:_
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
     - PrismaSubscriptionUsageAdapter
         - maps the canonical subscription to the tenant billing display form
+        - reads the subscription, its version and the plan on the transaction it is handed
         - the version of a scheduled change › a schema without the column answers nothing, not "none
           scheduled"
         - the version of a scheduled change › a change that names no version answers null
@@ -33617,6 +33670,7 @@ _Tested by:_
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
     - PrismaSubscriptionUsageAdapter
         - maps the canonical subscription to the tenant billing display form
+        - reads the subscription, its version and the plan on the transaction it is handed
         - the version of a scheduled change › a schema without the column answers nothing, not "none
           scheduled"
         - the version of a scheduled change › a change that names no version answers null
@@ -33965,6 +34019,50 @@ _Tested by:_
         - does not start on a store that cannot lock a row
         - nor on one that cannot run a transaction
         - is not refused for its store on one that can do both
+
+<!-- END proof -->
+
+### SC-COMP-025 — The platform reads and writes a tenant's data on the transaction it has open
+
+🟢 An installation that confines each request to its tenant on the connection refuses a query beside
+an open transaction, or answers it as if the tenant had nothing: an offer could not be concluded
+there at all. So where the platform has a transaction open — one of its own, or the one an
+application concludes an offer on —, every read and write of a tenant's data runs on it, and the
+persistence port takes it.
+
+Where the absolute stops: a query that runs beside it is named with its reason in the check that
+holds this. It asks what belongs to no tenant — the catalogue, its promotions and withdrawals —, or
+what has to be committed already — where a subscriber was joined to, whether an address is a
+customer, a sign-up not completed —, or it records what outlives a rollback: an attempt at a promo
+code, and a return made on an application's transaction. What an application's own store does with
+the transaction it is handed is its own; the persistence contract asks it of the reads a conclusion
+makes.
+
+_Source:_ uelker70/autohauspro#980
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
+    - an offer concluded where a query beside its transaction is refused
+        - the premise: a store refuses a query beside the open transaction, and takes one on it
+        - on ${where}, for a tenant without add-ons, reads nothing beside it
+        - on ${where}, names an add-on running that the offer does not
+        - on ${where}, takes back a tenant whose subscription ended
+        - on ${where}, leaves a suspension without an end as it is
+        - on ${where}, is refused ${what}, and writes nothing
+        - on ${where}, is refused as changed where an add-on is ${what} between its checks and its
+          lock
+        - on ${where}, concludes a sign-up whose subscription begins in \
+        - on ${where}, concludes over stores whose reads take no transaction
+        - ends the add-on running that the offer includes, once it has committed
+        - names the add-on of a subscription begun on the caller’s transaction just before it
+        - concluded ${when} on the caller’s transaction, answers the conclusion that stands
+- `packages/nest/tests/a-platform-transaction-reads-on-itself.test.js`
+    - a platform transaction reads on itself
+        - no query of the platform runs beside a transaction at hand
+        - every call listed as beside one on purpose is still there
 
 <!-- END proof -->
 

@@ -42,9 +42,12 @@ export class DrizzleSubscriptionEndRepository implements SubscriptionEndPort {
         return row ? toSubscriptionEnd(row) : null;
     }
 
-    async listFor(subscriptionIds: readonly string[]): Promise<SubscriptionEnd[]> {
+    async listFor(
+        subscriptionIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<SubscriptionEnd[]> {
         if (subscriptionIds.length === 0) return [];
-        const rows = await this.db
+        const rows = await resolveDb(this.db, tx)
             .select()
             .from(subscriptionEnds)
             .where(

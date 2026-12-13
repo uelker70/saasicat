@@ -1394,7 +1394,7 @@ _Source:_ #276 · #337 (decided 2026-11-10)
 🟢 🔒 Until the day its end names, in the installation's days, and while its deletion has not begun,
 the tenant's administrator can enter a payment method and take out a new subscription at the
 catalogue's current terms, and a checkout offer concluded for the tenant does the same
-(`SC-MKT-028`). The new subscription lifts the end, its deletion day and the read-only state that
+(`SC-MKT-034`). The new subscription lifts the end, its deletion day and the read-only state that
 end put the tenant in, in the moment it is concluded; an invoice still unpaid keeps the tenant
 read-only until it is paid (`SC-PRIC-104`). From the deletion day on, or once the deletion has
 begun, it is refused with a stable code. The new subscription's own end records a day of its own.
@@ -1465,6 +1465,14 @@ _Tested by:_
     - an application that composes the platform
         - concludes an offer through it that takes a tenant whose subscription ended back
         - refuses through it an offer that leaves the subscription of that tenant ended
+- `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
+    - an offer concluded where a query beside its transaction is refused
+        - on ${where}, takes back a tenant whose subscription ended
+        - on ${where}, leaves a suspension without an end as it is
+        - on ${where}, is refused ${what}, and writes nothing
+    - an application taking a tenant back in its own transaction
+        - has everything read on that transaction
+        - is refused on it from the deletion day, and nothing is lifted
 - `packages/nest/tests/a-read-only-tenant-may-come-back.test.js`
     - a read-only tenant entering the payment method it comes back with
         - is let through until its deletion day, though no invoice is open

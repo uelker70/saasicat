@@ -541,6 +541,21 @@ describe('PrismaSubscriptionUsageAdapter', () => {
         assert.equal(await new PrismaSubscriptionUsageAdapter(p).findForTenant('missing'), null);
     });
 
+    test('reads the subscription, its version and the plan on the transaction it is handed', async () => {
+        const tx = fakePrisma();
+        tx.state.subscriptionsByTenant.set('t1', subscriptionRow());
+        tx.state.planVersionsById.set('pv-1', planVersionRow({ planId: 'plan-1' }));
+        tx.plan.findUnique = async ({ where }) => ({ id: where.id, planKey: 'STARTER' });
+        // Nothing can be asked of the client beside the transaction.
+        const besideIt = {};
+
+        const usage = await new PrismaSubscriptionUsageAdapter(besideIt, {
+            planBinding: { mode: 'normalized-plan-id' },
+        }).findForTenant('t1', tx);
+
+        assert.equal(usage?.planVersion?.planId, 'STARTER');
+    });
+
     // @requirement SC-CHG-033 — A scheduled change is made where the usage adapter does not answer its version
     describe('the version of a scheduled change', () => {
         const versionRead = async (row) => {

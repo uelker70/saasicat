@@ -769,6 +769,8 @@ _Tested by:_
     - what the credits and invoices read
         - what each invoice owes is read in three statements, and nothing is asked for none
         - the accounts holding credits are asked with the kinds that give back
+- `packages/adapter-drizzle/tests/a-tenants-subscription-is-read-on-one-connection.test.js`
+    - the subscription and its version are both read on the transaction
 - `packages/adapter-drizzle/tests/drizzle-adapters.test.js`
     - schema table map
         - table names match the canonical @@map names
@@ -832,6 +834,7 @@ _Tested by:_
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
     - PrismaSubscriptionUsageAdapter
         - maps the canonical subscription to the tenant billing display form
+        - reads the subscription, its version and the plan on the transaction it is handed
         - the version of a scheduled change › a schema without the column answers nothing, not "none
           scheduled"
         - the version of a scheduled change › a change that names no version answers null
@@ -1185,6 +1188,7 @@ _Tested by:_
         - countActiveByPlanKey aggregates by authoritative PlanVersion identity
     - PrismaSubscriptionUsageAdapter
         - maps the canonical subscription to the tenant billing display form
+        - reads the subscription, its version and the plan on the transaction it is handed
         - the version of a scheduled change › a schema without the column answers nothing, not "none
           scheduled"
         - the version of a scheduled change › a change that names no version answers null
@@ -1533,6 +1537,50 @@ _Tested by:_
         - does not start on a store that cannot lock a row
         - nor on one that cannot run a transaction
         - is not refused for its store on one that can do both
+
+<!-- END proof -->
+
+### SC-COMP-025 — The platform reads and writes a tenant's data on the transaction it has open
+
+🟢 An installation that confines each request to its tenant on the connection refuses a query beside
+an open transaction, or answers it as if the tenant had nothing: an offer could not be concluded
+there at all. So where the platform has a transaction open — one of its own, or the one an
+application concludes an offer on —, every read and write of a tenant's data runs on it, and the
+persistence port takes it.
+
+Where the absolute stops: a query that runs beside it is named with its reason in the check that
+holds this. It asks what belongs to no tenant — the catalogue, its promotions and withdrawals —, or
+what has to be committed already — where a subscriber was joined to, whether an address is a
+customer, a sign-up not completed —, or it records what outlives a rollback: an attempt at a promo
+code, and a return made on an application's transaction. What an application's own store does with
+the transaction it is handed is its own; the persistence contract asks it of the reads a conclusion
+makes.
+
+_Source:_ uelker70/autohauspro#980
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
+    - an offer concluded where a query beside its transaction is refused
+        - the premise: a store refuses a query beside the open transaction, and takes one on it
+        - on ${where}, for a tenant without add-ons, reads nothing beside it
+        - on ${where}, names an add-on running that the offer does not
+        - on ${where}, takes back a tenant whose subscription ended
+        - on ${where}, leaves a suspension without an end as it is
+        - on ${where}, is refused ${what}, and writes nothing
+        - on ${where}, is refused as changed where an add-on is ${what} between its checks and its
+          lock
+        - on ${where}, concludes a sign-up whose subscription begins in \
+        - on ${where}, concludes over stores whose reads take no transaction
+        - ends the add-on running that the offer includes, once it has committed
+        - names the add-on of a subscription begun on the caller’s transaction just before it
+        - concluded ${when} on the caller’s transaction, answers the conclusion that stands
+- `packages/nest/tests/a-platform-transaction-reads-on-itself.test.js`
+    - a platform transaction reads on itself
+        - no query of the platform runs beside a transaction at hand
+        - every call listed as beside one on purpose is still there
 
 <!-- END proof -->
 

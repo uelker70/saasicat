@@ -1833,7 +1833,17 @@ export interface CancelledSubscription {
 }
 
 export interface SubscriptionUsagePort {
-    findForTenant(tenantId: string): Promise<SubscriptionUsageRecord | null>;
+    /**
+     * The tenant's subscription with the plan version it is bound to, or null
+     * where it has none. With `tx`, everything the record is made of is read
+     * on that transaction, the plan and its version included: a conclusion
+     * reads a subscription its own transaction began, and a store that
+     * confines a request to its tenant refuses a read beside an open one.
+     */
+    findForTenant(
+        tenantId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionUsageRecord | null>;
     /**
      * Every subscription of `planKey`, in every tenant, bound to a version of
      * that plan numbered below `version`. The platform reads it to find the

@@ -229,7 +229,9 @@ export type TransactionContext = unknown;
 
 /**
  * Transaction runner — wrapper over `prisma.$transaction`,
- * Django `transaction.atomic`, etc.
+ * Django `transaction.atomic`, etc. The transaction runs at `READ COMMITTED`,
+ * PostgreSQL's default: the platform asks again inside one what another may
+ * have committed since it began.
  */
 export interface TransactionRunner {
     run<T>(fn: (tx: TransactionContext) => Promise<T>): Promise<T>;
