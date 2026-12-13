@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 33      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 114     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 115     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 791 entries: 🟢 675 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
-🔵 88 superseded, 🔴 7 withdrawn.
+Of 792 entries: 🟢 675 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+🔵 89 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -197,6 +197,7 @@ Of 791 entries: 🟢 675 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-PRIC-008](#sc-pric-008--gross-net-and-tax-are-one-calculation-stated-once),
 [SC-PRIC-009](#sc-pric-009--an-installation-sells-in-one-currency-and-applies-one-tax-rate-both-named-once),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
+[SC-PRIC-114](#sc-pric-114--what-came-before-is-charged-before-a-change-opens-a-billing-window),
 [SC-PRIC-022](#sc-pric-022--every-charge-of-a-subscription-is-invoiced-once-on-that-subscriptions-invoice),
 [SC-PRIC-096](#sc-pric-096--every-charge-is-invoiced-once-a-counter-entry-by-the-cancellation-that-wrote-it),
 [SC-PRIC-023](#sc-pric-023--invoice-numbers-have-no-gaps-within-an-installation-and-a-prefix-sets-it-apart),
@@ -254,7 +255,7 @@ Of 791 entries: 🟢 675 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 791 requirements. Do not edit by hand:
+Generated from `requirements/` — 792 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -12902,7 +12903,7 @@ _Tested by:_
         - a contract write that fails leaves the rest of the account charged
 - `packages/nest/tests/onboarding-subscription.test.js`
     - onboarding brings the account up to date
-        - for the tenant, before the plan is written and once it is
+        - once, for the tenant, after the plan is written
         - a journal that fails does not undo the onboarding
 
 <!-- END proof -->
@@ -13042,16 +13043,36 @@ _Tested by:_
 
 ### SC-PRIC-114 — What came before is charged before a change opens a billing window
 
+🔵 _(Superseded on 2026-12-13 by `SC-PRIC-115`.)_ 💰 A plan change made at once into a longer rhythm,
+an activation, a scheduled change that comes due and a return after an end each open a billing
+window of their own. What the subscription owes for the periods before it is charged first, at the
+price it had: a window that moved on before anything charged it is not charged afterwards
+(`SC-PRIC-058`). So a month the renewal job opened and has not charged yet is not lost, and a change
+into a year costs what its preview showed — the yearly price less the unused rest of that month,
+beside the month itself. Where that charge cannot be written, a plan change and a return are refused
+with nothing written, and a scheduled change stays due; an activation goes on, since before a first
+one nothing is owed. Where the journal had to write a contract the account lacked, a plan change or
+an activation is refused once as changed, to be made again.
+
+Where it stops: a window the application moves itself is charged by the application, before it moves
+it, and an account that holds no charge yet begins with the window its subscription is in.
+
+_Source:_ #339
+
+### SC-PRIC-115 — A change that opens a billing window first charges what came before it
+
 🟢 💰 A plan change made at once into a longer rhythm, an activation, a scheduled change that comes
 due and a return after an end each open a billing window of their own. What the subscription owes
 for the periods before it is charged first, at the price it had: a window that moved on before
 anything charged it is not charged afterwards (`SC-PRIC-058`). So a month the renewal job opened and
 has not charged yet is not lost, and a change into a year costs what its preview showed — the yearly
 price less the unused rest of that month, beside the month itself. Where that charge cannot be
-written, a plan change and a return are refused with nothing written, and a scheduled change stays
-due; an activation goes on, since before a first one nothing is owed. Where the journal had to write
-a contract the account lacked, a plan change or an activation is refused once as changed, to be made
-again.
+written, a plan change, an activation and a return are refused with nothing written, and a scheduled
+change stays due. A first activation, before which no contract of the tenant began, owes nothing and
+does not wait for it, so nobody is kept from starting. Where the journal had to write a contract the
+account lacked, a plan change or an activation is refused once as changed, to be made again. A
+scheduled change that takes effect when the run makes it rather than on its day, because a contract
+began since, is preceded by every charge up to then.
 
 Where it stops: a window the application moves itself is charged by the application, before it moves
 it, and an account that holds no charge yet begins with the window its subscription is in.
@@ -13066,11 +13087,12 @@ _Tested by:_
     - a month nobody charged is charged before a change opens a window of its own
         - ${what} into a year leaves the account as if the month had been charged in time
         - the change costs what its preview showed
-        - a change that opens a window is refused where the journal fails, and nothing is written
+        - ${what} that opens a window is refused where the journal fails, and nothing is written
         - a change that opens none is made all the same, and the next call charges the month and the
           difference
         - a downgrade, which waits for the end of the period, is scheduled all the same
-        - an activation is made all the same: nobody is kept from starting
+        - a first activation, before which no contract began, is made all the same: nobody is kept
+          from starting
         - where the account lacks a contract, ${what} is refused as changed once, while the journal
           writes it, and made then
         - a change refused for another reason leaves the account as it is
@@ -13085,6 +13107,7 @@ _Tested by:_
           change ends
         - a contract the account lacks is written first, and the change still takes effect on its
           day
+        - a change that a contract begun after its day moves to now charges up to now
         - where that fails nothing is changed, the change stays due, and the next run charges and
           makes it
     - where the platform keeps the account, the run of its scheduled changes reaches it

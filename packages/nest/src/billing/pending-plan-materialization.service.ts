@@ -261,9 +261,6 @@ export class PendingPlanMaterializationService {
         now: Date,
     ): Promise<'applied' | 'declined' | 'left-due'> {
         const scheduledFor = scheduledMomentOf(change, now);
-        // The change moves the window. Where this fails it stays due, and the
-        // next run tries both again.
-        await recordChargesBefore(this.charges, change.tenantId, scheduledFor);
         // The subscription as the last decision read it, which a change given
         // up after every attempt is recorded with.
         let lastRead: SubscriptionUsageRecord | null = null;
@@ -447,6 +444,12 @@ export class PendingPlanMaterializationService {
             keepsBoundVersion: (change.pendingChangeVersionId ?? null) === null,
             quotedPlanVersionId: change.pendingChangeVersionId,
         };
+        // Once nothing refuses the change, and up to the moment it takes
+        // effect, which need not be the one it was scheduled for. Where this
+        // fails the change stays due, and the next run tries both again. Where
+        // the journal writes a contract the account lacked, the lock reads
+        // that as a move and the change is decided once more.
+        await recordChargesBefore(this.charges, change.tenantId, from);
         return { read, terms, write, addOns };
     }
 

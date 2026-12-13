@@ -765,7 +765,7 @@ _Tested by:_
         - a contract write that fails leaves the rest of the account charged
 - `packages/nest/tests/onboarding-subscription.test.js`
     - onboarding brings the account up to date
-        - for the tenant, before the plan is written and once it is
+        - once, for the tenant, after the plan is written
         - a journal that fails does not undo the onboarding
 
 <!-- END proof -->
@@ -905,16 +905,36 @@ _Tested by:_
 
 ### SC-PRIC-114 — What came before is charged before a change opens a billing window
 
+🔵 _(Superseded on 2026-12-13 by `SC-PRIC-115`.)_ 💰 A plan change made at once into a longer rhythm,
+an activation, a scheduled change that comes due and a return after an end each open a billing
+window of their own. What the subscription owes for the periods before it is charged first, at the
+price it had: a window that moved on before anything charged it is not charged afterwards
+(`SC-PRIC-058`). So a month the renewal job opened and has not charged yet is not lost, and a change
+into a year costs what its preview showed — the yearly price less the unused rest of that month,
+beside the month itself. Where that charge cannot be written, a plan change and a return are refused
+with nothing written, and a scheduled change stays due; an activation goes on, since before a first
+one nothing is owed. Where the journal had to write a contract the account lacked, a plan change or
+an activation is refused once as changed, to be made again.
+
+Where it stops: a window the application moves itself is charged by the application, before it moves
+it, and an account that holds no charge yet begins with the window its subscription is in.
+
+_Source:_ #339
+
+### SC-PRIC-115 — A change that opens a billing window first charges what came before it
+
 🟢 💰 A plan change made at once into a longer rhythm, an activation, a scheduled change that comes
 due and a return after an end each open a billing window of their own. What the subscription owes
 for the periods before it is charged first, at the price it had: a window that moved on before
 anything charged it is not charged afterwards (`SC-PRIC-058`). So a month the renewal job opened and
 has not charged yet is not lost, and a change into a year costs what its preview showed — the yearly
 price less the unused rest of that month, beside the month itself. Where that charge cannot be
-written, a plan change and a return are refused with nothing written, and a scheduled change stays
-due; an activation goes on, since before a first one nothing is owed. Where the journal had to write
-a contract the account lacked, a plan change or an activation is refused once as changed, to be made
-again.
+written, a plan change, an activation and a return are refused with nothing written, and a scheduled
+change stays due. A first activation, before which no contract of the tenant began, owes nothing and
+does not wait for it, so nobody is kept from starting. Where the journal had to write a contract the
+account lacked, a plan change or an activation is refused once as changed, to be made again. A
+scheduled change that takes effect when the run makes it rather than on its day, because a contract
+began since, is preceded by every charge up to then.
 
 Where it stops: a window the application moves itself is charged by the application, before it moves
 it, and an account that holds no charge yet begins with the window its subscription is in.
@@ -929,11 +949,12 @@ _Tested by:_
     - a month nobody charged is charged before a change opens a window of its own
         - ${what} into a year leaves the account as if the month had been charged in time
         - the change costs what its preview showed
-        - a change that opens a window is refused where the journal fails, and nothing is written
+        - ${what} that opens a window is refused where the journal fails, and nothing is written
         - a change that opens none is made all the same, and the next call charges the month and the
           difference
         - a downgrade, which waits for the end of the period, is scheduled all the same
-        - an activation is made all the same: nobody is kept from starting
+        - a first activation, before which no contract began, is made all the same: nobody is kept
+          from starting
         - where the account lacks a contract, ${what} is refused as changed once, while the journal
           writes it, and made then
         - a change refused for another reason leaves the account as it is
@@ -948,6 +969,7 @@ _Tested by:_
           change ends
         - a contract the account lacks is written first, and the change still takes effect on its
           day
+        - a change that a contract begun after its day moves to now charges up to now
         - where that fails nothing is changed, the change stays due, and the next run charges and
           makes it
     - where the platform keeps the account, the run of its scheduled changes reaches it

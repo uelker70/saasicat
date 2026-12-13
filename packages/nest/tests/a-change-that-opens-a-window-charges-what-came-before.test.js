@@ -59,7 +59,7 @@ const WAYS = [
     ['an activation', (tenant, ...chosen) => tenant.onboard(...chosen)],
 ];
 
-// @requirement SC-PRIC-114 — What came before is charged before a change opens a billing window
+// @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
 describe('a month nobody charged is charged before a change opens a window of its own', () => {
     for (const [what, take] of WAYS) {
         test(`${what} into a year leaves the account as if the month had been charged in time`, async (t) => {
@@ -90,17 +90,19 @@ describe('a month nobody charged is charged before a change opens a window of it
         assert.equal(charged, shown.proration.prorataDeltaNet);
     });
 
-    test('a change that opens a window is refused where the journal fails, and nothing is written', async (t) => {
-        const tenant = await inItsSecondMonth(t);
-        journalDown(t, tenant);
+    for (const [what, take] of WAYS) {
+        test(`${what} that opens a window is refused where the journal fails, and nothing is written`, async (t) => {
+            const tenant = await inItsSecondMonth(t);
+            journalDown(t, tenant);
 
-        await assert.rejects(tenant.change('BUSINESS', 'YEARLY'), /the journal is down/);
+            await assert.rejects(take(tenant, 'BUSINESS', 'YEARLY'), /the journal is down/);
 
-        const { plan, billingCycle, currentPeriodStart } = tenant.account.subscription;
-        assert.deepEqual([plan, billingCycle], ['STANDARD', 'MONTHLY']);
-        assert.deepEqual(currentPeriodStart, DECEMBER);
-        assert.equal((await tenant.account.contracts.list({ tenantId: 't1' })).length, 1);
-    });
+            const { plan, billingCycle, currentPeriodStart } = tenant.account.subscription;
+            assert.deepEqual([plan, billingCycle], ['STANDARD', 'MONTHLY']);
+            assert.deepEqual(currentPeriodStart, DECEMBER);
+            assert.equal((await tenant.account.contracts.list({ tenantId: 't1' })).length, 1);
+        });
+    }
 
     test('a change that opens none is made all the same, and the next call charges the month and the difference', async (t) => {
         t.mock.method(Logger.prototype, 'error', () => {});
@@ -133,14 +135,15 @@ describe('a month nobody charged is charged before a change opens a window of it
         assert.equal(tenant.account.subscription.pendingPlan, 'STANDARD');
     });
 
-    test('an activation is made all the same: nobody is kept from starting', async (t) => {
+    test('a first activation, before which no contract began, is made all the same: nobody is kept from starting', async (t) => {
         t.mock.method(Logger.prototype, 'error', () => {});
-        const tenant = await inItsSecondMonth(t);
+        const tenant = await aTenant(t, { addOns: [], charged: false });
         journalDown(t, tenant);
 
         await tenant.onboard('BUSINESS', 'YEARLY');
 
         assert.equal(tenant.account.subscription.plan, 'BUSINESS');
+        assert.equal((await tenant.account.contracts.list({ tenantId: 't1' })).length, 1);
     });
 
     for (const [what, take] of WAYS) {
@@ -195,7 +198,7 @@ describe('a month nobody charged is charged before a change opens a window of it
     });
 });
 
-// @requirement SC-PRIC-114 — What came before is charged before a change opens a billing window
+// @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
 describe('a return charges what the subscription that ended still owes', () => {
     const YEARLY = { plan: 'STANDARD', planVersionId: 'pv-standard-3', billingCycle: 'YEARLY' };
 

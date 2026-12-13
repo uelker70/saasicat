@@ -812,7 +812,12 @@ export class TenantBillingController {
                     at,
                     zone,
                 );
-                if (decision.period) await this.chargedBeforeAnActivation(tenantId, at);
+                // As before a plan change. Not asked before a first activation,
+                // where nothing can be owed: nobody is kept from starting by a
+                // journal that is down.
+                if (decision.period && decision.followsAContract) {
+                    await recordChargesBefore(this.charges, tenantId, at);
+                }
                 return decision;
             },
             async (decision, tx, running) => ({
@@ -937,23 +942,6 @@ export class TenantBillingController {
             promoRedemption,
             warnings,
         };
-    }
-
-    /**
-     * Charges what the periods before an activation at `at` owe, as before any
-     * change that opens a window, but logged where it fails: before a first
-     * activation nothing is owed, and nobody is kept from starting by a journal
-     * that is down.
-     */
-    private async chargedBeforeAnActivation(tenantId: string, at: Date): Promise<void> {
-        try {
-            await recordChargesBefore(this.charges, tenantId, at);
-        } catch (error) {
-            this.logger.error(
-                `Recording the charges before an activation failed (tenant ${tenantId}): ` +
-                    String(error),
-            );
-        }
     }
 
     /** What an activation is decided over (`decideActivation`). */

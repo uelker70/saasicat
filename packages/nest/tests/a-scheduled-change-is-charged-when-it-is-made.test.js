@@ -16,6 +16,7 @@ import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
 import {
+    CONTRACT_FREEZE_PORT_TOKEN,
     PendingPlanMaterializationService,
     SubscriberChargeService,
 } from '../dist/billing/index.js';
@@ -23,9 +24,11 @@ import { SaaSiCatModule } from '../dist/platform/index.js';
 import { aTenant, DECEMBER, NOVEMBER, ON_THE_DAY } from './helpers/a-tenant-changing-its-plan.js';
 import { line, utc } from './helpers/charge-journal.js';
 import { ADD_ONS } from './helpers/covered-add-ons.js';
-import { bootable, everythingOnOptions } from './helpers/operator-routes.js';
+import { answersEverything, bootable, everythingOnOptions } from './helpers/operator-routes.js';
+import { schedulingThe } from './helpers/scheduled-change-run.js';
 
 const NOVEMBER_AT_49 = ['2026-11-01', 49];
+const DECEMBER_AT_49 = ['2026-12-01', 49];
 const DECEMBER_AT_99 = ['2026-12-01', 99];
 
 /** The plan's periods on the account: from which day, and at what price. */
@@ -151,7 +154,7 @@ describe('the run charges the change it makes', () => {
     });
 });
 
-// @requirement SC-PRIC-114 — What came before is charged before a change opens a billing window
+// @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
 describe('the run charges the window it ends before it moves it', () => {
     test('a window nobody charged is charged at its own price, beside the period the change opens', async (t) => {
         const tenant = await dueWithNothingCharged(t);
@@ -193,6 +196,19 @@ describe('the run charges the window it ends before it moves it', () => {
         assert.deepEqual(planPeriodsOf(tenant), [NOVEMBER_AT_49, DECEMBER_AT_99]);
     });
 
+    test('a change that a contract begun after its day moves to now charges up to now', async (t) => {
+        const tenant = rolledIntoDecember(await dueForBusiness(t, { charged: false }));
+        await tenant.account.contract({
+            effectiveFrom: DECEMBER,
+            lineItems: [line('plan', 'STANDARD', 49, { sourceVersionId: 'pv-standard' })],
+        });
+
+        assert.deepEqual(await tenant.run(utc('2026-12-03')), { applied: 1 });
+
+        // 99 less 29 of 31 days of the 49 paid for December.
+        assert.deepEqual(planPeriodsOf(tenant), [DECEMBER_AT_49, ['2026-12-03', 53.16]]);
+    });
+
     test('where that fails nothing is changed, the change stays due, and the next run charges and makes it', async (t) => {
         const logged = t.mock.method(Logger.prototype, 'error', () => {});
         const tenant = await dueWithNothingCharged(t);
@@ -212,24 +228,39 @@ describe('the run charges the window it ends before it moves it', () => {
 });
 
 // @requirement SC-PRIC-113 — A scheduled plan change is charged when the run makes it
-// @requirement SC-PRIC-114 — What came before is charged before a change opens a billing window
+// @requirement SC-PRIC-115 — A change that opens a billing window first charges what came before it
 describe('where the platform keeps the account, the run of its scheduled changes reaches it', () => {
     test('started through the platform module, it asks the journal up to the moment before the change', async (t) => {
         t.mock.method(Logger.prototype, 'error', () => {});
+        const due = {
+            tenantId: 't1',
+            pendingPlan: 'BUSINESS',
+            pendingEffectiveAt: DECEMBER,
+        };
         const options = everythingOnOptions();
         options.tenantBilling = {
             ...options.tenantBilling,
-            pendingPlanQueryPort: {
-                findDuePendingPlanChanges: async () => [
-                    { tenantId: 't1', pendingPlan: 'BUSINESS', pendingEffectiveAt: DECEMBER },
-                ],
+            pendingPlanQueryPort: { findDuePendingPlanChanges: async () => [due] },
+            contractFreeze: {
+                ...options.tenantBilling.contractFreeze,
+                subscriptionContractRepository: { list: async () => [] },
             },
         };
         const platform = bootable(options);
         platform.persistence.core.rlsBypass = { runWithBypass: (work) => work() };
+        platform.persistence.entitlement.subscriptionBundleRepository = answersEverything({
+            listActiveBySubscription: async () => [],
+        });
+        platform.persistence.tenantBilling.subscriptionUsagePort = {
+            findForTenant: async () => schedulingThe(due, { id: 's1', plan: 'STANDARD' }),
+        };
         const moduleRef = await Test.createTestingModule({
             imports: [SaaSiCatModule.forRoot(platform)],
-        }).compile();
+        })
+            // Nothing refuses the change.
+            .overrideProvider(CONTRACT_FREEZE_PORT_TOKEN)
+            .useValue({ hasContractInForce: async () => true, assertContractFor: async () => {} })
+            .compile();
         const asked = t.mock.method(
             moduleRef.get(SubscriberChargeService, { strict: false }),
             'recordDueCharges',

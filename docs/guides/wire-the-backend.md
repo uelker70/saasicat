@@ -1497,13 +1497,14 @@ change.
 
 With a charge journal, whatever of the platform opens a billing window charges around it as the
 renewal job above does: first what the subscription owes for the periods before it, at the price it
-had (`SC-PRIC-114`), then the new period. That holds for a scheduled change made by
+had (`SC-PRIC-115`), then the new period. That holds for a scheduled change made by
 `materializeDuePlanChanges`, whose invoice so follows then and not with the next renewal
 (`SC-PRIC-113`), for a plan change made at once into a longer rhythm, for an activation and for a
 return. Where the first charge cannot be written, the scheduled change stays due and the next call
-tries again — the log says so, the audit log does not —, and the plan change and the return fail
-with nothing written; an activation goes on. Where only the second fails, the change stands, and the
-next call of `recordDueCharges` writes it.
+tries again — the log says so, the audit log does not —, and the plan change, the activation and the
+return fail with nothing written; a first activation, before which nothing is owed, does not ask for
+it. Where only the second fails, the change stands, and the next call of `recordDueCharges` writes
+it.
 
 Where the contract in force names another plan version than the one the subscription is bound to —
 such an activation, or a flow of your own that binds a version without freezing its contract — the
