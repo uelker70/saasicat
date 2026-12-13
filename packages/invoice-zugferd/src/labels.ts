@@ -83,6 +83,4 @@ export function termsNoteOf(version: string | null): Label {
 }
 
 /** A label as the page shows it: `Rechnung / Invoice`. */
-export function bilingual(label: Label): string {
-    return `${label.de} / ${label.en}`;
-}
+export { bilingual } from '@saasicat/core';

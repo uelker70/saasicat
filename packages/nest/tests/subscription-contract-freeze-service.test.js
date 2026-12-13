@@ -963,6 +963,7 @@ describe('a contract a retirement writes', () => {
     });
 
     // @requirement SC-PRIC-063 — After a free switch to a dearer replacement, the price is held until the date
+    // @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
     test('holds the price of a switch to a dearer replacement as a discount line until the date', async () => {
         const { calls, service } = makeService();
 
@@ -976,7 +977,10 @@ describe('a contract a retirement writes', () => {
         assert.equal(hold.sourceKey, 'retirement-hold:ret-1');
         assert.equal(hold.priceNet, -3);
         assert.equal(hold.billingCycle, 'monthly');
-        assert.equal(hold.titleSnapshot, 'Price held until 2026-06-30');
+        assert.equal(
+            hold.titleSnapshot,
+            'Preis gehalten bis 30.06.2026 / Price held until 30.06.2026',
+        );
         assert.equal(hold.metadata.generated, true);
         assert.deepEqual(hold.metadata.priceHold, {
             retirementId: 'ret-1',
@@ -1075,7 +1079,7 @@ describe('a contract a retirement writes', () => {
             [
                 [
                     'retirement-hold:bret-1',
-                    'Price of Reports held until 2027-01-31',
+                    'Preis von Reports gehalten bis 31.01.2027 / Price of Reports held until 31.01.2027',
                     -30,
                     'yearly',
                     {
@@ -1288,7 +1292,7 @@ describe('the line for an add-on a change ended', () => {
                     'discount',
                     KEY,
                     0,
-                    'DMS is now included in STANDARD: we credit you the unused rest you paid for it',
+                    'DMS ist jetzt in STANDARD enthalten: Den nicht genutzten Rest rechnen wir Ihnen an / DMS is now included in STANDARD: we credit you the unused rest',
                     {
                         generated: true,
                         source: 'covered-add-on',

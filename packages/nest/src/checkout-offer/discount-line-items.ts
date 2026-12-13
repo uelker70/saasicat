@@ -6,6 +6,7 @@ import type {
 } from '@saasicat/core';
 
 import { grossSharesOf } from '../subscription-contract/contract-line-item-money.js';
+import { discountTitle } from '../subscription-contract/generated-line-titles.js';
 import { sumToCents } from '@saasicat/core';
 
 type LineWithoutGross = Omit<CheckoutOfferLineItem, 'priceGross'>;
@@ -87,7 +88,7 @@ export function generatedDiscountLine(
         kind: 'discount',
         sourceKey: promoCode?.code ?? firstPromotion?.id ?? 'price-discount',
         sourceVersionId: null,
-        titleSnapshot: promoCode?.label ?? firstPromotion?.label ?? 'Discount',
+        titleSnapshot: discountTitle(input.promotionSnapshots ?? [], promoCode, input.billingCycle),
         descriptionSnapshot: promoCode ? `Promo-Code ${promoCode.code}` : null,
         quantity: 1,
         unit: null,

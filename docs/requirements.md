@@ -124,7 +124,7 @@ properties it has while doing it.
 | 15  | Working in the interface                     | `SC-UI-…`    | 29      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
-| 18  | Language and wording                         | `SC-LANG-…`  | 13      |
+| 18  | Language and wording                         | `SC-LANG-…`  | 14      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 20      |
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 28      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 794 entries: 🟢 677 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 795 entries: 🟢 678 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 89 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -255,7 +255,7 @@ Of 794 entries: 🟢 677 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 794 requirements. Do not edit by hand:
+Generated from `requirements/` — 795 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -28847,6 +28847,45 @@ _Tested by:_
         - an AdminError carries it at `status`
         - an axios rejection carries it at `response.status`
         - anything else has none
+
+<!-- END proof -->
+
+### SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+
+🟢 A discount, a price held until a day, an add-on the plan now includes, a reduction while a
+feature is withdrawn: each is called something in German with English beside it, as the rest of an
+invoice and a confirmation is. The title is frozen with its line, and the account and every invoice
+show it as it stands there, so it cannot be translated later. A promo code's line says what the code
+grants — the percentage and for how long — and names a promotion beside it where both take something
+off.
+
+Where this stops: a plan, an add-on, a feature and a promotion are called what the catalogue calls
+them, in the language the operator wrote it in, and a line written before this keeps its title.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-generated-line-reads-in-german-and-english.test.js`
+    - the discount line of a promo code says what the code grants, in both languages
+        - a code for ${what}
+    - the discount line of a promotion
+        - is called what the operator calls the promotion, and nothing beside it
+        - names each promotion where the plan and an add-on have one of their own
+        - names a promotion once where both are called the same
+        - a promotion without a name of its own is a discount, in both languages
+        - names the promotion and the code where both take something off
+    - no line is named where it is written
+        - the sources write titles, so the next test has something to read
+        - each is a name from the catalogue, or one of `generated-line-titles.ts`
+- `packages/nest/tests/a-reduction-is-written-into-the-contract.test.js`
+    - the reductions of a withdrawal
+        - are written into a successor of the contract in force, which keeps everything else
+- `packages/nest/tests/subscription-contract-freeze-service.test.js`
+    - a contract a retirement writes
+        - holds the price of a switch to a dearer replacement as a discount line until the date
 
 <!-- END proof -->
 

@@ -64,6 +64,10 @@ import {
     assertOnePlanLine,
     assertTaxRatePercent,
 } from '../subscription-contract/contract-refusals.js';
+import {
+    addOnPriceHoldTitle,
+    priceHoldTitle,
+} from '../subscription-contract/generated-line-titles.js';
 import { contractTaxPeriod, rateOfTheFile } from '../tax/tax-treatments.js';
 import { FeatureWithdrawalContractService } from './feature-withdrawal-contract.service.js';
 import { firstCoveredInSelection, type ChosenAddOn, type PlanNamed } from './add-on-covered.js';
@@ -776,7 +780,7 @@ function addOnPriceHoldLine(
         kind: 'discount',
         sourceKey: `retirement-hold:${retirementId}`,
         sourceVersionId: null,
-        titleSnapshot: `Price of ${addOn.titleSnapshot} held until ${hold.lastDay}`,
+        titleSnapshot: addOnPriceHoldTitle(addOn.titleSnapshot, hold.lastDay),
         descriptionSnapshot: null,
         quantity: 1,
         unit: null,
@@ -815,7 +819,7 @@ function priceHoldLine(
         kind: 'discount',
         sourceKey: `retirement-hold:${retirementId}`,
         sourceVersionId: null,
-        titleSnapshot: `Price held until ${hold.lastDay}`,
+        titleSnapshot: priceHoldTitle(hold.lastDay),
         descriptionSnapshot: null,
         quantity: 1,
         unit: null,

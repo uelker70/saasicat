@@ -61,7 +61,10 @@ describe('CheckoutOfferService', () => {
         assert.ok(discount);
         assert.equal(offer.promoCode, 'START10');
         assert.equal(discount.sourceKey, 'START10');
-        assert.equal(discount.titleSnapshot, '10 % Start');
+        assert.equal(
+            discount.titleSnapshot,
+            'Promo-Code START10: 10 % Rabatt für den ersten Monat / Promo code START10: 10% discount for the first month',
+        );
         assert.equal(discount.priceNet, -4.9);
         assert.equal(discount.priceGross, -5.83);
         assert.equal(discount.metadata.source, 'promo_code');

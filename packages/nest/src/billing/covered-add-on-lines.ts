@@ -17,6 +17,7 @@ import type {
 } from '@saasicat/core';
 
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
+import { coveredAddOnTitle } from '../subscription-contract/generated-line-titles.js';
 import { isRecord } from './charges/charge-entries.js';
 
 /** What `metadata.source` says of a line a booking's end by a change generated. */
@@ -100,9 +101,7 @@ function coveredAddOnLine(
         kind: 'discount',
         sourceKey: coveredAddOnSourceKeyOf(end.subscriptionBundleId, end.endedAt),
         sourceVersionId: null,
-        titleSnapshot:
-            `${end.bundleName} is now included in ${end.coveredBy}: ` +
-            'we credit you the unused rest you paid for it',
+        titleSnapshot: coveredAddOnTitle(end.bundleName, end.coveredBy),
         descriptionSnapshot: null,
         quantity: 1,
         unit: null,
