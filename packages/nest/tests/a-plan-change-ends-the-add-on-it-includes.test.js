@@ -23,7 +23,7 @@ import {
     PLANS,
     aTenant,
 } from './helpers/a-tenant-changing-its-plan.js';
-import { invoiceAt, utc } from './helpers/charge-journal.js';
+import { invoiceAt, line, utc } from './helpers/charge-journal.js';
 import {
     aRateCutAfter,
     anInvoicedSubscriber,
@@ -33,6 +33,7 @@ import {
 import {
     ADD_ONS,
     addOnHints,
+    addOnLine,
     cancellationOf,
     credits,
     endingIn,
@@ -180,7 +181,13 @@ describe('what a plan change made now leaves running', () => {
         // and is made now.
         const { onboard, account } = await aTenant(t);
         account.subscription.plan = 'BUSINESS';
-        account.subscription.planVersion = { id: 'pv-business', planId: 'BUSINESS' };
+        await account.contract({
+            effectiveFrom: utc('2026-11-10'),
+            lineItems: [
+                line('plan', 'BUSINESS', 99, { sourceVersionId: 'pv-business' }),
+                addOnLine(ADD_ONS.dms),
+            ],
+        });
 
         await onboard('BUSINESS', 'YEARLY');
 

@@ -872,6 +872,112 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-PRIC-113 — A scheduled plan change is charged when the run makes it
+
+🟢 💰 Once the run has made a plan change on its date (`SC-CHG-026`), the period the change opens is
+charged at the new price from the moment it takes effect (`SC-CHG-028`), so its invoice follows then
+and not with the next renewal. Where that charge cannot be written, the change stands and is charged
+by the next call that brings the account up to date. A change left standing without its contract is
+charged under the one the journal writes for it (`SC-PRIC-105`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
+    - the run charges the change it makes
+        - its first period is on the account at the new price once the change is made, and no period
+          of the old one beside it
+        - made two days late, the period is charged from the day the change was scheduled for, and
+          by the next call no second time
+        - a change of rhythm is charged the year it opens
+        - a journal that fails then does not undo the change, and the next call charges it
+        - a change left standing without its contract is charged under the one the journal writes
+        - a change put back, which stays due, charges nothing for the day it was to take effect
+        - an installation that keeps no journal makes the change, and charges nothing
+    - where the platform keeps the account, the run of its scheduled changes reaches it
+        - started through the platform module, it asks the journal up to the moment before the
+          change
+
+<!-- END proof -->
+
+### SC-PRIC-114 — What came before is charged before a change opens a billing window
+
+🔵 _(Superseded on 2026-12-13 by `SC-PRIC-115`.)_ 💰 A plan change made at once into a longer rhythm,
+an activation, a scheduled change that comes due and a return after an end each open a billing
+window of their own. What the subscription owes for the periods before it is charged first, at the
+price it had: a window that moved on before anything charged it is not charged afterwards
+(`SC-PRIC-058`). So a month the renewal job opened and has not charged yet is not lost, and a change
+into a year costs what its preview showed — the yearly price less the unused rest of that month,
+beside the month itself. Where that charge cannot be written, a plan change and a return are refused
+with nothing written, and a scheduled change stays due; an activation goes on, since before a first
+one nothing is owed. Where the journal had to write a contract the account lacked, a plan change or
+an activation is refused once as changed, to be made again.
+
+Where it stops: a window the application moves itself is charged by the application, before it moves
+it, and an account that holds no charge yet begins with the window its subscription is in.
+
+_Source:_ #339
+
+### SC-PRIC-115 — A change that opens a billing window first charges what came before it
+
+🟢 💰 A plan change made at once into a longer rhythm, an activation, a scheduled change that comes
+due and a return after an end each open a billing window of their own. What the subscription owes
+for the periods before it is charged first, at the price it had: a window that moved on before
+anything charged it is not charged afterwards (`SC-PRIC-058`). So a month the renewal job opened and
+has not charged yet is not lost, and a change into a year costs what its preview showed — the yearly
+price less the unused rest of that month, beside the month itself. Where that charge cannot be
+written, a plan change, an activation and a return are refused with nothing written, and a scheduled
+change stays due. A first activation, before which no contract of the tenant began, owes nothing and
+does not wait for it, so nobody is kept from starting. Where the journal had to write a contract the
+account lacked, a plan change or an activation is refused once as changed, to be made again. A
+scheduled change that takes effect when the run makes it rather than on its day, because a contract
+began since, is preceded by every charge up to then.
+
+Where it stops: a window the application moves itself is charged by the application, before it moves
+it, and an account that holds no charge yet begins with the window its subscription is in.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-change-that-opens-a-window-charges-what-came-before.test.js`
+    - a month nobody charged is charged before a change opens a window of its own
+        - ${what} into a year leaves the account as if the month had been charged in time
+        - the change costs what its preview showed
+        - ${what} that opens a window is refused where the journal fails, and nothing is written
+        - a change that opens none is made all the same, and the next call charges the month and the
+          difference
+        - a downgrade, which waits for the end of the period, is scheduled all the same
+        - a first activation, before which no contract began, is made all the same: nobody is kept
+          from starting
+        - where the account lacks a contract, ${what} is refused as changed once, while the journal
+          writes it, and made then
+        - a change refused for another reason leaves the account as it is
+        - a change in a trial, which opens no window, is not held to it
+    - a return charges what the subscription that ended still owes
+        - before it opens its own window, and that one afterwards
+        - where the journal fails the tenant stays ended, and nothing is written
+- `packages/nest/tests/a-scheduled-change-is-charged-when-it-is-made.test.js`
+    - the run charges the window it ends before it moves it
+        - a window nobody charged is charged at its own price, beside the period the change opens
+        - a period the renewal job opened on the day of the change is not charged at the price the
+          change ends
+        - a contract the account lacks is written first, and the change still takes effect on its
+          day
+        - a change that a contract begun after its day moves to now charges up to now
+        - where that fails nothing is changed, the change stays due, and the next run charges and
+          makes it
+    - where the platform keeps the account, the run of its scheduled changes reaches it
+        - started through the platform module, it asks the journal up to the moment before the
+          change
+
+<!-- END proof -->
+
 ### SC-PRIC-059 — An immediate upgrade is charged as it was quoted
 
 🟢 💰 The account records what the plan change quoted (`SC-CHG-020`, `SC-CHG-021`), derived from

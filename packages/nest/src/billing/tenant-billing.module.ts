@@ -722,11 +722,11 @@ export interface TenantBillingModuleOptions {
      * (`SubscriberChargeService`). Needs `contractFreeze`: a charge points at a
      * contract line, and the contracts and subscribers come from there.
      *
-     * The platform brings an account up to date after onboarding, an
-     * immediate plan change and an add-on booking; an application calls
-     * `recordDueCharges` where it writes a change itself — at activation and
-     * from its renewal job. `SubscriberAccountService` reads an account back
-     * for the operator.
+     * The platform brings an account up to date where it writes a change
+     * itself — onboarding, a plan change made at once or on its date, an
+     * add-on booking; an application calls `recordDueCharges` where it writes
+     * one — at activation and from its renewal job. `SubscriberAccountService`
+     * reads an account back for the operator.
      */
     chargeJournal?: {
         ledgerRepository: ProviderSpec<SubscriberLedgerRepository>;

@@ -43,6 +43,12 @@ export interface ActivationDecided {
     readonly period: { readonly start: Date; readonly end: Date } | null;
     /** The add-ons the plan includes, which end with it. */
     readonly addOnsEnding: readonly CoveredAddOn[];
+    /**
+     * Whether a contract of the tenant began before it, in force or ended. A
+     * charge points at a contract line, so without one no period before the
+     * activation can be owed.
+     */
+    readonly followsAContract: boolean;
 }
 
 /**
@@ -80,10 +86,8 @@ export async function decideActivation(
     // stop an activation — one on a subscription already charged ends the
     // add-ons its plan includes and credits their rest (`SC-CHG-029`) — and a
     // return after an end begins a new agreement.
-    const fromAnOffer = agreementFromAnOffer(
-        ports.contracts ? await ports.contracts.list({ tenantId }) : [],
-        at,
-    );
+    const contracts = ports.contracts ? await ports.contracts.list({ tenantId }) : [];
+    const fromAnOffer = agreementFromAnOffer(contracts, at);
     if (fromAnOffer) {
         throw new ConflictException(
             codedError(BILLING_ERROR_CODES.SUBSCRIPTION_CONCLUDED_FROM_OFFER, {
@@ -130,5 +134,6 @@ export async function decideActivation(
         wasTrial,
         period: wasTrial ? null : initialPeriodWindow(at, dto.billingCycle, zone),
         addOnsEnding: preview.addOnsEnding,
+        followsAContract: contracts.some((contract) => contract.effectiveFrom < at),
     };
 }
