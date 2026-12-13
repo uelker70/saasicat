@@ -1,5 +1,16 @@
 # @saasicat/cli
 
+## 1.0.0-rc.35
+
+### Patch Changes
+
+- Updated dependencies [c4da4cd]
+- Updated dependencies [df7afab]
+- Updated dependencies [08866e5]
+    - @saasicat/nest@1.0.0-rc.35
+    - @saasicat/core@1.0.0-rc.35
+    - @saasicat/spec@1.0.0-rc.35
+
 ## 1.0.0-rc.34
 
 ### Minor Changes

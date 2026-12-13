@@ -1,5 +1,91 @@
 # @saasicat/adapter-prisma
 
+## 1.0.0-rc.35
+
+### Patch Changes
+
+- df7afab: A conclusion reads what belongs to the tenant on its own transaction
+
+    Concluding a checkout offer no longer fails with a server error on an
+    installation whose database connection refuses a query beside an open
+    transaction. While the platform has a transaction open, what it reads and
+    writes of a tenant runs on it (`SC-COMP-025`): the subscription, the reasons a
+    tenant is held for, the end of its subscription and the contracts running, in a
+    conclusion, in the return of a tenant whose subscription ended, and where a
+    first contract is written. Handed a transaction of your own as `tx`, `conclude`
+    reads everything of the tenant on it, from its first check on, so what you
+    created there before the call is seen.
+
+    Two different checkout offers concluded for one tenant at the same moment, in
+    two tabs, no longer become two contracts, each billed: whether a contract runs
+    already is asked again under the lock on the subscription, and the second is
+    refused with `409 CHECKOUT_OFFER_CONTRACT_IN_FORCE` (`SC-MKT-034`, superseding
+    `SC-MKT-028`).
+
+    Joining two subscribers after the preview changed answers
+    `409 SUBSCRIBER_JOIN_PREVIEW_CHANGED` with the new preview on such an
+    installation, where it was a server error: the preview is read once the
+    transaction is over.
+
+    - For a store of your own: `SubscriptionUsagePort.findForTenant`,
+      `TenantAccessHoldPort.listOpen`, `SubscriptionEndPort.listFor` and
+      `CheckoutOfferRepository.findById` are given an optional `tx` as their last
+      argument. Run every statement of the method on it. Both shipped adapters do;
+      the persistence contract checks each.
+    - For an override of `SubscriptionContractRepository.list`: hand on the `tx` it
+      is given. The platform now relies on it to ask, on the transaction that writes
+      a contract, whether one runs already.
+    - For a `TransactionRunner` of your own: run at `READ COMMITTED`, PostgreSQL's
+      default, as both shipped runners do. The persistence contract now refuses a
+      higher level.
+    - For a `PromoCodeHoldRepository` of your own: `expireDue` is also called on the
+      transaction you hand to `conclude`, and must not lock the code's row
+      `FOR UPDATE`.
+
+    The README of `@saasicat/payment-stripe` names payment methods (write) among the
+    permissions of a restricted key, and what happens without it: a customer is not
+    deleted once its subscriber is reduced.
+
+    Composed through `SaaSiCatModule` with the shipped adapters, the one store left
+    to you is the `CheckoutOfferRepository`. The upgrade guide says what each of
+    these does, in "A conclusion reads what belongs to the tenant on its own
+    transaction".
+
+- 08866e5: A version switch leaves an add-on that ended as it is
+
+    A tenant who took a newer version of an add-on a moment after a run or another
+    tab had ended it was shown a server error, and in a trial the add-on stood ended
+    and on the new version at once. The switch is now written only while the
+    add-on's cancellation stands as it was read (`SC-BUN-091`): one that ended stays
+    ended, its credit stands, and the answer is `409 BUNDLE_VERSION_OFFER_CHANGED`
+    with no offer left. Where its cancellation moved in between and the version is
+    still offered, the answer is `409 SUBSCRIPTION_CHANGED`, and it can be taken
+    again. The early switch to a retirement's replacement and the run that makes a
+    switch at the end of a term are held to the same.
+
+    The contract of a change of plan, a booking, an end or a switch is composed
+    again where another writer replaced the contract in force first (`SC-CHG-034`),
+    so it no longer brings back an add-on that ended in between or names a plan the
+    subscription has left.
+
+    - For a `SubscriptionBundleRepository` of your own: `moveToVersion` and
+      `scheduleVersion` are given `whileCancellation`, the cancellation the booking
+      was read with. Write only while both moments of it still stand, and answer
+      `null` otherwise. Both shipped adapters do; the persistence contract checks
+      it.
+    - For a caller of `SubscriptionContractService.replaceActiveContract`: it no
+      longer tries a second time by itself. Where the contract in force moved while
+      it was being replaced, it is refused with `409 SUBSCRIPTION_CONTRACT_CHANGED`
+      and nothing is written; compose the contract anew and call it again.
+
+    Composed through `SaaSiCatModule` with the shipped adapters, there is nothing to
+    do. The upgrade guide says what changes in "A version switch leaves an add-on
+    that ended as it is".
+
+- Updated dependencies [df7afab]
+- Updated dependencies [08866e5]
+    - @saasicat/core@1.0.0-rc.35
+
 ## 1.0.0-rc.34
 
 ### Minor Changes
