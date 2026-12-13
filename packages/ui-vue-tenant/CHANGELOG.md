@@ -1,5 +1,14 @@
 # @saasicat/ui-vue-tenant
 
+## 1.0.0-rc.35
+
+### Patch Changes
+
+- Updated dependencies [df7afab]
+- Updated dependencies [08866e5]
+    - @saasicat/core@1.0.0-rc.35
+    - @saasicat/ui-vue@1.0.0-rc.35
+
 ## 1.0.0-rc.34
 
 ### Minor Changes
