@@ -1,6 +1,6 @@
 ---
 '@saasicat/core': patch
-'@saasicat/nest': patch
+'@saasicat/nest': minor
 '@saasicat/adapter-prisma': patch
 '@saasicat/adapter-drizzle': patch
 '@saasicat/persistence-testing': patch
