@@ -1773,7 +1773,9 @@ is refused with `409 CHECKOUT_OFFER_CHANGED`, and nothing is written.
 The conclusion reads the add-ons running once more on its transaction, just before it writes the
 contract. Where one was booked, ended or moved to another version since its checks — in a second
 tab, say —, it is refused with `409 CHECKOUT_OFFER_CHANGED` and nothing is written; concluded again,
-its contract names what runs then. It reads them under the lock on the tenant's subscription, which
+its contract names what runs then. It also asks once more whether a contract runs already, so the
+second of two offers concluded at the same moment is refused with
+`409 CHECKOUT_OFFER_CONTRACT_IN_FORCE`. It reads both under the lock on the tenant's subscription, which
 an add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding, a change of
 plan or plan version the tenant asks for, the activation at onboarding, and the runs that make a
 scheduled change or a retirement's move on its date are written under too, each with the ends of the
@@ -4017,7 +4019,8 @@ your own `listByIds` for it, or a start with version notices is refused.
 
 **Checkout.** An offer concludes a first contract: `CheckoutOfferService.conclude` refuses a tenant
 with a contract in force when the offer's would take effect, or one beginning after it, with
-`CHECKOUT_OFFER_CONTRACT_IN_FORCE` (`SC-MKT-028`), and an offer naming another version of an add-on
+`CHECKOUT_OFFER_CONTRACT_IN_FORCE` (`SC-MKT-034`) — also the second of two offers it concludes at
+the same moment, in two tabs —, and an offer naming another version of an add-on
 the tenant has booked with `CHECKOUT_OFFER_ADD_ON_BOOKED_IN_ANOTHER_VERSION` (`SC-MKT-029`).
 
 **The price before the offer.** A checkout of your own shows the amounts before the tenant confirms.

@@ -19,6 +19,12 @@ first contract is written. Handed a transaction of your own as `tx`, `conclude`
 reads everything of the tenant on it, from its first check on, so what you
 created there before the call is seen.
 
+Two different checkout offers concluded for one tenant at the same moment, in
+two tabs, no longer become two contracts, each billed: whether a contract runs
+already is asked again under the lock on the subscription, and the second is
+refused with `409 CHECKOUT_OFFER_CONTRACT_IN_FORCE` (`SC-MKT-034`, superseding
+`SC-MKT-028`).
+
 Joining two subscribers after the preview changed answers
 `409 SUBSCRIBER_JOIN_PREVIEW_CHANGED` with the new preview on such an
 installation, where it was a server error: the preview is read once the

@@ -7290,6 +7290,11 @@ offer you created on it before the call is seen.
 | `conclude` with `tx`, for an offer with a promo code                                                   | the code is checked on `tx`; holds of it past their expiry give their slots back there, and the codes and redemptions whose time has passed are left as they are |
 | joining two subscribers after the preview changed, where a query beside an open transaction is refused | `409 SUBSCRIBER_JOIN_PREVIEW_CHANGED` with the new preview; it was a server error                                                                                |
 
+The last of these checks — whether the tenant has a contract running already — is now made under
+the lock on its subscription (`SC-MKT-034`). Two different offers concluded for one tenant at the
+same moment, in two tabs, used to become two contracts, each billed; the second now waits for the
+first and is refused with `409 CHECKOUT_OFFER_CONTRACT_IN_FORCE`.
+
 With the shipped adapters, the one store left to you is the `CheckoutOfferRepository`, which no
 adapter brings.
 
@@ -7313,7 +7318,8 @@ adapter brings.
 - **What is written beside a transaction of yours**, and stays where you roll back: the attempt at
   the offer's promo code, and the audit entry `SUBSCRIPTION_RETURNED` of a tenant the conclusion
   took back.
-- **Requirement identifiers** you wrote down: none is superseded; `SC-COMP-025` is new.
+- **Requirement identifiers** you wrote down: `SC-MKT-034` supersedes `SC-MKT-028`; `SC-COMP-025`
+  is new.
 - **No codemod step**: on which transaction a store of yours reads is yours to write.
 
 ## What the codemod leaves to you

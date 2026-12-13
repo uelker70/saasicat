@@ -1394,7 +1394,7 @@ _Source:_ #276 · #337 (decided 2026-11-10)
 🟢 🔒 Until the day its end names, in the installation's days, and while its deletion has not begun,
 the tenant's administrator can enter a payment method and take out a new subscription at the
 catalogue's current terms, and a checkout offer concluded for the tenant does the same
-(`SC-MKT-028`). The new subscription lifts the end, its deletion day and the read-only state that
+(`SC-MKT-034`). The new subscription lifts the end, its deletion day and the read-only state that
 end put the tenant in, in the moment it is concluded; an invoice still unpaid keeps the tenant
 read-only until it is paid (`SC-PRIC-104`). From the deletion day on, or once the deletion has
 begun, it is refused with a stable code. The new subscription's own end records a day of its own.

@@ -1218,7 +1218,7 @@ _Tested by:_
 🟢 🔒 A tenant whose subscription ended is due for deletion on the day its end names, and its
 deletion does not begin while a contract of the tenant is in force at that end or begins after it —
 one concluded since, as a checkout offer may be for a tenant whose earlier contract has ended
-(`SC-MKT-028`). The run holds it, writes nothing and says so in the server log, and asks again on
+(`SC-MKT-034`). The run holds it, writes nothing and says so in the server log, and asks again on
 its next run; a contract that ended before that end, or with it, does not hold it. It holds beside
 the new subscription that lifts the deletion day (`SC-CANC-034`), so that no tenant under contract
 is erased for an end its contracts have moved past. Where it stops: the contracts are read just

@@ -610,21 +610,23 @@ export class CheckoutOfferService {
             // reason has a contract in force by then.
             const takenBack =
                 (await this.returns?.takeBackWithin(tenantId, now, takenBackBy(id), tx)) ?? null;
-            // Asked again, as late as it can be: a contract another conclusion
-            // wrote since the check above would otherwise run beside this one.
-            await this.assertFirstContract(contracts, id, contractOptions, tx);
             if (subscriber) await subscribers.createForTenant(tenantId, subscriber, tx);
-            // Read again, as late as it can be before the contract names them:
-            // a booking made, ended or moved since the checks, from another
+            // What the checks read is read again under the lock on the
+            // subscription, which an add-on booking and another offer's
+            // conclusion are written under too (`BookingLock`): one that holds
+            // it is committed before this reads, and one that asks for it
+            // waits for this commit and reads what it wrote. After the offer
+            // and the reason of a return, as a return locks them; a
+            // subscription `within` creates has no row yet, and nothing to
+            // book.
+            await this.subscriptionRows?.findByTenantIdLocked(tenantId, tx);
+            // A contract written since the check above, by the conclusion of
+            // another offer, would otherwise run beside this one.
+            await this.assertFirstContract(contracts, id, contractOptions, tx);
+            // A booking made, ended or moved since the checks, from another
             // tab or another request, would otherwise run beside a contract
             // that does not say what it costs, or end an add-on the customer
-            // was not shown. Read under the lock on the subscription, which an
-            // add-on booking is written under too (`BookingLock`): a booking
-            // that holds it is committed before this reads, and one that asks
-            // for it waits for this commit and reads what it wrote. After the
-            // offer and the reason of a return, as a return locks them; a
-            // subscription `within` creates has no row yet, and nothing to book.
-            await this.subscriptionRows?.findByTenantIdLocked(tenantId, tx);
+            // was not shown.
             const again = this.weighBeside(
                 existing,
                 holds,
@@ -906,7 +908,7 @@ export class CheckoutOfferService {
 
     /**
      * Refuses an offer for a tenant with a contract in force when the offer's
-     * would take effect, or one beginning after it (`SC-MKT-028`). An offer
+     * would take effect, or one beginning after it (`SC-MKT-034`). An offer
      * concludes a first contract and ends none, so the two would run side by
      * side, each billed. A tenant in a trial has none and concludes as before;
      * a running subscription changes through its plan and its add-ons.

@@ -119,7 +119,7 @@ properties it has while doing it.
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 33      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 34      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 29      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 788 entries: 🟢 673 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
-🔵 87 superseded, 🔴 7 withdrawn.
+Of 789 entries: 🟢 673 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+🔵 88 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -221,6 +221,7 @@ Of 788 entries: 🟢 673 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-MKT-009](#sc-mkt-009--at-most-one-plan-is-marked-as-the-recommended-one),
 [SC-MKT-011](#sc-mkt-011--the-public-catalogue-shows-base-prices-only),
 [SC-MKT-023](#sc-mkt-023--an-offers-amounts-are-computed-from-the-catalogue-never-taken-from-the-request),
+[SC-MKT-028](#sc-mkt-028--a-checkout-offer-concludes-a-first-contract-and-is-refused-beside-a-running-one),
 [SC-MKT-032](#sc-mkt-032--a-concluded-offers-contract-names-the-add-ons-beside-it-those-it-includes-end),
 [SC-ADM-022](#sc-adm-022--an-operator-lists-every-invoice-with-totals-per-period-and-tax-rate-and-exports-it),
 [SC-ADM-023](#sc-adm-023--an-operator-can-list-open-items-and-every-contract-including-former-subscribers),
@@ -253,7 +254,7 @@ Of 788 entries: 🟢 673 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 788 requirements. Do not edit by hand:
+Generated from `requirements/` — 789 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -11516,7 +11517,7 @@ _Source:_ #276 · #337 (decided 2026-11-10)
 🟢 🔒 Until the day its end names, in the installation's days, and while its deletion has not begun,
 the tenant's administrator can enter a payment method and take out a new subscription at the
 catalogue's current terms, and a checkout offer concluded for the tenant does the same
-(`SC-MKT-028`). The new subscription lifts the end, its deletion day and the read-only state that
+(`SC-MKT-034`). The new subscription lifts the end, its deletion day and the read-only state that
 end put the tenant in, in the moment it is concluded; an invoice still unpaid keeps the tenant
 read-only until it is paid (`SC-PRIC-104`). From the deletion day on, or once the deletion has
 begun, it is refused with a stable code. The new subscription's own end records a day of its own.
@@ -20015,16 +20016,35 @@ _Tested by:_
 
 ### SC-MKT-028 — A checkout offer concludes a first contract, and is refused beside a running one
 
+🔵 _(Superseded on 2026-12-13 by `SC-MKT-034`.)_ 💰 A checkout offer is concluded only for a tenant
+without a contract in force when the offer's would take effect, and without one beginning after
+that — a tenant in a trial, or one whose earlier contract has ended. Otherwise it is refused with
+`CHECKOUT_OFFER_CONTRACT_IN_FORCE` and nothing is written: an offer ends no contract, so the two
+would run side by side and both be billed. A running subscription changes through its plan and its
+add-ons. An offer already concluded for the same tenant still answers with its contract
+(`SC-MKT-017`). The check is made before the conclusion and again in its transaction, and where it
+stops: two different offers concluded for one tenant at the same moment can each pass the second
+check before the other's contract is written.
+
+_Source:_ #357
+
+### SC-MKT-034 — A tenant's checkout offers conclude one first contract, never a second beside it
+
 🟢 💰 A checkout offer is concluded only for a tenant without a contract in force when the offer's
 would take effect, and without one beginning after that — a tenant in a trial, or one whose earlier
 contract has ended. Otherwise it is refused with `CHECKOUT_OFFER_CONTRACT_IN_FORCE` and nothing is
 written: an offer ends no contract, so the two would run side by side and both be billed. A running
 subscription changes through its plan and its add-ons. An offer already concluded for the same
 tenant still answers with its contract (`SC-MKT-017`). The check is made before the conclusion and
-again in its transaction, and where it stops: two different offers concluded for one tenant at the
-same moment can each pass the second check before the other's contract is written.
+again in its transaction, under the lock on the tenant's subscription: of two different offers
+concluded for one tenant at the same moment, in two tabs, the second waits for the first and is
+refused beside its contract.
 
-_Source:_ #357
+Where the absolute stops: a tenant without a subscription yet has no row to lock, and the contract
+the platform writes for a change of plan or an activation follows once the lock of that change is
+let go. A conclusion at that same moment can pass its check before the other contract is written.
+
+_Source:_ #357, #562
 
 <!-- BEGIN proof -->
 
@@ -20038,6 +20058,9 @@ _Tested by:_
         - ending a moment after it is refused
         - that was superseded, or of another tenant, is no hindrance
         - written between the checks and the transaction is refused there, and nothing is consumed
+- `packages/nest/tests/two-offers-of-one-tenant-are-concluded-into-one-contract.test.js`
+    - two offers concluded for one tenant at the same moment
+        - become one contract: the second waits for the first, and is refused beside it
 
 <!-- END proof -->
 
@@ -30551,7 +30574,7 @@ _Tested by:_
 🟢 🔒 A tenant whose subscription ended is due for deletion on the day its end names, and its
 deletion does not begin while a contract of the tenant is in force at that end or begins after it —
 one concluded since, as a checkout offer may be for a tenant whose earlier contract has ended
-(`SC-MKT-028`). The run holds it, writes nothing and says so in the server log, and asks again on
+(`SC-MKT-034`). The run holds it, writes nothing and says so in the server log, and asks again on
 its next run; a contract that ended before that end, or with it, does not hold it. It holds beside
 the new subscription that lifts the deletion day (`SC-CANC-034`), so that no tenant under contract
 is erased for an end its contracts have moved past. Where it stops: the contracts are read just

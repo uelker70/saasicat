@@ -825,16 +825,35 @@ _Tested by:_
 
 ### SC-MKT-028 — A checkout offer concludes a first contract, and is refused beside a running one
 
+🔵 _(Superseded on 2026-12-13 by `SC-MKT-034`.)_ 💰 A checkout offer is concluded only for a tenant
+without a contract in force when the offer's would take effect, and without one beginning after
+that — a tenant in a trial, or one whose earlier contract has ended. Otherwise it is refused with
+`CHECKOUT_OFFER_CONTRACT_IN_FORCE` and nothing is written: an offer ends no contract, so the two
+would run side by side and both be billed. A running subscription changes through its plan and its
+add-ons. An offer already concluded for the same tenant still answers with its contract
+(`SC-MKT-017`). The check is made before the conclusion and again in its transaction, and where it
+stops: two different offers concluded for one tenant at the same moment can each pass the second
+check before the other's contract is written.
+
+_Source:_ #357
+
+### SC-MKT-034 — A tenant's checkout offers conclude one first contract, never a second beside it
+
 🟢 💰 A checkout offer is concluded only for a tenant without a contract in force when the offer's
 would take effect, and without one beginning after that — a tenant in a trial, or one whose earlier
 contract has ended. Otherwise it is refused with `CHECKOUT_OFFER_CONTRACT_IN_FORCE` and nothing is
 written: an offer ends no contract, so the two would run side by side and both be billed. A running
 subscription changes through its plan and its add-ons. An offer already concluded for the same
 tenant still answers with its contract (`SC-MKT-017`). The check is made before the conclusion and
-again in its transaction, and where it stops: two different offers concluded for one tenant at the
-same moment can each pass the second check before the other's contract is written.
+again in its transaction, under the lock on the tenant's subscription: of two different offers
+concluded for one tenant at the same moment, in two tabs, the second waits for the first and is
+refused beside its contract.
 
-_Source:_ #357
+Where the absolute stops: a tenant without a subscription yet has no row to lock, and the contract
+the platform writes for a change of plan or an activation follows once the lock of that change is
+let go. A conclusion at that same moment can pass its check before the other contract is written.
+
+_Source:_ #357, #562
 
 <!-- BEGIN proof -->
 
@@ -848,6 +867,9 @@ _Tested by:_
         - ending a moment after it is refused
         - that was superseded, or of another tenant, is no hindrance
         - written between the checks and the transaction is refused there, and nothing is consumed
+- `packages/nest/tests/two-offers-of-one-tenant-are-concluded-into-one-contract.test.js`
+    - two offers concluded for one tenant at the same moment
+        - become one contract: the second waits for the first, and is refused beside it
 
 <!-- END proof -->
 

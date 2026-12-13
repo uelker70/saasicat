@@ -15,7 +15,7 @@
 //
 // Nor does a deletion begin while a contract of the tenant runs after the end
 // that made it due: one concluded since, as a checkout offer may be for a
-// tenant whose contract has ended (`SC-MKT-028`), keeps the tenant
+// tenant whose contract has ended (`SC-MKT-034`), keeps the tenant
 // (`SC-PRIV-026`). The run holds it and writes nothing.
 //
 // A deletion begins in one transaction: its record and the `deleting` reason,
