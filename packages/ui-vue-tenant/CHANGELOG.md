@@ -1,5 +1,356 @@
 # @saasicat/ui-vue-tenant
 
+## 1.0.0-rc.34
+
+### Minor Changes
+
+- b62a51e: A change on a date or a concluded offer ends the add-ons it includes
+
+    What a plan change made now does to an add-on the new plan includes, three more
+    paths do on their day: a change scheduled for later (`SC-CHG-031`), a
+    retirement's move onto the replacement (`SC-SUB-054`) and a concluded checkout
+    offer (`SC-MKT-032`). Each ends every add-on running beside it that the result
+    holds whole together with the add-ons that stay:
+
+    - A yearly Standard changed to a monthly Business for the end of its term on 1
+      November, with DMS at 15 a month: scheduling it cancels nothing, DMS runs and
+      is charged until 1 November and ends on that day when the change is made.
+      Where the run comes days late and DMS's November was charged meanwhile, its
+      15.00 are credited on the invoice of the change.
+    - A version retired onto version 2 at 55, which includes DMS, on 1 February: DMS
+      ends on the date. Its February, charged before the move ran, is credited
+      beside the plan's: 55.00 less 15.00, so 40.00, on one invoice.
+    - An offer of Standard with Premium, which includes DMS, concluded in a trial
+      with DMS and a Calendar add-on at 10 a month running: DMS ends once the
+      conclusion is committed, with nothing credited, and the contract names
+      Calendar at 10.00 beside the offer's lines and charges it from then on.
+
+    Fixed: an add-on that ran when an offer was concluded and that the offer did
+    not name stood in no contract, so nothing charged it.
+
+    Until a change scheduled for later is made, the add-on runs, and where it
+    cannot be ended, or the contract cannot be written, the change stays due with
+    every add-on running and its audit entry says `add-ons-not-ended`. A change of
+    rhythm alone ends nothing. The preview and the offer of a version that takes
+    something away name each add-on that will end, with the day and no amount;
+    `PlanChangeWizard` and the offer card say it once, and send the add-ons they
+    showed. Until the change is made, an add-on the plan ahead holds whole together
+    with the add-ons that stay is not booked, and its cancellation is not undone. A
+    retirement's preview warns the operator of the subscriptions whose add-on ends,
+    without holding the announcement back, and its notice and the tenant's
+    retirement card name those add-ons with the date. A move whose add-ons cannot
+    end stays due; a move that fails for one subscription no longer stops the run
+    for the others.
+
+    - Breaking for code of your own: `CheckoutOfferService.conclude` answers
+      `CheckoutOfferConclusion`, with `addOnsIncluded` and `addOnsEnded`; concluded
+      on your `tx`, it ends nothing, and you call `endTheAddOnsIncluded` once your
+      transaction has committed. A conclusion beside an add-on that cannot run on
+      the offer's plan is refused with 422, and the contract's `priceSnapshot`
+      counts the add-ons running beside the offer. `BUNDLE_COVERED_ON_UPCOMING_PLAN`
+      carries `bundleName`, `coveredBy` and `from` instead of `planKey`.
+      `RetirementPreview` requires `warnings`, and `RetirementReachedRow` and
+      `VersionRetiredNotice` require `addOnsEnding` and `addOnsOverlapping`.
+      `CoveredAddOnEndService.putBack` takes no `at`. `TenantPlanSectionI18n`
+      requires `addOnEndsWhenChangeTakesEffect` and `addOnEndsAtRetirement`,
+      `PlanChangeWizardI18n` and `AddOnCreditsI18n` the first.
+    - `PendingPlanMaterializationService`, `RetirementMoveService` and
+      `VersionRetirementService` take `AddOnsBesideAChangeService`, the first two
+      also `CoveredAddOnEndService`, as Nest-required injections;
+      `CheckoutOfferService` and `AddOnsBesideAChangeService` take an optional last
+      argument. Constructed by hand without them, nothing ends on that path.
+    - New: `addOnsEnding` in the body of `POST billing/plan`; `addOnsEnding` on
+      `ConcludeCheckoutOfferOptions`, refused with `CHECKOUT_OFFER_CHANGED` where
+      the conclusion would end others; `CheckoutOfferService.addOnsBesideFor`; an
+      optional `beside` on `prepareFromOffer` and `createDataFromOffer`; the hints
+      `ADD_ON_ENDS_AT_SCHEDULED_CHANGE` and `RETIREMENT_REPLACEMENT_ENDS_ADD_ONS`;
+      the audit reasons `add-ons-not-ended` and `failed`; `addOnsAnOfferEnds`.
+
+    Not yet: taking or moving onto a newer version of a running add-on ends no
+    other add-on it comes to include. The upgrade guide lists every changed
+    signature, in "A change on a date or a concluded offer ends the add-ons it
+    includes".
+
+- 464bead: A plan change made now ends the add-ons its plan includes
+
+    A tenant who moves to a plan that includes an add-on they pay for no longer
+    pays for it twice, and need not cancel it first. A plan change made now — the
+    tenant's change or the plan chosen at onboarding — ends every add-on running
+    beside the plan, cancelled for later or not and whatever its minimum term, that
+    the new plan holds whole together with the add-ons that stay (`SC-CHG-029`).
+    What is left of the period paid for it is set off against what the change
+    costs, as a line of its own on the invoice of the change: Standard at 49 to
+    Business at 99 on day 15 of 30, with DMS at 15 a month, costs 25.00 less 7.50
+    for DMS, so 17.50. A rest greater than the change becomes a credit the operator
+    pays out. An add-on that brings a quota runs on, and a change that keeps the
+    plan or is refused ends nothing.
+
+    The preview names each add-on that ends with what it credits, what is left to
+    pay and what goes to the account, and the plan change wizard says so in the
+    preview and in the confirmation. The contract of the change names each add-on it
+    ended in a line priced at 0, and the account credits it under that line. Where
+    an add-on that would end was cancelled or ended between the preview and the
+    change, nothing is changed and the route answers 409; the wizard asks for the
+    preview again. Where the contract cannot be written, the plan goes back, and the
+    add-ons with it where the booking store can put them back. Where a store fails
+    while the add-ons end, nothing of the change or the activation is written, and
+    the request fails with that error. A refusal that an add-on is already covered
+    names the plan by its name in the catalogue rather than its key.
+
+    - Breaking for code of your own:
+      `SubscriberChargeService.creditOfEndingAtOnce` is now `creditOfEnding` and
+      takes an array; `PlanChangePreviewService.assertChangeAllowed` is gone, use
+      `preview` and its `blockers`; `coveredBy` of `BUNDLE_ALREADY_COVERED` and of
+      `BundleStanding` is the plan's name, not its key; `TenantPlanSectionI18n`
+      and `PlanChangeWizardI18n` require six new texts.
+    - A booking store of your own ends an add-on cancelled for later only with
+      `endNow`; without it the add-on runs to its day and the preview names that
+      day. Its `cancel` throws `subscriptionBundleAlreadyCancelled` or
+      `subscriptionBundleGone` for a booking another request cancelled or removed
+      first, as both shipped adapters do, for the change to answer 409; an add-on
+      ended at once after a feature withdrawal is then refused with
+      `CANCELLATION_TERMS_CHANGED` too, where it failed before. A
+      `ContractFreezePort` of your own leaves out the lines of the bookings in the
+      new optional `endsAddOns`.
+    - A path of your own that changes a plan asks `addOnsAChangeEnds` from
+      `@saasicat/core` which add-ons end, and says of each running booking whether
+      it is `cancelled`: one cancelled for later holds nothing for another.
+    - New: the preview fields `addOnsEnding`, `addOnsOverlapping`,
+      `creditCurrency`, `dueNet` and `creditToAccountNet`, four hints, the notice
+      kind `add-on-ended-by-change`, `CoveredAddOnEndService`.
+
+    A change scheduled for later ends the add-on on its day, as a retirement's move
+    does; see "A change on a date or a concluded offer ends the add-ons it
+    includes". `SC-PRIC-076`, `SC-BUN-063`, `SC-BUN-065` and `SC-BUN-068` are
+    superseded; see "Taking a newer version, switching early or booking ends the
+    add-ons it includes" for their successors. The upgrade guide lists every changed
+    signature, in "A plan change made now ends the add-ons its plan includes".
+
+- 15cd505: A tenant whose subscription ended can subscribe again before its deletion day
+
+    Until its deletion day, the administrator of a tenant whose subscription
+    ended takes out a new subscription at the catalogue's current terms: the
+    version on sale its preview showed, from the moment it confirms, without a
+    trial, an add-on or a code (`SC-CANC-034`, which supersedes `SC-CANC-028`).
+    The new subscription lifts the end, its deletion day and the read-only state
+    that end put the tenant in; an invoice still unpaid keeps the tenant
+    read-only until it is paid. A later end gets a deletion day of its own. From
+    the deletion day on, in the installation's zone, and while the tenant is
+    suspended or being deleted, a return is refused.
+
+    - `POST billing/subscription/return` and its `/preview` take the plan, the
+      rhythm, the version the preview showed and the deletion day it named. A
+      return is refused as a plan change to that plan would be; a pilot, limits
+      and a price of the operator's own end with the old subscription. Where a
+      payment gateway is wired, a confirmed payment
+      method comes first, and a read-only tenant may enter one (`SC-ADM-060`,
+      which supersedes `SC-ADM-055`).
+    - `TenantAccessBanner` offers "Subscribe again" to whoever the server says
+      may (`mayReturn`), in a dialog that states the price, the first period, the
+      notice and the deletion it lifts; `TenantPlanSection` offers the same dialog
+      on the plan card of an ended subscription. The banner now requires
+      `formatCurrency`, as `TenantPlanSection` does; `useTenantReturn` is the
+      composable beneath it.
+    - A subscription's add-ons end with it: before its end is recorded, every
+      booking that runs past the end is ended there, so none comes back with a
+      new subscription, through the return, a checkout offer or a conclusion of
+      your own.
+    - A checkout offer concluded for a tenant whose subscription ended lifts the
+      end in the same transaction; its `within` empties the subscription's
+      cancellation dates, as `startAgain` does, or the conclusion is refused and
+      nothing is written. An application that concludes in a way of its own calls
+      `SubscriptionReturnService.takeBackWithin` in its transaction and marks its
+      route `@Returns()`.
+    - Breaking for an implementation of your own: `SubscriptionEndPort.lift`,
+      `TenantSubscriptionWritePort.startAgain` and `ContractFreezePort.composeFor`
+      are new. Apply
+      `1.0-subscription-ends-are-lifted-by-a-new-subscription.postgres.sql`.
+    - Fixed: a plan change refused with `PLAN_CHANGE_QUOTE_CHANGED` carries its
+      preview with the days of its moments, so the day of a scheduled change
+      shows instead of a dash.
+
+- 6f3e23c: A tenant confirming an amount is told the tax it is charged at
+
+    Every amount a tenant confirms is net. The preview of a plan change and of a
+    booking, the offer of a newer version, the early switch off a retired version,
+    the offers, early switches and undoing in the list of add-ons, and the terms of
+    coming back now name the tax of the tenant's own subscriber over the period the
+    invoice will cover: the treatment and the rate the tax adapter decides, the
+    file's rate where no adapter is bound, or that it is not decided yet and why
+    (`SC-PRIC-110`). The tenant's pages say it once beneath the amounts, one
+    sentence per kind of treatment: a reverse charge or a small business no longer
+    reads as "0 % VAT". Where confirming charges one invoice at once, nothing is set
+    off against it and the adapter decided a rate above 0, the answer carries the
+    gross due, which the invoice then totals to the cent (`SC-PRIC-111`).
+
+    Where confirming would write a contract, a billing address with gaps or a
+    subscriber the tax adapter cannot treat is named as a blocker before the tenant
+    confirms, and the tenant's page keeps the confirmation shut and says which
+    fields to add, and where, or whom to ask (`SC-PRIC-112`). A tax adapter that
+    fails fails these answers, except the early switch in `GET billing/usage` and
+    the rows of `GET billing/subscription-bundles`, which leave the tax out and log
+    the failure.
+
+    - Breaking: a plan change and an onboarding for such a subscriber are refused
+      with `400 PLAN_CHANGE_BLOCKED`, the refusal among its `blockers`, instead of
+      `422 SUBSCRIBER_IDENTITY_INCOMPLETE` or `422 TAX_TREATMENT_NOT_SUPPORTED`.
+      The return preview answers it as a blocker with `price: null` instead of 422.
+    - Breaking: an issue's `params` may hold a list (`missing`).
+    - Breaking for a catalogue of your own: `TenantPlanSectionI18n` adds
+      `taxNoteByKind`, `taxNoteNet`, `taxNoteDetailsMissing`, `taxNoteDueGross`,
+      `billingAddressIncomplete` and `returnPriceWithTax` and drops
+      `returnPriceGross`; `PlanChangeWizardI18n` adds the tax notes and the billing
+      details' names. `refusalMessage`, `issueSentence` and `returnRefused` take the
+      catalogue instead of `issueMessages`, and `ReturnFormats` drops `intlLocale`.
+    - New: `QuotedTax`, `QuotedTaxView`, `QuotedTaxBlockersView` and
+      `QuotedTaxRefusal` in `@saasicat/core`; `SubscriberService.quotedTaxFor`,
+      `quotedTaxesFor`, `grossOfOneInvoice` and `refusalOfQuoted`;
+      `AddOnListTaxService`; `VersionOfferShape` in `@saasicat/ui-vue`; an optional
+      last argument of five services and of the add-on list's controller, which
+      Nest injects.
+
+    A checkout page of your own should read the kind of `tax`, not its rate alone.
+    The upgrade guide lists every changed signature, in "A tenant confirming an
+    amount is told the tax it is charged at".
+
+- a98cf8a: Taking a newer version, switching early or booking ends the add-ons it includes
+
+    What a plan change made now does to an add-on the new plan includes, four more
+    steps do: taking a newer version of the plan at once, switching early to a
+    retired version's replacement (`SC-CHG-030`), booking an add-on and undoing an
+    add-on's cancellation, also an add-on chosen at onboarding (`SC-BUN-085`). Each
+    ends every add-on running beside it that the result holds whole, and sets off
+    the unused rest on the invoice of the step:
+
+    - Version 1 at 49 to version 2 at 55, which includes DMS, taken on day 15 of
+      30 with DMS at 15 a month: the switch costs 3.00, DMS is credited 7.50,
+      nothing is left to pay and 4.50 goes to the account.
+    - The same version 2 as a retirement's replacement, switched to early: the
+      plan costs nothing more until the date, so all 7.50 go to the account.
+    - Premium at 25 a month, which includes DMS, booked on that day: 12.50 less
+      7.50, so 5.00. Undoing Premium's cancellation charges nothing again, so the
+      7.50 go to the account.
+
+    A booking ends only an add-on nothing held whole without it; an offer that takes
+    something away waits for the end of the term, and ends what it includes then.
+    The offer card, the early switch's confirmation, the booking dialog and the
+    question before undoing a cancellation name each add-on that ends with what it
+    credits, what is left to pay and what goes to the account. They send the add-ons
+    they showed; a step that ends others by now is refused with 409, nothing is
+    written, and the page shows the step as it now stands. Where an add-on cannot
+    end, nothing of the step is written, and it can be taken again.
+
+    - Breaking for code of your own: `VersionOfferWithDays` and the new
+      `AddOnsOfAChangeView` require `addOnsEnding`, `addOnsOverlapping`,
+      `addOnsKeptForTheirQuota`, `creditCurrency`, `dueNet` and
+      `creditToAccountNet`; `TenantPlanSectionI18n` requires
+      `addOnEndsOnConfirming`, `addOnEndsOnConfirmingNothingToCredit` and
+      `subscriptionChangedBeforeConfirming`; `409 RETIREMENT_SWITCH_CHANGED`
+      carries `terms` beside `retirement`. `VersionOfferService`,
+      `RetirementSwitchService` and the add-on controller take
+      `AddOnsBesideAChangeService` as Nest-required injections;
+      constructed by hand without it, nothing ends.
+    - A booking store of your own accepts a `cancel` that takes effect the moment
+      it is made and leaves such a booking out of `listActiveBySubscription`, as
+      both shipped adapters do.
+    - New: `addOnsEnding` in the bodies of `POST billing/version-offer/accept`,
+      `POST billing/retirement/switch`, `POST billing/subscription-bundles` and
+      `POST billing/subscription-bundles/:id/reactivate`; the six fields on the
+      version offer, on `retirementSwitch`, on the booking preview and as
+      `reactivation` on a booking row; the hints `ADD_ON_ENDS_WITH_BOOKING` and
+      `ADD_ON_ENDS_WITH_BOOKING_NOTHING_TO_CREDIT`; `AddOnsBesideAChangeService`.
+
+    A change scheduled for later and a retirement's move end the add-ons on their
+    day; see "A change on a date or a concluded offer ends the add-ons it includes".
+    Not yet: taking or moving onto a newer version of a running add-on ends no
+    other add-on it comes to include. A newer version the plan and the add-ons
+    already include is not offered; see "An add-on version the plan and the add-ons
+    already include is not offered".
+    `SC-PRIC-109`, `SC-BUN-073`, `SC-BUN-074` and `SC-BUN-075` supersede
+    `SC-PRIC-108`, `SC-BUN-069`, `SC-BUN-070` and `SC-BUN-071`. The upgrade guide
+    lists every changed signature, in "Taking a newer version, switching early or
+    booking ends the add-ons it includes".
+
+- 004d8d5: An add-on the tenant already holds is refused
+
+    An add-on every feature of which the tenant already holds — through the plan
+    it booked, through another add-on running, or through the two together — is
+    refused with `BUNDLE_ALREADY_COVERED`, which names what covers it
+    (`SC-BUN-068`). It was sold with a warning, and the tenant paid twice for
+    features they had. The platform refuses it on a booking, on undoing a
+    cancellation, in the booking's preview, when a checkout offer is made, changed,
+    priced or concluded, and when a contract would be written with an add-on line
+    the contract in force does not carry; its onboarding route books the other
+    add-ons chosen and reports the covered one as a warning. An add-on that a plan
+    the subscription is set to move to includes whole is refused with
+    `BUNDLE_COVERED_ON_UPCOMING_PLAN`. Covered is measured against the version of
+    the plan the subscription is bound to, not against a plan a trial, a pilot or a
+    wait on sales grants over it: an add-on needed once a trial ends can be booked
+    during the trial. Quotas do not count. An add-on that overlaps only in part is
+    sold as before, and the preview names the features it would charge twice.
+
+    The tenant's store shows the server's judgement of each add-on: covered, with
+    what covers it and no button; overlapping in part, bookable, with the features
+    named; or bookable. It no longer greys out every add-on that shares a feature
+    with the plan granted now. The judgement arrives with the prices the store
+    already asks for, as `standing` on each entry of
+    `POST billing/subscription-bundles/prices`.
+
+    - An application that books add-ons or builds offers itself judges the choice
+      first, with `coveredBundlesInSelection` or `resolveBundleCoverage` from
+      `@saasicat/core`, against the plan version the subscription binds. Otherwise
+      the offer it updates is refused, and a booking it writes past the platform
+      makes the next contract fail.
+    - Bookings you have: one a contract in force carries goes on in every later
+      contract and can be cancelled as before. A covered booking no contract
+      carries makes the next contract that would add it fail; cancelling the
+      add-on clears the way, and it is billed until the cancellation lands. Where
+      a contract is in force beside such a booking, the contract written after a
+      booking, a cancellation or a reinstatement fails with only a log line, and
+      the charge journal charges nothing for that booking. Look for such bookings
+      before upgrading.
+    - Breaking for code of your own: `SubscriptionUsageRecord.planVersion` and
+      `PlanBeside` require `features`; a `SubscriptionUsagePort` of your own
+      returns the bound version's features. `bundleRetirementReach` requires
+      `ahead`; `SubscriptionBundlesService.addBundleToSubscription`,
+      `reactivateBundle` and `SubscriptionBundlePreviewService.previewAdd` require
+      the plan's features; `resolvePricesFor` takes the plan and the subscription;
+      `SubscriptionBundlePreviewService` takes no plan repository;
+      `CheckoutOfferPricing.assertPricedByCatalogue` takes the running add-ons.
+      A `PlansAhead` of your own adds `inRhythmOf`, the plans ahead without what
+      they hold.
+      `ResolvedBundlePrice` carries `standing`, `TenantBundleStore` requires
+      `standings`, and the text `bundleIncompatible` is replaced by
+      `bundleCovered`, `bundleCoveredBy` and `bundleOverlapsWith`.
+
+    Not refused yet: a plan change or a retirement onto a plan that includes an
+    add-on running, and a booking that includes one running.
+
+    The upgrade guide lists every changed signature, in "An add-on the tenant
+    already holds is refused".
+
+### Patch Changes
+
+- Updated dependencies [bcb77dc]
+- Updated dependencies [bbc19b5]
+- Updated dependencies [dc389bc]
+- Updated dependencies [a16c1d7]
+- Updated dependencies [b62a51e]
+- Updated dependencies [3be841c]
+- Updated dependencies [464bead]
+- Updated dependencies [1b5fd30]
+- Updated dependencies [55ef111]
+- Updated dependencies [15cd505]
+- Updated dependencies [6f3e23c]
+- Updated dependencies [a98cf8a]
+- Updated dependencies [f7f76b2]
+- Updated dependencies [004d8d5]
+- Updated dependencies [d89e6f1]
+- Updated dependencies [7e30d55]
+- Updated dependencies [eacd16e]
+    - @saasicat/core@1.0.0-rc.34
+    - @saasicat/ui-vue@1.0.0-rc.34
+
 ## 1.0.0-rc.33
 
 ### Minor Changes
