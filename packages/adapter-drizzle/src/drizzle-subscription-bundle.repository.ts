@@ -8,6 +8,7 @@ import {
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
     toSubscriptionBundleRecord,
+    type BookingCancellationRead,
     type BookingVersionRead,
     type CancelSubscriptionBundleData,
     type ContractAgreement,
@@ -158,6 +159,7 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
         subscriptionBundleId: string,
         from: string,
         to: string,
+        options?: { whileCancellation?: BookingCancellationRead },
     ): Promise<SubscriptionBundleRecord | null> {
         const rows = await this.db
             .update(subscriptionBundles)
@@ -166,6 +168,7 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
                 and(
                     eq(subscriptionBundles.id, subscriptionBundleId),
                     eq(subscriptionBundles.bundleVersionId, from),
+                    ...cancelledAs(options?.whileCancellation),
                 ),
             )
             .returning();
@@ -174,7 +177,13 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
 
     async scheduleVersion(
         subscriptionBundleId: string,
-        switchTo: { from: string; to: string; effectiveAt: Date; agreement: ContractAgreement },
+        switchTo: {
+            from: string;
+            to: string;
+            effectiveAt: Date;
+            agreement: ContractAgreement;
+            whileCancellation?: BookingCancellationRead;
+        },
     ): Promise<SubscriptionBundleRecord | null> {
         const rows = await this.db
             .update(subscriptionBundles)
@@ -189,6 +198,7 @@ export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRe
                     eq(subscriptionBundles.id, subscriptionBundleId),
                     eq(subscriptionBundles.bundleVersionId, switchTo.from),
                     isNull(subscriptionBundles.pendingBundleVersionId),
+                    ...cancelledAs(switchTo.whileCancellation),
                 ),
             )
             .returning();
@@ -339,5 +349,20 @@ function standingOn(read: BookingVersionRead | undefined): SQL[] {
             subscriptionBundles.pendingVersionEffectiveAt,
             read.pendingVersionEffectiveAt ?? null,
         ),
+    ];
+}
+
+/**
+ * The conditions that hold a write to the cancellation the booking was read
+ * with, or none where the caller did not say. Both columns are null on a
+ * booking that is not cancelled, so each is compared as `IS NOT DISTINCT FROM`
+ * would, and both are: a cancellation taken back and declared again for the
+ * same day is another one.
+ */
+function cancelledAs(read: BookingCancellationRead | undefined): SQL[] {
+    if (!read) return [];
+    return [
+        columnIs(subscriptionBundles.canceledAt, read.canceledAt),
+        columnIs(subscriptionBundles.canceledEffectiveAt, read.canceledEffectiveAt),
     ];
 }

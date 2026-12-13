@@ -41,13 +41,16 @@ async function announced(options = {}) {
 
 /**
  * The switch over `world`, with what it freezes, invalidates and records.
- * `ahead` are the plans the subscription is set to move to.
+ * `ahead` are the plans the subscription is set to move to. `whileFreezing`
+ * is what happens while the contract is being written; what it throws, the
+ * freeze throws.
  */
 function switching(
     world,
     {
         noParty = [],
         freezeFails = false,
+        whileFreezing = null,
         ahead = [],
         settings = null,
         plansAhead = null,
@@ -75,6 +78,7 @@ function switching(
             },
             async freezeOnPlanChange(...args) {
                 if (freezeFails) throw new Error('the contract store is down');
+                await whileFreezing?.();
                 frozen.push(args);
             },
         },
@@ -537,6 +541,57 @@ describe('a subscription that changes while the switch is decided', () => {
         assert.deepEqual([answer.status, answer.code], [409, 'SUBSCRIPTION_CHANGED']);
         assert.equal(versionOf(world, 'sb-t1'), RETIRED.id);
         assert.deepEqual(frozen, []);
+    });
+});
+
+// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+describe('a booking that ended between the switch’s read and its write', () => {
+    test('is not moved: the switch is refused, and the booking stays ended on the version retired', async () => {
+        const world = await announced();
+        const claim = world.bookingRepository.moveToVersion;
+        const ended = new Date(BEFORE.getTime() - 1000);
+        // Another booking of the tenant's that holds the add-on whole ended
+        // it after the switch read it.
+        world.bookingRepository.moveToVersion = async (...args) => {
+            world.bookingRepository.rows[0] = {
+                ...world.bookingRepository.rows[0],
+                canceledAt: ended,
+                canceledEffectiveAt: ended,
+            };
+            return claim(...args);
+        };
+        const { service, frozen, invalidated, recorded } = switching(world);
+
+        const answer = await refusedWith(service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE));
+
+        assert.deepEqual([answer.status, answer.code], [409, 'SUBSCRIPTION_CHANGED']);
+        const booking = world.bookingRepository.rows[0];
+        assert.equal(booking.bundleVersionId, RETIRED.id);
+        assert.deepEqual([booking.canceledAt, booking.canceledEffectiveAt], [ended, ended]);
+        assert.deepEqual([frozen, invalidated, recorded], [[], [], []], 'nothing moved');
+    });
+});
+
+// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+describe('a booking that ended between its switch and the contract of it', () => {
+    test('is put back, and the switch refused rather than fail', async () => {
+        const world = await announced();
+        const { rows } = world.bookingRepository;
+        const { service, recorded } = switching(world, {
+            // The contract reads the bookings running, and finds no line for
+            // the one that moved.
+            whileFreezing: () => {
+                rows[0] = { ...rows[0], canceledAt: BEFORE, canceledEffectiveAt: BEFORE };
+                throw new Error('no line for the version the booking moved onto');
+            },
+        });
+
+        const answer = await refusedWith(service.switchNow('t1', 'sb-t1', REPLACEMENT.id, BEFORE));
+
+        assert.deepEqual([answer.status, answer.code], [409, 'SUBSCRIPTION_CHANGED']);
+        assert.equal(rows[0].bundleVersionId, RETIRED.id, 'back on the version it left');
+        assert.deepEqual([rows[0].canceledAt, rows[0].canceledEffectiveAt], [BEFORE, BEFORE]);
+        assert.deepEqual(recorded, []);
     });
 });
 

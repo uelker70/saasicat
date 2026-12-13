@@ -23,6 +23,7 @@ import {
 
 const THE_MOMENT = new Date('2026-11-01T00:00:00.000Z');
 const ON_TIME = new Date('2026-11-01T00:10:00.000Z');
+const THE_NEXT_RUN = new Date('2026-11-01T00:25:00.000Z');
 
 /** A booking with the switch to v2 scheduled for 1 November. */
 const scheduledOf = (tenantId, overrides = {}) =>
@@ -437,10 +438,13 @@ describe('a switch the run cannot make', () => {
 
     test('whose contract cannot be written is put back, schedule and all', async () => {
         const world = scheduled({ freezeFails: true });
+        const errors = [];
+        world.run.logger.error = (message) => errors.push(message);
 
         const run = await world.run.switchDue(ON_TIME);
 
         assert.deepEqual(run, { switched: 0, failed: 1 });
+        assert.match(errors[0], /could not be written \(tenant t1\).*the contract store is down/);
         const booking = bookingIn(world, 'sb-t1');
         assert.equal(booking.bundleVersionId, BOOKED.id);
         assert.equal(booking.pendingBundleVersionId, TAKES_AWAY.id);
@@ -454,6 +458,23 @@ describe('a switch the run cannot make', () => {
             putBack: true,
         });
         assert.deepEqual(world.recorded, []);
+    });
+
+    test('and is recorded as not put back where that fails too', async () => {
+        const store = bookingStore([scheduledOf('t1')]);
+        const move = store.moveToVersion;
+        store.moveToVersion = async (id, from, ...rest) => {
+            if (from === TAKES_AWAY.id) throw new Error('the database is gone');
+            return move(id, from, ...rest);
+        };
+        const world = scheduled({ store, freezeFails: true });
+
+        const run = await world.run.switchDue(ON_TIME);
+
+        assert.deepEqual(run, { switched: 0, failed: 1 });
+        assert.equal(bookingIn(world, 'sb-t1').bundleVersionId, TAKES_AWAY.id);
+        const { reason, putBack } = world.audited[0].changes;
+        assert.deepEqual([reason, putBack], ['contract-not-written', false]);
     });
 
     test('leaves a booking that moved between the read and the write for the next run', async () => {
@@ -501,5 +522,104 @@ describe('a switch the run cannot make', () => {
         assert.deepEqual(run, { switched: 0, failed: 0 });
         assert.equal(warned.length, 1);
         assert.match(warned[0], /listScheduledVersionsDue/);
+    });
+});
+
+// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+describe('a switch whose booking ended between the run’s read and its write', () => {
+    test('is not written at all, and the next run clears it and charges what the booking ran on', async () => {
+        const rows = [scheduledOf('t1')];
+        const store = bookingStore(rows);
+        const move = store.moveToVersion;
+        const written = [];
+        // A booking of the tenant's that holds the add-on whole ends it once
+        // the run has read it.
+        let lands = { canceledAt: ON_TIME, canceledEffectiveAt: ON_TIME };
+        store.moveToVersion = async (...args) => {
+            if (lands) rows[0] = { ...rows[0], ...lands };
+            lands = null;
+            const moved = await move(...args);
+            if (moved) written.push(moved.bundleVersionId);
+            return moved;
+        };
+        const world = scheduled({ store, bookings: rows });
+
+        const first = await world.run.switchDue(ON_TIME);
+
+        assert.deepEqual(first, { switched: 0, failed: 0 });
+        assert.deepEqual(written, [], 'the booking is never on the version taken');
+        assert.deepEqual(world.invalidated, [], 'nothing it is entitled to moved');
+        assert.equal(bookingIn(world, 'sb-t1').pendingBundleVersionId, TAKES_AWAY.id);
+
+        await world.run.switchDue(new Date('2026-11-01T00:25:00.000Z'));
+
+        const booking = bookingIn(world, 'sb-t1');
+        assert.equal(booking.bundleVersionId, BOOKED.id);
+        assert.equal(booking.pendingBundleVersionId, null);
+        assert.deepEqual(actionsOf(world), ['BUNDLE_VERSION_SWITCH_LAPSED']);
+        assert.deepEqual(
+            world.recorded,
+            ['t1'],
+            'its periods from the moment, at the version it ran on',
+        );
+        assert.deepEqual(world.frozen, []);
+    });
+
+    test('waits for the next run where it was cancelled for a later day, which switches it', async () => {
+        const rows = [scheduledOf('t1')];
+        const store = bookingStore(rows);
+        const move = store.moveToVersion;
+        const cancelled = {
+            canceledAt: ON_TIME,
+            canceledEffectiveAt: new Date('2026-12-01T00:00:00.000Z'),
+        };
+        let lands = cancelled;
+        store.moveToVersion = async (...args) => {
+            if (lands) rows[0] = { ...rows[0], ...lands };
+            lands = null;
+            return move(...args);
+        };
+        const world = scheduled({ store, bookings: rows });
+
+        const first = await world.run.switchDue(ON_TIME);
+
+        assert.deepEqual(first, { switched: 0, failed: 0 });
+        assert.equal(bookingIn(world, 'sb-t1').bundleVersionId, BOOKED.id);
+        assert.deepEqual(world.frozen, []);
+
+        const second = await world.run.switchDue(THE_NEXT_RUN);
+
+        assert.deepEqual(second, { switched: 1, failed: 0 });
+        const { bundleVersionId, canceledAt, canceledEffectiveAt } = bookingIn(world, 'sb-t1');
+        assert.equal(bundleVersionId, TAKES_AWAY.id);
+        assert.deepEqual({ canceledAt, canceledEffectiveAt }, cancelled);
+    });
+});
+
+// @requirement SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+describe('a switch whose booking ended while the run wrote its contract', () => {
+    test('is put back without a failure, and the next run clears it', async () => {
+        const world = scheduled({
+            // The end is committed before the contract reads the bookings
+            // running, so it finds no line for the one that moved.
+            whileFreezing: (rows) => {
+                rows[0] = { ...rows[0], canceledAt: ON_TIME, canceledEffectiveAt: ON_TIME };
+                throw new Error('no line for the version the booking moved onto');
+            },
+        });
+        const errors = [];
+        world.run.logger.error = (message) => errors.push(message);
+
+        const first = await world.run.switchDue(ON_TIME);
+
+        assert.deepEqual(first, { switched: 0, failed: 0 });
+        assert.deepEqual(errors, [], 'nothing the operator has to look into');
+        assert.deepEqual(actionsOf(world), []);
+        assert.equal(bookingIn(world, 'sb-t1').bundleVersionId, BOOKED.id);
+
+        await world.run.switchDue(THE_NEXT_RUN);
+
+        assert.equal(bookingIn(world, 'sb-t1').pendingBundleVersionId, null);
+        assert.deepEqual(actionsOf(world), ['BUNDLE_VERSION_SWITCH_LAPSED']);
     });
 });

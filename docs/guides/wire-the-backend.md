@@ -4002,6 +4002,17 @@ booking carries it as `pendingBundleVersionId`, `pendingVersionEffectiveAt` and,
 such as for a version the plan and the add-ons came to hold whole since the page was shown; nothing
 moves and nothing is written.
 
+**A booking that ends meanwhile.** A switch, at once or for the end of the term, is written only
+while the booking's cancellation stands as the request read it (`SC-BUN-091`): the platform hands it
+to `moveToVersion` and `scheduleVersion` as `whileCancellation`. A booking that another tab or a run
+ended in between stays ended on its version, its credit stands, and the request is answered with
+`BUNDLE_VERSION_OFFER_CHANGED` and `offer: null`. Where its cancellation moved in another way and
+the version is still offered, the answer is `409 SUBSCRIPTION_CHANGED`, and it can be taken again;
+the early switch to a retirement's replacement answers so in either case. The run below leaves such
+a booking to its next pass. A `SubscriptionBundleRepository` of your own has to make the
+cancellation a condition of the same write, both moments of it, as the shipped ones do; one that
+ignores it moves a booking that has ended.
+
 **The switch at the end of the term.** The quarter-hour run makes every scheduled switch whose
 moment has come (`SC-BUN-081`): it moves the booking, writes its contract, clears the schedule and
 audits `BUNDLE_VERSION_SWITCH` by the actor `job:platform:add-on-version-switches` — unless the plan

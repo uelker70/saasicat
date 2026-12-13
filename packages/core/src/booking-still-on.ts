@@ -1,4 +1,4 @@
-import type { BookingVersionRead } from './subscription.types.js';
+import type { BookingCancellationRead, BookingVersionRead } from './subscription.types.js';
 
 /**
  * Whether `booking` still stands where `read` says it was read: on the same
@@ -11,5 +11,24 @@ export function bookingIsStillOn(booking: BookingVersionRead, read: BookingVersi
         (booking.pendingBundleVersionId ?? null) === (read.pendingBundleVersionId ?? null) &&
         (booking.pendingVersionEffectiveAt?.getTime() ?? null) ===
             (read.pendingVersionEffectiveAt?.getTime() ?? null)
+    );
+}
+
+/**
+ * Whether the cancellation of `booking` still stands as `read` says it was
+ * read: declared at the same moment and taking effect at the same moment, or
+ * none where none was read — the condition a version switch that carries
+ * `whileCancellation` is written under. A booking that ended, was cancelled,
+ * or had its cancellation taken back or moved to another day since the read
+ * does not.
+ */
+export function cancellationStandsAsRead(
+    booking: BookingCancellationRead,
+    read: BookingCancellationRead,
+): boolean {
+    return (
+        (booking.canceledAt?.getTime() ?? null) === (read.canceledAt?.getTime() ?? null) &&
+        (booking.canceledEffectiveAt?.getTime() ?? null) ===
+            (read.canceledEffectiveAt?.getTime() ?? null)
     );
 }

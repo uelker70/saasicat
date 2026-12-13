@@ -6,6 +6,7 @@ import {
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
     toSubscriptionBundleRecord,
+    type BookingCancellationRead,
     type BookingVersionRead,
     type CancelSubscriptionBundleData,
     type CanonicalSubscriptionBundleRow,
@@ -67,9 +68,14 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         subscriptionBundleId: string,
         from: string,
         to: string,
+        options?: { whileCancellation?: BookingCancellationRead },
     ): Promise<SubscriptionBundleRecord | null> {
         const { count } = await this.db().subscriptionBundle.updateMany({
-            where: { id: subscriptionBundleId, bundleVersionId: from },
+            where: {
+                id: subscriptionBundleId,
+                bundleVersionId: from,
+                ...cancelledAs(options?.whileCancellation),
+            },
             data: { bundleVersionId: to },
         });
         if (count === 0) return null;
@@ -81,13 +87,20 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
 
     async scheduleVersion(
         subscriptionBundleId: string,
-        switchTo: { from: string; to: string; effectiveAt: Date; agreement: ContractAgreement },
+        switchTo: {
+            from: string;
+            to: string;
+            effectiveAt: Date;
+            agreement: ContractAgreement;
+            whileCancellation?: BookingCancellationRead;
+        },
     ): Promise<SubscriptionBundleRecord | null> {
         const { count } = await this.db().subscriptionBundle.updateMany({
             where: {
                 id: subscriptionBundleId,
                 bundleVersionId: switchTo.from,
                 pendingBundleVersionId: null,
+                ...cancelledAs(switchTo.whileCancellation),
             },
             data: {
                 pendingBundleVersionId: switchTo.to,
@@ -288,4 +301,16 @@ function standingOn(read: BookingVersionRead | undefined) {
         pendingBundleVersionId: read.pendingBundleVersionId ?? null,
         pendingVersionEffectiveAt: read.pendingVersionEffectiveAt ?? null,
     };
+}
+
+/**
+ * The `WHERE` that holds a write to the cancellation the booking was read
+ * with, or nothing where the caller did not say. A `null` here is Prisma's
+ * `IS NULL`, so a booking read as not cancelled matches only while it still is
+ * not, and both moments are compared: a cancellation taken back and declared
+ * again for the same day is another one.
+ */
+function cancelledAs(read: BookingCancellationRead | undefined) {
+    if (!read) return {};
+    return { canceledAt: read.canceledAt, canceledEffectiveAt: read.canceledEffectiveAt };
 }

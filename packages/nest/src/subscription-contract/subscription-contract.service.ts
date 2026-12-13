@@ -74,14 +74,16 @@ import { TermsArchiveCheck } from '../terms/terms-archive.check.js';
 type ContractTermination = Omit<TerminateSubscriptionContractData, 'tenantId'>;
 
 /**
- * How often a successor is written against the contract in force read again,
- * after the first one moved in between. One race — a plan change beside an
- * operator's refresh — needs a second look; a third would be two writers
- * taking turns.
+ * How often a successor is composed and written against the contract in force
+ * read again, after the first one moved in between. One race — a plan change
+ * beside an operator's refresh — needs a second look; a third would be two
+ * writers taking turns. Only for a writer that composes what it writes: a
+ * contract handed in finished is not written over one it was not measured
+ * against.
  */
 export const SUCCESSOR_ATTEMPTS = 2;
 
-/** The refusal after the contract in force moved on every attempt. */
+/** The refusal where the contract in force moved at every attempt to replace it. */
 export function contractChanged(tenantId: string): ConflictException {
     return new ConflictException({
         code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED,
@@ -458,18 +460,27 @@ export class SubscriptionContractService implements OnModuleInit {
         return answeringRefusals(() => this.repo.terminate(contractId, data));
     }
 
+    /**
+     * Writes `data`, as handed over, in place of the contract of `tenantId` in
+     * force at `terminateAt`. Refused with `SUBSCRIPTION_CONTRACT_CHANGED`,
+     * nothing written, where that contract moved between this method's read of
+     * it and its write. It does not try again by itself: what `data` states was
+     * composed by the caller, who knows whether it still holds beside the
+     * contract another writer put in force.
+     */
     async replaceActiveContract(
         tenantId: string,
         data: CreateSubscriptionContractData,
         terminateAt: Date,
     ): Promise<{ previous: SubscriptionContractRecord | null; next: SubscriptionContractRecord }> {
-        const nextData = { ...data, tenantId, effectiveFrom: data.effectiveFrom ?? terminateAt };
-        for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {
-            const previous = await this.repo.findActiveByTenantId(tenantId, terminateAt);
-            const next = await this.writeSuccessor(previous, nextData, terminateAt);
-            if (next) return { previous, next };
-        }
-        throw contractChanged(tenantId);
+        const previous = await this.repo.findActiveByTenantId(tenantId, terminateAt);
+        const next = await this.writeSuccessor(
+            previous,
+            { ...data, tenantId, effectiveFrom: data.effectiveFrom ?? terminateAt },
+            terminateAt,
+        );
+        if (!next) throw contractChanged(tenantId);
+        return { previous, next };
     }
 
     /**

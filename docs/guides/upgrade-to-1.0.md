@@ -7322,6 +7322,53 @@ adapter brings.
   is new.
 - **No codemod step**: on which transaction a store of yours reads is yours to write.
 
+### A version switch leaves an add-on that ended as it is
+
+A tenant who took a newer version of an add-on a moment after another tab had booked Premium, which
+includes it, was shown a server error: the add-on had ended, but the switch moved it all the same,
+and no contract could be written for it. In a trial, where a switch writes no contract, the add-on
+stood ended and on the new version. Now a switch — taken at once, taken for the end of the term, the
+early one to a retirement's replacement, and the run that makes one at the end of a term — moves the
+booking only while its cancellation stands as it was read (`SC-BUN-091`). An add-on that ended stays
+ended, its credit stands, and the tenant is told that the offer has changed.
+
+And the contract of a change of plan, a booking, an end or a switch is composed after the contract
+in force was read, and again where another writer replaced that one first (`SC-CHG-034`). It used to
+be composed once, before: written at the second attempt, it could bring back an add-on that had
+ended in between.
+
+| before                                                                                                               | after                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SubscriptionBundleRepository.moveToVersion(id, from, to)`                                                           | a last argument `options?: { whileCancellation?: BookingCancellationRead }`, a condition of the write                                                               |
+| `SubscriptionBundleRepository.scheduleVersion(id, { from, to, effectiveAt, agreement })`                             | `+ whileCancellation?: BookingCancellationRead`, a condition of the write                                                                                           |
+| a newer version taken for an add-on that ended since the page was read                                               | `409 BUNDLE_VERSION_OFFER_CHANGED` with `offer: null`; it was a server error, and in a trial it went through                                                        |
+| the same, for an add-on whose cancellation moved since, while the version is still offered                           | `409 SUBSCRIPTION_CHANGED`, and the version can be taken again                                                                                                      |
+| the early switch to a retirement's replacement, for an add-on whose cancellation moved since it was read             | `409 SUBSCRIPTION_CHANGED`                                                                                                                                          |
+| the run that makes a switch, for an add-on that ended while it ran                                                   | left to the next run, which clears it as `BUNDLE_VERSION_SWITCH_LAPSED`; no `BUNDLE_VERSION_SWITCH_FAILED`                                                          |
+| a change of plan whose contract another writer replaced first                                                        | composed again from the plan bound and the add-ons running by then; where the subscription is on another plan by then, an error that names both and nothing written |
+| `SubscriptionContractService.replaceActiveContract` where the contract in force moves between its read and its write | `409 SUBSCRIPTION_CONTRACT_CHANGED`, nothing written; it used to try once more with the same contract                                                               |
+| `@saasicat/core`                                                                                                     | `+ BookingCancellationRead`, `cancellationStandsAsRead(booking, read)`                                                                                              |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `SubscriptionBundleRepository` yourself**, hold `moveToVersion` and
+   `scheduleVersion` to `whileCancellation`: write only while the booking's `canceledAt` and
+   `canceledEffectiveAt` are both the ones it names, `null` where it names `null`, in the same
+   statement, and answer `null` otherwise. Without it, write whatever the cancellation is. The
+   compiler does not name a store that leaves it off; the persistence contract does. A store that
+   ignores it moves a booking that has ended; outside a trial, the platform then puts it back and
+   refuses the switch.
+2. **Where you call `replaceActiveContract`**, answer `SUBSCRIPTION_CONTRACT_CHANGED` by deciding
+   again: read the contract in force, compose yours beside it, and call it again.
+
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 in "a version switch
+  written for the cancellation a booking was read with".
+- **What moves a booking whatever its cancellation**: the write that puts one back where the
+  contract of its switch could not be written, and a retirement's move on its date, which takes
+  along an add-on cancelled for a later day.
+- **Requirement identifiers** you wrote down: `SC-BUN-091` and `SC-CHG-034` are new.
+- **No codemod step**: the condition your store writes under is yours to write.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

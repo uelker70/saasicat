@@ -292,6 +292,17 @@ export type BookingVersionRead = Pick<
     'bundleVersionId' | 'pendingBundleVersionId' | 'pendingVersionEffectiveAt'
 >;
 
+/**
+ * The cancellation a booking was read with: none — both null — or the moment
+ * it was declared and the moment it takes effect. A version switch decided
+ * from that read carries it, and the store moves the booking, or schedules its
+ * switch, only while its cancellation still stands so.
+ */
+export type BookingCancellationRead = Pick<
+    SubscriptionBundleRecord,
+    'canceledAt' | 'canceledEffectiveAt'
+>;
+
 export interface CancelSubscriptionBundleData {
     canceledAt: Date;
     /**

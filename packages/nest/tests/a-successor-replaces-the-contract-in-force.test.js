@@ -355,70 +355,90 @@ describe('writing a successor', () => {
     });
 });
 
+/**
+ * Lets another writer take the place of the contract in force, from `LATER`,
+ * between the read of it and the write of its successor: `meanwhile` is what
+ * that writer changed first.
+ */
+function anotherWriterFirst(t, previous, meanwhile = () => {}) {
+    const supersede = t.repo.supersede.bind(t.repo);
+    let pending = async () => {
+        meanwhile();
+        await supersede(previous.id, {
+            tenantId: previous.tenantId,
+            at: LATER,
+            readEffectiveUntil: null,
+        });
+        return t.repo.create({
+            ...contractData({ effectiveFrom: LATER }),
+            parties: partiesNamed('Tenant One GmbH'),
+        });
+    };
+    const written = {};
+    t.repo.supersede = async (...args) => {
+        const lands = pending;
+        pending = null;
+        if (lands) written.contract = await lands();
+        return supersede(...args);
+    };
+    return written;
+}
+
+// @requirement SC-CHG-034 — The contract of a change is composed from what runs when it is written
 describe('replacing the contract in force', () => {
-    test('reads again once when the contract moved in between, and writes against the new one', async () => {
-        const t = contractsWith();
-        await inForce(t);
-        const supersede = t.repo.supersede;
-        let raced = false;
-        t.repo.supersede = async (id, data, tx) => {
-            if (!raced) {
-                raced = true;
-                // Another writer supersedes it and writes its own successor.
-                await supersede(
-                    id,
-                    { tenantId: data.tenantId, at: LATER, readEffectiveUntil: null },
-                    tx,
-                );
-                await t.repo.create({
-                    ...contractData({ effectiveFrom: LATER }),
-                    parties: partiesNamed('Tenant One GmbH'),
-                });
-            }
-            return supersede(id, data, tx);
-        };
-        const at = new Date('2026-08-01T00:00:00.000Z');
+    const AT = new Date('2026-08-01T00:00:00.000Z');
 
-        const { next } = await t.service.replaceActiveContract(
-            't1',
-            contractData({ effectiveFrom: at }),
-            at,
-        );
-
-        assert.equal((await t.repo.findActiveByTenantId('t1', at)).id, next.id);
+    /** The one contract of `t1` that runs, or a failure where several do. */
+    async function theOneRunning(t) {
         const running = (await t.repo.list({ tenantId: 't1' })).filter(
             (c) => c.status === 'active',
         );
         assert.equal(running.length, 1, 'one contract in force');
-    });
+        return running[0];
+    }
 
-    test('refuses with SUBSCRIPTION_CONTRACT_CHANGED once it has moved on every attempt', async () => {
+    /** Replaces the contract in force while another writer does, between the read and the write. */
+    async function replacedBesideAnotherWriter() {
         const t = contractsWith();
-        await inForce(t);
-        t.repo.supersede = async () => null;
-
+        const other = anotherWriterFirst(t, await inForce(t));
+        const replace = () =>
+            t.service.replaceActiveContract('t1', contractData({ effectiveFrom: AT }), AT);
         await assert.rejects(
-            () =>
-                t.service.replaceActiveContract(
-                    't1',
-                    contractData({ effectiveFrom: LATER }),
-                    LATER,
-                ),
+            replace,
             (error) => error.getResponse().code === 'SUBSCRIPTION_CONTRACT_CHANGED',
         );
+        return { t, replace, other };
+    }
+
+    test('is refused where it moved in between: the contract handed in was not composed beside the new one', async () => {
+        const { t, other } = await replacedBesideAnotherWriter();
+
+        assert.equal((await theOneRunning(t)).id, other.contract.id, 'the other writer’s stands');
+    });
+
+    test('writes against the new one once the caller, having decided again, asks again', async () => {
+        const { t, replace, other } = await replacedBesideAnotherWriter();
+
+        const { previous, next } = await replace();
+
+        assert.equal(previous.id, other.contract.id);
+        assert.equal((await theOneRunning(t)).id, next.id);
     });
 });
 
+// @requirement SC-CHG-034 — The contract of a change is composed from what runs when it is written
 describe('a plan change beside another writer', () => {
-    function freezeOver(t) {
-        const plan = {
-            id: 'STANDARD',
-            name: 'Standard',
-            monthlyNet: 49,
-            yearlyNet: 490,
-            quotas: {},
-            features: [],
-        };
+    const plan = {
+        id: 'STANDARD',
+        name: 'Standard',
+        monthlyNet: 49,
+        yearlyNet: 490,
+        quotas: {},
+        features: [],
+    };
+
+    /** The freeze over `t`, reading what is bound and booked from `source` where it says. */
+    function freezeOver(t, source = {}) {
         return new SubscriptionContractFreezeService(
             givenPlanCatalogSource({
                 schemaVersion: 1,
@@ -438,9 +458,115 @@ describe('a plan change beside another writer', () => {
             {
                 findBoundPlanVersion: async () => boundPlanVersion(plan, 'pv-1'),
                 loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
+                ...source,
             },
         );
     }
+
+    /** A moment after `LATER`: when the freeze that loses its first attempt takes effect. */
+    const A_MOMENT_AFTER = new Date(LATER.getTime() + 5);
+
+    const DMS_LINE = {
+        kind: 'bundle',
+        sourceKey: 'DMS',
+        sourceVersionId: 'bv-dms',
+        titleSnapshot: 'DMS',
+        descriptionSnapshot: null,
+        quantity: 1,
+        unit: null,
+        priceNet: 15,
+        billingCycle: 'monthly',
+        minimumTermUntil: null,
+        featuresSnapshot: ['DMS'],
+        quotaEffectsSnapshot: {},
+        metadata: null,
+    };
+
+    test('a successor that lost its first attempt is composed again, from what is booked by then', async () => {
+        const t = contractsWith();
+        const previous = await inForce(t);
+        let booked = [DMS_LINE];
+        const freeze = freezeOver(t, {
+            loadBookedBundles: async () => ({
+                lineItems: booked,
+                bundleVersionIds: booked.map((item) => item.sourceVersionId),
+            }),
+        });
+        // The other writer is the change that ended DMS, and its contract.
+        anotherWriterFirst(t, previous, () => {
+            booked = [];
+        });
+
+        await freeze.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', A_MOMENT_AFTER, null);
+
+        const now = await t.repo.findActiveByTenantId('t1', A_MOMENT_AFTER);
+        assert.deepEqual(
+            now.lineItems.map((item) => [item.kind, item.sourceKey]),
+            [['plan', 'STANDARD']],
+            'DMS, ended meanwhile, is not written back into the contract',
+        );
+    });
+
+    test('nor is one composed before another writer’s contract written over it as it was composed', async () => {
+        const t = contractsWith();
+        const previous = await inForce(t);
+        let booked = [DMS_LINE];
+        // The other writer — the change that ended DMS — writes its contract
+        // right after this freeze read what is booked.
+        let lands = async () => {
+            booked = [];
+            await t.repo.supersede(previous.id, {
+                tenantId: previous.tenantId,
+                at: LATER,
+                readEffectiveUntil: null,
+            });
+            await t.repo.create({
+                ...contractData({ effectiveFrom: LATER }),
+                parties: partiesNamed('Tenant One GmbH'),
+            });
+        };
+        const freeze = freezeOver(t, {
+            async loadBookedBundles() {
+                const read = {
+                    lineItems: booked,
+                    bundleVersionIds: booked.map((item) => item.sourceVersionId),
+                };
+                const now = lands;
+                lands = null;
+                await now?.();
+                return read;
+            },
+        });
+
+        await freeze.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', A_MOMENT_AFTER, null);
+
+        const now = await t.repo.findActiveByTenantId('t1', A_MOMENT_AFTER);
+        assert.deepEqual(
+            now.lineItems.map((item) => [item.kind, item.sourceKey]),
+            [['plan', 'STANDARD']],
+            'DMS, ended meanwhile, is not written back into the contract',
+        );
+    });
+
+    test('and refused where the subscription is bound to another plan by then, the other writer’s contract left in force', async () => {
+        const t = contractsWith();
+        const previous = await inForce(t);
+        let bound = boundPlanVersion(plan, 'pv-1');
+        const freeze = freezeOver(t, { findBoundPlanVersion: async () => bound });
+        // The other writer is a change of plan, and its contract.
+        const other = anotherWriterFirst(t, previous, () => {
+            bound = boundPlanVersion({ ...plan, id: 'BUSINESS', name: 'Business' }, 'pv-business');
+        });
+
+        await assert.rejects(
+            () => freeze.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', A_MOMENT_AFTER, null),
+            /asked to record plan 'STANDARD', but the subscription is bound to 'BUSINESS'/,
+        );
+
+        const now = await t.repo.findActiveByTenantId('t1', A_MOMENT_AFTER);
+        assert.equal(now.id, other.contract.id, 'the contract of the change of plan stands');
+        assert.equal((await t.repo.list({ tenantId: 't1' })).length, 2, 'no third contract');
+    });
 
     test('a plan change a moment before another writer’s successor is refused, not written beside it', async () => {
         const t = contractsWith();

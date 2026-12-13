@@ -2785,6 +2785,7 @@ _Tested by:_
         - moves nothing whose notice has reached nobody, however late it is
         - leaves a booking that ends by its date, and one whose subscription does
         - leaves a booking taken off the version between the read and the write to the next run
+        - takes along a booking cancelled for a later day between the read and the write
         - moves a booking in a trial, and writes it no contract and no charge
         - records the charges the move makes due
 - `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
@@ -3401,6 +3402,7 @@ _Tested by:_
         - for a subscriber whose invoice address is incomplete is left as it is, and the failure
           names the empty fields
         - whose contract cannot be written is put back, schedule and all
+        - and is recorded as not put back where that fails too
         - leaves a booking that moved between the read and the write for the next run
         - puts back a booking whose subscription ended between the read and the write
         - does nothing where the store cannot carry a switch, and says so at start-up
@@ -3754,6 +3756,78 @@ _Tested by:_
           it, and the next run decides afresh
         - ends nothing and credits nothing where the tenant moves the booking onto another version
           as the run writes its end (${writes}), and the next run decides afresh
+
+<!-- END proof -->
+
+### SC-BUN-091 — A version switch moves an add-on only while its cancellation stands as it was read
+
+🟢 💰 Otherwise a tenant who takes a newer version of an add-on a moment after a run or another
+booking ended it would be shown a server error, and in a trial the add-on would stand ended and on
+the new version at once. A newer version taken at once, one taken for the end of the term, the early
+switch to a retirement's replacement, and the run that makes a switch at the end of a term write
+only while the booking's cancellation — whether it has one, when it was declared and when it takes
+effect — stands as that step read it: the booking store is asked to write on that condition, and the
+shipped stores do. Where it does not, the booking stays on its version, no contract is written,
+nothing is charged, and an end and the credit of its rest stand. A version taken is then refused
+with `BUNDLE_VERSION_OFFER_CHANGED` and the offer as it now stands — none for an add-on that ended —
+or, where the same version is still offered, with `SUBSCRIPTION_CHANGED`, and can be taken again;
+the early switch is refused with `SUBSCRIPTION_CHANGED`; the run leaves the booking to the next run,
+which clears the switch of one that ended (`SC-BUN-081`). A booking read as cancelled for a later
+day, and still so, moves and keeps its cancellation. One that ended only after it moved, before the
+contract of its switch was written — another request ended it, or the day it was cancelled for came
+— is put back onto the version it left, and the switch is refused the same way, or left to the next
+run, rather than fail.
+
+Where it stops: the write that puts a booking back, and a retirement's move on its date, move a
+booking whatever its cancellation — the first has to succeed, the second takes along a booking
+cancelled for a later day. Where a booking cannot be put back, the switch fails and the log names
+the booking. And a booking store of the installation's own that ignores the condition moves a
+booking as before, which in a trial leaves it ended and on the new version.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-booking-still-stands-where-it-was-read.test.js`
+    - a booking's cancellation still stands as it was read
+        - with none where none was read
+        - declared at the same moment and taking effect at the same moment
+        - not where ${what}
+- `packages/nest/tests/a-switch-taken-for-a-term-end-is-made.test.js`
+    - a switch whose booking ended between the run’s read and its write
+        - is not written at all, and the next run clears it and charges what the booking ran on
+        - waits for the next run where it was cancelled for a later day, which switches it
+    - a switch whose booking ended while the run wrote its contract
+        - is put back without a failure, and the next run clears it
+- `packages/nest/tests/a-version-switch-moves-an-add-on-only-as-it-was-read.test.js`
+    - a version taken at once, beside a booking that ended a moment before
+        - is refused with the offer as it stands — none — and the booking stays ended on its version
+        - in a trial too, where no contract would have stopped it
+    - a version taken for the end of the term, beside a booking that ended a moment before
+        - is refused with the offer as it stands — none — and no switch is scheduled
+        - nor beside one cancelled meanwhile for the day the switch would be made on
+    - a version taken at once moves the booking only while its cancellation stands as it was read
+        - a booking read cancelled for later, and still so, moves and keeps its cancellation
+        - a booking ${what} is not moved: the tenant is told the subscription changed, and may take
+          the offer again
+    - a version taken at once whose contract fails while the booking is cancelled for later
+        - fails as the contract did: the booking still runs, so nothing else explains it
+    - a version taken at once, beside a booking another tab ended by booking what includes it
+        - is refused with no offer; the end, its credit and the contract of that booking stand
+    - a version taken at once, whose booking ended between its move and its contract
+        - is put back and refused with no offer, rather than fail
+        - nor does it fail where the booking store moved a booking that had ended
+        - nor where the day it was cancelled for came in between
+- `packages/nest/tests/an-add-on-booking-moves-at-its-date.test.js`
+    - the move at the date
+        - takes along a booking cancelled for a later day between the read and the write
+- `packages/nest/tests/an-add-on-booking-switches-before-its-date.test.js`
+    - a booking that ended between the switch’s read and its write
+        - is not moved: the switch is refused, and the booking stays ended on the version retired
+    - a booking that ended between its switch and the contract of it
+        - is put back, and the switch refused rather than fail
 
 <!-- END proof -->
 

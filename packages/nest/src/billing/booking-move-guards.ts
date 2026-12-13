@@ -2,24 +2,29 @@
 // switch to a retirement's replacement, a retirement's move, a newer version
 // taken at once, and one taken for the end of the term.
 //
-// Each claims the booking with a write conditional on the version it is on,
-// and then writes the contract that names the new one. The two are one: where
-// the contract cannot be written, or the subscription it was decided on moved
-// in between, the booking goes back onto the version it left. And where the
-// booking ended before a run made a move due for it, the periods the journal
-// held back for the move are charged at the version it ran on, asked for by
-// the run that finds it so.
+// Each claims the booking with a write conditional on the version it is on —
+// and each but a retirement's move on its cancellation standing as it was read
+// — and then writes the contract that names the new one. The two are one:
+// where the contract cannot be written, or the subscription it was decided on
+// moved in between, the booking goes back onto the version it left. A switch
+// whose booking ended before its contract was written, which then has no line
+// to name, is told from one whose contract failed. And where the booking ended
+// before a run made a move due for it, the periods the journal held back for
+// the move are charged at the version it ran on, asked for by the run that
+// finds it so.
 
 import type { Logger } from '@nestjs/common';
 import { ConflictException } from '@nestjs/common';
 import {
     BILLING_ERROR_CODES,
+    type SubscriptionBundleRecord,
     type SubscriptionBundleRepository,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
 } from '@saasicat/core';
 
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
+import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import type { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 
 /**
@@ -80,11 +85,63 @@ export async function putBookingBack(
     logger: Logger,
     move: BookingMove,
 ): Promise<boolean> {
+    return (await movedBack(bookings, entitlements, logger, move)) !== null;
+}
+
+/** A booking switched whose contract was not written. */
+export interface UncontractedSwitch extends BookingMove {
+    /** What kept the contract from being written. */
+    readonly error: unknown;
+}
+
+/**
+ * Puts the booking of a switch back whose contract was not written
+ * (`putBookingBack`), and says why there is none:
+ *
+ * - `ended` where the booking, back on the version it left, has ended: another
+ *   request ended it, or the day it was cancelled for came. An ended booking
+ *   has no line in a contract, so the contract's error is not a defect but what
+ *   the switch came too late for.
+ * - `put-back` where the booking still runs, cancelled for a later day or not:
+ *   such a booking has its line, so the error is the contract's own.
+ * - `not-put-back` where it could not be put back either, which the log says.
+ */
+export async function takeBackTheSwitch(
+    bookings: Pick<SubscriptionBundleRepository, 'moveToVersion'>,
+    entitlements: Pick<EntitlementService, 'invalidateTenant'>,
+    logger: Logger,
+    move: UncontractedSwitch,
+): Promise<'ended' | 'put-back' | 'not-put-back'> {
+    const booking = await movedBack(bookings, entitlements, logger, move);
+    if (!booking) return 'not-put-back';
+    // Asked of the clock rather than of the moment the switch was asked for:
+    // the contract's source reads the bookings running when it is called.
+    if (!cancellationHasLanded(booking, new Date())) return 'put-back';
+    logger.log(
+        `Booking ${move.subscriptionBundleId} (tenant ${move.tenantId}) ended while its switch to ` +
+            `version ${move.to} was written. It is back on version ${move.from}; no contract was ` +
+            `written: ${String(move.error)}`,
+    );
+    return 'ended';
+}
+
+/**
+ * The booking as it stands once it is back on the version it left; null where
+ * that could not be written, which the log says. Not conditional on its
+ * cancellation: a booking left on the new version would run, or have ended, on
+ * one no contract names.
+ */
+async function movedBack(
+    bookings: Pick<SubscriptionBundleRepository, 'moveToVersion'>,
+    entitlements: Pick<EntitlementService, 'invalidateTenant'>,
+    logger: Logger,
+    move: BookingMove,
+): Promise<SubscriptionBundleRecord | null> {
     let why: string;
     try {
         // Present wherever a booking could be moved in the first place.
         const back = await bookings.moveToVersion!(move.subscriptionBundleId, move.to, move.from);
-        if (back) return true;
+        if (back) return back;
         why = 'it changed in between';
     } catch (error) {
         why = String(error);
@@ -95,7 +152,7 @@ export async function putBookingBack(
         `Booking ${move.subscriptionBundleId} of tenant ${move.tenantId} is on version ` +
             `${move.to} without its contract, and could not be put back: ${why}.`,
     );
-    return false;
+    return null;
 }
 
 /** A booking a move was due for, and whose it is. */

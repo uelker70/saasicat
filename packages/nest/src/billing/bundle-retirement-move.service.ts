@@ -221,7 +221,9 @@ export class BundleRetirementMoveService {
         if (held) return this.endAtTheDate(notice, booking, held, now);
         // `moveToVersion` is required where retiring is on. Nothing claimed:
         // the booking left the version between the read and the write, and the
-        // next run decides afresh.
+        // next run decides afresh. Not conditional on its cancellation: one
+        // cancelled meanwhile for a later day runs until then, and the version
+        // it is on is retired.
         const moved = await this.bookings.moveToVersion!(
             booking.id,
             notice.retired.bundleVersionId,
