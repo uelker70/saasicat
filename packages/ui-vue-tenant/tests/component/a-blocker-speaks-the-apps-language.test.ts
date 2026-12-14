@@ -119,14 +119,14 @@ const FRENCH: TenantPlanSectionI18n = {
 describe('the blocker is read in the language the app chose', () => {
     test('the shipped German catalogue renders the German sentence', async () => {
         expect(await blockerLines(DEFAULT_I18N_DE)).toEqual([
-            'Aktuelle Nutzung 11 überschreitet das Ziel-Limit 5 (vehicles) im Paket Basic. ' +
-                'Bitte zuerst die Nutzung reduzieren.',
+            'Aktuelle Nutzung 11 überschreitet das Limit von 5 (vehicles), das Sie mit dem Paket ' +
+                'Basic hätten. Bitte zuerst die Nutzung reduzieren.',
         ]);
     });
 
     test('the shipped English catalogue renders the English sentence', async () => {
         expect(await blockerLines(DEFAULT_I18N_EN)).toEqual([
-            'Current usage 11 exceeds the target limit 5 (vehicles) in the Basic plan. ' +
+            'Current usage 11 exceeds the limit of 5 (vehicles) you would have on the Basic plan. ' +
                 'Please reduce usage first.',
         ]);
     });

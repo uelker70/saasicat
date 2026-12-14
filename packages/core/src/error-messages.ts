@@ -298,7 +298,7 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     PLAN_LOCKED:
         'Active {planName} special contract — please contact the contract manager to change plans.',
     QUOTA_OVER_TARGET:
-        'Current usage {used} exceeds the target limit {targetMax} ({quotaKey}) in the {planName} plan. Please reduce usage first.',
+        'Current usage {used} exceeds the limit of {targetMax} ({quotaKey}) you would have on the {planName} plan. Please reduce usage first.',
     FEATURE_LOST:
         'Switching means losing access to one feature. Existing data is retained and never deleted — upgrading again unlocks it.',
     FEATURES_LOST:

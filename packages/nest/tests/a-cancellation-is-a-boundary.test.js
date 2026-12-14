@@ -2,6 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { PlanChangePreviewService, givenPlanCatalogSource } from '../dist/billing/index.js';
+import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 import { scheduledChangeRun } from './helpers/scheduled-change-run.js';
 
@@ -197,14 +198,7 @@ describe('a cycle change while a cancellation is outstanding', () => {
     function previewFor(targetCycle) {
         const service = new PlanChangePreviewService(
             givenPlanCatalogSource(CATALOG),
-            {
-                computeLimits: async () => ({
-                    plan: 'STARTER',
-                    quotas: { users: 3 },
-                    features: new Set(['CORE']),
-                }),
-                invalidateTenant() {},
-            },
+            entitlementsGranting({ plan: 'STARTER', quotas: { users: 3 }, features: ['CORE'] }),
             { findForTenant: async () => ending },
             { snapshot: async () => ({ users: 1 }) },
             null,
@@ -232,14 +226,7 @@ describe('a cycle change while a cancellation is outstanding', () => {
         // immediate change and rejected on submit.
         const service = new PlanChangePreviewService(
             givenPlanCatalogSource(CATALOG),
-            {
-                computeLimits: async () => ({
-                    plan: 'STARTER',
-                    quotas: { users: 3 },
-                    features: new Set(['CORE']),
-                }),
-                invalidateTenant() {},
-            },
+            entitlementsGranting({ plan: 'STARTER', quotas: { users: 3 }, features: ['CORE'] }),
             {
                 findForTenant: async () => ({
                     ...SUBSCRIPTION,

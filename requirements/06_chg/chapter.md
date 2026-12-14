@@ -307,6 +307,10 @@ _Source:_ #212
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-counts-the-add-ons-that-run-on.test.js`
+    - the plan route
+        - makes a change whose usage the plan and the add-on hold, under a contract that grants both
+        - refuses one whose usage they do not hold, and changes nothing
 - `packages/nest/tests/plan-change-preview.test.js`
     - preview returns UPGRADE STARTER→STANDARD with proration and feature diff
     - a preview with no add-on beside the change ends none, and leaves the whole charge to pay
@@ -402,59 +406,10 @@ _Tested by:_
 
 ### SC-CHG-012 — A tenant cannot move to a plan whose limits their usage already exceeds
 
-🟢 They are told which limit and by how much, and reduce usage first.
+🔵 _(Superseded on 2026-12-14 by `SC-CHG-035`.)_ They are told which limit and by how much, and
+reduce usage first.
 
 _Source:_ `docs/reference/error-codes.md`
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/nest/tests/plan-change-preview.test.js`
-    - preview returns UPGRADE STARTER→STANDARD with proration and feature diff
-    - a preview with no add-on beside the change ends none, and leaves the whole charge to pay
-    - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
-    - preview blocks ENTERPRISE as a self-service target
-    - the self-service refusal names the plan and says what to do about it
-    - preview NOOP when plan and cycle are identical
-    - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
-    - limitsCheck renders the union of quota keys from limits, target plan and usage
-    - a plan the operator publishes after the service was built
-        - is found, ranked and priced by the plans as they stand now
-        - a changed price is the one the proration charges
-        - a retired plan is refused as not in the catalogue
-    - a plan without a price for the rhythm asked for
-        - is blocked, naming the plan and the rhythm, in words both languages can build
-        - is not blocked in the rhythm it does carry a price for
-        - a plan on request is blocked in either rhythm
-        - a plan that is not marketed is left to the special contract that prices it
-    - a subscriber on an older version of the plan
-        - is quoted the version they keep for a change of rhythm, and loses nothing by it
-        - sees the price they pay as their current one when changing plan
-        - is refused a rhythm the version they keep is not sold in, rather than quoted it free
-        - is quoted from the catalogue where no repository reads versions
-        - is quoted a change at a version the change can name › another plan at the version on sale
-          now, priced from that version and named by it
-        - is quoted a change at a version the change can name › the plan it stays on at the version
-          kept
-        - is quoted a change at a version the change can name › none where nothing reads versions,
-          priced from the catalogue
-        - is shown the price they pay › at the version they keep, in either rhythm, not the
-          catalogue's
-        - is shown the price they pay › as none in a rhythm the version they keep is not sold in,
-          not as 0
-        - is shown the price they pay › as none where the version they keep is sold under a special
-          contract
-        - is shown the price they pay › as unknown, not the catalogue's, where the version bound
-          cannot be read
-        - is shown the price they pay › as unknown where the version bound is a version of another
-          plan
-        - is shown the price they pay › and a change is refused with a code rather than quoted from
-          the catalogue
-        - is shown the price they pay › from the catalogue where no repository reads versions, or
-          none is bound
-
-<!-- END proof -->
 
 ### SC-CHG-013 — A change that removes features warns, it does not refuse
 
@@ -1439,5 +1394,123 @@ _Tested by:_
           contract left in force
         - a plan change a moment before another writer’s successor is refused, not written beside it
         - refuses with SUBSCRIPTION_CONTRACT_CHANGED rather than write a second contract in force
+
+<!-- END proof -->
+
+### SC-CHG-035 — A change of plan is refused where today's usage would not fit after it
+
+🟢 Usage is held against what the tenant has once the change has taken effect: the plan version the
+change binds, the add-ons still running on the day the change takes effect, each in the version it
+runs on then, and the limits agreed specially — what the contract of the change and the bookings
+beside it grant. So a customer on Standard with 25 GB who holds an add-on of 250 GB and uses 100 GB
+moves to a larger plan with the same 25 GB, and is not told to delete files that fit. An add-on that
+has ended by that day does not count: where the change waits for the end of the term and the add-on
+ends with it, the change to another plan is refused if the rest would not hold the usage.
+
+Who is refused is told which quota, how much of it is used and how much they would have, and reduces
+usage first. A newer version of the own plan is held to the same numbers, but only for a quota it
+lowers or drops: one it leaves as it is or raises is no reason to refuse it (`SC-SUB-021`). The
+preview shows the same numbers, and names a feature as lost where neither the plan nor an add-on
+still running grants it.
+
+Where it stops: a change of rhythm takes nothing, and is never refused for usage, not even where
+usage is above the limits today; the preview shows what an add-on ending by then leaves, without a
+warning that the change takes it. An activation on the plan already booked is not measured either,
+whichever version of it is on sale. An add-on that ends after the change is the case of any
+cancellation, and refuses nothing today. A subscription that starts again after its end is measured
+by the plan alone, because its add-ons ended with it (`SC-CANC-034`). And while a trial or a pilot
+grants a plan of its own, a change to another plan is measured by the plan booked.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-change-counts-the-add-ons-that-run-on.test.js`
+    - a change made now counts the add-ons that run on
+        - storage within the plan and the add-on is no reason to refuse a larger plan
+        - a feature the add-on goes on bringing is neither lost nor gained
+        - with ${what}, ${limit} GB fit and one more is refused
+        - unlimited in the plan or in an add-on holds any usage
+        - an add-on that cannot run on the target is the one reason given
+        - an add-on cancelled for later counts while it runs
+        - a subscription cancelled for later still has its add-ons
+        - an activation counts those running today, also one that ends by the term
+        - where no add-ons are installed, the plan is what counts
+    - a change that waits for the end of the term counts what runs then
+        - an add-on cancelled for ${when} leaves ${limit} GB
+        - of two add-ons, the one that ends before it is left out
+        - ${what} due by then counts at that version, one due later does not
+        - a quota only the add-on brought allows nothing once it has ended
+    - a change of rhythm alone
+        - leaves what the tenant has today, its add-ons included
+        - shows what an add-on that ends by then leaves, and is neither refused nor blamed for it
+        - is made where usage is above the limits of today already
+        - an activation on the plan booked is not refused for usage either
+        - keeps what the version bound allows where the catalogue given as a file allows less
+    - what was agreed beside the plan
+        - special limits and features are counted, higher or lower than the plan’s
+        - in ${what}, another plan is measured as booked, the plan granted passed over
+        - in ${what}, a change of rhythm leaves the plan granted
+        - a withdrawn feature the plan or an add-on holds is neither lost nor gained by a change
+    - what the preview shows is what the tenant then has
+        - ${change}, beside ${beside}
+    - the plan route
+        - makes a change whose usage the plan and the add-on hold, under a contract that grants both
+        - refuses one whose usage they do not hold, and changes nothing
+    - a version that takes something away
+        - is scheduled where the plan and the add-on that runs on hold the usage
+        - is refused one above what they hold, naming both together
+        - is refused where the add-on ends with the term
+        - is measured with the limits agreed specially
+        - is not refused for a quota only an add-on that ends with the term brought
+        - is refused for a quota it drops, also where the plan of the trial does not name it
+        - with a quota ${what}, usage ${outcome}
+    - starting again after the end
+        - is measured by the plan alone: the add-ons ended with the subscription
+- `packages/nest/tests/plan-change-preview.test.js`
+    - preview returns UPGRADE STARTER→STANDARD with proration and feature diff
+    - a preview with no add-on beside the change ends none, and leaves the whole charge to pay
+    - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
+    - preview blocks ENTERPRISE as a self-service target
+    - the self-service refusal names the plan and says what to do about it
+    - preview NOOP when plan and cycle are identical
+    - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
+    - limitsCheck renders the union of quota keys from limits, target plan and usage
+    - a plan the operator publishes after the service was built
+        - is found, ranked and priced by the plans as they stand now
+        - a changed price is the one the proration charges
+        - a retired plan is refused as not in the catalogue
+    - a plan without a price for the rhythm asked for
+        - is blocked, naming the plan and the rhythm, in words both languages can build
+        - is not blocked in the rhythm it does carry a price for
+        - a plan on request is blocked in either rhythm
+        - a plan that is not marketed is left to the special contract that prices it
+    - a subscriber on an older version of the plan
+        - is quoted the version they keep for a change of rhythm, and loses nothing by it
+        - sees the price they pay as their current one when changing plan
+        - is refused a rhythm the version they keep is not sold in, rather than quoted it free
+        - is quoted from the catalogue where no repository reads versions
+        - is quoted a change at a version the change can name › another plan at the version on sale
+          now, priced from that version and named by it
+        - is quoted a change at a version the change can name › the plan it stays on at the version
+          kept
+        - is quoted a change at a version the change can name › none where nothing reads versions,
+          priced from the catalogue
+        - is shown the price they pay › at the version they keep, in either rhythm, not the
+          catalogue's
+        - is shown the price they pay › as none in a rhythm the version they keep is not sold in,
+          not as 0
+        - is shown the price they pay › as none where the version they keep is sold under a special
+          contract
+        - is shown the price they pay › as unknown, not the catalogue's, where the version bound
+          cannot be read
+        - is shown the price they pay › as unknown where the version bound is a version of another
+          plan
+        - is shown the price they pay › and a change is refused with a code rather than quoted from
+          the catalogue
+        - is shown the price they pay › from the catalogue where no repository reads versions, or
+          none is bound
 
 <!-- END proof -->

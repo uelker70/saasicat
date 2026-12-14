@@ -5,6 +5,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { PlanChangePreviewService, givenPlanCatalogSource } from '../dist/billing/index.js';
+import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN, resolveErrorMessage } from '@saasicat/core';
 
 // A rule enforced only where a thing is created is a rule with a back door.
@@ -40,14 +41,11 @@ const CATALOG = {
     ],
 };
 
-const entitlement = {
-    computeLimits: async () => ({
-        plan: 'PRO',
-        quotas: { users: 8 },
-        features: new Set(['CORE']),
-    }),
-    invalidateTenant: () => {},
-};
+const entitlement = entitlementsGranting({
+    plan: 'PRO',
+    quotas: { users: 8 },
+    features: ['CORE'],
+});
 
 const subscriptions = {
     findForTenant: async () => ({
@@ -89,6 +87,7 @@ const REPORTS = {
             id,
             label: 'Reports',
             features: [],
+            quotas: {},
             compatibility: {},
             pricingOverrides: [],
             monthlyNet: '5.00',
@@ -283,6 +282,7 @@ describe('a plan change, and an add-on told it continues on another version', ()
                 label: 'Reports',
                 version: v2 ? 2 : 1,
                 features: [],
+                quotas: {},
                 compatibility: { planIds: v2 ? ['ENTERPRISE'] : [] },
                 pricingOverrides: [],
                 monthlyNet: '5.00',
@@ -624,6 +624,7 @@ describe('the days a plan change blocked by an add-on names', () => {
                     label: 'Reports',
                     version: v2 ? 2 : 1,
                     features: [],
+                    quotas: {},
                     compatibility: { planIds: v2 ? ['ENTERPRISE'] : [] },
                     pricingOverrides: [],
                     monthlyNet: '5.00',

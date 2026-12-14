@@ -19,9 +19,10 @@
 // improvement is free, and a version dearer only in the rhythm the subscriber
 // does not pay in costs them nothing either. One that takes something away is
 // scheduled for the end of the term like a downgrade, bound to the version
-// offered, and refused like one while today's usage would not fit — and where
-// that version stops being sold before the term ends, since it could not be
-// bound then.
+// offered, and refused like one while today's usage of a quota it lowers would
+// not fit what the subscriber then has, its add-ons and special limits
+// included — and where that version stops being sold before the term ends,
+// since it could not be bound then.
 //
 // A switch made now ends the add-ons the version offered includes whole, as a
 // plan change made now does (`SC-CHG-029`): each end recorded and the booking
@@ -63,6 +64,7 @@ import { SubscriberChargeService } from './charges/subscriber-charge.service.js'
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { freezeOrTakeBack } from './contract-or-take-back.js';
 import { endsTheAddOnsShown } from './add-ons-a-plan-change-ends.js';
+import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { BookingLock, type UnderTheBookingLock } from './booking-lock.js';
 import { CoveredAddOnEndService, type EndedBooking } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, intendedContractOf } from './freeze-contract-after.js';
@@ -112,6 +114,10 @@ export class VersionSwitchService {
         // The lock a switch is written under; the module always provides it.
         @Inject(BookingLock)
         private readonly lock: BookingLock,
+        // Reads the add-ons that run on beside a version taken at the end of
+        // the term; the module always provides it.
+        @Inject(AddOnsBesideAChangeService)
+        private readonly addOns: Pick<AddOnsBesideAChangeService, 'grantedAt'>,
     ) {}
 
     /**
@@ -179,7 +185,7 @@ export class VersionSwitchService {
         // alone.
         const atTermEnd = offer.class === 'takes-something-away';
         if (atTermEnd) {
-            await this.refuseWhatCannotWaitForTheTerm(tenantId, sub, offer);
+            await this.refuseWhatCannotWaitForTheTerm(tenantId, sub, offer, now);
             await this.contractFreeze?.assertPartyFor(
                 tenantId,
                 intendedContractOf(sub, new Date(offer.takesEffectAt)),
@@ -209,10 +215,7 @@ export class VersionSwitchService {
         now: Date,
         lock: UnderTheBookingLock,
     ): Promise<SwitchWritten> {
-        // SAFETY: the usage port types the rhythm as a string, but the
-        // column behind it is the `BillingCycle` enum in the canonical
-        // schema, so the database holds it to the two values.
-        const cycle = sub.billingCycle as BillingCycle;
+        const cycle = rhythmOf(sub);
         // A version gone since the offer was read is refused by the store with
         // the code the offer would have given.
         const change: ImmediatePlanChangeInput = {
@@ -282,10 +285,7 @@ export class VersionSwitchService {
             tenantId,
             {
                 plan: sub.plan,
-                // SAFETY: the usage port types the rhythm as a string, but the
-                // column behind it is the `BillingCycle` enum in the canonical
-                // schema, so the database holds it to the two values.
-                cycle: sub.billingCycle as BillingCycle,
+                cycle: rhythmOf(sub),
                 effectiveFrom: now,
                 endsAt: sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
             },
@@ -313,6 +313,7 @@ export class VersionSwitchService {
         tenantId: string,
         sub: SubscriptionUsageRecord,
         offer: VersionOfferTerms,
+        now: Date,
     ): Promise<void> {
         const takesEffectAt = new Date(offer.takesEffectAt);
         // A cancellation outstanding lands at the end of the term at the
@@ -344,7 +345,7 @@ export class VersionSwitchService {
                 },
             });
         }
-        await this.refuseWhatWouldNotFit(tenantId, offer);
+        await this.refuseWhatWouldNotFit(tenantId, sub, offer, now);
     }
 
     /**
@@ -419,16 +420,40 @@ export class VersionSwitchService {
             : offerChanged(named, offer);
     }
 
-    /** Refused like a downgrade: usage today that the version offered would not hold. */
-    private async refuseWhatWouldNotFit(tenantId: string, offer: VersionOfferTerms): Promise<void> {
-        const used = await this.usage.snapshot(tenantId);
-        const target = offer.offered.quotas;
-        const keys = new Set([...Object.keys(offer.bound.quotas), ...Object.keys(target)]);
+    /**
+     * Refused like a downgrade (`SC-CHG-035`): usage today of a quota the
+     * version offered lowers, above what the subscriber has once it is bound —
+     * that version, the add-ons still running then and the limits agreed
+     * specially. Only for a quota it lowers: one that leaves a quota as it is
+     * or raises it takes nothing there, and what an add-on ending by then
+     * brought is its cancellation's to take.
+     */
+    private async refuseWhatWouldNotFit(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        offer: VersionOfferTerms,
+        now: Date,
+    ): Promise<void> {
+        const lowered = quotasLoweredBy(offer);
+        if (lowered.length === 0) return;
+        const { quotas, features } = offer.offered;
+        const addOns = await this.addOns.grantedAt(
+            { id: sub.id ?? null, plan: sub.plan, billingCycle: rhythmOf(sub) },
+            new Date(offer.takesEffectAt),
+        );
+        const [used, after] = await Promise.all([
+            this.usage.snapshot(tenantId),
+            this.entitlements.computeLimitsAfter(
+                tenantId,
+                { binds: { planId: sub.plan, quotas, features: [...features] }, addOns },
+                now,
+            ),
+        ]);
         const blockers = quotaOverTargetBlockers(
-            [...keys].map((quotaKey) => ({
+            lowered.map((quotaKey) => ({
                 quotaKey,
                 used: used[quotaKey] ?? 0,
-                targetMax: target[quotaKey] ?? 0,
+                targetMax: after.quotas[quotaKey] ?? 0,
             })),
             offer.plan,
         );
@@ -439,6 +464,27 @@ export class VersionSwitchService {
             blockers,
         });
     }
+}
+
+/**
+ * The quotas the version offered lowers against the one bound, as the offer's
+ * own comparison found them: one it drops is lowered, and unlimited is above
+ * every number.
+ */
+function quotasLoweredBy({ bound, changes }: VersionOfferTerms): string[] {
+    return Object.keys(bound.quotas).filter((quotaKey) =>
+        changes.some(
+            ({ field, direction }) => field === `quotas.${quotaKey}` && direction === 'REGRESSION',
+        ),
+    );
+}
+
+/** The rhythm `sub` is billed in. */
+function rhythmOf(sub: Pick<SubscriptionUsageRecord, 'billingCycle'>): BillingCycle {
+    // SAFETY: the usage port types the rhythm as a string, but the column
+    // behind it is the `BillingCycle` enum in the canonical schema, so the
+    // database holds it to the two values.
+    return sub.billingCycle as BillingCycle;
 }
 
 function resultOf(

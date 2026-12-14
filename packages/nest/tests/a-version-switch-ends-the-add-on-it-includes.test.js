@@ -235,6 +235,7 @@ async function aTenant(
         null,
         endsAddOns,
         lock,
+        weighs,
     );
     const notice = retirementOf(offered);
     const retirements = new RetirementSwitchService(

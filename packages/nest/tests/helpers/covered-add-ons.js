@@ -16,6 +16,7 @@ import {
     givenPlanCatalogSource,
 } from '../../dist/billing/index.js';
 import { PARTIES, line } from './charge-journal.js';
+import { entitlementsGranting } from './subscription-fixtures.js';
 
 /** The rhythm a booking is billed in, as a contract line names it. */
 const cycleOf = (booking) => (booking.billingCycle === 'YEARLY' ? 'yearly' : 'monthly');
@@ -327,10 +328,17 @@ export function decidedWhile(freeze, meanwhile) {
 
 /**
  * What the tenant holds today: the features of the plan version it is bound
- * to (`plans.boundVersionOf`) and those of the add-ons running.
+ * to (`plans.boundVersionOf`) and those of the add-ons running — and after a
+ * change, those of the version it binds and of the add-ons that run on.
  */
 export function entitlementsOf(account, plans) {
     return {
+        async computeLimitsAfter(tenantId, change, now) {
+            const { plan } = account.subscription;
+            const { features } = plans.boundVersionOf(account.subscription);
+            const bound = entitlementsGranting({ plan, quotas: {}, features });
+            return bound.computeLimitsAfter(tenantId, change, now);
+        },
         async computeLimits() {
             const running = account.bookings.filter(
                 (one) => one.canceledEffectiveAt === null || one.canceledEffectiveAt > new Date(),

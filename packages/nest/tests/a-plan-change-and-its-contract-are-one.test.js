@@ -16,6 +16,7 @@ import { ConflictException } from '@nestjs/common';
 import { CONTRACT_ERROR_CODES, NO_SCHEDULED_CHANGE } from '@saasicat/core';
 
 import {
+    AddOnsBesideAChangeService,
     PlanChangePreviewService,
     SubscriptionContractFreezeService,
     VersionOfferService,
@@ -24,7 +25,11 @@ import {
 } from '../dist/billing/index.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
-import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
+import {
+    boundPlanVersion,
+    entitlementsGranting,
+    usageRecord,
+} from './helpers/subscription-fixtures.js';
 import { BOUND, NOW, V2, repositoryWith, subscription } from './helpers/version-offers.js';
 
 const DAY_MS = 86_400_000;
@@ -142,10 +147,7 @@ function theRoute(subscription, { freeze = async () => {}, check = async () => {
             return { claimed: true };
         },
     };
-    const entitlements = {
-        computeLimits: async () => ({ plan: 'STARTER', quotas: { users: 3 }, features: new Set() }),
-        invalidateTenant() {},
-    };
+    const entitlements = entitlementsGranting({ plan: 'STARTER', quotas: { users: 3 } });
     const usage = { findForTenant: async () => subscription };
     const controller = tenantBillingRoutes({
         entitlements,
@@ -386,6 +388,7 @@ function aSwitch({ sub = subscription(), freeze = async () => {}, claims } = {})
         null,
         null,
         bookingLockOver({ subscriptionUsage: subscriptions }),
+        new AddOnsBesideAChangeService(),
     );
     const recordsWhatStands = async (result) => calls.recorded.push(result);
     const routes = tenantBillingRoutes({

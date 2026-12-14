@@ -14,6 +14,8 @@ import type {
     SubscriptionBundleRepository,
 } from '@saasicat/core';
 
+import { bookedAddOn } from '../entitlement/booked-add-on.js';
+import type { SubscriptionBundleSnapshot } from '../entitlement/entitlement.types.js';
 import type { AddOnAhead, AddOnsAhead } from './add-on-fits-plan.js';
 import { featuresKeptPast, versionIdAt } from './add-on-version-at.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
@@ -21,6 +23,8 @@ import { resolveBundlePriceNet } from './bundle-price.js';
 /** A booking as the rules weigh it, with the record it was read from and its name. */
 export interface Running extends RunningAddOn {
     readonly booking: SubscriptionBundleRecord;
+    /** The version it runs on at the moment asked about. */
+    readonly version: BundleVersionRow;
     readonly label: string;
     /**
      * Whether it runs on another version at the moment than the one it is on:
@@ -83,6 +87,13 @@ export async function runningAt(
     return running;
 }
 
+/** What `running` grants then, as the entitlements count it (`EntitlementService.computeLimitsAfter`). */
+export function grantedBy(running: readonly Running[]): SubscriptionBundleSnapshot[] {
+    return running.map(({ booking, version }) =>
+        bookedAddOn({ ...booking, bundleVersionId: version.id }, version),
+    );
+}
+
 /** The retirements of their add-on versions the bookings of `subscriptionId` were told of. */
 export async function toldOf(
     sources: Pick<RunningAtSources, 'addOnsAhead'>,
@@ -100,6 +111,7 @@ export function runningOf(
     const billingCycle = booking.billingCycle ?? subscription.billingCycle;
     return {
         booking,
+        version,
         subscriptionBundleId: booking.id,
         label: version.label,
         features: version.features,

@@ -78,12 +78,15 @@ import {
     type AddOnEndingWithChange,
     type AddOnOverlapping,
 } from './add-ons-a-plan-change-ends.js';
+import { grantedBy, runningAt } from './add-ons-running-at.js';
 
 // PlanChangePreviewService — platform variant (data-driven).
 //
 // Compared to an app's own hardwiring (fixed users/vehicles/storageGb):
-//   - LimitsCheck iterates over the union of quota keys from the current
-//     entitlement, target plan and usage snapshot.
+//   - LimitsCheck holds the usage against what the tenant has once the change
+//     has taken effect (`EntitlementService.computeLimitsAfter`): the plan, the
+//     add-ons still running then and special limits. It iterates over the
+//     union of quota keys from today's entitlement, that one and the usage.
 //   - Prices come from the version the subscription is bound to where the
 //     plan stays, and from the version of another plan on sale now, read as a
 //     row, where it moves — the version a scheduled change then records.
@@ -119,8 +122,18 @@ export interface PlanSnapshotDto {
 
 export interface LimitsCheckRow {
     used: number;
+    /** What the tenant has today: plan, add-ons and special limits together. */
     currentMax: number;
+    /**
+     * What it has once the change has taken effect: the target plan, the
+     * add-ons still running then and special limits together. `target.plan.quotas`
+     * is the plan alone.
+     */
     targetMax: number;
+    /**
+     * Whether today's usage is above `targetMax`. Another plan is refused for
+     * it, with a blocker; where the plan stays it refuses nothing.
+     */
     exceeded: boolean;
 }
 
@@ -183,11 +196,13 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
      */
     projectedTrialEndsAt: Date | null;
     proration: ProrationDto | null;
-    /** Map quotaKey → LimitsCheckRow across all quota dimensions from the current limit, target plan and usage. */
+    /** Map quotaKey → LimitsCheckRow across all quota dimensions of today, of the change and of the usage. */
     limitsCheck: Record<string, LimitsCheckRow>;
+    /** What the tenant has today and no longer once the change has taken effect. */
     featuresLost: string[];
+    /** What the target plan brings that the tenant does not have today. */
     featuresGained: string[];
-    /** Hard prevention reasons — e.g. usage > target limit. */
+    /** Hard prevention reasons — e.g. usage above what the change leaves. */
     blockers: PlanChangePreviewIssue[];
     /** Non-blocking hints — e.g. feature loss. */
     warnings: PlanChangePreviewIssue[];
@@ -463,27 +478,6 @@ export class PlanChangePreviewService {
             targetCycle,
         );
 
-        const limitsCheck: Record<string, LimitsCheckRow> = {};
-        const quotaKeys = new Set([
-            ...Object.keys(currentLimits.quotas),
-            ...Object.keys(targetSnap.quotas),
-            ...Object.keys(usage),
-        ]);
-        for (const key of quotaKeys) {
-            const used = usage[key] ?? 0;
-            const currentMax = currentLimits.quotas[key] ?? 0;
-            const targetMax = targetSnap.quotas[key] ?? 0;
-            const exceeded = exceedsTarget(used, targetMax);
-            limitsCheck[key] = { used, currentMax, targetMax, exceeded };
-        }
-
-        const currentFeatureSet = currentLimits.features;
-        const targetFeatureSet = new Set(targetSnap.features);
-        const featuresLost = Array.from(currentFeatureSet)
-            .filter((f) => !targetFeatureSet.has(f))
-            .sort();
-        const featuresGained = targetSnap.features.filter((f) => !currentFeatureSet.has(f));
-
         // An immediate change may improve the service; it may not shorten the
         // commitment. Everything else waits for the term to end, which is where
         // the shorter period may legitimately begin.
@@ -500,6 +494,58 @@ export class PlanChangePreviewService {
         const commits = ctx.status !== 'TRIAL';
         const isImmediate = planDirection === 'UP' && (!commits || cycleDirection !== 'SHORTER');
         const effectiveAt = isImmediate ? null : termEndOf(ctx, now);
+
+        // When the change lands: today where the caller applies it itself
+        // (`appliedAt`). Everything asked of the add-ons beside it is asked
+        // as of then — one that has ended by then neither counts nor stands in
+        // the way, and one that has moved onto another version is on that one.
+        const changeLandsAt = options.appliedAt ?? effectiveAt ?? now;
+        // The route keeps the version bound wherever the plan stays.
+        const keepsVersion = targetPlan === sub.plan;
+        // Where the bookings are read; null without the bundle module, which
+        // is a consumer that has no bookings at all.
+        const addOnStores = this.subscriptionBundles && {
+            bookings: this.subscriptionBundles,
+            bundles: this.bundles,
+            charges: this.charges,
+            addOnsAhead: this.addOnsAhead,
+        };
+        const subscription = sub.id
+            ? { id: sub.id, plan: sub.plan, billingCycle: sub.billingCycle }
+            : null;
+        const running =
+            addOnStores && subscription
+                ? await runningAt(addOnStores, { subscription, at: changeLandsAt })
+                : [];
+
+        // Usage is held against what the tenant then has, not against the plan
+        // alone: an add-on that runs on goes on raising its quotas and
+        // granting its features (`SC-CHG-035`). One the change ends is counted
+        // too and distorts nothing: it raises no quota, and the plan and the
+        // add-ons that stay grant its features (`SC-CHG-029`). One that cannot
+        // run beside the target is counted as well, since it refuses the change
+        // itself, below, and is then the one reason to give.
+        const limitsThen = await this.entitlements.computeLimitsAfter(
+            tenantId,
+            {
+                binds: keepsVersion
+                    ? null
+                    : {
+                          planId: targetPlan,
+                          quotas: quotedDef.quotas,
+                          features: quotedDef.features,
+                      },
+                addOns: grantedBy(running),
+            },
+            now,
+            catalog,
+        );
+        const limitsCheck = limitsCheckOf(usage, currentLimits.quotas, limitsThen.quotas);
+        const currentFeatureSet = currentLimits.features;
+        const featuresLost = Array.from(currentFeatureSet)
+            .filter((f) => !limitsThen.features.has(f))
+            .sort();
+        const featuresGained = targetSnap.features.filter((f) => !currentFeatureSet.has(f));
 
         const proration =
             isImmediate && ctx.status !== 'TRIAL'
@@ -556,21 +602,29 @@ export class PlanChangePreviewService {
         }
 
         // A change that keeps the version is sold in the rhythm that version
-        // carries, whatever the catalogue offers new customers.
+        // carries, whatever the catalogue offers new customers. It takes
+        // nothing from the tenant either, so usage does not refuse it, not
+        // even usage above the limits already: what an add-on that ends by
+        // then takes is its cancellation's doing, and `limitsCheck` and
+        // `featuresLost` show it.
         blockers.push(
             ...this.targetBlockers(
                 keptDef ?? quotedDef,
                 { key: targetPlan, name: targetSnap.name },
                 targetCycle,
-                Object.entries(limitsCheck).map(([quotaKey, { used, targetMax }]) => ({
-                    quotaKey,
-                    used,
-                    targetMax,
-                })),
+                keepsVersion
+                    ? []
+                    : Object.entries(limitsCheck).map(([quotaKey, { used, targetMax }]) => ({
+                          quotaKey,
+                          used,
+                          targetMax,
+                      })),
             ),
         );
 
-        if (featuresLost.length > 0) {
+        // The sentence says the change takes them, and that a larger plan brings
+        // them back: true of another plan only.
+        if (featuresLost.length > 0 && !keepsVersion) {
             // Two codes rather than a number in the sentence. A template
             // interpolates, it does not inflect: putting a count into a plural
             // no language has formed yields "1 features" in English and
@@ -623,13 +677,11 @@ export class PlanChangePreviewService {
         // exists to avoid — and converting it invents a price nobody agreed.
         // Once the add-on has ended, the change goes through.
         //
-        // Asked as of the day the change lands, not today — or as of today
-        // where the caller applies the change itself (`appliedAt`). A tenant
+        // Asked as of the day the change lands, not today. A tenant
         // following the advice below cancels the add-on for the same boundary
         // the change takes effect at, and the booking is still active until
         // then, so asking about today would refuse the very move the message
         // told them to make.
-        const changeLandsAt = options.appliedAt ?? effectiveAt ?? now;
         // The features of the version the change binds: the one kept, or the
         // one quoted — not the snapshot above, which shows what is granted
         // today, add-ons and any trial or pilot over the plan included.
@@ -694,29 +746,17 @@ export class PlanChangePreviewService {
         // effect takes its add-ons with it, and the change is declined then.
         const endsFirst = !madeNow && landsAt !== null && landsAt <= changeLandsAt;
         const addOns =
-            blockers.length === 0 && !endsFirst && this.subscriptionBundles && sub.id
-                ? await (madeNow ? addOnsOfAPlanChange : addOnsOfAScheduledChange)(
-                      {
-                          bookings: this.subscriptionBundles,
-                          bundles: this.bundles,
-                          charges: this.charges,
-                          addOnsAhead: this.addOnsAhead,
-                      },
-                      {
-                          tenantId,
-                          subscription: {
-                              id: sub.id,
-                              plan: sub.plan,
-                              billingCycle: sub.billingCycle,
-                          },
-                          target: { name: targetSnap.name, features: target.features },
-                          // The route keeps the version bound wherever the plan stays.
-                          keepsVersion: targetPlan === sub.plan,
-                          at: changeLandsAt,
-                          chargeNet,
-                          zone,
-                      },
-                  )
+            blockers.length === 0 && !endsFirst && addOnStores && subscription
+                ? await (madeNow ? addOnsOfAPlanChange : addOnsOfAScheduledChange)(addOnStores, {
+                      tenantId,
+                      subscription,
+                      target: { name: targetSnap.name, features: target.features },
+                      keepsVersion,
+                      at: changeLandsAt,
+                      running,
+                      chargeNet,
+                      zone,
+                  })
                 : noAddOnsOf(chargeNet);
         warnings.push(...addOns.warnings);
 
@@ -1018,6 +1058,26 @@ export class PlanChangePreviewService {
             targetPriceNet,
         });
     }
+}
+
+/** Every quota of `today`, of `then` and of the usage, held against what `then` allows. */
+function limitsCheckOf(
+    usage: Readonly<Record<string, number>>,
+    today: Readonly<Record<string, number>>,
+    then: Readonly<Record<string, number>>,
+): Record<string, LimitsCheckRow> {
+    const rows: Record<string, LimitsCheckRow> = {};
+    for (const key of new Set([today, then, usage].flatMap((one) => Object.keys(one)))) {
+        const used = usage[key] ?? 0;
+        const targetMax = then[key] ?? 0;
+        rows[key] = {
+            used,
+            currentMax: today[key] ?? 0,
+            targetMax,
+            exceeded: exceedsTarget(used, targetMax),
+        };
+    }
+    return rows;
 }
 
 function planNotInCatalog(planKey: string): NotFoundException {

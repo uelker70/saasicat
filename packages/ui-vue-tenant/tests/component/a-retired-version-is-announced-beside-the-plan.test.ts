@@ -331,7 +331,7 @@ describe('the switch to the replacement, before the date', () => {
             ERROR_MESSAGES_DE.PLAN_CHANGE_BLOCKED,
         );
         expect([...alert.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
-            'Aktuelle Nutzung 6 überschreitet das Ziel-Limit 5 (users) im Paket Standard. Bitte zuerst die Nutzung reduzieren.',
+            'Aktuelle Nutzung 6 überschreitet das Limit von 5 (users), das Sie mit dem Paket Standard hätten. Bitte zuerst die Nutzung reduzieren.',
         ]);
     });
 });

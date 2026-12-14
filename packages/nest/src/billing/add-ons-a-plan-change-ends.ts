@@ -97,6 +97,8 @@ export interface PlanChangeBesideAddOns {
     /** A change of rhythm alone keeps the version, and ends nothing. */
     readonly keepsVersion: boolean;
     readonly at: Date;
+    /** The bookings running at `at`, where the caller has read them; left out, they are read here. */
+    readonly running?: readonly Running[];
     /** What the change itself costs, net, before anything is credited. */
     readonly chargeNet: number;
     /** The zone the last day of an add-on is told in. */
@@ -154,7 +156,7 @@ export async function addOnsOfAPlanChange(
     ports: AddOnsOfAPlanChangePorts,
     change: PlanChangeBesideAddOns,
 ): Promise<AddOnsOfAPlanChange> {
-    const running = await runningAt(ports, change);
+    const running = change.running ?? (await runningAt(ports, change));
     const weighed = { target: change.target, keepsVersion: change.keepsVersion, running };
     return creditedEndings(ports, change, {
         endings: addOnsAChangeEnds(weighed),
@@ -197,7 +199,7 @@ export async function addOnsOfAScheduledChange(
     change: PlanChangeBesideAddOns,
 ): Promise<AddOnsOfAPlanChange> {
     const date = dayInZone(change.at, change.zone);
-    const running = await runningAt(ports, change);
+    const running = change.running ?? (await runningAt(ports, change));
     const weighed = { target: change.target, keepsVersion: change.keepsVersion, running };
     return creditedEndings(
         { ...ports, charges: null },

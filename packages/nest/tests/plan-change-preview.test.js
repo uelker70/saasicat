@@ -3,13 +3,14 @@
 
 // @requirement SC-PRIC-006 — The preview and the booking describe the same contract
 // @requirement SC-CHG-010 — Every refusal the preview shows is also enforced where the change is made
-// @requirement SC-CHG-012 — A tenant cannot move to a plan whose limits their usage already exceeds
+// @requirement SC-CHG-035 — A change of plan is refused where today's usage would not fit after it
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PlanChangePreviewService, givenPlanCatalogSource } from '../dist/billing/index.js';
 import { ERROR_MESSAGES_DE, ERROR_MESSAGES_EN, resolveErrorMessage } from '@saasicat/core';
 import { publishingCatalogue } from './helpers/publishing-catalogue.js';
+import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 
 const CATALOG = {
     schemaVersion: 1,
@@ -50,16 +51,8 @@ const CATALOG = {
     ],
 };
 
-function buildEntitlement(quotas, features) {
-    return {
-        computeLimits: async () => ({
-            plan: 'STARTER',
-            quotas,
-            features: new Set(features),
-        }),
-        invalidateTenant: () => {},
-    };
-}
+const buildEntitlement = (quotas, features) =>
+    entitlementsGranting({ plan: 'STARTER', quotas, features });
 
 function buildSubPort(overrides = {}) {
     return {

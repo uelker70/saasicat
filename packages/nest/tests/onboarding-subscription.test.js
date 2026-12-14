@@ -8,12 +8,13 @@ import assert from 'node:assert/strict';
 import { UnprocessableEntityException } from '@nestjs/common';
 import { SUBSCRIBER_ERROR_CODES } from '@saasicat/core';
 import { PlanChangePreviewService, givenPlanCatalogSource } from '../dist/billing/index.js';
+import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
 function buildEntitlement() {
     return {
+        ...entitlementsGranting({ plan: 'SPORT', quotas: {} }),
         invalidations: [],
-        computeLimits: async () => ({ plan: 'SPORT', quotas: {}, features: new Set() }),
         invalidateTenant(t) {
             this.invalidations.push(t);
         },
@@ -992,6 +993,8 @@ describe('onboarding, and an add-on still running today', () => {
             return {
                 id,
                 label: 'Reports',
+                features: [],
+                quotas: {},
                 compatibility: { planIds: ['PRO'] },
                 pricingOverrides: [],
                 monthlyNet: '5.00',

@@ -16,6 +16,7 @@ import { subscriptionGone } from '@saasicat/core';
 
 import {
     AcceptVersionOfferDto,
+    AddOnsBesideAChangeService,
     TenantAdminGuard,
     TenantBillingController,
     VersionOfferService,
@@ -24,6 +25,7 @@ import {
 import { SaaSiCatModule } from '../dist/platform/index.js';
 import { GUARDS, answersEverything, bootable } from './helpers/operator-routes.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
+import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import {
     BOUND,
     NOW,
@@ -78,7 +80,11 @@ function aSwitch({
         freezeOnPlanChange: async (...args) => calls.frozen.push(args),
     };
     const charges = { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) };
-    const entitlements = { invalidateTenant: (tenantId) => calls.invalidated.push(tenantId) };
+    const { planId: plan, quotas, features } = BOUND;
+    const entitlements = {
+        ...entitlementsGranting({ plan, quotas, features }),
+        invalidateTenant: (tenantId) => calls.invalidated.push(tenantId),
+    };
     const service = new VersionSwitchService(
         offers,
         subscriptions,
@@ -90,6 +96,7 @@ function aSwitch({
         settings,
         null,
         bookingLockOver({ subscriptionUsage: subscriptions, entitlements }),
+        new AddOnsBesideAChangeService(),
     );
     return { calls, service, contractFreeze, take: (id = 'pv-2') => service.take('t1', id, NOW) };
 }
@@ -287,7 +294,7 @@ describe('one that takes something away is taken at the end of the term', () => 
                 {
                     code: 'QUOTA_OVER_TARGET',
                     message:
-                        'Current usage 4 exceeds the target limit 3 (users) in the STANDARD plan. Please reduce usage first.',
+                        'Current usage 4 exceeds the limit of 3 (users) you would have on the STANDARD plan. Please reduce usage first.',
                     params: { used: '4', targetMax: 3, quotaKey: 'users', planName: 'STANDARD' },
                 },
             ]);
