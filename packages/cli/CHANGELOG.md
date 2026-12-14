@@ -1,5 +1,15 @@
 # @saasicat/cli
 
+## 1.0.0-rc.36
+
+### Patch Changes
+
+- Updated dependencies [ed2f80e]
+- Updated dependencies [0f9d14b]
+    - @saasicat/core@1.0.0-rc.36
+    - @saasicat/nest@1.0.0-rc.36
+    - @saasicat/spec@1.0.0-rc.36
+
 ## 1.0.0-rc.35
 
 ### Patch Changes
