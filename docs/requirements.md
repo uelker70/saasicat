@@ -26541,7 +26541,10 @@ _Tested by:_
         - ${each.name} tells everybody else once, and reads its own once
         - ${each.name} refused tells them too, since the state usually moved
         - ${name}: every change ${answered} tells them once, and nothing it only asks
-        - a change gone through keeps the plan and its add-ons where they cannot be read again
+        - a change gone through keeps the plan and its add-ons where ${failing} be read again, and
+          says so
+        - add-ons read later stand where an earlier read of them fails after it
+        - a change on a page without add-ons says nothing of them
         - ${name}: the plan, its add-ons and what the tenant may use are read once
         - a preview tells nobody
         - an application that stopped hearing it hears nothing
@@ -26559,6 +26562,7 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/a-page-that-cannot-be-read-again.test.ts`
     - a page whose tenant moved and that cannot be read again
         - ${name} keeps what it showed and says it may be out of date
+        - ${name} says so too where its add-ons alone cannot be read again
         - ${name} says that it failed where there is nothing to show
 - `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
     - a return taken out on a page that shows more of the tenant

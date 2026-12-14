@@ -495,45 +495,98 @@ describe('what tells the page', () => {
         }
     }
 
-    test('a change gone through keeps the plan and its add-ons where they cannot be read again', async () => {
-        const { reader: everything } = inAScope(() => useTenantBilling(manual(async () => ({}))));
-        const kept = [];
-        for (const called of Object.keys(everything)) {
-            if (typeof everything[called] !== 'function') continue;
-            const state = {
-                'GET /billing/usage': { plan: 'OLD', limits: { features: [] } },
-                'GET /billing/subscription-bundles': [{ id: 'sb-1' }],
-            };
-            const calls = [];
-            const server = aServer(state);
-            const { reader } = inAScope(() =>
-                useTenantBilling(
-                    manual(async (url, init) => {
-                        calls.push(`${init?.method ?? 'GET'} ${url}`);
-                        if (calls.at(-1).startsWith('GET ')) return server.client(url, init);
-                        return {
-                            status: 200,
-                            headers: { get: () => null },
-                            json: async () => ({}),
-                        };
-                    }),
-                ),
+    const READ_AGAIN = ['GET /billing/usage', 'GET /billing/subscription-bundles'];
+    for (const [failing, down] of [
+        ['neither can', READ_AGAIN],
+        ['the plan cannot', READ_AGAIN.slice(0, 1)],
+        ['the add-ons cannot', READ_AGAIN.slice(1)],
+    ]) {
+        test(`a change gone through keeps the plan and its add-ons where ${failing} be read again, and says so`, async () => {
+            const { reader: everything } = inAScope(() =>
+                useTenantBilling(manual(async () => ({}))),
             );
-            await reader.reload();
-            state['GET /billing/usage'] = 502;
-            state['GET /billing/subscription-bundles'] = 502;
-            calls.length = 0;
+            const kept = [];
+            for (const called of Object.keys(everything)) {
+                if (typeof everything[called] !== 'function') continue;
+                const state = {
+                    'GET /billing/usage': { plan: 'OLD', limits: { features: [] } },
+                    'GET /billing/subscription-bundles': [{ id: 'sb-1' }],
+                };
+                const calls = [];
+                const server = aServer(state);
+                const { reader } = inAScope(() =>
+                    useTenantBilling(
+                        manual(async (url, init) => {
+                            calls.push(`${init?.method ?? 'GET'} ${url}`);
+                            if (calls.at(-1).startsWith('GET ')) return server.client(url, init);
+                            return {
+                                status: 200,
+                                headers: { get: () => null },
+                                json: async () => ({}),
+                            };
+                        }),
+                    ),
+                );
+                await reader.reload();
+                for (const route of down) state[route] = 502;
+                calls.length = 0;
 
-            await Promise.resolve(reader[called]('id-1', 'id-2')).catch(() => undefined);
-            await settled();
-            if (!calls.some(writes)) continue;
+                await Promise.resolve(reader[called]('id-1', 'id-2')).catch(() => undefined);
+                await settled();
+                if (!calls.some(writes)) continue;
 
-            assert.equal(reader.usage.value?.plan, 'OLD', called);
-            assert.deepEqual(reader.subscriptionBundles.value, [{ id: 'sb-1' }], called);
-            assert.equal(reader.error.value?.status, 502, called);
-            kept.push(called);
-        }
-        assert.ok(kept.length >= 9, kept.join());
+                assert.equal(reader.usage.value?.plan, 'OLD', called);
+                assert.deepEqual(reader.subscriptionBundles.value, [{ id: 'sb-1' }], called);
+                assert.equal(reader.error.value?.status, 502, called);
+                kept.push(called);
+            }
+            assert.ok(kept.length >= 9, kept.join());
+        });
+    }
+
+    test('add-ons read later stand where an earlier read of them fails after it', async () => {
+        const state = {
+            'GET /billing/usage': { plan: 'OLD' },
+            'GET /billing/subscription-bundles': [{ id: 'sb-1' }],
+        };
+        const asked = aServer(state);
+        let letTheEarlierGo;
+        const { reader } = inAScope(() =>
+            useTenantBilling(
+                manual(async (url, init) => {
+                    const answer = await asked.client(url, init);
+                    if (answer.status === 502) await new Promise((go) => (letTheEarlierGo = go));
+                    return answer;
+                }),
+            ),
+        );
+        await reader.reload();
+        state['GET /billing/subscription-bundles'] = 502;
+        announceTenantAccessChanged();
+        await settled();
+        state['GET /billing/subscription-bundles'] = [{ id: 'sb-2' }];
+        announceTenantAccessChanged();
+        await settled();
+
+        letTheEarlierGo();
+        await settled();
+
+        assert.deepEqual(reader.subscriptionBundles.value, [{ id: 'sb-2' }]);
+        assert.equal(reader.error.value, null);
+    });
+
+    test('a change on a page without add-ons says nothing of them', async () => {
+        const asked = aServer({
+            'GET /billing/usage': { plan: 'OLD' },
+            'POST /billing/plan': {},
+        });
+        const { reader } = inAScope(() => useTenantBilling(manual(asked.client)));
+        await reader.reload();
+
+        await reader.changePlan('PRO', 'MONTHLY', null);
+
+        assert.equal(asked.count('GET /billing/subscription-bundles'), 2);
+        assert.equal(reader.error.value, null);
     });
 
     for (const [name, change] of [

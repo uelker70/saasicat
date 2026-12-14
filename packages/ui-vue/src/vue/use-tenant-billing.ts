@@ -675,7 +675,8 @@ export interface UseTenantBillingResult {
     loading: Ref<boolean>;
     /**
      * Why the last read failed. Beside a `usage` that still stands it was one
-     * after a change: what is shown may be out of date.
+     * after a change, of the usage or of the add-ons: what is shown may be out
+     * of date.
      */
     error: Ref<Error | null>;
     reload: () => Promise<void>;
@@ -827,6 +828,7 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
     // the add-ons it comes back with.
     const reads = rereadWhenTenantMoves(() => void read({ keepsShownOnFailure: true }));
     let latestBundleRead = 0;
+    let addOnsWereRead = false;
 
     async function read({ keepsShownOnFailure }: { keepsShownOnFailure: boolean }): Promise<void> {
         const isLatest = reads.begin();
@@ -875,10 +877,17 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
                 'GET',
                 at('/subscription-bundles'),
             );
-        } catch {
+            addOnsWereRead = true;
+        } catch (err) {
             // Answered by the list that stands: none for a page that has no
             // such route, what was read for one whose reading again failed.
-            if (keepsShownOnFailure) return;
+            // That one may miss an add-on just booked, which is said.
+            if (keepsShownOnFailure) {
+                if (addOnsWereRead && bundleRead === latestBundleRead) {
+                    error.value ??= err instanceof Error ? err : new Error(String(err));
+                }
+                return;
+            }
         }
         if (bundleRead === latestBundleRead) subscriptionBundles.value = answered ?? [];
     }

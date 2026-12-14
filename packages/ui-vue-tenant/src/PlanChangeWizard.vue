@@ -410,7 +410,8 @@ interface Props {
     /**
      * Preview caller (passed through from the consumer composable). An `Error`
      * this or `changePlan` throws in words of its own is shown in them; a
-     * failed request is said by the catalogue.
+     * failed request is said by the catalogue, and an error that carries an
+     * HTTP `status` counts as one.
      */
     previewPlanChange: (plan: string, cycle: BillingCycleStr) => Promise<PlanChangePreviewShape>;
     /**

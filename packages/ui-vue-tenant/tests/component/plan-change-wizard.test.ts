@@ -247,6 +247,11 @@ describe('a preview or a change that fails says why', () => {
             i18n.requestFailed,
         ],
         [
+            'by a client that names the status alone',
+            () => Object.assign(new Error('HTTP 502'), { status: 502 }),
+            i18n.requestFailed,
+        ],
+        [
             'by a refusal the application read with axios',
             () =>
                 Object.assign(new Error('Request failed with status code 409'), {

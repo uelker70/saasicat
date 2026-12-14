@@ -7406,6 +7406,8 @@ Mounted as shipped, the tenant's pages need nothing.
 
 - **`PlanChangeWizard` mounted by hand**: an `Error` your `previewPlanChange` or `changePlan` throws
   in words of its own is shown in them, as before; a request that failed is said by the catalogue.
+  An error with an HTTP `status` counts as such a request, whatever its text: throw one without a
+  status where the tenant should read your sentence, or the server's `code` in its `body`.
 - **Requirement identifiers** you wrote down: `SC-UI-030`, `SC-UI-031` and `SC-CANC-036` are new.
 - **No codemod step**: the texts and the store are yours to write.
 

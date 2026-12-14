@@ -80,7 +80,9 @@ export function refusalMessage(
  * Why a hook the application handed in failed. An error it threw in its own
  * words is said in them; a failed request is said as `refusalMessage` says it,
  * whichever client made it. An error that carries the server's answer is such a
- * request, with a status beside it or without.
+ * request, with a status beside it or without, and so is one that carries a
+ * status alone: its text is usually the client's "HTTP 502", and nothing tells
+ * that from a sentence written for a tenant.
  */
 export function hookFailureMessage(
     err: unknown,

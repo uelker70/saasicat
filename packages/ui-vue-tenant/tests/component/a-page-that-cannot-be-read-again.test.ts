@@ -18,15 +18,16 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-/** A server with one add-on booked, which a proxy stands in for once `down` is set. */
+/** A server with one add-on booked, whose paths ending in `down` a proxy answers once it is set. */
 function aServerThatGoesDown() {
     const up = aServer(
         () => [seatsV1()],
         '/nothing',
         () => ({ status: 404, body: {} }),
     );
-    const http: HttpClient = async (url, init) => (server.down ? reply(502, null) : up(url, init));
-    const server = { down: false, http };
+    const http: HttpClient = async (url, init) =>
+        server.down !== null && url.endsWith(server.down) ? reply(502, null) : up(url, init);
+    const server: { down: string | null; http: HttpClient } = { down: null, http };
     return server;
 }
 
@@ -67,7 +68,7 @@ describe('a page whose tenant moved and that cannot be read again', () => {
             expect(wrapper.text()).toContain(shown);
             expect(wrapper.text()).not.toContain(DEFAULT_I18N_EN.shownMayBeOutdated);
 
-            server.down = true;
+            server.down = '';
             announceTenantAccessChanged();
             await flushPromises();
 
@@ -76,9 +77,23 @@ describe('a page whose tenant moved and that cannot be read again', () => {
             expect(wrapper.text()).not.toContain(DEFAULT_I18N_EN.requestFailed);
         });
 
+        test(`${name} says so too where its add-ons alone cannot be read again`, async () => {
+            const server = aServerThatGoesDown();
+            const wrapper = open(server.http);
+            mounted.push(wrapper);
+            await flushPromises();
+
+            server.down = '/subscription-bundles';
+            announceTenantAccessChanged();
+            await flushPromises();
+
+            expect(wrapper.text()).toContain(shown);
+            expect(wrapper.text()).toContain(DEFAULT_I18N_EN.shownMayBeOutdated);
+        });
+
         test(`${name} says that it failed where there is nothing to show`, async () => {
             const server = aServerThatGoesDown();
-            server.down = true;
+            server.down = '';
             const wrapper = open(server.http);
             mounted.push(wrapper);
             await flushPromises();
