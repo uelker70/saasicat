@@ -257,11 +257,41 @@ export function aSubscriberForEveryTenant() {
     };
 }
 
+/**
+ * The application's subscriptions as the platform reads them by id: one for
+ * every end `ends` keeps, of the tenant the end names, and a pilot where
+ * `pilots` names it. `reads` keeps the ids of each read.
+ */
+class SubscriptionsOfTheEnds {
+    pilots = new Set();
+    reads = [];
+
+    constructor(ends) {
+        this.ends = ends;
+    }
+
+    async listByIds(subscriptionIds) {
+        this.reads.push([...subscriptionIds]);
+        const asked = new Set(subscriptionIds);
+        const owners = new Map(
+            this.ends.ends
+                .filter((end) => asked.has(end.subscriptionId))
+                .map((end) => [end.subscriptionId, end.tenantId]),
+        );
+        return [...owners].map(([id, tenantId]) => ({
+            tenantId,
+            subscription: { id, isPilot: this.pilots.has(id) },
+        }));
+    }
+}
+
 /** In-memory ports for one database, marked as no installation yet. */
 export function aDatabase() {
+    const ends = new TransactionalEnds();
     return {
         holds: new TransactionalHolds(),
-        ends: new TransactionalEnds(),
+        ends,
+        subscriptions: new SubscriptionsOfTheEnds(ends),
         records: new TransactionalDeletions(),
         notices: transactionalNotices(),
         marks: new FakeInstallationMarkRepository(),
@@ -306,6 +336,7 @@ export async function setUp({
         ports.notices,
         new InstallationMarkService(ports.marks, THIS_INSTALLATION, null),
         ZONE,
+        ports.subscriptions,
         ports.holds,
         null,
         audit,

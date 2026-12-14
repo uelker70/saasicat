@@ -45,6 +45,7 @@ import {
 import { usageRecord } from './helpers/subscription-fixtures.js';
 import { aDeletion, aHandWiredDeletion } from './helpers/installation-mark.js';
 import { anExport } from './helpers/tenant-data-export.js';
+import { ended, setUp } from './helpers/tenant-deletion.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 /**
@@ -404,6 +405,88 @@ describe("the application's stores a tenant is erased from, which the ends canno
                 TenantDeletionService,
         );
         await moduleRef.close();
+    });
+
+    /**
+     * The run as `SaaSiCatModule` wires it over the application's
+     * `subscriptionUsagePort`, with `core` in place of the bundle's stores it
+     * names and `contracts` as the store the contracts are written to.
+     */
+    async function theRunOver(subscriptionUsagePort, { core = {}, contracts = {} } = {}) {
+        const options = bootable(withDeletion(aDeletion()));
+        const { persistence } = options;
+        const moduleRef = await Test.createTestingModule({
+            imports: [
+                SaaSiCatModule.forRoot({
+                    ...options,
+                    persistence: {
+                        ...persistence,
+                        core: { ...persistence.core, ...core },
+                        tenantBilling: { ...persistence.tenantBilling, subscriptionUsagePort },
+                    },
+                    tenantBilling: {
+                        ...options.tenantBilling,
+                        contractFreeze: {
+                            ...options.tenantBilling.contractFreeze,
+                            subscriptionContractRepository: contracts,
+                        },
+                    },
+                }),
+            ],
+        }).compile();
+        return { moduleRef, run: moduleRef.get(TenantDeletionService, { strict: false }) };
+    }
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('the run reads pilots from the subscriptions the application wired, and holds one', async () => {
+        const day = new Date('2026-11-30T23:00:00.000Z');
+        const { ports } = await setUp();
+        await ended(ports, 't1');
+        const asked = [];
+        const { moduleRef, run } = await theRunOver(
+            {
+                listByIds: async (ids) => {
+                    asked.push(...ids);
+                    return ids.map((id) => ({
+                        tenantId: 't1',
+                        subscription: { id, isPilot: true },
+                    }));
+                },
+            },
+            {
+                core: {
+                    rlsBypass: { runWithBypass: (work) => work() },
+                    tenantAccessHolds: ports.holds,
+                    subscriptionEnds: ports.ends,
+                    tenantDeletions: ports.records,
+                    installationMark: ports.marks,
+                },
+                contracts: ports.contracts,
+            },
+        );
+
+        try {
+            assert.deepEqual(await run.deleteDue(day), { deleted: 0, halted: 1, failed: 0 });
+            assert.deepEqual(asked, ['subscription-t1']);
+            assert.deepEqual(ports.ends.ends[0].deletionHeld, { from: day, by: ['pilot'] });
+            assert.deepEqual(ports.records.deletions, []);
+        } finally {
+            await moduleRef.close();
+        }
+    });
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('subscriptions a pilot cannot be read from are refused at the start, and not asked for where no tenant is deleted', async () => {
+        const { moduleRef, run } = await theRunOver({ findForTenant: async () => null });
+        assert.throws(() => run.onModuleInit(), /no `listByIds`: .*due for deletion is a pilot/);
+        await moduleRef.close();
+
+        const { tenantBilling: _off, ...options } = bootable(withEnds(undefined));
+        const without = await Test.createTestingModule({
+            imports: [SaaSiCatModule.forRoot(options)],
+        }).compile();
+        assert.throws(() => without.get(TenantDeletionService, { strict: false }));
+        await without.close();
     });
 
     test('erasers missing, none listed, one named twice or named with no stable key: the start is refused in one sentence naming the option and the requirement', () => {

@@ -30998,6 +30998,9 @@ _Tested by:_
 - `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
     - the application's stores a tenant is erased from, which the ends cannot start without
         - wired, nothing is refused, and the run is there to be called
+        - the run reads pilots from the subscriptions the application wired, and holds one
+        - subscriptions a pilot cannot be read from are refused at the start, and not asked for
+          where no tenant is deleted
         - erasers missing, none listed, one named twice or named with no stable key: the start is
           refused in one sentence naming the option and the requirement
         - erasers a factory builds are held to the same once built, before anything runs
@@ -31121,6 +31124,12 @@ _Tested by:_
         - refuses ${what}, and begins nothing
     - the fake store of deletions keeps what the operator did
         - their own deletion as they confirmed it, and nothing where a run began it
+- `packages/nest/tests/a-pilot-or-a-suspended-tenant-is-held-on-its-day.test.js`
+    - ${what} whose deletion day comes
+        - no longer held after it, is deleted by the next run, and its record says what had held it
+          since when
+    - a hold that comes in while the run is at the tenant
+        - a finding another instance kept meanwhile is the one the record carries
 - `packages/nest/tests/a-tenant-takes-its-export-before-its-deletion.test.js`
     - an export whose deletion begins while it is produced is not handed out
         - a deletion ${closed ? 'closed' : 'under way'} by the time the file arrives: refused,
@@ -31329,6 +31338,48 @@ _Tested by:_
         - once: the first finding stays
         - for no end nobody recorded, and none that is lifted
         - refuses ${what}
+- `packages/nest/tests/a-pilot-or-a-suspended-tenant-is-held-on-its-day.test.js`
+    - ${what} whose deletion day comes
+        - is not looked at before its day, and held from the first moment of it
+        - is said once a day, naming the tenant and nobody, and the first finding stays
+        - no longer held on its day, is deleted on it, and nothing says it was held
+        - no longer held after it, is deleted by the next run, and its record says what had held it
+          since when
+        - only from after its deletion began, has it go on and close
+    - a deletion the platform holds for more than one reason
+        - a suspended pilot is one line and one finding, naming both
+        - a second hold is said at once; the finding stays the first
+        - a contract holds a pilot as well: both are said, and what is kept is the pilot
+        - a suspended tenant without a subscriber is said as an error, and what is kept is the
+          suspension
+        - a contract alone is no hold of the platform’s: nothing is kept with the end
+        - over a database that is not the installation’s, the run reaches no tenant and writes
+          nothing
+    - a hold that comes in while the run is at the tenant
+        - ${what} from while the application answers what it keeps: nothing begins, and it is kept
+          and said
+        - a suspension recorded as the transaction that would begin it opens is read in it
+        - a suspension recorded beside the beginning comes after it: the deletion goes on and leaves
+          it lifted, and the next is refused
+        - a finding another instance kept meanwhile is the one the record carries
+        - an end lifted meanwhile begins nothing
+    - a pilot the run cannot read
+        - holds every tenant due, said once a day each, and the next run that can read deletes them
+        - for one tenant, holds that one and no other
+        - for a suspended tenant, keeps the suspension that was found
+        - only once the application answered what it keeps, holds it all the same
+        - where its subscription ${what}, holds the tenant and says which subscription
+        - does not stop a deletion that has begun
+    - a run over many tenants
+        - a hold that cannot be kept leaves that tenant to the next run, and holds up no other
+        - reads the pilots among them together, a thousand at a time, not one read for each
+    - an application whose port cannot read a subscription by its id
+        - is refused at its start, with what to add
+- `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
+    - the application's stores a tenant is erased from, which the ends cannot start without
+        - the run reads pilots from the subscriptions the application wired, and holds one
+        - subscriptions a pilot cannot be read from are refused at the start, and not asked for
+          where no tenant is deleted
 
 <!-- END proof -->
 

@@ -200,6 +200,11 @@ export class SubscriptionRow {
         return [{ subscriptionId: id, tenantId, canceledAt, canceledEffectiveAt }];
     }
 
+    async listByIds(subscriptionIds) {
+        const { id, tenantId, isPilot } = this.row;
+        return subscriptionIds.includes(id) ? [{ tenantId, subscription: { id, isPilot } }] : [];
+    }
+
     // ── as the write starts it again ──
 
     async startAgain(tenantId, input, tx) {
@@ -358,13 +363,14 @@ export async function aTenantThatEnded({
     const ports = aDatabase();
     ports.holds = new LockingHolds();
     ports.contracts = new TransactionalContracts();
+    const subscription = new SubscriptionRow(row);
+    ports.subscriptions = subscription;
     await ports.marks.markIfUnmarked({
         identifier: THIS_INSTALLATION,
         markedAt: ENDED_AT,
         markedBy: 'cli:ops',
     });
     const run = await setUp({ shared: ports });
-    const subscription = new SubscriptionRow(row);
     const bookings = new FakeSubscriptionBundleRepository();
     const state = { subscriberMissing: false };
     const calls = { invalidated: [], audited: [], charged: [] };

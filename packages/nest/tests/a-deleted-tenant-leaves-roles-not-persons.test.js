@@ -34,6 +34,21 @@ async function aReason(
     if (liftedBy) await run.holds.lift(hold.id, AT('2026-08-05'), liftedBy);
 }
 
+/**
+ * Has the operator suspend `tenantId` with `note` beside the transaction that
+ * begins its deletion, once that has read the tenant's reasons: the one way a
+ * suspension stands on a deletion a run began, since one read before holds it
+ * (`SC-PRIV-030`).
+ */
+function suspendedAsItsDeletionBegins(run, tenantId, note = null) {
+    const begin = run.records.begin.bind(run.records);
+    run.records.begin = async (...args) => {
+        run.records.begin = begin;
+        await aReason(run, tenantId, 'suspended', OPERATOR, { note });
+        return begin(...args);
+    };
+}
+
 /** A notice of `tenantId`, delivered to `recipients` unless they are null. */
 async function aNotice(run, tenantId, subject, recipients) {
     const key = {
@@ -229,13 +244,11 @@ describe('the rows a deleted tenant leaves', () => {
         await aReason(run, 't1', 'overdue', 'job:platform:overdue-invoices', {
             reference: 'invoice-1',
         });
-        await aReason(run, 't1', 'suspended', OPERATOR, {
-            note: 'Suspended until Mr Müller calls back',
-        });
+        const note = 'Suspended until Mr Müller calls back';
+        suspendedAsItsDeletionBegins(run, 't1', note);
         await aReason(run, 't2', 'overdue', 'job:platform:overdue-invoices', {
             reference: 'invoice-2',
         });
-        const before = await run.holds.listAllOf('t1');
         // The transaction that closes the deletion fails as it commits, after every write in it.
         const close = run.records.close.bind(run.records);
         run.records.close = async (...args) => {
@@ -246,8 +259,14 @@ describe('the rows a deleted tenant leaves', () => {
 
         assert.deepEqual(await run.service.deleteDue(DAY), { deleted: 0, halted: 0, failed: 1 });
         assert.deepEqual(
-            (await run.holds.listAllOf('t1')).filter((hold) => hold.kind !== 'deleting'),
-            before,
+            (await run.holds.listAllOf('t1'))
+                .filter((hold) => hold.kind !== 'deleting')
+                .map((hold) => [hold.kind, hold.liftedAt, hold.note]),
+            [
+                ['overdue', null, null],
+                ['suspended', null, note],
+                ['ended', null, null],
+            ],
             'no reason is lifted, and none forgets its note',
         );
 
@@ -275,10 +294,7 @@ describe('the rows a deleted tenant leaves', () => {
     test('keep the operator’s lift of a suspension that lands while the deletion closes, as the operator’s', async () => {
         const run = await setUp();
         await ended(run, 't1');
-        await aReason(run, 't1', 'suspended', OPERATOR);
-        const [suspension] = (await run.holds.listOpen('t1')).filter(
-            (hold) => hold.kind === 'suspended',
-        );
+        suspendedAsItsDeletionBegins(run, 't1');
         const liftedAt = new Date(DAY.getTime() + 60_000);
         // The operator lifts the suspension as the close is under way: after
         // the stores confirmed, before the transaction that closes the
@@ -286,6 +302,9 @@ describe('the rows a deleted tenant leaves', () => {
         const listEnds = run.ends.listEndsOfTenant.bind(run.ends);
         run.ends.listEndsOfTenant = async (...args) => {
             run.ends.listEndsOfTenant = listEnds;
+            const [suspension] = (await run.holds.listOpen('t1')).filter(
+                (hold) => hold.kind === 'suspended',
+            );
             assert.ok(await run.holds.lift(suspension.id, liftedAt, OPERATOR));
             return listEnds(...args);
         };

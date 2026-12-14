@@ -15682,6 +15682,30 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
+        // What a deletion begins on. The operator suspends a tenant under no
+        // lock, so a suspension committed before the reasons are locked has to
+        // be among them, however long the transaction that asks has been open.
+        // @requirement SC-PRIV-030
+        test('a reason recorded beside an open transaction is read where it locks every reason after', async (t) => {
+            const port = harness.adapter.tenantAccessHolds;
+            if (!port) {
+                missing(t, 'tenantAccessHolds');
+                return;
+            }
+            const ended = await port.record(
+                holdOf({ kind: 'ended', reference: 'sub-1', note: null, recordedBy: 'job:run' }),
+            );
+            assert.ok(ended);
+
+            const locked = await harness.adapter.transactionRunner.run(async (tx) => {
+                assert.ok(await port.lockOpen(ended.id, tx));
+                assert.ok(await port.record(holdOf()), 'the suspension was not recorded beside it');
+                return port.lockAllOf('tenant-held', tx);
+            });
+
+            assert.deepEqual(locked.map((hold) => hold.kind).sort(), ['ended', 'suspended']);
+        });
+
         // The race the close of a deletion runs against the operator: the
         // close locks every reason of the tenant and rewrites who acted from
         // what it read, while the operator lifts the suspension. Without the

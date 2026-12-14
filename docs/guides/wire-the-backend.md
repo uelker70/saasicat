@@ -2738,7 +2738,10 @@ unrecorded, and the run names the booking.
   every end whose deletion day is after that installation day, of every tenant, in one read, the
   soonest deletion first. A `SubscriptionUsagePort` of your own adds
   `listCancelled()`: every subscription with either cancellation date set, landed or not, with its
-  tenant. The platform decides which have landed; the start refuses a port without it.
+  tenant. The platform decides which have landed; the start refuses a port without it. It adds
+  `listByIds(subscriptionIds)` too, the subscriptions of those ids in whichever tenant: the deletion
+  run reads `isPilot` from it, since a pilot is not deleted on its day (`SC-PRIV-030`), and holds a
+  tenant whose subscription it cannot read. The start refuses a port without that as well.
 - **A trial that ran out unbought** is yours to end: whether one converts is your application's
   rule, and SaaSiCat does not end a trial by itself. Once your run has decided that one ends, call
   `TrialEndService.endRanOut(tenantId, actor)`. It lands the trial's cancellation at the moment the
