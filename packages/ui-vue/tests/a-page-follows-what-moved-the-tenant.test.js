@@ -575,4 +575,76 @@ describe('a list of invoices the reader paged through', () => {
         assert.equal(reader.invoices.value.map((each) => each.id).join(), '4,3,2,1');
         assert.equal(reader.hasMore.value, false);
     });
+
+    /** The same server, each answer held back until `release` lets go of those `which` names. */
+    function heldServer(state) {
+        const { calls, client } = pagedServer(state);
+        let held = [];
+        const everythingAsked = async () => {
+            for (let i = 0; i < 10; i += 1) await settled();
+        };
+        return {
+            calls,
+            client: async (url) => {
+                const answer = await client(url);
+                await new Promise((go) => held.push({ url, go }));
+                return answer;
+            },
+            async release(which = () => true) {
+                await everythingAsked();
+                const now = held.filter(({ url }) => which(url));
+                held = held.filter(({ url }) => !which(url));
+                for (const { go } of now) go();
+                await everythingAsked();
+            },
+        };
+    }
+
+    const shown = (reader) => reader.invoices.value.map((each) => each.id).join();
+    const aFurtherPage = (url) => url.includes('after=');
+
+    test('leaves out no invoice where the next page is asked for while it is read again', async () => {
+        const state = { ids: ['6', '5', '4', '3', '2', '1'], confirmations: [] };
+        const { calls, client, release } = heldServer(state);
+        const { reader } = inAScope(() => useTenantInvoices(manual(client)));
+        void reader.reload();
+        await release();
+
+        void reader.more();
+        await settled();
+        state.ids = ['7', ...state.ids];
+        announceTenantAccessChanged();
+        await release(aFurtherPage);
+        assert.equal(shown(reader), '6,5,4,3', 'the page asked for before the change is there');
+
+        void reader.more();
+        const askedOfTheOldList = (url) => url.endsWith('after=3');
+        for (let i = 0; i < 3; i += 1) await release((url) => !askedOfTheOldList(url));
+        await release();
+        assert.equal(shown(reader), '7,6,5,4');
+        assert.equal(calls.some(askedOfTheOldList), false, 'the list read again is waited for');
+
+        void reader.more();
+        await release();
+        assert.equal(shown(reader), '7,6,5,4,3,2');
+    });
+
+    test('adds a page only to the list it was asked for', async () => {
+        const state = { ids: ['6', '5', '4', '3', '2', '1'], confirmations: [] };
+        const { client, release } = heldServer(state);
+        const { reader } = inAScope(() => useTenantInvoices(manual(client)));
+        void reader.reload();
+        await release();
+
+        void reader.more();
+        await settled();
+        state.ids = ['7', ...state.ids];
+        void reader.reload();
+        await release((url) => !aFurtherPage(url));
+        assert.equal(shown(reader), '7,6');
+
+        await release();
+        assert.equal(shown(reader), '7,6', 'what comes after 5 does not belong below 6');
+        assert.equal(reader.hasMore.value, true);
+    });
 });

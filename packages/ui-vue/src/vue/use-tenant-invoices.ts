@@ -166,26 +166,37 @@ export function useTenantInvoices(options: UseTenantInvoicesOptions = {}): UseTe
         });
     }
 
-    // The page being read, which every caller waits for while it runs: two
-    // reads with the same cursor would add the same page twice, and so would a
-    // page added to a list read again meanwhile.
+    // The read under way — a further page, or the list again —, which every
+    // caller waits for while it runs: two reads with the same cursor would add
+    // the same page twice, and so would a page added to a list read again
+    // meanwhile. A read that ends lets go only of itself, since one queued
+    // behind it may hold the place by then.
     let reading: Promise<void> | null = null;
 
-    function rereadAfterThePage(): void {
-        const reread = (reading ?? Promise.resolve()).then(rereadWhatIsShown).finally(() => {
-            if (reading === reread) reading = null;
+    function inPlace(read: Promise<void>): Promise<void> {
+        const held = read.finally(() => {
+            if (reading === held) reading = null;
         });
-        reading = reread;
+        reading = held;
+        return held;
+    }
+
+    function rereadAfterThePage(): void {
+        void inPlace((reading ?? Promise.resolve()).then(rereadWhatIsShown));
     }
 
     function more(): Promise<void> {
         if (reading) return reading;
         const after = next.value;
         if (after === null) return Promise.resolve();
-        reading = run(async () => showPage(await pageAfter(after), invoices.value)).finally(() => {
-            reading = null;
-        });
-        return reading;
+        return inPlace(
+            run(async () => {
+                const page = await pageAfter(after);
+                // `reload` waits for nobody: a list it replaced meanwhile ends
+                // elsewhere, and this page would leave a gap in it.
+                if (next.value === after) showPage(page, invoices.value);
+            }),
+        );
     }
 
     async function loadUntil(invoiceId: string): Promise<boolean> {

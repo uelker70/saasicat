@@ -26536,6 +26536,8 @@ _Tested by:_
     - a list of invoices the reader paged through
         - keeps its length, gains the new invoice at its head, and shows the new confirmation
         - adds no page twice where the change comes while one is being read
+        - leaves out no invoice where the next page is asked for while it is read again
+        - adds a page only to the list it was asked for
 - `packages/ui-vue-tenant/tests/component/a-booking-names-the-add-ons-it-ends.test.ts`
     - a booking confirmed
         - reads the plan and its add-ons again, each once
