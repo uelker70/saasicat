@@ -31086,6 +31086,8 @@ _Tested by:_
         - reads a day kept as text as the same day
         - a failure written is read back as it was
         - what held it past its day is read back as it was found, or as nothing
+        - the operator's own deletion is read back as they confirmed it, or as a run's
+        - each time it was resumed is read back in its order, with the loss accepted or without one
         - the one halt a record keeps is read back as it was
         - the count rows to write say what each is
         - refuses a value the platform never writes, naming its row
@@ -31112,10 +31114,13 @@ _Tested by:_
         - lift every reason still open but the deletion’s own, as the run, once the deletion closes
         - keep the operator’s lift of a suspension that lands while the deletion closes, as the
           operator’s
+        - leave the operator's own words in the record of a deletion they began
 - `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
     - the fake store of deletions keeps what held one past its day
         - as it was found, and nothing where nothing is given
         - refuses ${what}, and begins nothing
+    - the fake store of deletions keeps what the operator did
+        - their own deletion as they confirmed it, and nothing where a run began it
 - `packages/nest/tests/a-tenant-takes-its-export-before-its-deletion.test.js`
     - an export whose deletion begins while it is produced is not handed out
         - a deletion ${closed ? 'closed' : 'under way'} by the time the file arrives: refused,
@@ -31343,9 +31348,16 @@ _Tested by:_
 
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - what a commercial record is counted against
-        - until a loss is accepted, what it was before the first store erased
-        - once it is, what the operator accepted: that loss holds nothing, a further one does
+        - until a loss is accepted, what it was before the first store erased: ${what}
+        - once it is, what the operator accepted: that loss holds nothing, a further one does:
+          ${what}
         - nothing, where no store has been asked to erase yet
+- `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
+    - the fake store of deletions keeps what the operator did
+        - a halted deletion is claimed by no run until they resume it, once
+        - a deletion halted twice keeps both resumptions, the oldest first
+        - a deletion closed, not halted or not there is not resumed
+        - a loss accepted with a reason ${how} is refused, and the deletion stays halted
 
 <!-- END proof -->
 
@@ -32559,11 +32571,14 @@ _Tested by:_
         - the one halt a deletion keeps goes in ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
-    - what held a deletion past its day is kept with its end, and then with its record
+    - what held a deletion past its day is kept, and what the operator did with it
         - a database from before ends up with the schema the fragments declare, twice
+        - a database from before ends up with the constraints of the reference schema, word for word
         - a row from before was held by nothing, and a second run leaves one held since as it was
         - ${table}: an application that knows no hold goes on writing ${ground}
         - ${table}: ${what} is refused ${ground}
+        - the operator's deletion, and what they resumed with, are kept whole ${ground}
+        - ${what} is refused ${ground}
         - an installation without ${missing.table} still gains the columns on ${present.table}
     - a notice keeps how many it went to
         - a database from before ends up with the schema the fragments declare, twice
@@ -32840,11 +32855,14 @@ _Tested by:_
         - the one halt a deletion keeps goes in ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
-    - what held a deletion past its day is kept with its end, and then with its record
+    - what held a deletion past its day is kept, and what the operator did with it
         - a database from before ends up with the schema the fragments declare, twice
+        - a database from before ends up with the constraints of the reference schema, word for word
         - a row from before was held by nothing, and a second run leaves one held since as it was
         - ${table}: an application that knows no hold goes on writing ${ground}
         - ${table}: ${what} is refused ${ground}
+        - the operator's deletion, and what they resumed with, are kept whole ${ground}
+        - ${what} is refused ${ground}
         - an installation without ${missing.table} still gains the columns on ${present.table}
     - a notice keeps how many it went to
         - a database from before ends up with the schema the fragments declare, twice
@@ -34281,6 +34299,7 @@ _Tested by:_
         - a store's counts are written only by the call that marked it counted
         - a confirmation is written where none is yet
         - a failure counts its attempt in the statement that records it, its moment as text
+        - a failure that halts names the halt, and one that does not leaves a halt kept as it is
         - the commercial record is written to the column it was counted for
         - a close names the open record, on the transaction given
         - the records are read by tenant, or by subscriber the most recently begun first

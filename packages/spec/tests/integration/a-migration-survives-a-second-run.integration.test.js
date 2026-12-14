@@ -1241,7 +1241,8 @@ describe('every contract names the subscriber it is concluded with', () => {
         // the joins and the records of deletions and of reductions came later
         // still, and point at the subscribers.
         await client.query(
-            'DROP TABLE "subscriber_shrinks", "subscriber_tenant_deletion_counts", ' +
+            'DROP TABLE "subscriber_shrinks", "subscriber_tenant_deletion_resumptions", ' +
+                '"subscriber_tenant_deletion_counts", ' +
                 '"subscriber_tenant_deletion_stores", "subscriber_tenant_deletions", ' +
                 '"subscriber_joins", "subscriber_reconciliation_cases", ' +
                 '"subscriber_credit_entries", ' +
@@ -3902,6 +3903,9 @@ describe("a tenant's deletion is recorded with its subscriber", () => {
 
     async function beforeTheMigration() {
         await freshGround();
+        // The resumptions came later, with a migration of their own, and point
+        // at the deletions.
+        await client.query('DROP TABLE "subscriber_tenant_deletion_resumptions"');
         await client.query(`DROP TABLE ${TABLES.map((table) => `"${table}"`).join(', ')}`);
     }
 
@@ -4103,13 +4107,15 @@ describe("a tenant's deletion is recorded with its subscriber", () => {
     });
 });
 
-describe('what held a deletion past its day is kept with its end, and then with its record', () => {
-    // The migration gives both tables a moment and a list of holds. The
-    // second-run suite runs it on the reference schema, where they are already
+describe('what held a deletion past its day is kept, and what the operator did with it', () => {
+    // The migration gives both tables a moment and a list of holds, the record
+    // the operator's own deletion, and their word after each halt a table of
+    // its own. The second-run suite runs it on the reference schema, where they are already
     // there, and its fingerprint sees no checks; these start from tables
     // without the columns and the checks, with the rows an installation has.
 
     const MIGRATION = DELETION_MOVED_MIGRATION;
+    const RESUMPTIONS = 'subscriber_tenant_deletion_resumptions';
     const PAIRS = [
         {
             table: 'subscription_ends',
@@ -4125,11 +4131,19 @@ describe('what held a deletion past its day is kept with its end, and then with 
         },
     ];
 
+    /** What the record gained beside the hold: the operator's own deletion. */
+    const BY_HAND = ['operatorCategory', 'operatorReason', 'operatorConfirmedAt'];
+
     async function beforeTheMigration() {
         await freshGround();
         for (const { table, from, by } of PAIRS) {
             await client.query(`ALTER TABLE "${table}" DROP COLUMN "${from}", DROP COLUMN "${by}"`);
         }
+        await client.query(
+            'ALTER TABLE "subscriber_tenant_deletions" ' +
+                BY_HAND.map((column) => `DROP COLUMN "${column}"`).join(', '),
+        );
+        await client.query(`DROP TABLE "${RESUMPTIONS}"`);
     }
 
     /** An end and a deletion's record, written as by an application that knows none of the columns. */
@@ -4167,6 +4181,36 @@ describe('what held a deletion past its day is kept with its end, and then with 
         await apply(MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
+    });
+
+    // The fingerprint sees no checks, no foreign key and no column that may be
+    // empty. A kind of reason the migration left out would refuse a deletion on
+    // a migrated installation alone.
+    test('a database from before ends up with the constraints of the reference schema, word for word', async () => {
+        const tables = [...PAIRS.map(({ table }) => table), RESUMPTIONS];
+        const constraints = async () => {
+            const named = await client.query(
+                'SELECT conname, pg_get_constraintdef(c.oid) AS definition FROM pg_constraint c ' +
+                    'JOIN pg_class t ON t.oid = c.conrelid WHERE t.relname = ANY ($1) ORDER BY conname',
+                [tables],
+            );
+            const columns = await client.query(
+                'SELECT table_name, column_name, is_nullable FROM information_schema.columns ' +
+                    'WHERE table_schema = current_schema() AND table_name = ANY ($1) ' +
+                    'ORDER BY table_name, column_name',
+                [tables],
+            );
+            return { named: named.rows, columns: columns.rows };
+        };
+        await freshGround();
+        const reference = await constraints();
+        await beforeTheMigration();
+        const before = await constraints();
+        assert.ok(before.named.length < reference.named.length, 'nothing went with the columns');
+
+        await apply(MIGRATION);
+
+        assert.deepEqual(await constraints(), reference);
     });
 
     test('a row from before was held by nothing, and a second run leaves one held since as it was', async () => {
@@ -4243,6 +4287,102 @@ describe('what held a deletion past its day is kept with its end, and then with 
         }
     }
 
+    /** A deletion by the operator, as the record keeps it. */
+    const OPERATORS =
+        '"operatorCategory" = \'due\', "operatorReason" = \'The pilot is over\', ' +
+        '"operatorConfirmedAt" = NOW()';
+    const A_LOSS = { reason: "'Agreed'", counts: `'{"invoices": 0}'` };
+    /** A resumption of the deletion at `position`, with the loss accepted given, in SQL. */
+    const resumption = (position, { reason = 'NULL', counts = 'NULL' } = {}) =>
+        `INSERT INTO "${RESUMPTIONS}" ("id", "deletionId", "position", "resumedAt", ` +
+        `"lossAcceptedReason", "commercialAccepted") ` +
+        `VALUES ('r' || ${position}, 'd-1', ${position}, NOW(), ${reason}, ${counts})`;
+    /** What each reason is refused at; an emoji is one character and two units of UTF-16. */
+    const REASONS_REFUSED = [
+        ['empty', "''"],
+        ['of nothing but spaces', "E' \\t\\n'"],
+        ['one letter too long', "repeat('a', 501)"],
+        ['one emoji too long', "repeat(U&'\\+01F5D1', 501)"],
+    ];
+    const onTheRecord = (columns) => `UPDATE "subscriber_tenant_deletions" SET ${columns}`;
+    const BY_HAND_REFUSED = [
+        ...BY_HAND.map((column) => [
+            `the operator's deletion without ${column}`,
+            onTheRecord(`${OPERATORS}; ${onTheRecord(`"${column}" = NULL`)}`),
+            'subscriber_tenant_deletions_operator_is_whole',
+        ]),
+        [
+            'a kind of reason there is none of',
+            onTheRecord(OPERATORS.replace("'due'", "'cleanup'")),
+            'subscriber_tenant_deletions_known_operator_category',
+        ],
+        ...REASONS_REFUSED.map(([what, reason]) => [
+            `the operator's reason ${what}`,
+            onTheRecord(OPERATORS.replace("'The pilot is over'", reason)),
+            'subscriber_tenant_deletions_operator_reason_is_written',
+        ]),
+        [
+            'a loss accepted without its reason',
+            resumption(0, { counts: A_LOSS.counts }),
+            `${RESUMPTIONS}_loss_accepted_is_whole`,
+        ],
+        [
+            'a loss accepted without its counts',
+            resumption(0, { reason: A_LOSS.reason }),
+            `${RESUMPTIONS}_loss_accepted_is_whole`,
+        ],
+        [
+            'a loss accepted with counts of JSON null',
+            resumption(0, { ...A_LOSS, counts: "'null'" }),
+            `${RESUMPTIONS}_loss_accepted_is_whole`,
+        ],
+        ...REASONS_REFUSED.map(([what, reason]) => [
+            `a reason for accepting a loss ${what}`,
+            resumption(0, { ...A_LOSS, reason }),
+            `${RESUMPTIONS}_loss_reason_is_written`,
+        ]),
+        ['a place before the first', resumption(-1), `${RESUMPTIONS}_position_is_a_place`],
+        [
+            'a place taken already',
+            `${resumption(0)}; ${resumption(0).replace("'r' ||", "'again' ||")}`,
+            `${RESUMPTIONS}_deletionId_position_key`,
+        ],
+        [
+            'deleting a deletion from under its resumption',
+            `${resumption(0)}; DELETE FROM "subscriber_tenant_deletions"`,
+            `${RESUMPTIONS}_deletionId_fkey`,
+        ],
+    ];
+
+    for (const [ground, prepare] of grounds) {
+        test(`the operator's deletion, and what they resumed with, are kept whole ${ground}`, async () => {
+            await prepare();
+            await anEndAndADeletion();
+
+            await client.query(onTheRecord(OPERATORS));
+            await client.query(resumption(0));
+            await client.query(resumption(1, A_LOSS));
+            for (const [n, reason] of [
+                "repeat('a', 500)",
+                "repeat(U&'\\+01F5D1', 500)",
+            ].entries()) {
+                await client.query(onTheRecord(OPERATORS.replace("'The pilot is over'", reason)));
+                await client.query(resumption(2 + n, { ...A_LOSS, reason }));
+            }
+        });
+
+        for (const [what, statements, refusedBy] of BY_HAND_REFUSED) {
+            test(`${what} is refused ${ground}`, async () => {
+                await prepare();
+                await anEndAndADeletion();
+
+                const error = await refusalOf(statements);
+
+                assert.equal(error.constraint, refusedBy, error.message);
+            });
+        }
+    }
+
     for (const [missing, present] of [
         [PAIRS[0], PAIRS[1]],
         [PAIRS[1], PAIRS[0]],
@@ -4260,6 +4400,14 @@ describe('what held a deletion past its day is kept with its end, and then with 
                 [PAIRS.map(({ from }) => from)],
             );
             assert.deepEqual(rows, [{ table_name: present.table, column_name: present.from }]);
+            const { rows: made } = await client.query('SELECT to_regclass($1) AS name', [
+                RESUMPTIONS,
+            ]);
+            assert.equal(
+                made[0].name !== null,
+                present.table === 'subscriber_tenant_deletions',
+                'the resumptions come with the deletions they point at',
+            );
         });
     }
 });

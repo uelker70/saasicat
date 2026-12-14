@@ -1857,8 +1857,8 @@ model InstallationMark {
 //
 // The record of each tenant's deletion, kept with its subscriber: what each of
 // the app's stores counted before it erased, when each confirmed, what the
-// tenant was told to keep, and the subscriber's commercial record before and
-// after. It names no person, and outlives the tenant as the invoices do.
+// tenant was told to keep, the subscriber's commercial record before and after,
+// and each time the operator resumed it after a halt. It names no person, and outlives the tenant as the invoices do.
 // The checks and the partial unique index on kept categories are applied by the
 // entrypoint from @saasicat/spec/sql/constraints.postgres.sql.
 
@@ -1873,6 +1873,9 @@ model SubscriberTenantDeletion {
     exportBlockedBySuspension Boolean
     heldFrom                  DateTime?
     heldBy                    String[]  @default([])
+    operatorCategory          String?
+    operatorReason            String?
+    operatorConfirmedAt       DateTime?
     commercialBefore          Json?
     commercialAfter           Json?
     startedAt                 DateTime
@@ -1883,9 +1886,10 @@ model SubscriberTenantDeletion {
     closedAt                  DateTime?
     createdAt                 DateTime  @default(now())
 
-    subscriber Subscriber                      @relation(fields: [subscriberId], references: [id], onDelete: Restrict)
-    stores     SubscriberTenantDeletionStore[]
-    counts     SubscriberTenantDeletionCount[]
+    subscriber  Subscriber                           @relation(fields: [subscriberId], references: [id], onDelete: Restrict)
+    stores      SubscriberTenantDeletionStore[]
+    counts      SubscriberTenantDeletionCount[]
+    resumptions SubscriberTenantDeletionResumption[]
 
     @@index([subscriberId])
     @@index([closedAt])
@@ -1920,6 +1924,20 @@ model SubscriberTenantDeletionCount {
 
     @@unique([deletionId, kind, store, category])
     @@map("subscriber_tenant_deletion_counts")
+}
+
+model SubscriberTenantDeletionResumption {
+    id                 String   @id @default(uuid())
+    deletionId         String
+    position           Int
+    resumedAt          DateTime
+    lossAcceptedReason String?
+    commercialAccepted Json?
+
+    deletion SubscriberTenantDeletion @relation(fields: [deletionId], references: [id], onDelete: Restrict)
+
+    @@unique([deletionId, position])
+    @@map("subscriber_tenant_deletion_resumptions")
 }
 
 // =============================================================================

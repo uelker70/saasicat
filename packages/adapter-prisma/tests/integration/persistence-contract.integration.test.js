@@ -87,6 +87,7 @@ await applyShippedMigration('1.0-a-subscriber-is-joined.postgres.sql');
 
 const PLATFORM_TABLES = [
     'subscriber_tenant_deletion_counts',
+    'subscriber_tenant_deletion_resumptions',
     'subscriber_tenant_deletion_stores',
     'subscriber_tenant_deletions',
     'subscriber_joins',

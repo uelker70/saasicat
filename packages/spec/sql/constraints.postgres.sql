@@ -261,6 +261,29 @@ ALTER TABLE subscriber_tenant_deletions
     ADD CONSTRAINT subscriber_tenant_deletions_held_by_the_platform
     CHECK ("heldBy" <@ ARRAY['pilot', 'suspended']::TEXT[]);
 
+-- The operator's own deletion is a kind of reason, the reason and the moment it
+-- was confirmed, together or not at all. `char_length` counts characters of
+-- Unicode, as the platform counts the reason before it writes it.
+ALTER TABLE subscriber_tenant_deletions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_operator_is_whole;
+ALTER TABLE subscriber_tenant_deletions
+    ADD CONSTRAINT subscriber_tenant_deletions_operator_is_whole
+    CHECK (("operatorCategory" IS NULL) = ("operatorReason" IS NULL)
+        AND ("operatorCategory" IS NULL) = ("operatorConfirmedAt" IS NULL));
+
+ALTER TABLE subscriber_tenant_deletions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_known_operator_category;
+ALTER TABLE subscriber_tenant_deletions
+    ADD CONSTRAINT subscriber_tenant_deletions_known_operator_category
+    CHECK ("operatorCategory"
+        IN ('abuse', 'authority-order', 'tenant-request', 'other-legal', 'due'));
+
+ALTER TABLE subscriber_tenant_deletions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_operator_reason_is_written;
+ALTER TABLE subscriber_tenant_deletions
+    ADD CONSTRAINT subscriber_tenant_deletions_operator_reason_is_written
+    CHECK (btrim("operatorReason", E' \t\n\r') <> '' AND char_length("operatorReason") <= 500);
+
 -- A store takes its place in the order of a deletion from 0.
 ALTER TABLE subscriber_tenant_deletion_stores
     DROP CONSTRAINT IF EXISTS subscriber_tenant_deletion_stores_position_is_a_place;
@@ -298,6 +321,29 @@ ALTER TABLE subscriber_tenant_deletion_counts
 -- kept rows as two different values.
 CREATE UNIQUE INDEX IF NOT EXISTS subscriber_tenant_deletion_counts_kept_once_per_category
     ON subscriber_tenant_deletion_counts ("deletionId", "category") WHERE "kind" = 'kept';
+
+-- The operator's resumptions of a deletion take their places from 0. A loss of
+-- the commercial record accepted with one is a reason and the counts accepted,
+-- together or not at all.
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletion_resumptions_position_is_a_place;
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    ADD CONSTRAINT subscriber_tenant_deletion_resumptions_position_is_a_place
+    CHECK ("position" >= 0);
+
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletion_resumptions_loss_accepted_is_whole;
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    ADD CONSTRAINT subscriber_tenant_deletion_resumptions_loss_accepted_is_whole
+    CHECK (("lossAcceptedReason" IS NULL)
+        = (COALESCE(jsonb_typeof("commercialAccepted"), 'null') <> 'object'));
+
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletion_resumptions_loss_reason_is_written;
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    ADD CONSTRAINT subscriber_tenant_deletion_resumptions_loss_reason_is_written
+    CHECK (btrim("lossAcceptedReason", E' \t\n\r') <> ''
+        AND char_length("lossAcceptedReason") <= 500);
 
 -- A subscriber has at most ONE reduction that is open: of two runs that find
 -- the same subscriber due, one begins and the other's insert meets it. A closed

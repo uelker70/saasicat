@@ -94,3 +94,116 @@ describe('the fake store of deletions keeps what held one past its day', () => {
         });
     }
 });
+
+describe('the fake store of deletions keeps what the operator did', () => {
+    const BY_OPERATOR = { category: 'due', reason: 'The pilot is over', confirmedAt: FOUND };
+    const COUNTS = {
+        subscriber: 1,
+        contracts: 1,
+        charges: 1,
+        invoices: 0,
+        payments: 1,
+        credits: 0,
+    };
+    const LOST = {
+        step: 'guard',
+        store: 'data',
+        code: 'commercial-record-lost',
+        at: LATER.from,
+    };
+    const at = new Date('2026-12-03T09:00:00.000Z');
+    const REASONS = [
+        ['empty', ''],
+        ['one letter too long', 'a'.repeat(501)],
+        ['one emoji too long', '\u{1F5D1}'.repeat(501)],
+    ];
+
+    async function aHaltedDeletion() {
+        const records = new FakeTenantDeletionRepository();
+        const { id } = await records.begin(beginning(null));
+        await records.claim(id, LATER.from, FOUND);
+        await records.recordFailure(id, LOST, 'commercial-record-lost');
+        return { records, id, read: async () => (await records.findForTenants(['t-1']))[0] };
+    }
+
+    // @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
+    test('their own deletion as they confirmed it, and nothing where a run began it', async () => {
+        for (const [given, kept] of [
+            [BY_OPERATOR, BY_OPERATOR],
+            [undefined, null],
+        ]) {
+            const records = new FakeTenantDeletionRepository();
+            const record = await records.begin({ ...beginning(null), byOperator: given });
+            assert.deepEqual(record.byOperator, kept);
+        }
+    });
+
+    for (const [what, change] of [
+        ['a kind of reason there is none of', { category: 'cleanup' }],
+        ['no moment', { confirmedAt: null }],
+        ...REASONS.map(([how, reason]) => [`a reason ${how}`, { reason }]),
+    ]) {
+        test(`refuses a deletion of theirs with ${what}, and begins nothing`, async () => {
+            const records = new FakeTenantDeletionRepository();
+            const byOperator = { ...BY_OPERATOR, ...change };
+            await assert.rejects(
+                records.begin({ ...beginning(null), byOperator }),
+                /subscriber_tenant_deletions/,
+            );
+            assert.deepEqual(await records.findForTenants(['t-1']), []);
+        });
+    }
+
+    // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+    test('a halted deletion is claimed by no run until they resume it, once', async () => {
+        const { records, id, read } = await aHaltedDeletion();
+        assert.equal(await records.claim(id, at, at), null);
+        await records.recordFailure(id, { ...LOST, code: 'timeout' }, null);
+        assert.equal((await read()).halt, 'commercial-record-lost');
+
+        const accepted = { reason: 'Agreed with the auditor', counts: COUNTS };
+        assert.equal(await records.resume(id, at, accepted), true);
+        assert.equal(await records.resume(id, at, null), false);
+
+        const { halt, lastFailure, claimedAt, resumptions, attempts } = await read();
+        assert.deepEqual([halt, lastFailure, claimedAt, attempts], [null, null, null, 2]);
+        assert.deepEqual(resumptions, [{ at, lossAccepted: accepted }]);
+        assert.ok(await records.claim(id, at, FOUND));
+    });
+
+    // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+    test('a deletion halted twice keeps both resumptions, the oldest first', async () => {
+        const { records, id, read } = await aHaltedDeletion();
+        const first = { reason: 'Agreed with the auditor', counts: COUNTS };
+        await records.resume(id, LATER.from, first);
+        await records.recordFailure(id, LOST, 'commercial-record-lost');
+        await records.resume(id, at, null);
+        assert.deepEqual((await read()).resumptions, [
+            { at: LATER.from, lossAccepted: first },
+            { at, lossAccepted: null },
+        ]);
+    });
+
+    // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+    test('a deletion closed, not halted or not there is not resumed', async () => {
+        const running = new FakeTenantDeletionRepository();
+        const { id } = await running.begin(beginning(null));
+        assert.equal(await running.resume(id, at, null), false);
+        assert.equal(await running.resume('no-such-deletion', at, null), false);
+        const halted = await aHaltedDeletion();
+        await halted.records.close(halted.id, at);
+        assert.equal(await halted.records.resume(halted.id, at, null), false);
+    });
+
+    for (const [how, reason] of REASONS) {
+        // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+        test(`a loss accepted with a reason ${how} is refused, and the deletion stays halted`, async () => {
+            const { records, id, read } = await aHaltedDeletion();
+            await assert.rejects(
+                records.resume(id, at, { reason, counts: COUNTS }),
+                /subscriber_tenant_deletions/,
+            );
+            assert.equal((await read()).halt, 'commercial-record-lost');
+        });
+    }
+});

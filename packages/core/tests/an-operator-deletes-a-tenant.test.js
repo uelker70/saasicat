@@ -17,6 +17,7 @@ import {
     commercialRecordLost,
     operatorDeletionCategoryRefusal,
     operatorDeletionRefusal,
+    operatorReasonRefusal,
     typedNameMatches,
 } from '../dist/index.js';
 
@@ -254,29 +255,74 @@ describe('what a commercial record is counted against', () => {
     };
     const ONE_INVOICE_LOST = { ...BEFORE, invoices: 2 };
 
-    test('until a loss is accepted, what it was before the first store erased', () => {
-        const baseline = commercialBaselineOf({ commercialBefore: BEFORE, lossAccepted: null });
-        assert.deepEqual(baseline, BEFORE);
-        assert.deepEqual(commercialRecordLost(baseline, ONE_INVOICE_LOST), ['invoices']);
+    const BOTH_INVOICES_LOST = { ...BEFORE, invoices: 1 };
+    const resumed = (day, counts) => ({
+        at: new Date(`2026-12-${day}T09:00:00.000Z`),
+        lossAccepted: counts && { reason: 'Agreed with the auditor', counts },
     });
 
-    test('once it is, what the operator accepted: that loss holds nothing, a further one does', () => {
-        const baseline = commercialBaselineOf({
-            commercialBefore: BEFORE,
-            lossAccepted: { counts: ONE_INVOICE_LOST },
+    for (const [what, resumptions] of [
+        ['where nobody resumed it', []],
+        ['where it was resumed with no loss accepted', [resumed('02', null)]],
+    ]) {
+        test(`until a loss is accepted, what it was before the first store erased: ${what}`, () => {
+            const baseline = commercialBaselineOf({ commercialBefore: BEFORE, resumptions });
+            assert.deepEqual(baseline, BEFORE);
+            assert.deepEqual(commercialRecordLost(baseline, ONE_INVOICE_LOST), ['invoices']);
         });
-        assert.deepEqual(baseline, ONE_INVOICE_LOST);
-        assert.deepEqual(commercialRecordLost(baseline, ONE_INVOICE_LOST), []);
-        assert.deepEqual(commercialRecordLost(baseline, { ...ONE_INVOICE_LOST, invoices: 1 }), [
-            'invoices',
-        ]);
-    });
+    }
+
+    for (const [what, resumptions, accepted] of [
+        ['the one accepted', [resumed('02', ONE_INVOICE_LOST)], ONE_INVOICE_LOST],
+        [
+            'the last of two',
+            [resumed('02', ONE_INVOICE_LOST), resumed('05', BOTH_INVOICES_LOST)],
+            BOTH_INVOICES_LOST,
+        ],
+        [
+            'the one accepted before it was resumed whole again',
+            [resumed('02', ONE_INVOICE_LOST), resumed('05', null)],
+            ONE_INVOICE_LOST,
+        ],
+    ]) {
+        test(`once it is, what the operator accepted: that loss holds nothing, a further one does: ${what}`, () => {
+            const baseline = commercialBaselineOf({ commercialBefore: BEFORE, resumptions });
+            assert.deepEqual(baseline, accepted);
+            assert.deepEqual(commercialRecordLost(baseline, accepted), []);
+            assert.deepEqual(commercialRecordLost(baseline, { ...accepted, invoices: 0 }), [
+                'invoices',
+            ]);
+        });
+    }
 
     test('nothing, where no store has been asked to erase yet', () => {
-        assert.equal(commercialBaselineOf({ commercialBefore: null, lossAccepted: null }), null);
+        assert.equal(commercialBaselineOf({ commercialBefore: null, resumptions: [] }), null);
     });
 });
 
-test('the reason an operator writes is bounded as every other written reason is', () => {
-    assert.equal(OPERATOR_DELETION_REASON_MAX_LENGTH, 500);
+describe('the reason an operator writes', () => {
+    test('is bounded as every other written reason is', () => {
+        assert.equal(OPERATOR_DELETION_REASON_MAX_LENGTH, 500);
+    });
+
+    // An emoji is one character to the database and two units to `.length`, and
+    // a heart with its variation selector is two and three. Counted otherwise
+    // here, a reason would pass and the database refuse it, or the reverse.
+    const MAX = OPERATOR_DELETION_REASON_MAX_LENGTH;
+    for (const [what, reason, refusal] of [
+        ['one letter', 'a', null],
+        ['as many letters as are kept', 'a'.repeat(MAX), null],
+        ['one letter more', 'a'.repeat(MAX + 1), 'too-long'],
+        ['as many emoji as are kept', '\u{1F5D1}'.repeat(MAX), null],
+        ['one emoji more', '\u{1F5D1}'.repeat(MAX + 1), 'too-long'],
+        ['emoji of two characters, as many as are kept', '\u2764\uFE0F'.repeat(MAX / 2), null],
+        ['such emoji and one letter more', `${'\u2764\uFE0F'.repeat(MAX / 2)}a`, 'too-long'],
+        ['spaces around it that make it too long', `a${' '.repeat(MAX)}`, 'too-long'],
+        ['nothing', '', 'empty'],
+        ['nothing but spaces, a line break and a no-break space', ' \t\n\u00a0', 'empty'],
+    ]) {
+        test(`${what}: ${refusal ?? 'taken'}`, () => {
+            assert.equal(operatorReasonRefusal(reason), refusal);
+        });
+    }
 });

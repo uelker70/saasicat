@@ -6,19 +6,23 @@
 import { oneOf } from './closed-value.js';
 import { dayOf } from './column-day.js';
 import { heldPastDayOf } from './held-past-day-columns.js';
-import type {
-    CommercialRecordCounts,
-    TenantCount,
-    TenantDeletionFailure,
-    TenantDeletionRecord,
-    TenantDeletionRecordHalt,
-    TenantDeletionStep,
-    TenantDeletionStore,
-    TenantKeepLine,
+import {
+    OPERATOR_DELETION_CATEGORIES,
+    type CommercialRecordCounts,
+    type TenantCount,
+    type TenantDeletionByOperator,
+    type TenantDeletionFailure,
+    type TenantDeletionRecord,
+    type TenantDeletionRecordHalt,
+    type TenantDeletionResumption,
+    type TenantDeletionStep,
+    type TenantDeletionStore,
+    type TenantKeepLine,
 } from './tenant-deletion.types.js';
 
 const TABLE = 'subscriber_tenant_deletions';
 const COUNTS_TABLE = 'subscriber_tenant_deletion_counts';
+const RESUMPTIONS_TABLE = 'subscriber_tenant_deletion_resumptions';
 
 const HALTS: readonly TenantDeletionRecordHalt[] = ['commercial-record-lost'];
 const STEPS: readonly TenantDeletionStep[] = ['count', 'erase', 'guard', 'close'];
@@ -51,10 +55,18 @@ export interface CanonicalTenantDeletionCountRow {
     labels: unknown;
 }
 
+/** A `subscriber_tenant_deletion_resumptions` row as either adapter reads it back. */
+export interface CanonicalTenantDeletionResumptionRow {
+    position: number;
+    resumedAt: Date;
+    lossAcceptedReason: string | null;
+    commercialAccepted: unknown;
+}
+
 /**
- * A `subscriber_tenant_deletions` row with its stores and counts, as either
- * adapter reads it back: `deletesOn` is a `Date` from Prisma and text from
- * Drizzle, and the JSON columns hold whatever was written to them.
+ * A `subscriber_tenant_deletions` row with its stores, counts and resumptions,
+ * as either adapter reads it back: `deletesOn` is a `Date` from Prisma and text
+ * from Drizzle, and the JSON columns hold whatever was written to them.
  */
 export interface CanonicalTenantDeletionRow {
     id: string;
@@ -67,6 +79,9 @@ export interface CanonicalTenantDeletionRow {
     exportBlockedBySuspension: boolean;
     heldFrom: Date | null;
     heldBy: readonly string[] | null;
+    operatorCategory: string | null;
+    operatorReason: string | null;
+    operatorConfirmedAt: Date | null;
     commercialBefore: unknown;
     commercialAfter: unknown;
     startedAt: Date;
@@ -77,6 +92,7 @@ export interface CanonicalTenantDeletionRow {
     closedAt: Date | null;
     stores: readonly CanonicalTenantDeletionStoreRow[];
     counts: readonly CanonicalTenantDeletionCountRow[];
+    resumptions: readonly CanonicalTenantDeletionResumptionRow[];
 }
 
 /** A count row to write, without the ids the adapter assigns. */
@@ -134,11 +150,11 @@ export function tenantDeletionFailureColumn(
 }
 
 /**
- * Reads a row with its stores and counts back as a record, naming each column
- * rather than spreading the row. The stores come in their order, and the kept
- * lines and each store's counts by category, compared character by character
- * so no database's collation decides it. A value the platform does not write
- * stops at the read and names its row.
+ * Reads a row with its stores, counts and resumptions back as a record, naming
+ * each column rather than spreading the row. The stores and the resumptions
+ * come in their order, and the kept lines and each store's counts by category,
+ * compared character by character so no database's collation decides it. A value
+ * the platform does not write stops at the read and names its row.
  */
 export function toTenantDeletionRecord(row: CanonicalTenantDeletionRow): TenantDeletionRecord {
     const where = (column: string) => ({ table: TABLE, column, id: row.id });
@@ -160,6 +176,7 @@ export function toTenantDeletionRecord(row: CanonicalTenantDeletionRow): TenantD
         exportOfferedFrom: row.exportOfferedFrom,
         exportBlockedBySuspension: row.exportBlockedBySuspension,
         heldPastDay: heldPastDayOf(row.heldFrom, row.heldBy, where('heldBy')),
+        byOperator: byOperatorOf(row),
         keep: counts
             .filter((count) => count.kind === 'kept')
             .map((count) => ({
@@ -175,6 +192,9 @@ export function toTenantDeletionRecord(row: CanonicalTenantDeletionRow): TenantD
         attempts: row.attempts,
         lastFailure: failureOf(row.lastFailure, where('lastFailure')),
         halt: row.halt === null ? null : oneOf(HALTS, row.halt, where('halt')),
+        resumptions: [...row.resumptions]
+            .sort((a, b) => a.position - b.position)
+            .map((resumption) => resumptionOf(resumption, row.id)),
         closedAt: row.closedAt,
         stores: [...row.stores]
             .sort((a, b) => a.position - b.position)
@@ -251,6 +271,50 @@ function commercialOf(
         payments: counted('payments'),
         credits: counted('credits'),
     };
+}
+
+/** The operator's own deletion, or null where a run began it; part of one is refused. */
+function byOperatorOf(row: CanonicalTenantDeletionRow): TenantDeletionByOperator | null {
+    const { operatorCategory, operatorReason, operatorConfirmedAt } = row;
+    if (operatorCategory === null && operatorReason === null && operatorConfirmedAt === null) {
+        return null;
+    }
+    if (operatorCategory === null || operatorReason === null || operatorConfirmedAt === null) {
+        throw new Error(
+            `${TABLE} row '${row.id}' holds part of the operator's own deletion: its kind of ` +
+                'reason, its reason and the moment it was confirmed belong together.',
+        );
+    }
+    return {
+        category: oneOf(OPERATOR_DELETION_CATEGORIES, operatorCategory, {
+            table: TABLE,
+            column: 'operatorCategory',
+            id: row.id,
+        }),
+        reason: operatorReason,
+        confirmedAt: operatorConfirmedAt,
+    };
+}
+
+/** A resumption by the operator, its loss accepted or null; part of one is refused. */
+function resumptionOf(
+    row: CanonicalTenantDeletionResumptionRow,
+    id: string,
+): TenantDeletionResumption {
+    const { resumedAt: at, lossAcceptedReason: reason } = row;
+    const counts = commercialOf(row.commercialAccepted, {
+        table: RESUMPTIONS_TABLE,
+        column: 'commercialAccepted',
+        id,
+    });
+    if (reason === null && counts === null) return { at, lossAccepted: null };
+    if (reason === null || counts === null) {
+        throw new Error(
+            `${RESUMPTIONS_TABLE} of deletion '${id}' holds part of a loss the operator ` +
+                'accepted: its reason and its counts belong together.',
+        );
+    }
+    return { at, lossAccepted: { reason, counts } };
 }
 
 /** The last failure, or null where there was none; anything else is refused. */

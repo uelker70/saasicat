@@ -47,6 +47,9 @@ const ROW = {
     exportBlockedBySuspension: false,
     heldFrom: null,
     heldBy: [],
+    operatorCategory: null,
+    operatorReason: null,
+    operatorConfirmedAt: null,
     commercialBefore: null,
     commercialAfter: null,
     startedAt: STARTED,
@@ -57,6 +60,7 @@ const ROW = {
     closedAt: null,
     stores: [{ store: 'notes-data', position: 0, countedAt: null, erasedAt: null }],
     counts: [],
+    resumptions: [],
 };
 
 /** A client recording every call; `$transaction` hands its callback the client itself. */
@@ -167,6 +171,7 @@ describe('PrismaTenantDeletionRepository', () => {
             where: {
                 id: 'd-1',
                 closedAt: null,
+                halt: null,
                 OR: [{ claimedAt: null }, { claimedAt: { lt: staleBefore } }],
             },
             data: { claimedAt: now },
@@ -265,9 +270,20 @@ describe('PrismaTenantDeletionRepository', () => {
                     at: at.toISOString(),
                 },
                 attempts: { increment: 1 },
-                halt: null,
             },
         });
+    });
+
+    test('a failure that halts names the halt, and one that does not leaves a halt kept as it is', async () => {
+        const at = new Date('2027-02-01T03:18:00.000Z');
+        const failure = { step: 'guard', store: 'files', code: 'commercial-record-lost', at };
+        const client = fakeClient();
+        const repository = new PrismaTenantDeletionRepository(client);
+        await repository.recordFailure('d-1', failure, 'commercial-record-lost');
+        await repository.recordFailure('d-1', failure, null);
+        const [[, halting], [, going]] = client.calls;
+        assert.equal(halting.data.halt, 'commercial-record-lost');
+        assert.equal('halt' in going.data, false);
     });
 
     test('the commercial record is written to the column it was counted for', async () => {

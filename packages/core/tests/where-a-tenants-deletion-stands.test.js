@@ -60,6 +60,7 @@ function record(overrides = {}) {
         exportOfferedFrom: new Date('2026-10-31T12:00:00.000Z'),
         exportBlockedBySuspension: false,
         heldPastDay: null,
+        byOperator: null,
         keep: [],
         commercialBefore: COMMERCIAL,
         commercialAfter: null,
@@ -68,6 +69,7 @@ function record(overrides = {}) {
         attempts: 0,
         lastFailure: null,
         halt: null,
+        resumptions: [],
         closedAt: null,
         stores: [
             { store: 'notes-data', position: 0, countedAt: STARTED, counts: [], erasedAt: STARTED },

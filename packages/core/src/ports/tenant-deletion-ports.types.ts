@@ -7,6 +7,7 @@ import type {
     NewTenantDeletionRecord,
     TenantCount,
     TenantDeletionFailure,
+    TenantDeletionLossAccepted,
     TenantDeletionRecord,
     TenantDeletionRecordHalt,
     TenantKeepLine,
@@ -83,10 +84,12 @@ export interface TenantDeletionRecordPort {
     /** Every record of `subscriberId`, the most recently begun first. */
     findForSubscriber(subscriberId: string): Promise<TenantDeletionRecord[]>;
     /**
-     * Claims the open record `id` for this run at `now`, where no run holds it
-     * or the run that does took it on before `staleBefore`. Returns it as
-     * claimed, or null where it is closed or another run holds a fresh claim —
-     * of two concurrent calls exactly one claims it.
+     * Claims the open record `id` for this run at `now`, where no halt is kept
+     * on it and no run holds it or the run that does took it on before
+     * `staleBefore`. Returns it as claimed, or null where it is closed or
+     * halted or another run holds a fresh claim — of two concurrent calls
+     * exactly one claims it. A run that read the record before it was halted
+     * is refused here, so none works on it until `resume` (`SC-PRIV-031`).
      */
     claim(id: string, now: Date, staleBefore: Date): Promise<TenantDeletionRecord | null>;
     /**
@@ -120,14 +123,37 @@ export interface TenantDeletionRecordPort {
         counts: CommercialRecordCounts,
     ): Promise<void>;
     /**
-     * Records `failure` as the last one, counts one attempt more, and sets
-     * `halt` — null where the next run may go on.
+     * Records `failure` as the last one, counts one attempt more, and keeps
+     * `halt` where one is given. Null leaves the record as it is: the next run
+     * goes on where nothing halts it, and a halt kept already is `resume`'s
+     * alone to take away.
      */
     recordFailure(
         id: string,
         failure: TenantDeletionFailure,
         halt: TenantDeletionRecordHalt | null,
     ): Promise<void>;
+    /**
+     * Takes the halt of the open record `id` away at `at` and keeps that the
+     * operator resumed it, after the resumptions already there, so that the
+     * next run goes on (`SC-PRIV-031`). `accepted` is the loss the operator
+     * accepts with it, or null where the commercial record is whole again; a
+     * loss accepted earlier stays, and the record is still counted against it.
+     * Both are written in one transaction, the caller's where one is given.
+     *
+     * With the halt go the failure that led to it and the claim of the run
+     * that halted it, which does nothing more to the record. The attempts stay
+     * counted: they bound nothing, and say how often a run failed at it.
+     *
+     * Returns false, and changes nothing, where the record is not halted, is
+     * closed, or is not there — of two concurrent calls exactly one resumes it.
+     */
+    resume(
+        id: string,
+        at: Date,
+        accepted: TenantDeletionLossAccepted | null,
+        tx?: TransactionContext,
+    ): Promise<boolean>;
     /**
      * Closes the open record `id` at `at`, in the caller's transaction where
      * one is given. Returns false where it was closed already.

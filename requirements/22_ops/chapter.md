@@ -345,11 +345,14 @@ _Tested by:_
         - the one halt a deletion keeps goes in ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
-    - what held a deletion past its day is kept with its end, and then with its record
+    - what held a deletion past its day is kept, and what the operator did with it
         - a database from before ends up with the schema the fragments declare, twice
+        - a database from before ends up with the constraints of the reference schema, word for word
         - a row from before was held by nothing, and a second run leaves one held since as it was
         - ${table}: an application that knows no hold goes on writing ${ground}
         - ${table}: ${what} is refused ${ground}
+        - the operator's deletion, and what they resumed with, are kept whole ${ground}
+        - ${what} is refused ${ground}
         - an installation without ${missing.table} still gains the columns on ${present.table}
     - a notice keeps how many it went to
         - a database from before ends up with the schema the fragments declare, twice
@@ -626,11 +629,14 @@ _Tested by:_
         - the one halt a deletion keeps goes in ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
-    - what held a deletion past its day is kept with its end, and then with its record
+    - what held a deletion past its day is kept, and what the operator did with it
         - a database from before ends up with the schema the fragments declare, twice
+        - a database from before ends up with the constraints of the reference schema, word for word
         - a row from before was held by nothing, and a second run leaves one held since as it was
         - ${table}: an application that knows no hold goes on writing ${ground}
         - ${table}: ${what} is refused ${ground}
+        - the operator's deletion, and what they resumed with, are kept whole ${ground}
+        - ${what} is refused ${ground}
         - an installation without ${missing.table} still gains the columns on ${present.table}
     - a notice keeps how many it went to
         - a database from before ends up with the schema the fragments declare, twice

@@ -1,6 +1,7 @@
 // =============================================================================
 // SaaS platform Prisma fragment: SubscriberTenantDeletion,
-// SubscriberTenantDeletionStore, SubscriberTenantDeletionCount
+// SubscriberTenantDeletionStore, SubscriberTenantDeletionCount,
+// SubscriberTenantDeletionResumption
 // =============================================================================
 //
 // REFERENCE SNIPPET — see 01-subscription.prisma for conventions.
@@ -29,9 +30,20 @@
 // each store, and lets it go when it stops. A claim older than its lease counts
 // as abandoned, so a run that died does not hold the deletion for ever.
 //
-// `halt` and `heldBy` are text holding closed sets, checked in
-// sql/constraints.postgres.sql together with the counts and the kinds of a
-// count.
+// An operator may delete a tenant with their own hand — before its day for a
+// legal reason, or held past it by the platform — and the record keeps why, as
+// they wrote it, and when they confirmed it (`SC-PRIV-029`). A deletion halted
+// for a lost commercial record goes on only on their word (`SC-PRIV-031`): they
+// resume it once the record is whole again, or accept the loss with a reason
+// and the counts they accepted, which the record is counted against from then
+// on. Each time is a row of its own, so a deletion halted twice keeps both
+// reasons: whoever is asked why part of a commercial record is gone can show
+// every loss that was accepted.
+//
+// `halt`, `heldBy` and `operatorCategory` are text holding closed sets, checked
+// in sql/constraints.postgres.sql together with the counts and the kinds of a
+// count, and with what belongs together: the three columns of the operator's
+// deletion, and the two of a loss accepted.
 //
 // Required wherever tenants are served, together with fragments 28 to 32: the
 // platform refuses to start without a place to record each deletion, since a
@@ -57,6 +69,12 @@ model SubscriberTenantDeletion {
     // deletion began. Null and empty where nothing held it past its day.
     heldFrom                  DateTime?
     heldBy                    String[]  @default([])
+    // The operator's own deletion: abuse, authority-order, tenant-request,
+    // other-legal or due; the reason as written, at most 500 characters; and
+    // when they confirmed it. Null together where a run began the deletion.
+    operatorCategory          String?
+    operatorReason            String?
+    operatorConfirmedAt       DateTime?
     // The commercial record of the subscriber, counted before the first store
     // erased and as the deletion closed: { subscriber, contracts, charges,
     // invoices, payments, credits }.
@@ -75,9 +93,10 @@ model SubscriberTenantDeletion {
     closedAt                  DateTime?
     createdAt                 DateTime  @default(now())
 
-    subscriber Subscriber                      @relation(fields: [subscriberId], references: [id], onDelete: Restrict)
-    stores     SubscriberTenantDeletionStore[]
-    counts     SubscriberTenantDeletionCount[]
+    subscriber  Subscriber                           @relation(fields: [subscriberId], references: [id], onDelete: Restrict)
+    stores      SubscriberTenantDeletionStore[]
+    counts      SubscriberTenantDeletionCount[]
+    resumptions SubscriberTenantDeletionResumption[]
 
     @@index([subscriberId])
     @@index([closedAt])
@@ -124,4 +143,24 @@ model SubscriberTenantDeletionCount {
 
     @@unique([deletionId, kind, store, category])
     @@map("subscriber_tenant_deletion_counts")
+}
+
+// One time the operator resumed the deletion after a halt, in order from 0. The
+// place orders them rather than the moment, which two may share, and it is
+// unique: the record is locked while one is written, so the next place is the
+// number of those before it. With a loss of the commercial record accepted, the
+// reason as written, at most 500 characters, and the record they accepted,
+// counted as `commercialBefore` is; null together where none was.
+model SubscriberTenantDeletionResumption {
+    id                 String   @id @default(uuid())
+    deletionId         String
+    position           Int
+    resumedAt          DateTime
+    lossAcceptedReason String?
+    commercialAccepted Json?
+
+    deletion SubscriberTenantDeletion @relation(fields: [deletionId], references: [id], onDelete: Restrict)
+
+    @@unique([deletionId, position])
+    @@map("subscriber_tenant_deletion_resumptions")
 }

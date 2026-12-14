@@ -111,11 +111,21 @@ class TransactionalEnds extends FakeSubscriptionEndRepository {
     }
 }
 
-/** Deletions that a failed transaction takes back where they were begun or closed in it. */
+/** Deletions that a failed transaction takes back where they were begun, resumed or closed in it. */
 class TransactionalDeletions extends FakeTenantDeletionRepository {
     async begin(record, tx) {
         keepForUndo(tx, this.deletions);
         return super.begin(record);
+    }
+
+    async resume(id, at, accepted, tx) {
+        keepFieldsForUndo(tx, this.deletions, (row) => row.id === id, [
+            'halt',
+            'lastFailure',
+            'claimedAt',
+            'resumptions',
+        ]);
+        return super.resume(id, at, accepted);
     }
 
     async close(id, at, tx) {

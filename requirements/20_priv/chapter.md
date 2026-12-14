@@ -1083,6 +1083,8 @@ _Tested by:_
         - reads a day kept as text as the same day
         - a failure written is read back as it was
         - what held it past its day is read back as it was found, or as nothing
+        - the operator's own deletion is read back as they confirmed it, or as a run's
+        - each time it was resumed is read back in its order, with the loss accepted or without one
         - the one halt a record keeps is read back as it was
         - the count rows to write say what each is
         - refuses a value the platform never writes, naming its row
@@ -1109,10 +1111,13 @@ _Tested by:_
         - lift every reason still open but the deletion’s own, as the run, once the deletion closes
         - keep the operator’s lift of a suspension that lands while the deletion closes, as the
           operator’s
+        - leave the operator's own words in the record of a deletion they began
 - `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
     - the fake store of deletions keeps what held one past its day
         - as it was found, and nothing where nothing is given
         - refuses ${what}, and begins nothing
+    - the fake store of deletions keeps what the operator did
+        - their own deletion as they confirmed it, and nothing where a run began it
 - `packages/nest/tests/a-tenant-takes-its-export-before-its-deletion.test.js`
     - an export whose deletion begins while it is produced is not handed out
         - a deletion ${closed ? 'closed' : 'under way'} by the time the file arrives: refused,
@@ -1340,9 +1345,16 @@ _Tested by:_
 
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - what a commercial record is counted against
-        - until a loss is accepted, what it was before the first store erased
-        - once it is, what the operator accepted: that loss holds nothing, a further one does
+        - until a loss is accepted, what it was before the first store erased: ${what}
+        - once it is, what the operator accepted: that loss holds nothing, a further one does:
+          ${what}
         - nothing, where no store has been asked to erase yet
+- `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
+    - the fake store of deletions keeps what the operator did
+        - a halted deletion is claimed by no run until they resume it, once
+        - a deletion halted twice keeps both resumptions, the oldest first
+        - a deletion closed, not halted or not there is not resumed
+        - a loss accepted with a reason ${how} is refused, and the deletion stays halted
 
 <!-- END proof -->
 

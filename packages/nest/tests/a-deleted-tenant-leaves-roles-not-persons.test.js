@@ -300,6 +300,37 @@ describe('the rows a deleted tenant leaves', () => {
             ['operator', 'operator', liftedAt],
         );
     });
+
+    test("leave the operator's own words in the record of a deletion they began", async () => {
+        const run = await twoTenantsWithTheirRows();
+        const byOperator = {
+            category: 'due',
+            reason: 'Pilot over, agreed with the customer',
+            confirmedAt: AT('2026-12-01'),
+        };
+        const heldPastDay = { from: DAY, by: ['pilot'] };
+        const begun = await run.records.begin({
+            tenantId: 't1',
+            subscriberId: 'subscriber-t1',
+            subscriptionId: 'subscription-t1',
+            subscriptionEndId: 'end-1',
+            deletesOn: DELETES_ON,
+            exportOfferedFrom: ENDED_AT,
+            exportBlockedBySuspension: false,
+            heldPastDay,
+            byOperator,
+            keep: [],
+            startedAt: AT('2026-12-01'),
+            stores: run.service.erasers.map(({ name }, position) => ({ store: name, position })),
+        });
+        assert.ok(begun);
+
+        assert.deepEqual(await run.service.deleteDue(DAY), { deleted: 1, halted: 0, failed: 0 });
+
+        const record = recordOf(run, 't1');
+        assert.ok(record.closedAt);
+        assert.deepEqual([record.byOperator, record.heldPastDay], [byOperator, heldPastDay]);
+    });
 });
 
 // @requirement SC-PRIV-027 — The deletion of a tenant ends its subscriber's link to it

@@ -1044,6 +1044,7 @@ _Tested by:_
         - a store's counts are written only by the call that marked it counted
         - a confirmation is written where none is yet
         - a failure counts its attempt in the statement that records it, its moment as text
+        - a failure that halts names the halt, and one that does not leaves a halt kept as it is
         - the commercial record is written to the column it was counted for
         - a close names the open record, on the transaction given
         - the records are read by tenant, or by subscriber the most recently begun first

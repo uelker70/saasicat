@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import {
     type CanonicalTenantDeletionRow,
@@ -9,6 +9,7 @@ import {
     type TenantCount,
     type TenantDeletionCountColumns,
     type TenantDeletionFailure,
+    type TenantDeletionLossAccepted,
     type TenantDeletionRecord,
     type TenantDeletionRecordHalt,
     type TenantDeletionRecordPort,
@@ -24,6 +25,7 @@ import {
     subscriberLedgerEntries,
     subscriberPayments,
     subscriberTenantDeletionCounts,
+    subscriberTenantDeletionResumptions,
     subscriberTenantDeletionStores,
     subscriberTenantDeletions,
     subscribers,
@@ -80,6 +82,9 @@ export class DrizzleTenantDeletionRepository implements TenantDeletionRecordPort
                     exportBlockedBySuspension: record.exportBlockedBySuspension,
                     heldFrom: record.heldPastDay?.from ?? null,
                     heldBy: [...(record.heldPastDay?.by ?? [])],
+                    operatorCategory: record.byOperator?.category ?? null,
+                    operatorReason: record.byOperator?.reason ?? null,
+                    operatorConfirmedAt: record.byOperator?.confirmedAt ?? null,
                     startedAt: record.startedAt,
                 })
                 .onConflictDoNothing({ target: subscriberTenantDeletions.tenantId })
@@ -119,7 +124,10 @@ export class DrizzleTenantDeletionRepository implements TenantDeletionRecordPort
         return this.withParts(this.db, rows);
     }
 
-    /** One guarded `UPDATE`: of two runs, the second finds the claim fresh and changes nothing. */
+    /**
+     * One guarded `UPDATE`: of two runs, the second finds the claim fresh and
+     * changes nothing, and neither finds a record halted meanwhile.
+     */
     async claim(id: string, now: Date, staleBefore: Date): Promise<TenantDeletionRecord | null> {
         const claimed = await this.db
             .update(subscriberTenantDeletions)
@@ -128,6 +136,7 @@ export class DrizzleTenantDeletionRepository implements TenantDeletionRecordPort
                 and(
                     eq(subscriberTenantDeletions.id, id),
                     isNull(subscriberTenantDeletions.closedAt),
+                    isNull(subscriberTenantDeletions.halt),
                     or(
                         isNull(subscriberTenantDeletions.claimedAt),
                         lt(subscriberTenantDeletions.claimedAt, staleBefore),
@@ -217,14 +226,56 @@ export class DrizzleTenantDeletionRepository implements TenantDeletionRecordPort
         failure: TenantDeletionFailure,
         halt: TenantDeletionRecordHalt | null,
     ): Promise<void> {
+        const failed = {
+            lastFailure: tenantDeletionFailureColumn(failure),
+            attempts: sql`${subscriberTenantDeletions.attempts} + 1`,
+        };
         await this.db
             .update(subscriberTenantDeletions)
-            .set({
-                lastFailure: tenantDeletionFailureColumn(failure),
-                attempts: sql`${subscriberTenantDeletions.attempts} + 1`,
-                halt,
-            })
+            .set(halt === null ? failed : { ...failed, halt })
             .where(eq(subscriberTenantDeletions.id, id));
+    }
+
+    /**
+     * One guarded `UPDATE` and the resumption it let through, in one
+     * transaction: of two calls, the second finds no halt and keeps nothing.
+     * The `UPDATE` locks the record until the transaction ends, so the
+     * resumptions counted after it are all there are and the next place is
+     * free.
+     */
+    resume(
+        id: string,
+        at: Date,
+        accepted: TenantDeletionLossAccepted | null,
+        tx?: TransactionContext,
+    ): Promise<boolean> {
+        return resolveDb(this.db, tx).transaction(async (db) => {
+            const resumed = await db
+                .update(subscriberTenantDeletions)
+                .set({ halt: null, lastFailure: null, claimedAt: null })
+                .where(
+                    and(
+                        eq(subscriberTenantDeletions.id, id),
+                        isNull(subscriberTenantDeletions.closedAt),
+                        isNotNull(subscriberTenantDeletions.halt),
+                    ),
+                )
+                .returning({ id: subscriberTenantDeletions.id });
+            if (resumed.length !== 1) return false;
+            const [before] = await db
+                .select({ resumptions: count() })
+                .from(subscriberTenantDeletionResumptions)
+                .where(eq(subscriberTenantDeletionResumptions.deletionId, id));
+            await db.insert(subscriberTenantDeletionResumptions).values({
+                id: randomUUID(),
+                deletionId: id,
+                position: before?.resumptions ?? 0,
+                resumedAt: at,
+                lossAcceptedReason: accepted?.reason ?? null,
+                commercialAccepted: accepted ? { ...accepted.counts } : null,
+            });
+            return true;
+        });
     }
 
     async close(id: string, at: Date, tx?: TransactionContext): Promise<boolean> {
@@ -297,7 +348,7 @@ export class DrizzleTenantDeletionRepository implements TenantDeletionRecordPort
         return record ?? null;
     }
 
-    /** `rows` with their stores and counts, read in one query each, in the order given. */
+    /** `rows` with their stores, counts and resumptions, read in one query each, in the order given. */
     private async withParts(
         db: DrizzleClient,
         rows: readonly DeletionRow[],
@@ -312,12 +363,17 @@ export class DrizzleTenantDeletionRepository implements TenantDeletionRecordPort
             .select()
             .from(subscriberTenantDeletionCounts)
             .where(inArray(subscriberTenantDeletionCounts.deletionId, ids));
+        const resumptions = await db
+            .select()
+            .from(subscriberTenantDeletionResumptions)
+            .where(inArray(subscriberTenantDeletionResumptions.deletionId, ids));
         return rows.map((row) =>
             toTenantDeletionRecord(
                 canonicalRow(
                     row,
                     stores.filter((store) => store.deletionId === row.id),
                     counts.filter((part) => part.deletionId === row.id),
+                    resumptions.filter((resumption) => resumption.deletionId === row.id),
                 ),
             ),
         );
@@ -329,6 +385,7 @@ function canonicalRow(
     row: DeletionRow,
     stores: readonly (typeof subscriberTenantDeletionStores.$inferSelect)[],
     counts: readonly (typeof subscriberTenantDeletionCounts.$inferSelect)[],
+    resumptions: readonly (typeof subscriberTenantDeletionResumptions.$inferSelect)[],
 ): CanonicalTenantDeletionRow {
     return {
         id: row.id,
@@ -341,6 +398,9 @@ function canonicalRow(
         exportBlockedBySuspension: row.exportBlockedBySuspension,
         heldFrom: row.heldFrom,
         heldBy: row.heldBy,
+        operatorCategory: row.operatorCategory,
+        operatorReason: row.operatorReason,
+        operatorConfirmedAt: row.operatorConfirmedAt,
         commercialBefore: row.commercialBefore,
         commercialAfter: row.commercialAfter,
         startedAt: row.startedAt,
@@ -362,5 +422,13 @@ function canonicalRow(
             count: number,
             labels,
         })),
+        resumptions: resumptions.map(
+            ({ position, resumedAt, lossAcceptedReason, commercialAccepted }) => ({
+                position,
+                resumedAt,
+                lossAcceptedReason,
+                commercialAccepted,
+            }),
+        ),
     };
 }

@@ -19,44 +19,14 @@ import {
     type TenantDeletionHeldBeforeBeginning,
 } from './tenant-deletion-status.js';
 import {
+    OPERATOR_DELETION_REASON_MAX_LENGTH,
     PLATFORM_DELETION_HOLDS,
     type CommercialRecordCounts,
+    type OperatorDeletionCategory,
     type PlatformDeletionHold,
     type TenantDeletionRecord,
 } from './tenant-deletion.types.js';
 import { dayInZone } from './zoned-day.js';
-
-/**
- * The kinds of reason an operator deletes a tenant for: abuse, an order from
- * an authority, the tenant's own request, another legal reason, or that the
- * deletion was due and only the platform held it — which is a reason from the
- * day on and not before (`operatorDeletionCategoryRefusal`).
- */
-export const OPERATOR_DELETION_CATEGORIES = [
-    'abuse',
-    'authority-order',
-    'tenant-request',
-    'other-legal',
-    'due',
-] as const;
-
-/** A kind of reason an operator deletes a tenant for. */
-export type OperatorDeletionCategory = (typeof OPERATOR_DELETION_CATEGORIES)[number];
-
-/** The longest reason an operator writes for deleting a tenant: a sentence or two, not a file. */
-export const OPERATOR_DELETION_REASON_MAX_LENGTH = 500;
-
-/** The operator's own deletion of a tenant, as its record keeps it (`SC-PRIV-029`). */
-export interface TenantDeletionByOperator {
-    readonly category: OperatorDeletionCategory;
-    /**
-     * As the operator wrote it. The platform cannot tell whether it names a
-     * person, so whoever asks for it asks to name none.
-     */
-    readonly reason: string;
-    /** When the operator confirmed the deletion against the day its end announced. */
-    readonly confirmedAt: Date;
-}
 
 /** Why the operator cannot delete a tenant now. */
 export type OperatorDeletionRefusal =
@@ -127,6 +97,21 @@ export function operatorDeletionCategoryRefusal(
     return deletionDayHasCome(at.end, dayInZone(at.now, at.timeZone)) ? null : 'not-due-yet';
 }
 
+/** What keeps an operator's reason from being kept: nothing written, or more than is kept. */
+export type OperatorReasonRefusal = 'empty' | 'too-long';
+
+/**
+ * Why `reason`, written by the operator for a deletion or for a loss they
+ * accept, cannot be kept, or null where it can. Its length is counted in
+ * characters of Unicode as the database counts it, so an emoji is as long in
+ * one as in the other; `.length`, and a validator that skips some characters,
+ * would let through what the database then refuses, or refuse what it takes.
+ */
+export function operatorReasonRefusal(reason: string): OperatorReasonRefusal | null {
+    if (reason.trim() === '') return 'empty';
+    return Array.from(reason).length > OPERATOR_DELETION_REASON_MAX_LENGTH ? 'too-long' : null;
+}
+
 /**
  * A name as a page shows it: no space around it, every run of spaces inside it
  * — a tab and a no-break space among them — as one, and an accent composed one
@@ -148,23 +133,16 @@ export function typedNameMatches(typed: string, name: string): boolean {
     return given !== '' && given === nameAsShown(name);
 }
 
-/** The counts of a deletion its commercial record is held against. */
-export interface TenantDeletionBaselineInput extends Pick<
-    TenantDeletionRecord,
-    'commercialBefore'
-> {
-    /** The loss the operator accepted, with the counts they accepted; null where they accepted none. */
-    readonly lossAccepted: { readonly counts: CommercialRecordCounts } | null;
-}
-
 /**
  * What the subscriber's commercial record is counted against while a deletion
- * goes on (`SC-PRIV-031`): the counts the operator accepted, so that a further
- * loss halts it again, or those before the first store erased where they
- * accepted none. Null where no store has been asked to erase yet.
+ * goes on (`SC-PRIV-031`): the counts the operator accepted last, so that a
+ * further loss halts it again, or those before the first store erased where
+ * they accepted none. A resumption without a loss accepted changes neither.
+ * Null where no store has been asked to erase yet.
  */
 export function commercialBaselineOf(
-    deletion: TenantDeletionBaselineInput,
+    deletion: Pick<TenantDeletionRecord, 'commercialBefore' | 'resumptions'>,
 ): CommercialRecordCounts | null {
-    return deletion.lossAccepted?.counts ?? deletion.commercialBefore;
+    const accepted = deletion.resumptions.flatMap(({ lossAccepted }) => lossAccepted ?? []);
+    return accepted[accepted.length - 1]?.counts ?? deletion.commercialBefore;
 }

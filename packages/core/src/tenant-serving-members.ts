@@ -77,6 +77,7 @@ export const TENANT_SERVING_MEMBERS = {
             'SubscriberTenantDeletion',
             'SubscriberTenantDeletionStore',
             'SubscriberTenantDeletionCount',
+            'SubscriberTenantDeletionResumption',
         ],
     },
     'core.subscriberShrinks': {

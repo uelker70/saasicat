@@ -17,7 +17,9 @@ import type {
     NewTenantDeletionRecord,
     TenantCount,
     TenantDeletionFailure,
+    TenantDeletionByOperator,
     TenantDeletionHeldPastDay,
+    TenantDeletionLossAccepted,
     TenantDeletionRecord,
     TenantDeletionRecordHalt,
     TenantDeletionRecordPort,
@@ -103,6 +105,8 @@ import type {
 } from '@saasicat/core';
 import {
     ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
+    OPERATOR_DELETION_CATEGORIES,
+    operatorReasonRefusal,
     PLATFORM_DELETION_HOLDS,
     contactHeldBy,
     forgottenCustomersOf,
@@ -1380,6 +1384,24 @@ function refuseAHoldTheDatabaseWould(table: string, held: TenantDeletionHeldPast
     }
 }
 
+/** Throws where the checks of a deletion's record refuse `reason`, written by the operator. */
+function refuseAReasonTheDatabaseWould(reason: string): void {
+    const refused = operatorReasonRefusal(reason);
+    if (refused)
+        throw new Error(`subscriber_tenant_deletions: an operator's reason is ${refused}.`);
+}
+
+/** Throws where the checks of a deletion's record refuse the operator's own deletion. */
+function refuseAnOperatorsDeletionTheDatabaseWould(byOperator: TenantDeletionByOperator): void {
+    if (!OPERATOR_DELETION_CATEGORIES.includes(byOperator.category) || !byOperator.confirmedAt) {
+        throw new Error(
+            "subscriber_tenant_deletions: the operator's own deletion names when it was " +
+                `confirmed and one of ${OPERATOR_DELETION_CATEGORIES.join(', ')}.`,
+        );
+    }
+    refuseAReasonTheDatabaseWould(byOperator.reason);
+}
+
 /** Whether an end or announcement stands: not lifted, or pushed by a test without the field. */
 function standing(row: { liftedAt?: Date | null }): boolean {
     return !row.liftedAt;
@@ -1660,7 +1682,8 @@ export class FakeSubscriberShrinkRepository implements SubscriberShrinkRepositor
 /**
  * In-memory `TenantDeletionRecordPort` for tests: one record per tenant, as
  * the unique key holds it in the database, claims that hold until they go
- * stale, and counts and confirmations recorded once. What the commercial
+ * stale and that no halted record takes, and counts and confirmations recorded
+ * once. What the checks of the table refuse is refused here. What the commercial
  * record counts is the test's to say through `commercialRecord`, which may
  * count the test's own in-memory stores; none at all unless it says. A
  * transaction is the caller's, so nothing here rolls back.
@@ -1678,9 +1701,12 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
         if (this.deletions.some((row) => row.tenantId === record.tenantId)) return null;
         const heldPastDay = structuredClone(record.heldPastDay ?? null);
         if (heldPastDay) refuseAHoldTheDatabaseWould('subscriber_tenant_deletions', heldPastDay);
+        const byOperator = structuredClone(record.byOperator ?? null);
+        if (byOperator) refuseAnOperatorsDeletionTheDatabaseWould(byOperator);
         const row: MutableDeletion = {
             ...structuredClone(record),
             heldPastDay,
+            byOperator,
             id: `deletion-${this.nextId++}`,
             stores: record.stores.map(({ store, position }) => ({
                 store,
@@ -1695,6 +1721,7 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
             attempts: 0,
             lastFailure: null,
             halt: null,
+            resumptions: [],
             closedAt: null,
         };
         this.deletions.push(row);
@@ -1716,7 +1743,8 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
 
     async claim(id: string, now: Date, staleBefore: Date): Promise<TenantDeletionRecord | null> {
         const row = this.open(id);
-        if (!row || (row.claimedAt !== null && row.claimedAt >= staleBefore)) return null;
+        if (!row || row.halt !== null) return null;
+        if (row.claimedAt !== null && row.claimedAt >= staleBefore) return null;
         row.claimedAt = now;
         return structuredClone(row);
     }
@@ -1767,7 +1795,30 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
     ): Promise<void> {
         const row = this.deletions.find((candidate) => candidate.id === id);
         if (!row) return;
-        Object.assign(row, { lastFailure: { ...failure }, attempts: row.attempts + 1, halt });
+        Object.assign(row, {
+            lastFailure: { ...failure },
+            attempts: row.attempts + 1,
+            halt: halt ?? row.halt,
+        });
+    }
+
+    async resume(
+        id: string,
+        at: Date,
+        accepted: TenantDeletionLossAccepted | null,
+        _tx?: TransactionContext,
+    ): Promise<boolean> {
+        const row = this.open(id);
+        if (!row || row.halt === null) return false;
+        if (accepted) refuseAReasonTheDatabaseWould(accepted.reason);
+        const resumption = { at, lossAccepted: structuredClone(accepted) };
+        Object.assign(row, {
+            halt: null,
+            lastFailure: null,
+            claimedAt: null,
+            resumptions: [...row.resumptions, resumption],
+        });
+        return true;
     }
 
     async close(id: string, at: Date): Promise<boolean> {

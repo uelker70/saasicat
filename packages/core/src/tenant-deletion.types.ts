@@ -315,6 +315,60 @@ export interface TenantDeletionHeldPastDay {
     readonly by: readonly PlatformDeletionHold[];
 }
 
+/**
+ * The kinds of reason an operator deletes a tenant for: abuse, an order from
+ * an authority, the tenant's own request, another legal reason, or that the
+ * deletion was due and only the platform held it — which is a reason from the
+ * day on and not before (`operatorDeletionCategoryRefusal`).
+ */
+export const OPERATOR_DELETION_CATEGORIES = [
+    'abuse',
+    'authority-order',
+    'tenant-request',
+    'other-legal',
+    'due',
+] as const;
+
+/** A kind of reason an operator deletes a tenant for. */
+export type OperatorDeletionCategory = (typeof OPERATOR_DELETION_CATEGORIES)[number];
+
+/**
+ * The longest reason an operator writes for deleting a tenant, or for accepting
+ * a loss: a sentence or two, not a file. Counted in characters of Unicode
+ * (`operatorReasonRefusal`).
+ */
+export const OPERATOR_DELETION_REASON_MAX_LENGTH = 500;
+
+/** The operator's own deletion of a tenant, as its record keeps it (`SC-PRIV-029`). */
+export interface TenantDeletionByOperator {
+    readonly category: OperatorDeletionCategory;
+    /**
+     * As the operator wrote it. The platform cannot tell whether it names a
+     * person, so whoever asks for it asks to name none.
+     */
+    readonly reason: string;
+    /** When the operator confirmed the deletion against the day its end announced. */
+    readonly confirmedAt: Date;
+}
+
+/**
+ * The loss of part of the subscriber's commercial record that the operator
+ * accepted, so that the deletion goes on (`SC-PRIV-031`).
+ */
+export interface TenantDeletionLossAccepted {
+    /** As the operator wrote it, under the same bound as the reason of a deletion. */
+    readonly reason: string;
+    /** The commercial record as it stood when they accepted it. */
+    readonly counts: CommercialRecordCounts;
+}
+
+/** The operator's word after a halt, on which the deletion went on (`SC-PRIV-031`). */
+export interface TenantDeletionResumption {
+    readonly at: Date;
+    /** The loss they accepted with it; null where the commercial record was whole again. */
+    readonly lossAccepted: TenantDeletionLossAccepted | null;
+}
+
 /** A halt a deletion record keeps. */
 export type TenantDeletionRecordHalt = Extract<TenantDeletionHalt, 'commercial-record-lost'>;
 
@@ -394,6 +448,8 @@ export interface TenantDeletionRecord {
      * found it on or after that day; null where nothing did.
      */
     readonly heldPastDay: TenantDeletionHeldPastDay | null;
+    /** The operator's own deletion, before its day or held past it; null where a run began it. */
+    readonly byOperator: TenantDeletionByOperator | null;
     /**
      * What the tenant was told to keep itself, as the deletion began, by
      * category, the keys compared character by character rather than by a
@@ -415,6 +471,12 @@ export interface TenantDeletionRecord {
     readonly lastFailure: TenantDeletionFailure | null;
     /** Why it does not go on until somebody acts; null while it may. */
     readonly halt: TenantDeletionRecordHalt | null;
+    /**
+     * Each time the operator resumed it after a halt, the oldest first. None
+     * replaces another: every loss accepted stays with the reason written for
+     * it, for whoever has to show why part of the commercial record is gone.
+     */
+    readonly resumptions: readonly TenantDeletionResumption[];
     /** When every store had confirmed and the record was closed; null until then. */
     readonly closedAt: Date | null;
     /** The stores in the order they are erased in. */
@@ -436,5 +498,7 @@ export type NewTenantDeletionRecord = Pick<
 > & {
     /** What held the deletion past its day; left out where nothing did. */
     readonly heldPastDay?: TenantDeletionHeldPastDay | null;
+    /** The operator's own deletion; left out where a run begins it. */
+    readonly byOperator?: TenantDeletionByOperator | null;
     readonly stores: readonly { readonly store: string; readonly position: number }[];
 };

@@ -1253,6 +1253,9 @@ CREATE TABLE "subscriber_tenant_deletions" (
     "exportBlockedBySuspension" BOOLEAN NOT NULL,
     "heldFrom" TIMESTAMP(3),
     "heldBy" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "operatorCategory" TEXT,
+    "operatorReason" TEXT,
+    "operatorConfirmedAt" TIMESTAMP(3),
     "commercialBefore" JSONB,
     "commercialAfter" JSONB,
     "startedAt" TIMESTAMP(3) NOT NULL,
@@ -1289,6 +1292,18 @@ CREATE TABLE "subscriber_tenant_deletion_counts" (
     "labels" JSONB,
 
     CONSTRAINT "subscriber_tenant_deletion_counts_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "subscriber_tenant_deletion_resumptions" (
+    "id" TEXT NOT NULL,
+    "deletionId" TEXT NOT NULL,
+    "position" INTEGER NOT NULL,
+    "resumedAt" TIMESTAMP(3) NOT NULL,
+    "lossAcceptedReason" TEXT,
+    "commercialAccepted" JSONB,
+
+    CONSTRAINT "subscriber_tenant_deletion_resumptions_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1745,6 +1760,9 @@ CREATE UNIQUE INDEX "subscriber_tenant_deletion_stores_deletionId_position_key" 
 CREATE UNIQUE INDEX "subscriber_tenant_deletion_counts_deletionId_kind_store_cat_key" ON "subscriber_tenant_deletion_counts"("deletionId", "kind", "store", "category");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "subscriber_tenant_deletion_resumptions_deletionId_position_key" ON "subscriber_tenant_deletion_resumptions"("deletionId", "position");
+
+-- CreateIndex
 CREATE INDEX "subscriber_shrinks_subscriberId_idx" ON "subscriber_shrinks"("subscriberId");
 
 -- AddForeignKey
@@ -1947,6 +1965,9 @@ ALTER TABLE "subscriber_tenant_deletion_stores" ADD CONSTRAINT "subscriber_tenan
 
 -- AddForeignKey
 ALTER TABLE "subscriber_tenant_deletion_counts" ADD CONSTRAINT "subscriber_tenant_deletion_counts_deletionId_fkey" FOREIGN KEY ("deletionId") REFERENCES "subscriber_tenant_deletions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "subscriber_tenant_deletion_resumptions" ADD CONSTRAINT "subscriber_tenant_deletion_resumptions_deletionId_fkey" FOREIGN KEY ("deletionId") REFERENCES "subscriber_tenant_deletions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "subscriber_shrinks" ADD CONSTRAINT "subscriber_shrinks_subscriberId_fkey" FOREIGN KEY ("subscriberId") REFERENCES "subscribers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2214,6 +2235,29 @@ ALTER TABLE subscriber_tenant_deletions
     ADD CONSTRAINT subscriber_tenant_deletions_held_by_the_platform
     CHECK ("heldBy" <@ ARRAY['pilot', 'suspended']::TEXT[]);
 
+-- The operator's own deletion is a kind of reason, the reason and the moment it
+-- was confirmed, together or not at all. `char_length` counts characters of
+-- Unicode, as the platform counts the reason before it writes it.
+ALTER TABLE subscriber_tenant_deletions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_operator_is_whole;
+ALTER TABLE subscriber_tenant_deletions
+    ADD CONSTRAINT subscriber_tenant_deletions_operator_is_whole
+    CHECK (("operatorCategory" IS NULL) = ("operatorReason" IS NULL)
+        AND ("operatorCategory" IS NULL) = ("operatorConfirmedAt" IS NULL));
+
+ALTER TABLE subscriber_tenant_deletions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_known_operator_category;
+ALTER TABLE subscriber_tenant_deletions
+    ADD CONSTRAINT subscriber_tenant_deletions_known_operator_category
+    CHECK ("operatorCategory"
+        IN ('abuse', 'authority-order', 'tenant-request', 'other-legal', 'due'));
+
+ALTER TABLE subscriber_tenant_deletions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_operator_reason_is_written;
+ALTER TABLE subscriber_tenant_deletions
+    ADD CONSTRAINT subscriber_tenant_deletions_operator_reason_is_written
+    CHECK (btrim("operatorReason", E' \t\n\r') <> '' AND char_length("operatorReason") <= 500);
+
 -- A store takes its place in the order of a deletion from 0.
 ALTER TABLE subscriber_tenant_deletion_stores
     DROP CONSTRAINT IF EXISTS subscriber_tenant_deletion_stores_position_is_a_place;
@@ -2251,6 +2295,29 @@ ALTER TABLE subscriber_tenant_deletion_counts
 -- kept rows as two different values.
 CREATE UNIQUE INDEX IF NOT EXISTS subscriber_tenant_deletion_counts_kept_once_per_category
     ON subscriber_tenant_deletion_counts ("deletionId", "category") WHERE "kind" = 'kept';
+
+-- The operator's resumptions of a deletion take their places from 0. A loss of
+-- the commercial record accepted with one is a reason and the counts accepted,
+-- together or not at all.
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletion_resumptions_position_is_a_place;
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    ADD CONSTRAINT subscriber_tenant_deletion_resumptions_position_is_a_place
+    CHECK ("position" >= 0);
+
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletion_resumptions_loss_accepted_is_whole;
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    ADD CONSTRAINT subscriber_tenant_deletion_resumptions_loss_accepted_is_whole
+    CHECK (("lossAcceptedReason" IS NULL)
+        = (COALESCE(jsonb_typeof("commercialAccepted"), 'null') <> 'object'));
+
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletion_resumptions_loss_reason_is_written;
+ALTER TABLE subscriber_tenant_deletion_resumptions
+    ADD CONSTRAINT subscriber_tenant_deletion_resumptions_loss_reason_is_written
+    CHECK (btrim("lossAcceptedReason", E' \t\n\r') <> ''
+        AND char_length("lossAcceptedReason") <= 500);
 
 -- A subscriber has at most ONE reduction that is open: of two runs that find
 -- the same subscriber due, one begins and the other's insert meets it. A closed
