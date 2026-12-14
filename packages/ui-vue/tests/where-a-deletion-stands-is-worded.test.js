@@ -69,6 +69,7 @@ const DIFFERS = { reason: 'installation-differs', expected: 'ahp-prod', marked: 
 const NO_SUBSCRIBER = { reason: 'no-subscriber' };
 const CONTRACT = { reason: 'contract-runs-past-end' };
 const PILOT = { reason: 'pilot' };
+const PILOT_UNKNOWN = { reason: 'pilot-unknown' };
 const SUSPENDED = { reason: 'suspended' };
 
 const UNMARKED_EN =
@@ -285,15 +286,21 @@ describe('every reason that holds a deletion, with what it names', () => {
         assert.deepEqual(wording.reasons, [UNMARKED_EN, NO_SUBSCRIBER_EN, CONTRACT_EN]);
     });
 
-    test('a pilot and a suspension are each one sentence, in both languages', () => {
-        const held = { kind: 'halted', deletesOn: DAY, heldBy: [PILOT, SUSPENDED] };
+    test('a pilot, a suspension, and that a pilot cannot be told are each one sentence, in both languages', () => {
+        const held = {
+            kind: 'halted',
+            deletesOn: DAY,
+            heldBy: [PILOT, PILOT_UNKNOWN, SUSPENDED],
+        };
 
         assert.deepEqual(tenantDeletionWording(deletionOf(held), EN, WRITE).reasons, [
             "The tenant's subscription is a pilot.",
+            "Whether the tenant's subscription is a pilot is not known; the server log says why.",
             'The tenant is suspended.',
         ]);
         assert.deepEqual(tenantDeletionWording(deletionOf(held), DE, WRITE).reasons, [
             'Das Abonnement des Mandanten ist ein Pilot.',
+            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund.',
             'Der Mandant ist gesperrt.',
         ]);
     });

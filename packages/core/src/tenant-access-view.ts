@@ -9,9 +9,10 @@
 // still read and the day its data is deleted on (`SC-CANC-037`), and whether
 // that day has come: until the deletion runs the data is still there, and a
 // tenant read-only past the day is not to be told it can read only until a day
-// gone by. While the platform holds the deletion, for a pilot or a suspension
-// (`SC-PRIV-030`), they are told that it is held and neither day: it would be
-// a day that does not come. Whether they can take the tenant's export, and
+// gone by. While the platform holds the deletion, for a pilot or a suspension or
+// because it cannot tell whether the subscription is a pilot (`SC-PRIV-030`),
+// they are told that it is held and neither day: it would be a day that does
+// not come. Whether they can take the tenant's export, and
 // who delivers it, is said to the tenant's administrator alone
 // (`SC-PRIV-020`); whether they can come back with a new subscription, to
 // whoever may take one out, by the rule the route that takes it out refuses
@@ -63,9 +64,9 @@ export interface TenantAccessReasonView {
     deletionDue: boolean | null;
     /**
      * Whether the platform holds the tenant's deletion, for an ended
-     * subscription: it is a pilot, or the tenant is suspended, and the deletion
-     * has not begun (`SC-PRIV-030`). While it does, no day is named. `null` for
-     * every other kind.
+     * subscription: it is a pilot or may be one, or the tenant is suspended,
+     * and the deletion has not begun (`SC-PRIV-030`). While it does, no day is
+     * named. `null` for every other kind.
      */
     deletionHeld: boolean | null;
 }
@@ -146,11 +147,12 @@ export interface TenantAccessViewOptions {
      */
     deletionDays?: ReadonlyMap<string, CalendarDay>;
     /**
-     * Which of the ended subscriptions the reasons name are pilots, by
-     * subscription id: read only where an `ended` reason is open. One absent
-     * from it is none. A suspension is read from the reasons themselves.
+     * Whether each ended subscription the reasons name is a pilot, by
+     * subscription id: read only where an `ended` reason is open. Of one that
+     * is null or absent it is not known, and no day is told of it. A suspension
+     * is read from the reasons themselves.
      */
-    pilotSubscriptions?: ReadonlySet<string>;
+    pilotSubscriptions?: ReadonlyMap<string, boolean | null>;
     /**
      * Whether the installation can deliver the tenant's export: the
      * application wired its port, or declared that it delivers the export
@@ -238,7 +240,9 @@ function platformHoldsDeletion(
 ): boolean {
     if (access.state === 'deleting') return false;
     const isPilot =
-        ended.reference !== null && options.pilotSubscriptions?.has(ended.reference) === true;
+        ended.reference === null
+            ? null
+            : (options.pilotSubscriptions?.get(ended.reference) ?? null);
     const suspended = access.holds.some((hold) => hold.kind === 'suspended');
     return deletionHeldByThePlatform({ isPilot, suspended }).length > 0;
 }

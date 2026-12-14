@@ -27,14 +27,7 @@ import {
 import { partiesNamed } from './contract-parties.js';
 import { THIS_INSTALLATION } from './installation-mark.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
-import {
-    ENDED_AT,
-    TransactionalHolds,
-    ZONE,
-    aDatabase,
-    endedAt,
-    setUp,
-} from './tenant-deletion.js';
+import { ENDED_AT, LockingHolds, ZONE, aDatabase, endedAt, setUp } from './tenant-deletion.js';
 
 export const TENANT = 'tenant-1';
 export const SUBSCRIPTION = `subscription-${TENANT}`;
@@ -280,39 +273,6 @@ class TransactionalContracts extends FakeSubscriptionContractRepository {
         const created = await super.create(data);
         tx?.undo.push(() => this.byId.delete(created.id));
         return created;
-    }
-}
-
-/**
- * Reasons whose `lockOpen` holds the reason until the transaction that took it
- * ends, as `FOR UPDATE` does: a second transaction asking for it waits, and
- * `waiting` counts the ones that do.
- */
-class LockingHolds extends TransactionalHolds {
-    locks = new Map();
-    waiting = 0;
-
-    // What was read stays as it was read, as a database's answer does: a reason
-    // lifted after it is still open in it.
-    async listOpen(tenantId) {
-        return (await super.listOpen(tenantId)).map((hold) => ({ ...hold }));
-    }
-
-    async lockOpen(id, tx) {
-        const before = this.locks.get(id) ?? Promise.resolve();
-        let release;
-        const mine = new Promise((resolve) => {
-            release = resolve;
-        });
-        this.locks.set(
-            id,
-            before.then(() => mine),
-        );
-        tx.release.push(release);
-        this.waiting += 1;
-        await before;
-        this.waiting -= 1;
-        return super.lockOpen(id, tx);
     }
 }
 

@@ -16,6 +16,7 @@ import {
     type RlsBypassPort,
     type SubscriptionEnd,
     type SubscriptionEndPort,
+    type SubscriptionUsagePort,
     type TenantExportDeliverer,
     type TenantExportDownload,
     downloadBelongsToEnd,
@@ -33,6 +34,7 @@ import type {
     TenantAccessService,
 } from '../tenant-access/tenant-access.service.js';
 import { lastEndOf } from './deciding-end.js';
+import { PilotReader } from './deletion/pilots-among-ends.js';
 
 /** The audit log's key for one download of a tenant's export. */
 const TENANT_EXPORT_DOWNLOAD_ACTION = 'TENANT_EXPORT_DOWNLOAD';
@@ -61,9 +63,11 @@ export function isRecordableFile(size: unknown, mediaType: unknown): boolean {
 
 export class TenantExportDownloads implements EndedSubscriptionSource {
     private readonly logger = new Logger(TenantExportDownloads.name);
+    private readonly pilots: PilotReader;
 
     constructor(
         private readonly ends: SubscriptionEndPort,
+        subscriptions: Pick<SubscriptionUsagePort, 'listByIds'>,
         // Absent only where tenant billing is wired by hand without
         // `SaaSiCatModule`: nothing records the `ended` reason then, so the
         // export is never offered.
@@ -73,7 +77,9 @@ export class TenantExportDownloads implements EndedSubscriptionSource {
         // download is recorded beside the end alone.
         private readonly audit: AdminAuditService | null,
         readonly exportDeliveredBy: TenantExportDeliverer,
-    ) {}
+    ) {
+        this.pilots = new PilotReader(subscriptions, this.logger);
+    }
 
     /**
      * Read in the frame the caller runs in and held to `tenantId`: the
@@ -85,6 +91,23 @@ export class TenantExportDownloads implements EndedSubscriptionSource {
         if (subscriptionIds.length === 0) return [];
         const ends = await this.ends.listFor(subscriptionIds);
         return ends.filter((end) => end.tenantId === tenantId);
+    }
+
+    /**
+     * Read in the frame the caller runs in, as `endsOf` is. A subscription that
+     * is another tenant's is not known to be one, as one not found is not.
+     */
+    async pilotsOf(
+        tenantId: string,
+        subscriptionIds: readonly string[],
+    ): Promise<ReadonlyMap<string, boolean | null>> {
+        return this.pilots.among(
+            subscriptionIds.map((subscriptionId) => ({
+                id: subscriptionId,
+                tenantId,
+                subscriptionId,
+            })),
+        );
     }
 
     /**

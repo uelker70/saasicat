@@ -13,10 +13,10 @@
 import type { InstallationMarkVerdict } from './installation-mark.types.js';
 import type { SubscriptionEnd } from './subscription-end.types.js';
 import {
-    PLATFORM_DELETION_HOLDS,
     commercialRecordLost,
     type CommercialRecordCounts,
     type PlatformDeletionHold,
+    type PlatformDeletionHoldReason,
     type TenantDeletionFailure,
     type TenantDeletionHalt,
     type TenantDeletionRecord,
@@ -52,8 +52,12 @@ export interface DeletionHoldInputs {
     readonly hasSubscriber: boolean;
     /** Whether a contract of the tenant runs past the end (`SC-PRIV-026`). */
     readonly contractRunsPastEnd: boolean;
-    /** Whether the subscription that ended is a pilot (`SC-PRIV-030`). */
-    readonly isPilot: boolean;
+    /**
+     * Whether the subscription that ended is a pilot (`SC-PRIV-030`); null
+     * where that cannot be told, because the application does not answer for
+     * the subscription or no longer has it.
+     */
+    readonly isPilot: boolean | null;
     /** Whether a suspension of the tenant is open (`SC-PRIV-030`). */
     readonly suspended: boolean;
 }
@@ -74,6 +78,7 @@ export type TenantDeletionHaltReason =
     | { readonly reason: Extract<TenantDeletionHalt, 'no-subscriber'> }
     | { readonly reason: Extract<TenantDeletionHalt, 'contract-runs-past-end'> }
     | { readonly reason: Extract<TenantDeletionHalt, 'pilot'> }
+    | { readonly reason: Extract<TenantDeletionHalt, 'pilot-unknown'> }
     | { readonly reason: Extract<TenantDeletionHalt, 'suspended'> }
     | {
           readonly reason: Extract<TenantDeletionHalt, 'commercial-record-lost'>;
@@ -118,18 +123,28 @@ export function deletionHeldByTheMark(
 
 /**
  * What the platform itself holds a deletion for that has not begun
- * (`SC-PRIV-030`); empty where nothing does. The run, the operator's page and
- * the tenant's own view ask here, so that no tenant is told a deletion day the
- * run does not keep to.
+ * (`SC-PRIV-030`); empty where nothing does. The run, the reminders, the
+ * operator's page and the tenant's own view ask here, so that no tenant is told
+ * a deletion day the run does not keep to.
  */
 export function deletionHeldByThePlatform(
     inputs: Pick<DeletionHoldInputs, 'isPilot' | 'suspended'>,
-): PlatformDeletionHold[] {
-    const holding: Readonly<Record<PlatformDeletionHold, boolean>> = {
-        pilot: inputs.isPilot,
-        suspended: inputs.suspended,
-    };
-    return PLATFORM_DELETION_HOLDS.filter((hold) => holding[hold]);
+): PlatformDeletionHoldReason[] {
+    const reasons: PlatformDeletionHoldReason[] = [];
+    if (inputs.isPilot === null) reasons.push('pilot-unknown');
+    else if (inputs.isPilot) reasons.push('pilot');
+    if (inputs.suspended) reasons.push('suspended');
+    return reasons;
+}
+
+/**
+ * Whether `reason` is a hold the platform found, which is kept with the end and
+ * in the record of the deletion, rather than that it could not tell.
+ */
+export function isPlatformDeletionHold(
+    reason: PlatformDeletionHoldReason,
+): reason is PlatformDeletionHold {
+    return reason !== 'pilot-unknown';
 }
 
 /**

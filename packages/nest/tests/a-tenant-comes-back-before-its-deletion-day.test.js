@@ -52,7 +52,7 @@ import {
     incompleteAddressRefusal,
     unsupportedTaxCase,
 } from './helpers/tax-adapter.js';
-import { RUN, contracted } from './helpers/tenant-deletion.js';
+import { RUN, SubscriptionsOfTheEnds, contracted } from './helpers/tenant-deletion.js';
 
 /** STANDARD, monthly, at the version its preview showed. */
 const STANDARD_MONTHLY = { plan: 'STANDARD', billingCycle: 'MONTHLY', planVersionId: V3.id };
@@ -690,6 +690,7 @@ describe('after it came back', () => {
                     mediaType: 'application/zip',
                 }),
             },
+            new SubscriptionsOfTheEnds(tenant.ends),
             accessOver(tenant),
         );
 

@@ -119,6 +119,9 @@ const endedSubscriptions = {
             deletesOn: end.deletesOn,
             downloads: [],
         })),
+    // A subscription the policy does not show is not known to be none.
+    pilotsOf: async (tenantId, subscriptionIds) =>
+        new Map(subscriptionIds.map((id) => [id, visibleTo(tenantId) ? false : null])),
 };
 
 /** The invoices as the policy shows them: one, unpaid, of the read-only tenant. */

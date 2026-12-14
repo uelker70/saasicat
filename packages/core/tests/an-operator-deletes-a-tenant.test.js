@@ -49,6 +49,7 @@ const REFUSING_HOLDS = [
 /** The holds the platform keeps itself, alone and together. */
 const PLATFORM_HOLDS = [
     { name: 'a pilot', holds: { isPilot: true } },
+    { name: 'a tenant that may be a pilot', holds: { isPilot: null } },
     { name: 'a suspended tenant', holds: { suspended: true } },
     { name: 'a suspended pilot', holds: { isPilot: true, suspended: true } },
 ];

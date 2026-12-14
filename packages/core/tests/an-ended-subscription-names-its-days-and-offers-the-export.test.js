@@ -36,6 +36,7 @@ const ADMINISTRATOR = {
     isTenantAdministrator: true,
     exportWired: true,
     deletionDays: DAYS,
+    pilotSubscriptions: new Map([['sub-1', false]]),
 };
 
 // @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
@@ -133,7 +134,7 @@ describe('an ended subscription names its days to every user', () => {
 
 // @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe('while the platform holds the deletion, its users are told neither day', () => {
-    const PILOT = { ...ADMINISTRATOR, pilotSubscriptions: new Set(['sub-1']) };
+    const PILOT = { ...ADMINISTRATOR, pilotSubscriptions: new Map([['sub-1', true]]) };
     /** What the ended reason says of the deletion. */
     const toldOf = (holds, options) => {
         const { readOnlyUntil, deletesOn, deletionDue, deletionHeld } = tenantAccessViewOf(
@@ -168,9 +169,25 @@ describe('while the platform holds the deletion, its users are told neither day'
     });
 
     test('another subscription being a pilot holds nothing', () => {
-        const options = { ...ADMINISTRATOR, pilotSubscriptions: new Set(['sub-2']) };
+        const options = {
+            ...ADMINISTRATOR,
+            pilotSubscriptions: new Map([
+                ['sub-1', false],
+                ['sub-2', true],
+            ]),
+        };
         assert.deepEqual(toldOf([ENDED()], options), ITS_DAYS);
     });
+
+    for (const [what, pilotSubscriptions] of [
+        ['could not be told', new Map([['sub-1', null]])],
+        ['was answered for another subscription alone', new Map([['sub-2', false]])],
+        ['was not asked', undefined],
+    ]) {
+        test(`where whether it is a pilot ${what}: held, and no day`, () => {
+            assert.deepEqual(toldOf([ENDED()], { ...ADMINISTRATOR, pilotSubscriptions }), NO_DAY);
+        });
+    }
 
     test('a pilot whose end is not recorded yet is held as well', () => {
         assert.deepEqual(toldOf([ENDED()], { ...PILOT, deletionDays: new Map() }), NO_DAY);
@@ -200,7 +217,7 @@ describe('the export is offered to the administrator only where the route serves
     });
 
     test('to the administrator of a pilot, who is told no day: offered once its end is recorded', () => {
-        const pilot = { ...ADMINISTRATOR, pilotSubscriptions: new Set(['sub-1']) };
+        const pilot = { ...ADMINISTRATOR, pilotSubscriptions: new Map([['sub-1', true]]) };
         const offeredOf = (options) =>
             tenantAccessViewOf(tenantAccessOf([ENDED()]), options).mayExport;
         assert.equal(offeredOf(pilot), true);

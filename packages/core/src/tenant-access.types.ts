@@ -115,6 +115,15 @@ export function tenantsBeingDeleted(holds: readonly TenantAccessHold[]): Readonl
     );
 }
 
+/** The tenants among `holds` the operator has suspended: those with an open `suspended` reason. */
+export function tenantsSuspended(holds: readonly TenantAccessHold[]): ReadonlySet<string> {
+    return new Set(
+        holds
+            .filter((hold) => hold.kind === 'suspended' && hold.liftedAt === null)
+            .map((hold) => hold.tenantId),
+    );
+}
+
 /** `holds` in the order they began to hold, the oldest first. */
 export function holdsOldestFirst(holds: readonly TenantAccessHold[]): TenantAccessHold[] {
     return [...holds].sort((a, b) => a.since.getTime() - b.since.getTime());

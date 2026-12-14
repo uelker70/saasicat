@@ -739,6 +739,8 @@ _Tested by:_
           on record
         - where a day was told, changes nothing and answers that day, though the page sent › the day
           counted now
+    - a pilot that cancels
+        - is told the day as every tenant is: by the account, the answer and the record
 - `packages/nest/tests/a-trial-that-ran-out-is-ended-by-the-application.test.js`
     - a trial that ran out, ended by the application
         - a trial its tenant cancelled, and was told a day for, ends with that day
@@ -782,7 +784,7 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-CANC-038 — A tenant is reminded before its data is deleted
 
-🟡 _(Decided, not yet delivered.)_ 🔒 By email to the tenant's administrators, who can take the export
+🟢 🔒 By email to the tenant's administrators, who can take the export
 (`SC-PRIV-024`), at each lead time `config/saas.yaml` names in days before the deletion date
 (`SC-CANC-027`). Lead times that have already passed when the subscription ends are covered by one
 reminder sent at once rather than skipped, so a period shorter than a lead time still gives notice,
@@ -846,6 +848,13 @@ _Tested by:_
         - a tenant whose contract runs past the end that decides it is reminded of nothing; one
           without such a contract is
         - without the reasons kept, no end holds its tenant, none is deleted, and none is reminded
+    - a deletion the platform holds
+        - ${what}: none on its lead time's day, nothing on record, and the next run after it sends
+          the one due
+        - ${what} past a lead time, gone after the next: only the one due then is sent
+        - of one tenant alone holds up no reminder of another, the pilots read in one go
+        - for one tenant the application cannot answer for, reminds the others, and the log says so
+          without its message
     - a reminder another run still holds
         - holds back the smaller lead time, so no second e-mail goes out alongside it
         - once delivered, covers what it covers, and the smaller lead time goes by the next run
@@ -877,7 +886,8 @@ _Tested by:_
           what its tenant keeps, through the port and into the record named
         - the run that records the ends reminds after them; without it, the reminders are there for
           the application to call
-        - a suspended tenant is reminded all the same: a suspension does not stop its deletion
+        - a tenant the operator suspended, and a pilot, are reminded of nothing, and one beside them
+          is
         - is left alone by the version notice run, which sweeps every other kind's notices left
           undelivered
     - a reminder left undelivered, in the record the invoice collections tell from
@@ -1133,7 +1143,7 @@ _Source:_ #337 (decided 2026-11-12)
 
 ### SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Once the end of a subscription is recorded (`SC-CANC-027`),
+🟢 🔒 Once the end of a subscription is recorded (`SC-CANC-027`),
 every user of its tenant reads, beside the reason that holds the tenant back (`SC-ADM-054`), the
 last day the tenant can still read on and the day its data is deleted on, in the installation's
 days. The operator's page for the tenant names the deletion day beside the same reason
@@ -1167,6 +1177,7 @@ _Tested by:_
         - a suspended tenant: held, and no day
         - a tenant held by neither, also beside an unpaid invoice: its days, and not held
         - another subscription being a pilot holds nothing
+        - where whether it is a pilot ${what}: held, and no day
         - a pilot whose end is not recorded yet is held as well
         - once the deletion has begun, neither a pilot nor a suspension holds it
         - every other reason says nothing of it
@@ -1182,6 +1193,11 @@ _Tested by:_
         - the ends are read once, whatever the number of reasons
         - and not at all where no subscription ended
         - a tenant's own users read the ends within its own scope
+    - while the platform holds the deletion
+        - of ${what}: no user is told a day, on either read, and the operator still reads it
+        - of none of them: the days, and that nothing holds it
+        - that its subscription cannot be read is said once a day, with the code and not the message
+        - the subscription is read once, and not at all where none ended
     - the operator's page names the day and every download of the export
         - the deletion day, and every download with its moment and who took it, the oldest first
         - none taken yet is an empty list, not an absent one

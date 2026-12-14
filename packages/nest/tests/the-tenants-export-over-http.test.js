@@ -21,9 +21,11 @@ import {
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
 } from '../dist/testing/index.js';
+import { SubscriptionsOfTheEnds } from './helpers/tenant-deletion.js';
 
 const TENANT_AUTH_GUARDS = Symbol.for('saasicat/nest/TenantAuthGuards');
 const SUBSCRIPTION_END_PORT = Symbol.for('saasicat/nest/SubscriptionEndPort');
+const SUBSCRIPTION_USAGE_PORT = Symbol.for('saasicat/nest/SubscriptionUsagePort');
 const TENANT_DATA_EXPORT_PORT = Symbol.for('saasicat/nest/TenantDataExportPort');
 
 const ENDED = new Date('2026-11-30T23:00:00.000Z');
@@ -88,6 +90,10 @@ function appModule(holds, ends, port) {
                 },
                 { provide: SUBSCRIPTION_END_PORT, useValue: ends },
                 { provide: TENANT_DATA_EXPORT_PORT, useValue: port },
+                {
+                    provide: SUBSCRIPTION_USAGE_PORT,
+                    useValue: new SubscriptionsOfTheEnds(ends),
+                },
                 TenantDataExportService,
             ],
             controllers: [TenantDataExportController],

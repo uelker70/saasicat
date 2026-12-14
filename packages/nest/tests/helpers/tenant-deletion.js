@@ -57,7 +57,7 @@ function keepFieldsForUndo(tx, rows, touches, fields) {
  * each write its own rows and columns: a reason written beside the
  * transaction stays written.
  */
-export class TransactionalHolds extends FakeTenantAccessHoldRepository {
+class TransactionalHolds extends FakeTenantAccessHoldRepository {
     async record(hold, tx) {
         const recorded = await super.record(hold);
         if (tx && recorded) {
@@ -83,6 +83,39 @@ export class TransactionalHolds extends FakeTenantAccessHoldRepository {
     async forgetNotes(tenantId, tx) {
         keepFieldsForUndo(tx, this.holds, (row) => row.tenantId === tenantId, ['note']);
         return super.forgetNotes(tenantId);
+    }
+}
+
+/**
+ * Reasons whose `lockOpen` holds the reason until the transaction that took it
+ * ends, as `FOR UPDATE` does: a second transaction asking for it waits, and
+ * `waiting` counts the ones that do.
+ */
+export class LockingHolds extends TransactionalHolds {
+    locks = new Map();
+    waiting = 0;
+
+    // What was read stays as it was read, as a database's answer does: a reason
+    // lifted after it is still open in it.
+    async listOpen(tenantId, tx) {
+        return (await super.listOpen(tenantId, tx)).map((hold) => ({ ...hold }));
+    }
+
+    async lockOpen(id, tx) {
+        const before = this.locks.get(id) ?? Promise.resolve();
+        let release;
+        const mine = new Promise((resolve) => {
+            release = resolve;
+        });
+        this.locks.set(
+            id,
+            before.then(() => mine),
+        );
+        tx.release.push(release);
+        this.waiting += 1;
+        await before;
+        this.waiting -= 1;
+        return super.lockOpen(id, tx);
     }
 }
 
@@ -262,7 +295,7 @@ export function aSubscriberForEveryTenant() {
  * every end `ends` keeps, of the tenant the end names, and a pilot where
  * `pilots` names it. `reads` keeps the ids of each read.
  */
-class SubscriptionsOfTheEnds {
+export class SubscriptionsOfTheEnds {
     pilots = new Set();
     reads = [];
 
@@ -360,6 +393,7 @@ export function aReaderOf(run, subscribers = run.subscribers) {
         run.notices,
         new InstallationMarkService(run.marks, THIS_INSTALLATION, null),
         ZONE,
+        run.subscriptions,
         run.holds,
         run.contracts,
     );

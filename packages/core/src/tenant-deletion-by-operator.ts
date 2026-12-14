@@ -9,7 +9,9 @@
 // unmarked database, a missing subscriber and a contract running past the end
 // are each a fault to put right first, and deleting past one would erase the
 // wrong tenant or leave its deletion without a record. A pilot or a suspension
-// is no fault but the operator's own doing, so it refuses nothing.
+// is no fault but the operator's own doing, so it refuses nothing; nor does it
+// where whether the subscription is a pilot cannot be told, since the operator
+// may delete the tenant either way.
 
 import type { SubscriptionEnd } from './subscription-end.types.js';
 import {
@@ -23,7 +25,7 @@ import {
     PLATFORM_DELETION_HOLDS,
     type CommercialRecordCounts,
     type OperatorDeletionCategory,
-    type PlatformDeletionHold,
+    type PlatformDeletionHoldReason,
     type TenantDeletionRecord,
 } from './tenant-deletion.types.js';
 import { dayInZone } from './zoned-day.js';
@@ -35,7 +37,7 @@ export type OperatorDeletionRefusal =
     /** No end of its subscription is recorded, so no deletion day was announced. */
     | 'no-end'
     /** What holds the run and the operator alike. */
-    | Exclude<TenantDeletionHeldBeforeBeginning['reason'], PlatformDeletionHold>
+    | Exclude<TenantDeletionHeldBeforeBeginning['reason'], PlatformDeletionHoldReason>
     /** Its day has come and nothing holds it: the next run deletes it. */
     | 'not-early';
 
@@ -51,10 +53,10 @@ export interface OperatorDeletionInput {
     readonly timeZone: string;
 }
 
-function isPlatformHold(
+function holdsForThePlatform(
     reason: TenantDeletionHeldBeforeBeginning['reason'],
-): reason is PlatformDeletionHold {
-    return PLATFORM_DELETION_HOLDS.some((hold) => hold === reason);
+): reason is PlatformDeletionHoldReason {
+    return reason === 'pilot-unknown' || PLATFORM_DELETION_HOLDS.some((hold) => hold === reason);
 }
 
 /**
@@ -68,7 +70,7 @@ export function operatorDeletionRefusal(
     if (!input.end) return 'no-end';
     const heldBy = deletionHeldBy(input.holds);
     for (const { reason } of heldBy) {
-        if (!isPlatformHold(reason)) return reason;
+        if (!holdsForThePlatform(reason)) return reason;
     }
     // Only the platform's own holds are left here.
     const heldByThePlatform = heldBy.length > 0;

@@ -88,6 +88,54 @@ async function endedWithItsTrail(run) {
     return end;
 }
 
+/** Suspends `tenantId` as the operator does. */
+const suspended = (run, tenantId) =>
+    run.holds.record({
+        tenantId,
+        kind: 'suspended',
+        reference: null,
+        note: 'chargeback by Anna',
+        since: ENDED_AT,
+        recordedBy: 'web:ops@example.com:s1',
+    });
+
+/** What the application answers where its database is away. */
+const unreadable = async () => {
+    throw Object.assign(new Error('for Anna Weber'), { code: 'ECONNRESET' });
+};
+
+/** What the platform holds a deletion for, and how each comes about. */
+const PLATFORM_HOLDS = [
+    {
+        what: 'as a pilot',
+        hold: (run, tenantId) => run.subscriptions.pilots.add(`subscription-${tenantId}`),
+        reason: 'pilot',
+    },
+    { what: 'suspended', hold: suspended, reason: 'suspended' },
+    {
+        what: 'its subscription not readable',
+        hold: (run) => {
+            run.subscriptions.listByIds = unreadable;
+        },
+        reason: 'pilot-unknown',
+    },
+    {
+        what: 'its subscription not found',
+        hold: (run) => {
+            run.subscriptions.listByIds = async () => [];
+        },
+        reason: 'pilot-unknown',
+    },
+    {
+        what: 'its subscription another tenant’s',
+        hold: (run) => {
+            run.subscriptions.listByIds = async (ids) =>
+                ids.map((id) => ({ tenantId: 't9', subscription: { id, isPilot: false } }));
+        },
+        reason: 'pilot-unknown',
+    },
+];
+
 /** A keep report answering one line for every tenant. */
 const keepingReceipts = () => ({
     keep: async () => [
@@ -168,12 +216,41 @@ describe('a deletion not begun, on the tenant page', () => {
         const run = await setUp({ marked: null, subscribers: nobody });
         await ended(run, 't1');
         await contracted(run, 't1', new Date('2026-11-10T00:00:00.000Z'));
+        run.subscriptions.pilots.add('subscription-t1');
+        await suspended(run, 't1');
 
         assert.deepEqual(
             (await aReaderOf(run).ofTenant('t1', DAY)).status.heldBy.map((held) => held.reason),
-            ['installation-unmarked', 'no-subscriber', 'contract-runs-past-end'],
+            [
+                'installation-unmarked',
+                'no-subscriber',
+                'contract-runs-past-end',
+                'pilot',
+                'suspended',
+            ],
         );
     });
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    for (const { what, hold, reason } of PLATFORM_HOLDS) {
+        test(`names its day all the same while the platform holds it, ${what}: due and held on it, forecast before it`, async () => {
+            const run = await setUp();
+            await ended(run, 't1');
+            await hold(run, 't1');
+            const reader = aReaderOf(run);
+
+            assert.deepEqual((await reader.ofTenant('t1', DAY)).status, {
+                kind: 'halted',
+                deletesOn: DELETES_ON,
+                heldBy: [{ reason }],
+            });
+            assert.deepEqual((await reader.ofTenant('t1', EVE)).status, {
+                kind: 'scheduled',
+                deletesOn: DELETES_ON,
+                wouldBeHeldBy: [{ reason }],
+            });
+        });
+    }
 
     test('is nothing to come where the reason holding the tenant was lifted, though its end stands', async () => {
         const run = await setUp();
@@ -436,6 +513,37 @@ describe('the record of a subscriber', () => {
                 record: null,
             },
         ]);
+    });
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('reads the pilots among its tenants in one go, and one that cannot be read holds that one alone', async () => {
+        const tenants = ['t1', 't2', 't3'];
+        const subscribers = {
+            findById: async () => ({ id: 's' }),
+            findByTenantId: async () => ({ id: 's' }),
+            listTenantLinks: async () =>
+                tenants.map((tenantId) => ({ tenantId, linkedAt: ENDED_AT, unlinkedAt: null })),
+        };
+        const run = await setUp({ subscribers });
+        for (const tenantId of tenants) await ended(run, tenantId);
+        run.subscriptions.pilots.add('subscription-t2');
+        const heldByTenant = async () => {
+            const { deletions } = await aReaderOf(run).ofSubscriber('s', DAY);
+            return Object.fromEntries(
+                deletions.map(({ tenantId, status }) => [
+                    tenantId,
+                    (status.heldBy ?? []).map((held) => held.reason),
+                ]),
+            );
+        };
+
+        assert.deepEqual(await heldByTenant(), { t1: [], t2: ['pilot'], t3: [] });
+        assert.deepEqual(run.subscriptions.reads, [tenants.map((id) => `subscription-${id}`)]);
+
+        const read = run.subscriptions.listByIds.bind(run.subscriptions);
+        run.subscriptions.listByIds = async (ids) =>
+            ids.includes('subscription-t1') ? unreadable() : read(ids);
+        assert.deepEqual(await heldByTenant(), { t1: ['pilot-unknown'], t2: ['pilot'], t3: [] });
     });
 
     test('shows the deletion still to come first, then the begun ones, each with its own reminders and downloads', async () => {

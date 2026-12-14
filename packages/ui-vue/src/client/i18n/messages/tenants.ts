@@ -79,6 +79,8 @@ export const tenantsMessages = defineMessages(
                     'contract-runs-past-end':
                         'Ein Vertrag des Mandanten läuft über das Ende seines Abonnements hinaus.',
                     pilot: 'Das Abonnement des Mandanten ist ein Pilot.',
+                    'pilot-unknown':
+                        'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund.',
                     suspended: 'Der Mandant ist gesperrt.',
                     'commercial-record-lost':
                         'Speicher „{store}“ hat Teile des kaufmännischen Datensatzes mitgenommen ({lost}). Kein weiterer Speicher löscht, bis ein Mensch entscheidet.',
@@ -209,6 +211,8 @@ export const tenantsMessages = defineMessages(
                     'contract-runs-past-end':
                         'A contract of the tenant runs past the end of its subscription.',
                     pilot: "The tenant's subscription is a pilot.",
+                    'pilot-unknown':
+                        "Whether the tenant's subscription is a pilot is not known; the server log says why.",
                     suspended: 'The tenant is suspended.',
                     'commercial-record-lost':
                         'Store “{store}” took parts of the commercial record with it ({lost}). No further store erases until a person decides.',

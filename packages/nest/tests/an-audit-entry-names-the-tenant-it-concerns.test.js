@@ -30,6 +30,7 @@ import {
     paymentMethodOf,
     quietLog,
 } from './helpers/invoice-collection.js';
+import { SubscriptionsOfTheEnds } from './helpers/tenant-deletion.js';
 
 const ACTOR = { userId: 'u-1', email: 'admin@t1.example', source: 'web', context: 's-1' };
 
@@ -97,6 +98,7 @@ describe('an audit entry names the tenant it concerns', () => {
         const audit = auditLog();
         const delivery = new TenantExportDeliveryService(
             ends,
+            new SubscriptionsOfTheEnds(ends),
             new TenantAccessService(holds, new Reflector()),
             rlsBypass,
             audit,

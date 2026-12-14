@@ -36,6 +36,7 @@ import {
     FakeTenantAccessHoldRepository,
 } from '../dist/testing/index.js';
 import { BYPASS, FRAMES, codeOf, visibleTo } from './helpers/row-level-policy.js';
+import { SubscriptionsOfTheEnds } from './helpers/tenant-deletion.js';
 
 const ENDED = new Date('2026-11-30T23:00:00.000Z');
 const NOW = new Date('2026-12-05T10:00:00.000Z');
@@ -87,6 +88,7 @@ async function delivering({
     const access = new TenantAccessService(holds, new Reflector(), bypass);
     const delivery = new TenantExportDeliveryService(
         ends,
+        new SubscriptionsOfTheEnds(ends),
         access,
         bypass,
         audit ?? { log: async (entry) => audited.push(entry) },
@@ -482,7 +484,12 @@ describe('the state a user reads says who delivers the export', () => {
         await holdFor(holds, 't1', 'ended');
         await endOf(ends, 't1');
         const access = new TenantAccessService(holds, new Reflector());
-        new TenantDataExportService(ends, { export: async () => null }, access).onModuleInit();
+        new TenantDataExportService(
+            ends,
+            { export: async () => null },
+            new SubscriptionsOfTheEnds(ends),
+            access,
+        ).onModuleInit();
         for (const [read, view] of Object.entries(readsOf(access))) {
             assert.deepEqual(offerOf(await view(servedTo())), [true, 'platform'], read);
         }
@@ -626,7 +633,12 @@ describe("the operator's page lists a delivered download as it lists one the pla
             mediaType: 'application/json',
             fileName: 'export.json',
         };
-        const served = new TenantDataExportService(ends, { export: async () => file }, access);
+        const served = new TenantDataExportService(
+            ends,
+            { export: async () => file },
+            new SubscriptionsOfTheEnds(ends),
+            access,
+        );
         await served.take(
             't1',
             { userId: 'u-1', email: 'admin@t1.example', source: 'web', context: 's-1' },

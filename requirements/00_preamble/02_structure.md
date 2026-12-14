@@ -100,14 +100,12 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 806 entries: 🟢 681 stand today, 🟡 25 decided but not yet delivered, ⚪ 0 drafts,
+Of 806 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪ 0 drafts,
 🔵 93 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
 [SC-SUB-017](#sc-sub-017--a-subscribers-legal-identity-can-be-corrected-not-replaced-under-a-running-contract),
-[SC-CANC-038](#sc-canc-038--a-tenant-is-reminded-before-its-data-is-deleted),
-[SC-CANC-037](#sc-canc-037--an-ended-subscriptions-deletion-day-is-shown-to-the-tenant-and-to-the-operator),
 [SC-CANC-027](#sc-canc-027--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-PRIC-021](#sc-pric-021--an-internal-account-reference-is-never-shown-to-a-customer-as-an-invoice-number),
 [SC-PRIC-095](#sc-pric-095--an-issued-invoice-is-never-edited-its-cancellation-corrects-what-was-not-owed),

@@ -132,14 +132,12 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 806 entries: 🟢 681 stand today, 🟡 25 decided but not yet delivered, ⚪ 0 drafts,
+Of 806 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪ 0 drafts,
 🔵 93 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
 [SC-SUB-017](#sc-sub-017--a-subscribers-legal-identity-can-be-corrected-not-replaced-under-a-running-contract),
-[SC-CANC-038](#sc-canc-038--a-tenant-is-reminded-before-its-data-is-deleted),
-[SC-CANC-037](#sc-canc-037--an-ended-subscriptions-deletion-day-is-shown-to-the-tenant-and-to-the-operator),
 [SC-CANC-027](#sc-canc-027--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-PRIC-021](#sc-pric-021--an-internal-account-reference-is-never-shown-to-a-customer-as-an-invoice-number),
 [SC-PRIC-095](#sc-pric-095--an-issued-invoice-is-never-edited-its-cancellation-corrects-what-was-not-owed),
@@ -11077,6 +11075,8 @@ _Tested by:_
           on record
         - where a day was told, changes nothing and answers that day, though the page sent › the day
           counted now
+    - a pilot that cancels
+        - is told the day as every tenant is: by the account, the answer and the record
 - `packages/nest/tests/a-trial-that-ran-out-is-ended-by-the-application.test.js`
     - a trial that ran out, ended by the application
         - a trial its tenant cancelled, and was told a day for, ends with that day
@@ -11120,7 +11120,7 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-CANC-038 — A tenant is reminded before its data is deleted
 
-🟡 _(Decided, not yet delivered.)_ 🔒 By email to the tenant's administrators, who can take the export
+🟢 🔒 By email to the tenant's administrators, who can take the export
 (`SC-PRIV-024`), at each lead time `config/saas.yaml` names in days before the deletion date
 (`SC-CANC-027`). Lead times that have already passed when the subscription ends are covered by one
 reminder sent at once rather than skipped, so a period shorter than a lead time still gives notice,
@@ -11184,6 +11184,13 @@ _Tested by:_
         - a tenant whose contract runs past the end that decides it is reminded of nothing; one
           without such a contract is
         - without the reasons kept, no end holds its tenant, none is deleted, and none is reminded
+    - a deletion the platform holds
+        - ${what}: none on its lead time's day, nothing on record, and the next run after it sends
+          the one due
+        - ${what} past a lead time, gone after the next: only the one due then is sent
+        - of one tenant alone holds up no reminder of another, the pilots read in one go
+        - for one tenant the application cannot answer for, reminds the others, and the log says so
+          without its message
     - a reminder another run still holds
         - holds back the smaller lead time, so no second e-mail goes out alongside it
         - once delivered, covers what it covers, and the smaller lead time goes by the next run
@@ -11215,7 +11222,8 @@ _Tested by:_
           what its tenant keeps, through the port and into the record named
         - the run that records the ends reminds after them; without it, the reminders are there for
           the application to call
-        - a suspended tenant is reminded all the same: a suspension does not stop its deletion
+        - a tenant the operator suspended, and a pilot, are reminded of nothing, and one beside them
+          is
         - is left alone by the version notice run, which sweeps every other kind's notices left
           undelivered
     - a reminder left undelivered, in the record the invoice collections tell from
@@ -11471,7 +11479,7 @@ _Source:_ #337 (decided 2026-11-12)
 
 ### SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Once the end of a subscription is recorded (`SC-CANC-027`),
+🟢 🔒 Once the end of a subscription is recorded (`SC-CANC-027`),
 every user of its tenant reads, beside the reason that holds the tenant back (`SC-ADM-054`), the
 last day the tenant can still read on and the day its data is deleted on, in the installation's
 days. The operator's page for the tenant names the deletion day beside the same reason
@@ -11505,6 +11513,7 @@ _Tested by:_
         - a suspended tenant: held, and no day
         - a tenant held by neither, also beside an unpaid invoice: its days, and not held
         - another subscription being a pilot holds nothing
+        - where whether it is a pilot ${what}: held, and no day
         - a pilot whose end is not recorded yet is held as well
         - once the deletion has begun, neither a pilot nor a suspension holds it
         - every other reason says nothing of it
@@ -11520,6 +11529,11 @@ _Tested by:_
         - the ends are read once, whatever the number of reasons
         - and not at all where no subscription ended
         - a tenant's own users read the ends within its own scope
+    - while the platform holds the deletion
+        - of ${what}: no user is told a day, on either read, and the operator still reads it
+        - of none of them: the days, and that nothing holds it
+        - that its subscription cannot be read is said once a day, with the code and not the message
+        - the subscription is read once, and not at all where none ended
     - the operator's page names the day and every download of the export
         - the deletion day, and every download with its moment and who took it, the oldest first
         - none taken yet is an empty list, not an absent one
@@ -22102,6 +22116,8 @@ _Tested by:_
           ended with it
         - is halted where the tenant has no subscriber to keep the record with
         - names every reason that holds it, in the order the run asks them
+        - names its day all the same while the platform holds it, ${what}: due and held on it,
+          forecast before it
         - is nothing to come where the reason holding the tenant was lifted, though its end stands
         - is nothing to come for a tenant whose subscription never ended
     - a deletion done, on the record of its subscriber
@@ -22118,6 +22134,8 @@ _Tested by:_
         - by stores listed otherwise than when it began is retried, with the code
     - the record of a subscriber
         - shows its own tenants' deletions and not another subscriber's
+        - reads the pilots among its tenants in one go, and one that cannot be read holds that one
+          alone
         - shows the deletion still to come first, then the begun ones, each with its own reminders
           and downloads
 - `packages/ui-vue/tests/component/subscriber-record-shows-its-deletions.test.ts`
@@ -22181,7 +22199,8 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
-        - a pilot and a suspension are each one sentence, in both languages
+        - a pilot, a suspension, and that a pilot cannot be told are each one sentence, in both
+          languages
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
         - a commercial record found short with no store to lay it at says so without one
@@ -30903,6 +30922,8 @@ _Tested by:_
           ended with it
         - is halted where the tenant has no subscriber to keep the record with
         - names every reason that holds it, in the order the run asks them
+        - names its day all the same while the platform holds it, ${what}: due and held on it,
+          forecast before it
         - is nothing to come where the reason holding the tenant was lifted, though its end stands
         - is nothing to come for a tenant whose subscription never ended
 - `packages/ui-vue/tests/component/tenant-detail-shows-where-its-deletion-stands.test.ts`
@@ -30922,7 +30943,8 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
-        - a pilot and a suspension are each one sentence, in both languages
+        - a pilot, a suspension, and that a pilot cannot be told are each one sentence, in both
+          languages
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
         - a commercial record found short with no store to lay it at says so without one
@@ -30999,6 +31021,10 @@ _Tested by:_
     - the application's stores a tenant is erased from, which the ends cannot start without
         - wired, nothing is refused, and the run is there to be called
         - the run reads pilots from the subscriptions the application wired, and holds one
+        - the state a tenant reads and the operator’s page read pilots from them too, where ${who}
+          delivers the export
+        - a suspension is recorded in a transaction of the runner the deletion begins through;
+          without tenant billing there is none, and it is recorded
         - subscriptions a pilot cannot be read from are refused at the start, and not asked for
           where no tenant is deleted
         - erasers missing, none listed, one named twice or named with no stable key: the start is
@@ -31323,6 +31349,14 @@ _Source:_ #339 (decided 2026-11-24)
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-suspension-beside-a-deletion.integration.test.js`
+    - a suspension at the moment the deletion begins, against PostgreSQL
+        - that comes first is found by the run, which waited for it and begins nothing
+        - that comes second waits for the beginning and is refused, and none is recorded
+- `packages/adapter-prisma/tests/integration/a-suspension-beside-a-deletion.integration.test.js`
+    - a suspension at the moment the deletion begins, against PostgreSQL
+        - that comes first is found by the run, which waited for it and begins nothing
+        - that comes second waits for the beginning and is refused, and none is recorded
 - `packages/core/tests/an-ended-subscription-is-deleted-on-a-fixed-day.test.js`
     - an end read back from a store
         - says what held its deletion past the day, or that nothing did
@@ -31333,6 +31367,10 @@ _Tested by:_
         - ${name}: a deletion that has begun goes on
         - ${name}: the platform's own holds are named alone
         - neither a pilot nor suspended, the platform holds nothing
+        - a pilot and a suspension are holds it found; that it cannot tell is none
+- `packages/nest/tests/a-cancellation-announces-the-day-its-data-is-deleted.test.js`
+    - a pilot that cancels
+        - is told the day as every tenant is: by the account, the answer and the record
 - `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
     - the fake store of ends keeps what held a deletion
         - once: the first finding stays
@@ -31359,8 +31397,6 @@ _Tested by:_
         - ${what} from while the application answers what it keeps: nothing begins, and it is kept
           and said
         - a suspension recorded as the transaction that would begin it opens is read in it
-        - a suspension recorded beside the beginning comes after it: the deletion goes on and leaves
-          it lifted, and the next is refused
         - a finding another instance kept meanwhile is the one the record carries
         - an end lifted meanwhile begins nothing
     - a pilot the run cannot read
@@ -31375,11 +31411,47 @@ _Tested by:_
         - reads the pilots among them together, a thousand at a time, not one read for each
     - an application whose port cannot read a subscription by its id
         - is refused at its start, with what to add
+- `packages/nest/tests/a-subscriber-ends-at-once.test.js`
+    - the day its data is deleted on, where a subscription ends at once
+        - is the same for a pilot: shown, recorded and named in its notice
+- `packages/nest/tests/a-tenant-is-reminded-before-its-deletion.test.js`
+    - a deletion the platform holds
+        - ${what}: none on its lead time's day, nothing on record, and the next run after it sends
+          the one due
+        - ${what} past a lead time, gone after the next: only the one due then is sent
+        - of one tenant alone holds up no reminder of another, the pilots read in one go
+        - for one tenant the application cannot answer for, reminds the others, and the log says so
+          without its message
+    - the reminders, as the platform wires them
+        - a tenant the operator suspended, and a pilot, are reminded of nothing, and one beside them
+          is
+- `packages/nest/tests/an-operator-suspends-a-tenant-whose-deletion-comes.test.js`
+    - a suspension at the moment the deletion begins
+        - that comes first is found by the run, which waited for it and begins nothing
+        - that comes second waits for the beginning and is refused, and none is recorded
+    - what a suspension locks
+        - of two ended subscriptions, the reason of the one that decides the deletion, and no other
+        - where the transaction fails, leaves no suspension behind
+        - where ${what}: recorded once, and a second one finds it there
+        - where no subscription ended, or its end is not recorded yet: nothing, since no deletion
+          can begin
 - `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
     - the application's stores a tenant is erased from, which the ends cannot start without
         - the run reads pilots from the subscriptions the application wired, and holds one
+        - a suspension is recorded in a transaction of the runner the deletion begins through;
+          without tenant billing there is none, and it is recorded
         - subscriptions a pilot cannot be read from are refused at the start, and not asked for
           where no tenant is deleted
+- `packages/nest/tests/the-days-and-downloads-of-an-ended-subscription-are-shown.test.js`
+    - while the platform holds the deletion
+        - of ${what}: no user is told a day, on either read, and the operator still reads it
+        - of none of them: the days, and that nothing holds it
+        - that its subscription cannot be read is said once a day, with the code and not the message
+        - the subscription is read once, and not at all where none ended
+- `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
+    - the record of a subscriber
+        - reads the pilots among its tenants in one go, and one that cannot be read holds that one
+          alone
 
 <!-- END proof -->
 

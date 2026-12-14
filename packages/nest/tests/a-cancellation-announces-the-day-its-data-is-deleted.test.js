@@ -678,6 +678,31 @@ describe('two confirmations at the same moment', () => {
     });
 });
 
+// Whether a pilot's deletion is held is decided on its day. A mark taken off by
+// then leaves the day it was told here, and nothing else would have told it one.
+// @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+// @requirement SC-CANC-021 — The read-only period and the deletion date are stated before a tenant cancels
+describe('a pilot that cancels', () => {
+    test('is told the day as every tenant is: by the account, the answer and the record', async () => {
+        const { controller, ends } = account({
+            subscription: subscriptionWith({ isPilot: true }),
+        });
+
+        const shown = (await controller.getUsage(ADMIN)).cancellation.deletion;
+        assert.deepEqual(shown, ANNOUNCED_IN_BERLIN);
+
+        const confirmed = await controller.cancelSubscription(ADMIN, {
+            expectedDeletesOn: shown.deletesOn,
+        });
+        assert.deepEqual(confirmed.deletion, ANNOUNCED_IN_BERLIN);
+        assert.deepEqual(
+            ends.announcements.map(({ deletesOn }) => deletesOn),
+            [ANNOUNCED_IN_BERLIN.deletesOn],
+        );
+        assert.deepEqual((await controller.getUsage(ADMIN)).announcedDeletion, ANNOUNCED_IN_BERLIN);
+    });
+});
+
 describe('where no deletion day can be recorded', () => {
     test('a module wired without the end of a subscription states none and cancels as before', async () => {
         const { controller, claims, audited } = account({ withEnds: false });

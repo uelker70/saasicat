@@ -22,12 +22,14 @@
 // pilot, or the operator has suspended it. The run keeps with the end from when
 // it first found that and by what, and the record of the deletion, once nothing
 // holds it any more, carries that finding. A deletion cannot be taken back, so
-// a tenant is held as well where whether it is a pilot cannot be told. Pilots
-// are read for all tenants due at once, and again for each one just before its
-// deletion begins, since the run may have spent hours on those before it.
-// A suspension is read in the transaction that begins the deletion, where its
-// `deleting` reason refuses any later one; the operator records one under no
-// lock, so one that commits between that read and the beginning comes after it.
+// a tenant is held as well where whether it is a pilot cannot be told, which is
+// no finding and is kept nowhere. Pilots are read for all tenants due at once,
+// and again for each one just before its deletion begins, since the run may
+// have spent hours on those before it.
+// A suspension is read in the transaction that begins the deletion, under the
+// lock on the reason the deletion begins on, which the operator suspends a
+// tenant under as well (`TenantAccessService.suspend`): of the two, the one
+// that comes second sees the first and gives way.
 //
 // A deletion begins in one transaction: its record and the `deleting` reason,
 // which stops everybody of the tenant, the operator acting as it included, from
@@ -73,8 +75,10 @@ import {
     deletionHeldByTheMark,
     deletionHeldByThePlatform,
     installationZoneOf,
+    isPlatformDeletionHold,
     tenantCountsProblem,
     tenantIdProblem,
+    tenantsSuspended,
     type CalendarDay,
     type CommercialRecordCounts,
     type DeletionActorRole,
@@ -129,7 +133,7 @@ import { failureCodeOf } from './failure-code.js';
 import { rolesInsteadOfPersons } from './forget-persons.js';
 import { InstallationMarkService } from './installation-mark.service.js';
 import { whatATenantKeeps } from './keep-report.js';
-import { pilotsAmongEnds } from './pilots-among-ends.js';
+import { pilotOf, pilotsAmongEnds, type PilotReading } from './pilots-among-ends.js';
 import {
     erasersRefused,
     keepReportNotWired,
@@ -196,19 +200,12 @@ interface DeletionRound {
     readonly pilots: ReadonlyMap<string, boolean>;
 }
 
-/** That whether a subscription is a pilot cannot be told, and why: a clause of the log's line. */
-interface PilotNotKnown {
-    readonly why: string;
-    /** What reading it threw; null where the read answered without the subscription. */
-    readonly error: unknown;
-}
-
 /** What the run found of a tenant whose deletion has not begun. */
 interface FoundBeforeBeginning {
     readonly hasSubscriber: boolean;
     /** The contract that runs past the end, or null where none does. */
     readonly running: SubscriptionContractRecord | null;
-    readonly pilot: boolean | PilotNotKnown;
+    readonly pilot: PilotReading;
     readonly suspended: boolean;
 }
 
@@ -391,9 +388,7 @@ export class TenantDeletionService implements OnModuleInit {
                 record,
             ]),
         );
-        const suspended = new Set(
-            open.filter((hold) => hold.kind === 'suspended').map((hold) => hold.tenantId),
-        );
+        const suspended = tenantsSuspended(open);
         const due: DueDeletion[] = [];
         for (const [tenantId, { end, ended }] of deciding) {
             const record = records.get(tenantId) ?? null;
@@ -426,24 +421,15 @@ export class TenantDeletionService implements OnModuleInit {
         }
     }
 
-    /** Whether the subscription of `end` is a pilot, as the application answers it now. */
-    private async pilotOf(end: SubscriptionEnd): Promise<boolean | PilotNotKnown> {
-        try {
-            const pilot = (await pilotsAmongEnds(this.subscriptions, [end])).get(end.id);
-            return (
-                pilot ?? {
-                    why: `its subscription ${end.subscriptionId} is not found (SC-PRIV-030)`,
-                    error: null,
-                }
-            );
-        } catch (error) {
-            return {
-                why:
-                    'whether its subscription is a pilot cannot be read ' +
-                    `(${failureCodeOf(error)}; SC-PRIV-030)`,
-                error,
-            };
-        }
+    /**
+     * Whether the subscription of `end` is a pilot, as the run read it for all
+     * tenants due, or read by itself where that answered nothing for it.
+     */
+    private async pilotInRound(end: SubscriptionEnd, round: DeletionRound): Promise<PilotReading> {
+        const isPilot = round.pilots.get(end.id);
+        return isPilot === undefined
+            ? pilotOf(this.subscriptions, end)
+            : { isPilot, why: null, error: null };
     }
 
     /** Begins the deletion of one tenant where it has not begun, and carries it on. */
@@ -501,7 +487,7 @@ export class TenantDeletionService implements OnModuleInit {
         const held = await this.heldBeforeBeginning(end, round, {
             hasSubscriber: subscriber !== null,
             running: await contractRunningPast(this.contracts, end),
-            pilot: round.pilots.get(end.id) ?? (await this.pilotOf(end)),
+            pilot: await this.pilotInRound(end, round),
             suspended: due.suspended,
         });
         // A missing subscriber is among the reasons that hold; named again
@@ -516,7 +502,7 @@ export class TenantDeletionService implements OnModuleInit {
         const found: FoundBeforeBeginning = {
             hasSubscriber: true,
             running: await contractRunningPast(this.contracts, end),
-            pilot: await this.pilotOf(end),
+            pilot: await pilotOf(this.subscriptions, end),
             suspended: false,
         };
         const heldSince = await this.heldBeforeBeginning(end, round, found);
@@ -571,20 +557,19 @@ export class TenantDeletionService implements OnModuleInit {
 
     /**
      * What holds the deletion of `end`'s tenant before it begins
-     * (`deletionHeldBy`) comes to: null where nothing does and whether it is a
-     * pilot is known. Otherwise every reason is said — an error where somebody
-     * has to act for the run to tell or to keep the record, a warning where the
-     * reason is somebody's decision — and what the platform holds it for is
-     * kept with the end; `failed` where that could not be kept.
+     * (`deletionHeldBy`) comes to: null where nothing does. Otherwise every
+     * reason is said — an error where somebody has to act for the run to tell
+     * or to keep the record, a warning where the reason is somebody's decision —
+     * and the holds of the platform it found are kept with the end; `failed`
+     * where that could not be kept.
      */
     private async heldBeforeBeginning(
         end: SubscriptionEnd,
         round: DeletionRound,
         found: FoundBeforeBeginning,
     ): Promise<'halted' | 'failed' | null> {
-        const { hasSubscriber, running, suspended } = found;
-        const isPilot = found.pilot === true;
-        const notKnown = typeof found.pilot === 'boolean' ? null : found.pilot;
+        const { hasSubscriber, running, pilot, suspended } = found;
+        const { isPilot } = pilot;
         const heldBy = deletionHeldBy({
             verdict: round.verdict,
             hasSubscriber,
@@ -592,34 +577,30 @@ export class TenantDeletionService implements OnModuleInit {
             isPilot,
             suspended,
         });
-        if (heldBy.length === 0 && !notKnown) return null;
-        const reasons: string[] = heldBy.map((held) => held.reason);
-        const clauses = heldBy.map((held) => whyItHolds(held, end, running));
-        if (notKnown) {
-            reasons.push(notKnown.why);
-            clauses.push(notKnown.why);
-        }
-        if (this.heldSaid.shouldSay(`tenant:${end.tenantId}`, reasons.join(' '), round.today)) {
+        if (heldBy.length === 0) return null;
+        const what = [...heldBy.map((held) => held.reason), pilot.why ?? ''].join(' ');
+        if (this.heldSaid.shouldSay(`tenant:${end.tenantId}`, what, round.today)) {
+            const clauses = heldBy.map((held) => whyItHolds(held, end, found));
             const message =
                 `Tenant ${end.tenantId} is due for deletion and is not deleted while ` +
                 `${clauses.join(', and while ')}. ${SAID_AGAIN}`;
-            if (notKnown?.error) this.logger.error(message, stackOf(notKnown.error));
-            else if (notKnown || !hasSubscriber) this.logger.error(message);
+            if (pilot.error) this.logger.error(message, stackOf(pilot.error));
+            else if (isPilot === null || !hasSubscriber) this.logger.error(message);
             else this.logger.warn(message);
         }
         return this.keepWhatHolds(
             end,
             round.now,
-            deletionHeldByThePlatform({ isPilot, suspended }),
+            deletionHeldByThePlatform({ isPilot, suspended }).filter(isPlatformDeletionHold),
         );
     }
 
     /**
      * Keeps with `end` that the platform holds its deletion by `by` from `now`
-     * on, where nothing is kept yet (`SC-PRIV-030`). What else holds it, a
-     * contract or a missing subscriber, is no hold of the platform's and is
-     * kept nowhere. Where it cannot be kept, the next run keeps it from its own
-     * moment on, and the tenant is held all the same.
+     * on, where nothing is kept yet (`SC-PRIV-030`). What else holds it — a
+     * contract, a missing subscriber, a pilot that cannot be told — is no hold
+     * the platform found and is kept nowhere. Where it cannot be kept, the next
+     * run keeps it from its own moment on, and the tenant is held all the same.
      */
     private async keepWhatHolds(
         end: SubscriptionEnd,
@@ -1038,11 +1019,11 @@ function suspendedBetween(holds: readonly TenantAccessHold[], endsAt: Date, now:
     );
 }
 
-/** Why `reason` holds the deletion of `end`'s tenant before it begins; `contract` is the one that runs past it. */
+/** Why `reason`, one of those `found`, holds the deletion of `end`'s tenant before it begins. */
 function whyItHolds(
     reason: TenantDeletionHeldBeforeBeginning,
     end: Pick<SubscriptionEnd, 'endsAt'>,
-    contract: Pick<SubscriptionContractRecord, 'id'> | null,
+    found: Pick<FoundBeforeBeginning, 'running' | 'pilot'>,
 ): string {
     switch (reason.reason) {
         case 'installation-unmarked':
@@ -1052,11 +1033,13 @@ function whyItHolds(
             return 'it has no subscriber to keep the record of it with (SC-PRIV-029)';
         case 'contract-runs-past-end':
             return (
-                `its contract ${contract?.id ?? '(unknown)'} runs after the end of ` +
+                `its contract ${found.running?.id ?? '(unknown)'} runs after the end of ` +
                 `${end.endsAt.toISOString()} (SC-PRIV-026)`
             );
         case 'pilot':
             return 'its subscription is a pilot (SC-PRIV-030)';
+        case 'pilot-unknown':
+            return found.pilot.why ?? 'whether its subscription is a pilot is not known';
         case 'suspended':
             return 'the operator has suspended it (SC-PRIV-030)';
     }

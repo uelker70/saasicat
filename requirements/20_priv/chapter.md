@@ -900,6 +900,8 @@ _Tested by:_
           ended with it
         - is halted where the tenant has no subscriber to keep the record with
         - names every reason that holds it, in the order the run asks them
+        - names its day all the same while the platform holds it, ${what}: due and held on it,
+          forecast before it
         - is nothing to come where the reason holding the tenant was lifted, though its end stands
         - is nothing to come for a tenant whose subscription never ended
 - `packages/ui-vue/tests/component/tenant-detail-shows-where-its-deletion-stands.test.ts`
@@ -919,7 +921,8 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
-        - a pilot and a suspension are each one sentence, in both languages
+        - a pilot, a suspension, and that a pilot cannot be told are each one sentence, in both
+          languages
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
         - a commercial record found short with no store to lay it at says so without one
@@ -996,6 +999,10 @@ _Tested by:_
     - the application's stores a tenant is erased from, which the ends cannot start without
         - wired, nothing is refused, and the run is there to be called
         - the run reads pilots from the subscriptions the application wired, and holds one
+        - the state a tenant reads and the operator’s page read pilots from them too, where ${who}
+          delivers the export
+        - a suspension is recorded in a transaction of the runner the deletion begins through;
+          without tenant billing there is none, and it is recorded
         - subscriptions a pilot cannot be read from are refused at the start, and not asked for
           where no tenant is deleted
         - erasers missing, none listed, one named twice or named with no stable key: the start is
@@ -1320,6 +1327,14 @@ _Source:_ #339 (decided 2026-11-24)
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-suspension-beside-a-deletion.integration.test.js`
+    - a suspension at the moment the deletion begins, against PostgreSQL
+        - that comes first is found by the run, which waited for it and begins nothing
+        - that comes second waits for the beginning and is refused, and none is recorded
+- `packages/adapter-prisma/tests/integration/a-suspension-beside-a-deletion.integration.test.js`
+    - a suspension at the moment the deletion begins, against PostgreSQL
+        - that comes first is found by the run, which waited for it and begins nothing
+        - that comes second waits for the beginning and is refused, and none is recorded
 - `packages/core/tests/an-ended-subscription-is-deleted-on-a-fixed-day.test.js`
     - an end read back from a store
         - says what held its deletion past the day, or that nothing did
@@ -1330,6 +1345,10 @@ _Tested by:_
         - ${name}: a deletion that has begun goes on
         - ${name}: the platform's own holds are named alone
         - neither a pilot nor suspended, the platform holds nothing
+        - a pilot and a suspension are holds it found; that it cannot tell is none
+- `packages/nest/tests/a-cancellation-announces-the-day-its-data-is-deleted.test.js`
+    - a pilot that cancels
+        - is told the day as every tenant is: by the account, the answer and the record
 - `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
     - the fake store of ends keeps what held a deletion
         - once: the first finding stays
@@ -1356,8 +1375,6 @@ _Tested by:_
         - ${what} from while the application answers what it keeps: nothing begins, and it is kept
           and said
         - a suspension recorded as the transaction that would begin it opens is read in it
-        - a suspension recorded beside the beginning comes after it: the deletion goes on and leaves
-          it lifted, and the next is refused
         - a finding another instance kept meanwhile is the one the record carries
         - an end lifted meanwhile begins nothing
     - a pilot the run cannot read
@@ -1372,11 +1389,47 @@ _Tested by:_
         - reads the pilots among them together, a thousand at a time, not one read for each
     - an application whose port cannot read a subscription by its id
         - is refused at its start, with what to add
+- `packages/nest/tests/a-subscriber-ends-at-once.test.js`
+    - the day its data is deleted on, where a subscription ends at once
+        - is the same for a pilot: shown, recorded and named in its notice
+- `packages/nest/tests/a-tenant-is-reminded-before-its-deletion.test.js`
+    - a deletion the platform holds
+        - ${what}: none on its lead time's day, nothing on record, and the next run after it sends
+          the one due
+        - ${what} past a lead time, gone after the next: only the one due then is sent
+        - of one tenant alone holds up no reminder of another, the pilots read in one go
+        - for one tenant the application cannot answer for, reminds the others, and the log says so
+          without its message
+    - the reminders, as the platform wires them
+        - a tenant the operator suspended, and a pilot, are reminded of nothing, and one beside them
+          is
+- `packages/nest/tests/an-operator-suspends-a-tenant-whose-deletion-comes.test.js`
+    - a suspension at the moment the deletion begins
+        - that comes first is found by the run, which waited for it and begins nothing
+        - that comes second waits for the beginning and is refused, and none is recorded
+    - what a suspension locks
+        - of two ended subscriptions, the reason of the one that decides the deletion, and no other
+        - where the transaction fails, leaves no suspension behind
+        - where ${what}: recorded once, and a second one finds it there
+        - where no subscription ended, or its end is not recorded yet: nothing, since no deletion
+          can begin
 - `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
     - the application's stores a tenant is erased from, which the ends cannot start without
         - the run reads pilots from the subscriptions the application wired, and holds one
+        - a suspension is recorded in a transaction of the runner the deletion begins through;
+          without tenant billing there is none, and it is recorded
         - subscriptions a pilot cannot be read from are refused at the start, and not asked for
           where no tenant is deleted
+- `packages/nest/tests/the-days-and-downloads-of-an-ended-subscription-are-shown.test.js`
+    - while the platform holds the deletion
+        - of ${what}: no user is told a day, on either read, and the operator still reads it
+        - of none of them: the days, and that nothing holds it
+        - that its subscription cannot be read is said once a day, with the code and not the message
+        - the subscription is read once, and not at all where none ended
+- `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
+    - the record of a subscriber
+        - reads the pilots among its tenants in one go, and one that cannot be read holds that one
+          alone
 
 <!-- END proof -->
 

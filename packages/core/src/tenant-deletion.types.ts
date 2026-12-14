@@ -281,10 +281,10 @@ export function commercialRecordLost(
  * the installation's two from its mark (`SC-PRIV-021`), which stop a deletion
  * under way as well, and the others only before the deletion begins —
  * `tenant-id-invalid`, `no-subscriber`, `contract-runs-past-end`, a contract of
- * the tenant in force at its end or beginning after it (`SC-PRIV-026`), and the
- * two the platform holds itself, `pilot` and `suspended` (`SC-PRIV-030`). Only
- * `commercial-record-lost` is the begun deletion's own: its record keeps it
- * halted until the operator acts.
+ * the tenant in force at its end or beginning after it (`SC-PRIV-026`), and
+ * what the platform holds itself (`SC-PRIV-030`): `pilot`, `pilot-unknown` and
+ * `suspended`. Only `commercial-record-lost` is the begun deletion's own: its
+ * record keeps it halted until the operator acts.
  */
 export type TenantDeletionHalt =
     | 'installation-unmarked'
@@ -292,7 +292,7 @@ export type TenantDeletionHalt =
     | 'tenant-id-invalid'
     | 'no-subscriber'
     | 'contract-runs-past-end'
-    | PlatformDeletionHold
+    | PlatformDeletionHoldReason
     | 'commercial-record-lost';
 
 /**
@@ -304,6 +304,14 @@ export const PLATFORM_DELETION_HOLDS = ['pilot', 'suspended'] as const;
 
 /** A hold the platform keeps itself. */
 export type PlatformDeletionHold = (typeof PLATFORM_DELETION_HOLDS)[number];
+
+/**
+ * Why the platform holds a deletion: one of its holds, or `pilot-unknown`,
+ * that whether the subscription is a pilot cannot be told. A deletion cannot
+ * be taken back, so that holds it as a pilot does; but it finds no hold, so it
+ * is never kept as what held a deletion (`TenantDeletionHeldPastDay`).
+ */
+export type PlatformDeletionHoldReason = PlatformDeletionHold | 'pilot-unknown';
 
 /**
  * What held a deletion past its day, as the run first found it on that day or

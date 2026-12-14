@@ -10,14 +10,14 @@
 //
 // The stores are in memory: that a suspension committed before the reasons are
 // locked is read by the transaction that locked them is the database's doing,
-// and proved over one in the contract of the stores (`lockAllOf`).
+// and proved over one in the contract of the stores (`lockAllOf`). An operator
+// who suspends the tenant at that very moment is asked in
+// `an-operator-suspends-a-tenant-whose-deletion-comes`.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
-import { Reflector } from '@nestjs/core';
 
-import { TenantAccessService } from '../dist/index.js';
 import {
     DAY,
     DELETES_ON,
@@ -305,23 +305,6 @@ describe('a hold that comes in while the run is at the tenant', () => {
         assert.deepEqual(await run.service.deleteDue(DAY), HELD);
         await assertNothingBegan(run);
         assert.deepEqual(heldPastDayOf(run), { from: DAY, by: ['suspended'] });
-    });
-
-    test('a suspension recorded beside the beginning comes after it: the deletion goes on and leaves it lifted, and the next is refused', async () => {
-        const run = await anEndedTenant();
-        const access = new TenantAccessService(run.holds, new Reflector());
-        const begin = run.records.begin.bind(run.records);
-        run.records.begin = async (record, tx) => {
-            assert.ok(await access.suspend(TENANT, NOTE, OPERATOR, DAY));
-            return begin(record, tx);
-        };
-
-        assert.deepEqual(await run.service.deleteDue(DAY), DELETED);
-        assert.deepEqual(await openKinds(run), ['deleting']);
-        await assert.rejects(
-            access.suspend(TENANT, NOTE, OPERATOR, DAY),
-            (error) => error.response?.code === 'TENANT_DELETION_BEGUN',
-        );
     });
 
     // @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person

@@ -16,6 +16,7 @@ import {
     deletionHeldBy,
     deletionHeldByTheMark,
     deletionHeldByThePlatform,
+    isPlatformDeletionHold,
     isTenantDeletionPlatformFailureCode,
     tenantDeletionStatusOf,
 } from '../dist/index.js';
@@ -226,11 +227,21 @@ describe('what holds a due deletion before it begins', () => {
 describe('the platform holds the deletion of a pilot and of a suspended tenant itself', () => {
     for (const { name, held, heldBy } of [
         { name: 'a pilot', held: { isPilot: true }, heldBy: ['pilot'] },
+        {
+            name: 'a tenant of which it is not known whether it is a pilot',
+            held: { isPilot: null },
+            heldBy: ['pilot-unknown'],
+        },
         { name: 'a suspended tenant', held: { suspended: true }, heldBy: ['suspended'] },
         {
             name: 'a suspended pilot',
             held: { isPilot: true, suspended: true },
             heldBy: ['pilot', 'suspended'],
+        },
+        {
+            name: 'a suspended tenant that may be a pilot',
+            held: { isPilot: null, suspended: true },
+            heldBy: ['pilot-unknown', 'suspended'],
         },
     ]) {
         const holds = { ...NOTHING_HOLDS, ...held };
@@ -269,6 +280,13 @@ describe('the platform holds the deletion of a pilot and of a suspended tenant i
 
     test('neither a pilot nor suspended, the platform holds nothing', () => {
         assert.deepEqual(deletionHeldByThePlatform({ isPilot: false, suspended: false }), []);
+    });
+
+    test('a pilot and a suspension are holds it found; that it cannot tell is none', () => {
+        assert.deepEqual(['pilot', 'pilot-unknown', 'suspended'].filter(isPlatformDeletionHold), [
+            'pilot',
+            'suspended',
+        ]);
     });
 });
 

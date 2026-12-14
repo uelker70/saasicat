@@ -1412,6 +1412,8 @@ _Tested by:_
           ended with it
         - is halted where the tenant has no subscriber to keep the record with
         - names every reason that holds it, in the order the run asks them
+        - names its day all the same while the platform holds it, ${what}: due and held on it,
+          forecast before it
         - is nothing to come where the reason holding the tenant was lifted, though its end stands
         - is nothing to come for a tenant whose subscription never ended
     - a deletion done, on the record of its subscriber
@@ -1428,6 +1430,8 @@ _Tested by:_
         - by stores listed otherwise than when it began is retried, with the code
     - the record of a subscriber
         - shows its own tenants' deletions and not another subscriber's
+        - reads the pilots among its tenants in one go, and one that cannot be read holds that one
+          alone
         - shows the deletion still to come first, then the begun ones, each with its own reminders
           and downloads
 - `packages/ui-vue/tests/component/subscriber-record-shows-its-deletions.test.ts`
@@ -1491,7 +1495,8 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
-        - a pilot and a suspension are each one sentence, in both languages
+        - a pilot, a suspension, and that a pilot cannot be told are each one sentence, in both
+          languages
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
         - a commercial record found short with no store to lay it at says so without one

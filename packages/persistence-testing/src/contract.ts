@@ -15682,9 +15682,10 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // What a deletion begins on. The operator suspends a tenant under no
-        // lock, so a suspension committed before the reasons are locked has to
-        // be among them, however long the transaction that asks has been open.
+        // What a deletion begins on. A reason is recorded under no lock of the
+        // store's own, so a suspension committed before the reasons are locked
+        // has to be among them, however long the transaction that asks has
+        // been open.
         // @requirement SC-PRIV-030
         test('a reason recorded beside an open transaction is read where it locks every reason after', async (t) => {
             const port = harness.adapter.tenantAccessHolds;

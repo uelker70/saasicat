@@ -38,7 +38,7 @@ import {
     quietLog,
 } from './helpers/invoice-collection.js';
 import { bootable, everythingOnOptions } from './helpers/operator-routes.js';
-import { contracted } from './helpers/tenant-deletion.js';
+import { SubscriptionsOfTheEnds, contracted } from './helpers/tenant-deletion.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 const BERLIN = { timeZone: 'Europe/Berlin' };
@@ -134,9 +134,11 @@ function runOver({
     keep = keepReport(),
     holds = holdsBeside(ends),
     contracts = null,
+    subscriptions = new SubscriptionsOfTheEnds(ends),
 } = {}) {
     const run = {
         ends,
+        subscriptions,
         notices,
         port,
         keep,
@@ -164,6 +166,7 @@ function runOver({
             period,
             settings,
             keep,
+            subscriptions,
             bypass,
             holds,
             contracts,
@@ -179,6 +182,7 @@ function quietly(subject) {
     subject.logger.warn = () => {};
     subject.logger.log = () => {};
     if (subject.sender) quietly(subject.sender);
+    if (subject.pilots) quietly(subject.pilots);
     return subject;
 }
 
@@ -536,6 +540,127 @@ describe('an end the deletion no longer waits for', () => {
 });
 
 const RECEIPTS = [{ category: 'receipts', count: 42, labels: { en: 'Receipts' } }];
+
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
+// @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+describe('a deletion the platform holds', () => {
+    clockFrom(inBerlin('2027-01-01'));
+    const SUSPENSION = {
+        kind: 'suspended',
+        reference: null,
+        note: 'chargeback',
+        since: inBerlin('2027-01-01', '08:00'),
+        recordedBy: 'web:ops@example.com:s1',
+    };
+    /** What the application answers where its database is away. */
+    const unreadable = async () => {
+        throw Object.assign(new Error('for Anna Weber'), { code: 'ECONNRESET' });
+    };
+
+    /** How each hold is set on `t-1` and taken off again, at `at`. */
+    const HOLDS = [
+        {
+            what: 'of a pilot',
+            set: (run) => run.subscriptions.pilots.add('sub-t-1'),
+            takeOff: (run) => run.subscriptions.pilots.delete('sub-t-1'),
+        },
+        {
+            what: 'of a suspended tenant',
+            set: (run) => run.holds.record({ tenantId: 't-1', ...SUSPENSION }),
+            takeOff: async (run, at) => {
+                const open = await run.holds.listOpen('t-1');
+                const suspension = open.find((hold) => hold.kind === 'suspended');
+                await run.holds.lift(suspension.id, at, 'web:ops@example.com:s1');
+            },
+        },
+        {
+            what: 'because the application does not answer whether it is a pilot',
+            set: (run) => {
+                run.subscriptions.listByIds = unreadable;
+            },
+            takeOff: (run) => {
+                delete run.subscriptions.listByIds;
+            },
+        },
+        {
+            what: 'because its subscription is not found',
+            set: (run) => {
+                run.subscriptions.listByIds = async () => [];
+            },
+            takeOff: (run) => {
+                delete run.subscriptions.listByIds;
+            },
+        },
+    ];
+
+    for (const { what, set, takeOff } of HOLDS) {
+        test(`${what}: none on its lead time's day, nothing on record, and the next run after it sends the one due`, async () => {
+            const run = runOver();
+            const end = await anEnd(run.ends);
+            await set(run);
+
+            assert.deepEqual(await remindAt(run, inBerlin('2027-01-02', '00:15')), {
+                told: 0,
+                failed: 0,
+            });
+            assert.deepEqual(run.port.sent, []);
+            assert.equal(run.notices.rows.size, 0);
+            assert.deepEqual(run.keep.asked, [], 'the application is not asked what it keeps');
+
+            const lifted = inBerlin('2027-01-05');
+            await takeOff(run, lifted);
+            assert.deepEqual(await remindAt(run, lifted), { told: 1, failed: 0 });
+            assert.deepEqual(leadTimesSent(run.port), [29]);
+            assert.ok(rowOf(run.notices, end, 29).deliveredAt);
+        });
+
+        test(`${what} past a lead time, gone after the next: only the one due then is sent`, async () => {
+            const run = runOver();
+            await anEnd(run.ends);
+            await set(run);
+            await remindAt(run, inBerlin('2027-01-02', '00:15'));
+            await takeOff(run, inBerlin('2027-01-22'));
+
+            await remindAt(run, inBerlin('2027-01-22'));
+            assert.deepEqual(leadTimesSent(run.port), [10]);
+        });
+    }
+
+    test('of one tenant alone holds up no reminder of another, the pilots read in one go', async () => {
+        const run = runOver();
+        for (const tenantId of ['t-1', 't-2', 't-3']) await anEnd(run.ends, { tenantId });
+        run.subscriptions.pilots.add('sub-t-1');
+        await run.holds.record({ tenantId: 't-2', ...SUSPENSION });
+
+        assert.deepEqual(await remindAt(run, inBerlin('2027-01-02')), { told: 1, failed: 0 });
+        assert.deepEqual(
+            run.port.sent.map((notice) => notice.tenantId),
+            ['t-3'],
+        );
+        assert.deepEqual(run.subscriptions.reads, [['sub-t-1', 'sub-t-2', 'sub-t-3']]);
+    });
+
+    test('for one tenant the application cannot answer for, reminds the others, and the log says so without its message', async () => {
+        const run = runOver();
+        for (const tenantId of ['t-1', 't-2']) await anEnd(run.ends, { tenantId });
+        const read = run.subscriptions.listByIds.bind(run.subscriptions);
+        run.subscriptions.listByIds = async (ids) =>
+            ids.includes('sub-t-1') ? unreadable() : read(ids);
+        const said = [];
+        run.service.pilots.logger = { error: (message) => said.push(message) };
+
+        assert.deepEqual(await remindAt(run, inBerlin('2027-01-02')), { told: 1, failed: 0 });
+        await remindAt(run, inBerlin('2027-01-02', '09:15'));
+
+        assert.deepEqual(
+            run.port.sent.map((notice) => notice.tenantId),
+            ['t-2'],
+        );
+        assert.equal(said.length, 1, said.join('\n'));
+        assert.match(said[0], /tenant t-1 .*cannot be read \(ECONNRESET/);
+        assert.doesNotMatch(said[0], /Weber/);
+    });
+});
 
 // @requirement SC-PRIV-022 — A tenant is erased by the application's stores, after it was told what to keep
 describe('what a reminder tells the tenant to keep', () => {
@@ -1031,6 +1156,7 @@ describe('the quarter-hourly run', () => {
  */
 async function platformOver({
     cancelled = [],
+    pilots = [],
     port,
     record,
     holds,
@@ -1074,11 +1200,15 @@ async function platformOver({
     // and asks a store that lists them, which the stub of the options does not.
     composed.persistence.entitlement.subscriptionBundleRepository =
         new FakeSubscriptionBundleRepository();
-    composed.persistence.core.subscriptionEnds = new FakeSubscriptionEndRepository();
+    const ends = new FakeSubscriptionEndRepository();
+    const ended = new SubscriptionsOfTheEnds(ends);
+    for (const id of pilots) ended.pilots.add(id);
+    composed.persistence.core.subscriptionEnds = ends;
     composed.persistence.core.tenantAccessHolds = holds ?? new FakeTenantAccessHoldRepository();
     composed.persistence.tenantBilling.subscriptionUsagePort = {
         findForTenant: async () => null,
         listCancelled: async () => cancelled,
+        listByIds: (ids) => ended.listByIds(ids),
     };
     const moduleRef = await Test.createTestingModule({
         imports: [SaaSiCatModule.forRoot(composed)],
@@ -1165,7 +1295,8 @@ describe('the reminders, as the platform wires them', () => {
         await own.close();
     });
 
-    test('a suspended tenant is reminded all the same: a suspension does not stop its deletion', async (t) => {
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('a tenant the operator suspended, and a pilot, are reminded of nothing, and one beside them is', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: inBerlin('2027-01-21', '00:15') });
         const holds = new FakeTenantAccessHoldRepository();
         await holds.record({
@@ -1178,7 +1309,10 @@ describe('the reminders, as the platform wires them', () => {
         });
         const port = sendingPort();
         const moduleRef = await platformOver({
-            cancelled: [cancelledFor('t-1', inBerlin('2027-01-20', '23:59'))],
+            cancelled: ['t-1', 't-2', 't-3'].map((tenantId) =>
+                cancelledFor(tenantId, inBerlin('2027-01-20', '23:59')),
+            ),
+            pilots: ['sub-t-2'],
             port,
             record: noticeRecord(),
             holds,
@@ -1190,7 +1324,10 @@ describe('the reminders, as the platform wires them', () => {
             'ended',
             'suspended',
         ]);
-        assert.deepEqual(leadTimesSent(port), [10]);
+        assert.deepEqual(
+            port.sent.map(({ tenantId, daysBefore }) => [tenantId, daysBefore]),
+            [['t-3', 10]],
+        );
         await moduleRef.close();
     });
 

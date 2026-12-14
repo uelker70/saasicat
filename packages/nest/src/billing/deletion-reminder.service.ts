@@ -18,15 +18,21 @@
 //
 // An end is reminded of while it holds its tenant to reading and decides its
 // deletion — the end `TenantDeletionService` finds the deletion due by, the
-// one that ended last where several hold the tenant — whatever else holds
-// the tenant back: a suspension does not stop a deletion, so it does not stop
-// the warning. An end whose reason was lifted, or that a later one overtook,
-// is reminded of nothing, since its tenant is not deleted on its day, and
-// neither is a tenant whose deletion is under way: once `deleting` holds it
-// there is nothing left to warn of. Nor is a tenant with a contract running
-// past the end that decides it, which the deletion run holds
-// (`SC-PRIV-026`): its contracts are read once a lead time is due, as the
-// deletion reads them, through `contractRunningPast`.
+// one that ended last where several hold the tenant. An end whose reason was
+// lifted, or that a later one overtook, is reminded of nothing, since its
+// tenant is not deleted on its day, and neither is a tenant whose deletion is
+// under way: once `deleting` holds it there is nothing left to warn of.
+//
+// Nor is a tenant the deletion run holds, since it would be warned of a day
+// that does not come: one whose subscription is a pilot, or may be one because
+// the application does not answer for it, and one the operator has suspended
+// (`SC-PRIV-030`), asked through the function the run asks
+// (`deletionHeldByThePlatform`); and one with a contract running past the end
+// that decides it (`SC-PRIV-026`), whose contracts are read once a lead time is
+// due, as the deletion reads them, through `contractRunningPast`. Nothing is
+// recorded for it, so where the hold is lifted before the day, the next run
+// sends the reminder due, as for a lead time that passed between two runs.
+//
 // Where nothing keeps the reasons — tenant billing wired by hand without
 // `SaaSiCatModule` — no end holds its tenant, none is deleted, and none is
 // reminded.
@@ -45,11 +51,13 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
     addDaysToDay,
     dayInZone,
+    deletionHeldByThePlatform,
     deletionReminderDue,
     deletionReminderSubjectIn,
     deletionReminderSubjectOf,
     installationZoneOf,
     tenantsBeingDeleted,
+    tenantsSuspended,
     type CalendarDay,
     type DeletionReminderNotice,
     type EndOfSubscriptionSettings,
@@ -61,6 +69,7 @@ import {
     type SubscriptionNoticePort,
     type SubscriptionNoticeRecord,
     type SubscriptionNoticeRepository,
+    type SubscriptionUsagePort,
     type TenantAccessHoldPort,
     type TenantKeepLine,
     type TenantKeepReportPort,
@@ -74,6 +83,7 @@ import { referencesOf } from '../tenant-access/hold-references.js';
 import { TENANT_ACCESS_HOLDS_TOKEN } from '../tenant-access/tenant-access.tokens.js';
 import { decidingEnds } from './deciding-end.js';
 import { whatATenantKeeps } from './deletion/keep-report.js';
+import { PilotReader } from './deletion/pilots-among-ends.js';
 import {
     NOTICE_CLAIM_LEASE_MS,
     NOTICE_DELIVERY_TIMEOUT_MS,
@@ -86,6 +96,7 @@ import {
     SUBSCRIPTION_END_PORT_TOKEN,
     SUBSCRIPTION_NOTICE_PORT_TOKEN,
     SUBSCRIPTION_NOTICE_REPOSITORY_TOKEN,
+    SUBSCRIPTION_USAGE_PORT_TOKEN,
     TENANT_KEEP_REPORT_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
 
@@ -107,6 +118,12 @@ export interface DeletionReminderRun {
     failed: number;
 }
 
+/** An end its tenant's deletion waits for, and whether the platform holds that deletion. */
+interface AwaitedDeletion {
+    readonly end: SubscriptionEnd;
+    readonly held: boolean;
+}
+
 /** What the record holds of one end's reminders. */
 interface RemindersOfAnEnd {
     /** The lead times reminders were delivered for, to somebody or to nobody. */
@@ -119,6 +136,7 @@ interface RemindersOfAnEnd {
 export class DeletionReminderService {
     private readonly logger = new Logger(DeletionReminderService.name);
     private readonly sender: NoticeSender;
+    private readonly pilots: PilotReader;
 
     constructor(
         @Inject(SUBSCRIPTION_END_PORT_TOKEN) private readonly ends: SubscriptionEndPort,
@@ -129,6 +147,8 @@ export class DeletionReminderService {
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'>,
         @Inject(TENANT_KEEP_REPORT_PORT_TOKEN) private readonly keep: TenantKeepReportPort,
+        @Inject(SUBSCRIPTION_USAGE_PORT_TOKEN)
+        subscriptions: Pick<SubscriptionUsagePort, 'listByIds'>,
         // The run is the installation's, not a tenant's.
         @Optional()
         @Inject(RLS_BYPASS_PORT_TOKEN)
@@ -148,6 +168,7 @@ export class DeletionReminderService {
         // A reminder told to nobody is not tried again: a read-only tenant
         // cannot add an administrator, so a retry would reach nobody again.
         this.sender = new NoticeSender(notices, port, { retriesNobody: false });
+        this.pilots = new PilotReader(subscriptions, this.logger);
     }
 
     /**
@@ -171,7 +192,8 @@ export class DeletionReminderService {
     async remindDue(now: Date): Promise<DeletionReminderRun> {
         const today = dayInZone(now, installationZoneOf(this.settings));
         return readAcrossTenants(this.rlsBypass, async () => {
-            const ends = await this.awaitingDeletion(await this.ends.listDeletingAfter(today));
+            const awaited = await this.awaitingDeletion(await this.ends.listDeletingAfter(today));
+            const ends = awaited.flatMap(({ end, held }) => (held ? [] : [end]));
             if (ends.length === 0) return { told: 0, failed: 0 };
             const reminders = await this.remindersOf(ends, now);
             let told = 0;
@@ -190,16 +212,28 @@ export class DeletionReminderService {
      * deletion has not begun, in one read of the reasons and one of the ends
      * they name: the ends a deletion still waits for. An end that another,
      * later one holding the same tenant overtook is reminded of nothing, since
-     * its tenant is not deleted on its day (`decidingEnds`).
+     * its tenant is not deleted on its day (`decidingEnds`). Each is told
+     * whether the platform holds that deletion now, its subscriptions read
+     * once for all.
      */
-    private async awaitingDeletion(ends: SubscriptionEnd[]): Promise<SubscriptionEnd[]> {
+    private async awaitingDeletion(ends: SubscriptionEnd[]): Promise<AwaitedDeletion[]> {
         if (!this.holds || ends.length === 0) return [];
         const open = await this.holds.listOpenFor([...new Set(ends.map((end) => end.tenantId))]);
         const deleting = tenantsBeingDeleted(open);
         const deciding = decidingEnds(open, await this.ends.listFor(referencesOf(open, 'ended')));
-        return ends.filter(
+        const awaited = ends.filter(
             (end) => !deleting.has(end.tenantId) && deciding.get(end.tenantId)?.end.id === end.id,
         );
+        const pilots = await this.pilots.among(awaited);
+        const suspended = tenantsSuspended(open);
+        return awaited.map((end) => ({
+            end,
+            held:
+                deletionHeldByThePlatform({
+                    isPilot: pilots.get(end.id) ?? null,
+                    suspended: suspended.has(end.tenantId),
+                }).length > 0,
+        }));
     }
 
     /**

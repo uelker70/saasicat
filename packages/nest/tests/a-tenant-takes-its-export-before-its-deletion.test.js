@@ -34,6 +34,7 @@ import {
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
 } from '../dist/testing/index.js';
+import { SubscriptionsOfTheEnds } from './helpers/tenant-deletion.js';
 
 const ENDED = new Date('2026-11-30T23:00:00.000Z');
 const DELETES_ON = '2026-12-31';
@@ -107,16 +108,18 @@ async function installation({
     if (endRecorded) await ended(ends, 't1');
     const audited = [];
     const access = new TenantAccessService(holds, new Reflector());
+    const subscriptions = new SubscriptionsOfTheEnds(ends);
     const service = new TenantDataExportService(
         ends,
         port,
+        subscriptions,
         access,
         null,
         audit ?? { log: async (entry) => audited.push(entry) },
     );
     service.onModuleInit();
     const route = new TenantDataExportController(service, null, null, null, null, access);
-    return { holds, ends, port, access, service, route, audited };
+    return { holds, ends, subscriptions, port, access, service, route, audited };
 }
 
 /** A request of a user of `tenantId` holding `role`. */

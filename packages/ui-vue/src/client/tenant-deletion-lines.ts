@@ -149,6 +149,7 @@ function reasonOf(
         case 'no-subscriber':
         case 'contract-runs-past-end':
         case 'pilot':
+        case 'pilot-unknown':
         case 'suspended':
             return messages.reasons[held.reason];
         case 'commercial-record-lost': {

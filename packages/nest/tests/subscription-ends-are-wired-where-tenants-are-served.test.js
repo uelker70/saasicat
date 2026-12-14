@@ -18,6 +18,7 @@ import {
     TenantBillingModule,
     TenantDataExportController,
     TenantDataExportService,
+    TenantDeletionReadingService,
     TenantDeletionService,
     TenantExportDeliveryService,
     TrialEndService,
@@ -27,7 +28,7 @@ import {
     SUBSCRIPTION_REPOSITORY_TOKEN,
     TRANSACTION_RUNNER_TOKEN,
 } from '../dist/entitlement/index.js';
-import { storeSecretsInPlainText } from '../dist/index.js';
+import { TenantAccessService, storeSecretsInPlainText } from '../dist/index.js';
 import { SaaSiCatModule, findViolations } from '../dist/platform/index.js';
 import {
     FakeSubscriptionBundleRepository,
@@ -407,12 +408,30 @@ describe("the application's stores a tenant is erased from, which the ends canno
         await moduleRef.close();
     });
 
+    /** The bundle's stores a deletion is decided from, over `ports`. */
+    const coreOver = (ports) => ({
+        rlsBypass: { runWithBypass: (work) => work() },
+        tenantAccessHolds: ports.holds,
+        subscriptionEnds: ports.ends,
+        tenantDeletions: ports.records,
+        installationMark: ports.marks,
+    });
+
+    /** The application's subscriptions, each a pilot of `t1`. */
+    const aPilotOfT1 = () => ({
+        listByIds: async (ids) =>
+            ids.map((id) => ({ tenantId: 't1', subscription: { id, isPilot: true } })),
+    });
+
     /**
      * The run as `SaaSiCatModule` wires it over the application's
      * `subscriptionUsagePort`, with `core` in place of the bundle's stores it
      * names and `contracts` as the store the contracts are written to.
      */
-    async function theRunOver(subscriptionUsagePort, { core = {}, contracts = {} } = {}) {
+    async function theRunOver(
+        subscriptionUsagePort,
+        { core = {}, contracts = {}, subscriptionEnds = {} } = {},
+    ) {
         const options = bootable(withDeletion(aDeletion()));
         const { persistence } = options;
         const moduleRef = await Test.createTestingModule({
@@ -429,6 +448,10 @@ describe("the application's stores a tenant is erased from, which the ends canno
                         contractFreeze: {
                             ...options.tenantBilling.contractFreeze,
                             subscriptionContractRepository: contracts,
+                        },
+                        subscriptionEnds: {
+                            ...options.tenantBilling.subscriptionEnds,
+                            ...subscriptionEnds,
                         },
                     },
                 }),
@@ -454,13 +477,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
                 },
             },
             {
-                core: {
-                    rlsBypass: { runWithBypass: (work) => work() },
-                    tenantAccessHolds: ports.holds,
-                    subscriptionEnds: ports.ends,
-                    tenantDeletions: ports.records,
-                    installationMark: ports.marks,
-                },
+                core: coreOver(ports),
                 contracts: ports.contracts,
             },
         );
@@ -472,6 +489,90 @@ describe("the application's stores a tenant is erased from, which the ends canno
             assert.deepEqual(ports.records.deletions, []);
         } finally {
             await moduleRef.close();
+        }
+    });
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    // @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
+    // @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+    for (const deliversItself of [false, true]) {
+        const who = deliversItself ? 'the application' : 'the platform';
+        test(`the state a tenant reads and the operator’s page read pilots from them too, where ${who} delivers the export`, async () => {
+            const { ports } = await setUp();
+            await ended(ports, 't1');
+            const { moduleRef } = await theRunOver(aPilotOfT1(), {
+                core: coreOver(ports),
+                contracts: ports.contracts,
+                subscriptionEnds: deliversItself ? { export: { deliveredBy: 'application' } } : {},
+            });
+            try {
+                const find = (type) => moduleRef.get(type, { strict: false });
+                // What the application's start does for the service that answers the ends.
+                find(
+                    deliversItself ? TenantExportDeliveryService : TenantDataExportService,
+                ).onModuleInit();
+                const view = await find(TenantAccessService).viewOf('t1', {
+                    timeZone: 'Europe/Berlin',
+                    holdsBillingPermission: false,
+                    mayPay: false,
+                    isTenantAdministrator: true,
+                });
+                const [reason] = view.reasons;
+                assert.deepEqual([reason.deletesOn, reason.deletionHeld], [null, true]);
+                assert.equal(view.exportDeliveredBy, deliversItself ? 'application' : 'platform');
+
+                const before = new Date('2026-11-30T22:00:00.000Z');
+                const { status } = await find(TenantDeletionReadingService).ofTenant('t1', before);
+                assert.equal(status.deletesOn, '2026-12-01');
+                assert.ok(status.wouldBeHeldBy.some((held) => held.reason === 'pilot'));
+            } finally {
+                await moduleRef.close();
+            }
+        });
+    }
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('a suspension is recorded in a transaction of the runner the deletion begins through; without tenant billing there is none, and it is recorded', async () => {
+        const { ports } = await setUp();
+        await ended(ports, 't1');
+        const { moduleRef, run } = await theRunOver(aPilotOfT1(), {
+            core: coreOver(ports),
+            contracts: ports.contracts,
+        });
+        try {
+            const access = moduleRef.get(TenantAccessService, { strict: false });
+            assert.ok(access.transactions, 'the premise: a runner is wired');
+            assert.equal(access.transactions, run.transactions);
+            moduleRef.get(TenantDataExportService, { strict: false }).onModuleInit();
+            const locked = [];
+            ports.holds.lockOpen = async (id, tx) => {
+                locked.push([id, tx]);
+                return null;
+            };
+            const transaction = { undo: [], release: [] };
+            access.transactions.run = async (work) => work(transaction);
+
+            assert.ok(await access.suspend('t1', 'abuse', 'web:ops@example.com:s1', new Date()));
+            const [reason] = await ports.holds.listOpen('t1');
+            assert.deepEqual(locked, [[reason.id, transaction]]);
+        } finally {
+            await moduleRef.close();
+        }
+
+        const { tenantBilling: _off, ...options } = bootable(withEnds(undefined));
+        const holds = new FakeTenantAccessHoldRepository();
+        options.persistence.core.tenantAccessHolds = holds;
+        options.persistence.core.rlsBypass = { runWithBypass: (work) => work() };
+        const without = await Test.createTestingModule({
+            imports: [SaaSiCatModule.forRoot(options)],
+        }).compile();
+        try {
+            const access = without.get(TenantAccessService, { strict: false });
+            assert.equal(access.transactions, null);
+            assert.ok(await access.suspend('t1', 'abuse', 'web:ops@example.com:s1', new Date()));
+            assert.equal((await holds.listOpen('t1')).length, 1);
+        } finally {
+            await without.close();
         }
     });
 

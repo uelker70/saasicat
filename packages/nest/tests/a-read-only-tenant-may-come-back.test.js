@@ -97,6 +97,7 @@ async function accessStateFor(tenant, request) {
         endsOf: async (tenantId, ids) =>
             (await tenant.ends.listFor(ids)).filter((end) => end.tenantId === tenantId),
         endsWithDownloadsOf: async () => [],
+        pilotsOf: async (_tenantId, ids) => new Map(ids.map((id) => [id, false])),
     });
     return new TenantAccessStateController(ZONE, null, tenant.access).state(request, null);
 }
