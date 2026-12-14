@@ -35,6 +35,11 @@ const CATALOGUES = [
         "What a held-back tenant's users meet, with the open reasons in `params.reasons`, the operator's suspension, and the export a tenant takes once its subscription ended.",
     ],
     [
+        'TENANT_DELETION_ERROR_CODES',
+        "The operator's deletion of a tenant",
+        'Why a tenant cannot be deleted by hand, and what the confirmation lacks. Nothing is begun with any of them.',
+    ],
+    [
         'INSTALLATION_ERROR_CODES',
         'Installation',
         "The mark a database carries as its installation's own, which a tenant's deletion is compared with.",

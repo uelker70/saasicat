@@ -604,6 +604,32 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'This account still has a contract running although its subscription ended, so it cannot subscribe again here yet. Please contact your provider, who can end that contract.',
     TENANT_RETURN_NOT_FOR_OPERATOR:
         'Only an administrator of this account can subscribe it again, not the provider acting as the account.',
+    // ── the operator's deletion of a tenant ──
+    TENANT_DELETION_NO_END:
+        "No end of this tenant's subscription is recorded, so no deletion day has been announced. Its subscription has to end first; an end that landed is recorded within a quarter of an hour.",
+    TENANT_DELETION_INSTALLATION_UNMARKED:
+        'This database is not marked as an installation of its own, and no tenant is deleted in it until it is. Mark it as {expected} on the command line first.',
+    TENANT_DELETION_INSTALLATION_DIFFERS:
+        'This database is marked as installation {marked}, not as {expected}, and no tenant is deleted in it. Settle first which of the two is right.',
+    TENANT_DELETION_NO_SUBSCRIBER:
+        'This tenant has no subscriber to keep the record of its deletion with. Assign it to one first.',
+    TENANT_DELETION_CONTRACT_STILL_RUNNING:
+        'Contract {contractId} of this tenant runs past the end of its subscription. End that contract first.',
+    TENANT_DELETION_LEFT_TO_THE_RUN:
+        'The deletion day, {deletesOn}, has come and nothing holds the deletion: the next run deletes this tenant, and nothing is left to do here.',
+    TENANT_DELETION_PREVIEW_CHANGED:
+        'What was shown of this deletion has changed since. Look at it again before confirming.',
+    TENANT_DELETION_KEEP_NOT_ANSWERED:
+        'The application did not say what this tenant has to keep itself, which the record of a deletion carries. Nothing was begun; please try again later.',
+    TENANT_DELETION_NAME_NOT_MATCHING:
+        'What was typed is not the name of this tenant, {name}. Type it exactly, capitals included.',
+    TENANT_DELETION_CATEGORY_NOT_KNOWN: 'Choose the kind of reason: {categories}.',
+    TENANT_DELETION_CATEGORY_NOT_DUE_YET:
+        'This deletion is not due before {deletesOn}. Until then, choose the legal reason it is for.',
+    TENANT_DELETION_REASON_REQUIRED: 'Deleting a tenant by hand needs a written reason.',
+    TENANT_DELETION_REASON_TOO_LONG: 'The reason may have {max} characters at most.',
+    TENANT_DELETION_REASON_INVALID_CHARACTER:
+        'The reason contains a character that cannot be kept (NUL). Remove it, or type the reason anew.',
     // ── installation ──
     INSTALLATION_IDENTIFIER_NOT_THIS_ENVIRONMENTS:
         'The identifier {given} is not the one this environment names ({environment}); a database is marked only as the installation of the environment that marks it.',

@@ -1492,12 +1492,30 @@ _Tested by:_
         - the return first: the deletion waits for it and begins nothing, and the tenant is back
         - the mark taken off while it waits: the return reads the pilot once it has the lock, and is
           refused
+- `packages/adapter-drizzle/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
 - `packages/adapter-prisma/tests/integration/a-return-beside-a-deletion.integration.test.js`
     - a held pilot coming back at the moment its deletion could begin, against PostgreSQL
         - the deletion first: the return waits for it and is refused, as the tenant is being deleted
         - the return first: the deletion waits for it and begins nothing, and the tenant is back
         - the mark taken off while it waits: the return reads the pilot once it has the lock, and is
           refused
+- `packages/adapter-prisma/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
 - `packages/core/tests/a-cancellation-announces-its-deletion-day.test.js`
     - an announcement read back from a store
         - says whether, and when, a new subscription lifted it

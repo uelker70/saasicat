@@ -7,6 +7,7 @@ import {
     InstallationMarkService,
     TenantDeletionReadingService,
     TenantDeletionService,
+    TenantOperatorDeletionService,
 } from '../../dist/billing/index.js';
 import {
     FakeInstallationMarkRepository,
@@ -397,6 +398,34 @@ export function aReaderOf(run, subscribers = run.subscribers) {
         run.holds,
         run.contracts,
     );
+}
+
+/**
+ * The operator's own deletion over `run`'s ports: the application answers `keep`
+ * for what a tenant keeps, and what is begun is written to `audit`, none unless
+ * given. `ports` replaces some of the run's, and what it says in the log is in
+ * `said`.
+ */
+export function anOperatorOver(run, { keep = aKeepReport(), audit = null, ports = {} } = {}) {
+    const { subscribers, ...stores } = { ...run, ...ports };
+    const service = new TenantOperatorDeletionService(
+        storesNoting(run.calls, ['files', 'data']),
+        keep,
+        stores.records,
+        subscribers,
+        stores.transactions,
+        stores.ends,
+        new InstallationMarkService(stores.marks, THIS_INSTALLATION, null),
+        ZONE,
+        stores.subscriptions,
+        stores.holds,
+        null,
+        audit,
+        stores.contracts,
+    );
+    const logger = aQuietLogger();
+    service.logger = logger;
+    return { service, said: logger.said };
 }
 
 /** Ends the subscription of `tenantId` with its deletion day, holding the tenant to reading. */

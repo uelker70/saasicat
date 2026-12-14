@@ -24,11 +24,19 @@ import {
     ENDED,
     STANDARD_MONTHLY,
     SUBSCRIPTION,
+    SubscriptionRow,
     TENANT,
     V3,
     WEEKS_AFTER_THE_DAY,
 } from './subscription-return.js';
-import { ZONE, endedAt, setUp } from './tenant-deletion.js';
+import {
+    LockingHolds,
+    ZONE,
+    aDatabase,
+    aSubscriberForEveryTenant,
+    endedAt,
+    setUp,
+} from './tenant-deletion.js';
 import { assertWaits, followed, stoppedBefore, untilStopped } from './two-at-one-lock.js';
 
 /** The version of STANDARD the pilot was on and comes back on, for a database to keep. */
@@ -58,8 +66,21 @@ export const THE_PILOTS_SUBSCRIPTION = {
     canceledEffectiveAt: ENDED,
 };
 
+/** One installation in memory, its one subscription a pilot that ended. */
+export function anInstallationInMemory() {
+    const subscription = new SubscriptionRow({ isPilot: true });
+    return {
+        ports: { ...aDatabase(), holds: new LockingHolds(), subscriptions: subscription },
+        subscribers: aSubscriberForEveryTenant(),
+        writes: subscription,
+        takeTheMarkOff: async () => {
+            subscription.row.isPilot = false;
+        },
+    };
+}
+
 /** Marks the database as this installation's and ends the pilot's subscription in it. */
-async function anEndedPilot({ ports }) {
+export async function anEndedPilot({ ports }) {
     await ports.marks.markIfUnmarked({
         identifier: THIS_INSTALLATION,
         markedAt: ENDED,
@@ -73,11 +94,11 @@ async function anEndedPilot({ ports }) {
 }
 
 /**
- * The tenant's administrator taking the subscription out, followed. What a
- * purchase asks beside the tenant's state — the catalogue, what the tenant uses
- * — stands in, and no contract is kept.
+ * The tenant's administrator taking the subscription out at `at`, followed. What
+ * a purchase asks beside the tenant's state — the catalogue, what the tenant
+ * uses — stands in, and no contract is kept.
  */
-function comingBack({ ports, writes }) {
+export function comingBack({ ports, writes }, at = WEEKS_AFTER_THE_DAY) {
     const returns = new SubscriptionReturnService(
         ports.subscriptions,
         writes,
@@ -90,7 +111,7 @@ function comingBack({ ports, writes }) {
         ports.holds,
         { findActivePlanVersion: async () => V3 },
     );
-    return followed(returns.takeOut(TENANT, STANDARD_MONTHLY, ADMIN, WEEKS_AFTER_THE_DAY));
+    return followed(returns.takeOut(TENANT, STANDARD_MONTHLY, ADMIN, at));
 }
 
 /** The run that deletes tenants, six weeks after the deletion day, followed. */
@@ -100,13 +121,13 @@ async function deleting({ ports, subscribers }) {
 }
 
 /** `installation` with `port` in the place of its port `name`. */
-const withPort = (installation, name, port) => ({
+export const withPort = (installation, name, port) => ({
     ...installation,
     ports: { ...installation.ports, [name]: port },
 });
 
 /** Asserts that the end stands, and the subscription as it ended. */
-async function assertNothingCameBack({ ports }) {
+export async function assertNothingCameBack({ ports }) {
     const [end] = await ports.ends.listFor([SUBSCRIPTION]);
     assert.equal(end.liftedAt, null);
     const subscription = await ports.subscriptions.findForTenant(TENANT);

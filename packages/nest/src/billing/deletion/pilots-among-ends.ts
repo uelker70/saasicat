@@ -156,7 +156,7 @@ export class PilotReader {
         const today = dayInZone(new Date(), 'UTC');
         if (!this.said.shouldSay(end.tenantId, `${end.subscriptionId} ${why}`, today)) return;
         this.logger.error(
-            `Nobody of tenant ${end.tenantId} is told a deletion day, and it is not deleted, while ` +
+            `Nobody of tenant ${end.tenantId} is told a deletion day, and no run deletes it, while ` +
                 `${why}. This is said again when it changes, and otherwise once a day.`,
             error instanceof Error ? error.stack : undefined,
         );

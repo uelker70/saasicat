@@ -321,6 +321,9 @@ describe('the reason an operator writes', () => {
         ['spaces around it that make it too long', `a${' '.repeat(MAX)}`, 'too-long'],
         ['nothing', '', 'empty'],
         ['nothing but spaces, a line break and a no-break space', ' \t\n\u00a0', 'empty'],
+        ['a NUL character, which the database refuses', 'Chargeback\u0000', 'invalid-character'],
+        ['nothing but a NUL character', '\u0000', 'invalid-character'],
+        ['a NUL character past the bound', `${'a'.repeat(MAX)}\u0000`, 'too-long'],
     ]) {
         test(`${what}: ${refusal ?? 'taken'}`, () => {
             assert.equal(operatorReasonRefusal(reason), refusal);

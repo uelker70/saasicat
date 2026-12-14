@@ -72,6 +72,7 @@ import { SubscriberShrinkService } from './deletion/subscriber-shrink.service.js
 import { SubscriberShrinkReadingService } from './deletion/subscriber-shrink-reading.service.js';
 import { TenantDeletionReadingService } from './deletion/tenant-deletion-reading.service.js';
 import { TenantDeletionService } from './deletion/tenant-deletion.service.js';
+import { TenantOperatorDeletionService } from './deletion/tenant-operator-deletion.service.js';
 import { TenantKeepReadingService } from './deletion/tenant-keep-reading.service.js';
 import { ComposedTenantAuthGuard } from './composed-tenant-auth.guard.js';
 import { TenantAdminGuard } from './tenant-admin.guard.js';
@@ -1161,6 +1162,7 @@ export class TenantBillingModule {
                 SubscriptionReturnService,
                 TenantDeletionService,
                 TenantDeletionReadingService,
+                TenantOperatorDeletionService,
                 TenantKeepReadingService,
                 SubscriberClaimsReadingService,
                 SubscriberShrinkService,
@@ -1305,6 +1307,7 @@ export class TenantBillingModule {
                           InstallationMarkService,
                           TenantDeletionService,
                           TenantDeletionReadingService,
+                          TenantOperatorDeletionService,
                           SubscriberClaimsReadingService,
                           SubscriberShrinkService,
                           SubscriberShrinkReadingService,

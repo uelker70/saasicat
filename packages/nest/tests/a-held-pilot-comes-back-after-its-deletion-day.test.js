@@ -21,6 +21,7 @@ import {
     assertADeletionFirstRefusesTheReturn,
     assertAMarkTakenOffMeanwhileRefusesTheReturn,
     assertAReturnFirstKeepsTheTenant,
+    anInstallationInMemory,
 } from './helpers/a-return-beside-a-deletion.js';
 import { heldBy } from './helpers/offer-for-a-tenant-that-ended.js';
 import {
@@ -31,7 +32,6 @@ import {
     LAST_MOMENT,
     RETURN_AT,
     STANDARD_MONTHLY,
-    SubscriptionRow,
     TENANT,
     V2,
     WEEKS_AFTER_THE_DAY,
@@ -43,12 +43,7 @@ import {
     refusedWritingNothing,
     whatIsKept,
 } from './helpers/subscription-return.js';
-import {
-    LockingHolds,
-    aDatabase,
-    aSubscriberForEveryTenant,
-    contracted,
-} from './helpers/tenant-deletion.js';
+import { contracted } from './helpers/tenant-deletion.js';
 
 const BEFORE_THE_YEAR = new Date('2026-01-01T00:00:00.000Z');
 const NOTHING_DUE = { deleted: 0, halted: 0, failed: 0 };
@@ -510,31 +505,18 @@ describe('a held pilot that comes back in two tabs at once', { timeout: 5000 }, 
     });
 });
 
-/** One installation in memory, its one subscription a pilot that ended. */
-function anInstallation() {
-    const subscription = new SubscriptionRow({ isPilot: true });
-    return {
-        ports: { ...aDatabase(), holds: new LockingHolds(), subscriptions: subscription },
-        subscribers: aSubscriberForEveryTenant(),
-        writes: subscription,
-        takeTheMarkOff: async () => {
-            subscription.row.isPilot = false;
-        },
-    };
-}
-
 // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe(
     'a held pilot coming back at the moment its deletion could begin',
     { timeout: 5000 },
     () => {
         test('the deletion first: the return waits for it and is refused, as the tenant is being deleted', () =>
-            assertADeletionFirstRefusesTheReturn(anInstallation()));
+            assertADeletionFirstRefusesTheReturn(anInstallationInMemory()));
 
         test('the return first: the deletion waits for it and begins nothing, and the tenant is back', () =>
-            assertAReturnFirstKeepsTheTenant(anInstallation()));
+            assertAReturnFirstKeepsTheTenant(anInstallationInMemory()));
 
         test('the mark taken off while it waits: the return reads the pilot once it has the lock, and is refused', () =>
-            assertAMarkTakenOffMeanwhileRefusesTheReturn(anInstallation()));
+            assertAMarkTakenOffMeanwhileRefusesTheReturn(anInstallationInMemory()));
     },
 );

@@ -31,11 +31,13 @@
 // tenant under as well (`TenantAccessService.suspend`): of the two, the one
 // that comes second sees the first and gives way.
 //
-// A deletion begins in one transaction: its record and the `deleting` reason,
-// which stops everybody of the tenant, the operator acting as it included, from
-// then on. Every store counts what it holds before the first one erases, and
-// those counts stand: a store counted again after it erased would count
-// nothing. After every store that erases, the run counts the subscriber's
+// A deletion begins in one transaction (`beginDeletion`): its record and the
+// `deleting` reason, which stops everybody of the tenant, the operator acting
+// as it included, from then on. The operator may begin it in the same way
+// before its day (`TenantOperatorDeletionService`); the run then goes on with it
+// as with one of its own. Every store counts what it holds before the first one
+// erases, and those counts stand: a store counted again after it erased would
+// count nothing. After every store that erases, the run counts the subscriber's
 // commercial record again (`SC-PRIV-011`): a store that took any of it along
 // stops the deletion there, halted until the operator acts, rather than
 // closing it. A deletion outlives a run — a store may take hours, a run may stop
@@ -93,7 +95,6 @@ import {
     type SubscriptionEndPort,
     type SubscriptionNoticeRepository,
     type SubscriptionUsagePort,
-    type TenantAccessHold,
     type TenantAccessHoldPort,
     type TenantDeletionHeldBeforeBeginning,
     type TenantDeletionMarkHalt,
@@ -134,6 +135,7 @@ import { rolesInsteadOfPersons } from './forget-persons.js';
 import { InstallationMarkService } from './installation-mark.service.js';
 import { whatATenantKeeps } from './keep-report.js';
 import { pilotOf, pilotsAmongEnds, type PilotReading } from './pilots-among-ends.js';
+import { beginDeletion, isSuspended } from './tenant-deletion-beginning.js';
 import {
     erasersRefused,
     keepReportNotWired,
@@ -507,51 +509,27 @@ export class TenantDeletionService implements OnModuleInit {
         };
         const heldSince = await this.heldBeforeBeginning(end, round, found);
         if (heldSince) return heldSince;
-        const begun = await this.transactions.run(async (tx) => {
-            if (!(await holds.lockOpen(ended.id, tx))) return null;
-            const reasons = await holds.lockAllOf(end.tenantId, tx);
-            if (isSuspended(reasons)) return 'suspended';
-            // Read here for what held the deletion: another instance may have
-            // kept its finding since this run read the end, and the first one
-            // kept is the one the record carries.
-            const standing = (await this.ends.listFor([end.subscriptionId], tx)).find(
-                (candidate) => candidate.id === end.id,
-            );
-            if (!standing) return null;
-            const record = await this.records.begin(
-                {
-                    tenantId: end.tenantId,
-                    subscriberId: subscriber.id,
-                    subscriptionId: end.subscriptionId,
-                    subscriptionEndId: end.id,
-                    deletesOn: end.deletesOn,
-                    exportOfferedFrom: end.recordedAt,
-                    exportBlockedBySuspension: suspendedBetween(reasons, end.endsAt, now),
-                    heldPastDay: standing.deletionHeld,
-                    keep,
-                    startedAt: now,
-                    stores: this.erasers.map((eraser, position) => ({
-                        store: eraser.name,
-                        position,
-                    })),
-                },
-                tx,
-            );
-            if (!record) return null;
-            await holds.record(
-                {
-                    tenantId: end.tenantId,
-                    kind: 'deleting',
-                    reference: end.subscriptionId,
-                    note: null,
-                    since: now,
-                    recordedBy: TENANT_DELETION_RUN,
-                },
-                tx,
-            );
-            return record;
-        });
-        if (begun !== 'suspended') return begun;
+        const outcome = await beginDeletion<'suspended'>(
+            {
+                transactions: this.transactions,
+                holds,
+                ends: this.ends,
+                records: this.records,
+                erasers: this.erasers,
+            },
+            {
+                end,
+                ended,
+                subscriberId: subscriber.id,
+                keep,
+                now,
+                byOperator: null,
+                recordedBy: TENANT_DELETION_RUN,
+            },
+            async ({ reasons }) => (isSuspended(reasons) ? 'suspended' : null),
+        );
+        if (outcome === null) return null;
+        if ('begun' in outcome) return outcome.begun;
         return this.heldBeforeBeginning(end, round, { ...found, suspended: true });
     }
 
@@ -1000,22 +978,6 @@ function partOf(
             countedAt: null,
             erasedAt: null,
         }
-    );
-}
-
-/** Whether a suspension is open among `holds`, the reasons of one tenant. */
-function isSuspended(holds: readonly TenantAccessHold[]): boolean {
-    return holds.some((hold) => hold.kind === 'suspended' && hold.liftedAt === null);
-}
-
-/**
- * Whether a suspension held at some moment between `endsAt` and `now`: its
- * span, open until it was lifted, meets the span the export was offered in
- * (`SC-PRIV-024`).
- */
-function suspendedBetween(holds: readonly TenantAccessHold[], endsAt: Date, now: Date): boolean {
-    return holds.some(
-        (hold) => hold.kind === 'suspended' && hold.since < now && (hold.liftedAt ?? now) > endsAt,
     );
 }
 

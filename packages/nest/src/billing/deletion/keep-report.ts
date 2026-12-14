@@ -10,13 +10,24 @@ import {
     type TenantKeepReportPort,
 } from '@saasicat/core';
 
-import { withTimeout } from '../../core/with-timeout.js';
+import { TimeoutError, withTimeout } from '../../core/with-timeout.js';
 
 /** The application answered something that is not a list of lines. */
 export class KeepLinesRefused extends Error {
     constructor(readonly problem: TenantCountProblem | 'labels') {
         super(`The TenantKeepReportPort answered lines whose ${problem} is wrong.`);
     }
+}
+
+/**
+ * Why the application's report answered nothing that can be used, as a log names
+ * it: a code alone, since what the application threw or answered may name the
+ * tenant's data.
+ */
+export function keepFailureCodeOf(error: unknown): string {
+    if (error instanceof TimeoutError) return 'timeout';
+    if (error instanceof KeepLinesRefused) return error.problem;
+    return 'failed';
 }
 
 /**

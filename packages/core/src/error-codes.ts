@@ -1310,9 +1310,10 @@ export const TENANT_ACCESS_ERROR_CODES = {
      * The tenant's deletion has begun (`409`), so it is not suspended — the
      * deletion holds it back more strictly than a suspension would, and from
      * then on only the deletion changes its reasons, but for the operator
-     * lifting a suspension that stands (`SC-PRIV-025`) — and no download of
-     * its export is recorded, since its close names no person in the rows
-     * that outlive the tenant (`SC-PRIV-029`).
+     * lifting a suspension that stands (`SC-PRIV-025`) —, no download of its
+     * export is recorded, since its close names no person in the rows that
+     * outlive the tenant (`SC-PRIV-029`), and the operator does not begin it a
+     * second time (`SC-ADM-020`).
      */
     TENANT_DELETION_BEGUN: 'TENANT_DELETION_BEGUN',
     /**
@@ -1406,6 +1407,85 @@ export type TenantAccessErrorCode =
     (typeof TENANT_ACCESS_ERROR_CODES)[keyof typeof TENANT_ACCESS_ERROR_CODES];
 
 /**
+ * Codes of the operator's own deletion of a tenant (`SC-ADM-019`,
+ * `SC-ADM-020`): why the tenant cannot be deleted by hand, and what the
+ * confirmation lacks. Nothing was written and no deletion begun with any of
+ * them. A deletion that has begun already is `TENANT_DELETION_BEGUN`.
+ */
+export const TENANT_DELETION_ERROR_CODES = {
+    /**
+     * No end of the tenant's subscription is recorded (`409`): it runs, the
+     * tenant came back, or the end that landed is recorded by the next
+     * quarter-hourly run. No deletion day was announced then, and the tenant
+     * was not offered its export (`SC-PRIV-024`). Its subscription has to end
+     * first.
+     */
+    TENANT_DELETION_NO_END: 'TENANT_DELETION_NO_END',
+    /**
+     * The database carries no installation's mark (`409`, `SC-PRIV-021`);
+     * `params.expected` is the identifier this process expects. The operator
+     * marks it on the command line first.
+     */
+    TENANT_DELETION_INSTALLATION_UNMARKED: 'TENANT_DELETION_INSTALLATION_UNMARKED',
+    /**
+     * The database is marked as another installation, `params.marked`, than
+     * this process expects, `params.expected` (`409`, `SC-PRIV-021`).
+     */
+    TENANT_DELETION_INSTALLATION_DIFFERS: 'TENANT_DELETION_INSTALLATION_DIFFERS',
+    /**
+     * The tenant has no subscriber (`409`), and the record of a deletion is
+     * kept with the subscriber (`SC-PRIV-029`).
+     */
+    TENANT_DELETION_NO_SUBSCRIBER: 'TENANT_DELETION_NO_SUBSCRIBER',
+    /**
+     * A contract of the tenant, `params.contractId`, runs past the end of its
+     * subscription (`409`, `SC-PRIV-026`). The operator ends it first.
+     */
+    TENANT_DELETION_CONTRACT_STILL_RUNNING: 'TENANT_DELETION_CONTRACT_STILL_RUNNING',
+    /**
+     * The deletion day, `params.deletesOn`, has come and nothing holds the
+     * deletion (`409`): the next run deletes the tenant, and there is nothing
+     * left for the operator to do.
+     */
+    TENANT_DELETION_LEFT_TO_THE_RUN: 'TENANT_DELETION_LEFT_TO_THE_RUN',
+    /**
+     * What the deletion is confirmed against is not what stands (`409`,
+     * `SC-UI-017`): the day, what holds it, what the tenant keeps, its export
+     * or its name changed since the preview, or the confirmation names no
+     * preview. `preview` beside the code is the one that stands now.
+     */
+    TENANT_DELETION_PREVIEW_CHANGED: 'TENANT_DELETION_PREVIEW_CHANGED',
+    /**
+     * The application did not say what the tenant keeps for obligations of its
+     * own (`503`, `SC-PRIV-022`): its report failed, took too long, or answered
+     * something that cannot be read. The server log says which. The record of a
+     * deletion carries those lines, so none begins without them; try again.
+     */
+    TENANT_DELETION_KEEP_NOT_ANSWERED: 'TENANT_DELETION_KEEP_NOT_ANSWERED',
+    /**
+     * The name typed is not the tenant's, `params.name` (`422`, `SC-ADM-019`).
+     * A tenant without a name cannot be confirmed by it.
+     */
+    TENANT_DELETION_NAME_NOT_MATCHING: 'TENANT_DELETION_NAME_NOT_MATCHING',
+    /** The kind of reason is none of `params.categories` (`422`). */
+    TENANT_DELETION_CATEGORY_NOT_KNOWN: 'TENANT_DELETION_CATEGORY_NOT_KNOWN',
+    /**
+     * That the deletion was due is given as the reason before its day,
+     * `params.deletesOn` (`422`): until then a tenant is deleted for a legal
+     * reason.
+     */
+    TENANT_DELETION_CATEGORY_NOT_DUE_YET: 'TENANT_DELETION_CATEGORY_NOT_DUE_YET',
+    /** The reason is missing or nothing but spaces (`422`). */
+    TENANT_DELETION_REASON_REQUIRED: 'TENANT_DELETION_REASON_REQUIRED',
+    /** The reason is longer than `params.max` characters (`422`). */
+    TENANT_DELETION_REASON_TOO_LONG: 'TENANT_DELETION_REASON_TOO_LONG',
+    /** The reason holds a NUL character, which the database does not keep (`422`). */
+    TENANT_DELETION_REASON_INVALID_CHARACTER: 'TENANT_DELETION_REASON_INVALID_CHARACTER',
+} as const;
+export type TenantDeletionErrorCode =
+    (typeof TENANT_DELETION_ERROR_CODES)[keyof typeof TENANT_DELETION_ERROR_CODES];
+
+/**
  * Codes of the mark a database carries as its installation's own
  * (`SC-PRIV-021`): the identifier the operator marks it with has to be the one
  * the environment of the marking process names, and a mark that stands is
@@ -1494,6 +1574,7 @@ export const PLATFORM_ERROR_CODES = {
     ...SETTINGS_ERROR_CODES,
     ...MAINTENANCE_ERROR_CODES,
     ...TENANT_ACCESS_ERROR_CODES,
+    ...TENANT_DELETION_ERROR_CODES,
     ...INSTALLATION_ERROR_CODES,
     ...TAX_ERROR_CODES,
 } as const;
@@ -1512,6 +1593,7 @@ export type PlatformErrorCode =
     | SettingsErrorCode
     | MaintenanceErrorCode
     | TenantAccessErrorCode
+    | TenantDeletionErrorCode
     | InstallationErrorCode
     | TaxErrorCode;
 

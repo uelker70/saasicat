@@ -11830,12 +11830,30 @@ _Tested by:_
         - the return first: the deletion waits for it and begins nothing, and the tenant is back
         - the mark taken off while it waits: the return reads the pilot once it has the lock, and is
           refused
+- `packages/adapter-drizzle/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
 - `packages/adapter-prisma/tests/integration/a-return-beside-a-deletion.integration.test.js`
     - a held pilot coming back at the moment its deletion could begin, against PostgreSQL
         - the deletion first: the return waits for it and is refused, as the tenant is being deleted
         - the return first: the deletion waits for it and begins nothing, and the tenant is back
         - the mark taken off while it waits: the return reads the pilot once it has the lock, and is
           refused
+- `packages/adapter-prisma/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
 - `packages/core/tests/a-cancellation-announces-its-deletion-day.test.js`
     - an announcement read back from a store
         - says whether, and when, a new subscription lifted it
@@ -21632,6 +21650,28 @@ _Tested by:_
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - the operator types the name of the tenant to delete
         - ${name}: ${matches ? 'taken' : 'not taken'}
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - a deletion the operator confirmed
+        - is recorded with the operator by role, their reason as written and what the tenant keeps
+        - closes the tenant for everybody, the operator acting as it included, and erases nothing
+          yet
+        - is carried out by the next run, weeks before the day, and nothing kept names who confirmed
+          it
+        - is written to the audit log after it began: who, which day and what kind, never the reason
+        - stands where the audit log cannot be written, and the log says so
+        - needs no audit log
+        - can be confirmed until the last moment before the day, and a while after it was shown
+        - is not confirmed at the first moment of the day, which is the run’s
+    - what the confirmation lacks
+        - the name typed as ${JSON.stringify(typedName)}
+        - the kind of reason given as ${JSON.stringify(category)}
+        - that the deletion was due, before its day
+        - the reason given as ${JSON.stringify(reason)}
+        - a reason of 501 characters
+        - a reason with a character the database refuses
+        - everything: the name is asked for first
+        - everything but the name: the kind of reason is asked for next
+        - ${what} is taken
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - the subscribers descriptor
         - cancels with the second factor and the preview’s digest
@@ -21680,6 +21720,24 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
+- `packages/adapter-prisma/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
 - `packages/cli/tests/subscriber-join-cli-flow.test.js`
     - the preview is the command, and the join the second one
         - with --apply it asks for the second factor and the confirmation, joins as the operator and
@@ -21692,6 +21750,37 @@ _Tested by:_
         - ${refusal} refuses it
         - without a recorded end there is no day to be earlier than
         - a deletion that has begun is not begun again
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - a deletion the operator confirmed
+        - is recorded with the operator by role, their reason as written and what the tenant keeps
+        - closes the tenant for everybody, the operator acting as it included, and erases nothing
+          yet
+        - is carried out by the next run, weeks before the day, and nothing kept names who confirmed
+          it
+        - is written to the audit log after it began: who, which day and what kind, never the reason
+        - stands where the audit log cannot be written, and the log says so
+        - needs no audit log
+        - can be confirmed until the last moment before the day, and a while after it was shown
+        - is not confirmed at the first moment of the day, which is the run’s
+    - a tenant whose deletion the platform holds
+        - a suspended one is deleted, and its record says the suspension blocked the export
+        - one that was suspended after its end is recorded as blocked as well
+        - ${what} is deleted, and the run carries it out
+    - a tenant that cannot be deleted by hand
+        - ${state.what}: ${state.body.code}, before anything else is judged
+        - where the application does not say what it keeps: 503, nothing begun
+    - what changed since the preview
+        - ${what}: refused with the preview as it stands, which then begins it
+        - not the time, nor the order the application lists its lines in
+        - a confirmation that names ${JSON.stringify(previewDigest)} as its preview
+        - the preview of another tenant begins nothing, for either
+    - what changes while the application still answers
+        - ${what}: refused with the preview as it stands
+        - ${what}: ${code}
+    - a confirmation that cannot be written
+        - begins nothing and audits nothing, and the next one begins it
+        - where nothing keeps the reasons: a sentence, never that no end is recorded
+        - for the tenant ${JSON.stringify(id)}: refused before anything is read
 - `packages/nest/tests/an-operator-cancels-an-invoice.test.js`
     - what an operator gives a cancellation
         - passes with a reason, and with corrections and an address beside it
@@ -21717,9 +21806,30 @@ _Tested by:_
         - writes the cancellation and records it under the operator, the address not named
         - records each line it moved, from what to what, in the invoice’s currency
         - of an invoice there is not is refused as none, and nothing is recorded
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - what the operator is shown before the deletion day
+        - the tenant, its day, its export, what it keeps and the reasons that can be given
+        - nobody who took the export is named
+        - only downloads of the export offered for this end are shown
+        - looking writes nothing and asks no store
+        - a field the application added to the tenant or to a line is not passed on
+        - a contract that ended with the subscription refuses nothing
+        - it is all read inside the bypass
+    - what the platform holds is shown and refuses nothing
+        - ${what} can be deleted, and is shown as held
+    - why a tenant cannot be deleted by hand
+        - ${state.what}: ${state.body.code}, with no fingerprint to confirm
+        - until the last moment before the day, in the installation’s zone, it can
+    - what nobody can be shown
+        - the tenant ${JSON.stringify(id)}: refused before anything is read
+        - where nothing keeps the reasons: a sentence, never that no end is recorded
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - a join is refused
         - without a reason, before anything about the subscribers is asked
+- `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
+    - the application's stores a tenant is erased from, which the ends cannot start without
+        - the operator’s own deletion reads the application’s stores, begins in a transaction of the
+          runner the run begins through, and is audited
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - the request what the operator entered makes
         - with nothing but a reason: the reason trimmed, no corrections, no address
@@ -25874,6 +25984,12 @@ _Source:_ #212
 
 _Tested by:_
 
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - what changed since the preview
+        - ${what}: refused with the preview as it stands, which then begins it
+        - not the time, nor the order the application lists its lines in
+        - a confirmation that names ${JSON.stringify(previewDigest)} as its preview
+        - the preview of another tenant begins nothing, for either
 - `packages/nest/tests/an-operator-cancels-an-invoice.test.js`
     - the preview route
         - answers what the cancellation would write, and writes nothing
@@ -31163,6 +31279,10 @@ _Tested by:_
     - where the route is mounted
         - beside the deletion of tenants
         - nowhere a subscription’s end is kept
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - where the application does not say what the tenant keeps
+        - ${what}: no preview, and the log names no data of the tenant
+        - it is waited for as long as allowed, and no longer
 - `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
     - the application's stores a tenant is erased from, which the ends cannot start without
         - wired, nothing is refused, and the run is there to be called
@@ -31171,6 +31291,8 @@ _Tested by:_
           delivers the export
         - a suspension is recorded in a transaction of the runner the deletion begins through;
           without tenant billing there is none, and it is recorded
+        - the operator’s own deletion reads the application’s stores, begins in a transaction of the
+          runner the run begins through, and is audited
         - subscriptions a pilot cannot be read from are refused at the start, and not asked for
           where no tenant is deleted
         - erasers missing, none listed, one named twice or named with no stable key: the start is
@@ -31307,6 +31429,21 @@ _Tested by:_
         - a deletion ${closed ? 'closed' : 'under way'} by the time the file arrives: refused,
           nothing recorded or audited
         - another tenant's export produced at the same time is handed out and recorded
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - a deletion the operator confirmed
+        - is recorded with the operator by role, their reason as written and what the tenant keeps
+        - closes the tenant for everybody, the operator acting as it included, and erases nothing
+          yet
+        - is carried out by the next run, weeks before the day, and nothing kept names who confirmed
+          it
+        - is written to the audit log after it began: who, which day and what kind, never the reason
+        - stands where the audit log cannot be written, and the log says so
+        - needs no audit log
+        - can be confirmed until the last moment before the day, and a while after it was shown
+        - is not confirmed at the first moment of the day, which is the run’s
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - what the operator is shown before the deletion day
+        - nobody who took the export is named
 - `packages/nest/tests/the-application-delivers-the-tenants-export.test.js`
     - a delivery reported once the deletion has begun is not recorded
         - a deletion under way, however long ago the download started: refused, nothing recorded or
@@ -31348,6 +31485,10 @@ _Tested by:_
         - says a suspension kept it from being taken where one held after the end
         - deletes the tenant on its day though nobody ever took its export
         - says none did where the suspension was lifted before the end
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - whether a suspension kept the export from being taken
+        - one that stands, and one that was lifted after the end
+        - not one lifted before the subscription ended
 - `packages/nest/tests/the-days-and-downloads-of-an-ended-subscription-are-shown.test.js`
     - the operator's page names the day and every download of the export
         - a tenant that came back and ended again is listed the downloads of this end alone
@@ -31499,10 +31640,28 @@ _Tested by:_
     - a suspension at the moment the deletion begins, against PostgreSQL
         - that comes first is found by the run, which waited for it and begins nothing
         - that comes second waits for the beginning and is refused, and none is recorded
+- `packages/adapter-drizzle/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
 - `packages/adapter-prisma/tests/integration/a-suspension-beside-a-deletion.integration.test.js`
     - a suspension at the moment the deletion begins, against PostgreSQL
         - that comes first is found by the run, which waited for it and begins nothing
         - that comes second waits for the beginning and is refused, and none is recorded
+- `packages/adapter-prisma/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
 - `packages/core/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
     - whether the platform holds the deletion of a tenant held back
         - of a pilot, of one it cannot tell is none, and of a suspended tenant
@@ -31575,6 +31734,14 @@ _Tested by:_
     - the reminders, as the platform wires them
         - a tenant the operator suspended, and a pilot, are reminded of nothing, and one beside them
           is
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - a tenant whose deletion the platform holds
+        - a suspended one is deleted, and its record says the suspension blocked the export
+        - one that was suspended after its end is recorded as blocked as well
+        - ${what} is deleted, and the run carries it out
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - what the platform holds is shown and refuses nothing
+        - ${what} can be deleted, and is shown as held
 - `packages/nest/tests/an-operator-suspends-a-tenant-whose-deletion-comes.test.js`
     - a suspension at the moment the deletion begins
         - that comes first is found by the run, which waited for it and begins nothing

@@ -21,6 +21,7 @@ import {
     TenantDeletionReadingService,
     TenantDeletionService,
     TenantExportDeliveryService,
+    TenantOperatorDeletionService,
     TrialEndService,
 } from '../dist/billing/index.js';
 import {
@@ -45,6 +46,7 @@ import {
 } from './helpers/operator-routes.js';
 import { usageRecord } from './helpers/subscription-fixtures.js';
 import { aDeletion, aHandWiredDeletion } from './helpers/installation-mark.js';
+import { OPERATOR, TENANT, confirming } from './helpers/operator-deletion.js';
 import { anExport } from './helpers/tenant-data-export.js';
 import { ended, setUp } from './helpers/tenant-deletion.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
@@ -573,6 +575,46 @@ describe("the application's stores a tenant is erased from, which the ends canno
             assert.equal((await holds.listOpen('t1')).length, 1);
         } finally {
             await without.close();
+        }
+    });
+
+    // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
+    test('the operator’s own deletion reads the application’s stores, begins in a transaction of the runner the run begins through, and is audited', async () => {
+        const { ports, subscribers } = await setUp();
+        await ended(ports, 't1');
+        const audited = [];
+        const { moduleRef, run } = await theRunOver(aPilotOfT1(), {
+            core: {
+                ...coreOver(ports),
+                transactionRunner: ports.transactions,
+                audit: { write: async (entry) => void audited.push(entry) },
+            },
+            contracts: ports.contracts,
+            subscriptionEnds: { deletion: { ...aDeletion(), subscribers } },
+        });
+        try {
+            const operator = moduleRef.get(TenantOperatorDeletionService, { strict: false });
+            const at = new Date('2026-11-10T08:00:00.000Z');
+            const preview = await operator.preview(TENANT, at);
+            assert.equal(preview.refusal, null);
+            assert.deepEqual(preview.heldBy, [{ reason: 'pilot' }]);
+
+            await operator.confirm(TENANT, confirming(preview), OPERATOR, at);
+
+            assert.equal(operator.transactions, run.transactions);
+            const [record] = ports.records.deletions;
+            assert.deepEqual(
+                [record.tenantId, record.subscriberId, record.byOperator.category],
+                ['t1', 'subscriber-t1', 'authority-order'],
+            );
+            const open = await ports.holds.listOpen('t1');
+            assert.deepEqual(open.map(({ kind }) => kind).sort(), ['deleting', 'ended']);
+            assert.deepEqual(
+                audited.map(({ action, entityId }) => [action, entityId]),
+                [['TENANT_DELETION_BROUGHT_FORWARD', record.id]],
+            );
+        } finally {
+            await moduleRef.close();
         }
     });
 

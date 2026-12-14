@@ -1523,6 +1523,12 @@ _Source:_ #212
 
 _Tested by:_
 
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - what changed since the preview
+        - ${what}: refused with the preview as it stands, which then begins it
+        - not the time, nor the order the application lists its lines in
+        - a confirmation that names ${JSON.stringify(previewDigest)} as its preview
+        - the preview of another tenant begins nothing, for either
 - `packages/nest/tests/an-operator-cancels-an-invoice.test.js`
     - the preview route
         - answers what the cancellation would write, and writes nothing

@@ -25,8 +25,9 @@ async function anEndedTenant(ports) {
     await ended(ports, TENANT);
 }
 
-const suspendThrough = (holds, ports) =>
-    new TenantAccessServiceOver(holds, ports).suspend(TENANT, 'Chargeback', OPERATOR, DAY);
+/** The operator suspending `tenantId` at `at`, its reasons kept in `holds`. */
+export const suspendThrough = (holds, ports, tenantId = TENANT, at = DAY) =>
+    new TenantAccessServiceOver(holds, ports).suspend(tenantId, 'Chargeback', OPERATOR, at);
 
 /** The access service over `holds`, told of the ends as the platform tells it. */
 class TenantAccessServiceOver extends TenantAccessService {

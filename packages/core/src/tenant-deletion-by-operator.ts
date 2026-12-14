@@ -99,8 +99,11 @@ export function operatorDeletionCategoryRefusal(
     return deletionDayHasCome(at.end, dayInZone(at.now, at.timeZone)) ? null : 'not-due-yet';
 }
 
-/** What keeps an operator's reason from being kept: nothing written, or more than is kept. */
-export type OperatorReasonRefusal = 'empty' | 'too-long';
+/**
+ * What keeps an operator's reason from being kept: nothing written, more than
+ * is kept, or a character the database refuses.
+ */
+export type OperatorReasonRefusal = 'empty' | 'too-long' | 'invalid-character';
 
 /**
  * Why `reason`, written by the operator for a deletion or for a loss they
@@ -108,10 +111,13 @@ export type OperatorReasonRefusal = 'empty' | 'too-long';
  * characters of Unicode as the database counts it, so an emoji is as long in
  * one as in the other; `.length`, and a validator that skips some characters,
  * would let through what the database then refuses, or refuse what it takes.
+ * PostgreSQL keeps no NUL character in a text, and would answer one with an
+ * error of its own rather than with a reason the operator can act on.
  */
 export function operatorReasonRefusal(reason: string): OperatorReasonRefusal | null {
     if (reason.trim() === '') return 'empty';
-    return Array.from(reason).length > OPERATOR_DELETION_REASON_MAX_LENGTH ? 'too-long' : null;
+    if (Array.from(reason).length > OPERATOR_DELETION_REASON_MAX_LENGTH) return 'too-long';
+    return reason.includes('\u0000') ? 'invalid-character' : null;
 }
 
 /**

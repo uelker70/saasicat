@@ -5,10 +5,16 @@
 // tenant is gone, and also while the rows it is read from still name people.
 
 import type { CalendarDay } from './zoned-day.js';
-import type { TenantDeletionStatus } from './tenant-deletion-status.js';
+import type { PlatformErrorBody } from './error-codes.js';
+import type { AdminTenantDetail } from './ports/admin-ports.types.js';
+import type {
+    TenantDeletionHeldBeforeBeginning,
+    TenantDeletionStatus,
+} from './tenant-deletion-status.js';
 import type {
     CommercialRecordCounts,
     DeletionActorRole,
+    OperatorDeletionCategory,
     TenantCount,
     TenantDeletionFailure,
     TenantKeepLine,
@@ -106,4 +112,61 @@ export interface AdminTenantDeletion {
 export interface AdminSubscriberDeletions {
     /** Those still to begin first, then the begun ones, the most recently begun first. */
     deletions: AdminTenantDeletion[];
+}
+
+/** What the operator is shown of a tenant before deleting it with their own hand. */
+interface TenantDeletionPreviewed {
+    /** The tenant as the application names it; its name is what the operator types. */
+    tenant: Pick<AdminTenantDetail, 'id' | 'slug' | 'name'>;
+    /** The installation's day the end announced for the deletion; `null` where no end decides one. */
+    deletesOn: CalendarDay | null;
+    /** Whether that day has come, so that only what the platform holds is still the operator's to delete. */
+    dayHasCome: boolean;
+    /**
+     * What holds the deletion, or would on its day, in the order the run asks;
+     * a pilot or a suspension among them refuses the operator nothing.
+     */
+    heldBy: readonly TenantDeletionHeldBeforeBeginning[];
+    /** ISO 8601: since when the tenant is offered its export; `null` where no end decides a deletion. */
+    exportOfferedFrom: string | null;
+    /** Whether a suspension kept the export from being taken at some moment since the end. */
+    exportBlockedBySuspension: boolean;
+    /** The downloads of the export offered for this end, the oldest first. */
+    downloads: AdminTenantDeletionDownload[];
+}
+
+/** A preview of a deletion the operator can confirm. */
+export interface AdminTenantDeletionPreviewAllowed extends TenantDeletionPreviewed {
+    refusal: null;
+    /** What the tenant has to keep for obligations of its own, as the record will carry it. */
+    keep: readonly TenantKeepLine[];
+    /** The kinds of reason that can be given now. */
+    categories: readonly OperatorDeletionCategory[];
+    /**
+     * The fingerprint of what is shown, which the confirmation names: what is
+     * begun is then what the operator confirmed (`SC-UI-017`).
+     */
+    digest: string;
+}
+
+/** A preview of a deletion the operator cannot begin, with why. */
+export interface AdminTenantDeletionPreviewRefused extends TenantDeletionPreviewed {
+    /** As the confirmation is refused with it: the code, its sentence and its values. */
+    refusal: PlatformErrorBody;
+}
+
+/** What the operator's own deletion of a tenant would do, or why it cannot be begun (`SC-ADM-020`). */
+export type AdminTenantDeletionPreview =
+    AdminTenantDeletionPreviewAllowed | AdminTenantDeletionPreviewRefused;
+
+/**
+ * A deletion the operator began: the tenant is closed from `startedAt` on, and
+ * the next run erases its data.
+ */
+export interface AdminTenantDeletionBegun {
+    tenantId: string;
+    /** The day the end had announced. */
+    deletesOn: CalendarDay;
+    /** ISO 8601. */
+    startedAt: string;
 }
