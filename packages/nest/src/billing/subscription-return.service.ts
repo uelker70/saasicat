@@ -17,6 +17,17 @@
 // takes the tenant back in its own transaction (`takeBackWithin`), under the
 // same lock and the same rule.
 //
+// A contract of the tenant that still runs refuses the return in one of two
+// ways, told apart by the order of the reads. A conclusion beside this one
+// writes its contract and lifts the end in one transaction; so where the
+// contract is read first and the end still stands when it is read after, the
+// contract is nobody's conclusion under way. It is the ended subscription's,
+// recorded without an end, or one written beside the end, and runs until the
+// operator ends it (`TENANT_RETURN_CONTRACT_STILL_RUNNING`): the preview, the
+// tenant's view and the access check say so before anybody confirms. A
+// contract found only after that check came to run meanwhile, and looking
+// again helps (`SUBSCRIPTION_CONTRACT_CHANGED`).
+//
 // The subscription, its contract and the lift of the end and its reason are
 // one transaction: where any of them fails, none of them is written. What can
 // refuse the plan is asked first, as a plan change to it is refused — a
@@ -63,6 +74,7 @@ import {
     type QuotedTax,
     type SelfServiceBlockedPlans,
     type SubscriptionContractPriceSnapshot,
+    type SubscriptionContractRecord,
     type SubscriptionEnd,
     type SubscriptionEndPort,
     type SubscriptionReturnRefusal,
@@ -241,6 +253,12 @@ interface Standing {
     readonly holds: readonly TenantAccessHold[];
     readonly ended: TenantAccessHold | null;
     readonly end: SubscriptionEnd | null;
+    /**
+     * A contract of the tenant that still runs, where a return asks for it:
+     * null where none does, and for a path that concludes the new contract
+     * itself.
+     */
+    readonly running: Pick<SubscriptionContractRecord, 'id'> | null;
 }
 
 /** An end a tenant can come back from, and the reason it put the tenant in. */
@@ -250,24 +268,37 @@ interface Returnable {
 }
 
 /** How each refusal is answered: as wherever the tenant asks while held back, or with a code of the return's. */
-const REFUSED: Readonly<
-    Record<
-        SubscriptionReturnRefusal,
-        (open: readonly TenantAccessHold[], end: SubscriptionEnd | null) => HttpException
-    >
-> = {
-    'deletion-begun': (open) => heldBackRefusal('deleting', open),
-    suspended: (open) => heldBackRefusal('suspended', open),
-    'not-ended': () =>
-        new ConflictException(codedError(TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_NOT_ENDED)),
-    'deletion-day-reached': (_open, end) =>
-        new ConflictException(
-            namingTheDeletionDay(
-                TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DELETION_DAY_REACHED,
-                end?.deletesOn ?? null,
+const REFUSED: Readonly<Record<SubscriptionReturnRefusal, (standing: Standing) => HttpException>> =
+    {
+        'deletion-begun': ({ holds }) => heldBackRefusal('deleting', holds),
+        suspended: ({ holds }) => heldBackRefusal('suspended', holds),
+        'not-ended': () =>
+            new ConflictException(codedError(TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_NOT_ENDED)),
+        'deletion-day-reached': ({ end }) =>
+            new ConflictException(
+                namingTheDeletionDay(
+                    TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DELETION_DAY_REACHED,
+                    end?.deletesOn ?? null,
+                ),
             ),
-        ),
-};
+        'contract-still-running': ({ running }) => contractStillRunning(running?.id ?? null),
+    };
+
+/**
+ * Said to the operator in `message`, who reads which contract to end; the
+ * tenant reads the catalogue's sentence for the code, which names whom to ask.
+ */
+function contractStillRunning(contractId: string | null): ConflictException {
+    return new ConflictException({
+        code: TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_CONTRACT_STILL_RUNNING,
+        message:
+            `Contract '${String(contractId)}' still runs although the tenant's subscription ended. ` +
+            'A new subscription would be contracted beside it: end that contract ' +
+            '(SubscriptionContractService.terminate), and the tenant can subscribe again. ' +
+            'Nothing was written.',
+        params: { contractId },
+    });
+}
 
 /** A refusal naming the deletion day, said to be a day, so a page writes it as it writes days. */
 function namingTheDeletionDay(
@@ -368,11 +399,15 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     }
 
     async mayComeBack(tenantId: string, now: Date): Promise<boolean> {
-        return !('refusal' in this.decide(await this.standingOf(tenantId), now));
+        return !('refusal' in this.decide(await this.standingToReturn(tenantId, now), now));
+    }
+
+    async contractStillRuns(tenantId: string, now: Date): Promise<boolean> {
+        return (await this.runningContract(tenantId, now)) !== null;
     }
 
     async assertMayComeBack(tenantId: string, now: Date): Promise<void> {
-        const standing = await this.standingOf(tenantId);
+        const standing = await this.standingToReturn(tenantId, now);
         const returnable = this.decide(standing, now);
         if ('refusal' in returnable) throw refused(returnable.refusal, standing);
     }
@@ -389,7 +424,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         choice: SubscriptionReturnChoice,
         now: Date,
     ): Promise<SubscriptionReturnPreview> {
-        const standing = await this.standingOf(tenantId);
+        const standing = await this.standingToReturn(tenantId, now);
         const returnable = this.decide(standing, now);
         if ('refusal' in returnable) {
             return { refusal: returnable.refusal, deletesOn: standing.end?.deletesOn ?? null };
@@ -433,7 +468,8 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * sale its preview showed, as a plan change is refused
      * (`assertNamesTheVersionShown`), where a gateway takes payment methods
      * and the subscriber has none in use, where a contract of the tenant
-     * runs already, and where the plan or its contract is refused.
+     * still runs or came to run meanwhile, and where the plan or its contract
+     * is refused.
      */
     async takeOut(
         tenantId: string,
@@ -441,7 +477,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         actor: AdminActor,
         now: Date,
     ): Promise<SubscriptionReturned> {
-        const standing = await this.standingOf(tenantId);
+        const standing = await this.standingToReturn(tenantId, now);
         const returnable = this.decide(standing, now);
         if ('refusal' in returnable) throw refused(returnable.refusal, standing);
         if (deletionDayDiffersFromShown(choice.expectedDeletesOn, returnable.end)) {
@@ -482,7 +518,8 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             );
         }
         const contract = await this.contractOf(tenantId, returned);
-        if (await this.contracts?.runningFrom(tenantId, now)) throw contractChanged(tenantId);
+        // None ran when the return was decided: this one was written meanwhile.
+        if (await this.runningContract(tenantId, now)) throw contractChanged(tenantId);
         // What the subscription that ended still owes: the return opens a
         // window of its own.
         await recordChargesBefore(this.charges, tenantId, now);
@@ -588,10 +625,45 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
 
     /** The tenant's open reasons, the one its end put it in, and that end as it stands. */
     private async standingOf(tenantId: string, tx?: TransactionContext): Promise<Standing> {
+        const { holds, ended } = await this.heldBackBy(tenantId, tx);
+        return { holds, ended, end: await this.endNamedBy(ended, tx), running: null };
+    }
+
+    /**
+     * The same for a return, with the contract that still runs at `now`: read
+     * before the end, which a conclusion beside this one lifts together with
+     * writing its own, and only where an end holds the tenant.
+     */
+    private async standingToReturn(tenantId: string, now: Date): Promise<Standing> {
+        const { holds, ended } = await this.heldBackBy(tenantId);
+        const running = ended ? await this.runningContract(tenantId, now) : null;
+        return { holds, ended, end: await this.endNamedBy(ended), running };
+    }
+
+    private async heldBackBy(
+        tenantId: string,
+        tx?: TransactionContext,
+    ): Promise<Pick<Standing, 'holds' | 'ended'>> {
         const holds = this.holds ? await this.holds.listOpen(tenantId, tx) : [];
-        const ended = openEndedHoldOf(holds);
-        const [end] = ended?.reference ? await this.ends.listFor([ended.reference], tx) : [];
-        return { holds, ended, end: end ?? null };
+        return { holds, ended: openEndedHoldOf(holds) };
+    }
+
+    /** The end `ended` names, where it is recorded and not lifted. */
+    private async endNamedBy(
+        ended: TenantAccessHold | null,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionEnd | null> {
+        if (!ended?.reference) return null;
+        const [end] = await this.ends.listFor([ended.reference], tx);
+        return end ?? null;
+    }
+
+    /** A contract of the tenant in force at `now` or beginning after it; null without contracts. */
+    private async runningContract(
+        tenantId: string,
+        now: Date,
+    ): Promise<SubscriptionContractRecord | null> {
+        return (await this.contracts?.runningFrom(tenantId, now)) ?? null;
     }
 
     /**
@@ -619,6 +691,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         const refusal = subscriptionReturnRefusal({
             holds: standing.holds,
             end: standing.end,
+            contractRuns: standing.running !== null,
             now,
             timeZone: installationZoneOf(this.settings),
         });
@@ -641,7 +714,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         tx: TransactionContext,
     ): Promise<Standing & { readonly refusal: SubscriptionReturnRefusal | null }> {
         if (!(await holds.lockOpen(ended.id, tx))) {
-            return { holds: [], ended: null, end, refusal: 'not-ended' };
+            return { holds: [], ended: null, end, running: null, refusal: 'not-ended' };
         }
         const locked = await holds.lockAllOf(tenantId, tx);
         const refusal = subscriptionReturnRefusal({
@@ -650,7 +723,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             now,
             timeZone: installationZoneOf(this.settings),
         });
-        return { holds: locked, ended, end, refusal };
+        return { holds: locked, ended, end, running: null, refusal };
     }
 
     /** Lifts the end and the reason it put the tenant in, as of `at`, by `by`, in `tx`. */
@@ -663,7 +736,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     ): Promise<void> {
         await holds.lift(ended.id, at, by, tx);
         if (!(await this.ends.lift(end.subscriptionId, at, tx))) {
-            throw refused('not-ended', { holds: [], ended, end });
+            throw refused('not-ended', { holds: [], ended, end, running: null });
         }
     }
 
@@ -784,7 +857,7 @@ function endChanges(end: SubscriptionEnd): Pick<ReturnAudited, 'endedAt' | 'dele
 /** What a tenant that cannot come back for `refusal` is answered, `standing` naming its reasons and end. */
 function refused(refusal: SubscriptionReturnRefusal, standing: Standing): HttpException {
     const open = standing.holds.filter((hold) => hold.liftedAt === null);
-    return REFUSED[refusal](open, standing.end);
+    return REFUSED[refusal]({ ...standing, holds: open });
 }
 
 function planNotInCatalog(plan: string): NotFoundException {

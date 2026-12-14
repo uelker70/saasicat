@@ -10,9 +10,14 @@
 // Output is the `EffectiveLimitsSnapshot` shape from @saasicat/nest —
 // mapped here as a generic shape because the platform types package does not
 // expose the snapshot (it lives in @saasicat/nest/entitlement).
+//
+// What a tenant may use moves with its subscription, so a change made on the
+// page is read again at once (`rereadWhenTenantMoves`); until the answer is
+// there, and where it fails, what was read stays.
 
 import { ref, type Ref } from 'vue';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
+import { rereadWhenTenantMoves } from './reread-when-tenant-moves.js';
 
 export interface EntitlementSnapshotShape {
     plan: string;
@@ -54,7 +59,14 @@ export function useEntitlement(options: UseEntitlementOptions): UseEntitlementRe
     const loading = ref(false);
     const error = ref<Error | null>(null);
 
-    async function load() {
+    // Held for as long as the application runs where it is created outside an
+    // effect scope, as it is at the application's start.
+    const reads = rereadWhenTenantMoves(() => void read({ keepsShownOnFailure: true }), {
+        forTheWholeApp: true,
+    });
+
+    async function read({ keepsShownOnFailure }: { keepsShownOnFailure: boolean }): Promise<void> {
+        const isLatest = reads.begin();
         loading.value = true;
         error.value = null;
         try {
@@ -63,13 +75,20 @@ export function useEntitlement(options: UseEntitlementOptions): UseEntitlementRe
             if (res.status !== 200) {
                 throw new Error(`Entitlement-Endpoint → HTTP ${res.status}`);
             }
-            entitlement.value = (await res.json()) as EntitlementSnapshotShape;
+            // SAFETY: the endpoint's 200 is the platform's entitlement snapshot.
+            const answered = (await res.json()) as EntitlementSnapshotShape;
+            if (isLatest()) entitlement.value = answered;
         } catch (err) {
+            if (!isLatest()) return;
             error.value = err instanceof Error ? err : new Error(String(err));
-            entitlement.value = null;
+            if (!keepsShownOnFailure) entitlement.value = null;
         } finally {
-            loading.value = false;
+            if (isLatest()) loading.value = false;
         }
+    }
+
+    function load(): Promise<void> {
+        return read({ keepsShownOnFailure: false });
     }
 
     function hasFeature(key: string): boolean {

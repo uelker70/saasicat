@@ -511,8 +511,10 @@ export function toAdminError(err: unknown): AdminError {
         // did not mark. Either way its text is the engine's ("Cannot read
         // properties of null (reading 'map')"), which belongs in a stack trace
         // and not on an admin screen, so it stays on `message` and the fallback
-        // in `adminErrorMessage` answers instead.
-        const saidSomethingReadable = !transport && !(err instanceof TypeError);
+        // in `adminErrorMessage` answers instead. A `SyntaxError` is the same:
+        // what `JSON.parse` says of a body that is not JSON quotes that body.
+        const saidSomethingReadable =
+            !transport && !(err instanceof TypeError) && !(err instanceof SyntaxError);
         return new AdminError({
             detail: saidSomethingReadable ? asString(err.message) : undefined,
             transportFailure: transport,

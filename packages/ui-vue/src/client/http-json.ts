@@ -107,35 +107,88 @@ export function trimTrailingSlashes(url: string): string {
     return url.slice(0, end);
 }
 
-export async function getJson<T>(http: HttpClient, url: string): Promise<T> {
-    const res = await http(url);
-    if (res.status < 200 || res.status >= 300) {
-        throw await failed(res, 'GET', url);
+/** A request this module sends; `GET` carries no body. */
+type JsonMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+/**
+ * Sends a request and answers the JSON the server did, or `undefined` where it
+ * answered that there is none (`204`). `body` goes as JSON; without one no
+ * content type is named, since a server may refuse an empty body that claims
+ * to be JSON.
+ *
+ * Fails with an `AdminError` carrying the status and the body, read once. A
+ * success whose body is not JSON — the page of a proxy that answered in the
+ * server's place — fails too, as an answer nothing can be read from, and not
+ * with what the parser said about it.
+ */
+export async function sendJson<T>(
+    http: HttpClient,
+    method: JsonMethod,
+    url: string,
+    body?: unknown,
+): Promise<T | undefined> {
+    const res = await http(url, ...initOf(method, body));
+    if (res.status < 200 || res.status >= 300) throw await failed(res, method, url);
+    if (res.status === 204) return undefined;
+    try {
+        // SAFETY: the caller names the shape the route documents; a success is
+        // the platform's own answer, which is trusted to have it.
+        return (await res.json()) as T;
+    } catch (err) {
+        throw unusableAnswer(res.status, method, url, err);
     }
-    return (await res.json()) as T;
 }
 
-export function postJson<T>(http: HttpClient, url: string, body: unknown): Promise<T> {
-    return sendJson<T>(http, 'POST', url, body);
+/** A plain read names nothing beside its URL; everything else its method, and its body where it has one. */
+function initOf(method: JsonMethod, body: unknown): [] | [NonNullable<Parameters<HttpClient>[1]>] {
+    if (method === 'GET') return [];
+    if (body === undefined) return [{ method }];
+    return [
+        {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        },
+    ];
+}
+
+/** The server answered that the request succeeded, and nothing can be read from what it sent. */
+function unusableAnswer(
+    status: number,
+    method: JsonMethod,
+    url: string,
+    cause?: unknown,
+): AdminError {
+    return new AdminError({
+        status,
+        emptyResponse: true,
+        url,
+        method,
+        message: `${method} ${url} → HTTP ${status} without a JSON body`,
+        cause,
+    });
+}
+
+/** As `sendJson`, for an answer that has to be there. */
+async function requireJson<T>(
+    http: HttpClient,
+    method: JsonMethod,
+    url: string,
+    body?: unknown,
+): Promise<T> {
+    const answered = await sendJson<T>(http, method, url, body);
+    if (answered === undefined) throw unusableAnswer(204, method, url);
+    return answered;
+}
+
+export function getJson<T>(http: HttpClient, url: string): Promise<T> {
+    return requireJson<T>(http, 'GET', url);
+}
+
+export function postJson<T>(http: HttpClient, url: string, body?: unknown): Promise<T> {
+    return requireJson<T>(http, 'POST', url, body);
 }
 
 export function patchJson<T>(http: HttpClient, url: string, body: unknown): Promise<T> {
-    return sendJson<T>(http, 'PATCH', url, body);
-}
-
-async function sendJson<T>(
-    http: HttpClient,
-    method: 'POST' | 'PATCH',
-    url: string,
-    body: unknown,
-): Promise<T> {
-    const res = await http(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-    if (res.status < 200 || res.status >= 300) {
-        throw await failed(res, method, url);
-    }
-    return (await res.json()) as T;
+    return requireJson<T>(http, 'PATCH', url, body);
 }

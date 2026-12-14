@@ -37,64 +37,79 @@
                 :i18n="gridI18n"
                 @update:model-value="choose($event, cycle)"
             />
+            <TenantPaymentMethodCard
+                v-if="terms?.paymentMethodRequired && holdsBillingPermission"
+                :http="http"
+                :api-prefix="apiPrefix"
+                :format-date="formatDate"
+                :separated="false"
+                class="sp-return__method"
+            />
         </template>
 
-        <section v-if="plan" class="sp-return__terms" aria-live="polite">
-            <p v-if="previewLoading" class="sp-return__note" role="status">{{ i18n.loading }}</p>
-            <p v-else-if="previewError" class="sp-return__error" role="alert">{{ previewError }}</p>
-            <p v-else-if="refusedSentence" class="sp-return__error" role="alert">
-                {{ refusedSentence }}
-            </p>
-            <template v-else-if="terms && lines">
-                <p v-if="lines.price" class="sp-return__price">{{ lines.price }}</p>
-                <p v-if="lines.gross" class="sp-return__line">{{ lines.gross }}</p>
-                <TaxNote
-                    v-if="lines.price"
-                    :view="terms"
-                    :i18n="i18n"
-                    :format-currency="formatCurrency"
-                />
-                <p class="sp-return__line">{{ lines.period }}</p>
-                <p class="sp-return__line">{{ lines.notice }}</p>
-                <p class="sp-return__line">{{ lines.deletion }} {{ lines.afterwards }}</p>
-
-                <div v-if="terms.blockers.length > 0" class="sp-return__blockers">
-                    <p class="sp-return__heading">{{ i18n.wizardBlockersTitle }}</p>
-                    <ul>
-                        <li
-                            v-for="(blocker, index) in terms.blockers"
-                            :key="`${blocker.code}:${index}`"
-                        >
-                            {{ issueSentence(blocker, i18n, formatDate) }}
-                        </li>
-                    </ul>
-                </div>
-
-                <div v-if="terms.paymentMethodRequired" class="sp-return__payment">
-                    <p class="sp-return__heading">{{ paymentMethodFirst }}</p>
-                    <TenantPaymentMethodCard
-                        v-if="holdsBillingPermission"
-                        :http="http"
-                        :api-prefix="apiPrefix"
-                        :format-date="formatDate"
-                        :separated="false"
+        <template #terms>
+            <section v-if="plan" class="sp-return__terms">
+                <p v-if="previewLoading" class="sp-return__note" role="status">
+                    {{ i18n.loading }}
+                </p>
+                <p v-else-if="previewError" class="sp-return__error" role="alert">
+                    {{ previewError }}
+                </p>
+                <p v-else-if="refusedSentence" class="sp-return__error" role="alert">
+                    {{ refusedSentence }}
+                </p>
+                <template v-else-if="terms && lines">
+                    <p class="sp-return__line">
+                        <strong>{{ chosenPlanName }}</strong> ({{
+                            terms.billingCycle === 'YEARLY' ? i18n.cycleYearly : i18n.cycleMonthly
+                        }})
+                    </p>
+                    <p v-if="lines.price" class="sp-return__price">{{ lines.price }}</p>
+                    <p v-if="lines.gross" class="sp-return__line">{{ lines.gross }}</p>
+                    <TaxNote
+                        v-if="lines.price"
+                        class="sp-return__line"
+                        :view="terms"
+                        :i18n="i18n"
+                        :format-currency="formatCurrency"
                     />
-                    <p v-else class="sp-return__line">{{ i18n.returnPaymentMethodByBilling }}</p>
-                </div>
+                    <p class="sp-return__line">{{ lines.period }}</p>
+                    <p class="sp-return__line">{{ lines.notice }}</p>
+                    <p class="sp-return__line">{{ lines.deletion }} {{ lines.afterwards }}</p>
 
-                <div v-if="submitError" class="sp-return__error" role="alert">
-                    <p class="sp-return__line">{{ submitError }}</p>
-                    <ul v-if="submitBlockers.length > 0">
-                        <li
-                            v-for="(blocker, index) in submitBlockers"
-                            :key="`${blocker.code}:${index}`"
-                        >
-                            {{ issueSentence(blocker, i18n, formatDate) }}
-                        </li>
-                    </ul>
-                </div>
-            </template>
-        </section>
+                    <div v-if="terms.blockers.length > 0" class="sp-return__blockers">
+                        <p class="sp-return__heading">{{ i18n.wizardBlockersTitle }}</p>
+                        <ul>
+                            <li
+                                v-for="(blocker, index) in terms.blockers"
+                                :key="`${blocker.code}:${index}`"
+                            >
+                                {{ issueSentence(blocker, i18n, formatDate) }}
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div v-if="terms.paymentMethodRequired" class="sp-return__payment">
+                        <p class="sp-return__heading">{{ paymentMethodFirst }}</p>
+                        <p v-if="!holdsBillingPermission" class="sp-return__line">
+                            {{ i18n.returnPaymentMethodByBilling }}
+                        </p>
+                    </div>
+
+                    <div v-if="submitError" class="sp-return__error" role="alert">
+                        <p class="sp-return__line">{{ submitError }}</p>
+                        <ul v-if="submitBlockers.length > 0">
+                            <li
+                                v-for="(blocker, index) in submitBlockers"
+                                :key="`${blocker.code}:${index}`"
+                            >
+                                {{ issueSentence(blocker, i18n, formatDate) }}
+                            </li>
+                        </ul>
+                    </div>
+                </template>
+            </section>
+        </template>
 
         <template #footer>
             <TenantButton :disabled="submitting" @click="close">
@@ -149,7 +164,7 @@ import {
 
 // The dialog a tenant whose subscription ended comes back through
 // (`SC-CANC-034`): a plan and a rhythm from today's catalogue, and before the
-// confirmation what the server says it would come back on — one period's
+// confirmation, directly above its button, what the server says it would come back on — the plan, one period's
 // price, from which day, how it can be cancelled, the deletion it lifts, and
 // whether the tenant is open again at once —, or why it cannot. Whatever
 // stands in the way is listed and keeps the confirmation locked: a plan the
@@ -228,13 +243,14 @@ const refusedSentence = computed(() =>
         ? returnRefusalSentence(preview.value, i18n.value, props.formatDate)
         : null,
 );
+const chosenPlan = computed(() => plans.value.find((entry) => entry.id === terms.value?.plan));
+const chosenPlanName = computed(() => chosenPlan.value?.name ?? terms.value?.plan);
 const lines = computed(() => {
     const shown = terms.value;
     if (!shown) return null;
-    const chosen = plans.value.find((entry) => entry.id === shown.plan);
     return returnTermsLines(
         shown,
-        catalogueNetOf(chosen, shown.billingCycle),
+        catalogueNetOf(chosenPlan.value, shown.billingCycle),
         props.unpaidStays,
         i18n.value,
         {
@@ -364,10 +380,11 @@ function close(): void {
 .sp-return__cycle {
     margin-bottom: var(--sa-space-4);
 }
-.sp-return__terms {
-    margin-top: var(--sa-space-5);
-    padding-top: var(--sa-space-4);
-    border-top: 1px solid var(--sa-color-border);
+.sp-return__method {
+    margin-top: var(--sa-space-4);
+}
+.sp-return__terms > :last-child {
+    margin-bottom: 0;
 }
 .sp-return__price {
     margin: 0 0 var(--sa-space-3);

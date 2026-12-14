@@ -9,8 +9,8 @@
             <span>{{ effectiveI18n.loading }}</span>
         </div>
 
-        <div v-else-if="error" class="sp-plan-section__error">
-            {{ error.message }}
+        <div v-else-if="blockingError" class="sp-plan-section__error" role="alert">
+            {{ refusalText(blockingError) }}
         </div>
 
         <div v-else-if="!usage" class="sp-plan-section__empty">
@@ -18,6 +18,12 @@
         </div>
 
         <template v-else>
+            <!-- Read again after a change, and that failed: what was read
+                 stays. Nothing is said of the change, which went through or
+                 says itself why not. -->
+            <p v-if="billing.error.value" class="sp-plan-section__warn" role="alert">
+                {{ effectiveI18n.shownMayBeOutdated }}
+            </p>
             <!--
                 What taking an offer did, and why it was refused, said here
                 rather than in the card: a switch that went through, or an offer
@@ -79,7 +85,6 @@
                 :api-prefix="apiPrefix"
                 :format-currency="formatCurrency"
                 :format-date="formatDate"
-                @ended="billing.reload()"
             />
 
             <!-- Current plan card + actions -->
@@ -96,6 +101,7 @@
                     :format-currency="formatCurrency"
                     :format-date="formatDate"
                     :may-return="returnOffer.offered"
+                    :return-held-up="returnOffer.heldUp"
                     @change-plan="showWizard = true"
                     @cancel-subscription="openCancelConfirm"
                     @subscribe-again="showReturn = true"
@@ -220,7 +226,6 @@
                 :format-quota-value="quotaValueResolved"
                 :holds-billing-permission="returnOffer.holdsBillingPermission"
                 :unpaid-stays="returnOffer.unpaidStays"
-                @returned="billing.reload()"
             />
 
             <!-- P11.4: Frozen CheckoutOffer snapshot (read-only) — only
@@ -282,6 +287,7 @@ import CancelSubscriptionDialog, {
 } from './tenant-plan-section/CancelSubscriptionDialog.vue';
 import TenantBundleStore from './tenant-plan-section/TenantBundleStore.vue';
 import TenantPaymentMethodCard from './TenantPaymentMethodCard.vue';
+import { returnHeldUpSentence } from './tenant-access/return-terms.js';
 import TenantReturnDialog from './tenant-access/TenantReturnDialog.vue';
 import TenantFeatureMatrix from './tenant-plan-section/TenantFeatureMatrix.vue';
 import TenantPlanCardHeader from './tenant-plan-section/TenantPlanCardHeader.vue';
@@ -452,7 +458,10 @@ const pendingBundleAction = ref<PendingBundleAction | null>(null);
 
 const usage = computed(() => billing.usage.value);
 const loading = computed(() => billing.loading.value || catalog.loading.value);
-const error = computed(() => billing.error.value ?? catalog.error.value);
+/** What leaves nothing to show: the subscription could not be read, or the catalogue not. */
+const blockingError = computed(
+    () => (usage.value ? null : billing.error.value) ?? catalog.error.value,
+);
 
 const effectiveI18n = computed<TenantPlanSectionI18n>(() => ({
     ...defaultTenantPlanSectionI18n(locale.value),
@@ -514,7 +523,7 @@ const commitBundlePrices = latestAnswerWins(
             return {
                 prices: {},
                 failed: true,
-                message: err instanceof Error ? err.message : String(err),
+                message: refusalText(err),
             };
         }
     },
@@ -672,6 +681,7 @@ const returnOffer = computed(() => {
     const view = access.view.value;
     return {
         offered: hasEnded.value && view?.mayReturn === true,
+        heldUp: hasEnded.value ? returnHeldUpSentence(view, effectiveI18n.value) : null,
         holdsBillingPermission: view?.holdsBillingPermission === true,
         unpaidStays: view?.reasons.some((reason) => reason.kind === 'overdue') ?? false,
     };
@@ -880,9 +890,6 @@ async function onConfirmBundlePreview() {
         }
         bundlePreviewOpen.value = false;
         pendingBundleAction.value = null;
-        // Reload usage — after add/cancel the features/quotas change
-        // (re-freeze server-side), not just the bundle list.
-        await billing.reload();
     } catch (err) {
         // The booking ends other add-ons by now than the dialog said. Nothing
         // was booked; the preview is asked again, so what is confirmed next is
@@ -925,7 +932,7 @@ const offerBlockers = ref<PlanChangePreviewIssueShape[]>([]);
 const offerReadError = ref<string | null>(null);
 const versionSwitchNote = ref<string | null>(null);
 
-/** A refusal in the reader's language, from its code; the thrown text only where there is none. */
+/** A refusal in the reader's language, from its code. */
 function refusalText(err: unknown): string {
     return refusalMessage(err, effectiveI18n.value, props.formatDate);
 }

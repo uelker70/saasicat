@@ -10,6 +10,7 @@
 //   - admin-error:          AdminError, toAdminError, adminErrorMessage
 //   - mfa-header:           MFA_CODE_HEADER, mfaHeader — the second factor on a request
 //   - http-json:            JSON fetch helper over HttpClient
+//   - tenant-access-changed: onTenantAccessChanged — a page's own readers follow the tenant
 //   - boot-loader:          BootLoader + BootLoadError
 //   - manifest-loader:      ManifestLoader with ETag cache + ManifestLoadError
 //   - nav-builder:          buildRoutes, buildSidebar, resolveExtension
@@ -41,6 +42,7 @@ export * from './installation-day.js';
 export * from './pilot-subscriber-address.js';
 export * from './keep-line-label.js';
 export * from './maintenance-refusal.js';
+export * from './tenant-access-changed.js';
 export * from './feature-withdrawal.js';
 export * from './contract-timeline.js';
 export * from './action-registry.js';

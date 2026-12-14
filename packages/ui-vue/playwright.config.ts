@@ -66,7 +66,8 @@ export default defineConfig({
     projects: [
         {
             name: 'chromium',
-            testIgnore: /(visual-baseline|theme-contrast|consumer-[\w-]+)\.spec\.ts$/,
+            testIgnore:
+                /(visual-baseline|theme-contrast|confirmation-terms|consumer-[\w-]+)\.spec\.ts$/,
             use: { browserName: 'chromium' },
         },
         {
@@ -78,7 +79,7 @@ export default defineConfig({
             // cascade — and `colorScheme: 'light'` matters to it twice over:
             // it is the starting state it compares the dark theme against.
             name: 'visual',
-            testMatch: /(visual-baseline|theme-contrast)\.spec\.ts$/,
+            testMatch: /(visual-baseline|theme-contrast|confirmation-terms)\.spec\.ts$/,
             use: {
                 browserName: 'chromium',
                 baseURL: 'http://localhost:5175',

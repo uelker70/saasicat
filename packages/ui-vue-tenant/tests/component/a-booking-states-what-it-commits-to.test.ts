@@ -71,7 +71,11 @@ function asAnswered<Preview extends PreviewMoments>(preview: Preview) {
         : answered(preview, ['minimumTermEndsAt', 'firstPeriodEnd', 'endsWithPlanAt']);
 }
 
-function mountPreview<Preview extends PreviewMoments>(preview: Preview, locale?: 'de' | 'en') {
+function mountPreview<Preview extends PreviewMoments>(
+    preview: Preview,
+    locale?: 'de' | 'en',
+    loading = false,
+) {
     // `as never` on the component collapses the options type along with it, so
     // the options are built separately and handed over as one value.
     const options: Record<string, unknown> = {
@@ -88,7 +92,7 @@ function mountPreview<Preview extends PreviewMoments>(preview: Preview, locale?:
         props: {
             modelValue: true,
             preview: asAnswered(preview),
-            loading: false,
+            loading,
             error: null,
             submitting: false,
             subscriptionStatus: 'ACTIVE',
@@ -326,4 +330,43 @@ describe('an add-on the tenant already holds is refused on the screen, by its co
             expect(confirm?.disabled).toBe(true);
         });
     }
+});
+
+// @requirement SC-UI-031 — What a tenant agrees to is in view beside the button that agrees to it
+describe('what is confirmed stands directly above the confirmation, outside what scrolls', () => {
+    const terms = () => panel()!.querySelector('.sp-dialog__terms')!;
+    const body = () => panel()!.querySelector('.sp-dialog__body')!;
+
+    test('the price, the first period and the term of a booking', async () => {
+        mountPreview(BASE);
+        await nextTick();
+
+        expect(terms().textContent).toContain('900.00');
+        expect(terms().textContent).toContain('2026-06-01');
+        expect(terms().nextElementSibling?.querySelector('.sp-btn--solid')).not.toBeNull();
+        expect(body().textContent).not.toContain('900.00');
+    });
+
+    test('the day a cancellation lands and what it saves', async () => {
+        mountPreview({
+            action: 'cancel',
+            bundle: BASE.bundle,
+            effectiveAt: '2026-06-01T00:00:00.000Z',
+            nextPeriodSavingsNet: 900,
+            blockers: [],
+            warnings: [],
+        });
+        await nextTick();
+
+        expect(terms().textContent).toContain('2026-06-01');
+        expect(terms().textContent).toContain('900.00');
+    });
+
+    test('while what is asked is loading, no terms — and the region is there to announce them', async () => {
+        mountPreview(BASE, 'en', true);
+        await nextTick();
+
+        expect(terms().getAttribute('aria-live')).toBe('polite');
+        expect(terms().textContent?.trim()).toBe('');
+    });
 });

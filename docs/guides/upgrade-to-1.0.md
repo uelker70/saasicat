@@ -7369,6 +7369,48 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
 - **Requirement identifiers** you wrote down: `SC-BUN-091` and `SC-CHG-034` are new.
 - **No codemod step**: the condition your store writes under is yours to write.
 
+### A tenant's page follows what it did, and says why a request failed
+
+After a tenant had taken its subscription out again, only the banner heard of it: the plan page went
+on showing the ended one. Now everything on the page that shows what a change moves reads again by
+itself (`SC-UI-030`). A request that failed showed what the failing side had sent, down to the page
+of a proxy; it shows a sentence of the catalogue now. And a tenant whose old contract still runs is
+told so before it confirms (`SC-CANC-036`).
+
+| before                                                                                  | after                                                                                                                                                            |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                     | `+ requestFailed`, `shownMayBeOutdated`                                                                                                                          |
+| `PlanChangeWizardI18n` (`@saasicat/ui-vue-tenant`)                                      | `+ requestFailed`                                                                                                                                                |
+| `useTenantBilling()`: `addBundle`, `cancelBundle`, `reactivateBundle`                   | read the usage again too, not the add-ons alone                                                                                                                  |
+| `useTenantBilling()`: a change went through and `GET billing/usage` then fails          | `usage` and the add-ons stay as they were read, with the reason in `error`; `usage` was `null`. `reload()` itself still clears it                                |
+| what `useTenantBilling()` throws                                                        | an `AdminError` with `status`, `code` and `body`, for an answer that is not JSON too; its `message` names the request and is not for a tenant                    |
+| `GET billing/access` for a tenant that cannot come back although its subscription ended | `+ returnRefusal`, the reason                                                                                                                                    |
+| a return while a contract of the tenant still runs                                      | `409 TENANT_RETURN_CONTRACT_STILL_RUNNING` with `params.contractId`, from the preview too; `409 SUBSCRIPTION_CONTRACT_CHANGED` only for one written at that time |
+| `SubscriptionReturnRefusal` (`@saasicat/core`)                                          | `+ 'contract-still-running'`                                                                                                                                     |
+| `SubscriptionReturnSource` (`@saasicat/nest`)                                           | `+ contractStillRuns(tenantId, now)`                                                                                                                             |
+| `@saasicat/ui-vue`                                                                      | `+ onTenantAccessChanged(listener)`, which answers how to stop it; `announceTenantAccessChanged` tells every part of the page                                    |
+
+Mounted as shipped, the tenant's pages need nothing.
+
+1. **Where you write `TenantPlanSectionI18n` or `PlanChangeWizardI18n` whole**, add the new keys; the
+   compiler names them. `defaultTenantPlanSectionI18n` carries them in German and English.
+2. **Where your application keeps a store of its own** of what the tenant may use, register once at
+   its start: `onTenantAccessChanged(() => store.load())`. It is not called for what the platform's
+   `useEntitlement` and `useTenantManifest` hold, which read again by themselves.
+3. **Where you called `reload()`** after `addBundle`, `cancelBundle` or `reactivateBundle`, drop the
+   call: the usage is read by then.
+4. **Where you show `error` of `useTenantBilling` yourself**, show it beside a `usage` that still
+   stands as "this may be out of date", not as a change that failed: the change went through.
+5. **Where you show the message of an error it threw**, build the sentence from `code` with the
+   catalogue, and one of your own where there is none.
+
+- **`PlanChangeWizard` mounted by hand**: an `Error` your `previewPlanChange` or `changePlan` throws
+  in words of its own is shown in them, as before; a request that failed is said by the catalogue.
+  An error with an HTTP `status` counts as such a request, whatever its text: throw one without a
+  status where the tenant should read your sentence, or the server's `code` in its `body`.
+- **Requirement identifiers** you wrote down: `SC-UI-030`, `SC-UI-031` and `SC-CANC-036` are new.
+- **No codemod step**: the texts and the store are yours to write.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

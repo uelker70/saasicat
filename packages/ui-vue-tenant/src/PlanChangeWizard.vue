@@ -355,7 +355,7 @@ import TenantDialog from './ui/TenantDialog.vue';
 import WithdrawnFeatureMark from './WithdrawnFeatureMark.vue';
 import './ui/tenant-ui.css';
 import { defaultQuotaValue } from './plan/quota-value.js';
-import { issueSentence, refusalBlockersOf, refusalMessage, refusalOf } from './refusal-of.js';
+import { hookFailureMessage, issueSentence, refusalBlockersOf, refusalOf } from './refusal-of.js';
 import { useSteps, useSuperAdminI18n } from '@saasicat/ui-vue';
 import type {
     BillingCycleStr,
@@ -407,7 +407,12 @@ interface Props {
     quotaLabel: (key: string) => string;
     featureLabel: (key: string) => string;
     isFractionalQuota?: (key: string) => boolean;
-    /** Preview caller (passed through from the consumer composable). */
+    /**
+     * Preview caller (passed through from the consumer composable). An `Error`
+     * this or `changePlan` throws in words of its own is shown in them; a
+     * failed request is said by the catalogue, and an error that carries an
+     * HTTP `status` counts as one.
+     */
     previewPlanChange: (plan: string, cycle: BillingCycleStr) => Promise<PlanChangePreviewShape>;
     /**
      * `planVersionId` is the shown preview's `target.planVersionId`;
@@ -740,7 +745,7 @@ async function loadPreview(): Promise<void> {
     } catch (err) {
         if (request !== latestPreviewRequest) return;
         preview.value = null;
-        previewError.value = refusalMessage(err, props.i18n, props.formatDate);
+        previewError.value = hookFailureMessage(err, props.i18n, props.formatDate);
     } finally {
         if (request === latestPreviewRequest) previewLoading.value = false;
     }
@@ -793,7 +798,7 @@ async function submit() {
             void loadPreview();
             return;
         }
-        submitError.value = refusalMessage(err, props.i18n, props.formatDate);
+        submitError.value = hookFailureMessage(err, props.i18n, props.formatDate);
         submitBlockers.value = refusalBlockersOf(err);
     } finally {
         submitting.value = false;

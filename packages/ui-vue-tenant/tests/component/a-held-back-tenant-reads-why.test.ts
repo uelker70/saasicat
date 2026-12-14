@@ -181,7 +181,10 @@ describe('the banner of a tenant held back', () => {
         await flushPromises();
 
         expect(calls.filter((call) => call === 'POST /billing/account/pay')).toHaveLength(1);
-        expect(calls.at(-1)).toBe('GET /billing/access');
+        // Each once when the page opened and once after, though both the banner
+        // and the account it pays from show the payment.
+        expect(calls.filter((call) => call === 'GET /billing/access')).toHaveLength(2);
+        expect(calls.filter((call) => call === 'GET /billing/account')).toHaveLength(2);
         expect(wrapper.text()).toContain('The direct debit is announced.');
     });
 

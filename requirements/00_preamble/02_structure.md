@@ -81,7 +81,7 @@ properties it has while doing it.
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 91      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 34      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 36      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 115     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
@@ -89,7 +89,7 @@ properties it has while doing it.
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
-| 15  | Working in the interface                     | `SC-UI-…`    | 29      |
+| 15  | Working in the interface                     | `SC-UI-…`    | 31      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 14      |
@@ -100,7 +100,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 796 entries: 🟢 679 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 799 entries: 🟢 682 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 89 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),

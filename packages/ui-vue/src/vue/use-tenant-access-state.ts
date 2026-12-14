@@ -11,8 +11,9 @@
 // invoice comes due, a payment lifts the hold —, so a page reads it on mount
 // and again every `pollMs`, as `useMaintenanceStatus` reads the lock. Only the
 // answer to the latest read is kept: one that arrives after a newer one does
-// not put back what the newer one replaced. A change made on the page itself
-// (`announceTenantAccessChanged`) is read at once.
+// not put back what the newer one replaced. A change made on the page itself —
+// a return taken out — is read at once rather than at the next poll
+// (`rereadWhenTenantMoves`).
 
 import { getCurrentScope, onScopeDispose, ref, type Ref } from 'vue';
 import type { TenantAccessState, TenantAccessView } from '@saasicat/core';
@@ -20,8 +21,8 @@ import type { TenantAccessState, TenantAccessView } from '@saasicat/core';
 import { httpStatusOf } from '../client/admin-error.js';
 import { isHiddenFromThisUser } from '../client/billing-area.js';
 import { getJson, trimTrailingSlashes } from '../client/http-json.js';
-import { onTenantAccessChanged } from '../client/tenant-access-changed.js';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
+import { rereadWhenTenantMoves } from './reread-when-tenant-moves.js';
 
 /** How often a page reads the state again while it is open. */
 export const TENANT_ACCESS_POLL_MS = 60_000;
@@ -87,7 +88,7 @@ export function useTenantAccessState(
     const error = ref<Error | null>(null);
     let timer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
-    let latestRead = 0;
+    const reads = rereadWhenTenantMoves(() => void reload());
 
     function schedule(): void {
         if (!polls || disposed) return;
@@ -113,19 +114,18 @@ export function useTenantAccessState(
     }
 
     async function reload(): Promise<void> {
-        latestRead += 1;
-        const read = latestRead;
+        const isLatest = reads.begin();
         loading.value = true;
         error.value = null;
         try {
             const answered = await answer();
-            if (read === latestRead) view.value = answered;
+            if (isLatest()) view.value = answered;
         } catch (err) {
-            if (read === latestRead) {
+            if (isLatest()) {
                 error.value = err instanceof Error ? err : new Error(String(err));
             }
         } finally {
-            if (read === latestRead) loading.value = false;
+            if (isLatest()) loading.value = false;
             schedule();
         }
     }
@@ -138,13 +138,6 @@ export function useTenantAccessState(
             disposed = true;
             if (timer !== null) clearTimeout(timer);
         });
-    }
-
-    // What the page itself changed — a return taken out — is read at once
-    // rather than at the next poll. Only within a scope, which is what stops
-    // hearing it.
-    if (getCurrentScope() !== undefined) {
-        onScopeDispose(onTenantAccessChanged(() => void reload()));
     }
 
     return { view, loading, error, reload };

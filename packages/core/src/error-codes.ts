@@ -1379,6 +1379,17 @@ export const TENANT_ACCESS_ERROR_CODES = {
      */
     TENANT_RETURN_DELETION_DAY_CHANGED: 'TENANT_RETURN_DELETION_DAY_CHANGED',
     /**
+     * The tenant's subscription ended and a contract of it still runs,
+     * `params.contractId` (`SC-CANC-034`, `409`): the old one, recorded
+     * without an end or with a later one, or one written beside the end. A new
+     * subscription's contract would run beside it, so the tenant cannot
+     * subscribe again until the operator has ended that contract; trying again
+     * or reloading changes nothing. Nothing was written. A contract that came
+     * to run only while the return was being taken out is
+     * `SUBSCRIPTION_CONTRACT_CHANGED`.
+     */
+    TENANT_RETURN_CONTRACT_STILL_RUNNING: 'TENANT_RETURN_CONTRACT_STILL_RUNNING',
+    /**
      * A new subscription for the tenant was asked by the operator — a user
      * holding `SUPER_ADMIN`, or one the application's check let through as
      * acting as the tenant (`SC-CANC-034`, `403`): the subscription is the

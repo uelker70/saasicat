@@ -20,6 +20,7 @@ import {
     aSectionOver,
     aServerBesidePremium,
     clickInPanel,
+    countingReads,
     dmsEndsBesidePremium,
     endsBesidePremium,
     panel,
@@ -191,5 +192,22 @@ describe('the booking names the add-ons its dialog said end', () => {
             },
         ]);
         expect(panel()).toBeNull();
+    });
+});
+
+// @requirement SC-UI-030 — What a page shows of the tenant follows a change made on it
+describe('a booking confirmed', () => {
+    test('reads the plan and its add-ons again, each once', async () => {
+        const server = aServerBesidePremium({ previews: [premiumPreview({})] });
+        const reads = countingReads(server.http);
+        const wrapper = await aSectionOver(reads.http, mounted);
+        await storeAsks(wrapper, 'buy', 'bv-premium', 'MONTHLY');
+        reads.forget();
+
+        await clickInPanel(i18n.bundlePreviewConfirmAdd);
+
+        expect(server.sent).toHaveLength(1);
+        expect(reads.of('/usage')).toBe(1);
+        expect(reads.of('/subscription-bundles')).toBe(1);
     });
 });

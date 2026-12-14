@@ -10,6 +10,7 @@ import {
     TENANT_ACCESS_ERROR_CODES,
     resolveErrorMessage,
     type SubscriptionReturnRefusal,
+    type TenantAccessView,
 } from '@saasicat/core';
 import type {
     BillingCycleStr,
@@ -77,6 +78,7 @@ const CODE_OF_REFUSAL: Readonly<Record<SubscriptionReturnRefusal, string>> = {
     suspended: TENANT_ACCESS_ERROR_CODES.TENANT_SUSPENDED,
     'not-ended': TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_NOT_ENDED,
     'deletion-day-reached': TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DELETION_DAY_REACHED,
+    'contract-still-running': TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_CONTRACT_STILL_RUNNING,
 };
 
 /** Why the tenant cannot come back, as the route would refuse it, its deletion day written as a day. */
@@ -90,6 +92,22 @@ export function returnRefusalSentence(
             code: CODE_OF_REFUSAL[refused.refusal],
             params: { deletesOn: writeDay(formatDate, refused.deletesOn) },
         },
+        texts.issueMessages,
+    );
+}
+
+/**
+ * What stands where a reader would find the way back, while only the operator
+ * can open it: a contract still runs. `null` where the way back is offered,
+ * and for every other refusal, which the state's own reasons already say.
+ */
+export function returnHeldUpSentence(
+    view: Pick<TenantAccessView, 'returnRefusal'> | null,
+    texts: Pick<ReturnTexts, 'issueMessages'>,
+): string | null {
+    if (view?.returnRefusal !== 'contract-still-running') return null;
+    return resolveErrorMessage(
+        { code: CODE_OF_REFUSAL[view.returnRefusal], params: {} },
         texts.issueMessages,
     );
 }

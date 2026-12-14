@@ -22,6 +22,7 @@ import { getJson, trimTrailingSlashes } from '../client/http-json.js';
 import { requestFile, type DownloadedFile } from '../client/resources/resource-request.js';
 import { saveFile } from '../client/save-file.js';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
+import { rereadWhenTenantMoves } from './reread-when-tenant-moves.js';
 
 export interface UseTenantInvoicesOptions {
     http?: HttpClient;
@@ -116,40 +117,109 @@ export function useTenantInvoices(options: UseTenantInvoicesOptions = {}): UseTe
         hasMore.value = page.next !== null;
     }
 
-    async function run(read: () => Promise<void>): Promise<void> {
+    // A return writes a contract, whose confirmation is listed here, and a
+    // payment moves where an invoice stands.
+    const reads = rereadWhenTenantMoves(rereadAfterThePage);
+
+    // Whether the list last asked for is still the latest one; a further page
+    // belongs to that list and to no later one.
+    let isLatestList: () => boolean = () => false;
+
+    /**
+     * Runs a read that answers with what shows it. What became of it — shown,
+     * failed or refused — counts only while its list is the latest one.
+     */
+    async function run(isLatest: () => boolean, read: () => Promise<() => void>): Promise<void> {
         loading.value = true;
         error.value = null;
         try {
-            await read();
+            const show = await read();
+            if (!isLatest()) return;
+            show();
             available.value = true;
         } catch (err) {
+            if (!isLatest()) return;
             available.value = !isHiddenFromThisUser(httpStatusOf(err));
             if (available.value) error.value = err instanceof Error ? err : new Error(String(err));
         } finally {
-            loading.value = false;
+            if (isLatest()) loading.value = false;
         }
     }
 
-    function reload(): Promise<void> {
-        return run(async () => {
-            const [page, confirmed] = await Promise.all([pageAfter(null), readConfirmations()]);
-            showPage(page, []);
-            confirmations.value = confirmed;
+    /**
+     * Reads again as many invoices as are shown, so a list a reader has paged
+     * through keeps its length, and the confirmations; shown once all of it is
+     * there.
+     */
+    function rereadWhatIsShown(): Promise<void> {
+        const isLatest = (isLatestList = reads.begin());
+        return run(isLatest, async () => {
+            const [first, confirmed] = await Promise.all([pageAfter(null), readConfirmations()]);
+            let page = first;
+            const read = [...page.invoices];
+            while (isLatest() && read.length < invoices.value.length && page.next !== null) {
+                page = await pageAfter(page.next);
+                read.push(...page.invoices);
+            }
+            return () => {
+                showPage({ invoices: [], next: page.next }, read);
+                confirmations.value = confirmed;
+            };
         });
     }
 
-    // The page being read, which every caller waits for while it runs: two
-    // reads with the same cursor would add the same page twice.
+    // The read under way — a further page, or the list anew —, which a further
+    // page waits for: two reads with the same cursor would add the same page
+    // twice, and so would a page added to a list read again meanwhile. A read
+    // that ends lets go only of itself, since a later one may hold the place by
+    // then.
     let reading: Promise<void> | null = null;
+
+    function inPlace(read: Promise<void>): Promise<void> {
+        const held = read.finally(() => {
+            if (reading === held) reading = null;
+        });
+        reading = held;
+        return held;
+    }
+
+    /** At once and waiting for nobody: whoever asks for the list anew wants it now. */
+    function reload(): Promise<void> {
+        isLatestList = reads.begin();
+        return inPlace(
+            run(isLatestList, async () => {
+                const [page, confirmed] = await Promise.all([pageAfter(null), readConfirmations()]);
+                return () => {
+                    showPage(page, []);
+                    confirmations.value = confirmed;
+                };
+            }),
+        );
+    }
+
+    /**
+     * Reads the list again once the read under way has ended — unless it was
+     * asked for anew meanwhile, which answered with the moved state already.
+     */
+    function rereadAfterThePage(): void {
+        const isStillTheList = isLatestList;
+        void inPlace(
+            (reading ?? Promise.resolve()).then(() =>
+                isStillTheList() ? rereadWhatIsShown() : undefined,
+            ),
+        );
+    }
 
     function more(): Promise<void> {
         if (reading) return reading;
         const after = next.value;
         if (after === null) return Promise.resolve();
-        reading = run(async () => showPage(await pageAfter(after), invoices.value)).finally(() => {
-            reading = null;
-        });
-        return reading;
+        return inPlace(
+            run(isLatestList, async () => {
+                const page = await pageAfter(after);
+                return () => showPage(page, invoices.value);
+            }),
+        );
     }
 
     async function loadUntil(invoiceId: string): Promise<boolean> {

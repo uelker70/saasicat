@@ -76,6 +76,30 @@ describe('useBulkPublish.run — parallel publishes', () => {
         assert.match(failed.error, /HTTP 409/);
     });
 
+    // @requirement SC-UI-006 — What a person is shown after a failure is what the failing side said
+    test('a failed item says what the server said, and never the body itself', async () => {
+        const REFUSED = { code: 'PLAN_VERSION_CONFLICT', message: 'Published meanwhile.' };
+        const page = () => Promise.reject(new SyntaxError('Unexpected token <'));
+        const http = async (url) => ({
+            status: url.includes('/1/') ? 409 : 502,
+            headers: { get: () => null },
+            json: url.includes('/1/') ? async () => REFUSED : page,
+            text: async () => '<html>Bad Gateway</html>',
+        });
+        const bp = useBulkPublish({ http, endpoints: ENDPOINTS });
+        bp.setItems([
+            { key: 'p:1', kind: 'plan', draftId: '1', label: 'A' },
+            { key: 'p:2', kind: 'plan', draftId: '2', label: 'B' },
+        ]);
+
+        await bp.run({ changeNote: 'Update' });
+
+        assert.deepEqual(
+            bp.items.value.map((item) => item.error),
+            ['HTTP 409: Published meanwhile.', 'HTTP 502'],
+        );
+    });
+
     test('empty changeNote → all items failed', async () => {
         const { http, calls } = buildHttp(() => ({ status: 200, body: {} }));
         const bp = useBulkPublish({ http, endpoints: ENDPOINTS });

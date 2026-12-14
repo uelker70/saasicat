@@ -44,72 +44,6 @@
                 </div>
             </section>
 
-            <!-- Add preview: price + proration -->
-            <section v-if="addPreview" class="sp-bundle-preview__price">
-                <h3 class="sp-bundle-preview__block-title">
-                    {{ i18n.bundlePreviewProrationTitle }}
-                </h3>
-                <div v-if="addPreview.proration" class="sp-bundle-preview__price-row">
-                    <span>
-                        {{ i18n.bundlePreviewProratedNow }}
-                        ({{ addPreview.proration.daysRemainingInPeriod }}/{{
-                            addPreview.proration.daysInPeriod
-                        }}
-                        {{ i18n.bundlePreviewProrationDays }})
-                    </span>
-                    <strong>{{ formatCurrency(addPreview.proration.prorataDeltaNet) }}</strong>
-                </div>
-                <div v-else-if="isTrial" class="sp-bundle-preview__note">
-                    {{ i18n.bundlePreviewTrialNote }}
-                </div>
-                <div v-else class="sp-bundle-preview__note">
-                    {{ i18n.bundlePreviewNoPrice }}
-                </div>
-                <AddOnCredits
-                    :change="addPreview"
-                    :format-currency="formatCurrency"
-                    :format-date="formatDate"
-                    :i18n="addOnCreditsI18n"
-                    class="sp-bundle-preview__add-ons"
-                />
-                <div
-                    v-if="addPreview.nextPeriodPriceNet !== null"
-                    class="sp-bundle-preview__price-row"
-                >
-                    <span>{{ i18n.bundlePreviewNextPeriod }}</span>
-                    <strong>
-                        {{ formatCurrency(addPreview.nextPeriodPriceNet) }}
-                        <small>{{ cycleUnit }}</small>
-                    </strong>
-                </div>
-                <div v-if="addPreview.firstPeriodEndDays" class="sp-bundle-preview__price-row">
-                    <span>{{ i18n.bundlePreviewFirstPeriodLabel }}</span>
-                    <strong>{{ writeDay(formatDate, addPreview.firstPeriodEndDays.until) }}</strong>
-                </div>
-                <div class="sp-bundle-preview__price-row">
-                    <span>{{ i18n.bundlePreviewMinimumTermLabel }}</span>
-                    <span v-if="addPreview.minimumTermMonths > 0 && addPreview.minimumTermEndsDays">
-                        {{ addPreview.minimumTermMonths }}
-                        {{ i18n.bundlePreviewMinimumTermMonths }}
-                        {{ writeDay(formatDate, addPreview.minimumTermEndsDays.until) }}
-                    </span>
-                    <span v-else>{{ i18n.bundlePreviewMinimumTermNone }}</span>
-                </div>
-                <div v-if="addPreview.endsWithPlanDays" class="sp-bundle-preview__price-row">
-                    <span>{{ i18n.bundlePreviewEndsWithPlanLabel }}</span>
-                    <strong>{{ writeDay(formatDate, addPreview.endsWithPlanDays.until) }}</strong>
-                </div>
-                <!--
-                    A term of the booking rather than a warning: it holds for
-                    every bundle, and a warning that always fires teaches people
-                    to skip warnings.
-                -->
-                <p class="sp-bundle-preview__note">
-                    {{ i18n.bundlePreviewEndsWithPlanNote }}
-                </p>
-                <TaxNote :view="addPreview" :i18n="i18n" :format-currency="formatCurrency" />
-            </section>
-
             <!-- Add preview: redundancy hint (AK-13) -->
             <section
                 v-if="addPreview && addPreview.redundantFeatures.length > 0"
@@ -132,21 +66,6 @@
                 </ul>
             </section>
 
-            <!-- Cancel preview: effective date + savings -->
-            <section v-if="cancelPreview" class="sp-bundle-preview__price">
-                <div class="sp-bundle-preview__price-row">
-                    <span>{{ i18n.bundlePreviewEffectiveAt }}</span>
-                    <strong>{{ writeDay(formatDate, cancelPreview.effectiveDays?.until) }}</strong>
-                </div>
-                <div
-                    v-if="cancelPreview.nextPeriodSavingsNet !== null"
-                    class="sp-bundle-preview__price-row"
-                >
-                    <span>{{ i18n.bundlePreviewSavings }}</span>
-                    <strong>{{ formatCurrency(cancelPreview.nextPeriodSavingsNet) }}</strong>
-                </div>
-            </section>
-
             <!-- Warnings (e.g. MINIMUM_TERM_BINDS) -->
             <section v-if="otherWarnings.length > 0" class="sp-bundle-preview__warnings">
                 <h3 class="sp-bundle-preview__block-title">
@@ -161,6 +80,102 @@
             <p v-if="preview.mayChange === false" class="sp-bundle-preview__note" role="note">
                 {{ i18n.bundlePreviewByAdministration }}
             </p>
+        </template>
+
+        <!-- What is confirmed, directly above the confirmation. -->
+        <template #terms>
+            <template v-if="!loading && !error">
+                <!-- Add preview: price + proration -->
+                <section v-if="addPreview" class="sp-bundle-preview__price">
+                    <h3 class="sp-bundle-preview__block-title">
+                        {{ i18n.bundlePreviewProrationTitle }}
+                    </h3>
+                    <div v-if="addPreview.proration" class="sp-bundle-preview__price-row">
+                        <span>
+                            {{ i18n.bundlePreviewProratedNow }}
+                            ({{ addPreview.proration.daysRemainingInPeriod }}/{{
+                                addPreview.proration.daysInPeriod
+                            }}
+                            {{ i18n.bundlePreviewProrationDays }})
+                        </span>
+                        <strong>{{ formatCurrency(addPreview.proration.prorataDeltaNet) }}</strong>
+                    </div>
+                    <div v-else-if="isTrial" class="sp-bundle-preview__note">
+                        {{ i18n.bundlePreviewTrialNote }}
+                    </div>
+                    <div v-else class="sp-bundle-preview__note">
+                        {{ i18n.bundlePreviewNoPrice }}
+                    </div>
+                    <AddOnCredits
+                        :change="addPreview"
+                        :format-currency="formatCurrency"
+                        :format-date="formatDate"
+                        :i18n="addOnCreditsI18n"
+                        class="sp-bundle-preview__add-ons"
+                    />
+                    <div
+                        v-if="addPreview.nextPeriodPriceNet !== null"
+                        class="sp-bundle-preview__price-row"
+                    >
+                        <span>{{ i18n.bundlePreviewNextPeriod }}</span>
+                        <strong>
+                            {{ formatCurrency(addPreview.nextPeriodPriceNet) }}
+                            <small>{{ cycleUnit }}</small>
+                        </strong>
+                    </div>
+                    <div v-if="addPreview.firstPeriodEndDays" class="sp-bundle-preview__price-row">
+                        <span>{{ i18n.bundlePreviewFirstPeriodLabel }}</span>
+                        <strong>{{
+                            writeDay(formatDate, addPreview.firstPeriodEndDays.until)
+                        }}</strong>
+                    </div>
+                    <div class="sp-bundle-preview__price-row">
+                        <span>{{ i18n.bundlePreviewMinimumTermLabel }}</span>
+                        <span
+                            v-if="
+                                addPreview.minimumTermMonths > 0 && addPreview.minimumTermEndsDays
+                            "
+                        >
+                            {{ addPreview.minimumTermMonths }}
+                            {{ i18n.bundlePreviewMinimumTermMonths }}
+                            {{ writeDay(formatDate, addPreview.minimumTermEndsDays.until) }}
+                        </span>
+                        <span v-else>{{ i18n.bundlePreviewMinimumTermNone }}</span>
+                    </div>
+                    <div v-if="addPreview.endsWithPlanDays" class="sp-bundle-preview__price-row">
+                        <span>{{ i18n.bundlePreviewEndsWithPlanLabel }}</span>
+                        <strong>{{
+                            writeDay(formatDate, addPreview.endsWithPlanDays.until)
+                        }}</strong>
+                    </div>
+                    <!--
+                        A term of the booking rather than a warning: it holds for
+                        every bundle, and a warning that always fires teaches people
+                        to skip warnings.
+                    -->
+                    <p class="sp-bundle-preview__note">
+                        {{ i18n.bundlePreviewEndsWithPlanNote }}
+                    </p>
+                    <TaxNote :view="addPreview" :i18n="i18n" :format-currency="formatCurrency" />
+                </section>
+
+                <!-- Cancel preview: effective date + savings -->
+                <section v-if="cancelPreview" class="sp-bundle-preview__price">
+                    <div class="sp-bundle-preview__price-row">
+                        <span>{{ i18n.bundlePreviewEffectiveAt }}</span>
+                        <strong>{{
+                            writeDay(formatDate, cancelPreview.effectiveDays?.until)
+                        }}</strong>
+                    </div>
+                    <div
+                        v-if="cancelPreview.nextPeriodSavingsNet !== null"
+                        class="sp-bundle-preview__price-row"
+                    >
+                        <span>{{ i18n.bundlePreviewSavings }}</span>
+                        <strong>{{ formatCurrency(cancelPreview.nextPeriodSavingsNet) }}</strong>
+                    </div>
+                </section>
+            </template>
         </template>
 
         <template #footer>
@@ -317,14 +332,12 @@ function issueText(issue: BundlePreviewIssueShape): string {
     padding: var(--sa-space-2) 0;
 }
 .sp-bundle-preview__blockers,
-.sp-bundle-preview__warnings,
-.sp-bundle-preview__price {
+.sp-bundle-preview__warnings {
     padding: var(--sa-space-4);
     border-radius: var(--sa-radius-badge);
 }
 .sp-bundle-preview__blockers + section,
-.sp-bundle-preview__warnings + section,
-.sp-bundle-preview__price + section {
+.sp-bundle-preview__warnings + section {
     margin-top: var(--sa-space-4);
 }
 .sp-bundle-preview__blockers {
@@ -339,6 +352,8 @@ function issueText(issue: BundlePreviewIssueShape): string {
     margin: 0 0 var(--sa-space-2);
     font-weight: 600;
     font-size: var(--sa-text-md);
+    /* A heading's line height is the host page's otherwise. */
+    line-height: var(--sa-leading-md);
 }
 .sp-bundle-preview__block-subtitle {
     font-weight: 500;
@@ -359,6 +374,9 @@ function issueText(issue: BundlePreviewIssueShape): string {
     gap: var(--sa-space-5);
     padding: var(--sa-space-2) 0;
     font-size: var(--sa-text-lg);
+}
+.sp-bundle-preview__price-row strong {
+    white-space: nowrap;
 }
 .sp-bundle-preview__price-row small {
     font-weight: 400;

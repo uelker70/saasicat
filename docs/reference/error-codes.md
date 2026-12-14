@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 347 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 348 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -445,6 +445,7 @@ What a held-back tenant's users meet, with the open reasons in `params.reasons`,
 | `TENANT_EXPORT_NOT_OFFERED`             | The export of this account is offered once its subscription has ended.                                                                                                                                         |
 | `TENANT_NOT_SUSPENDED`                  | This tenant is not suspended.                                                                                                                                                                                  |
 | `TENANT_READ_ONLY`                      | This account can be read but not changed at the moment. You can still view and export its data.                                                                                                                |
+| `TENANT_RETURN_CONTRACT_STILL_RUNNING`  | This account still has a contract running although its subscription ended, so it cannot subscribe again here yet. Please contact your provider, who can end that contract.                                     |
 | `TENANT_RETURN_DELETION_DAY_CHANGED`    | This page showed another deletion day than the one that applies now, {deletesOn}. Please reload it and look again before you subscribe.                                                                        |
 | `TENANT_RETURN_DELETION_DAY_REACHED`    | The deletion day of this account, {deletesOn}, has come, so it can no longer subscribe again. Please contact your provider, who can set up a new account for you.                                              |
 | `TENANT_RETURN_NOT_ENDED`               | This account has no ended subscription to subscribe again to: its subscription is running, or its end is still being recorded, which takes up to a quarter of an hour. Reload the page to see where it stands. |

@@ -235,6 +235,55 @@ const confirmButton = () =>
         (b) => b.textContent?.trim() === i18n.confirmAction,
     )!;
 
+// @requirement SC-UI-006 — What a person is shown after a failure is what the failing side said
+describe('a preview or a change that fails says why', () => {
+    const IN_ITS_OWN_WORDS = 'Your contract is managed by your reseller.';
+
+    for (const [failed, error, said] of [
+        ['in the words of the application', () => new Error(IN_ITS_OWN_WORDS), IN_ITS_OWN_WORDS],
+        [
+            'by a request without a reason',
+            () => new TypeError('Failed to fetch'),
+            i18n.requestFailed,
+        ],
+        [
+            'by a client that names the status alone',
+            () => Object.assign(new Error('HTTP 502'), { status: 502 }),
+            i18n.requestFailed,
+        ],
+        [
+            'by a refusal the application read with axios',
+            () =>
+                Object.assign(new Error('Request failed with status code 409'), {
+                    response: {
+                        status: 409,
+                        data: { code: 'PLAN_CHANGE_BLOCKED', message: 'Blocked.' },
+                    },
+                }),
+            i18n.issueMessages.PLAN_CHANGE_BLOCKED!,
+        ],
+    ] as const) {
+        test(`the preview, ${failed}`, async () => {
+            const wrapper = openWizard({ previewPlanChange: () => Promise.reject(error()) });
+            await nextTick();
+            await pickPlan(wrapper, 'pl-2');
+            nextButton().click();
+            await flush();
+
+            expect(panel().textContent).toContain(said);
+        });
+
+        test(`the change, ${failed}`, async () => {
+            const wrapper = openWizard({ changePlan: () => Promise.reject(error()) });
+            await reachConfirmation(wrapper);
+            confirmButton().click();
+            await flush();
+
+            expect(panel().textContent).toContain(said);
+        });
+    }
+});
+
 // @requirement SC-CHG-023 — A plan change binds the version its preview showed, or nothing
 describe('the confirmation binds the version it showed', () => {
     test('it sends the version of the preview on screen', async () => {
@@ -336,9 +385,9 @@ describe('a change blocked at the moment it is made', () => {
 });
 
 describe('a refused change always says why', () => {
-    test('a body with no code and a list of messages falls back to the thrown text', async () => {
+    test('a body with no code and a list of messages is said as a sentence of the catalogue', async () => {
         // The shape a validation pipe answers with: nothing a catalogue can
-        // resolve, so the reader is shown the error rather than an empty line.
+        // resolve, and nothing a tenant can act on.
         const refusal = Object.assign(new Error('Bad Request'), {
             body: { statusCode: 400, message: ['plan must be a string'], error: 'Bad Request' },
         });
@@ -348,6 +397,8 @@ describe('a refused change always says why', () => {
         await flush();
 
         const error = panel().querySelector('.sp-wizard__error--spaced');
-        expect(error?.textContent?.trim()).toBe('Bad Request');
+        expect(error?.textContent?.trim()).toBe(
+            'That did not work. Please reload the page and try again.',
+        );
     });
 });

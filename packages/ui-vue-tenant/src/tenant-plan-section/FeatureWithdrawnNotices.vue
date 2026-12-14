@@ -144,7 +144,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    /** The subscription or an add-on ended at once; the page reads what changed. */
+    /** The subscription or an add-on ended at once. What the platform shows of it reads again by itself. */
     ended: [ended: EndedAtOnce];
 }>();
 

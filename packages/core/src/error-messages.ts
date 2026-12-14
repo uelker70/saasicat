@@ -600,6 +600,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'Please enter a payment method first; then you can subscribe again.',
     TENANT_RETURN_DELETION_DAY_CHANGED:
         'This page showed another deletion day than the one that applies now, {deletesOn}. Please reload it and look again before you subscribe.',
+    TENANT_RETURN_CONTRACT_STILL_RUNNING:
+        'This account still has a contract running although its subscription ended, so it cannot subscribe again here yet. Please contact your provider, who can end that contract.',
     TENANT_RETURN_NOT_FOR_OPERATOR:
         'Only an administrator of this account can subscribe it again, not the provider acting as the account.',
     // ── installation ──
