@@ -612,6 +612,12 @@ _Tested by:_
         - every schema has a generated file, and every generated file a schema
         - a schema with no title is refused rather than generated as undefined
         - ${genFile} is in sync with ${file}
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - where the administration offers to delete a tenant
+        - with the tenants and their billing, its manifest announces it beside where a deletion
+          stands
+        - without ${without}, there is neither the offer nor a route
+        - every entry a deletion writes to the audit log has a sentence in the manifest
 - `packages/spec/tests/openapi-version-is-the-package-version.test.js`
     - the OpenAPI document carries the version this package publishes
 - `tests/dist-is-self-contained.test.js`
@@ -642,6 +648,13 @@ _Tested by:_
     - a public option type names only types this package publishes
         - the sweep found the components and their interfaces
         - every Quasar type in an exported interface is re-exported
+- `tests/the-api-schema-names-why-a-deletion-is-held.test.js`
+    - the admin API schema for a deletion
+        - names every reason a deletion does not go on that a page is told, and no other
+        - names the parts of the commercial record a halt can name
+        - names what the platform holds a deletion for past its day
+        - names the kinds of reason an operator gives, and how long a reason is
+        - names every code the operator’s own deletion is refused with
 - `tests/vue-entry-is-complete.test.js`
     - the vue entry publishes exactly the layer the main entry re-exports
         - there is a layer to compare

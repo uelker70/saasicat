@@ -14,7 +14,15 @@ import 'reflect-metadata';
 
 import { deletionReminderSubjectOf } from '@saasicat/core';
 
+import { misfitsOf } from './helpers/admin-api-schema.js';
 import { THIS_INSTALLATION } from './helpers/installation-mark.js';
+import {
+    REASON,
+    WEEKS_AFTER,
+    anInstallation,
+    deleteByHand,
+    suspend,
+} from './helpers/operator-deletion.js';
 import {
     DAY,
     DELETES_ON,
@@ -483,6 +491,121 @@ describe('a deletion begun and stopped', () => {
         assert.equal(status.lastFailure.code, 'stores-changed');
         assert.equal(typeof status.lastFailure.at, 'string');
         assert.equal(typeof status.startedAt, 'string');
+    });
+});
+
+/** Moments around midnight in Berlin, with the days either side of each in two zones. */
+const AROUND_MIDNIGHT = [
+    {
+        at: '2026-11-09T22:59:59.999Z',
+        berlin: { until: '2026-11-09', from: '2026-11-09' },
+        utc: { until: '2026-11-09', from: '2026-11-09' },
+    },
+    {
+        at: '2026-11-09T23:00:00.000Z',
+        berlin: { until: '2026-11-09', from: '2026-11-10' },
+        utc: { until: '2026-11-09', from: '2026-11-09' },
+    },
+    {
+        at: '2026-11-09T23:30:00.000Z',
+        berlin: { until: '2026-11-10', from: '2026-11-10' },
+        utc: { until: '2026-11-09', from: '2026-11-09' },
+    },
+];
+
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
+describe('what the operator did to a deletion, on its record', () => {
+    test('is nothing where a run began it on its day and nothing held it', async () => {
+        const run = await setUp();
+        await ended(run, 't1');
+        await run.service.deleteDue(DAY);
+
+        const { record } = await aReaderOf(run).ofTenant('t1', LATER);
+
+        assert.deepEqual(
+            [record.byOperator, record.heldPastDay, record.resumptions],
+            [null, null, []],
+        );
+    });
+
+    // @requirement SC-ADM-048 — Every day the administration shows is a day of the installation
+    for (const { at, berlin, utc } of AROUND_MIDNIGHT) {
+        test(`confirmed at ${at} is of the installation’s day`, async () => {
+            const tenant = await anInstallation();
+            await deleteByHand(tenant, { at: new Date(at) });
+
+            for (const [zone, confirmedDays] of [
+                [undefined, berlin],
+                [{ timeZone: 'UTC' }, utc],
+            ]) {
+                const reader = aReaderOf(tenant, tenant.subscribers, zone);
+                const { record } = await reader.ofTenant('t1', LATER);
+                assert.deepEqual(record.byOperator, {
+                    category: 'authority-order',
+                    reason: REASON,
+                    confirmedAt: at,
+                    confirmedDays,
+                });
+            }
+        });
+    }
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('holds what held it past its day, from the first finding on', async () => {
+        const tenant = await anInstallation();
+        await suspend(tenant);
+        await tenant.run.deleteDue(DAY);
+        tenant.subscriptions.pilots.add('subscription-t1');
+        await deleteByHand(tenant, { at: WEEKS_AFTER, given: { category: 'due' } });
+
+        const { record } = await aReaderOf(tenant).ofTenant('t1', WEEKS_AFTER);
+
+        assert.deepEqual(record.heldPastDay, {
+            from: DAY.toISOString(),
+            fromDays: { until: '2026-11-30', from: '2026-12-01' },
+            by: ['suspended'],
+        });
+    });
+
+    test('holds each time they resumed it, the oldest first, with the loss they accepted and why', async () => {
+        const run = await setUp();
+        await ended(run, 't1');
+        const counts = {
+            subscriber: 1,
+            contracts: 1,
+            charges: 4,
+            invoices: 2,
+            payments: 2,
+            credits: 0,
+        };
+        let counted = 0;
+        // Three invoices before the first store erased, two after each.
+        run.records.commercialRecord = () => ({ ...counts, invoices: counted++ === 0 ? 3 : 2 });
+        const halted = { deleted: 0, halted: 1, failed: 0 };
+        assert.deepEqual(await run.service.deleteDue(DAY), halted);
+        const { id } = run.records.deletions[0];
+        const whole = new Date('2026-12-02T08:00:00.000Z');
+        assert.equal(await run.records.resume(id, whole, null), true);
+        assert.deepEqual(await run.service.deleteDue(whole), halted);
+        const accepted = new Date('2026-12-03T23:30:00.000Z');
+        const reason = 'Two drafts, never sent, deleted by the accountant';
+        assert.equal(await run.records.resume(id, accepted, { reason, counts }), true);
+
+        const view = await aReaderOf(run).ofTenant('t1', accepted);
+
+        assert.deepEqual(view.record.resumptions, [
+            {
+                at: whole.toISOString(),
+                atDays: { until: '2026-12-02', from: '2026-12-02' },
+                lossAccepted: null,
+            },
+            {
+                at: accepted.toISOString(),
+                atDays: { until: '2026-12-04', from: '2026-12-04' },
+                lossAccepted: { reason, counts },
+            },
+        ]);
+        assert.deepEqual(misfitsOf('AdminTenantDeletion', view), []);
     });
 });
 

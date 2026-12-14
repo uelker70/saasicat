@@ -1547,6 +1547,11 @@ _Tested by:_
         - the day came since: what was shown as early is due now, and is confirmed as that
         - a confirmation that cannot be written begins nothing and audits nothing, and the next one
           begins it
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - a tenant that changed since the operator looked
+        - is refused with the preview as it stands, which then deletes it without looking again
+        - of which the application does not say what it keeps is neither shown nor deleted, and
+          nobody reads its answer
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - cancelling an invoice
         - previews what the input would write, and that is the second step

@@ -51,6 +51,8 @@ const LASTING = [
     'POST admin/subscribers/:id/identity',
     // A returning customer's subscriber joined into the one it had, not undone (`SC-ADM-027`).
     'POST admin/subscribers/:id/join',
+    // A tenant deleted by the operator's own hand, not undone (`SC-ADM-019`).
+    'POST admin/tenants/:slug/deletion',
     'POST admin/tenants/:slug/reactivate',
     'POST admin/tenants/:slug/suspend',
 ];

@@ -7,11 +7,12 @@ import { adminResourceGuards } from './admin-resources.js';
 import { optionsOf, type CompositionContext } from './context.js';
 
 /**
- * Whether the operator is offered where a tenant's deletion stands: the
- * administration shows tenants and their subscriptions are billed, which
- * records every end and deletes on its day — `tenantBilling.subscriptionEnds`
- * is required wherever tenants are billed. The routes and the capability that
- * announces them both ask this, so neither can exist without the other.
+ * Whether the operator is offered where a tenant's deletion stands, and to
+ * delete one with their own hand: the administration shows tenants and their
+ * subscriptions are billed, which records every end and deletes on its day —
+ * `tenantBilling.subscriptionEnds` is required wherever tenants are billed. The
+ * routes and the capabilities that announce them all ask this, so none can
+ * exist without the others.
  */
 export function servesTenantDeletions(options: SaaSiCatModuleOptions): boolean {
     return Boolean(options.adminResources && options.tenantBilling);
@@ -19,7 +20,7 @@ export function servesTenantDeletions(options: SaaSiCatModuleOptions): boolean {
 
 /**
  * The operator's view of a tenant's deletion, on the tenant's page and in its
- * subscriber's record.
+ * subscriber's record, and the deletion they begin with their own hand.
  *
  * Runs after `composeAdminResources` and `composeTenantBilling`, and imports
  * the modules they built rather than building its own: the tenant lookup and

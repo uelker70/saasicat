@@ -932,6 +932,9 @@ _Tested by:_
           tenants in
         - while the lock holds › past its announced end it says so, and asks the client back in a
           minute
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - while the application is locked for maintenance
+        - the operator begins the deletion, and it is carried out once the lock is gone
 - `packages/nest/tests/maintenance-is-wired-where-it-is-turned-on.test.js`
     - the platform’s own scheduled jobs
         - the promotional code sweep skips its run while the lock holds

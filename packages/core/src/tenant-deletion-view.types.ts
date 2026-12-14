@@ -4,6 +4,7 @@
 // number for whoever a reminder reached, never a person: it is read after the
 // tenant is gone, and also while the rows it is read from still name people.
 
+import type { WithDays } from './days-beside-moments.js';
 import type { CalendarDay } from './zoned-day.js';
 import type { PlatformErrorBody } from './error-codes.js';
 import type { AdminTenantDetail } from './ports/admin-ports.types.js';
@@ -16,8 +17,10 @@ import type {
     DeletionActorRole,
     OperatorDeletionCategory,
     TenantCount,
+    TenantDeletionByOperator,
     TenantDeletionFailure,
     TenantDeletionHeldPastDay,
+    TenantDeletionResumption,
     TenantKeepLine,
 } from './tenant-deletion.types.js';
 
@@ -36,8 +39,30 @@ export type AdminTenantDeletionStatus = MomentsAsText<TenantDeletionStatus>;
 /** The last failure a deletion met (`TenantDeletionFailure`), its moment as ISO 8601 text. */
 export type AdminTenantDeletionFailure = MomentsAsText<TenantDeletionFailure>;
 
-/** What held a deletion past its day (`TenantDeletionHeldPastDay`), its moment as ISO 8601 text. */
-export type AdminTenantDeletionHeldPastDay = MomentsAsText<TenantDeletionHeldPastDay>;
+/**
+ * What held a deletion past its day (`TenantDeletionHeldPastDay`), its moment
+ * as ISO 8601 text with its days in the installation's zone beside it.
+ */
+export type AdminTenantDeletionHeldPastDay = WithDays<
+    MomentsAsText<TenantDeletionHeldPastDay>,
+    'from'
+>;
+
+/**
+ * The operator's own deletion (`TenantDeletionByOperator`), the moment they
+ * confirmed it as ISO 8601 text with its days beside it. Who confirmed it is in
+ * the audit log alone.
+ */
+export type AdminTenantDeletionByOperator = WithDays<
+    MomentsAsText<TenantDeletionByOperator>,
+    'confirmedAt'
+>;
+
+/**
+ * A halted deletion resumed (`TenantDeletionResumption`), its moment as ISO
+ * 8601 text with its days beside it.
+ */
+export type AdminTenantDeletionResumption = WithDays<MomentsAsText<TenantDeletionResumption>, 'at'>;
 
 /** One store's part in a deletion. */
 export interface AdminTenantDeletionStore {
@@ -98,6 +123,12 @@ export interface AdminTenantDeletionRecord {
     /** How many times a run failed at it. */
     attempts: number;
     lastFailure: AdminTenantDeletionFailure | null;
+    /** Why and when the operator deleted the tenant with their own hand; `null` where the day did. */
+    byOperator: AdminTenantDeletionByOperator | null;
+    /** What held it on its day or after it, as first found; `null` where nothing did. */
+    heldPastDay: AdminTenantDeletionHeldPastDay | null;
+    /** Each time it was resumed after it had halted, the oldest first. */
+    resumptions: AdminTenantDeletionResumption[];
     /** The reminders of this end, the first recorded first. */
     reminders: AdminTenantDeletionReminder[];
     /** The downloads of the export offered for this end, the oldest first. */

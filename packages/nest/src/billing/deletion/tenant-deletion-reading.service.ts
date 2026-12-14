@@ -31,6 +31,7 @@ import {
     installationZoneOf,
     tenantDeletionStatusOf,
     tenantsSuspended,
+    withDays,
     type AdminSubscriberDeletions,
     type AdminTenantDeletion,
     type AdminTenantDeletionFailure,
@@ -70,6 +71,7 @@ import {
     TENANT_DELETION_RECORD_PORT_TOKEN,
     TENANT_DELETION_SUBSCRIBERS_TOKEN,
 } from '../tenant-billing.tokens.js';
+import { heldPastDayAsText } from './held-past-day-as-text.js';
 import { InstallationMarkService } from './installation-mark.service.js';
 import { PilotReader } from './pilots-among-ends.js';
 import { DELETION_CLAIM_LEASE_MS } from './tenant-deletion.service.js';
@@ -276,15 +278,15 @@ export class TenantDeletionReadingService {
         trail: RecordTrail,
         notices: readonly SubscriptionNoticeRecord[],
     ): AdminTenantDeletionRecord {
+        const { byOperator } = record;
+        const timeZone = installationZoneOf(this.settings);
         const announced = trail.announcements.find(
             (announcement) => announcement.subscriptionId === record.subscriptionId,
         );
         return {
             exportOfferedFrom: record.exportOfferedFrom.toISOString(),
             exportBlockedBySuspension: record.exportBlockedBySuspension,
-            announcedOn: announced
-                ? dayInZone(announced.announcedAt, installationZoneOf(this.settings))
-                : null,
+            announcedOn: announced ? dayInZone(announced.announcedAt, timeZone) : null,
             keep: record.keep,
             stores: record.stores.map((store) => ({
                 store: store.store,
@@ -299,6 +301,17 @@ export class TenantDeletionReadingService {
             closedAt: momentAsText(record.closedAt),
             attempts: record.attempts,
             lastFailure: record.lastFailure && failureAsText(record.lastFailure),
+            byOperator:
+                byOperator &&
+                withDays(
+                    { ...byOperator, confirmedAt: byOperator.confirmedAt.toISOString() },
+                    ['confirmedAt'],
+                    timeZone,
+                ),
+            heldPastDay: heldPastDayAsText(record.heldPastDay, timeZone),
+            resumptions: record.resumptions.map(({ at, lossAccepted }) =>
+                withDays({ at: at.toISOString(), lossAccepted }, ['at'], timeZone),
+            ),
             reminders: remindersOf(notices, record.subscriptionEndId),
             downloads: trail.downloads
                 .filter(

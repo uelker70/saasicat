@@ -1550,6 +1550,9 @@ const SUBSCRIBER_DELETIONS: AdminSubscriberDeletions = {
                 closedAt: null,
                 attempts: 0,
                 lastFailure: null,
+                byOperator: null,
+                heldPastDay: null,
+                resumptions: [],
                 reminders: [
                     {
                         daysBefore: 30,
@@ -1623,6 +1626,9 @@ const SUBSCRIBER_DELETIONS: AdminSubscriberDeletions = {
                     code: 'ECONNRESET',
                     at: '2025-12-31T23:20:00.000Z',
                 },
+                byOperator: null,
+                heldPastDay: null,
+                resumptions: [],
                 reminders: [
                     {
                         daysBefore: 30,

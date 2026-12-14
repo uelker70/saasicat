@@ -38,6 +38,7 @@ import {
 
 import { codedError } from '../../errors/coded-error.js';
 import type { DecidingEnd } from '../deciding-end.js';
+import { heldPastDayAsText } from './held-past-day-as-text.js';
 import { isSuspended, suspendedBetween } from './tenant-deletion-beginning.js';
 
 /**
@@ -86,13 +87,12 @@ function shownOf(
     at: At,
 ): Omit<AdminTenantDeletionPreviewRefused, 'refusal'> {
     const end = deciding?.end ?? null;
-    const found = end?.deletionHeld ?? null;
     return {
         tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name },
         deletesOn: end?.deletesOn ?? null,
         dayHasCome: end !== null && deletionDayHasCome(end, dayInZone(at.now, at.timeZone)),
         heldBy: deletionHeldBy(holdInputsOf({ reasons, ...asked })),
-        heldPastDay: found && { from: found.from.toISOString(), by: found.by },
+        heldPastDay: heldPastDayAsText(end?.deletionHeld ?? null, at.timeZone),
         exportOfferedFrom: end?.recordedAt.toISOString() ?? null,
         exportBlockedBySuspension: end !== null && suspendedBetween(reasons, end.endsAt, at.now),
         downloads: downloads.map((download) => ({

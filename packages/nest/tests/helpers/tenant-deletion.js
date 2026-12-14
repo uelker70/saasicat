@@ -384,16 +384,17 @@ export async function setUp({
 
 /**
  * What the operator reads of the deletions over `run`'s ports, the database
- * marked as the run finds it; `subscribers` replaces the run's.
+ * marked as the run finds it; `subscribers` replaces the run's, and `zone` the
+ * installation's.
  */
-export function aReaderOf(run, subscribers = run.subscribers) {
+export function aReaderOf(run, subscribers = run.subscribers, zone = ZONE) {
     return new TenantDeletionReadingService(
         run.records,
         subscribers,
         run.ends,
         run.notices,
         new InstallationMarkService(run.marks, THIS_INSTALLATION, null),
-        ZONE,
+        zone,
         run.subscriptions,
         run.holds,
         run.contracts,

@@ -72,6 +72,9 @@ const RECORD: AdminTenantDeletionRecord = {
     closedAt: null,
     attempts: 0,
     lastFailure: null,
+    byOperator: null,
+    heldPastDay: null,
+    resumptions: [],
     reminders: [],
     downloads: [],
 };

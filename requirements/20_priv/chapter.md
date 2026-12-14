@@ -1171,6 +1171,14 @@ _Tested by:_
         - what held it past the day of an earlier end is not said of the one that decides
         - the kind of reason ${category} is taken
         - a suspended one is closed for everybody from then on, the operator acting as it included
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - before its day: under way on the tenant’s page and in its subscriber’s record, with why
+          and when, and by nobody’s name
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
+        - carried out: the subscriber’s record still says all of it, the tenant’s page is gone
+        - stands where the audit log cannot be written
 - `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
     - what the operator is shown before the deletion day
         - nobody who took the export is named
@@ -1189,6 +1197,11 @@ _Tested by:_
         - counts a reminder that reached nobody as 0, and one not delivered as not delivered
         - says on both pages that a suspension kept the export from being taken between the end and
           the deletion
+    - what the operator did to a deletion, on its record
+        - is nothing where a run began it on its day and nothing held it
+        - confirmed at ${at} is of the installation’s day
+        - holds what held it past its day, from the first finding on
+        - holds each time they resumed it, the oldest first, with the loss they accepted and why
 
 <!-- END proof -->
 
@@ -1339,7 +1352,7 @@ _Tested by:_
 
 ### SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
 
-🟡 _(Decided, not yet delivered.)_ 🔒 A tenant whose subscription is a pilot, or that a suspension
+🟢 🔒 A tenant whose subscription is a pilot, or that a suspension
 holds (`SC-ADM-062`), is not deleted on its day, nor after it while that holds; the application
 writes nothing for it. The run begins nothing, says so in the server log once a day, and keeps with
 the end from when it first found the hold on or after the day and by what (`SC-PRIV-029`). Where
@@ -1500,6 +1513,10 @@ _Tested by:_
         - ${what} held and begun while the application answers the run: the same
         - one that another run has closed since, its subscriber’s link with it, is not held for
           having no subscriber
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
 - `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
     - what the platform holds is shown and refuses nothing
         - ${what} can be deleted, and is shown as held
@@ -1527,6 +1544,8 @@ _Tested by:_
         - that its subscription cannot be read is said once a day, with the code and not the message
         - the subscription is read once, and not at all where none ended
 - `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
+    - what the operator did to a deletion, on its record
+        - holds what held it past its day, from the first finding on
     - the record of a subscriber
         - reads the pilots among its tenants in one go, and one that cannot be read holds that one
           alone

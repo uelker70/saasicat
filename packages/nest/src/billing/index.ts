@@ -143,6 +143,7 @@ export {
     TenantKeepReadingService,
 } from './deletion/tenant-keep-reading.service.js';
 export {
+    DeleteTenantNowDto,
     TenantDeletionAdminModule,
     type TenantDeletionAdminModuleOptions,
 } from './deletion/tenant-deletion-admin.module.js';

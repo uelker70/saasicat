@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 808 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪ 0 drafts,
+Of 808 entries: 🟢 684 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
 🔵 95 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -155,7 +155,6 @@ Of 808 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪
 [SC-ADM-061](#sc-adm-061--the-operator-deletes-a-tenant-held-past-its-day-with-the-safeguards-of-an-early-deletion),
 [SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
 [SC-PRIV-029](#sc-priv-029--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
-[SC-PRIV-030](#sc-priv-030--the-platform-holds-the-deletion-of-a-pilot-and-of-a-suspended-tenant-itself),
 [SC-PRIV-031](#sc-priv-031--a-deletion-halted-for-a-lost-commercial-record-goes-on-only-on-the-operators-word),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
@@ -21672,6 +21671,22 @@ _Tested by:_
         - everything: the name is asked for first
         - everything but the name: the kind of reason is asked for next
         - ${what} is taken
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - who deletes a tenant through the administration
+        - ${on.name}: ${who} is refused both, with a valid code too, and is not told whether there
+          is such a tenant
+        - ${on.name}: an operator ${how} looks and does not delete, and is not told whether there is
+          such a tenant
+        - ${on.name}: the operator with a valid code deletes it
+        - everything is read across the tenants, outside the policy that keeps them apart
+    - what reaches the deletion of a request
+        - ${here}: a body that confirms nothing is refused with the preview to confirm, never as a
+          failure
+        - ${here}: a field that holds no text is refused as a missing one, by the deletion’s own
+          code
+        - ${here}: what is given arrives as it was written, and a field nobody asked for changes
+          nothing
+        - ${on.name}: the preview asks for nothing, and a body beside it changes nothing
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - the subscribers descriptor
         - cancels with the second factor and the preview’s digest
@@ -21806,6 +21821,35 @@ _Tested by:_
         - writes the cancellation and records it under the operator, the address not named
         - records each line it moved, from what to what, in the invoice’s currency
         - of an invoice there is not is refused as none, and nothing is recorded
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - who deletes a tenant through the administration
+        - ${on.name}: ${who} is refused both, with a valid code too, and is not told whether there
+          is such a tenant
+        - ${on.name}: an operator ${how} looks and does not delete, and is not told whether there is
+          such a tenant
+        - ${on.name}: the operator with a valid code deletes it
+        - everything is read across the tenants, outside the policy that keeps them apart
+    - which tenant is deleted
+        - one the application does not have is answered as not found by both, and nothing more is
+          read
+        - ${what}: both say why, ${refusal.code}
+        - one deleted since is not found, as the application has it no longer
+        - one whose subscriber was joined into another since is looked at again, and its record is
+          kept with that one
+        - another tenant’s preview or name confirms nothing
+    - what reaches the deletion of a request
+        - ${here}: a body that confirms nothing is refused with the preview to confirm, never as a
+          failure
+        - ${here}: a field that holds no text is refused as a missing one, by the deletion’s own
+          code
+        - ${here}: what is given arrives as it was written, and a field nobody asked for changes
+          nothing
+        - ${on.name}: the preview asks for nothing, and a body beside it changes nothing
+    - where the administration offers to delete a tenant
+        - with the tenants and their billing, its manifest announces it beside where a deletion
+          stands
+        - without ${without}, there is neither the offer nor a route
+        - every entry a deletion writes to the audit log has a sentence in the manifest
 - `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
     - what the operator is shown before the deletion day
         - the tenant, its day, its export, what it keeps and the reasons that can be given
@@ -21909,6 +21953,10 @@ _Tested by:_
         - the day came since: what was shown as early is due now, and is confirmed as that
         - a confirmation that cannot be written begins nothing and audits nothing, and the next one
           begins it
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
 
 <!-- END proof -->
 
@@ -22386,6 +22434,14 @@ _Tested by:_
         - a subscriber or a contract asked before the beginning holds nothing once it began
         - a closed deletion is done, also once no end holds its tenant any more
         - a run ${goesOn ? 'goes on with' : 'leaves'} ${name}
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - before its day: under way on the tenant’s page and in its subscriber’s record, with why
+          and when, and by nobody’s name
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
+        - carried out: the subscriber’s record still says all of it, the tenant’s page is gone
+        - stands where the audit log cannot be written
 - `packages/nest/tests/an-operator-reads-where-a-deletion-stands.test.js`
     - a tenant's deletion is served on its page and in its subscriber's record
         - with the tenants and their billing, both routes answer and the manifest announces them
@@ -22396,7 +22452,7 @@ _Tested by:_
         - the tenant, the subscriber and the deletions are read outside the tenants' row-level
           policy
         - without ${without}, neither route nor the capability exists
-    - who reads a tenant's deletion
+    - who reads a tenant's deletion and deletes one
         - the routes are mounted where everything is on
         - a signed-in tenant user is refused by name, the platform's administrator passes
     - mounted by hand
@@ -22501,6 +22557,13 @@ _Tested by:_
         - in German, the same reason in German, with the same identifier
     - a failure the platform found itself
         - ${code} is explained in both languages, after the code
+- `tests/the-api-schema-names-why-a-deletion-is-held.test.js`
+    - the admin API schema for a deletion
+        - names every reason a deletion does not go on that a page is told, and no other
+        - names the parts of the commercial record a halt can name
+        - names what the platform holds a deletion for past its day
+        - names the kinds of reason an operator gives, and how long a reason is
+        - names every code the operator’s own deletion is refused with
 
 <!-- END proof -->
 
@@ -24157,6 +24220,10 @@ _Source:_ #335 (decided 2026-10-27 and 2026-10-28) · #470
 
 _Tested by:_
 
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
 - `packages/nest/tests/an-operator-reconciles-what-matched-nothing.test.js`
     - the cases to reconcile
         - a case closed already is named by the day it was closed on in the installation’s zone
@@ -26046,6 +26113,11 @@ _Tested by:_
         - the day came since: what was shown as early is due now, and is confirmed as that
         - a confirmation that cannot be written begins nothing and audits nothing, and the next one
           begins it
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - a tenant that changed since the operator looked
+        - is refused with the preview as it stands, which then deletes it without looking again
+        - of which the application does not say what it keeps is neither shown nor deleted, and
+          nobody reads its answer
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - cancelling an invoice
         - previews what the input would write, and that is the second step
@@ -30015,6 +30087,17 @@ _Source:_ release 1.0.0-rc.12
 
 _Tested by:_
 
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - who deletes a tenant through the administration
+        - ${on.name}: ${who} is refused both, with a valid code too, and is not told whether there
+          is such a tenant
+        - ${on.name}: an operator ${how} looks and does not delete, and is not told whether there is
+          such a tenant
+        - ${on.name}: the operator with a valid code deletes it
+        - everything is read across the tenants, outside the policy that keeps them apart
+    - mounted by hand
+        - without what deletes a tenant, or without the second factor, it does not start
+        - without the platform around it, it still acts across tenants and knows who confirmed
 - `packages/nest/tests/lasting-operator-actions-require-the-second-factor.test.js`
     - which routes the platform mounts ask for the second factor
         - the walk reaches every lasting action
@@ -31499,6 +31582,14 @@ _Tested by:_
         - what held it past the day of an earlier end is not said of the one that decides
         - the kind of reason ${category} is taken
         - a suspended one is closed for everybody from then on, the operator acting as it included
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - before its day: under way on the tenant’s page and in its subscriber’s record, with why
+          and when, and by nobody’s name
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
+        - carried out: the subscriber’s record still says all of it, the tenant’s page is gone
+        - stands where the audit log cannot be written
 - `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
     - what the operator is shown before the deletion day
         - nobody who took the export is named
@@ -31517,6 +31608,11 @@ _Tested by:_
         - counts a reminder that reached nobody as 0, and one not delivered as not delivered
         - says on both pages that a suspension kept the export from being taken between the end and
           the deletion
+    - what the operator did to a deletion, on its record
+        - is nothing where a run began it on its day and nothing held it
+        - confirmed at ${at} is of the installation’s day
+        - holds what held it past its day, from the first finding on
+        - holds each time they resumed it, the oldest first, with the loss they accepted and why
 
 <!-- END proof -->
 
@@ -31667,7 +31763,7 @@ _Tested by:_
 
 ### SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
 
-🟡 _(Decided, not yet delivered.)_ 🔒 A tenant whose subscription is a pilot, or that a suspension
+🟢 🔒 A tenant whose subscription is a pilot, or that a suspension
 holds (`SC-ADM-062`), is not deleted on its day, nor after it while that holds; the application
 writes nothing for it. The run begins nothing, says so in the server log once a day, and keeps with
 the end from when it first found the hold on or after the day and by what (`SC-PRIV-029`). Where
@@ -31828,6 +31924,10 @@ _Tested by:_
         - ${what} held and begun while the application answers the run: the same
         - one that another run has closed since, its subscriber’s link with it, is not held for
           having no subscriber
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
 - `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
     - what the platform holds is shown and refuses nothing
         - ${what} can be deleted, and is shown as held
@@ -31855,6 +31955,8 @@ _Tested by:_
         - that its subscription cannot be read is said once a day, with the code and not the message
         - the subscription is read once, and not at all where none ended
 - `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
+    - what the operator did to a deletion, on its record
+        - holds what held it past its day, from the first finding on
     - the record of a subscriber
         - reads the pilots among its tenants in one go, and one that cannot be read holds that one
           alone
@@ -33687,6 +33789,9 @@ _Tested by:_
           tenants in
         - while the lock holds › past its announced end it says so, and asks the client back in a
           minute
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - while the application is locked for maintenance
+        - the operator begins the deletion, and it is carried out once the lock is gone
 - `packages/nest/tests/maintenance-is-wired-where-it-is-turned-on.test.js`
     - the platform’s own scheduled jobs
         - the promotional code sweep skips its run while the lock holds
@@ -34396,6 +34501,12 @@ _Tested by:_
         - every schema has a generated file, and every generated file a schema
         - a schema with no title is refused rather than generated as undefined
         - ${genFile} is in sync with ${file}
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - where the administration offers to delete a tenant
+        - with the tenants and their billing, its manifest announces it beside where a deletion
+          stands
+        - without ${without}, there is neither the offer nor a route
+        - every entry a deletion writes to the audit log has a sentence in the manifest
 - `packages/spec/tests/openapi-version-is-the-package-version.test.js`
     - the OpenAPI document carries the version this package publishes
 - `tests/dist-is-self-contained.test.js`
@@ -34426,6 +34537,13 @@ _Tested by:_
     - a public option type names only types this package publishes
         - the sweep found the components and their interfaces
         - every Quasar type in an exported interface is re-exported
+- `tests/the-api-schema-names-why-a-deletion-is-held.test.js`
+    - the admin API schema for a deletion
+        - names every reason a deletion does not go on that a page is told, and no other
+        - names the parts of the commercial record a halt can name
+        - names what the platform holds a deletion for past its day
+        - names the kinds of reason an operator gives, and how long a reason is
+        - names every code the operator’s own deletion is refused with
 - `tests/vue-entry-is-complete.test.js`
     - the vue entry publishes exactly the layer the main entry re-exports
         - there is a layer to compare

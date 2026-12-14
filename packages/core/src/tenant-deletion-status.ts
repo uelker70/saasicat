@@ -31,6 +31,13 @@ import { dayInZone, type CalendarDay } from './zoned-day.js';
  */
 export const TENANT_DELETION_CAPABILITY = 'deletions.read';
 
+/**
+ * The manifest capability that announces that the operator can delete a tenant
+ * with their own hand (`SC-ADM-020`). The platform sets it where it serves the
+ * routes for it, and the admin UI offers it only where it is set.
+ */
+export const TENANT_DELETE_NOW_CAPABILITY = 'deletions.deleteNow';
+
 /** Whether the day `end` names for its tenant's deletion has come by `today`. */
 export function deletionDayHasCome(
     end: Pick<SubscriptionEnd, 'deletesOn'>,

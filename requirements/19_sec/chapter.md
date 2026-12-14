@@ -413,6 +413,17 @@ _Source:_ release 1.0.0-rc.12
 
 _Tested by:_
 
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - who deletes a tenant through the administration
+        - ${on.name}: ${who} is refused both, with a valid code too, and is not told whether there
+          is such a tenant
+        - ${on.name}: an operator ${how} looks and does not delete, and is not told whether there is
+          such a tenant
+        - ${on.name}: the operator with a valid code deletes it
+        - everything is read across the tenants, outside the policy that keeps them apart
+    - mounted by hand
+        - without what deletes a tenant, or without the second factor, it does not start
+        - without the platform around it, it still acts across tenants and knows who confirmed
 - `packages/nest/tests/lasting-operator-actions-require-the-second-factor.test.js`
     - which routes the platform mounts ask for the second factor
         - the walk reaches every lasting action

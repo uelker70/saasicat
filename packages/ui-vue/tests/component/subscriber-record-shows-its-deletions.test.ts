@@ -57,6 +57,9 @@ const CLOSED: AdminTenantDeletionRecord = {
     closedAt: '2026-11-30T23:41:00.000Z',
     attempts: 0,
     lastFailure: null,
+    byOperator: null,
+    heldPastDay: null,
+    resumptions: [],
     reminders: [
         {
             daysBefore: 30,

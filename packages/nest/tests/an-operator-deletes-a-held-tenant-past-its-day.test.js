@@ -113,8 +113,13 @@ const HOLDS = [
 const reasonsOf = ({ heldBy }) => heldBy.map(({ reason }) => reason);
 /** What the record keeps of a deletion held by `by` from `from` on. */
 const heldFrom = (from, by) => by && { from, by };
-/** The same, as JSON carries it to a page. */
-const shownHeldFrom = (from, by) => by && { from: from.toISOString(), by };
+/** A hold `by` found with the first moment of the deletion day, as JSON carries it to a page. */
+const shownHeldFromItsDay = (by) =>
+    by && {
+        from: DAY.toISOString(),
+        fromDays: { until: '2026-11-30', from: DELETES_ON },
+        by,
+    };
 
 // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
 // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
@@ -139,7 +144,7 @@ describe('what the operator is shown of a tenant held past its day', () => {
             await hold(tenant);
             assert.deepEqual(await tenant.run.deleteDue(DAY), HELD);
             const shown = await tenant.operator.preview(TENANT, WEEKS_AFTER);
-            assert.deepEqual(shown.heldPastDay, shownHeldFrom(DAY, found));
+            assert.deepEqual(shown.heldPastDay, shownHeldFromItsDay(found));
         });
     }
 
@@ -157,7 +162,7 @@ describe('what the operator is shown of a tenant held past its day', () => {
         await tenant.run.deleteDue(WEEKS_AFTER);
         const shown = await tenant.operator.preview(TENANT, WEEKS_AFTER);
         assert.deepEqual(reasonsOf(shown), ['pilot', 'suspended']);
-        assert.deepEqual(shown.heldPastDay, shownHeldFrom(DAY, ['pilot']));
+        assert.deepEqual(shown.heldPastDay, shownHeldFromItsDay(['pilot']));
     });
 
     test('one nothing holds any more is the run’s: no fingerprint, the application asked nothing, what had held it still said', async () => {
@@ -169,7 +174,7 @@ describe('what the operator is shown of a tenant held past its day', () => {
         assert.equal('digest' in shown, false);
         assert.equal(tenant.askedToKeep, 0);
         assert.deepEqual(reasonsOf(shown), []);
-        assert.deepEqual(shown.heldPastDay, shownHeldFrom(DAY, ['pilot']));
+        assert.deepEqual(shown.heldPastDay, shownHeldFromItsDay(['pilot']));
     });
 });
 

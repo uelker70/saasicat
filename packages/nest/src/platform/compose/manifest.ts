@@ -22,6 +22,7 @@ import {
     SUBSCRIBER_CORRECTION_CAPABILITY,
     SUBSCRIBER_JOIN_CAPABILITY,
     SUBSCRIBER_STANDING_CAPABILITY,
+    TENANT_DELETE_NOW_CAPABILITY,
     TENANT_DELETION_CAPABILITY,
     BUNDLE_VERSION_RETIREMENT_CAPABILITY,
     FEATURE_WITHDRAWAL_CAPABILITY,
@@ -135,7 +136,11 @@ export function buildStandardManifestContribution(
     }
     if (served.subscriberAttention) capabilities[SUBSCRIBER_ATTENTION_CAPABILITY] = true;
     if (served.subscriberJoins) capabilities[SUBSCRIBER_JOIN_CAPABILITY] = true;
-    if (served.tenantDeletions) capabilities[TENANT_DELETION_CAPABILITY] = true;
+    if (served.tenantDeletions) {
+        // One module serves the view and the operator's own deletion beside it.
+        capabilities[TENANT_DELETION_CAPABILITY] = true;
+        capabilities[TENANT_DELETE_NOW_CAPABILITY] = true;
+    }
     if (served.versionRetirements) capabilities[VERSION_RETIREMENT_CAPABILITY] = true;
     if (served.bundleVersionRetirements) {
         capabilities[BUNDLE_VERSION_RETIREMENT_CAPABILITY] = true;

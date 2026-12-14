@@ -843,6 +843,22 @@ _Tested by:_
         - everything: the name is asked for first
         - everything but the name: the kind of reason is asked for next
         - ${what} is taken
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - who deletes a tenant through the administration
+        - ${on.name}: ${who} is refused both, with a valid code too, and is not told whether there
+          is such a tenant
+        - ${on.name}: an operator ${how} looks and does not delete, and is not told whether there is
+          such a tenant
+        - ${on.name}: the operator with a valid code deletes it
+        - everything is read across the tenants, outside the policy that keeps them apart
+    - what reaches the deletion of a request
+        - ${here}: a body that confirms nothing is refused with the preview to confirm, never as a
+          failure
+        - ${here}: a field that holds no text is refused as a missing one, by the deletion’s own
+          code
+        - ${here}: what is given arrives as it was written, and a field nobody asked for changes
+          nothing
+        - ${on.name}: the preview asks for nothing, and a body beside it changes nothing
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - the subscribers descriptor
         - cancels with the second factor and the preview’s digest
@@ -977,6 +993,35 @@ _Tested by:_
         - writes the cancellation and records it under the operator, the address not named
         - records each line it moved, from what to what, in the invoice’s currency
         - of an invoice there is not is refused as none, and nothing is recorded
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - who deletes a tenant through the administration
+        - ${on.name}: ${who} is refused both, with a valid code too, and is not told whether there
+          is such a tenant
+        - ${on.name}: an operator ${how} looks and does not delete, and is not told whether there is
+          such a tenant
+        - ${on.name}: the operator with a valid code deletes it
+        - everything is read across the tenants, outside the policy that keeps them apart
+    - which tenant is deleted
+        - one the application does not have is answered as not found by both, and nothing more is
+          read
+        - ${what}: both say why, ${refusal.code}
+        - one deleted since is not found, as the application has it no longer
+        - one whose subscriber was joined into another since is looked at again, and its record is
+          kept with that one
+        - another tenant’s preview or name confirms nothing
+    - what reaches the deletion of a request
+        - ${here}: a body that confirms nothing is refused with the preview to confirm, never as a
+          failure
+        - ${here}: a field that holds no text is refused as a missing one, by the deletion’s own
+          code
+        - ${here}: what is given arrives as it was written, and a field nobody asked for changes
+          nothing
+        - ${on.name}: the preview asks for nothing, and a body beside it changes nothing
+    - where the administration offers to delete a tenant
+        - with the tenants and their billing, its manifest announces it beside where a deletion
+          stands
+        - without ${without}, there is neither the offer nor a route
+        - every entry a deletion writes to the audit log has a sentence in the manifest
 - `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
     - what the operator is shown before the deletion day
         - the tenant, its day, its export, what it keeps and the reasons that can be given
@@ -1080,6 +1125,10 @@ _Tested by:_
         - the day came since: what was shown as early is due now, and is confirmed as that
         - a confirmation that cannot be written begins nothing and audits nothing, and the next one
           begins it
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
 
 <!-- END proof -->
 
@@ -1557,6 +1606,14 @@ _Tested by:_
         - a subscriber or a contract asked before the beginning holds nothing once it began
         - a closed deletion is done, also once no end holds its tenant any more
         - a run ${goesOn ? 'goes on with' : 'leaves'} ${name}
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - before its day: under way on the tenant’s page and in its subscriber’s record, with why
+          and when, and by nobody’s name
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
+        - carried out: the subscriber’s record still says all of it, the tenant’s page is gone
+        - stands where the audit log cannot be written
 - `packages/nest/tests/an-operator-reads-where-a-deletion-stands.test.js`
     - a tenant's deletion is served on its page and in its subscriber's record
         - with the tenants and their billing, both routes answer and the manifest announces them
@@ -1567,7 +1624,7 @@ _Tested by:_
         - the tenant, the subscriber and the deletions are read outside the tenants' row-level
           policy
         - without ${without}, neither route nor the capability exists
-    - who reads a tenant's deletion
+    - who reads a tenant's deletion and deletes one
         - the routes are mounted where everything is on
         - a signed-in tenant user is refused by name, the platform's administrator passes
     - mounted by hand
@@ -1672,6 +1729,13 @@ _Tested by:_
         - in German, the same reason in German, with the same identifier
     - a failure the platform found itself
         - ${code} is explained in both languages, after the code
+- `tests/the-api-schema-names-why-a-deletion-is-held.test.js`
+    - the admin API schema for a deletion
+        - names every reason a deletion does not go on that a page is told, and no other
+        - names the parts of the commercial record a halt can name
+        - names what the platform holds a deletion for past its day
+        - names the kinds of reason an operator gives, and how long a reason is
+        - names every code the operator’s own deletion is refused with
 
 <!-- END proof -->
 
@@ -3328,6 +3392,10 @@ _Source:_ #335 (decided 2026-10-27 and 2026-10-28) · #470
 
 _Tested by:_
 
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
 - `packages/nest/tests/an-operator-reconciles-what-matched-nothing.test.js`
     - the cases to reconcile
         - a case closed already is named by the day it was closed on in the installation’s zone
