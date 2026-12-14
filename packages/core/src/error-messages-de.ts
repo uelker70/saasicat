@@ -649,6 +649,18 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     TENANT_DELETION_REASON_TOO_LONG: 'Der Grund darf höchstens {max} Zeichen lang sein.',
     TENANT_DELETION_REASON_INVALID_CHARACTER:
         'Der Grund enthält ein Zeichen, das sich nicht speichern lässt (NUL). Bitte entfernen Sie es oder geben Sie den Grund neu ein.',
+    TENANT_DELETION_NOT_FOUND:
+        'Für einen Mandanten mit der Id {tenantId} hat keine Löschung begonnen. Erwartet wird die Id des Mandanten, nicht sein Slug; das Server-Log und das Protokoll der Löschung beim Vertragspartner nennen sie.',
+    TENANT_DELETION_CLOSED:
+        'Die Löschung dieses Mandanten wurde am {closedOn} abgeschlossen. Es gibt nichts mehr wieder aufzunehmen.',
+    TENANT_DELETION_NOT_HALTED:
+        'Die Löschung dieses Mandanten ist nicht wegen eines unvollständigen kaufmännischen Datensatzes angehalten, es gibt also nichts wieder aufzunehmen: Ein Lauf setzt sie von selbst fort, sobald nichts anderes sie aufhält.',
+    TENANT_DELETION_RECORD_STILL_SHORT:
+        'Im kaufmännischen Datensatz des Vertragspartners fehlen noch Teile: {lost}. Bitte spielen Sie sie zuerst zurück, oder nehmen Sie den Verlust mit einem schriftlichen Grund an.',
+    TENANT_DELETION_NO_LOSS_TO_ACCEPT:
+        'Im kaufmännischen Datensatz des Vertragspartners fehlt nichts mehr; es gibt also keinen Verlust anzunehmen und keinen Grund festzuhalten. Bitte nehmen Sie die Löschung ohne beides wieder auf.',
+    TENANT_DELETION_LOSS_REASON_REQUIRED:
+        'Einen Verlust anzunehmen braucht einen schriftlichen Grund; das Protokoll der Löschung hält ihn fest.',
     // ── installation ──
     INSTALLATION_IDENTIFIER_NOT_THIS_ENVIRONMENTS:
         'Die Kennung {given} ist nicht die dieser Umgebung ({environment}); eine Datenbank wird nur als Installation der Umgebung markiert, die sie markiert.',

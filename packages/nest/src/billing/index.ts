@@ -127,6 +127,8 @@ export { TenantDeletionReadingService } from './deletion/tenant-deletion-reading
 export { TenantOperatorDeletionService } from './deletion/tenant-operator-deletion.service.js';
 export type { OperatorDeletionConfirmation } from './deletion/operator-deletion-confirmation.js';
 export type { TenantToDelete } from './deletion/operator-deletion-preview.js';
+export { TenantDeletionResumeService } from './deletion/tenant-deletion-resume.service.js';
+export type { DeletionResumptionConfirmation } from './deletion/tenant-deletion-resumption.js';
 export { SubscriberShrinkReadingService } from './deletion/subscriber-shrink-reading.service.js';
 export {
     SHRINK_CLAIM_LEASE_MS,

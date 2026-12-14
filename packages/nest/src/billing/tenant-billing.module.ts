@@ -71,6 +71,7 @@ import { SubscriberClaimsReadingService } from './deletion/subscriber-claims-rea
 import { SubscriberShrinkService } from './deletion/subscriber-shrink.service.js';
 import { SubscriberShrinkReadingService } from './deletion/subscriber-shrink-reading.service.js';
 import { TenantDeletionReadingService } from './deletion/tenant-deletion-reading.service.js';
+import { TenantDeletionResumeService } from './deletion/tenant-deletion-resume.service.js';
 import { TenantDeletionService } from './deletion/tenant-deletion.service.js';
 import { TenantOperatorDeletionService } from './deletion/tenant-operator-deletion.service.js';
 import { TenantKeepReadingService } from './deletion/tenant-keep-reading.service.js';
@@ -1163,6 +1164,7 @@ export class TenantBillingModule {
                 TenantDeletionService,
                 TenantDeletionReadingService,
                 TenantOperatorDeletionService,
+                TenantDeletionResumeService,
                 TenantKeepReadingService,
                 SubscriberClaimsReadingService,
                 SubscriberShrinkService,
@@ -1308,6 +1310,7 @@ export class TenantBillingModule {
                           TenantDeletionService,
                           TenantDeletionReadingService,
                           TenantOperatorDeletionService,
+                          TenantDeletionResumeService,
                           SubscriberClaimsReadingService,
                           SubscriberShrinkService,
                           SubscriberShrinkReadingService,

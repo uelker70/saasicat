@@ -630,6 +630,18 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
     TENANT_DELETION_REASON_TOO_LONG: 'The reason may have {max} characters at most.',
     TENANT_DELETION_REASON_INVALID_CHARACTER:
         'The reason contains a character that cannot be kept (NUL). Remove it, or type the reason anew.',
+    TENANT_DELETION_NOT_FOUND:
+        "No deletion of a tenant with the id {tenantId} has begun. The tenant's id is expected, not its slug; the server log and the subscriber's record name it.",
+    TENANT_DELETION_CLOSED:
+        'The deletion of this tenant closed on {closedOn}. There is nothing left to resume.',
+    TENANT_DELETION_NOT_HALTED:
+        'The deletion of this tenant is not halted over a lost commercial record, so there is nothing to resume: a run goes on with it by itself as soon as nothing else holds it.',
+    TENANT_DELETION_RECORD_STILL_SHORT:
+        "Parts of the subscriber's commercial record are still missing: {lost}. Put them back first, or accept the loss with a written reason.",
+    TENANT_DELETION_NO_LOSS_TO_ACCEPT:
+        "Nothing of the subscriber's commercial record is missing any more, so there is no loss to accept and no reason to keep. Resume the deletion without them.",
+    TENANT_DELETION_LOSS_REASON_REQUIRED:
+        'Accepting the loss needs a written reason, which the record of the deletion keeps.',
     // ── installation ──
     INSTALLATION_IDENTIFIER_NOT_THIS_ENVIRONMENTS:
         'The identifier {given} is not the one this environment names ({environment}); a database is marked only as the installation of the environment that marks it.',

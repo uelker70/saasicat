@@ -14,6 +14,7 @@ import type { InstallationMarkVerdict } from './installation-mark.types.js';
 import type { SubscriptionEnd } from './subscription-end.types.js';
 import type { TenantAccessHold } from './tenant-access.types.js';
 import {
+    commercialBaselineOf,
     commercialRecordLost,
     type CommercialRecordCounts,
     type PlatformDeletionHold,
@@ -92,7 +93,7 @@ export type TenantDeletionHaltReason =
           readonly reason: Extract<TenantDeletionHalt, 'commercial-record-lost'>;
           /** The store after whose erasing the record was found short. */
           readonly store: string | null;
-          /** The parts of the record that fell. */
+          /** The parts missing beyond a loss the operator accepted (`commercialBaselineOf`). */
           readonly lost: readonly (keyof CommercialRecordCounts)[];
       };
 
@@ -235,7 +236,8 @@ export interface TenantDeletionStatusInput {
 
 /** The reason a deletion's record keeps it halted for. */
 function keptHalt(record: TenantDeletionRecord): TenantDeletionHaltReason {
-    const { commercialBefore: before, commercialAfter: after } = record;
+    const before = commercialBaselineOf(record);
+    const after = record.commercialAfter;
     return {
         reason: 'commercial-record-lost',
         store: record.lastFailure?.store ?? null,

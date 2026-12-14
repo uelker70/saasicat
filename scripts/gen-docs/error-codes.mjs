@@ -37,7 +37,7 @@ const CATALOGUES = [
     [
         'TENANT_DELETION_ERROR_CODES',
         "The operator's deletion of a tenant",
-        'Why a tenant cannot be deleted by hand, and what the confirmation lacks. Nothing is begun with any of them.',
+        'Why a tenant cannot be deleted by hand or its halted deletion not be resumed, and what the confirmation lacks. Nothing is begun or resumed with any of them.',
     ],
     [
         'INSTALLATION_ERROR_CODES',

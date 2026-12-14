@@ -39,6 +39,7 @@ import {
 import { codedError } from '../../errors/coded-error.js';
 import type { DecidingEnd } from '../deciding-end.js';
 import { heldPastDayAsText } from './held-past-day-as-text.js';
+import { refusedByTheMark } from './operator-confirmation.js';
 import { isSuspended, suspendedBetween } from './tenant-deletion-beginning.js';
 
 /**
@@ -192,13 +193,11 @@ export function namingTheDay(
     return { ...codedError(code, { deletesOn }), dayParams: ['deletesOn'] };
 }
 
-/** The installation's mark as a refusal names it: the identifier expected, and the one found. */
-function markParams(verdict: InstallationMarkVerdict): Record<string, string> {
+/** The refusal over the mark, for a deletion the rule refused over it. */
+function ofTheMark({ verdict }: Found): PlatformErrorBody {
     const mark = deletionHeldByTheMark(verdict);
-    if (!mark) return {};
-    return mark.reason === 'installation-differs'
-        ? { expected: mark.expected, marked: mark.marked }
-        : { expected: mark.expected };
+    if (!mark) throw new Error('A deletion was refused over a mark that holds none.');
+    return refusedByTheMark(mark);
 }
 
 /** How each refusal of the rule is answered. */
@@ -206,16 +205,8 @@ const REFUSED: Readonly<Record<OperatorDeletionRefusal, (found: Found) => Platfo
     'deletion-begun': ({ tenant }) =>
         codedError(TENANT_ACCESS_ERROR_CODES.TENANT_DELETION_BEGUN, { tenantId: tenant.id }),
     'no-end': () => codedError(TENANT_DELETION_ERROR_CODES.TENANT_DELETION_NO_END),
-    'installation-unmarked': ({ verdict }) =>
-        codedError(
-            TENANT_DELETION_ERROR_CODES.TENANT_DELETION_INSTALLATION_UNMARKED,
-            markParams(verdict),
-        ),
-    'installation-differs': ({ verdict }) =>
-        codedError(
-            TENANT_DELETION_ERROR_CODES.TENANT_DELETION_INSTALLATION_DIFFERS,
-            markParams(verdict),
-        ),
+    'installation-unmarked': ofTheMark,
+    'installation-differs': ofTheMark,
     'no-subscriber': () => codedError(TENANT_DELETION_ERROR_CODES.TENANT_DELETION_NO_SUBSCRIBER),
     'contract-runs-past-end': ({ running }) =>
         codedError(TENANT_DELETION_ERROR_CODES.TENANT_DELETION_CONTRACT_STILL_RUNNING, {

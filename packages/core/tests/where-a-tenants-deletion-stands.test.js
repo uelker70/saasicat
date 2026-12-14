@@ -365,6 +365,25 @@ describe('a begun deletion stands where its record says', () => {
         });
     });
 
+    // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+    test('a halt after a loss was accepted names what is missing beyond it, not what was accepted', () => {
+        const accepted = { ...COMMERCIAL, invoices: COMMERCIAL.invoices - 1 };
+        const deletion = record({
+            commercialAfter: { ...accepted, payments: accepted.payments - 1 },
+            resumptions: [{ at: STARTED, lossAccepted: { reason: 'Agreed', counts: accepted } }],
+            lastFailure: {
+                step: 'guard',
+                store: 'files',
+                code: 'commercial-record-lost',
+                at: STARTED,
+            },
+            halt: 'commercial-record-lost',
+        });
+        assert.deepEqual(statusOf({ deletion }).heldBy, [
+            { reason: 'commercial-record-lost', store: 'files', lost: ['payments'] },
+        ]);
+    });
+
     test('a kept halt on a database whose mark does not match names the mark first, then the halt', () => {
         const deletion = record({
             claimedAt: shifted(NOW, -60_000),

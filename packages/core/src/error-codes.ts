@@ -1407,10 +1407,11 @@ export type TenantAccessErrorCode =
     (typeof TENANT_ACCESS_ERROR_CODES)[keyof typeof TENANT_ACCESS_ERROR_CODES];
 
 /**
- * Codes of the operator's own deletion of a tenant (`SC-ADM-019`,
- * `SC-ADM-020`): why the tenant cannot be deleted by hand, and what the
- * confirmation lacks. Nothing was written and no deletion begun with any of
- * them. A deletion that has begun already is `TENANT_DELETION_BEGUN`.
+ * Codes of what the operator does to a deletion with their own hand: deleting a
+ * tenant (`SC-ADM-019`, `SC-ADM-020`) and resuming a deletion a run halted
+ * (`SC-PRIV-031`) — why it cannot be done, and what the confirmation lacks.
+ * Nothing was written, no deletion begun and none resumed with any of them. A
+ * deletion that has begun already is `TENANT_DELETION_BEGUN`.
  */
 export const TENANT_DELETION_ERROR_CODES = {
     /**
@@ -1452,7 +1453,9 @@ export const TENANT_DELETION_ERROR_CODES = {
      * What the deletion is confirmed against is not what stands (`409`,
      * `SC-UI-017`): the day, what holds it, what the tenant keeps, its export
      * or its name changed since the preview, or the confirmation names no
-     * preview. `preview` beside the code is the one that stands now.
+     * preview. Of a halted deletion it is the commercial record that is counted
+     * otherwise by now, or a further halt. `preview` beside the code is the one
+     * that stands now.
      */
     TENANT_DELETION_PREVIEW_CHANGED: 'TENANT_DELETION_PREVIEW_CHANGED',
     /**
@@ -1481,6 +1484,38 @@ export const TENANT_DELETION_ERROR_CODES = {
     TENANT_DELETION_REASON_TOO_LONG: 'TENANT_DELETION_REASON_TOO_LONG',
     /** The reason holds a NUL character, which the database does not keep (`422`). */
     TENANT_DELETION_REASON_INVALID_CHARACTER: 'TENANT_DELETION_REASON_INVALID_CHARACTER',
+    /**
+     * No deletion of a tenant with the id `params.tenantId` has begun (`404`).
+     * A halted deletion is resumed by the tenant's id and not by its slug: the
+     * tenant's row may be gone by then. The server log and the subscriber's
+     * record name the id.
+     */
+    TENANT_DELETION_NOT_FOUND: 'TENANT_DELETION_NOT_FOUND',
+    /**
+     * The deletion of the tenant closed on `params.closedOn` (`409`): nothing
+     * is left to resume.
+     */
+    TENANT_DELETION_CLOSED: 'TENANT_DELETION_CLOSED',
+    /**
+     * The deletion of the tenant is not halted over its commercial record
+     * (`409`): it is under way, or was resumed already, and the next run goes on
+     * with it by itself as soon as nothing else holds it.
+     */
+    TENANT_DELETION_NOT_HALTED: 'TENANT_DELETION_NOT_HALTED',
+    /**
+     * Parts of the subscriber's commercial record, `params.lost`, are still
+     * missing, and the loss was not accepted (`409`, `SC-PRIV-031`). The
+     * operator puts them back first, or accepts the loss with a written reason.
+     */
+    TENANT_DELETION_RECORD_STILL_SHORT: 'TENANT_DELETION_RECORD_STILL_SHORT',
+    /**
+     * A loss was accepted, or a reason given for one, although nothing of the
+     * commercial record is missing any more (`409`). The record of a deletion
+     * keeps neither then, so it is resumed without them.
+     */
+    TENANT_DELETION_NO_LOSS_TO_ACCEPT: 'TENANT_DELETION_NO_LOSS_TO_ACCEPT',
+    /** A loss is accepted with no reason, or with nothing but spaces (`422`). */
+    TENANT_DELETION_LOSS_REASON_REQUIRED: 'TENANT_DELETION_LOSS_REASON_REQUIRED',
 } as const;
 export type TenantDeletionErrorCode =
     (typeof TENANT_DELETION_ERROR_CODES)[keyof typeof TENANT_DELETION_ERROR_CODES];

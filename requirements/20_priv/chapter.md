@@ -857,6 +857,15 @@ _Tested by:_
           says so once for the run
         - a mark changed while a deletion is under way stops it before the next store, and the
           record stays open
+- `packages/nest/tests/an-operator-resumes-a-halted-deletion.test.js`
+    - what the operator is shown of a halted deletion
+        - why it cannot be resumed beside the counts, and no fingerprint, where the database is
+          ${what}
+    - what the operator resumes is what they were shown
+        - is refused where the database is ${what} since, whatever else is wrong with it
+    - a deletion the operator resumed
+        - that another resumed first and a run halted again is refused over the mark where the
+          database is ${what} by then
 - `packages/nest/tests/the-compiler-asks-for-what-serving-tenants-needs.test.js`
     - the options of an application that serves tenants
         - compile with the environment's identifier passed as the environment gives it
@@ -1009,6 +1018,8 @@ _Tested by:_
           without tenant billing there is none, and it is recorded
         - the operator’s own deletion reads the application’s stores, begins in a transaction of the
           runner the run begins through, and is audited
+        - a halted deletion is resumed over the application’s stores, counted inside its bypass, and
+          audited
         - subscriptions a pilot cannot be read from are refused at the start, and not asked for
           where no tenant is deleted
         - erasers missing, none listed, one named twice or named with no stable key: the start is
@@ -1182,6 +1193,14 @@ _Tested by:_
 - `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
     - what the operator is shown before the deletion day
         - nobody who took the export is named
+- `packages/nest/tests/an-operator-resumes-a-halted-deletion.test.js`
+    - a halted deletion whose commercial record is still short
+        - goes on once the loss is accepted, its record keeping the counts before, accepted and
+          after, when and why
+    - a deletion the operator resumed
+        - names who resumed it in the audit log alone, with the store and what was missing, never
+          the reason
+        - that the operator had begun keeps their words of then beside those of now
 - `packages/nest/tests/the-application-delivers-the-tenants-export.test.js`
     - a delivery reported once the deletion has begun is not recorded
         - a deletion under way, however long ago the download started: refused, nothing recorded or
@@ -1566,18 +1585,93 @@ _Source:_ #338 (decided 2026-11-17)
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-resumption-beside-a-run.integration.test.js`
+    - a halted deletion resumed while somebody else comes to it, against PostgreSQL
+        - two operators: the second waits, is told nothing is halted, and the first’s resumption
+          stands
+        - runs that had read it before the halt: one leaves it until the resumption is committed,
+          one after counts against the loss accepted
+- `packages/adapter-prisma/tests/integration/a-resumption-beside-a-run.integration.test.js`
+    - a halted deletion resumed while somebody else comes to it, against PostgreSQL
+        - two operators: the second waits, is told nothing is halted, and the first’s resumption
+          stands
+        - runs that had read it before the halt: one leaves it until the resumption is committed,
+          one after counts against the loss accepted
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - what a commercial record is counted against
         - until a loss is accepted, what it was before the first store erased: ${what}
         - once it is, what the operator accepted: that loss holds nothing, a further one does:
           ${what}
         - nothing, where no store has been asked to erase yet
+- `packages/core/tests/where-a-tenants-deletion-stands.test.js`
+    - a begun deletion stands where its record says
+        - a halt after a loss was accepted names what is missing beyond it, not what was accepted
 - `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
     - the fake store of deletions keeps what the operator did
         - a halted deletion is claimed by no run until they resume it, once
         - a deletion halted twice keeps both resumptions, the oldest first
         - a deletion closed, not halted or not there is not resumed
         - a loss accepted with a reason ${how} is refused, and the deletion stays halted
+- `packages/nest/tests/an-operator-resumes-a-halted-deletion.test.js`
+    - what the operator is shown of a halted deletion
+        - the store, since when, what is missing and the counts before and now, and nothing is
+          written or erased
+        - nothing missing once the record is whole again
+        - what stands now and not what the run found, where more went missing since
+        - a record that grew beside what is missing: only what fell is missing
+        - one fingerprint for one state, whenever it is asked for
+        - another fingerprint once the count of ${part} changed
+        - another fingerprint where it was ${what} with the same counts
+        - is refused where there is nothing to resume: ${what}
+        - why it cannot be resumed beside the counts, and no fingerprint, where the database is
+          ${what}
+        - it is all read inside the bypass, and resumed inside it
+    - a halted deletion whose commercial record is whole again
+        - is taken up by no run until the operator resumes it
+        - is resumed with no loss accepted: the halt, its failure and the claim gone, all else as it
+          was
+        - goes on with the next store and closes; the store that erased is not asked again
+        - closes without asking a store where the last of them had erased
+        - is counted once more before the next store erases, and halts where it is short again
+        - keeps no loss nobody had: ${what} is refused, and it stays halted
+        - is resumed where ${JSON.stringify(reason)} is given for a reason, which says nothing
+    - a halted deletion whose commercial record is still short
+        - is refused where the loss is not accepted (${JSON.stringify(acceptLoss)}), naming what is
+          missing
+        - goes on once the loss is accepted, its record keeping the counts before, accepted and
+          after, when and why
+        - halts again at a further loss and at nothing else, until that one is accepted too
+        - is counted against the accepted loss by a run that had read it before it was halted
+        - keeps no loss without a reason that can be kept: ${what}
+        - keeps the reason as it was written: ${what}
+    - what the operator resumes is what they were shown
+        - a resumption of ${JSON.stringify(previewDigest)} is refused with the preview, and goes
+          through with that one’s
+        - the fingerprint of another tenant’s deletion with the same counts resumes nothing
+        - nobody accepts a loss they were not shown: ${what} since
+        - a record shown as whole and short again since is not resumed
+        - is refused where the database is ${what} since, whatever else is wrong with it
+        - is refused where there is nothing to resume any more: ${what}
+        - the preview is asked for before whether the loss is accepted, and that before the reason
+    - a deletion the operator resumed
+        - two at once: one resumption is kept and audited, and the other is told nothing is halted
+        - that another resumed first and a run halted again is refused over the mark where the
+          database is ${what} by then
+        - that another resumed first and a run halted again is refused with what is missing now
+        - stays halted where it cannot be written, with no word of it in the audit log, and can be
+          resumed then
+        - names who resumed it in the audit log alone, with the store and what was missing, never
+          the reason
+        - whole again, the audit log says that nothing was missing
+        - stands where the audit log cannot be written, and the log says so
+        - needs no audit log
+        - is read as under way and not as retried, and once it closed with the resumption on its
+          record
+        - that the operator had begun keeps their words of then beside those of now
+- `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
+    - the application's stores a tenant is erased from, which the ends cannot start without
+        - a halted deletion is resumed over the application’s stores, counted inside its bypass, and
+          audited
 
 <!-- END proof -->
 

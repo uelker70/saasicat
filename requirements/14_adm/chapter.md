@@ -1601,6 +1601,7 @@ _Tested by:_
         - begun, held by no run and failed nowhere, it waits for the next run as under way
         - a call that timed out keeps its claim, and the deletion is under way with that failure
         - a store that took the commercial record along halts it, naming the store and the parts
+        - a halt after a loss was accepted names what is missing beyond it, not what was accepted
         - a kept halt on a database whose mark does not match names the mark first, then the halt
         - a mark that does not match holds an open deletion before its next store
         - a subscriber or a contract asked before the beginning holds nothing once it began
@@ -1629,6 +1630,10 @@ _Tested by:_
         - a signed-in tenant user is refused by name, the platform's administrator passes
     - mounted by hand
         - without the bypass port, it refuses to start rather than read in a tenant scope
+- `packages/nest/tests/an-operator-resumes-a-halted-deletion.test.js`
+    - a deletion the operator resumed
+        - is read as under way and not as retried, and once it closed with the resumption on its
+          record
 - `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
     - a deletion not begun, on the tenant page
         - over an unmarked database on its day is halted, naming the identifier to mark it with;

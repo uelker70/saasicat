@@ -20,6 +20,7 @@ import type {
     TenantDeletionByOperator,
     TenantDeletionFailure,
     TenantDeletionHeldPastDay,
+    TenantDeletionRecordHalt,
     TenantDeletionResumption,
     TenantKeepLine,
 } from './tenant-deletion.types.js';
@@ -210,4 +211,54 @@ export interface AdminTenantDeletionBegun {
     deletesOn: CalendarDay;
     /** ISO 8601. */
     startedAt: string;
+}
+
+/** What the operator is shown of a halted deletion before resuming it, its halt as a run left it. */
+interface TenantDeletionHalted {
+    tenantId: string;
+    /** The day the end had announced. */
+    deletesOn: CalendarDay;
+    halt: TenantDeletionRecordHalt;
+    /** The store after whose erasing the record was found short. */
+    store: string | null;
+    /** ISO 8601: when a run halted it. */
+    haltedAt: string | null;
+}
+
+/** A halted deletion as it stands now. */
+interface TenantDeletionResumptionPreviewed extends WithDays<TenantDeletionHalted, 'haltedAt'> {
+    /**
+     * What the subscriber's commercial record is counted against: as it was
+     * before the first store erased, or as the operator accepted it last.
+     */
+    before: CommercialRecordCounts;
+    /** The commercial record as it is now, counted for this preview. */
+    now: CommercialRecordCounts;
+    /** The parts with fewer now than before; empty where it is whole again. */
+    lost: readonly (keyof CommercialRecordCounts)[];
+}
+
+/** A preview of a halted deletion the operator can resume. */
+export interface AdminTenantDeletionResumptionPreviewAllowed extends TenantDeletionResumptionPreviewed {
+    refusal: null;
+    /**
+     * The fingerprint of what is shown, which the confirmation names: a loss is
+     * then accepted only as the operator saw it.
+     */
+    digest: string;
+}
+
+/** A preview of a halted deletion the operator cannot resume, with why. */
+export interface AdminTenantDeletionResumptionPreviewRefused extends TenantDeletionResumptionPreviewed {
+    /** As the resumption is refused with it: the code, its sentence and its values. */
+    refusal: PlatformErrorBody;
+}
+
+/** What is missing of a halted deletion's commercial record, or why it cannot be resumed (`SC-PRIV-031`). */
+export type AdminTenantDeletionResumptionPreview =
+    AdminTenantDeletionResumptionPreviewAllowed | AdminTenantDeletionResumptionPreviewRefused;
+
+/** A halted deletion the operator resumed: the next run goes on with it. */
+export interface AdminTenantDeletionResumed extends AdminTenantDeletionResumption {
+    tenantId: string;
 }

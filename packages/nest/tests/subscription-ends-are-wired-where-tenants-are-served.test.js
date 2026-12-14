@@ -19,6 +19,7 @@ import {
     TenantDataExportController,
     TenantDataExportService,
     TenantDeletionReadingService,
+    TenantDeletionResumeService,
     TenantDeletionService,
     TenantExportDeliveryService,
     TenantOperatorDeletionService,
@@ -45,6 +46,7 @@ import {
     handlersOf,
 } from './helpers/operator-routes.js';
 import { usageRecord } from './helpers/subscription-fixtures.js';
+import { T1, aHaltedDeletion, accepting, theRecord } from './helpers/halted-deletion.js';
 import { aDeletion, aHandWiredDeletion } from './helpers/installation-mark.js';
 import { OPERATOR, TENANT, confirming } from './helpers/operator-deletion.js';
 import { anExport } from './helpers/tenant-data-export.js';
@@ -612,6 +614,52 @@ describe("the application's stores a tenant is erased from, which the ends canno
             assert.deepEqual(
                 audited.map(({ action, entityId }) => [action, entityId]),
                 [['TENANT_DELETION_BROUGHT_FORWARD', record.id]],
+            );
+        } finally {
+            await moduleRef.close();
+        }
+    });
+
+    // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+    test('a halted deletion is resumed over the application’s stores, counted inside its bypass, and audited', async () => {
+        const world = await aHaltedDeletion();
+        const audited = [];
+        const countedInside = [];
+        let depth = 0;
+        const count = world.records.commercialRecord;
+        world.records.commercialRecord = (subscriberId) => {
+            countedInside.push(depth);
+            return count(subscriberId);
+        };
+        const { moduleRef } = await theRunOver(aPilotOfT1(), {
+            core: {
+                ...coreOver(world),
+                rlsBypass: {
+                    async runWithBypass(work) {
+                        depth += 1;
+                        try {
+                            return await work();
+                        } finally {
+                            depth -= 1;
+                        }
+                    },
+                },
+                audit: { write: async (entry) => void audited.push(entry) },
+            },
+            contracts: world.contracts,
+        });
+        try {
+            const operator = moduleRef.get(TenantDeletionResumeService, { strict: false });
+            const preview = await operator.preview(T1);
+
+            await operator.resume(T1, accepting(preview), OPERATOR);
+
+            const { id, halt, resumptions } = theRecord(world);
+            assert.deepEqual([halt, resumptions.length], [null, 1]);
+            assert.deepEqual(countedInside, [1, 1]);
+            assert.deepEqual(
+                audited.map(({ action, entityId }) => [action, entityId]),
+                [['TENANT_DELETION_RESUMED', id]],
             );
         } finally {
             await moduleRef.close();

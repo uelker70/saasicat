@@ -29,6 +29,19 @@ const SCHEMAS = SPEC.components.schemas;
  */
 const ON_NO_PAGE = ['tenant-id-invalid'];
 
+/**
+ * Answered by the resumption of a halted deletion alone, which has no route: the
+ * tenant's page may be gone by then, so it is resumed on the command line.
+ */
+const ON_NO_ROUTE = [
+    'TENANT_DELETION_NOT_FOUND',
+    'TENANT_DELETION_CLOSED',
+    'TENANT_DELETION_NOT_HALTED',
+    'TENANT_DELETION_RECORD_STILL_SHORT',
+    'TENANT_DELETION_NO_LOSS_TO_ACCEPT',
+    'TENANT_DELETION_LOSS_REASON_REQUIRED',
+];
+
 /** The reasons `schema`, one shape per group of them, names. */
 const reasonsOf = (schema) =>
     schema.oneOf.flatMap((shape) =>
@@ -70,8 +83,9 @@ describe('the admin API schema for a deletion', () => {
         const named = Object.values(responses).flatMap(({ description }) =>
             description.split(/[^A-Z_]+/),
         );
-        for (const code of Object.values(TENANT_DELETION_ERROR_CODES)) {
-            assert.ok(named.includes(code), code);
-        }
+        assert.deepEqual(
+            Object.values(TENANT_DELETION_ERROR_CODES).filter((code) => !named.includes(code)),
+            ON_NO_ROUTE,
+        );
     });
 });

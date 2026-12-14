@@ -41,7 +41,9 @@
 // count nothing. After every store that erases, the run counts the subscriber's
 // commercial record again (`SC-PRIV-011`): a store that took any of it along
 // stops the deletion there, halted until the operator acts, rather than
-// closing it. A deletion outlives a run — a store may take hours, a run may stop
+// closing it. No run takes a halted deletion up by itself: the operator resumes
+// it (`TenantDeletionResumeService`), and where they accepted the loss, the run
+// counts against what they accepted from then on (`SC-PRIV-031`). A deletion outlives a run — a store may take hours, a run may stop
 // — so a run claims the record before it works on it, renews the claim before
 // each store, and lets it go when it stops; the next run goes on after the
 // last store that confirmed, and a store asked again answers what is already
@@ -70,6 +72,7 @@
 
 import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
 import {
+    commercialBaselineOf,
     commercialRecordLost,
     dayInZone,
     deletionDayHasCome,
@@ -649,7 +652,7 @@ export class TenantDeletionService implements OnModuleInit {
                 await this.records.recordCounts(record.id, eraser.name, counts, new Date());
             }
             at.store = null;
-            let before = record.commercialBefore;
+            let before = commercialBaselineOf(record);
             if (before === null) {
                 before = await this.records.countCommercialRecord(record.subscriberId);
                 await this.records.recordCommercial(record.id, 'before', before);
@@ -755,8 +758,9 @@ export class TenantDeletionService implements OnModuleInit {
 
     /**
      * Counts the subscriber's commercial record after `store` erased, and
-     * answers the count where nothing of what was counted `before` is missing.
-     * A part that grew lost nothing: an invoice may be issued meanwhile.
+     * answers the count where nothing is missing of `before`: what was counted
+     * before the first store erased, or what the operator accepted last. A part
+     * that grew lost nothing: an invoice may be issued meanwhile.
      */
     private async guard(
         record: TenantDeletionRecord,

@@ -23,10 +23,8 @@ import {
 import {
     OPERATOR_DELETION_REASON_MAX_LENGTH,
     PLATFORM_DELETION_HOLDS,
-    type CommercialRecordCounts,
     type OperatorDeletionCategory,
     type PlatformDeletionHoldReason,
-    type TenantDeletionRecord,
 } from './tenant-deletion.types.js';
 import { dayInZone } from './zoned-day.js';
 
@@ -139,18 +137,4 @@ function nameAsShown(name: string): string {
 export function typedNameMatches(typed: string, name: string): boolean {
     const given = nameAsShown(typed);
     return given !== '' && given === nameAsShown(name);
-}
-
-/**
- * What the subscriber's commercial record is counted against while a deletion
- * goes on (`SC-PRIV-031`): the counts the operator accepted last, so that a
- * further loss halts it again, or those before the first store erased where
- * they accepted none. A resumption without a loss accepted changes neither.
- * Null where no store has been asked to erase yet.
- */
-export function commercialBaselineOf(
-    deletion: Pick<TenantDeletionRecord, 'commercialBefore' | 'resumptions'>,
-): CommercialRecordCounts | null {
-    const accepted = deletion.resumptions.flatMap(({ lossAccepted }) => lossAccepted ?? []);
-    return accepted[accepted.length - 1]?.counts ?? deletion.commercialBefore;
 }

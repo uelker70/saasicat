@@ -87,10 +87,9 @@ import {
 } from '../tenant-billing.tokens.js';
 import { InstallationMarkService } from './installation-mark.service.js';
 import { keepFailureCodeOf, whatATenantKeeps } from './keep-report.js';
+import { confirmedPreview, previewChanged } from './operator-confirmation.js';
 import {
     confirmedByOperator,
-    confirmedPreview,
-    previewChanged,
     type OperatorDeletionConfirmation,
 } from './operator-deletion-confirmation.js';
 import {
@@ -218,7 +217,10 @@ export class TenantOperatorDeletionService {
     ): Promise<{ record: TenantDeletionRecord; confirmed: AdminTenantDeletionPreviewAllowed }> {
         const at = this.at(now);
         const { preview, standing, beside } = await this.weigh(tenant, at);
-        const confirmed = confirmedPreview(preview, confirmation);
+        const confirmed = confirmedPreview<AdminTenantDeletionPreviewAllowed>(
+            preview,
+            confirmation.previewDigest,
+        );
         const byOperator = confirmedByOperator(confirmed, confirmation, now);
         const { keep } = confirmed;
         const { deciding, subscriber } = standing;
@@ -247,7 +249,7 @@ export class TenantOperatorDeletionService {
             async (locked, tx) => {
                 const underTheLock = await this.standingFrom(tenant.id, locked, tx);
                 const found = { tenant, ...underTheLock, ...beside };
-                confirmedPreview(previewOf(found, keep, at), confirmation);
+                confirmedPreview(previewOf(found, keep, at), confirmation.previewDigest);
                 return null;
             },
         );
