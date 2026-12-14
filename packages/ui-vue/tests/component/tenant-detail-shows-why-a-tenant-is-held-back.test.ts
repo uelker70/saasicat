@@ -145,7 +145,7 @@ describe("the tenant detail's access section", () => {
     });
 });
 
-// @requirement SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe("an ended subscription in the tenant detail's access section", () => {
     test('names the deletion day, and every download of the export with its day and who took it, the oldest first', async () => {
         const wrapper = await mountPage({

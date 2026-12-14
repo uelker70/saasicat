@@ -1,5 +1,5 @@
 // What the operator reads of a tenant's deletion (`SC-ADM-058`): where it
-// stands, and the record kept of it with the subscriber (`SC-PRIV-023`), as
+// stands, and the record kept of it with the subscriber (`SC-PRIV-029`), as
 // JSON carries them. The record names a role for whoever took the export and a
 // number for whoever a reminder reached, never a person: it is read after the
 // tenant is gone, and also while the rows it is read from still name people.
@@ -41,7 +41,7 @@ export interface AdminTenantDeletionStore {
     erasedAt: string | null;
 }
 
-/** A reminder of the deletion sent to the tenant's administrators (`SC-CANC-022`). */
+/** A reminder of the deletion sent to the tenant's administrators (`SC-CANC-038`). */
 export interface AdminTenantDeletionReminder {
     /** The lead time it answers, in days before the deletion day. */
     daysBefore: number;
@@ -65,7 +65,7 @@ export interface AdminTenantDeletionDownload {
     by: DeletionActorRole;
 }
 
-/** The record of a begun deletion, as the subscriber keeps it (`SC-PRIV-023`). */
+/** The record of a begun deletion, as the subscriber keeps it (`SC-PRIV-029`). */
 export interface AdminTenantDeletionRecord {
     /** ISO 8601: when the export was first offered — when the end was recorded (`SC-PRIV-024`). */
     exportOfferedFrom: string;

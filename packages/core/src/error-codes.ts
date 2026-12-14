@@ -1312,7 +1312,7 @@ export const TENANT_ACCESS_ERROR_CODES = {
      * then on only the deletion changes its reasons, but for the operator
      * lifting a suspension that stands (`SC-PRIV-025`) — and no download of
      * its export is recorded, since its close names no person in the rows
-     * that outlive the tenant (`SC-PRIV-023`).
+     * that outlive the tenant (`SC-PRIV-029`).
      */
     TENANT_DELETION_BEGUN: 'TENANT_DELETION_BEGUN',
     /**

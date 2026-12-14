@@ -16860,7 +16860,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             return record;
         }
 
-        // @requirement SC-PRIV-023
+        // @requirement SC-PRIV-029
         describe('the deletion of a tenant', () => {
             test('begins once per tenant, and reads back unclaimed, nothing counted, its stores in their order', async (t) => {
                 const store = await aDeletionStore(t);
@@ -17259,7 +17259,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         // persons, and nothing of another tenant changes
         // -------------------------------------------------------------
 
-        // @requirement SC-PRIV-023
+        // @requirement SC-PRIV-029
         describe('who acted, once the tenant is gone', () => {
             test('the reasons of a tenant take the roles given, and nothing else of them changes', async (t) => {
                 const port = harness.adapter.tenantAccessHolds;

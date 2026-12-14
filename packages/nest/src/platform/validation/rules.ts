@@ -475,7 +475,7 @@ const RULE_SPECS: readonly RuleSpec[] = [
         assert: (c) => Boolean(declaredDeletion(c)?.records ?? bundle(c)?.core?.tenantDeletions),
         message:
             'tenantBilling is on, but there is nowhere to record the deletion of a tenant ' +
-            '(SC-PRIV-023): a deletion that is not recorded cannot be proved. Set ' +
+            '(SC-PRIV-029): a deletion that is not recorded cannot be proved. Set ' +
             '`tenantBilling.subscriptionEnds.deletion.records` or use a bundle providing ' +
             '`persistence.core.tenantDeletions` — both shipped adapters do, from the ' +
             '`SubscriberTenantDeletion` models of `@saasicat/spec`.',
@@ -504,7 +504,7 @@ const RULE_SPECS: readonly RuleSpec[] = [
             ),
         message:
             'tenantBilling is on, but there is nowhere to find the subscriber the deletion of a ' +
-            'tenant is recorded with (SC-PRIV-023): the record outlives the tenant as the ' +
+            'tenant is recorded with (SC-PRIV-029): the record outlives the tenant as the ' +
             "subscriber's invoices do. Set `tenantBilling.subscriptionEnds.deletion.subscribers` " +
             'or use a bundle providing `persistence.entitlement.subscriberRepository` — both ' +
             'shipped adapters do, from the `Subscriber` model of `@saasicat/spec`.',

@@ -1,7 +1,9 @@
 // What a tenant's users are told of an ended subscription: the last day the
 // tenant can still read and the day its data is deleted on, every one of them;
 // and whether they can take the export, its administrator alone and only where
-// the route serves it — read-only, its end recorded, the export wired.
+// the route serves it — read-only, its end recorded, the export wired. While
+// the platform holds the deletion, for a pilot or a suspension, they are told
+// neither day: it would be a day that does not come.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,7 +38,7 @@ const ADMINISTRATOR = {
     deletionDays: DAYS,
 };
 
-// @requirement SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe("whether an ended subscription's deletion is due, by the installation's day", () => {
     /** Whether the deletion on 31 December is due at `now`, read in `timeZone`. */
     const dueAt = (now, timeZone = UTC) =>
@@ -80,7 +82,7 @@ describe("whether an ended subscription's deletion is due, by the installation's
     });
 });
 
-// @requirement SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe('an ended subscription names its days to every user', () => {
     test('the last day the tenant can read, and the day its data is deleted on', () => {
         const view = tenantAccessViewOf(tenantAccessOf([ENDED()]), {
@@ -129,10 +131,80 @@ describe('an ended subscription names its days to every user', () => {
     });
 });
 
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
+describe('while the platform holds the deletion, its users are told neither day', () => {
+    const PILOT = { ...ADMINISTRATOR, pilotSubscriptions: new Set(['sub-1']) };
+    /** What the ended reason says of the deletion. */
+    const toldOf = (holds, options) => {
+        const { readOnlyUntil, deletesOn, deletionDue, deletionHeld } = tenantAccessViewOf(
+            tenantAccessOf(holds),
+            options,
+        ).reasons.find((reason) => reason.kind === 'ended');
+        return { readOnlyUntil, deletesOn, deletionDue, deletionHeld };
+    };
+    const NO_DAY = { readOnlyUntil: null, deletesOn: null, deletionDue: null, deletionHeld: true };
+    const ITS_DAYS = {
+        readOnlyUntil: '2026-12-30',
+        deletesOn: '2026-12-31',
+        deletionDue: false,
+        deletionHeld: false,
+    };
+
+    test('a pilot: held, and no day, before its day and after it', () => {
+        assert.deepEqual(toldOf([ENDED()], PILOT), NO_DAY);
+        assert.deepEqual(
+            toldOf([ENDED()], { ...PILOT, now: new Date('2027-02-01T12:00:00.000Z') }),
+            NO_DAY,
+        );
+    });
+
+    test('a suspended tenant: held, and no day', () => {
+        assert.deepEqual(toldOf([ENDED(), hold('suspended')], ADMINISTRATOR), NO_DAY);
+    });
+
+    test('a tenant held by neither, also beside an unpaid invoice: its days, and not held', () => {
+        assert.deepEqual(toldOf([ENDED()], ADMINISTRATOR), ITS_DAYS);
+        assert.deepEqual(toldOf([ENDED(), hold('overdue', 'inv-1')], ADMINISTRATOR), ITS_DAYS);
+    });
+
+    test('another subscription being a pilot holds nothing', () => {
+        const options = { ...ADMINISTRATOR, pilotSubscriptions: new Set(['sub-2']) };
+        assert.deepEqual(toldOf([ENDED()], options), ITS_DAYS);
+    });
+
+    test('a pilot whose end is not recorded yet is held as well', () => {
+        assert.deepEqual(toldOf([ENDED()], { ...PILOT, deletionDays: new Map() }), NO_DAY);
+    });
+
+    test('once the deletion has begun, neither a pilot nor a suspension holds it', () => {
+        const holds = [ENDED(), hold('suspended'), hold('deleting')];
+        assert.deepEqual(toldOf(holds, PILOT), ITS_DAYS);
+    });
+
+    test('every other reason says nothing of it', () => {
+        const view = tenantAccessViewOf(
+            tenantAccessOf([hold('overdue', 'sub-1'), hold('suspended'), hold('deleting')]),
+            PILOT,
+        );
+        assert.deepEqual(
+            view.reasons.map((reason) => reason.deletionHeld),
+            [null, null, null],
+        );
+    });
+});
+
 // @requirement SC-PRIV-020 — A tenant's administrator takes its full export, from the platform or the application
 describe('the export is offered to the administrator only where the route serves it', () => {
     test('read-only for an ended subscription whose end is recorded, the export wired: offered', () => {
         assert.equal(tenantAccessViewOf(tenantAccessOf([ENDED()]), ADMINISTRATOR).mayExport, true);
+    });
+
+    test('to the administrator of a pilot, who is told no day: offered once its end is recorded', () => {
+        const pilot = { ...ADMINISTRATOR, pilotSubscriptions: new Set(['sub-1']) };
+        const offeredOf = (options) =>
+            tenantAccessViewOf(tenantAccessOf([ENDED()]), options).mayExport;
+        assert.equal(offeredOf(pilot), true);
+        assert.equal(offeredOf({ ...pilot, deletionDays: new Map() }), false);
     });
 
     test('to a user who is not the administrator: not offered', () => {

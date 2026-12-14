@@ -30,7 +30,7 @@ const COLUMNS = [
     'download.downloadedBy',
 ];
 
-// @requirement SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 describe('a person in a row that outlives its tenant becomes the role it acted in', () => {
     test('a run is the run, whichever column it wrote', () => {
         for (const column of COLUMNS) {

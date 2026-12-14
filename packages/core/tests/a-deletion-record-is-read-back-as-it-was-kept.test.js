@@ -59,7 +59,7 @@ const ROW = {
     ],
 };
 
-// @requirement SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 describe('a deletion record read back', () => {
     test('has its stores in their order, each with its own counts, and the kept lines apart', () => {
         const record = toTenantDeletionRecord(ROW);

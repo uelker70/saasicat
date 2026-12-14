@@ -106,7 +106,7 @@ import './ui/tenant-ui.css';
 // payment through, and paying would be refused.
 //
 // Once its subscription has ended, every user reads the last day the tenant
-// can still read and the day its data is deleted on (`SC-CANC-033`), and its
+// can still read and the day its data is deleted on (`SC-CANC-037`), and its
 // administrator can take the tenant's full export from here where the server
 // says they may (`SC-PRIV-020`): downloaded from the platform, or, where the
 // server says the application delivers it, started through the application's

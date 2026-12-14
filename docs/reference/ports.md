@@ -329,7 +329,7 @@ Reports what a tenant has to keep for obligations of its own, such as receipts u
 
 ### `TenantDeletionRecordPort`
 
-Keeps the record of each tenant's deletion with its subscriber (`SC-PRIV-023`): one per tenant, with a part per store.
+Keeps the record of each tenant's deletion with its subscriber (`SC-PRIV-029`): one per tenant, with a part per store.
 
 | Member                                                                                                                | What it does                                                                                                                                       |
 | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |

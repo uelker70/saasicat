@@ -4718,7 +4718,7 @@ the port:
   the media type and the size; an entry that cannot be written is logged and leaves the download
   standing. The row is the tenant's acknowledgement that `SC-PRIV-024` names: it shows that your
   application produced the file for that request, not that the browser saved it.
-- **The tenant's banner** (`SC-CANC-033`). `TenantAccessBanner` names, beside an ended
+- **The tenant's banner** (`SC-CANC-037`). `TenantAccessBanner` names, beside an ended
   subscription's reason, the last day the tenant can read and the day its data is deleted, to every
   user of the tenant: while it is read-only in the words of `deletionAnnounced`, the sentence its
   cancellation was confirmed with
@@ -4847,7 +4847,7 @@ Required wherever `tenantBilling` is on: **the application does not start withou
 `tenantBilling.notices.port`, and `tenantBilling.versionNotices` takes no port any more.** Once a
 tenant's subscription has ended its users stop signing in, so a message is the only way its
 administrators learn the day its data is deleted. The platform now reminds them before that day, at
-the lead times `config/saas.yaml` names (`SC-CANC-022`), through your application's notice port —
+the lead times `config/saas.yaml` names (`SC-CANC-038`), through your application's notice port —
 the one port every notice goes through, bound in one place
 ([Notices to a tenant's administrators](wire-the-backend.md#notices-to-a-tenants-administrators)).
 To adopt it:
@@ -4870,7 +4870,7 @@ To adopt it:
     "`tenantBilling.notices.port` is missing: wherever tenants are served, the application sends the
     notices the platform decides are due through a SubscriptionNoticePort, and a tenant's
     administrators learn the day its data is deleted from them once nobody signs in any more
-    (SC-CANC-022)." A port still passed under `versionNotices` refuses the start as well, whether or
+    (SC-CANC-038)." A port still passed under `versionNotices` refuses the start as well, whether or
     not `notices.port` is given beside it (`subscription-notices.no-moved-options`):
     "`tenantBilling.versionNotices.port` is not read any more: the one port every notice goes through
     is `tenantBilling.notices.port`. Move it there."
@@ -5090,7 +5090,7 @@ Required wherever `tenantBilling` is on: **the application does not start withou
 database marked as the installation's, a tenant whose subscription ended is deleted (`SC-PRIV-022`):
 your application erases its stores through erasers of its own, one per store, and the platform
 decides when, holds the subscriber's commercial record against every store and keeps the record of
-the deletion with the subscriber (`SC-PRIV-023`). What an eraser must do, and what happens on the
+the deletion with the subscriber (`SC-PRIV-029`). What an eraser must do, and what happens on the
 day, is in [Erase a tenant's stores](wire-the-backend.md#erase-a-tenants-stores). To adopt it:
 
 1. Write a `TenantEraser` for each store your application keeps a tenant in — its files before the

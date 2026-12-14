@@ -4,7 +4,7 @@
 // From that day, in the installation's zone, the run has the application erase
 // the tenant's data and files through its erasers, one per store and in the
 // order the application lists them, and keeps the record of it with the
-// subscriber (`SC-PRIV-023`).
+// subscriber (`SC-PRIV-029`).
 //
 // Nothing is deleted anywhere but in the installation the database is marked
 // as (`SC-PRIV-021`): the brake is asked once a run before anything begins —
@@ -37,7 +37,7 @@
 // message: the record outlives the tenant, and a message may name anybody.
 // For the same reason, the transaction that closes a deletion has the rows
 // the platform keeps of the tenant name roles instead of persons, and its
-// reasons keep no note (`SC-PRIV-023`). The same transaction lifts every
+// reasons keep no note (`SC-PRIV-029`). The same transaction lifts every
 // reason still open but the deletion's own (`SC-PRIV-025`): nothing holds back
 // a tenant that is gone, and what its subscriber owes stays in the ledger. It
 // also ends the subscriber's link to the tenant (`SC-PRIV-027`), so the
@@ -480,6 +480,8 @@ export class TenantDeletionService implements OnModuleInit {
             verdict: round.verdict,
             hasSubscriber,
             contractRunsPastEnd: running !== null,
+            isPilot: false,
+            suspended: false,
         });
         if (heldBy.length === 0) return false;
         const reasons = heldBy.map((held) => held.reason).join(' ');
@@ -668,7 +670,7 @@ export class TenantDeletionService implements OnModuleInit {
      * read as it left the reason, and one that comes later waits and finds
      * the reason lifted by the run. The ends, announcements and downloads
      * are read before it, unlocked: from the beginning of the deletion
-     * nothing records one (`SC-PRIV-023`).
+     * nothing records one (`SC-PRIV-029`).
      */
     private async close(
         holds: TenantAccessHoldPort,
@@ -898,12 +900,16 @@ function whyItHolds(
         case 'installation-differs':
             return whyTheMarkHolds(reason);
         case 'no-subscriber':
-            return 'it has no subscriber to keep the record of it with (SC-PRIV-023)';
+            return 'it has no subscriber to keep the record of it with (SC-PRIV-029)';
         case 'contract-runs-past-end':
             return (
                 `its contract ${contract?.id ?? '(unknown)'} runs after the end of ` +
                 `${end.endsAt.toISOString()} (SC-PRIV-026)`
             );
+        case 'pilot':
+            return 'its subscription is a pilot (SC-PRIV-030)';
+        case 'suspended':
+            return 'the operator has suspended it (SC-PRIV-030)';
     }
 }
 

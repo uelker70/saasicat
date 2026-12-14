@@ -44,7 +44,7 @@ export const subscribersMessages = defineMessages(
                 open: 'Mandant {name} öffnen',
             },
             // What the record keeps of each deletion of the subscriber's
-            // tenants (`SC-PRIV-023`): roles and numbers, never a person.
+            // tenants (`SC-PRIV-029`): roles and numbers, never a person.
             deletions: {
                 title: 'Löschungen',
                 subtitle:

@@ -108,7 +108,7 @@ export interface SubscriptionEndPort {
      * Writes who acted on each end, announcement and download named, as
      * given, in the caller's transaction where one is given; changes nothing
      * else. What a deletion leaves of a tenant's end names roles, not persons
-     * (`SC-PRIV-023`).
+     * (`SC-PRIV-029`).
      */
     replaceActors(
         replacements: {

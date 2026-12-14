@@ -1,7 +1,7 @@
 // Wherever tenants are served, every notice the platform decides is due goes
 // through one port the application names, and into one record: the reminders
 // before a tenant's data is deleted — which no tenant can be spared, so the
-// start needs the port (`SC-CANC-022`) — the version notices where they are
+// start needs the port (`SC-CANC-038`) — the version notices where they are
 // on, and what collecting an invoice tells its subscriber.
 
 import { describe, test } from 'node:test';
@@ -49,7 +49,7 @@ const violationsOf = (options) =>
         (violation) => violation.id.startsWith('subscription-notices.'),
     );
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('the notice port, which serving tenants cannot start without', () => {
     test('left out, the start is refused with one sentence naming the option, the port and why', () => {
         const [violation, ...more] = violationsOf(withNotices(undefined));
@@ -139,7 +139,7 @@ describe('the record of the notices', () => {
     });
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('the port and the record, named once', () => {
     /** Every service that sends or records a notice, compiled over `options`. */
     async function compiled(options) {
@@ -223,7 +223,7 @@ function withMoved(change) {
 /** `option` as the refusal writes it, matched literally. */
 const named = (option) => `\`tenantBilling.${option}\``;
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('a notice option given where it is no longer read', () => {
     for (const { was, now, give } of MOVED) {
         test(`\`${was}\` refuses the start, naming where it moved`, () => {

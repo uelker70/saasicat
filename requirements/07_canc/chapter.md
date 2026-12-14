@@ -771,14 +771,27 @@ _Tested by:_
 
 ### SC-CANC-022 — A tenant is reminded before its data is deleted
 
+🔵 _(Superseded on 2026-12-14 by `SC-CANC-038`.)_ 🔒 By email to the tenant's administrators, who can
+take the export (`SC-PRIV-024`), at each lead time `config/saas.yaml` names in days before the
+deletion date (`SC-CANC-027`). Lead times that have already passed when the subscription ends are
+covered by one reminder sent at once rather than skipped, so a period shorter than a lead time still
+gives notice, and a run that repeats sends no reminder twice. Each reminder sent is part of the
+deletion record (`SC-PRIV-024`).
+
+_Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-CANC-038 — A tenant is reminded before its data is deleted
+
 🟡 _(Decided, not yet delivered.)_ 🔒 By email to the tenant's administrators, who can take the export
 (`SC-PRIV-024`), at each lead time `config/saas.yaml` names in days before the deletion date
 (`SC-CANC-027`). Lead times that have already passed when the subscription ends are covered by one
 reminder sent at once rather than skipped, so a period shorter than a lead time still gives notice,
 and a run that repeats sends no reminder twice. Each reminder sent is part of the deletion record
-(`SC-PRIV-024`).
+(`SC-PRIV-024`). No reminder goes while the deletion is held by a contract running past the end
+(`SC-PRIV-026`), by a pilot or by a suspension (`SC-PRIV-030`). Where the hold is lifted before the
+day, the next run sends the reminder due, as for a lead time that passed; after the day, none.
 
-_Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+_Source:_ #276 · #339 (decided 2026-11-24)
 
 <!-- BEGIN proof -->
 
@@ -1109,14 +1122,27 @@ _Tested by:_
 
 ### SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
 
-🟢 🔒 Once the end of a subscription is recorded (`SC-CANC-027`),
-every user of its tenant reads, beside the reason that holds the tenant back (`SC-ADM-054`), the last
-day the tenant can still read on and the day its data is deleted on, in the installation's days. The
-operator's page for the tenant names the deletion day beside the same reason (`SC-ADM-053`), and
-every download of the tenant's export (`SC-PRIV-020`) with its day and who took it, or that none was
-taken yet. Until the end is recorded, neither names a day.
+🔵 _(Superseded on 2026-12-14 by `SC-CANC-037`.)_ 🔒 Once the end of a subscription is recorded
+(`SC-CANC-027`), every user of its tenant reads, beside the reason that holds the tenant back
+(`SC-ADM-054`), the last day the tenant can still read on and the day its data is deleted on, in the
+installation's days. The operator's page for the tenant names the deletion day beside the same
+reason (`SC-ADM-053`), and every download of the tenant's export (`SC-PRIV-020`) with its day and
+who took it, or that none was taken yet. Until the end is recorded, neither names a day.
 
 _Source:_ #337 (decided 2026-11-12)
+
+### SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
+
+🟡 _(Decided, not yet delivered.)_ 🔒 Once the end of a subscription is recorded (`SC-CANC-027`),
+every user of its tenant reads, beside the reason that holds the tenant back (`SC-ADM-054`), the
+last day the tenant can still read on and the day its data is deleted on, in the installation's
+days. The operator's page for the tenant names the deletion day beside the same reason
+(`SC-ADM-053`), and every download of the tenant's export (`SC-PRIV-020`) with its day and who took
+it, or that none was taken yet. Until the end is recorded, neither names a day. While the platform
+holds the tenant's deletion (`SC-PRIV-030`), its users read that it is read-only and neither day;
+the operator's page still names the deletion day.
+
+_Source:_ #337 (decided 2026-11-12) · #339 (decided 2026-11-24)
 
 <!-- BEGIN proof -->
 
@@ -1136,6 +1162,14 @@ _Tested by:_
         - the last day before a deletion on the first of a year is the last of the year before
         - every other reason names no days, even where a day is read under its reference
         - an ended subscription whose end is not recorded yet names no days
+    - while the platform holds the deletion, its users are told neither day
+        - a pilot: held, and no day, before its day and after it
+        - a suspended tenant: held, and no day
+        - a tenant held by neither, also beside an unpaid invoice: its days, and not held
+        - another subscription being a pilot holds nothing
+        - a pilot whose end is not recorded yet is held as well
+        - once the deletion has begun, neither a pilot nor a suspension holds it
+        - every other reason says nothing of it
 - `packages/nest/tests/the-application-delivers-the-tenants-export.test.js`
     - the operator's page lists a delivered download as it lists one the platform served
         - with its moment, who took it and its size, the oldest first

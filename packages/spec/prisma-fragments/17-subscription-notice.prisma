@@ -55,7 +55,7 @@ model SubscriptionNotice {
     channel               String?
     // How many it went to. Kept when the recipients are forgotten: once a
     // tenant is deleted, its notices say how many they went to, not to whom
-    // (`SC-PRIV-023`), and `recipientsForgottenAt` says since when.
+    // (`SC-PRIV-029`), and `recipientsForgottenAt` says since when.
     recipientCount        Int?
     recipientsForgottenAt DateTime?
 

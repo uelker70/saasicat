@@ -2,7 +2,7 @@
 // its end and the day it was told, the downloads of its export, the notices it
 // was sent — name the role somebody acted in, never who it was; a reason keeps
 // no note, and a notice keeps how many it went to rather than to whom
-// (`SC-PRIV-023`). No reason but the deletion's own stays open
+// (`SC-PRIV-029`). No reason but the deletion's own stays open
 // (`SC-PRIV-025`). The run writes all of it in the transaction that closes the
 // deletion, so a deletion that does not close leaves the rows as they were.
 
@@ -119,7 +119,7 @@ async function actorsOfReasons(run, tenantId) {
     );
 }
 
-// @requirement SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 describe('the rows a deleted tenant leaves', () => {
     test('name the role somebody acted in, and a notice how many it went to, never who', async () => {
         const run = await twoTenantsWithTheirRows();

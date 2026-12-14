@@ -1446,6 +1446,7 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
+        - a pilot and a suspension are each one sentence, in both languages
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
         - a commercial record found short with no store to lay it at says so without one

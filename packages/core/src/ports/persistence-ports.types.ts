@@ -182,7 +182,7 @@ export interface SaaSiCatPersistenceCore {
     installationMark?: PersistenceProvider<InstallationMarkPort>;
     /**
      * Where the record of each tenant's deletion is kept, with its subscriber
-     * (`SC-PRIV-023`): what each store counted and when it confirmed, and the
+     * (`SC-PRIV-029`): what each store counted and when it confirmed, and the
      * subscriber's commercial record before and after. Optional so an adapter
      * written before it existed still compiles; an installation that serves
      * tenants without one is refused at start-up, since a deletion that cannot

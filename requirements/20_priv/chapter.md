@@ -516,7 +516,7 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 🟢 🔒 Data and files live in different stores, and a call can time
 out after it has already erased. Each eraser treats what is already gone as done, a run that stops
 partway is reported and repeated rather than left half-finished, and the deletion record
-(`SC-PRIV-023`) is written only when every store has confirmed. Once a run has begun the tenant is
+(`SC-PRIV-029`) is written only when every store has confirmed. Once a run has begun the tenant is
 being deleted: nobody writes to it any more, the operator acting as the tenant included
 (`SC-ADM-060`). Before its first destructive call, each store counts what it is about to erase and
 keeps those counts with the run, so a call whose answer was lost, and a repeat that finds the store
@@ -615,6 +615,7 @@ _Tested by:_
 - `packages/core/tests/an-ended-subscription-names-its-days-and-offers-the-export.test.js`
     - the export is offered to the administrator only where the route serves it
         - read-only for an ended subscription whose end is recorded, the export wired: offered
+        - to the administrator of a pilot, who is told no day: offered once its end is recorded
         - to a user who is not the administrator: not offered
         - where the application wired no export: not offered
         - while the end is not recorded yet: not offered
@@ -918,6 +919,7 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
+        - a pilot and a suspension are each one sentence, in both languages
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
         - a commercial record found short with no store to lay it at says so without one
@@ -931,7 +933,7 @@ _Tested by:_
 by store, records it locks against deletion included, and provides a full export (`SC-PRIV-020`).
 Beforehand it reports what the tenant has to keep for obligations of its own, such as receipts under
 a retention period, as lines of a category and a count. Those lines appear in the banner of the
-read-only period, in every reminder (`SC-CANC-022`) and in the deletion record (`SC-PRIV-023`), and
+read-only period, in every reminder (`SC-CANC-038`) and in the deletion record (`SC-PRIV-029`), and
 they do not stop the deletion: keeping those records is the tenant's obligation, not the operator's,
 and the read-only period of `SC-CANC-027` is the time to take them along. SaaSiCat decides when and
 records that it happened. The confirmation it deletes on is the installation's, given once by
@@ -1038,18 +1040,38 @@ _Tested by:_
 
 ### SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
 
-🟡 _(Decided, not yet delivered.)_ 🔒 What was deleted, when and by which run, as counts per
-category. A deletion earlier than announced also records the announced date, the reason and that
-the operator confirmed it against that date (`SC-ADM-020`). Where the tenant was suspended at some
-moment between the end of its subscription and the beginning of its deletion, so that its export
-could not be taken then, the record says so. It is kept with the subscriber rather than in the audit
-log, which an installation may prune. The rows the platform keeps of the tenant beyond its deletion
-— its holds, its end and the day it was told, the downloads of its export and the notices it was
-sent — keep the role somebody acted in, the tenant's administrator, the operator or a run, rather
-than who it was; a hold keeps its kind and its days but not its note, which is free text and may
-name anybody; and a notice keeps how many it went to rather than to whom.
+🔵 _(Superseded on 2026-12-14 by `SC-PRIV-029`.)_ 🔒 What was deleted, when and by which run, as
+counts per category. A deletion earlier than announced also records the announced date, the reason
+and that the operator confirmed it against that date (`SC-ADM-020`). Where the tenant was suspended
+at some moment between the end of its subscription and the beginning of its deletion, so that its
+export could not be taken then, the record says so. It is kept with the subscriber rather than in
+the audit log, which an installation may prune. The rows the platform keeps of the tenant beyond its
+deletion — its holds, its end and the day it was told, the downloads of its export and the notices
+it was sent — keep the role somebody acted in, the tenant's administrator, the operator or a run,
+rather than who it was; a hold keeps its kind and its days but not its note, which is free text and
+may name anybody; and a notice keeps how many it went to rather than to whom.
 
 _Source:_ #338 (decided 2026-11-15)
+
+### SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
+
+🟡 _(Decided, not yet delivered.)_ 🔒 What was deleted, when and by which run, as counts per category.
+A deletion earlier than announced also records the announced date, the kind of legal reason and the
+operator's reason as written, and when the operator confirmed it against that date (`SC-ADM-020`);
+the reason is the one text in the record the platform cannot check for a person, and the operator is
+asked to name none. A deletion the platform held past its day (`SC-PRIV-030`) also records from when
+a run first found it held on or after that day, or the operator confirming it where no run had, and
+by what; where the operator then deleted it on purpose, the kind and text of the reason and when it
+was confirmed. Where the tenant was suspended at some moment between the end of its subscription and
+the beginning of its deletion, so that its export could not be taken then, the record says so. It is
+kept with the subscriber rather than in the audit log, which an installation may prune. The rows the
+platform keeps of the tenant beyond its deletion — its holds, its end and the day it was told, the
+downloads of its export and the notices it was sent — keep the role somebody acted in, the tenant's
+administrator, the operator or a run, rather than who it was; a hold keeps its kind and its days but
+not its note, which is free text and may name anybody; and a notice keeps how many it went to rather
+than to whom.
+
+_Source:_ #339 (decided 2026-11-24)
 
 <!-- BEGIN proof -->
 
@@ -1112,7 +1134,7 @@ _Tested by:_
 ### SC-PRIV-024 — A tenant is deleted only after its full export was offered in the read-only period
 
 🟢 🔒 The offer, the reminders sent and the tenant's
-acknowledgement, where it gave one, are part of the deletion record (`SC-PRIV-023`). An
+acknowledgement, where it gave one, are part of the deletion record (`SC-PRIV-029`). An
 acknowledgement that never comes does not stop the deletion. The export counts as offered from the
 moment the end is recorded even where a suspension kept the tenant from taking it, and the record
 says that the tenant was suspended.
@@ -1179,7 +1201,7 @@ invoice records or lifts no reason on it any more, neither through the quarter-h
 through the payment that settles it (`SC-PRIC-104`), and the operator cannot suspend it: the
 deletion already holds it back more strictly than either (`SC-ADM-060`). The exception is lifting a
 suspension that stands, which stays the operator's (`SC-ADM-005`), and whose record names a role
-once the tenant is gone (`SC-PRIV-023`). When the deletion closes, every reason of the tenant still
+once the tenant is gone (`SC-PRIV-029`). When the deletion closes, every reason of the tenant still
 open — an unpaid invoice, a suspension, the end of its subscription — is lifted by the run, and only
 the deletion's own stays open, since nobody acts in a deleted tenant again. Nothing is recorded
 against the tenant afterwards while its subscriber still owes: the claim itself stays in the
@@ -1247,6 +1269,45 @@ _Tested by:_
     - a tenant held by two ends, with a contract concluded between them
         - the contract ended ${how}: deleted on the later end's day, not before, and recorded
           against it
+
+<!-- END proof -->
+
+### SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+
+🟡 _(Decided, not yet delivered.)_ 🔒 A tenant whose subscription is a pilot, or that a suspension
+holds (`SC-ADM-060`), is not deleted on its day, nor after it while that holds; the application
+writes nothing for it. The run begins nothing, says so in the server log once a day, and keeps with
+the end from when it first found the hold on or after the day and by what (`SC-PRIV-029`). Where
+whether the subscription is a pilot is not known, because the application does not answer for it or
+no longer has it, that holds the deletion too, and nothing is kept of it, since no hold was found.
+The operator's page names the deletion as due and held by it (`SC-ADM-058`). Once the subscription
+has ended and while such a hold stands, neither the tenant's users (`SC-CANC-037`) nor a reminder
+(`SC-CANC-038`) are told a deletion day: it would be a day that does not come. A pilot that ends its
+subscription is told the day all the same (`SC-CANC-021`), because the mark may be gone by then and
+nothing else would have named it one. Where the operator lifts the hold after the day, the next run
+deletes the tenant without another reminder; the operator can also delete it on purpose while it is
+held. A hold counts only before the deletion begins. Of a suspension and the beginning of a
+deletion, the one that comes second gives way: a suspension confirmed to the operator holds the
+deletion, and one that comes after the beginning is refused.
+
+Where it stops: the application marks a pilot and takes the mark off, and the platform holds no lock
+on that mark. The pilot is read just before the transaction that begins the deletion, so a pilot
+marked in that moment is read as coming after the beginning. A mark taken off in that moment holds
+the run's deletion until the next run, and is what an operator's deletion is recorded as held by.
+
+_Source:_ #339 (decided 2026-11-24)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/where-a-tenants-deletion-stands.test.js`
+    - the platform holds the deletion of a pilot and of a suspended tenant itself
+        - ${name}: scheduled until its day, with what would hold it
+        - ${name}: halted from the first moment of its day, and as long as that holds
+        - ${name}: a deletion that has begun goes on
+        - ${name}: the platform's own holds are named alone
+        - neither a pilot nor suspended, the platform holds nothing
 
 <!-- END proof -->
 

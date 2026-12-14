@@ -56,6 +56,7 @@ const ENDED = {
     readOnlyUntil: '2026-10-29',
     deletesOn: '2026-10-30',
     deletionDue: false,
+    deletionHeld: false,
 } as const;
 const OVERDUE = {
     kind: 'overdue',
@@ -64,6 +65,7 @@ const OVERDUE = {
     readOnlyUntil: null,
     deletesOn: null,
     deletionDue: null,
+    deletionHeld: null,
 } as const;
 
 /** What the tenant's administrator reads of it: they may subscribe again. */

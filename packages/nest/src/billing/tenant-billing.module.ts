@@ -413,7 +413,7 @@ export interface SubscriptionEndsOptions {
     /**
      * Default `true`: a run every quarter of an hour records the subscriptions
      * that ended, then reminds each tenant whose deletion day is near
-     * (`SC-CANC-022`), then sets off the deletion of each tenant whose day has
+     * (`SC-CANC-038`), then sets off the deletion of each tenant whose day has
      * come (`SC-PRIV-022`) and the reduction of each subscriber with whom
      * nothing is left, without waiting for them. Needs `ScheduleModule`; set
      * `false` where none runs, or where the application calls
@@ -440,7 +440,7 @@ export interface SubscriptionEndsOptions {
 /**
  * The brake in front of a tenant's deletion (`SC-PRIV-021`), the
  * application's stores it is erased from and what it keeps itself
- * (`SC-PRIV-022`), and where the deletion is recorded (`SC-PRIV-023`).
+ * (`SC-PRIV-022`), and where the deletion is recorded (`SC-PRIV-029`).
  */
 export interface SubscriptionDeletionOptions {
     /**
@@ -461,7 +461,7 @@ export interface SubscriptionDeletionOptions {
     erasers: ProviderSpec<readonly TenantEraser[]>;
     /** What a tenant keeps itself for obligations of its own, told before its deletion (`SC-PRIV-022`). */
     keep: ProviderSpec<TenantKeepReportPort>;
-    /** Where each deletion is recorded, with the tenant's subscriber (`SC-PRIV-023`). */
+    /** Where each deletion is recorded, with the tenant's subscriber (`SC-PRIV-029`). */
     records: ProviderSpec<TenantDeletionRecordPort>;
     /**
      * Where each reduction of a subscriber to what its documents need is
@@ -809,7 +809,7 @@ export interface TenantBillingModuleOptions {
     /**
      * The application's notice port and the record of each notice. Required
      * with `subscriptionEnds`, whose tenants are reminded before their data is
-     * deleted (`SC-CANC-022`), with `versionNotices`, and with invoices that
+     * deleted (`SC-CANC-038`), with `versionNotices`, and with invoices that
      * are collected; `SaaSiCatModule` requires it wherever tenant billing is
      * on.
      */
@@ -830,7 +830,7 @@ export interface TenantBillingModuleOptions {
      * deleted on, holds the tenant to reading until then
      * (`SubscriptionEndService`, `SC-CANC-027`), and reminds its
      * administrators before that day through `notices`
-     * (`DeletionReminderService`, `SC-CANC-022`). `SaaSiCatModule` passes the
+     * (`DeletionReminderService`, `SC-CANC-038`). `SaaSiCatModule` passes the
      * bundle's store; without this no end is recorded, which only a module
      * wired by hand does.
      */

@@ -24,7 +24,7 @@ import { tenantIdOf } from './tenant-id.js';
  * `GET billing/access` — the tenant's state as every one of its users reads
  * it, in every state, suspended and being deleted included (`SC-ADM-054`):
  * what holds it back and from which day, the days an ended subscription leaves
- * (`SC-CANC-033`), and whether this reader can take the export
+ * (`SC-CANC-037`), and whether this reader can take the export
  * (`SC-PRIV-020`). Where the installation issues invoices and the reader holds
  * the billing permission, the same answer names the invoices by number and
  * says whether what is open can be paid here; whoever else reads it is told

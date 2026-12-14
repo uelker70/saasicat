@@ -185,7 +185,7 @@ TenantKeepReportPort, which answers no lines for a tenant with nothing to keep.
 ### subscription-ends.requires-tenant-deletions
 
 TenantBilling is on, but there is nowhere to record the deletion of a tenant
-(SC-PRIV-023): a deletion that is not recorded cannot be proved. Set
+(SC-PRIV-029): a deletion that is not recorded cannot be proved. Set
 `tenantBilling.subscriptionEnds.deletion.records` or use a bundle providing
 `persistence.core.tenantDeletions` — both shipped adapters do, from the
 `SubscriberTenantDeletion` models of `@saasicat/spec`.
@@ -204,7 +204,7 @@ would delete its customer at the gateway from two runs at once. Set
 ### subscription-ends.requires-subscribers
 
 TenantBilling is on, but there is nowhere to find the subscriber the deletion of
-a tenant is recorded with (SC-PRIV-023): the record outlives the tenant as the
+a tenant is recorded with (SC-PRIV-029): the record outlives the tenant as the
 subscriber's invoices do. Set
 `tenantBilling.subscriptionEnds.deletion.subscribers` or use a bundle providing
 `persistence.entitlement.subscriberRepository` — both shipped adapters do, from
@@ -217,7 +217,7 @@ the `Subscriber` model of `@saasicat/spec`.
 `tenantBilling.notices.port` is missing: wherever tenants are served, the
 application sends the notices the platform decides are due through a
 SubscriptionNoticePort, and a tenant's administrators learn the day its data is
-deleted from them once nobody signs in any more (SC-CANC-022).
+deleted from them once nobody signs in any more (SC-CANC-038).
 
 ### subscription-notices.no-moved-options
 

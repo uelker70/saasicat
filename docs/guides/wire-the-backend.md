@@ -724,12 +724,12 @@ when the standard behavior does not fit.
 Wherever `tenantBilling` is on, the platform has things to tell a tenant's administrators that they
 cannot be expected to find by signing in. Above all: once a tenant's subscription has ended, its
 data is deleted on a fixed day, and by then nobody signs in any more — a message is the only way its
-administrators learn that day (`SC-CANC-022`). So an application that serves tenants binds a notice
+administrators learn that day (`SC-CANC-038`). So an application that serves tenants binds a notice
 port, and does not start without one.
 
 The platform decides when a notice is due and keeps a record of each: what it said, when it went
 out, to whom and how (`SC-SUB-023`) — once the tenant is deleted, to how many rather than to whom
-(`SC-PRIV-023`). Your application decides who the administrators are, what the
+(`SC-PRIV-029`). Your application decides who the administrators are, what the
 message says and how it travels. Adopt `prisma-fragments/17-subscription-notice.prisma`, run
 `sql/1.0-a-subscriber-is-told-once.postgres.sql` once, before `db push` where you use one, and bind
 a `SubscriptionNoticePort` as `tenantBilling.notices.port`, as the example above does:
@@ -2602,7 +2602,7 @@ makes the tenant read-only in that run.
   refused, so a page asks this one route (`SC-ADM-056`). `GET billing/account/access`, behind the
   permission, answers a holder the same. Under an ended subscription both name the last day the
   tenant can read and the day its data is deleted on, `readOnlyUntil` and `deletesOn`
-  (`SC-CANC-033`), and whether that day has come, `deletionDue` — until the deletion runs the data
+  (`SC-CANC-037`), and whether that day has come, `deletionDue` — until the deletion runs the data
   is still there — and both answer `mayExport`, whether this reader can take the tenant's export
   now, and `exportDeliveredBy`, `'platform'` or `'application'` where they can and `null` where not,
   and `mayReturn`, whether this reader can take out a new subscription now, with `returnRefusal`
@@ -2643,7 +2643,7 @@ unrecorded, and the run names the booking.
   day could not be recorded, or one that landed later than announced — it is counted from the day
   the subscription ended, or from the day the platform records the end, where that is later. A
   change to the period moves no day already told or recorded.
-- **The reminders before the deletion day** (`SC-CANC-022`) are
+- **The reminders before the deletion day** (`SC-CANC-038`) are
   `tenantBilling.endOfSubscription.reminderDaysBefore`: lead times in days before the deletion day,
   whole numbers of at least 1, none twice, at least one, in any order. They are required and have no
   default either — when a former customer is warned is yours to decide and to state in your terms.
@@ -3187,7 +3187,7 @@ On its deletion day, in the installation's zone, a tenant whose subscription end
 (`SC-PRIV-022`). Only your application knows where it keeps a tenant — its database, its files, a
 search index — so it erases them, one eraser per store. The platform decides when, holds the
 subscriber's commercial record against every store, and keeps the record of the deletion with the
-subscriber (`SC-PRIV-023`). There is no schedule and no switch to set: an installation that serves
+subscriber (`SC-PRIV-029`). There is no schedule and no switch to set: an installation that serves
 tenants deletes, once its database is marked as the installation's own (previous section). Why
 the work is split this way:
 [ADR 0015](../explanation/adr/0015-the-application-erases-a-tenant.md).
@@ -3438,7 +3438,7 @@ the region (`de` for `de-AT`), and otherwise `en`.
 - **It closes in one transaction once every store has confirmed.** The record is closed, and the
   rows the platform keeps of the tenant name the role somebody acted in — `tenant-admin`, `operator`
   or `run` — rather than who it was; its reasons lose their notes, and its notices keep how many
-  they went to rather than to whom (`SC-PRIV-023`). Every reason still open but the `deleting` one —
+  they went to rather than to whom (`SC-PRIV-029`). Every reason still open but the `deleting` one —
   an unpaid invoice, a suspension, the end of its subscription — is lifted by the run, while what
   its subscriber owes stays in the ledger (`SC-PRIV-025`). The `deleting` reason stays open: nobody
   acts in a deleted tenant again. The subscriber's link to the tenant is closed, so the subscriber
@@ -3529,9 +3529,9 @@ The record shows when the export was first offered and whether a suspension kept
 (`SC-PRIV-024`), the day the tenant was told its deletion day, what the tenant was told to keep, each
 store with what it counted per category, when it counted and when it confirmed, the commercial record
 before and after with a part that fell marked, the reminders with their lead time, when each was
-recorded and delivered, its channel and how many it reached (`SC-CANC-022`), and each download of the
+recorded and delivered, its channel and how many it reached (`SC-CANC-038`), and each download of the
 export with its day, its size and the role of whoever took it. It names no person, also while the
-deletion is under way and the rows it is read from still do (`SC-PRIV-023`).
+deletion is under way and the rows it is read from still do (`SC-PRIV-029`).
 
 #### What the subscriber keeps afterwards
 

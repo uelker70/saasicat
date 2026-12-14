@@ -246,7 +246,7 @@ export class TenantAccessService {
      * `asked` says who they are: the invoices its reasons name are read by
      * number only for a user who holds the billing permission, and the ends of
      * the subscriptions they name, for their days, only where one ended
-     * (`SC-CANC-033`) — once each, whatever the number of reasons. Whether a
+     * (`SC-CANC-037`) — once each, whatever the number of reasons. Whether a
      * contract still runs is read there too, for a user who may take a
      * subscription out.
      */
@@ -284,7 +284,7 @@ export class TenantAccessService {
     /**
      * The ended subscriptions among `subscriptionIds` whose end is recorded for
      * `tenantId`, each with its deletion day and every download of the export
-     * taken for it, as the operator reads them (`SC-CANC-033`, `SC-PRIV-020`);
+     * taken for it, as the operator reads them (`SC-CANC-037`, `SC-PRIV-020`);
      * none where nothing answers for the ends. One read of the ends and one of
      * the downloads.
      */

@@ -1,5 +1,5 @@
 // The reminders a tenant's administrators are sent before its data is deleted
-// (`SC-CANC-022`).
+// (`SC-CANC-038`).
 //
 // Once a subscription has ended its tenant may only read, and its users stop
 // signing in: a notice is the only way its administrators learn when the data

@@ -1,6 +1,6 @@
 // A tenant whose subscription ended is reminded before its data is deleted, at
 // the lead times `config/saas.yaml` names, once per end and lead time however
-// often the run repeats and however many instances run it (`SC-CANC-022`).
+// often the run repeats and however many instances run it (`SC-CANC-038`).
 //
 // Most of it is driven directly: the ends are kept in the shipped fake, the
 // record of the notices in memory as the persistence contract asks every
@@ -203,7 +203,7 @@ async function heldByAnotherRun(notices, end, daysBefore, at) {
     );
 }
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('the reminders before a deletion', () => {
     clockFrom(inBerlin('2027-01-01'));
     test("on the largest lead time's day, one reminder names the end, both days and the lead time, and is recorded with whom it reached and how", async () => {
@@ -434,7 +434,7 @@ async function endLiftedFor(run, tenantId) {
 /** The tenants the reminders `port` was handed are for, in order. */
 const tenantsSent = (port) => port.sent.map((notice) => notice.tenantId);
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('an end the deletion no longer waits for', () => {
     clockFrom(inBerlin('2027-01-01'));
     test('a tenant whose deletion is under way is reminded of nothing, and its report of what to keep is not asked', async () => {
@@ -620,7 +620,7 @@ describe('what a reminder tells the tenant to keep', () => {
     });
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('a reminder another run still holds', () => {
     clockFrom(inBerlin('2027-01-01'));
     // Leads of 10 and 3 days; another run took the 10-day reminder on at five
@@ -791,7 +791,7 @@ const RACES = [
     ['B.claim', 'B.check', 'A.claim', 'A.check'],
 ];
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('two instances deciding on different lead times at once', { timeout: 5000 }, () => {
     clockFrom(inBerlin('2027-01-01'));
 
@@ -855,7 +855,7 @@ describe('two instances deciding on different lead times at once', { timeout: 50
     });
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('a reminder of a larger lead time left undelivered', () => {
     clockFrom(inBerlin('2027-01-01'));
     test('is never sent once a smaller one is due, through every run until the deletion day', async () => {
@@ -879,7 +879,7 @@ describe('a reminder of a larger lead time left undelivered', () => {
     });
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('the lead times a reminder is decided by', () => {
     clockFrom(inBerlin('2027-01-01'));
     test("are the file's the application started with: changed and restarted after the end was recorded, the new ones apply to it and nothing is told twice", async () => {
@@ -924,7 +924,7 @@ describe('the lead times a reminder is decided by', () => {
     });
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('the quarter-hourly run', () => {
     /** The run over services that note what they are asked, in order. */
     function cronOver({ recordEnded, remindDue, maintenance = null } = {}) {
@@ -1096,7 +1096,7 @@ const cancelledFor = (tenantId, effectiveAt) => ({
     canceledEffectiveAt: effectiveAt,
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('the reminders, as the platform wires them', () => {
     test('an end the run records is reminded by the same run where a lead time is already due, with what its tenant keeps, through the port and into the record named', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: inBerlin('2027-01-21', '00:15') });
@@ -1220,7 +1220,7 @@ describe('the reminders, as the platform wires them', () => {
     });
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('a reminder left undelivered, in the record the invoice collections tell from', () => {
     clockFrom(FIRST_RUN);
 

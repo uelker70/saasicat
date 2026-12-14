@@ -141,7 +141,7 @@ export class TenantExportDownloads implements EndedSubscriptionSource {
      * Records that `actor` took `file`, the export of `tenantId`, at `now`,
      * beside `end`, and audits it. Refused with `TENANT_DELETION_BEGUN` once
      * the tenant's deletion has begun, and nothing is recorded or audited then
-     * (`SC-PRIV-023`). A failure to record is thrown as it is, and nothing is
+     * (`SC-PRIV-029`). A failure to record is thrown as it is, and nothing is
      * audited then.
      */
     async record(

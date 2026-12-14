@@ -13,7 +13,7 @@ const CHANNEL = 'log';
  * The notes app's notice port: how a tenant's users hear what the platform
  * decides is due. Here that is the reminder before the tenant's data is
  * deleted, which names the day and where to take the export first
- * (`SC-CANC-022`); the notes app turns on no other notice.
+ * (`SC-CANC-038`); the notes app turns on no other notice.
  *
  * The notes app sends no e-mail, so it writes each notice to its log, for the
  * tenant's users, and answers who it went to — their ids, not their addresses,

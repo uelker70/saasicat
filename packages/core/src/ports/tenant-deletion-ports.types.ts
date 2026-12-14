@@ -58,7 +58,7 @@ export interface TenantKeepReportPort {
 
 /**
  * Keeps the record of each tenant's deletion with its subscriber
- * (`SC-PRIV-023`): one per tenant, with a part per store.
+ * (`SC-PRIV-029`): one per tenant, with a part per store.
  *
  * A deletion may take longer than a run, and several instances may run at
  * once, so a run claims a record before it works on it, renews the claim

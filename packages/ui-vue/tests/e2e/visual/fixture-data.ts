@@ -1287,6 +1287,7 @@ const TENANT_ACCESS_ENDED = {
             readOnlyUntil: null,
             deletesOn: null,
             deletionDue: null,
+            deletionHeld: null,
         },
         {
             kind: 'overdue',
@@ -1295,6 +1296,7 @@ const TENANT_ACCESS_ENDED = {
             readOnlyUntil: null,
             deletesOn: null,
             deletionDue: null,
+            deletionHeld: null,
         },
         {
             kind: 'ended',
@@ -1303,6 +1305,7 @@ const TENANT_ACCESS_ENDED = {
             readOnlyUntil: '2026-12-30',
             deletesOn: '2026-12-31',
             deletionDue: false,
+            deletionHeld: false,
         },
     ],
     holdsBillingPermission: true,

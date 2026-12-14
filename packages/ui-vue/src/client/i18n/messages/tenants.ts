@@ -78,6 +78,8 @@ export const tenantsMessages = defineMessages(
                         'Der Mandant hat keinen Vertragspartner, bei dem das Protokoll der Löschung bleibt.',
                     'contract-runs-past-end':
                         'Ein Vertrag des Mandanten läuft über das Ende seines Abonnements hinaus.',
+                    pilot: 'Das Abonnement des Mandanten ist ein Pilot.',
+                    suspended: 'Der Mandant ist gesperrt.',
                     'commercial-record-lost':
                         'Speicher „{store}“ hat Teile des kaufmännischen Datensatzes mitgenommen ({lost}). Kein weiterer Speicher löscht, bis ein Mensch entscheidet.',
                 },
@@ -206,6 +208,8 @@ export const tenantsMessages = defineMessages(
                         'The tenant has no subscriber to keep the record of its deletion with.',
                     'contract-runs-past-end':
                         'A contract of the tenant runs past the end of its subscription.',
+                    pilot: "The tenant's subscription is a pilot.",
+                    suspended: 'The tenant is suspended.',
                     'commercial-record-lost':
                         'Store “{store}” took parts of the commercial record with it ({lost}). No further store erases until a person decides.',
                 },

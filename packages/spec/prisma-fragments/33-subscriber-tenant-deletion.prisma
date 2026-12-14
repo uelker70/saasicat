@@ -5,7 +5,7 @@
 //
 // REFERENCE SNIPPET — see 01-subscription.prisma for conventions.
 //
-// The record of a tenant's deletion (`SC-PRIV-023`): when it began, what each of
+// The record of a tenant's deletion (`SC-PRIV-029`): when it began, what each of
 // the application's stores counted for the tenant before the first one erased,
 // when each confirmed, what the tenant was told to keep itself, and the
 // subscriber's commercial record counted before and after. One record per

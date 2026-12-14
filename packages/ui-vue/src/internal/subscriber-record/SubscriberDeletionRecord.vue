@@ -87,7 +87,7 @@ import AdminTable from '../../ui/data/AdminTable.vue';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 import { useTenantDeletionWriters } from '../../vue/use-tenant-deletion-writers.js';
 
-// What the subscriber's record keeps of a begun deletion (`SC-PRIV-023`,
+// What the subscriber's record keeps of a begun deletion (`SC-PRIV-029`,
 // `SC-PRIV-024`): since when the export was offered, whether a suspension kept
 // it, whether the day was told, what the tenant was told to keep in the
 // operator's language, what each store counted under the application's own

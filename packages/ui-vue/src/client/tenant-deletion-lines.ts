@@ -148,6 +148,8 @@ function reasonOf(
             });
         case 'no-subscriber':
         case 'contract-runs-past-end':
+        case 'pilot':
+        case 'suspended':
             return messages.reasons[held.reason];
         case 'commercial-record-lost': {
             const lost = lostPartsOf(held.lost, record, messages);

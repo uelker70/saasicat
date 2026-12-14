@@ -2,7 +2,7 @@
 // stands, on the tenant's page, and every deletion of a subscriber's tenants,
 // on the subscriber's record — there also once the application keeps no row
 // of the tenant any more, since the record of a deletion is kept with the
-// subscriber (`SC-PRIV-023`).
+// subscriber (`SC-PRIV-029`).
 //
 // Where a deletion stands is decided by the functions the run decides by
 // (`tenantDeletionStatusOf`), from what the run reads: the end that decides
@@ -174,7 +174,13 @@ export class TenantDeletionReadingService {
         const status = this.statusOf({
             end,
             record: null,
-            holds: { verdict, hasSubscriber, contractRunsPastEnd: running !== null },
+            holds: {
+                verdict,
+                hasSubscriber,
+                contractRunsPastEnd: running !== null,
+                isPilot: false,
+                suspended: false,
+            },
             now,
         });
         return { tenantId: end.tenantId, status: statusAsText(status), record: null };
@@ -198,7 +204,13 @@ export class TenantDeletionReadingService {
             const status = this.statusOf({
                 end: null,
                 record,
-                holds: { verdict, hasSubscriber: true, contractRunsPastEnd: false },
+                holds: {
+                    verdict,
+                    hasSubscriber: true,
+                    contractRunsPastEnd: false,
+                    isPilot: false,
+                    suspended: false,
+                },
                 now,
             });
             const notices = await this.notices.listForSubscription(record.subscriptionId);

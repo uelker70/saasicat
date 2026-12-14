@@ -6,14 +6,16 @@
 // day, and the invoice by its number only where they hold the billing
 // permission — the permission that lets them pay it (`SC-ADM-060`). Where a
 // subscription ended, every one of them is told the last day the tenant can
-// still read and the day its data is deleted on (`SC-CANC-033`), and whether
+// still read and the day its data is deleted on (`SC-CANC-037`), and whether
 // that day has come: until the deletion runs the data is still there, and a
 // tenant read-only past the day is not to be told it can read only until a day
-// gone by. Whether they can take the tenant's export, and who delivers it, is
-// said to the tenant's administrator alone (`SC-PRIV-020`); whether they can
-// come back with a new subscription, to whoever may take one out, by the rule
-// the route that takes it out refuses by (`SC-CANC-034`), and where they cannot,
-// why.
+// gone by. While the platform holds the deletion, for a pilot or a suspension
+// (`SC-PRIV-030`), they are told that it is held and neither day: it would be
+// a day that does not come. Whether they can take the tenant's export, and
+// who delivers it, is said to the tenant's administrator alone
+// (`SC-PRIV-020`); whether they can come back with a new subscription, to
+// whoever may take one out, by the rule the route that takes it out refuses
+// by (`SC-CANC-034`), and where they cannot, why.
 
 import {
     openEndedHoldOf,
@@ -23,10 +25,12 @@ import {
 import {
     holdsOldestFirst,
     type TenantAccess,
+    type TenantAccessHold,
     type TenantAccessHoldKind,
     type TenantAccessState,
 } from './tenant-access.types.js';
 import type { TenantExportDeliverer } from './tenant-data-export.types.js';
+import { deletionHeldByThePlatform } from './tenant-deletion-status.js';
 import { addDaysToDay, dayInZone, type CalendarDay } from './zoned-day.js';
 
 /** One reason a tenant is held back, as its own users are told it. */
@@ -43,7 +47,7 @@ export interface TenantAccessReasonView {
     /**
      * The last day the tenant can still read on, the day before `deletesOn`,
      * for an ended subscription whose end is recorded; `null` for every other
-     * kind, and while the end is not recorded yet.
+     * kind, while the end is not recorded yet, and while `deletionHeld`.
      */
     readOnlyUntil: CalendarDay | null;
     /**
@@ -57,6 +61,13 @@ export interface TenantAccessReasonView {
      * can still read it. `null` where `deletesOn` is.
      */
     deletionDue: boolean | null;
+    /**
+     * Whether the platform holds the tenant's deletion, for an ended
+     * subscription: it is a pilot, or the tenant is suspended, and the deletion
+     * has not begun (`SC-PRIV-030`). While it does, no day is named. `null` for
+     * every other kind.
+     */
+    deletionHeld: boolean | null;
 }
 
 /** A tenant's state as its own users read it. */
@@ -135,6 +146,12 @@ export interface TenantAccessViewOptions {
      */
     deletionDays?: ReadonlyMap<string, CalendarDay>;
     /**
+     * Which of the ended subscriptions the reasons name are pilots, by
+     * subscription id: read only where an `ended` reason is open. One absent
+     * from it is none. A suspension is read from the reasons themselves.
+     */
+    pilotSubscriptions?: ReadonlySet<string>;
+    /**
      * Whether the installation can deliver the tenant's export: the
      * application wired its port, or declared that it delivers the export
      * itself.
@@ -163,10 +180,9 @@ export function tenantAccessViewOf(
     const numbers = options.holdsBillingPermission ? options.invoiceNumbers : undefined;
     const today = dayInZone(options.now, options.timeZone);
     const reasons = holdsOldestFirst(access.holds).map((hold) => {
-        const deletesOn =
-            hold.kind === 'ended' && hold.reference !== null
-                ? (options.deletionDays?.get(hold.reference) ?? null)
-                : null;
+        const deletionHeld =
+            hold.kind === 'ended' ? platformHoldsDeletion(access, hold, options) : null;
+        const deletesOn = deletionHeld ? null : recordedDeletionDay(hold, options);
         return {
             kind: hold.kind,
             since: dayInZone(hold.since, options.timeZone),
@@ -177,13 +193,14 @@ export function tenantAccessViewOf(
             readOnlyUntil: deletesOn === null ? null : addDaysToDay(deletesOn, -1),
             deletesOn,
             deletionDue: deletesOn === null ? null : today >= deletesOn,
+            deletionHeld,
         };
     });
     const mayExport =
         options.isTenantAdministrator === true &&
         options.exportWired === true &&
         access.state === 'read-only' &&
-        reasons.some((reason) => reason.kind === 'ended' && reason.deletesOn !== null);
+        access.holds.some((hold) => recordedDeletionDay(hold, options) !== null);
     const refusal =
         options.mayTakeOutSubscription === true ? returnRefusalOf(access, options) : 'not-ended';
     return {
@@ -196,6 +213,34 @@ export function tenantAccessViewOf(
         mayReturn: refusal === null,
         ...(refusal !== null && refusal !== 'not-ended' && { returnRefusal: refusal }),
     };
+}
+
+/**
+ * The deletion day the recorded end of the subscription `hold` names, held or
+ * not; `null` for every other kind, and while the end is not recorded yet.
+ */
+function recordedDeletionDay(
+    hold: TenantAccessHold,
+    options: TenantAccessViewOptions,
+): CalendarDay | null {
+    if (hold.kind !== 'ended' || hold.reference === null) return null;
+    return options.deletionDays?.get(hold.reference) ?? null;
+}
+
+/**
+ * Whether the platform holds the deletion the `ended` reason `ended` leads to.
+ * One that has begun goes on whatever else holds the tenant.
+ */
+function platformHoldsDeletion(
+    access: TenantAccess,
+    ended: TenantAccessHold,
+    options: TenantAccessViewOptions,
+): boolean {
+    if (access.state === 'deleting') return false;
+    const isPilot =
+        ended.reference !== null && options.pilotSubscriptions?.has(ended.reference) === true;
+    const suspended = access.holds.some((hold) => hold.kind === 'suspended');
+    return deletionHeldByThePlatform({ isPilot, suspended }).length > 0;
 }
 
 /** Why the rule does not let the tenant come back now, its end's day read from `options`. */

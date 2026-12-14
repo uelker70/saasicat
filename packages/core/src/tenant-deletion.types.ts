@@ -3,7 +3,7 @@
 // On the day its end names, the platform has the application erase the
 // tenant's data and files, store by store, through the erasers it lists
 // (`TenantEraser`), and keeps a record of the deletion with the subscriber
-// (`SC-PRIV-023`): what each store counted before it erased, when each
+// (`SC-PRIV-029`): what each store counted before it erased, when each
 // confirmed, what the tenant was told to keep itself, and the subscriber's own
 // commercial record counted before the first store and after each — which no
 // store may take with it (`SC-PRIV-011`). The record names no person; the rows
@@ -189,7 +189,7 @@ export function keepLinesProblem(value: unknown): TenantCountProblem | 'labels' 
 
 const DELETION_ACTOR_ROLES = ['tenant-admin', 'operator', 'run'] as const;
 
-/** The role a person acted in, which a row keeps once its tenant is deleted (`SC-PRIV-023`). */
+/** The role a person acted in, which a row keeps once its tenant is deleted (`SC-PRIV-029`). */
 export type DeletionActorRole = (typeof DELETION_ACTOR_ROLES)[number];
 
 function isDeletionActorRole(value: string): value is DeletionActorRole {
@@ -277,13 +277,14 @@ export function commercialRecordLost(
 }
 
 /**
- * Why a due deletion does not go on. Every run decides the first five anew and
- * keeps none of them: the installation's two from its mark (`SC-PRIV-021`),
- * which stop a deletion under way as well, and before the deletion has a
- * record to be kept with `tenant-id-invalid`, `no-subscriber`, and
- * `contract-runs-past-end` — a contract of the tenant in force at its end or
- * beginning after it (`SC-PRIV-026`). Only `commercial-record-lost` is kept:
- * its record holds it until the operator acts.
+ * Why a due deletion does not go on. Every run decides all but the last anew:
+ * the installation's two from its mark (`SC-PRIV-021`), which stop a deletion
+ * under way as well, and the others only before the deletion begins —
+ * `tenant-id-invalid`, `no-subscriber`, `contract-runs-past-end`, a contract of
+ * the tenant in force at its end or beginning after it (`SC-PRIV-026`), and the
+ * two the platform holds itself, `pilot` and `suspended` (`SC-PRIV-030`). Only
+ * `commercial-record-lost` is the begun deletion's own: its record keeps it
+ * halted until the operator acts.
  */
 export type TenantDeletionHalt =
     | 'installation-unmarked'
@@ -291,7 +292,28 @@ export type TenantDeletionHalt =
     | 'tenant-id-invalid'
     | 'no-subscriber'
     | 'contract-runs-past-end'
+    | PlatformDeletionHold
     | 'commercial-record-lost';
+
+/**
+ * The holds the platform keeps itself, without the application writing
+ * anything for them: the tenant's subscription is a pilot, or a suspension
+ * holds the tenant (`SC-PRIV-030`). In the order they are asked and named in.
+ */
+export const PLATFORM_DELETION_HOLDS = ['pilot', 'suspended'] as const;
+
+/** A hold the platform keeps itself. */
+export type PlatformDeletionHold = (typeof PLATFORM_DELETION_HOLDS)[number];
+
+/**
+ * What held a deletion past its day, as the run first found it on that day or
+ * after it (`SC-PRIV-029`).
+ */
+export interface TenantDeletionHeldPastDay {
+    readonly from: Date;
+    /** Never empty. */
+    readonly by: readonly PlatformDeletionHold[];
+}
 
 /** A halt a deletion record keeps. */
 export type TenantDeletionRecordHalt = Extract<TenantDeletionHalt, 'commercial-record-lost'>;
@@ -350,7 +372,7 @@ export interface TenantDeletionStore {
     readonly erasedAt: Date | null;
 }
 
-/** The deletion of one tenant, kept with its subscriber (`SC-PRIV-023`). It names no person. */
+/** The deletion of one tenant, kept with its subscriber (`SC-PRIV-029`). It names no person. */
 export interface TenantDeletionRecord {
     readonly id: string;
     readonly tenantId: string;

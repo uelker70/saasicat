@@ -68,6 +68,8 @@ const UNMARKED = { reason: 'installation-unmarked', expected: 'ahp-prod' };
 const DIFFERS = { reason: 'installation-differs', expected: 'ahp-prod', marked: 'ahp-staging' };
 const NO_SUBSCRIBER = { reason: 'no-subscriber' };
 const CONTRACT = { reason: 'contract-runs-past-end' };
+const PILOT = { reason: 'pilot' };
+const SUSPENDED = { reason: 'suspended' };
 
 const UNMARKED_EN =
     "The database is not marked as installation “ahp-prod”. Once it is the one to delete in: “installation mark ahp-prod” on the application's command line.";
@@ -281,6 +283,19 @@ describe('every reason that holds a deletion, with what it names', () => {
         );
 
         assert.deepEqual(wording.reasons, [UNMARKED_EN, NO_SUBSCRIBER_EN, CONTRACT_EN]);
+    });
+
+    test('a pilot and a suspension are each one sentence, in both languages', () => {
+        const held = { kind: 'halted', deletesOn: DAY, heldBy: [PILOT, SUSPENDED] };
+
+        assert.deepEqual(tenantDeletionWording(deletionOf(held), EN, WRITE).reasons, [
+            "The tenant's subscription is a pilot.",
+            'The tenant is suspended.',
+        ]);
+        assert.deepEqual(tenantDeletionWording(deletionOf(held), DE, WRITE).reasons, [
+            'Das Abonnement des Mandanten ist ein Pilot.',
+            'Der Mandant ist gesperrt.',
+        ]);
     });
 
     test('before its day, what would hold it is the forecast, said as one', () => {

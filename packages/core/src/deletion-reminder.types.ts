@@ -1,5 +1,5 @@
 // The reminders a tenant's administrators are sent before its data is deleted
-// (`SC-CANC-022`).
+// (`SC-CANC-038`).
 //
 // `config/saas.yaml` names lead times in days before the deletion day
 // (`tenantBilling.endOfSubscription.reminderDaysBefore`). A lead time is due

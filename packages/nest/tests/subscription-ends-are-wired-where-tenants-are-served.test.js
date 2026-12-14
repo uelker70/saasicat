@@ -694,7 +694,7 @@ async function refusedNaming(sections, line) {
     });
 }
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('the lead times of a catalogue built in code', () => {
     test('left out, the start is refused, naming the field', async () => {
         await refusedNaming(

@@ -204,7 +204,7 @@ export interface SaaSiCatTenantBillingOptions extends Omit<
      * How every notice the platform decides is due reaches a tenant's
      * administrators: `port` is the application's, which finds them, words the
      * message and sends it — required, since a tenant whose subscription ended
-     * is reminded through it before its data is deleted (`SC-CANC-022`), and a
+     * is reminded through it before its data is deleted (`SC-CANC-038`), and a
      * start without it, from code the compiler did not check, is refused as
      * well. The record of each notice comes from
      * `persistence.tenantBilling.subscriptionNotices` unless `record` names

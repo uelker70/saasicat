@@ -12,7 +12,7 @@ import { SubscriptionEndService } from './subscription-end.service.js';
  * Records the subscriptions that ended, every quarter of an hour, so a tenant
  * is held to reading within one of its cancellation landing and its deletion
  * day is fixed then (`SC-CANC-027`) — and then reminds the administrators of
- * each tenant whose deletion day is near (`SC-CANC-022`), an end recorded in
+ * each tenant whose deletion day is near (`SC-CANC-038`), an end recorded in
  * the same run included — and then sets off the deletion of each tenant whose
  * day has come (`SC-PRIV-022`), and after it the reduction of each subscriber
  * with whom nothing is left to what its documents need.

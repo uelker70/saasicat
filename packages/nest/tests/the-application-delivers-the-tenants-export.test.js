@@ -301,7 +301,7 @@ describe('a delivery is recorded only once an end is recorded', () => {
     });
 });
 
-// @requirement SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 describe('a delivery reported once the deletion has begun is not recorded', () => {
     // A closed deletion lifted the `ended` reason, so its end is no longer
     // offered and the refusal comes before this one.
@@ -613,7 +613,7 @@ describe('the record is read and written past the tenant policy, wherever the ap
     });
 });
 
-// @requirement SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe("the operator's page lists a delivered download as it lists one the platform served", () => {
     test('with its moment, who took it and its size, the oldest first', async () => {
         const FIRST = new Date('2026-12-02T08:00:00.000Z');

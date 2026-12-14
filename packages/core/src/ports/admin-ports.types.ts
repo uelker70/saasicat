@@ -284,7 +284,7 @@ export interface AdminTenantAccessReason {
     subscriptionId: string | null;
     /**
      * The installation's day the tenant's data is deleted on, for an ended
-     * subscription whose end is recorded (`SC-CANC-033`); `null` for every
+     * subscription whose end is recorded (`SC-CANC-037`); `null` for every
      * other kind, and while the end is not recorded yet.
      */
     deletesOn: CalendarDay | null;

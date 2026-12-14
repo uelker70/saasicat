@@ -189,7 +189,7 @@ function rowsUnder(within: DOMWrapper<Element>, title: string): string[][] {
 // @requirement SC-ADM-021 — An operator finds everything about a subscriber in one record
 // @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
 // @requirement SC-PRIV-024 — A tenant is deleted only after its full export was offered in the read-only period
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe("the subscriber's record shows its tenants' deletions", () => {
     test('a tenant the application no longer has, named by its id, with all that is recorded of its deletion', async () => {
         const { asked, section } = await mountDeletions();

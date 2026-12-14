@@ -2,7 +2,7 @@
 // stands, decided as the run decides it, and the record kept of it with the
 // subscriber — read on the tenant's page and on the subscriber's record, the
 // latter also once the application has no tenant any more. The record names
-// roles and numbers, never a person (`SC-PRIV-023`), also while the rows it is
+// roles and numbers, never a person (`SC-PRIV-029`), also while the rows it is
 // read from still name them.
 //
 // The reading runs over the in-memory ports the platform ships for tests, and
@@ -194,9 +194,9 @@ describe('a deletion not begun, on the tenant page', () => {
 });
 
 // @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
-// @requirement SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 // @requirement SC-PRIV-024 — A tenant is deleted only after its full export was offered in the read-only period
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('a deletion done, on the record of its subscriber', () => {
     test('is read once the application has no tenant any more, with every store, the commercial record, the reminders and the downloads, naming no person', async () => {
         const run = await setUp({ keep: keepingReceipts() });

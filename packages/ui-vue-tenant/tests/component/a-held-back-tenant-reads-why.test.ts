@@ -47,7 +47,12 @@ function httpRouting(routes: Record<string, Answer[]>) {
 }
 
 /** What a reason other than an ended subscription carries of the days an end leaves. */
-const NO_DAYS = { readOnlyUntil: null, deletesOn: null, deletionDue: null } as const;
+const NO_DAYS = {
+    readOnlyUntil: null,
+    deletesOn: null,
+    deletionDue: null,
+    deletionHeld: null,
+} as const;
 const OVERDUE = {
     kind: 'overdue',
     since: '2026-11-16',
@@ -341,6 +346,7 @@ const ENDED = {
     readOnlyUntil: '2026-12-09',
     deletesOn: '2026-12-10',
     deletionDue: false,
+    deletionHeld: false,
 } as const;
 const ENDED_LINE =
     'Since 10.11.2026: the subscription has ended. After that you can still read your data until the end of 9.12.2026, but no longer change it. On 10.12.2026 it is deleted.';
@@ -403,7 +409,7 @@ afterEach(() => {
     handedToSave.splice(0);
 });
 
-// @requirement SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe('the banner of a tenant whose subscription ended', () => {
     test('tells a user who is not its administrator the last day it can read and the day its data is deleted on, and offers no export', async () => {
         const { http, calls } = httpRouting({

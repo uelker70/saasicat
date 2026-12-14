@@ -2,7 +2,7 @@
 -- SaaSiCat 1.0 — a tenant's deletion is recorded with its subscriber.
 -- =============================================================================
 --
--- Three tables, additive (`SC-PRIV-023`, 33-subscriber-tenant-deletion.prisma):
+-- Three tables, additive (`SC-PRIV-029`, 33-subscriber-tenant-deletion.prisma):
 --
 --   `subscriber_tenant_deletions` — one row per tenant deleted or being
 --   deleted: its subscriber, the end it was deleted for, when it began, what

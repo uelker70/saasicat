@@ -2,7 +2,7 @@
 // words a refused request uses for it, so a user reads one sentence for it
 // wherever they meet it, and beneath it one line per reason, each from its day.
 // An ended subscription's line goes on with the last day the tenant can read
-// and the day its data is deleted on (`SC-CANC-033`): while the tenant is
+// and the day its data is deleted on (`SC-CANC-037`): while the tenant is
 // read-only before that day, in the words its end was confirmed with, which say
 // it can still read; read-only once the day has come and nothing has deleted
 // the data yet, as a deletion that is due, which it can still read until; in
