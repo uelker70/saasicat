@@ -119,7 +119,7 @@ properties it has while doing it.
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 34      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 29      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 795 entries: 🟢 678 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 796 entries: 🟢 679 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 89 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -255,7 +255,7 @@ Of 795 entries: 🟢 678 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 795 requirements. Do not edit by hand:
+Generated from `requirements/` — 796 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -19894,6 +19894,7 @@ _Tested by:_
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
         - createFromOffer creates immutable contract line items from a consumed offer
+        - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
         - replaceActiveContract closes the old contract and creates a new one
         - a replacement whose rate is refused leaves the previous contract active
@@ -20043,6 +20044,7 @@ _Tested by:_
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
         - createFromOffer creates immutable contract line items from a consumed offer
+        - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
         - replaceActiveContract closes the old contract and creates a new one
         - a replacement whose rate is refused leaves the previous contract active
@@ -20075,6 +20077,7 @@ _Tested by:_
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
         - createFromOffer creates immutable contract line items from a consumed offer
+        - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
         - replaceActiveContract closes the old contract and creates a new one
         - a replacement whose rate is refused leaves the previous contract active
@@ -20477,6 +20480,27 @@ _Tested by:_
         - ${what}: both refuse alike
         - the unmet dependency is named
         - a selection that brings the needed feature is priced
+
+<!-- END proof -->
+
+### SC-MKT-035 — A promotion's internal label is the operator's alone
+
+🟢 A customer's offer, the contract and its documents call a promotion by the badge the public
+catalogue shows. One without a badge is called a promotional discount there; the label the operator
+gave it for their own overview, which may say why or for whom it runs, is in none of them.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-generated-line-reads-in-german-and-english.test.js`
+    - a promotion without a badge keeps its internal label from the customer
+        - its line is a promotional discount, in both languages
+        - beside a code the line names both, so neither stands for what the two take off
+        - a badge that was cleared is none
+        - the offer the customer is handed carries the internal label nowhere
 
 <!-- END proof -->
 
@@ -28875,8 +28899,7 @@ _Tested by:_
         - is called what the operator calls the promotion, and nothing beside it
         - names each promotion where the plan and an add-on have one of their own
         - names a promotion once where both are called the same
-        - a promotion without a name of its own is a discount, in both languages
-        - names the promotion and the code where both take something off
+        - names the promotion and the code in each language where both take something off
     - no line is named where it is written
         - the sources write titles, so the next test has something to read
         - each is a name from the catalogue, or one of `generated-line-titles.ts`
@@ -28886,6 +28909,9 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a retirement writes
         - holds the price of a switch to a dearer replacement as a discount line until the date
+- `packages/nest/tests/subscription-contract-service.test.js`
+    - SubscriptionContractService
+        - a discount an offer carries without saying what it is for is one in both languages
 
 <!-- END proof -->
 

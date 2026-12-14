@@ -36,6 +36,7 @@ export interface CheckoutOfferPromotionSnapshot {
     id: string | null;
     type: string;
     value: unknown;
+    /** The badge the public catalogue shows it by; empty for one without. */
     label: string;
     resolvedAmountNet: number;
     appliesTo: string[];

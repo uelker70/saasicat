@@ -49,30 +49,42 @@ export function addOnPriceHoldTitle(addOn: string, lastDay: string): string {
 
 /**
  * The line for what promotions and a promo code take off together: each
- * promotion by its name, once, then the code with what it grants. A code that
- * takes off an amount names none, since the line's own amount says it, and in
- * net, which the code's value may not be.
+ * promotion by its badge, once, then the code with what it grants. A promotion
+ * without a badge is named as one all the same: the line takes off what it
+ * grants too, so a code named alone would stand for both. A code that takes off
+ * an amount names none, since the line's own amount says it, and in net, which
+ * the code's value may not be.
  */
 export function discountTitle(
     promotions: readonly Pick<CheckoutOfferPromotionSnapshot, 'label'>[],
     promoCode: CheckoutOfferPromoCodeSnapshot | null,
     billingCycle: 'monthly' | 'yearly',
 ): string {
-    const names = new Set(promotions.map(({ label }) => label).filter((label) => label !== ''));
-    const parts = promoCode ? [...names, promoCodeText(promoCode, billingCycle)] : [...names];
-    return parts.length > 0 ? parts.join(', ') : bilingual({ de: 'Rabatt', en: 'Discount' });
+    const badges = new Set(promotions.map(({ label }) => label));
+    const parts = [...badges].map(promotionText);
+    if (promoCode) parts.push(promoCodeText(promoCode, billingCycle));
+    if (parts.length === 0) return bilingual({ de: 'Rabatt', en: 'Discount' });
+    const de = parts.map((part) => part.de).join(', ');
+    const en = parts.map((part) => part.en).join(', ');
+    return de === en ? de : bilingual({ de, en });
+}
+
+function promotionText(badge: string): DocumentText {
+    return badge === ''
+        ? { de: 'Aktionsrabatt', en: 'Promotional discount' }
+        : { de: badge, en: badge };
 }
 
 function promoCodeText(
     promoCode: CheckoutOfferPromoCodeSnapshot,
     billingCycle: 'monthly' | 'yearly',
-): string {
+): DocumentText {
     const percent = promoCode.valueType === 'PERCENT' ? String(promoCode.value) : null;
     const duration = durationText(promoCode, billingCycle);
-    return bilingual({
+    return {
         de: `Promo-Code ${promoCode.code}: ${percent ? `${percent.replace('.', ',')} % ` : ''}Rabatt${duration.de}`,
         en: `Promo code ${promoCode.code}: ${percent ? `${percent}% ` : ''}discount${duration.en}`,
-    });
+    };
 }
 
 /** For how long a code takes something off; nothing where its snapshot does not say. */

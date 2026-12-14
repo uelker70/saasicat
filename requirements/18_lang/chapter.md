@@ -748,8 +748,7 @@ _Tested by:_
         - is called what the operator calls the promotion, and nothing beside it
         - names each promotion where the plan and an add-on have one of their own
         - names a promotion once where both are called the same
-        - a promotion without a name of its own is a discount, in both languages
-        - names the promotion and the code where both take something off
+        - names the promotion and the code in each language where both take something off
     - no line is named where it is written
         - the sources write titles, so the next test has something to read
         - each is a name from the catalogue, or one of `generated-line-titles.ts`
@@ -759,5 +758,8 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a contract a retirement writes
         - holds the price of a switch to a dearer replacement as a discount line until the date
+- `packages/nest/tests/subscription-contract-service.test.js`
+    - SubscriptionContractService
+        - a discount an offer carries without saying what it is for is one in both languages
 
 <!-- END proof -->

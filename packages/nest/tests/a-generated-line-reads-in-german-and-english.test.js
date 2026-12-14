@@ -156,22 +156,55 @@ describe('the discount line of a promotion', () => {
         );
     });
 
-    test('a promotion without a name of its own is a discount, in both languages', async () => {
-        assert.equal(
-            await titleOf({ promotions: [promotion({ internalLabel: '', i18n: {} })] }),
-            'Rabatt / Discount',
-        );
-    });
-
-    test('names the promotion and the code where both take something off', async () => {
+    test('names the promotion and the code in each language where both take something off', async () => {
         assert.equal(
             await titleOf({
                 promotions: [promotion({ i18n: { de: { badge: 'Frühjahr' } } })],
                 discount: { durationType: 'ONCE' },
             }),
             'Frühjahr, Promo-Code START10: 10 % Rabatt für den ersten Monat / ' +
-                'Promo code START10: 10% discount for the first month',
+                'Frühjahr, Promo code START10: 10% discount for the first month',
         );
+    });
+});
+
+// @requirement SC-MKT-035 — A promotion's internal label is the operator's alone
+describe('a promotion without a badge keeps its internal label from the customer', () => {
+    const INTERNAL = 'Churn-save cohort B';
+    const withoutBadge = (fields = {}) =>
+        promotion({ internalLabel: INTERNAL, i18n: {}, ...fields });
+
+    test('its line is a promotional discount, in both languages', async () => {
+        assert.equal(
+            await titleOf({ promotions: [withoutBadge()] }),
+            'Aktionsrabatt / Promotional discount',
+        );
+    });
+
+    test('beside a code the line names both, so neither stands for what the two take off', async () => {
+        assert.equal(
+            await titleOf({
+                promotions: [withoutBadge()],
+                discount: { durationType: 'ONCE' },
+            }),
+            'Aktionsrabatt, Promo-Code START10: 10 % Rabatt für den ersten Monat / ' +
+                'Promotional discount, Promo code START10: 10% discount for the first month',
+        );
+    });
+
+    test('a badge that was cleared is none', async () => {
+        assert.equal(
+            await titleOf({ promotions: [withoutBadge({ i18n: { de: { badge: '' } } })] }),
+            'Aktionsrabatt / Promotional discount',
+        );
+    });
+
+    test('the offer the customer is handed carries the internal label nowhere', async () => {
+        const { service } = buildOfferService({ promotions: fakePromotionRepo([withoutBadge()]) });
+        const offer = await service.create({ planKey: 'STANDARD', billingCycle: 'monthly' });
+        assert.equal(offer.promotionSnapshots.length, 1, 'the promotion applied');
+        assert.equal(offer.promotionSnapshots[0].label, '');
+        assert.equal(JSON.stringify(offer).includes(INTERNAL), false);
     });
 });
 
