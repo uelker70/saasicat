@@ -616,7 +616,7 @@ function promotionFor(
         id: promotion.id,
         type: promotion.type,
         value: promotion.value,
-        label: texts.badge || promotion.internalLabel,
+        label: texts.badge ?? '',
         resolvedAmountNet,
         appliesTo: [targetKey],
         billingCycle: promotion.billingCycle,

@@ -75,6 +75,7 @@ export * from './subscription-end.types.js';
 export * from './subscription-return.js';
 export * from './deletion-reminder.types.js';
 export * from './installation-mark.types.js';
+export * from './document-text.js';
 export * from './test-operation.js';
 export * from './tenant-deletion.types.js';
 export * from './tenant-deletion-mapping.js';

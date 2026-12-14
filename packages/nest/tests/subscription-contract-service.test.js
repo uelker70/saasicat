@@ -252,6 +252,24 @@ describe('SubscriptionContractService', () => {
         assert.deepEqual(persisted.lineItems[1].featuresSnapshot, ['FINANCE_EXPORT']);
     });
 
+    // @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
+    test('a discount an offer carries without saying what it is for is one in both languages', async () => {
+        const contract = await service.createFromOffer(
+            {
+                ...consumedOffer(),
+                promotionId: null,
+                promoCode: null,
+                promotionSnapshots: [],
+                promoCodeSnapshot: null,
+            },
+            { tenantId: 'tenant-1', effectiveFrom: EFFECTIVE_FROM },
+        );
+
+        const discountLine = contract.lineItems.find((item) => item.kind === 'discount');
+        assert.equal(discountLine.titleSnapshot, 'Rabatt / Discount');
+        assert.equal(discountLine.priceNet, -70.8);
+    });
+
     test('createFromOffer blocks open offers', async () => {
         const offer = consumedOffer();
         offer.status = 'open';

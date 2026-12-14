@@ -87,12 +87,12 @@ properties it has while doing it.
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
-| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 34      |
+| 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 29      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
-| 18  | Language and wording                         | `SC-LANG-…`  | 13      |
+| 18  | Language and wording                         | `SC-LANG-…`  | 14      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 20      |
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 28      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
@@ -100,7 +100,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 794 entries: 🟢 677 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 796 entries: 🟢 679 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 89 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),

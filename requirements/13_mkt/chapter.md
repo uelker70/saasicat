@@ -483,6 +483,7 @@ _Tested by:_
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
         - createFromOffer creates immutable contract line items from a consumed offer
+        - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
         - replaceActiveContract closes the old contract and creates a new one
         - a replacement whose rate is refused leaves the previous contract active
@@ -632,6 +633,7 @@ _Tested by:_
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
         - createFromOffer creates immutable contract line items from a consumed offer
+        - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
         - replaceActiveContract closes the old contract and creates a new one
         - a replacement whose rate is refused leaves the previous contract active
@@ -664,6 +666,7 @@ _Tested by:_
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
         - createFromOffer creates immutable contract line items from a consumed offer
+        - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
         - replaceActiveContract closes the old contract and creates a new one
         - a replacement whose rate is refused leaves the previous contract active
@@ -1066,5 +1069,26 @@ _Tested by:_
         - ${what}: both refuse alike
         - the unmet dependency is named
         - a selection that brings the needed feature is priced
+
+<!-- END proof -->
+
+### SC-MKT-035 — A promotion's internal label is the operator's alone
+
+🟢 A customer's offer, the contract and its documents call a promotion by the badge the public
+catalogue shows. One without a badge is called a promotional discount there; the label the operator
+gave it for their own overview, which may say why or for whom it runs, is in none of them.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-generated-line-reads-in-german-and-english.test.js`
+    - a promotion without a badge keeps its internal label from the customer
+        - its line is a promotional discount, in both languages
+        - beside a code the line names both, so neither stands for what the two take off
+        - a badge that was cleared is none
+        - the offer the customer is handed carries the internal label nowhere
 
 <!-- END proof -->

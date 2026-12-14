@@ -1646,17 +1646,18 @@ for a booking and an undoing, after which the page reads the preview or the list
 field nothing is compared. A plan change reads its preview again as it is written. The shipped
 pages send the field and, on a refusal, show the step as it now stands and ask again.
 
-**What the operator sees.** The contract the step writes has no line for an add-on that ended, and
-a line of its own, priced at 0, that says why: "DMS is now included in Business: we credit you the
-unused rest you paid for it" (`kind: 'discount'`, `metadata.source: 'covered-add-on'`, the booking
-and the moment it ended). The account records the credit under that line with the origin `credit`,
-for the days from the end to the end of the add-on's period and booked at the moment of the end, so
-it lands on the same invoice as the charge for the step, as a deduction line with the same title.
-Where that period was charged in another currency than the contract of the step, it is credited
-under the contract that charged it, on an invoice of its own. The end itself is recorded once as a
-subscription notice of the kind `add-on-ended-by-change`, which nothing sends; its `by.kind` names
-the step — `plan-change`, `onboarding`, `version-switch`, `retirement-switch`, `booking` or
-`reactivation` —, and the contract and the journal read it.
+**What the operator sees.** The contract the step writes has no line for an add-on that ended, and a
+line of its own, priced at 0, that says why, in German and in English (`SC-LANG-014`): "DMS ist
+jetzt in Business enthalten: … / DMS is now included in Business: …" (`kind: 'discount'`,
+`metadata.source: 'covered-add-on'`, the booking and the moment it ended). The account records the
+credit under that line with the origin `credit`, for the days from the end to the end of the
+add-on's period and booked at the moment of the end, so it lands on the same invoice as the charge
+for the step, as a deduction line with the same title. Where that period was charged in another
+currency than the contract of the step, it is credited under the contract that charged it, on an
+invoice of its own. The end itself is recorded once as a subscription notice of the kind
+`add-on-ended-by-change`, which nothing sends; its `by.kind` names the step — `plan-change`,
+`onboarding`, `version-switch`, `retirement-switch`, `booking` or `reactivation` —, and the contract
+and the journal read it.
 
 **Which add-ons end.** Every add-on running beside the plan, cancelled for later or not and whatever
 its minimum term, that the result holds whole together with the add-ons that stay — the new plan or
@@ -3739,12 +3740,13 @@ their notice.
 (`SC-SUB-032`, `POST /billing/retirement/switch`, for the tenant's administrators). It takes effect
 at once and keeps the term. Where the replacement costs more, the subscriber goes on paying what
 they paid until the date: the contract the switch writes records the difference as a discount line
-"Price held until …" (`SC-PRIC-063`). The switch opens after a trial and not while a change is
-scheduled, and it ends the right to cancel without notice, which rests on the version being retired.
-It is the one way to the replacement while the retirement reaches the subscription: the version
-offer leaves the replacement to it, and offers nothing that takes something away until the move has
-been made; a newer version that applies at once is offered beside the notice (`SC-SUB-040`). In a
-trial the replacement waits for the trial to end, as the switch does.
+"Preis gehalten bis … / Price held until …" (`SC-PRIC-063`). The switch opens after a trial and not
+while a change is scheduled, and it ends the right to cancel without notice, which rests on the
+version being retired. It is the one way to the replacement while the retirement reaches the
+subscription: the version offer leaves the replacement to it, and offers nothing that takes
+something away until the move has been made; a newer version that applies at once is offered beside
+the notice (`SC-SUB-040`). In a trial the replacement waits for the trial to end, as the switch
+does.
 
 **Ending the replacement.** A version subscriptions still move onto cannot be terminated before the
 day after the last of their dates; the catalogue refuses with
@@ -3837,24 +3839,25 @@ the version the page showed). It takes effect at once and keeps the booking, its
 and its rhythm; its contract marks the add-on's line as the move's does, so the run at the date
 finds nothing left to do. Where the replacement costs more for the plan the add-on runs beside, in
 the booking's rhythm, the subscription goes on paying what it paid until the date: the contract
-records the difference as a discount line "Price of … held until …", taken off each of the booking's
-periods before the date (`SC-BUN-055`). The difference is priced from the catalogue for the plan the
-subscription is on, so the switch opens only while neither that plan nor its rhythm changes before
-the date — by a scheduled change, or by a told retirement onto another plan — and refuses otherwise
-with `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES`. Once agreed, the difference stays: a change of plan
-after the switch prices the add-on anew and takes the same difference off. It opens after a trial,
-for a booking that runs past the date, and it ends the cancellation without the minimum term, which
-rests on the booking being on the version retired. Where the plan the subscription is bound to,
-together with the other add-ons running that no cancellation is declared for, holds every feature of
-the replacement already — the tenant booked one that brings the rest after the notice, say —, the
-switch is refused with `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` (422), whose `bundleName`,
-`coveredBy` — the plan by its name in the catalogue first, then each add-on — and `date`, a day, say
-what holds it, and that the booking is weighed again on that day and ends then instead of moving
-where the plan and the other add-ons still hold it (`SC-BUN-076`, `SC-BUN-079`); for a replacement
-that adds to a quota, `BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`, with the same
-values, says that it moves on that day all the same. The booking list's `retirementSwitch` is null
-then. The booking list carries `retirementSwitch` — what switching now costs, in the rhythm the
-booking is billed in now — beside `retirement`, null where the booking may not switch.
+records the difference as a discount line "Preis von … gehalten bis … / Price of … held until …",
+taken off each of the booking's periods before the date (`SC-BUN-055`). The difference is priced
+from the catalogue for the plan the subscription is on, so the switch opens only while neither that
+plan nor its rhythm changes before the date — by a scheduled change, or by a told retirement onto
+another plan — and refuses otherwise with `BUNDLE_RETIREMENT_SWITCH_PLAN_CHANGES`. Once agreed, the
+difference stays: a change of plan after the switch prices the add-on anew and takes the same
+difference off. It opens after a trial, for a booking that runs past the date, and it ends the
+cancellation without the minimum term, which rests on the booking being on the version retired.
+Where the plan the subscription is bound to, together with the other add-ons running that no
+cancellation is declared for, holds every feature of the replacement already — the tenant booked one
+that brings the rest after the notice, say —, the switch is refused with
+`BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED` (422), whose `bundleName`, `coveredBy` — the plan by
+its name in the catalogue first, then each add-on — and `date`, a day, say what holds it, and that
+the booking is weighed again on that day and ends then instead of moving where the plan and the
+other add-ons still hold it (`SC-BUN-076`, `SC-BUN-079`); for a replacement that adds to a quota,
+`BUNDLE_RETIREMENT_SWITCH_REPLACEMENT_COVERED_ADDS_QUOTA`, with the same values, says that it moves
+on that day all the same. The booking list's `retirementSwitch` is null then. The booking list
+carries `retirementSwitch` — what switching now costs, in the rhythm the booking is billed in now —
+beside `retirement`, null where the booking may not switch.
 
 **A replacement the tenant already has.** A tenant on Business, which includes the document store,
 books the Archive add-on for the export its version 1 brings beside a document store. Version 2

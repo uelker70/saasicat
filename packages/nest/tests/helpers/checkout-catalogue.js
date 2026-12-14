@@ -149,6 +149,31 @@ export function fakeBundleRepo(versions = [BUNDLE_VERSION]) {
     };
 }
 
+const ON_SALE_SINCE = '2026-01-01';
+const ON_SALE_UNTIL = '2099-12-31';
+
+/** A promotion on the plan, on sale throughout: twenty per cent, shown as `20 % Rabatt`. */
+export function promotion(fields) {
+    return {
+        id: 'promo',
+        internalLabel: 'internal',
+        type: 'percent',
+        value: 20,
+        appliesTo: ['STANDARD'],
+        targetType: 'PLAN',
+        billingCycle: 'both',
+        validFrom: ON_SALE_SINCE,
+        validTo: ON_SALE_UNTIL,
+        priority: 1,
+        onlyLocales: null,
+        requiresCoupon: false,
+        codes: [],
+        color: '#000',
+        i18n: { de: { badge: '20 % Rabatt' } },
+        ...fields,
+    };
+}
+
 export function fakePromotionRepo(promotions = []) {
     return { list: async () => promotions };
 }

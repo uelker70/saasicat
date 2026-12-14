@@ -154,6 +154,7 @@ const reductionsOf = (contract) =>
 
 // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
 describe('the reductions of a withdrawal', () => {
+    // @requirement SC-LANG-014 — A contract line the platform writes itself reads in German and in English
     test('are written into a successor of the contract in force, which keeps everything else', async () => {
         const { repo, contracts, inForce, service, invalidations } = await aContractInForce();
 
@@ -186,6 +187,11 @@ describe('the reductions of a withdrawal', () => {
             { subtotalNet: 59, discountNet: 7, totalNet: 52 },
         );
         const [planReduction] = successor.lineItems.filter((item) => item.kind === 'discount');
+        assert.equal(
+            planReduction.titleSnapshot,
+            'Pro: Minderung, solange Data export nicht zur Verfügung steht / ' +
+                'Pro: reduction while Data export is not available',
+        );
         assert.deepEqual(planReduction.metadata, {
             generated: true,
             source: 'feature-withdrawal',

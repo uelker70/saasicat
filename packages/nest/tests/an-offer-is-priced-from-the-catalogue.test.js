@@ -21,6 +21,7 @@ import {
     fakePlanRepo,
     fakePromoCodes,
     fakePromotionRepo,
+    promotion,
 } from './helpers/checkout-catalogue.js';
 import { TAX_SETTINGS, taxesDeciding } from './helpers/tax-adapter.js';
 
@@ -43,30 +44,6 @@ const PRICED_BY_THE_CALLER = {
 };
 
 const select = (extra = {}) => ({ planKey: 'STANDARD', billingCycle: 'monthly', ...extra });
-
-const ON_SALE_SINCE = '2026-01-01';
-const ON_SALE_UNTIL = '2099-12-31';
-
-function promotion(fields) {
-    return {
-        id: 'promo',
-        internalLabel: 'internal',
-        type: 'percent',
-        value: 20,
-        appliesTo: ['STANDARD'],
-        targetType: 'PLAN',
-        billingCycle: 'both',
-        validFrom: ON_SALE_SINCE,
-        validTo: ON_SALE_UNTIL,
-        priority: 1,
-        onlyLocales: null,
-        requiresCoupon: false,
-        codes: [],
-        color: '#000',
-        i18n: { de: { badge: '20 % Rabatt' } },
-        ...fields,
-    };
-}
 
 function refusedWith(code, params = {}) {
     return (error) => {

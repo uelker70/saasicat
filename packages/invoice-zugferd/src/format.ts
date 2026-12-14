@@ -52,10 +52,7 @@ export function xmlDay(day: CalendarDay): string {
 }
 
 /** A day as the page shows it: `01.02.2026`. */
-export function pageDay(day: CalendarDay): string {
-    const [year, month, date] = day.split('-');
-    return `${date}.${month}.${year}`;
-}
+export { dayOnDocument as pageDay } from '@saasicat/core';
 
 /**
  * Text as it may stand in XML content or an attribute, and as any parser reads

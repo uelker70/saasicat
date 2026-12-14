@@ -34,7 +34,7 @@ const calendar = () => line('bundle', 'CALENDAR', 10, { sourceVersionId: 'bv-cal
 const coveredLine = (subscriptionBundleId, at, bundleVersionId = 'bv-dms', overrides = {}) =>
     line('discount', `covered-add-on:${subscriptionBundleId}:${at.toISOString()}`, 0, {
         titleSnapshot:
-            'DMS is now included in BUSINESS: we credit you the unused rest you paid for it',
+            'DMS ist jetzt in BUSINESS enthalten: Den nicht genutzten Rest rechnen wir Ihnen an / DMS is now included in BUSINESS: we credit you the unused rest',
         metadata: {
             generated: true,
             source: 'covered-add-on',

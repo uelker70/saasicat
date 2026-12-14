@@ -18,6 +18,7 @@ import type {
 } from '@saasicat/core';
 
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
+import { withdrawalReductionTitle } from '../subscription-contract/generated-line-titles.js';
 
 /** What `metadata.source` says of a line a withdrawal generated. */
 export const FEATURE_WITHDRAWAL_LINE_SOURCE = 'feature-withdrawal';
@@ -181,7 +182,7 @@ function reductionLine(
         kind: 'discount',
         sourceKey,
         sourceVersionId: null,
-        titleSnapshot: `${reached.label}: reduced while ${notice.featureLabel} is withdrawn`,
+        titleSnapshot: withdrawalReductionTitle(reached.label, notice.featureLabel),
         descriptionSnapshot: null,
         quantity: 1,
         unit: null,
