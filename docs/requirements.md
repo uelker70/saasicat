@@ -120,19 +120,19 @@ properties it has while doing it.
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 61      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 31      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 14      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 20      |
-| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 30      |
+| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 31      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 804 entries: 🟢 681 stand today, 🟡 23 decided but not yet delivered, ⚪ 0 drafts,
+Of 806 entries: 🟢 681 stand today, 🟡 25 decided but not yet delivered, ⚪ 0 drafts,
 🔵 93 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -154,9 +154,11 @@ Of 804 entries: 🟢 681 stand today, 🟡 23 decided but not yet delivered, ⚪
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-ADM-019](#sc-adm-019--early-deletion-cancelling-an-invoice-and-joining-a-subscriber-need-a-second-factor),
 [SC-ADM-020](#sc-adm-020--six-actions-require-a-written-reason-cancelling-an-invoice-among-them),
+[SC-ADM-061](#sc-adm-061--the-operator-deletes-a-tenant-held-past-its-day-with-the-safeguards-of-an-early-deletion),
 [SC-ADM-060](#sc-adm-060--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
 [SC-PRIV-029](#sc-priv-029--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-PRIV-030](#sc-priv-030--the-platform-holds-the-deletion-of-a-pilot-and-of-a-suspended-tenant-itself),
+[SC-PRIV-031](#sc-priv-031--a-deletion-halted-for-a-lost-commercial-record-goes-on-only-on-the-operators-word),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
@@ -261,7 +263,7 @@ Of 804 entries: 🟢 681 stand today, 🟡 23 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 804 requirements. Do not edit by hand:
+Generated from `requirements/` — 806 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -21504,6 +21506,9 @@ _Tested by:_
     - the preview is the command, and the join the second one
         - with --apply it asks for the second factor and the confirmation, joins as the operator and
           records it
+- `packages/core/tests/an-operator-deletes-a-tenant.test.js`
+    - the operator types the name of the tenant to delete
+        - ${name}: ${matches ? 'taken' : 'not taken'}
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - the subscribers descriptor
         - cancels with the second factor and the preview’s digest
@@ -21556,6 +21561,14 @@ _Tested by:_
     - the preview is the command, and the join the second one
         - with --apply it asks for the second factor and the confirmation, joins as the operator and
           records it
+- `packages/core/tests/an-operator-deletes-a-tenant.test.js`
+    - before its day, the operator deletes a tenant early
+        - up to the last moment before the day in the installation
+        - from the first moment of the day the run takes it, and the operator does not
+        - ${name} is deleted early like any other
+        - ${refusal} refuses it
+        - without a recorded end there is no day to be earlier than
+        - a deletion that has begun is not begun again
 - `packages/nest/tests/an-operator-cancels-an-invoice.test.js`
     - what an operator gives a cancellation
         - passes with a reason, and with corrections and an address beside it
@@ -21591,6 +21604,40 @@ _Tested by:_
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - previews what the reason and the corrections would write, the record’s values offered
+
+<!-- END proof -->
+
+### SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+
+🟡 _(Decided, not yet delivered.)_ 🔒 A tenant whose deletion day has come and that only the platform
+holds (`SC-PRIV-030`) — it is a pilot or suspended, or whether it is a pilot is not known — is
+deleted by the operator from its page or the command line, with the second factor, its name typed
+and the kind and text of a reason, confirmed against the announced day (`SC-ADM-019`, `SC-ADM-020`).
+That the deletion was due is a kind of reason of its own, taken from that day on and refused before
+it, where a deletion is for a legal reason. Any other hold — the installation's mark
+(`SC-PRIV-021`), a missing subscriber, a contract running past the end (`SC-PRIV-026`) — refuses it
+with its own code: its cause is the operator's to resolve. A tenant that nothing holds is refused as
+well, because the next run deletes it. The deletion record says that the deletion was held, from
+when and by what (`SC-PRIV-029`); where it was only not known whether the tenant is a pilot, no hold
+was found, and the operator's reason stands alone.
+
+_Source:_ #339 (decided 2026-11-24 and 2026-11-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/an-operator-deletes-a-tenant.test.js`
+    - from its day on, the operator deletes only what the platform holds
+        - ${name}: from the first moment of the day, and as long as that holds
+        - ${name}, held by ${refusal} as well, is refused for that
+        - ${refusal} alone refuses it by its own name, not as one the run takes
+    - where several conditions fail, the first the rule asks is the answer
+        - ${refusal}, before the day and after it
+    - that the deletion was due is a reason only from its day on
+        - it is one of five kinds of reason
+        - refused up to the last moment before the day, taken from its first
+        - ${category} holds before the day and after it
 
 <!-- END proof -->
 
@@ -31262,6 +31309,28 @@ _Tested by:_
         - ${name}: a deletion that has begun goes on
         - ${name}: the platform's own holds are named alone
         - neither a pilot nor suspended, the platform holds nothing
+
+<!-- END proof -->
+
+### SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+
+🟡 _(Decided, not yet delivered.)_ 🔒 No run takes it up again by itself. The operator resumes it, with
+the second factor, once the subscriber's commercial record is whole again, counted against what it
+was before the first store erased, or accepts the loss with a written reason, which the deletion
+record keeps beside the counts before, accepted and after. Once a loss is accepted, the record is
+counted against what was accepted, so a further loss halts the deletion again.
+
+_Source:_ #338 (decided 2026-11-17)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/an-operator-deletes-a-tenant.test.js`
+    - what a commercial record is counted against
+        - until a loss is accepted, what it was before the first store erased
+        - once it is, what the operator accepted: that loss holds nothing, a further one does
+        - nothing, where no store has been asked to erase yet
 
 <!-- END proof -->
 

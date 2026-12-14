@@ -1311,6 +1311,28 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+
+🟡 _(Decided, not yet delivered.)_ 🔒 No run takes it up again by itself. The operator resumes it, with
+the second factor, once the subscriber's commercial record is whole again, counted against what it
+was before the first store erased, or accepts the loss with a written reason, which the deletion
+record keeps beside the counts before, accepted and after. Once a loss is accepted, the record is
+counted against what was accepted, so a further loss halts the deletion again.
+
+_Source:_ #338 (decided 2026-11-17)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/an-operator-deletes-a-tenant.test.js`
+    - what a commercial record is counted against
+        - until a loss is accepted, what it was before the first store erased
+        - once it is, what the operator accepted: that loss holds nothing, a further one does
+        - nothing, where no store has been asked to erase yet
+
+<!-- END proof -->
+
 ### SC-PRIV-027 — The deletion of a tenant ends its subscriber's link to it
 
 🟢 🔒 The transaction that closes a tenant's deletion also ends the link between the tenant and its
