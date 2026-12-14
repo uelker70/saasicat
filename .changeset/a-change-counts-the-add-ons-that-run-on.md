@@ -39,3 +39,7 @@ calculation the contract of the change is written from.
 - `QUOTA_OVER_TARGET` reads "exceeds the limit of … you would have on the …
   plan", because the limit is no longer the plan's alone. Its code and its
   values are the same; a translation of your own keeps working.
+- The calculation is `EntitlementService.computeLimitsAfter`, which is public
+  with its parameter type `ChangeOfThePlan`. A stand-in for the entitlement
+  service in your own tests has to answer it as well once it serves
+  `GET billing/plan-change-preview`, a plan change or a version switch.
