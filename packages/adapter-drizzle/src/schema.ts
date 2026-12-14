@@ -704,6 +704,8 @@ export const subscriptionEnds = pgTable('subscription_ends', {
     recordedAt: ts('recordedAt').notNull(),
     recordedBy: text('recordedBy').notNull(),
     liftedAt: ts('liftedAt'),
+    deletionHeldFrom: ts('deletionHeldFrom'),
+    deletionHeldBy: text('deletionHeldBy').array().default([]),
     createdAt: writtenAt('createdAt'),
 });
 
@@ -752,6 +754,8 @@ export const subscriberTenantDeletions = pgTable('subscriber_tenant_deletions', 
     deletesOn: day('deletesOn').notNull(),
     exportOfferedFrom: ts('exportOfferedFrom').notNull(),
     exportBlockedBySuspension: boolean('exportBlockedBySuspension').notNull(),
+    heldFrom: ts('heldFrom'),
+    heldBy: text('heldBy').array().default([]),
     commercialBefore: jsonb('commercialBefore'),
     commercialAfter: jsonb('commercialAfter'),
     startedAt: ts('startedAt').notNull(),

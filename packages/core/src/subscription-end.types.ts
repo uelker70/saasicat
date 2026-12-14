@@ -22,6 +22,7 @@
 // change to the read-only period in `config/saas.yaml` applies to ends
 // recorded or announced after it and moves none already told.
 
+import type { TenantDeletionHeldPastDay } from './tenant-deletion.types.js';
 import { addDaysToDay, dayInZone, type CalendarDay } from './zoned-day.js';
 
 /** One subscription's end, as a store reads it back. */
@@ -41,10 +42,20 @@ export interface SubscriptionEnd {
      * (`SC-CANC-034`); null while the end stands.
      */
     liftedAt: Date | null;
+    /**
+     * What held the tenant's deletion on its day or after it, as the run first
+     * found it (`SC-PRIV-030`); null where nothing was found to. It is kept
+     * here because a deletion that is held has no record of its own yet, and
+     * its record takes it over once it begins.
+     */
+    deletionHeld: TenantDeletionHeldPastDay | null;
 }
 
-/** An end to record: the id is the store's to assign, and an end recorded stands. */
-export type NewSubscriptionEnd = Omit<SubscriptionEnd, 'id' | 'liftedAt'>;
+/**
+ * An end to record: the id is the store's to assign, an end recorded stands,
+ * and nothing has held its deletion yet.
+ */
+export type NewSubscriptionEnd = Omit<SubscriptionEnd, 'id' | 'liftedAt' | 'deletionHeld'>;
 
 /**
  * The day a tenant's data is deleted on: the first day after `readOnlyDays`,

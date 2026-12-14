@@ -163,6 +163,14 @@ const CANCELLATION_MIGRATION = '1.0-an-invoice-is-cancelled.postgres.sql';
 const REVERSAL_END_MIGRATION = '1.0-a-payment-knows-how-long-it-can-be-reversed.postgres.sql';
 
 /**
+ * The migration that says with a deletion's record, and with the end before it,
+ * what moved the deletion from its day. A test that rebuilds the records with
+ * their own migration and then compares the whole schema runs it after them,
+ * as a deploy would.
+ */
+const DELETION_MOVED_MIGRATION = '1.0-the-deletion-record-says-what-moved-its-day.postgres.sql';
+
+/**
  * What a contract row records as agreed, where the table records it: the
  * columns and their values for an insert — the notice period, and when the
  * subscriber agreed — or nothing on a shape from before a contract recorded
@@ -3935,6 +3943,7 @@ describe("a tenant's deletion is recorded with its subscriber", () => {
 
         await apply(MIGRATION);
         await apply(MIGRATION);
+        await apply(DELETION_MOVED_MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
     });
@@ -4092,6 +4101,167 @@ describe("a tenant's deletion is recorded with its subscriber", () => {
         );
         assert.deepEqual(rows, [{ deletions: null }]);
     });
+});
+
+describe('what held a deletion past its day is kept with its end, and then with its record', () => {
+    // The migration gives both tables a moment and a list of holds. The
+    // second-run suite runs it on the reference schema, where they are already
+    // there, and its fingerprint sees no checks; these start from tables
+    // without the columns and the checks, with the rows an installation has.
+
+    const MIGRATION = DELETION_MOVED_MIGRATION;
+    const PAIRS = [
+        {
+            table: 'subscription_ends',
+            from: 'deletionHeldFrom',
+            by: 'deletionHeldBy',
+            checks: 'subscription_ends_deletion_held',
+        },
+        {
+            table: 'subscriber_tenant_deletions',
+            from: 'heldFrom',
+            by: 'heldBy',
+            checks: 'subscriber_tenant_deletions_held',
+        },
+    ];
+
+    async function beforeTheMigration() {
+        await freshGround();
+        for (const { table, from, by } of PAIRS) {
+            await client.query(`ALTER TABLE "${table}" DROP COLUMN "${from}", DROP COLUMN "${by}"`);
+        }
+    }
+
+    /** An end and a deletion's record, written as by an application that knows none of the columns. */
+    async function anEndAndADeletion() {
+        await client.query(
+            'INSERT INTO "subscription_ends" ("id", "tenantId", "subscriptionId", "endsAt", ' +
+                '"deletesOn", "recordedAt", "recordedBy") ' +
+                "VALUES ('end-1', 't-1', 'sub-1', NOW(), '2026-12-01', NOW(), 'job:x')",
+        );
+        await client.query(
+            `INSERT INTO "subscribers" ("id", "legalName", "updatedAt") VALUES ('s-1', 'Vorher GmbH', NOW())`,
+        );
+        await client.query(
+            'INSERT INTO "subscriber_tenant_deletions" ("id", "tenantId", "subscriberId", ' +
+                '"subscriptionId", "subscriptionEndId", "deletesOn", "exportOfferedFrom", ' +
+                '"exportBlockedBySuspension", "startedAt") ' +
+                "VALUES ('d-1', 't-1', 's-1', 'sub-1', 'end-1', '2026-12-01', NOW(), false, NOW())",
+        );
+    }
+
+    const heldIn = async ({ table, from, by }) =>
+        (await client.query(`SELECT "${from}" AS "from", "${by}" AS "by" FROM "${table}"`)).rows;
+
+    test('a database from before ends up with the schema the fragments declare, twice', async () => {
+        await freshGround();
+        const reference = await fingerprint(client);
+        await beforeTheMigration();
+        assert.notEqual(
+            await fingerprint(client),
+            reference,
+            'nothing was taken out to begin with',
+        );
+
+        await apply(MIGRATION);
+        await apply(MIGRATION);
+
+        assert.equal(await fingerprint(client), reference);
+    });
+
+    test('a row from before was held by nothing, and a second run leaves one held since as it was', async () => {
+        await beforeTheMigration();
+        await anEndAndADeletion();
+
+        await apply(MIGRATION);
+
+        for (const pair of PAIRS) {
+            assert.deepEqual(await heldIn(pair), [{ from: null, by: [] }], pair.table);
+            await client.query(
+                `UPDATE "${pair.table}" SET "${pair.from}" = '2026-12-01', "${pair.by}" = '{pilot}'`,
+            );
+        }
+        const held = await Promise.all(PAIRS.map(heldIn));
+        await apply(MIGRATION);
+        assert.deepEqual(await Promise.all(PAIRS.map(heldIn)), held);
+    });
+
+    const grounds = [
+        ['on the reference schema', freshGround],
+        [
+            'on a database that gained the columns from the migration alone, run twice',
+            async () => {
+                await beforeTheMigration();
+                await apply(MIGRATION);
+                await apply(MIGRATION);
+            },
+        ],
+    ];
+
+    for (const [ground, prepare] of grounds) {
+        for (const pair of PAIRS) {
+            const { table, from, by, checks } = pair;
+
+            test(`${table}: an application that knows no hold goes on writing ${ground}`, async () => {
+                await prepare();
+                await anEndAndADeletion();
+                assert.deepEqual(await heldIn(pair), [{ from: null, by: [] }]);
+                // A client that names every column writes a list it has none for as null.
+                await client.query(`UPDATE "${table}" SET "${by}" = NULL`);
+                assert.deepEqual(await heldIn(pair), [{ from: null, by: null }]);
+            });
+
+            for (const [what, columns, refusedBy] of [
+                ['a moment without a hold', `"${from}" = NOW()`, 'is_whole'],
+                ['a moment with no list at all', `"${from}" = NOW(), "${by}" = NULL`, 'is_whole'],
+                ['a hold without its moment', `"${by}" = '{pilot}'`, 'is_whole'],
+                [
+                    "a hold that is not the platform's own",
+                    `"${from}" = NOW(), "${by}" = '{no-subscriber}'`,
+                    'by_the_platform',
+                ],
+                [
+                    "a hold that is not the platform's own beside one that is",
+                    `"${from}" = NOW(), "${by}" = '{pilot,no-subscriber}'`,
+                    'by_the_platform',
+                ],
+                [
+                    'a hold of nothing',
+                    `"${from}" = NOW(), "${by}" = ARRAY[NULL]::TEXT[]`,
+                    'by_the_platform',
+                ],
+            ]) {
+                test(`${table}: ${what} is refused ${ground}`, async () => {
+                    await prepare();
+                    await anEndAndADeletion();
+
+                    const error = await refusalOf(`UPDATE "${table}" SET ${columns}`);
+
+                    assert.equal(error.constraint, `${checks}_${refusedBy}`, error.message);
+                });
+            }
+        }
+    }
+
+    for (const [missing, present] of [
+        [PAIRS[0], PAIRS[1]],
+        [PAIRS[1], PAIRS[0]],
+    ]) {
+        test(`an installation without ${missing.table} still gains the columns on ${present.table}`, async () => {
+            await beforeTheMigration();
+            await client.query(`DROP TABLE "${missing.table}" CASCADE`);
+
+            await apply(MIGRATION);
+            await apply(MIGRATION);
+
+            const { rows } = await client.query(
+                'SELECT table_name, column_name FROM information_schema.columns ' +
+                    'WHERE table_schema = current_schema() AND column_name = ANY($1)',
+                [PAIRS.map(({ from }) => from)],
+            );
+            assert.deepEqual(rows, [{ table_name: present.table, column_name: present.from }]);
+        });
+    }
 });
 
 describe('a notice keeps how many it went to', () => {

@@ -1781,15 +1781,17 @@ model TenantAccessHold {
 }
 
 model SubscriptionEnd {
-    id             String    @id @default(uuid())
-    tenantId       String
-    subscriptionId String
-    endsAt         DateTime
-    deletesOn      DateTime  @db.Date
-    recordedAt     DateTime
-    recordedBy     String
-    liftedAt       DateTime?
-    createdAt      DateTime  @default(now())
+    id               String    @id @default(uuid())
+    tenantId         String
+    subscriptionId   String
+    endsAt           DateTime
+    deletesOn        DateTime  @db.Date
+    recordedAt       DateTime
+    recordedBy       String
+    liftedAt         DateTime?
+    deletionHeldFrom DateTime?
+    deletionHeldBy   String[]  @default([])
+    createdAt        DateTime  @default(now())
 
     @@unique([subscriptionId, endsAt])
     @@index([tenantId])
@@ -1869,6 +1871,8 @@ model SubscriberTenantDeletion {
     deletesOn                 DateTime  @db.Date
     exportOfferedFrom         DateTime
     exportBlockedBySuspension Boolean
+    heldFrom                  DateTime?
+    heldBy                    String[]  @default([])
     commercialBefore          Json?
     commercialAfter           Json?
     startedAt                 DateTime

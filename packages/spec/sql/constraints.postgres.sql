@@ -232,6 +232,35 @@ ALTER TABLE subscriber_tenant_deletions
 ALTER TABLE subscriber_tenant_deletions
     ADD CONSTRAINT subscriber_tenant_deletions_attempts_are_counted CHECK ("attempts" >= 0);
 
+-- What held a deletion past its day is when it was first found together with
+-- by what, and only a hold the platform keeps itself: a pilot, a suspension.
+-- The end keeps it until the deletion begins, and the deletion's record from
+-- then on. A list column written without a value is null or empty, and both
+-- name no hold.
+ALTER TABLE subscription_ends
+    DROP CONSTRAINT IF EXISTS subscription_ends_deletion_held_is_whole;
+ALTER TABLE subscription_ends
+    ADD CONSTRAINT subscription_ends_deletion_held_is_whole
+    CHECK (("deletionHeldFrom" IS NULL) = (COALESCE(cardinality("deletionHeldBy"), 0) = 0));
+
+ALTER TABLE subscription_ends
+    DROP CONSTRAINT IF EXISTS subscription_ends_deletion_held_by_the_platform;
+ALTER TABLE subscription_ends
+    ADD CONSTRAINT subscription_ends_deletion_held_by_the_platform
+    CHECK ("deletionHeldBy" <@ ARRAY['pilot', 'suspended']::TEXT[]);
+
+ALTER TABLE subscriber_tenant_deletions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_held_is_whole;
+ALTER TABLE subscriber_tenant_deletions
+    ADD CONSTRAINT subscriber_tenant_deletions_held_is_whole
+    CHECK (("heldFrom" IS NULL) = (COALESCE(cardinality("heldBy"), 0) = 0));
+
+ALTER TABLE subscriber_tenant_deletions
+    DROP CONSTRAINT IF EXISTS subscriber_tenant_deletions_held_by_the_platform;
+ALTER TABLE subscriber_tenant_deletions
+    ADD CONSTRAINT subscriber_tenant_deletions_held_by_the_platform
+    CHECK ("heldBy" <@ ARRAY['pilot', 'suspended']::TEXT[]);
+
 -- A store takes its place in the order of a deletion from 0.
 ALTER TABLE subscriber_tenant_deletion_stores
     DROP CONSTRAINT IF EXISTS subscriber_tenant_deletion_stores_position_is_a_place;

@@ -78,6 +78,8 @@ export class DrizzleTenantDeletionRepository implements TenantDeletionRecordPort
                     deletesOn: record.deletesOn,
                     exportOfferedFrom: record.exportOfferedFrom,
                     exportBlockedBySuspension: record.exportBlockedBySuspension,
+                    heldFrom: record.heldPastDay?.from ?? null,
+                    heldBy: [...(record.heldPastDay?.by ?? [])],
                     startedAt: record.startedAt,
                 })
                 .onConflictDoNothing({ target: subscriberTenantDeletions.tenantId })
@@ -337,6 +339,8 @@ function canonicalRow(
         deletesOn: row.deletesOn,
         exportOfferedFrom: row.exportOfferedFrom,
         exportBlockedBySuspension: row.exportBlockedBySuspension,
+        heldFrom: row.heldFrom,
+        heldBy: row.heldBy,
         commercialBefore: row.commercialBefore,
         commercialAfter: row.commercialAfter,
         startedAt: row.startedAt,

@@ -92,6 +92,7 @@ describe('the run that records the subscriptions that ended', () => {
                     recordedAt: FIRST_RUN,
                     recordedBy: RUN,
                     liftedAt: null,
+                    deletionHeld: null,
                 },
             ],
         );

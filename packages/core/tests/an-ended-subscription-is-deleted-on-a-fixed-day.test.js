@@ -68,6 +68,8 @@ describe('an end read back from a store', () => {
         recordedAt: new Date('2027-01-01T00:05:00.000Z'),
         recordedBy: 'job:platform:subscription-ends',
         liftedAt: null,
+        deletionHeldFrom: null,
+        deletionHeldBy: [],
     };
 
     test("takes its day from Prisma's date at midnight UTC and from Drizzle's text alike", () => {
@@ -88,6 +90,37 @@ describe('an end read back from a store', () => {
             toSubscriptionEnd({ ...row, deletesOn: '2027-01-31', liftedAt: lifted }).liftedAt,
             lifted,
         );
+    });
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('says what held its deletion past the day, or that nothing did', () => {
+        const found = new Date('2027-01-30T23:15:00.000Z');
+        const readBack = (columns) =>
+            toSubscriptionEnd({ ...row, deletesOn: '2027-01-31', ...columns }).deletionHeld;
+
+        assert.equal(readBack({}), null);
+        assert.equal(readBack({ deletionHeldBy: null }), null, 'a list without a default');
+        assert.deepEqual(
+            readBack({ deletionHeldFrom: found, deletionHeldBy: ['pilot', 'suspended'] }),
+            { from: found, by: ['pilot', 'suspended'] },
+        );
+    });
+
+    test('refuses half of what held its deletion, and a hold the platform does not keep', () => {
+        const found = new Date('2027-01-30T23:15:00.000Z');
+        for (const [columns, message] of [
+            [{ deletionHeldFrom: found }, /'end-1' holds half of what held its deletion/],
+            [{ deletionHeldBy: ['pilot'] }, /'end-1' holds half of what held its deletion/],
+            [
+                { deletionHeldFrom: found, deletionHeldBy: ['pilot', 'no-subscriber'] },
+                /subscription_ends row 'end-1' holds deletionHeldBy 'no-subscriber'/,
+            ],
+        ]) {
+            assert.throws(
+                () => toSubscriptionEnd({ ...row, deletesOn: '2027-01-31', ...columns }),
+                message,
+            );
+        }
     });
 
     test('refuses a column that holds no day, naming it', () => {

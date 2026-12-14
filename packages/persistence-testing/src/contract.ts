@@ -22,6 +22,8 @@ import type {
     NewMaintenanceWindow,
     NewTenantAccessHold,
     NewTenantDeletionRecord,
+    PlatformDeletionHold,
+    TenantDeletionHeldPastDay,
     TenantDeletionRecordPort,
     GatewayCustomerToForget,
     SubscriberRepository,
@@ -92,6 +94,7 @@ import {
     CONTRACT_REGISTER_STATES,
     INVOICE_ERROR_CODES,
     NO_SCHEDULED_CHANGE,
+    PLATFORM_DELETION_HOLDS,
     PROMO_ERROR_CODES,
     SETTINGS_ERROR_CODES,
     TERMS_MEDIA_TYPE,
@@ -15451,6 +15454,34 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await port.listTenantIdsHeldBy([]), []);
         });
 
+        const DELETION_HELD_FROM = new Date('2027-01-30T23:00:00.123Z');
+        /** Every hold the platform keeps itself, alone, and all of them in their order. */
+        const HELD_BY_EACH_AND_ALL = [
+            ...PLATFORM_DELETION_HOLDS.map((hold) => [hold]),
+            [...PLATFORM_DELETION_HOLDS],
+        ];
+
+        /** What no store keeps as what held a deletion past its day. */
+        const REFUSED_HOLDS: readonly (readonly [string, TenantDeletionHeldPastDay])[] = [
+            ['a hold that names none', { from: DELETION_HELD_FROM, by: [] }],
+            [
+                "a hold that is not the platform's own",
+                {
+                    from: DELETION_HELD_FROM,
+                    // SAFETY: a halt the type rules out, as a store written past it would be given.
+                    by: ['no-subscriber' as PlatformDeletionHold],
+                },
+            ],
+            [
+                "a hold that is not the platform's own beside one that is",
+                {
+                    from: DELETION_HELD_FROM,
+                    // SAFETY: as above.
+                    by: ['pilot', 'no-subscriber' as PlatformDeletionHold],
+                },
+            ],
+        ];
+
         /** Runs `write` in a transaction that fails after it, and answers that it failed. */
         async function rolledBack(write: (tx: TransactionContext) => Promise<unknown>) {
             await assert.rejects(
@@ -15710,6 +15741,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                         recordedAt: RECORDED_AT,
                         recordedBy: RUN,
                         liftedAt: null,
+                        deletionHeld: null,
                     },
                 ]);
                 assert.deepEqual(await port.listFor([]), []);
@@ -15972,6 +16004,159 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
+        // @requirement SC-PRIV-030
+        describe('what held a deletion past its day is kept with the end', () => {
+            const PILOT: TenantDeletionHeldPastDay = { from: DELETION_HELD_FROM, by: ['pilot'] };
+            const SUSPENDED_LATER: TenantDeletionHeldPastDay = {
+                from: new Date('2027-02-01T00:15:00.456Z'),
+                by: ['suspended'],
+            };
+            const endOf = (name: string): NewSubscriptionEnd => ({
+                tenantId: `tenant-${name}`,
+                subscriptionId: `sub-${name}`,
+                endsAt: new Date('2026-12-31T23:00:00.000Z'),
+                deletesOn: '2027-01-31',
+                recordedAt: new Date('2027-01-01T00:05:00.000Z'),
+                recordedBy: 'job:platform:subscription-ends',
+            });
+
+            /** The port, with the end of `held` recorded and the one of `other` beside it. */
+            async function twoEnds(t: TestContext) {
+                const port = harness.adapter.subscriptionEnds;
+                if (!port) {
+                    missing(t, 'subscriptionEnds');
+                    return null;
+                }
+                const end = await port.record(endOf('held'));
+                const other = await port.record(endOf('other'));
+                assert.ok(end && other);
+                return { port, end, other };
+            }
+
+            for (const by of HELD_BY_EACH_AND_ALL) {
+                test(`${by.join(' and ')}: read back as it was found, by every read of the end`, async (t) => {
+                    const ends = await twoEnds(t);
+                    if (!ends) return;
+                    const { port, end, other } = ends;
+
+                    assert.equal(
+                        await port.recordDeletionHeld(end.id, { from: DELETION_HELD_FROM, by }),
+                        true,
+                    );
+
+                    const held = { ...end, deletionHeld: { from: DELETION_HELD_FROM, by } };
+                    assert.deepEqual(await port.listFor(['sub-held']), [held]);
+                    assert.deepEqual(await port.listEndsOfTenant('tenant-held'), [held]);
+                    assert.deepEqual(await port.listDeletingAfter('2027-01-30'), [held, other]);
+                });
+            }
+
+            test('the first finding stays, whatever a later run finds', async (t) => {
+                const ends = await twoEnds(t);
+                if (!ends) return;
+                const { port, end } = ends;
+                assert.equal(await port.recordDeletionHeld(end.id, PILOT), true);
+
+                assert.equal(await port.recordDeletionHeld(end.id, SUSPENDED_LATER), false);
+
+                const [kept] = await port.listFor(['sub-held']);
+                assert.deepEqual(kept?.deletionHeld, PILOT);
+            });
+
+            test('of several runs that find a hold at once, exactly one keeps it', async (t) => {
+                const ends = await twoEnds(t);
+                if (!ends) return;
+                const { port, end } = ends;
+                // One connection per racer first, as for the end's race above.
+                await Promise.all([1, 2, 3].map(() => port.listFor(['sub-held'])));
+                const findings = [PILOT, SUSPENDED_LATER, { ...PILOT, from: new Date(0) }];
+
+                const kept = await Promise.all(
+                    findings.map((found) => port.recordDeletionHeld(end.id, found)),
+                );
+
+                assert.equal(kept.filter((written) => written).length, 1);
+                const [read] = await port.listFor(['sub-held']);
+                assert.deepEqual(read?.deletionHeld, findings[kept.indexOf(true)]);
+            });
+
+            test('nothing is kept for an end nobody recorded', async (t) => {
+                const ends = await twoEnds(t);
+                if (!ends) return;
+                assert.equal(await ends.port.recordDeletionHeld('no-such-end', PILOT), false);
+            });
+
+            test('an end lifted since decides no deletion, and one lifted later keeps what was found', async (t) => {
+                const ends = await twoEnds(t);
+                if (!ends) return;
+                const { port, end, other } = ends;
+                const cameBack = new Date('2027-02-02T09:00:00.000Z');
+                assert.equal(await port.recordDeletionHeld(end.id, PILOT), true);
+                assert.equal(await port.lift('sub-held', cameBack), true);
+                assert.equal(await port.lift('sub-other', cameBack), true);
+
+                assert.equal(await port.recordDeletionHeld(other.id, PILOT), false);
+
+                assert.deepEqual(await port.listEndsOfTenant('tenant-held'), [
+                    { ...end, liftedAt: cameBack, deletionHeld: PILOT },
+                ]);
+                assert.deepEqual(await port.listEndsOfTenant('tenant-other'), [
+                    { ...other, liftedAt: cameBack },
+                ]);
+            });
+
+            test('it is kept with the transaction that wrote it, or not at all', async (t) => {
+                const ends = await twoEnds(t);
+                if (!ends) return;
+                const { port, end } = ends;
+                await rolledBack(async (tx) => {
+                    assert.equal(await port.recordDeletionHeld(end.id, PILOT, tx), true);
+                });
+                assert.deepEqual(await port.listFor(['sub-held']), [end]);
+
+                await harness.adapter.transactionRunner.run(async (tx) => {
+                    assert.equal(await port.recordDeletionHeld(end.id, PILOT, tx), true);
+                });
+                assert.deepEqual(await port.listFor(['sub-held']), [
+                    { ...end, deletionHeld: PILOT },
+                ]);
+            });
+
+            // @requirement SC-COMP-025
+            test('it is read by the transaction that wrote it, and not beside it', async (t) => {
+                if (!harness.adapter.capabilities.transactions) {
+                    t.skip('adapter declares no transaction capability');
+                    return;
+                }
+                const ends = await twoEnds(t);
+                if (!ends) return;
+                const { port, end } = ends;
+
+                const { onIt, beside } = await harness.adapter.transactionRunner.run(async (tx) => {
+                    await port.recordDeletionHeld(end.id, PILOT, tx);
+                    return {
+                        onIt: await port.listFor(['sub-held'], tx),
+                        beside: await port.listFor(['sub-held']),
+                    };
+                });
+
+                assert.deepEqual(onIt, [{ ...end, deletionHeld: PILOT }]);
+                assert.deepEqual(beside, [end]);
+            });
+
+            for (const [what, held] of REFUSED_HOLDS) {
+                test(`${what} is refused, and the end stays as it was`, async (t) => {
+                    const ends = await twoEnds(t);
+                    if (!ends) return;
+                    const { port, end } = ends;
+
+                    await assert.rejects(port.recordDeletionHeld(end.id, held));
+
+                    assert.deepEqual(await port.listFor(['sub-held']), [end]);
+                });
+            }
+        });
+
         describe('the ends whose deletion day is after a day', () => {
             const DAY = '2027-01-31';
             const RUN = 'job:platform:subscription-ends';
@@ -16024,6 +16209,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     ...endDeletedOn('tenant-a', 'sub-d', '2027-02-01'),
                     id: recorded.id,
                     liftedAt: null,
+                    deletionHeld: null,
                 });
             });
 
@@ -16879,6 +17065,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     deletesOn: '2027-01-31',
                     exportOfferedFrom: EXPORT_OFFERED_FROM,
                     exportBlockedBySuspension: true,
+                    heldPastDay: null,
                     keep: [KEPT_CONTRACTS, KEPT_RECEIPTS],
                     commercialBefore: null,
                     commercialAfter: null,
@@ -16923,6 +17110,33 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 );
                 assert.deepEqual(nothingKept?.keep, [], 'another tenant is another record');
             });
+
+            for (const by of HELD_BY_EACH_AND_ALL) {
+                test(`carries that it was held past its day by ${by.join(' and ')}, as it was found`, async (t) => {
+                    const store = await aDeletionStore(t);
+                    if (!store) return;
+                    const { deletions, subscriberId, deletionOf } = store;
+                    const heldPastDay = { from: deletionMinute(-90), by };
+
+                    const begun = await deletions.begin(deletionOf({ heldPastDay }));
+
+                    assert.deepEqual(begun?.heldPastDay, heldPastDay);
+                    assert.deepEqual(await deletions.findForTenants(['tenant-deleted']), [begun]);
+                    assert.deepEqual(await deletions.findForSubscriber(subscriberId), [begun]);
+                });
+            }
+
+            for (const [what, heldPastDay] of REFUSED_HOLDS) {
+                test(`with ${what} for what held it past its day is refused, and nothing begins`, async (t) => {
+                    const store = await aDeletionStore(t);
+                    if (!store) return;
+                    const { deletions, deletionOf } = store;
+
+                    await assert.rejects(deletions.begin(deletionOf({ heldPastDay })));
+
+                    assert.deepEqual(await deletions.findForTenants(['tenant-deleted']), []);
+                });
+            }
 
             test('of several runs beginning one tenant at once, exactly one writes', async (t) => {
                 const store = await aDeletionStore(t);
@@ -21017,6 +21231,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     tenantId: 'tenant-by-id-a',
                     plan: 'BY_ID',
                     planVersionId,
+                    isPilot: true,
                 });
                 const b = await seed.createSubscription({
                     tenantId: 'tenant-by-id-b',
@@ -21045,6 +21260,15 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 assert.ok(
                     read.every((row) => row.subscription.planVersion?.id === planVersionId),
                     'each read with the version it is on',
+                );
+                assert.deepEqual(
+                    read
+                        .map((row) => [row.subscription.id, row.subscription.isPilot] as const)
+                        .sort(([one], [other]) => (String(one) < String(other) ? -1 : 1)),
+                    [[a.subscriptionId, true] as const, [b.subscriptionId, false] as const].sort(
+                        ([one], [other]) => (one < other ? -1 : 1),
+                    ),
+                    'each read as the pilot it is or is not',
                 );
                 assert.deepEqual(await usage.listByIds([]), []);
             });

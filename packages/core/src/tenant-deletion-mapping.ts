@@ -5,6 +5,7 @@
 
 import { oneOf } from './closed-value.js';
 import { dayOf } from './column-day.js';
+import { heldPastDayOf } from './held-past-day-columns.js';
 import type {
     CommercialRecordCounts,
     TenantCount,
@@ -64,6 +65,8 @@ export interface CanonicalTenantDeletionRow {
     deletesOn: unknown;
     exportOfferedFrom: Date;
     exportBlockedBySuspension: boolean;
+    heldFrom: Date | null;
+    heldBy: readonly string[] | null;
     commercialBefore: unknown;
     commercialAfter: unknown;
     startedAt: Date;
@@ -156,6 +159,7 @@ export function toTenantDeletionRecord(row: CanonicalTenantDeletionRow): TenantD
         deletesOn: dayOf(row.deletesOn, where('deletesOn')),
         exportOfferedFrom: row.exportOfferedFrom,
         exportBlockedBySuspension: row.exportBlockedBySuspension,
+        heldPastDay: heldPastDayOf(row.heldFrom, row.heldBy, where('heldBy')),
         keep: counts
             .filter((count) => count.kind === 'kept')
             .map((count) => ({

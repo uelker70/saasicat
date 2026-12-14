@@ -17,6 +17,7 @@ import type {
     NewTenantDeletionRecord,
     TenantCount,
     TenantDeletionFailure,
+    TenantDeletionHeldPastDay,
     TenantDeletionRecord,
     TenantDeletionRecordHalt,
     TenantDeletionRecordPort,
@@ -102,6 +103,7 @@ import type {
 } from '@saasicat/core';
 import {
     ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
+    PLATFORM_DELETION_HOLDS,
     contactHeldBy,
     forgottenCustomersOf,
     shrinkForgottenColumn,
@@ -1209,8 +1211,10 @@ export class FakeTenantAccessHoldRepository implements TenantAccessHoldPort {
  * In-memory `SubscriptionEndPort` for tests: at most one end and one
  * announcement of a subscription not lifted, and none twice for one moment, as
  * the unique keys hold them in the database, and every download of the export,
- * as no key refuses one. Starts empty. A row a test pushes without `liftedAt`
- * stands, as one written before the column was.
+ * as no key refuses one. What held a deletion past its day is kept once, and
+ * refused where the checks of the table refuse it. Starts empty. A row a test
+ * pushes without `liftedAt` or `deletionHeld` stands and was held by nothing,
+ * as one written before the columns were.
  */
 export class FakeSubscriptionEndRepository implements SubscriptionEndPort {
     readonly ends: SubscriptionEnd[] = [];
@@ -1220,7 +1224,12 @@ export class FakeSubscriptionEndRepository implements SubscriptionEndPort {
 
     async record(end: NewSubscriptionEnd): Promise<SubscriptionEnd | null> {
         if (keptAlready(this.ends, end)) return null;
-        const recorded: SubscriptionEnd = { ...end, id: `end-${this.nextId++}`, liftedAt: null };
+        const recorded: SubscriptionEnd = {
+            ...end,
+            id: `end-${this.nextId++}`,
+            liftedAt: null,
+            deletionHeld: null,
+        };
         this.ends.push(recorded);
         return { ...recorded };
     }
@@ -1281,6 +1290,18 @@ export class FakeSubscriptionEndRepository implements SubscriptionEndPort {
         end.liftedAt = liftedAt;
         const announced = this.announcements.find(ofIt);
         if (announced) announced.liftedAt = liftedAt;
+        return true;
+    }
+
+    async recordDeletionHeld(
+        endId: string,
+        held: TenantDeletionHeldPastDay,
+        _tx?: TransactionContext,
+    ): Promise<boolean> {
+        const end = this.ends.find((candidate) => candidate.id === endId && standing(candidate));
+        if (!end || end.deletionHeld) return false;
+        refuseAHoldTheDatabaseWould('subscription_ends', held);
+        end.deletionHeld = structuredClone(held);
         return true;
     }
 
@@ -1345,6 +1366,17 @@ export class FakeSubscriptionEndRepository implements SubscriptionEndPort {
             const download = this.downloads.find((candidate) => candidate.id === id);
             if (download) Object.assign(download, { downloadedBy, downloadedByUserId });
         }
+    }
+}
+
+/** Throws where the checks of `table` refuse `held` as what held a deletion past its day. */
+function refuseAHoldTheDatabaseWould(table: string, held: TenantDeletionHeldPastDay): void {
+    const known = held.by.every((hold) => PLATFORM_DELETION_HOLDS.includes(hold));
+    if (held.by.length === 0 || !known) {
+        throw new Error(
+            `${table}: what held a deletion past its day names at least one hold, and only ` +
+                `${PLATFORM_DELETION_HOLDS.join(' or ')}.`,
+        );
     }
 }
 
@@ -1644,8 +1676,11 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
 
     async begin(record: NewTenantDeletionRecord): Promise<TenantDeletionRecord | null> {
         if (this.deletions.some((row) => row.tenantId === record.tenantId)) return null;
+        const heldPastDay = structuredClone(record.heldPastDay ?? null);
+        if (heldPastDay) refuseAHoldTheDatabaseWould('subscriber_tenant_deletions', heldPastDay);
         const row: MutableDeletion = {
             ...structuredClone(record),
+            heldPastDay,
             id: `deletion-${this.nextId++}`,
             stores: record.stores.map(({ store, position }) => ({
                 store,

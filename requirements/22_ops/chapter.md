@@ -345,6 +345,12 @@ _Tested by:_
         - the one halt a deletion keeps goes in ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
+    - what held a deletion past its day is kept with its end, and then with its record
+        - a database from before ends up with the schema the fragments declare, twice
+        - a row from before was held by nothing, and a second run leaves one held since as it was
+        - ${table}: an application that knows no hold goes on writing ${ground}
+        - ${table}: ${what} is refused ${ground}
+        - an installation without ${missing.table} still gains the columns on ${present.table}
     - a notice keeps how many it went to
         - a database from before ends up with the schema the fragments declare, twice
         - a notice delivered before counts its recipients, and one not delivered counts none
@@ -620,6 +626,12 @@ _Tested by:_
         - the one halt a deletion keeps goes in ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
+    - what held a deletion past its day is kept with its end, and then with its record
+        - a database from before ends up with the schema the fragments declare, twice
+        - a row from before was held by nothing, and a second run leaves one held since as it was
+        - ${table}: an application that knows no hold goes on writing ${ground}
+        - ${table}: ${what} is refused ${ground}
+        - an installation without ${missing.table} still gains the columns on ${present.table}
     - a notice keeps how many it went to
         - a database from before ends up with the schema the fragments declare, twice
         - a notice delivered before counts its recipients, and one not delivered counts none

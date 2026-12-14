@@ -1346,6 +1346,8 @@ _Tested by:_
     - an end read back from a store
         - takes its day from Prisma's date at midnight UTC and from Drizzle's text alike
         - says whether, and when, a new subscription lifted it
+        - says what held its deletion past the day, or that nothing did
+        - refuses half of what held its deletion, and a hold the platform does not keep
         - refuses a column that holds no day, naming it
 - `packages/nest/tests/a-setting-comes-from-the-file.test.js`
     - the value the code runs on is the value in the file

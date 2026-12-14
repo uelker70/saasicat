@@ -128,15 +128,24 @@ export function operatorDeletionCategoryRefusal(
 }
 
 /**
+ * A name as a page shows it: no space around it, every run of spaces inside it
+ * — a tab and a no-break space among them — as one, and an accent composed one
+ * way.
+ */
+function nameAsShown(name: string): string {
+    return name.trim().split(/\s+/).join(' ').normalize('NFC');
+}
+
+/**
  * Whether `typed` is the name of the tenant to delete (`SC-ADM-019`): compared
- * without the spaces around either, and with an accent read alike however the
- * keyboard or the record composes it, but otherwise exactly — `Acme` and
- * `ACME` are two tenants, and the name is typed to prove which one is meant. A
- * name of nothing proves nothing, so it never matches.
+ * as a page shows either, so that a name copied from there is taken whatever
+ * spaces or composed accents the record keeps, but otherwise exactly — `Acme`
+ * and `ACME` are two tenants, and the name is typed to prove which one is
+ * meant. A name of nothing proves nothing, so it never matches.
  */
 export function typedNameMatches(typed: string, name: string): boolean {
-    const given = typed.trim().normalize('NFC');
-    return given !== '' && given === name.trim().normalize('NFC');
+    const given = nameAsShown(typed);
+    return given !== '' && given === nameAsShown(name);
 }
 
 /** The counts of a deletion its commercial record is held against. */

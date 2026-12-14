@@ -11684,6 +11684,8 @@ _Tested by:_
     - an end read back from a store
         - takes its day from Prisma's date at midnight UTC and from Drizzle's text alike
         - says whether, and when, a new subscription lifted it
+        - says what held its deletion past the day, or that nothing did
+        - refuses half of what held its deletion, and a hold the platform does not keep
         - refuses a column that holds no day, naming it
 - `packages/nest/tests/a-setting-comes-from-the-file.test.js`
     - the value the code runs on is the value in the file
@@ -31083,6 +31085,7 @@ _Tested by:_
         - has its stores in their order, each with its own counts, and the kept lines apart
         - reads a day kept as text as the same day
         - a failure written is read back as it was
+        - what held it past its day is read back as it was found, or as nothing
         - the one halt a record keeps is read back as it was
         - the count rows to write say what each is
         - refuses a value the platform never writes, naming its row
@@ -31109,6 +31112,10 @@ _Tested by:_
         - lift every reason still open but the deletion’s own, as the run, once the deletion closes
         - keep the operator’s lift of a suspension that lands while the deletion closes, as the
           operator’s
+- `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
+    - the fake store of deletions keeps what held one past its day
+        - as it was found, and nothing where nothing is given
+        - refuses ${what}, and begins nothing
 - `packages/nest/tests/a-tenant-takes-its-export-before-its-deletion.test.js`
     - an export whose deletion begins while it is produced is not handed out
         - a deletion ${closed ? 'closed' : 'under way'} by the time the file arrives: refused,
@@ -31302,6 +31309,9 @@ _Source:_ #339 (decided 2026-11-24)
 
 _Tested by:_
 
+- `packages/core/tests/an-ended-subscription-is-deleted-on-a-fixed-day.test.js`
+    - an end read back from a store
+        - says what held its deletion past the day, or that nothing did
 - `packages/core/tests/where-a-tenants-deletion-stands.test.js`
     - the platform holds the deletion of a pilot and of a suspended tenant itself
         - ${name}: scheduled until its day, with what would hold it
@@ -31309,6 +31319,11 @@ _Tested by:_
         - ${name}: a deletion that has begun goes on
         - ${name}: the platform's own holds are named alone
         - neither a pilot nor suspended, the platform holds nothing
+- `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
+    - the fake store of ends keeps what held a deletion
+        - once: the first finding stays
+        - for no end nobody recorded, and none that is lifted
+        - refuses ${what}
 
 <!-- END proof -->
 
@@ -32544,6 +32559,12 @@ _Tested by:_
         - the one halt a deletion keeps goes in ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
+    - what held a deletion past its day is kept with its end, and then with its record
+        - a database from before ends up with the schema the fragments declare, twice
+        - a row from before was held by nothing, and a second run leaves one held since as it was
+        - ${table}: an application that knows no hold goes on writing ${ground}
+        - ${table}: ${what} is refused ${ground}
+        - an installation without ${missing.table} still gains the columns on ${present.table}
     - a notice keeps how many it went to
         - a database from before ends up with the schema the fragments declare, twice
         - a notice delivered before counts its recipients, and one not delivered counts none
@@ -32819,6 +32840,12 @@ _Tested by:_
         - the one halt a deletion keeps goes in ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
+    - what held a deletion past its day is kept with its end, and then with its record
+        - a database from before ends up with the schema the fragments declare, twice
+        - a row from before was held by nothing, and a second run leaves one held since as it was
+        - ${table}: an application that knows no hold goes on writing ${ground}
+        - ${table}: ${what} is refused ${ground}
+        - an installation without ${missing.table} still gains the columns on ${present.table}
     - a notice keeps how many it went to
         - a database from before ends up with the schema the fragments declare, twice
         - a notice delivered before counts its recipients, and one not delivered counts none

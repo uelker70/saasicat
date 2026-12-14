@@ -207,6 +207,18 @@ describe('the operator types the name of the tenant to delete', () => {
             tenant: DECOMPOSED,
             matches: true,
         },
+        {
+            name: 'copied from the page, which shows two spaces inside it as one',
+            typed: 'Auto Haus Nord',
+            tenant: 'Auto  Haus\u00a0Nord',
+            matches: true,
+        },
+        {
+            name: 'with a tab and more spaces inside it than the record keeps',
+            typed: 'Auto\t Haus \u00a0 Nord',
+            tenant: 'Auto Haus Nord',
+            matches: true,
+        },
         { name: 'in other capitals', typed: 'ACME', tenant: 'Acme', matches: false },
         { name: 'only in part', typed: 'Acm', tenant: 'Acme', matches: false },
         { name: 'without its accent', typed: 'Muller', tenant: 'Müller', matches: false },

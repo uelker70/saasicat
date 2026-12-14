@@ -390,6 +390,11 @@ export interface TenantDeletionRecord {
      */
     readonly exportBlockedBySuspension: boolean;
     /**
+     * What held the deletion past its day before it began, as the run first
+     * found it on or after that day; null where nothing did.
+     */
+    readonly heldPastDay: TenantDeletionHeldPastDay | null;
+    /**
      * What the tenant was told to keep itself, as the deletion began, by
      * category, the keys compared character by character rather than by a
      * database's collation: the record keeps no order of the application's.
@@ -429,5 +434,7 @@ export type NewTenantDeletionRecord = Pick<
     | 'keep'
     | 'startedAt'
 > & {
+    /** What held the deletion past its day; left out where nothing did. */
+    readonly heldPastDay?: TenantDeletionHeldPastDay | null;
     readonly stores: readonly { readonly store: string; readonly position: number }[];
 };

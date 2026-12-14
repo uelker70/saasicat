@@ -15,6 +15,7 @@ import {
     columnsOfPeriodOpened,
     columnsPutBack,
     NO_SCHEDULED_CHANGE,
+    PLATFORM_DELETION_HOLDS,
     specialTermsOf,
     formatCustomerNumber,
     formatInvoiceNumber,
@@ -249,6 +250,15 @@ export function createMemoryHarness() {
     const uncommittedSubscriptionWrites = new Map();
     const uncommittedRows = new Map();
     let transactionCounter = 0;
+
+    /** Refuses what `table`'s checks refuse of what held a deletion past its day. */
+    function refuseAHoldTheDatabaseWould(table, held) {
+        if (held === null) return;
+        const known = held.by.every((hold) => PLATFORM_DELETION_HOLDS.includes(hold));
+        if (held.by.length === 0 || !known) {
+            throw new Error(`${table}: a hold is a moment with at least one of the platform's own`);
+        }
+    }
 
     /** Adds `row` to `rows`, for `tx` alone until it commits where one is given. */
     function insertOn(rows, row, tx) {
@@ -2347,7 +2357,12 @@ export function createMemoryHarness() {
     const subscriptionEnds = {
         async record(end) {
             if (keptAlready(state.subscriptionEnds, end)) return null;
-            const row = { id: nextId('end'), ...structuredClone(end), liftedAt: null };
+            const row = {
+                id: nextId('end'),
+                ...structuredClone(end),
+                liftedAt: null,
+                deletionHeld: null,
+            };
             state.subscriptionEnds.push(row);
             return structuredClone(row);
         },
@@ -2404,6 +2419,15 @@ export function createMemoryHarness() {
             changeOn(end, { liftedAt: new Date(liftedAt) }, tx);
             const announced = state.subscriptionEndAnnouncements.find(standing);
             if (announced) announced.liftedAt = new Date(liftedAt);
+            return true;
+        },
+        async recordDeletionHeld(endId, held, tx) {
+            const end = state.subscriptionEnds.find(
+                (row) => row.id === endId && row.liftedAt === null && row.deletionHeld === null,
+            );
+            if (!end) return false;
+            refuseAHoldTheDatabaseWould('subscription_ends', held);
+            changeOn(end, { deletionHeld: structuredClone(held) }, tx);
             return true;
         },
         async recordExportDownload(download) {
@@ -2745,6 +2769,7 @@ export function createMemoryHarness() {
             const row = {
                 id: nextId('deletion'),
                 ...structuredClone(record),
+                heldPastDay: structuredClone(record.heldPastDay ?? null),
                 stores: record.stores.map(({ store, position }) => ({
                     store,
                     position,
@@ -2760,6 +2785,7 @@ export function createMemoryHarness() {
                 halt: null,
                 closedAt: null,
             };
+            refuseAHoldTheDatabaseWould('subscriber_tenant_deletions', row.heldPastDay);
             refuseARowForAJoinedSubscriber('subscriber_tenant_deletions', row.subscriberId);
             state.tenantDeletions.push(row);
             return deletionRecordOf(row);

@@ -45,6 +45,8 @@ const ROW = {
     deletesOn: new Date('2027-01-31T00:00:00.000Z'),
     exportOfferedFrom: OFFERED,
     exportBlockedBySuspension: false,
+    heldFrom: null,
+    heldBy: [],
     commercialBefore: null,
     commercialAfter: null,
     startedAt: STARTED,

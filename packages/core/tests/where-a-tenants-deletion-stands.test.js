@@ -59,6 +59,7 @@ function record(overrides = {}) {
         deletesOn: DELETES_ON,
         exportOfferedFrom: new Date('2026-10-31T12:00:00.000Z'),
         exportBlockedBySuspension: false,
+        heldPastDay: null,
         keep: [],
         commercialBefore: COMMERCIAL,
         commercialAfter: null,

@@ -29,8 +29,9 @@
 // each store, and lets it go when it stops. A claim older than its lease counts
 // as abandoned, so a run that died does not hold the deletion for ever.
 //
-// `halt` is text holding a closed set, checked in sql/constraints.postgres.sql
-// together with the counts and the kinds of a count.
+// `halt` and `heldBy` are text holding closed sets, checked in
+// sql/constraints.postgres.sql together with the counts and the kinds of a
+// count.
 //
 // Required wherever tenants are served, together with fragments 28 to 32: the
 // platform refuses to start without a place to record each deletion, since a
@@ -51,6 +52,11 @@ model SubscriberTenantDeletion {
     // Whether a suspension held at some moment between the end and the
     // beginning, keeping the export from being taken then.
     exportBlockedBySuspension Boolean
+    // When the run first found the platform holding the deletion on its day or
+    // after it, and by what: pilot, suspended — as the end kept it until the
+    // deletion began. Null and empty where nothing held it past its day.
+    heldFrom                  DateTime?
+    heldBy                    String[]  @default([])
     // The commercial record of the subscriber, counted before the first store
     // erased and as the deletion closed: { subscriber, contracts, charges,
     // invoices, payments, credits }.

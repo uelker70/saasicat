@@ -86,13 +86,21 @@ export class TransactionalHolds extends FakeTenantAccessHoldRepository {
     }
 }
 
-/** Ends that a failed transaction takes back where they were lifted, or their actors replaced, in it. */
+/**
+ * Ends that a failed transaction takes back where they were lifted, what held
+ * them was recorded, or their actors were replaced, in it.
+ */
 class TransactionalEnds extends FakeSubscriptionEndRepository {
     async lift(subscriptionId, liftedAt, tx) {
         const ofIt = (row) => row.subscriptionId === subscriptionId;
         keepFieldsForUndo(tx, this.ends, ofIt, ['liftedAt']);
         keepFieldsForUndo(tx, this.announcements, ofIt, ['liftedAt']);
         return super.lift(subscriptionId, liftedAt);
+    }
+
+    async recordDeletionHeld(endId, held, tx) {
+        keepFieldsForUndo(tx, this.ends, (row) => row.id === endId, ['deletionHeld']);
+        return super.recordDeletionHeld(endId, held);
     }
 
     async replaceActors(replacements, tx) {

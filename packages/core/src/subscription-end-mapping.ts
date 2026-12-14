@@ -3,6 +3,7 @@
 // gives.
 
 import { dayOf } from './column-day.js';
+import { heldPastDayOf } from './held-past-day-columns.js';
 import type {
     SubscriptionEnd,
     SubscriptionEndAnnouncement,
@@ -14,8 +15,10 @@ import type {
  * `Date` at midnight UTC from Prisma's `@db.Date`, the text itself from
  * Drizzle's `date` in string mode.
  */
-export type CanonicalSubscriptionEndRow = Omit<SubscriptionEnd, 'deletesOn'> & {
+export type CanonicalSubscriptionEndRow = Omit<SubscriptionEnd, 'deletesOn' | 'deletionHeld'> & {
     deletesOn: unknown;
+    deletionHeldFrom: Date | null;
+    deletionHeldBy: readonly string[] | null;
 };
 
 /** Reads a row back as an end, naming each column rather than spreading the row. */
@@ -33,6 +36,11 @@ export function toSubscriptionEnd(row: CanonicalSubscriptionEndRow): Subscriptio
         recordedAt: row.recordedAt,
         recordedBy: row.recordedBy,
         liftedAt: row.liftedAt,
+        deletionHeld: heldPastDayOf(row.deletionHeldFrom, row.deletionHeldBy, {
+            table: 'subscription_ends',
+            column: 'deletionHeldBy',
+            id: row.id,
+        }),
     };
 }
 

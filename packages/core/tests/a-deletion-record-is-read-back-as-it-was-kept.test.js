@@ -32,6 +32,8 @@ const ROW = {
     deletesOn: new Date('2027-01-31T00:00:00.000Z'),
     exportOfferedFrom: new Date('2027-01-01T00:05:00.456Z'),
     exportBlockedBySuspension: true,
+    heldFrom: null,
+    heldBy: [],
     commercialBefore: COMMERCIAL,
     commercialAfter: null,
     startedAt: STARTED,
@@ -115,6 +117,16 @@ describe('a deletion record read back', () => {
         );
     });
 
+    test('what held it past its day is read back as it was found, or as nothing', () => {
+        const found = new Date('2027-01-30T23:15:00.000Z');
+        assert.equal(toTenantDeletionRecord(ROW).heldPastDay, null);
+        assert.deepEqual(
+            toTenantDeletionRecord({ ...ROW, heldFrom: found, heldBy: ['pilot', 'suspended'] })
+                .heldPastDay,
+            { from: found, by: ['pilot', 'suspended'] },
+        );
+    });
+
     test('the one halt a record keeps is read back as it was', () => {
         assert.equal(
             toTenantDeletionRecord({ ...ROW, halt: 'commercial-record-lost' }).halt,
@@ -170,6 +182,13 @@ describe('a deletion record read back', () => {
             /lastFailure/,
         ],
         ['a day that is none', { deletesOn: 'soon' }, /deletesOn/],
+        ['a hold past its day without its moment', { heldBy: ['pilot'] }, /half of what held/],
+        ['the moment of a hold without the hold', { heldFrom: STARTED }, /half of what held/],
+        [
+            'a hold past its day that is not one of the platform',
+            { heldFrom: STARTED, heldBy: ['no-subscriber'] },
+            /heldBy 'no-subscriber'/,
+        ],
         [
             'kept words without English',
             { counts: [{ ...ROW.counts[3], labels: { de: 'Belege' } }] },

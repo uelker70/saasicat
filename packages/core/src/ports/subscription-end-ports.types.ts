@@ -11,6 +11,7 @@ import type {
     SubscriptionEndAnnouncement,
     TenantExportDownload,
 } from '../subscription-end.types.js';
+import type { TenantDeletionHeldPastDay } from '../tenant-deletion.types.js';
 import type { TenantDataExport } from '../tenant-data-export.types.js';
 import type { CalendarDay } from '../zoned-day.js';
 import type { TransactionContext } from './core-ports.types.js';
@@ -82,6 +83,18 @@ export interface SubscriptionEndPort {
      * subscription stands, and changes nothing then.
      */
     lift(subscriptionId: string, liftedAt: Date, tx?: TransactionContext): Promise<boolean>;
+    /**
+     * Records on the end `endId` what held its tenant's deletion on its day or
+     * after it (`SC-PRIV-030`), in the caller's transaction where one is given.
+     * Returns false, and changes nothing, where one is recorded already — the
+     * first one found stays —, where the end is lifted and so decides no
+     * deletion any more, and where there is no such end.
+     */
+    recordDeletionHeld(
+        endId: string,
+        held: TenantDeletionHeldPastDay,
+        tx?: TransactionContext,
+    ): Promise<boolean>;
     /**
      * Records `download` and returns it as stored — the id is the adapter's to
      * assign. Never merged with an earlier download of the same subscription.
