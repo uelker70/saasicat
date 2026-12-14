@@ -17,6 +17,7 @@ import type {
     OperatorDeletionCategory,
     TenantCount,
     TenantDeletionFailure,
+    TenantDeletionHeldPastDay,
     TenantKeepLine,
 } from './tenant-deletion.types.js';
 
@@ -34,6 +35,9 @@ export type AdminTenantDeletionStatus = MomentsAsText<TenantDeletionStatus>;
 
 /** The last failure a deletion met (`TenantDeletionFailure`), its moment as ISO 8601 text. */
 export type AdminTenantDeletionFailure = MomentsAsText<TenantDeletionFailure>;
+
+/** What held a deletion past its day (`TenantDeletionHeldPastDay`), its moment as ISO 8601 text. */
+export type AdminTenantDeletionHeldPastDay = MomentsAsText<TenantDeletionHeldPastDay>;
 
 /** One store's part in a deletion. */
 export interface AdminTenantDeletionStore {
@@ -127,6 +131,12 @@ interface TenantDeletionPreviewed {
      * a pilot or a suspension among them refuses the operator nothing.
      */
     heldBy: readonly TenantDeletionHeldBeforeBeginning[];
+    /**
+     * What a run first found to hold the deletion on its day or after it, and
+     * since when, as the record will carry it; `null` before the day and where
+     * no run has found a hold. It need not be what holds it now (`heldBy`).
+     */
+    heldPastDay: AdminTenantDeletionHeldPastDay | null;
     /** ISO 8601: since when the tenant is offered its export; `null` where no end decides a deletion. */
     exportOfferedFrom: string | null;
     /** Whether a suspension kept the export from being taken at some moment since the end. */

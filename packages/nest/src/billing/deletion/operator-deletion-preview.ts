@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 
 import {
     OPERATOR_DELETION_CATEGORIES,
+    PLATFORM_DELETION_HOLDS,
     TENANT_ACCESS_ERROR_CODES,
     TENANT_DELETION_ERROR_CODES,
     actorRoleOf,
@@ -30,6 +31,7 @@ import {
     type SubscriptionContractRecord,
     type TenantAccessHold,
     type TenantDeletionErrorCode,
+    type TenantDeletionHeldPastDay,
     type TenantExportDownload,
     type TenantKeepLine,
 } from '@saasicat/core';
@@ -80,15 +82,17 @@ export interface At {
 
 /** What `found` shows of the tenant, whether or not it can be deleted. */
 function shownOf(
-    { tenant, reasons, deciding, downloads, ...found }: Found,
+    { tenant, reasons, deciding, downloads, ...asked }: Found,
     at: At,
 ): Omit<AdminTenantDeletionPreviewRefused, 'refusal'> {
     const end = deciding?.end ?? null;
+    const found = end?.deletionHeld ?? null;
     return {
         tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name },
         deletesOn: end?.deletesOn ?? null,
         dayHasCome: end !== null && deletionDayHasCome(end, dayInZone(at.now, at.timeZone)),
-        heldBy: deletionHeldBy(holdInputsOf({ reasons, ...found })),
+        heldBy: deletionHeldBy(holdInputsOf({ reasons, ...asked })),
+        heldPastDay: found && { from: found.from.toISOString(), by: found.by },
         exportOfferedFrom: end?.recordedAt.toISOString() ?? null,
         exportBlockedBySuspension: end !== null && suspendedBetween(reasons, end.endsAt, at.now),
         downloads: downloads.map((download) => ({
@@ -140,6 +144,23 @@ export function previewOf(
         ),
     };
     return { ...shown, digest: digestOf(shown, found) };
+}
+
+/**
+ * What held the deletion of `confirmed` past its day, as the operator found it
+ * by confirming at `now`: the holds of the platform they were shown. Null before
+ * the day, and where nobody can tell whether the subscription is a pilot and
+ * nothing else holds it, since no hold was found then (`SC-ADM-061`).
+ */
+export function heldPastDayAt(
+    confirmed: AdminTenantDeletionPreviewAllowed,
+    now: Date,
+): TenantDeletionHeldPastDay | null {
+    if (!confirmed.dayHasCome) return null;
+    const by = PLATFORM_DELETION_HOLDS.filter((hold) =>
+        confirmed.heldBy.some(({ reason }) => reason === hold),
+    );
+    return by.length > 0 ? { from: now, by } : null;
 }
 
 /**

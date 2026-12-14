@@ -33,9 +33,10 @@
 //
 // A deletion begins in one transaction (`beginDeletion`): its record and the
 // `deleting` reason, which stops everybody of the tenant, the operator acting
-// as it included, from then on. The operator may begin it in the same way
-// before its day (`TenantOperatorDeletionService`); the run then goes on with it
-// as with one of its own. Every store counts what it holds before the first one
+// as it included, from then on. The operator may begin it in the same way,
+// before its day or while the platform holds it
+// (`TenantOperatorDeletionService`); the run then goes on with it as with one of
+// its own. Every store counts what it holds before the first one
 // erases, and those counts stand: a store counted again after it erased would
 // count nothing. After every store that erases, the run counts the subscriber's
 // commercial record again (`SC-PRIV-011`): a store that took any of it along
@@ -492,9 +493,10 @@ export class TenantDeletionService implements OnModuleInit {
             pilot: await this.pilotInRound(end, round),
             suspended: due.suspended,
         });
-        // A missing subscriber is among the reasons that hold; named again
+        // A missing subscriber is among the reasons that hold, so where it is
+        // missing and nothing holds, the deletion has begun since; named again
         // so that the subscriber is known from here on.
-        if (held || !subscriber) return held ?? 'halted';
+        if (held || !subscriber) return held;
         const keep = await whatATenantKeeps(this.keep, end.tenantId, DELETION_STEP_TIMEOUT_MS);
         // Read again last before the transaction that begins the deletion, as
         // close to it as the stores allow: neither the contracts nor the
@@ -523,6 +525,7 @@ export class TenantDeletionService implements OnModuleInit {
                 subscriberId: subscriber.id,
                 keep,
                 now,
+                foundPastDay: null,
                 byOperator: null,
                 recordedBy: TENANT_DELETION_RUN,
             },
@@ -535,7 +538,9 @@ export class TenantDeletionService implements OnModuleInit {
 
     /**
      * What holds the deletion of `end`'s tenant before it begins
-     * (`deletionHeldBy`) comes to: null where nothing does. Otherwise every
+     * (`deletionHeldBy`) comes to: null where nothing does, and where the
+     * operator began it while this run was at other tenants or waited for the
+     * application, since a hold counts only before that. Otherwise every
      * reason is said — an error where somebody has to act for the run to tell
      * or to keep the record, a warning where the reason is somebody's decision —
      * and the holds of the platform it found are kept with the end; `failed`
@@ -555,7 +560,7 @@ export class TenantDeletionService implements OnModuleInit {
             isPilot,
             suspended,
         });
-        if (heldBy.length === 0) return null;
+        if (heldBy.length === 0 || (await this.hasBegun(end.tenantId))) return null;
         const what = [...heldBy.map((held) => held.reason), pilot.why ?? ''].join(' ');
         if (this.heldSaid.shouldSay(`tenant:${end.tenantId}`, what, round.today)) {
             const clauses = heldBy.map((held) => whyItHolds(held, end, found));
@@ -571,6 +576,11 @@ export class TenantDeletionService implements OnModuleInit {
             round.now,
             deletionHeldByThePlatform({ isPilot, suspended }).filter(isPlatformDeletionHold),
         );
+    }
+
+    /** Whether a deletion of `tenantId` has begun, whoever began it. */
+    private async hasBegun(tenantId: string): Promise<boolean> {
+        return (await this.records.findForTenants([tenantId])).length > 0;
     }
 
     /**

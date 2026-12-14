@@ -30,16 +30,19 @@ import {
     LAST_MOMENT,
     NOT_BY_HAND,
     OPERATOR,
-    OPERATOR_TAG,
     REASON,
     SUBSCRIPTION,
     TENANT,
     WEEKS_BEFORE,
     anInstallation,
+    assertRefused,
     confirming,
+    deleteByHand,
     inState,
+    reactivate,
     refusalOf,
     stateOf,
+    suspend,
 } from './helpers/operator-deletion.js';
 import {
     DAY,
@@ -57,37 +60,6 @@ const A_MINUTE_LATER = new Date(WEEKS_BEFORE.getTime() + A_MINUTE);
 const NEXT_RUN = new Date(WEEKS_BEFORE.getTime() + 15 * A_MINUTE);
 const BEGUN = { tenantId: TENANT.id, deletesOn: DELETES_ON };
 const YEAR_START = new Date('2026-01-01T00:00:00.000Z');
-
-const suspend = (tenant, since = WEEKS_BEFORE) =>
-    tenant.holds.record({
-        tenantId: TENANT.id,
-        kind: 'suspended',
-        reference: null,
-        note: 'Chargeback',
-        since,
-        recordedBy: OPERATOR_TAG,
-    });
-
-async function reactivate(tenant, at) {
-    const open = await tenant.holds.listOpen(TENANT.id);
-    const { id } = open.find((hold) => hold.kind === 'suspended');
-    await tenant.holds.lift(id, at, OPERATOR_TAG);
-}
-
-/** Looks and confirms at `at`, with `given` in place of some of what is sent. */
-async function deleteByHand(tenant, { given, at = WEEKS_BEFORE } = {}) {
-    const preview = await tenant.operator.preview(TENANT, at);
-    return tenant.operator.confirm(TENANT, confirming(preview, given), OPERATOR, at);
-}
-
-/** Asserts that `call` is refused with `status` and `code`, and that it wrote nothing. */
-async function assertRefused(tenant, call, status, code) {
-    const before = await stateOf(tenant);
-    const refused = await refusalOf(call());
-    assert.deepEqual([refused.status, refused.body.code], [status, code]);
-    assert.deepEqual(await stateOf(tenant), before, 'a refusal writes nothing');
-    return refused.body;
-}
 
 // @requirement SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor
 // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them

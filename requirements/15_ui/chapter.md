@@ -1541,6 +1541,12 @@ _Tested by:_
           written
         - is refused where a payment came in after the preview, with the preview that counts it
         - is refused where the legal name was corrected after the preview, though no amount moved
+- `packages/nest/tests/an-operator-deletes-a-held-tenant-past-its-day.test.js`
+    - what holds the tenant changes after the operator looked
+        - ${what} ${moment.when}: refused with the preview as it stands, which then begins it
+        - the day came since: what was shown as early is due now, and is confirmed as that
+        - a confirmation that cannot be written begins nothing and audits nothing, and the next one
+          begins it
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - cancelling an invoice
         - previews what the input would write, and that is the second step

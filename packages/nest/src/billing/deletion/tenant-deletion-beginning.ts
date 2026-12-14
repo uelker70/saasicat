@@ -1,9 +1,10 @@
 // The one transaction a tenant's deletion begins in, whoever begins it: the run
-// on its day (`SC-PRIV-022`), or the operator with their own hand
-// (`SC-ADM-020`). It writes the record and the `deleting` reason, which stops
-// everybody of the tenant, the operator acting as it included, from then on;
-// erasing is the run's alone, so that whatever stops a deletion under way finds
-// one way to go on.
+// on its day (`SC-PRIV-022`), or the operator with their own hand, before the
+// day (`SC-ADM-020`) or past it where the platform held it (`SC-ADM-061`). It
+// writes the record and the `deleting` reason, which stops everybody of the
+// tenant, the operator acting as it included, from then on; erasing is the
+// run's alone, so that whatever stops a deletion under way finds one way to go
+// on.
 //
 // It locks the reason the deletion begins on first, as the tenant's return
 // (`SC-CANC-039`) and the operator's suspension (`TenantAccessService.suspend`)
@@ -20,6 +21,7 @@ import type {
     TenantAccessHold,
     TenantAccessHoldPort,
     TenantDeletionByOperator,
+    TenantDeletionHeldPastDay,
     TenantDeletionRecord,
     TenantDeletionRecordPort,
     TenantEraser,
@@ -46,6 +48,12 @@ export interface DeletionToBegin extends DecidingEnd {
     /** What the application said the tenant keeps itself. */
     readonly keep: readonly TenantKeepLine[];
     readonly now: Date;
+    /**
+     * What held it past its day as whoever begins it found it, for the record
+     * where no run has kept a finding with the end; null where they found
+     * nothing, as a run that begins it has.
+     */
+    readonly foundPastDay: TenantDeletionHeldPastDay | null;
     /** The operator's own deletion; null where the run begins it. */
     readonly byOperator: TenantDeletionByOperator | null;
     /** Who holds the tenant back from then on: the run's tag, or a role, never a person. */
@@ -98,7 +106,7 @@ export async function beginDeletion<Held>(
                 deletesOn: end.deletesOn,
                 exportOfferedFrom: end.recordedAt,
                 exportBlockedBySuspension: suspendedBetween(reasons, end.endsAt, now),
-                heldPastDay: standing.deletionHeld,
+                heldPastDay: standing.deletionHeld ?? deletion.foundPastDay,
                 byOperator: deletion.byOperator,
                 keep: deletion.keep,
                 startedAt: now,

@@ -24,6 +24,8 @@ export const SUBSCRIPTION = `subscription-${TENANT.id}`;
 export const WEEKS_BEFORE = new Date('2026-11-10T08:00:00.000Z');
 /** The last moment of 30 November in Berlin: the day before the deletion day. */
 export const LAST_MOMENT = new Date(DAY.getTime() - 1);
+/** The morning of 15 December in Berlin, two weeks after the deletion day. */
+export const WEEKS_AFTER = new Date('2026-12-15T08:00:00.000Z');
 
 /** The operator as a page names who acts, and the tag the platform would write of them. */
 export const OPERATOR = {
@@ -73,6 +75,24 @@ export async function anInstallation({ hasEnded = true, ports = {}, ...options }
     return Object.assign(tenant, { run: run.service, operator: service, operatorSaid: said });
 }
 
+/** Suspends the tenant from `since` on, as the operator does. */
+export const suspend = (tenant, since = WEEKS_BEFORE) =>
+    tenant.holds.record({
+        tenantId: TENANT.id,
+        kind: 'suspended',
+        reference: null,
+        note: 'Chargeback',
+        since,
+        recordedBy: OPERATOR_TAG,
+    });
+
+/** Lifts the tenant's suspension at `at`. */
+export async function reactivate(tenant, at) {
+    const open = await tenant.holds.listOpen(TENANT.id);
+    const { id } = open.find((hold) => hold.kind === 'suspended');
+    await tenant.holds.lift(id, at, OPERATOR_TAG);
+}
+
 /** What the operator sends to confirm `preview`, with `given` in place of some of it. */
 export const confirming = (preview, given = {}) => ({
     previewDigest: preview.digest,
@@ -111,6 +131,21 @@ export async function refusalOf(call) {
     assert.ok(error, `was not refused but answered ${JSON.stringify(value)}`);
     assert.ok(error.response?.code, `was refused with no code: ${error.stack}`);
     return { status: error.getStatus(), body: error.response };
+}
+
+/** Looks and confirms at `at`, with `given` in place of some of what is sent. */
+export async function deleteByHand(tenant, { given, at = WEEKS_BEFORE } = {}) {
+    const preview = await tenant.operator.preview(TENANT, at);
+    return tenant.operator.confirm(TENANT, confirming(preview, given), OPERATOR, at);
+}
+
+/** Asserts that `call` is refused with `status` and `code`, and that it wrote nothing; answers the body. */
+export async function assertRefused(tenant, call, status, code) {
+    const before = await stateOf(tenant);
+    const refused = await refusalOf(call());
+    assert.deepEqual([refused.status, refused.body.code], [status, code]);
+    assert.deepEqual(await stateOf(tenant), before, 'a refusal writes nothing');
+    return refused.body;
 }
 
 /** Links the subscriber of `TENANT` to it no longer. */

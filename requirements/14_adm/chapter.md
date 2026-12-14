@@ -1042,6 +1042,44 @@ _Tested by:_
         - it is one of five kinds of reason
         - refused up to the last moment before the day, taken from its first
         - ${category} holds before the day and after it
+- `packages/nest/tests/an-operator-deletes-a-held-tenant-past-its-day.test.js`
+    - what the operator is shown of a tenant held past its day
+        - ${what}: can be deleted from the first moment of the day, as due or for a legal reason
+        - ${what}: since when a run had found it held, and by what
+        - a pilot before its day has been held by nothing yet
+        - a pilot suspended since: both hold it, and the first finding stays
+        - one nothing holds any more is the run’s: no fingerprint, the application asked nothing,
+          what had held it still said
+    - a held tenant the operator deletes past its day
+        - ${what}: its record says since when a run had found it held and by what, and why the
+          operator let it go on
+        - ${what}: where no run had found it, its record says it was held from the confirmation on
+        - ${what}: the next run erases and closes it while that still holds, and nothing kept names
+          who confirmed it
+        - found held as a pilot, though nobody can tell any more whether it is one: the finding
+          stands
+        - found held as a pilot and suspended by now: the record keeps the finding, the audit log
+          what held it then
+        - what held it past the day of an earlier end is not said of the one that decides
+        - the kind of reason ${category} is taken
+        - a suspended one is closed for everybody from then on, the operator acting as it included
+    - the audit log of a held tenant the operator deletes
+        - ${what}: says once it began who let it go, due on which day, held by what, never the
+          reason
+        - before its day a pilot is brought forward, not released: nothing had held it yet
+        - where it cannot be written, the deletion stands and the server log says which entry is
+          missing
+    - a pilot past its day that something else holds as well
+        - ${what}: ${body.code}, and nothing is written
+    - what held the tenant falls after the operator looked
+        - ${what} ${moment.when}: nothing begins here, and the next run deletes it as its own
+        - ${what} after a run had found it: the run’s record says what had held it, and names no
+          operator
+    - what holds the tenant changes after the operator looked
+        - ${what} ${moment.when}: refused with the preview as it stands, which then begins it
+        - the day came since: what was shown as early is due now, and is confirmed as that
+        - a confirmation that cannot be written begins nothing and audits nothing, and the next one
+          begins it
 
 <!-- END proof -->
 

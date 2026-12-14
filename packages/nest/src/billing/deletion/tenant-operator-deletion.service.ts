@@ -1,6 +1,7 @@
-// The deletion of a tenant the operator begins with their own hand, before its
-// day and for a legal reason: abuse, an order from an authority, the tenant's
-// own request (`SC-ADM-019`, `SC-ADM-020`).
+// The deletion of a tenant the operator begins with their own hand: before its
+// day and for a legal reason — abuse, an order from an authority, the tenant's
+// own request (`SC-ADM-019`, `SC-ADM-020`) —, or from its day on where only the
+// platform holds it, as a pilot or a suspended tenant (`SC-ADM-061`).
 //
 // A deletion cannot be taken back, so it takes two steps. The preview says which
 // tenant it is, the day its end announced, what holds the deletion, what the
@@ -17,10 +18,14 @@
 // reads itself. Whether the subscription is a pilot and what the tenant keeps are
 // read just before it: the application answers them, at its own pace and on no
 // transaction of the platform's. So is which downloads the export had; one taken
-// in that moment is the tenant's gain and keeps nothing from being right.
+// in that moment is the tenant's gain and keeps nothing from being right. Where
+// nothing holds the tenant any more on its day, nothing begins here: the next
+// run takes it.
 //
 // The record names the operator by role and keeps their reason as written; who
-// it was is the audit log's to say (`SC-PRIV-029`).
+// it was is the audit log's to say (`SC-PRIV-029`). Past the day it also says
+// since when the deletion was held and by what: as a run first found it, or as
+// the operator did by confirming where no run had.
 //
 // Platform-wide: runs inside `RlsBypassPort`, from a page and from the command
 // line alike.
@@ -42,6 +47,7 @@ import {
     type AdminActor,
     type AdminTenantDeletionBegun,
     type AdminTenantDeletionPreview,
+    type AdminTenantDeletionPreviewAllowed,
     type DeletionActorRole,
     type PlanCatalogSettings,
     type RlsBypassPort,
@@ -88,6 +94,7 @@ import {
     type OperatorDeletionConfirmation,
 } from './operator-deletion-confirmation.js';
 import {
+    heldPastDayAt,
     previewOf,
     refusedPreview,
     type At,
@@ -104,6 +111,9 @@ const AUDITED_ENTITY = 'TenantDeletion';
 
 /** The audit log's key for a deletion the operator began before its day. */
 const BROUGHT_FORWARD = 'TENANT_DELETION_BROUGHT_FORWARD';
+
+/** The audit log's key for a deletion the platform held past its day and the operator let go on. */
+const RELEASED = 'TENANT_DELETION_RELEASED';
 
 /** The operator in rows that outlive the tenant: by role, never by name (`SC-PRIV-029`). */
 const OPERATOR_ROLE: DeletionActorRole = 'operator';
@@ -191,8 +201,8 @@ export class TenantOperatorDeletionService {
     ): Promise<AdminTenantDeletionBegun> {
         assertOneTenant(tenant.id);
         return readAcrossTenants(this.rlsBypass, async () => {
-            const record = await this.begin(tenant, confirmation, now);
-            await this.audited(record, actor);
+            const { record, confirmed } = await this.begin(tenant, confirmation, now);
+            await this.audited(record, confirmed, actor);
             return {
                 tenantId: record.tenantId,
                 deletesOn: record.deletesOn,
@@ -205,7 +215,7 @@ export class TenantOperatorDeletionService {
         tenant: TenantToDelete,
         confirmation: OperatorDeletionConfirmation,
         now: Date,
-    ): Promise<TenantDeletionRecord> {
+    ): Promise<{ record: TenantDeletionRecord; confirmed: AdminTenantDeletionPreviewAllowed }> {
         const at = this.at(now);
         const { preview, standing, beside } = await this.weigh(tenant, at);
         const confirmed = confirmedPreview(preview, confirmation);
@@ -230,6 +240,7 @@ export class TenantOperatorDeletionService {
                 subscriberId: subscriber.id,
                 keep,
                 now,
+                foundPastDay: heldPastDayAt(confirmed, now),
                 byOperator,
                 recordedBy: OPERATOR_ROLE,
             },
@@ -240,7 +251,7 @@ export class TenantOperatorDeletionService {
                 return null;
             },
         );
-        if (outcome && 'begun' in outcome) return outcome.begun;
+        if (outcome && 'begun' in outcome) return { record: outcome.begun, confirmed };
         // The end stands no longer, or another deletion of the tenant began
         // first. Whoever came first has committed, so what stands now says it.
         const { preview: since } = await this.weigh(tenant, at);
@@ -351,28 +362,38 @@ export class TenantOperatorDeletionService {
     }
 
     /**
-     * Writes to the audit log that `actor` brought the deletion forward. Best
-     * effort: the deletion has begun and cannot be taken back, so a log that
-     * cannot be written must not answer the operator that it failed.
+     * Writes to the audit log that `actor` brought the deletion forward, or let
+     * one go on that was held past its day: then with what held it as it was
+     * `confirmed`, which need not be what a run had found first and the record
+     * keeps. Best effort: the deletion has begun and cannot be taken back, so a
+     * log that cannot be written must not answer the operator that it failed.
      */
-    private async audited(record: TenantDeletionRecord, actor: AdminActor): Promise<void> {
+    private async audited(
+        record: TenantDeletionRecord,
+        confirmed: AdminTenantDeletionPreviewAllowed,
+        actor: AdminActor,
+    ): Promise<void> {
         if (!this.audit) return;
+        const { dayHasCome } = confirmed;
+        const action = dayHasCome ? RELEASED : BROUGHT_FORWARD;
+        const heldBy = confirmed.heldBy.map(({ reason }) => reason);
         try {
             await this.audit.log({
                 actor,
                 entity: AUDITED_ENTITY,
                 entityId: record.id,
-                action: BROUGHT_FORWARD,
+                action,
                 changes: {
                     subscriptionId: record.subscriptionId,
                     deletesOn: record.deletesOn,
                     category: record.byOperator?.category ?? null,
+                    ...(dayHasCome && { heldBy }),
                 },
                 tenantId: record.tenantId,
             });
         } catch (error) {
             this.logger.error(
-                `The audit record of ${BROUGHT_FORWARD} for tenant ${record.tenantId} could not ` +
+                `The audit record of ${action} for tenant ${record.tenantId} could not ` +
                     'be written; its deletion has begun and stands.',
                 error instanceof Error ? error.stack : String(error),
             );

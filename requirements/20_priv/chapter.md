@@ -1157,6 +1157,20 @@ _Tested by:_
         - needs no audit log
         - can be confirmed until the last moment before the day, and a while after it was shown
         - is not confirmed at the first moment of the day, which is the run’s
+- `packages/nest/tests/an-operator-deletes-a-held-tenant-past-its-day.test.js`
+    - a held tenant the operator deletes past its day
+        - ${what}: its record says since when a run had found it held and by what, and why the
+          operator let it go on
+        - ${what}: where no run had found it, its record says it was held from the confirmation on
+        - ${what}: the next run erases and closes it while that still holds, and nothing kept names
+          who confirmed it
+        - found held as a pilot, though nobody can tell any more whether it is one: the finding
+          stands
+        - found held as a pilot and suspended by now: the record keeps the finding, the audit log
+          what held it then
+        - what held it past the day of an earlier end is not said of the one that decides
+        - the kind of reason ${category} is taken
+        - a suspended one is closed for everybody from then on, the operator acting as it included
 - `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
     - what the operator is shown before the deletion day
         - nobody who took the export is named
@@ -1455,6 +1469,37 @@ _Tested by:_
         - a suspended one is deleted, and its record says the suspension blocked the export
         - one that was suspended after its end is recorded as blocked as well
         - ${what} is deleted, and the run carries it out
+- `packages/nest/tests/an-operator-deletes-a-held-tenant-past-its-day.test.js`
+    - what the operator is shown of a tenant held past its day
+        - ${what}: can be deleted from the first moment of the day, as due or for a legal reason
+        - ${what}: since when a run had found it held, and by what
+        - a pilot before its day has been held by nothing yet
+        - a pilot suspended since: both hold it, and the first finding stays
+        - one nothing holds any more is the run’s: no fingerprint, the application asked nothing,
+          what had held it still said
+    - a held tenant the operator deletes past its day
+        - ${what}: its record says since when a run had found it held and by what, and why the
+          operator let it go on
+        - ${what}: where no run had found it, its record says it was held from the confirmation on
+        - ${what}: the next run erases and closes it while that still holds, and nothing kept names
+          who confirmed it
+        - found held as a pilot, though nobody can tell any more whether it is one: the finding
+          stands
+        - found held as a pilot and suspended by now: the record keeps the finding, the audit log
+          what held it then
+        - what held it past the day of an earlier end is not said of the one that decides
+        - the kind of reason ${category} is taken
+        - a suspended one is closed for everybody from then on, the operator acting as it included
+    - what held the tenant falls after the operator looked
+        - ${what} ${moment.when}: nothing begins here, and the next run deletes it as its own
+        - ${what} after a run had found it: the run’s record says what had held it, and names no
+          operator
+    - a run that comes to the tenant after the operator began its deletion
+        - ${what} it had read as held is begun: it keeps no hold and says none, and the next run
+          closes it
+        - ${what} held and begun while the application answers the run: the same
+        - one that another run has closed since, its subscriber’s link with it, is not held for
+          having no subscriber
 - `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
     - what the platform holds is shown and refuses nothing
         - ${what} can be deleted, and is shown as held

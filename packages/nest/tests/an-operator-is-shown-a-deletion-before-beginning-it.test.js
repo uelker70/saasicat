@@ -14,35 +14,20 @@ import {
     KEPT,
     LAST_MOMENT,
     NOT_BY_HAND,
-    OPERATOR_TAG,
     SUBSCRIPTION,
     TENANT,
     WEEKS_BEFORE,
     anInstallation,
     inState,
+    reactivate,
     refusalOf,
     stateOf,
+    suspend,
 } from './helpers/operator-deletion.js';
 import { DAY, DELETES_ON, ENDED_AT, contracted } from './helpers/tenant-deletion.js';
 
 const LEGAL_REASONS = ['abuse', 'authority-order', 'tenant-request', 'other-legal'];
 const TENANT_USER = 'web:anna@example.com:session-9';
-
-const suspend = (tenant, since = WEEKS_BEFORE) =>
-    tenant.holds.record({
-        tenantId: TENANT.id,
-        kind: 'suspended',
-        reference: null,
-        note: 'Chargeback',
-        since,
-        recordedBy: OPERATOR_TAG,
-    });
-
-async function reactivate(tenant, at) {
-    const open = await tenant.holds.listOpen(TENANT.id);
-    const { id } = open.find((hold) => hold.kind === 'suspended');
-    await tenant.holds.lift(id, at, OPERATOR_TAG);
-}
 
 const download = (tenant, downloadedAt, downloadedBy = TENANT_USER) =>
     tenant.ends.recordExportDownload({
@@ -69,6 +54,7 @@ describe('what the operator is shown before the deletion day', () => {
             deletesOn: DELETES_ON,
             dayHasCome: false,
             heldBy: [],
+            heldPastDay: null,
             exportOfferedFrom: ENDED_AT.toISOString(),
             exportBlockedBySuspension: false,
             downloads: [

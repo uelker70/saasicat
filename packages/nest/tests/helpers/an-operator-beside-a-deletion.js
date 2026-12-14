@@ -22,7 +22,13 @@ import {
 } from './a-return-beside-a-deletion.js';
 import { suspendThrough } from './a-suspension-beside-a-deletion.js';
 import { OPERATOR, confirming } from './operator-deletion.js';
-import { DELETION_DAY, LAST_MOMENT, RETURN_AT, TENANT } from './subscription-return.js';
+import {
+    DELETION_DAY,
+    LAST_MOMENT,
+    RETURN_AT,
+    TENANT,
+    WEEKS_AFTER_THE_DAY,
+} from './subscription-return.js';
 import { anOperatorOver, setUp } from './tenant-deletion.js';
 import { assertWaits, followed, stoppedBefore, untilStopped } from './two-at-one-lock.js';
 
@@ -33,6 +39,11 @@ async function anEndedTenant(installation) {
     await anEndedPilot(installation);
     await installation.takeTheMarkOff();
 }
+
+/** The moment the operator deletes the tenant at, and how the tenant stands by then. */
+const BEFORE_ITS_DAY = { at: RETURN_AT, ends: anEndedTenant };
+/** A pilot whose deletion the platform has held for six weeks. */
+export const HELD_PAST_ITS_DAY = { at: WEEKS_AFTER_THE_DAY, ends: anEndedPilot };
 
 /** An operator over `installation` who looked at the tenant at `at` and confirms it, followed. */
 async function deletingByHand({ ports, subscribers }, { at = RETURN_AT, reason = 'Abuse' } = {}) {
@@ -83,15 +94,18 @@ async function assertOneDeletion({ ports }, by) {
 }
 
 /** The tenant came back first: the operator waits, finds no end any more and begins nothing. */
-export async function assertAReturnFirstLeavesNothingToDelete(installation) {
-    await anEndedTenant(installation);
+export async function assertAReturnFirstLeavesNothingToDelete(
+    installation,
+    { at, ends } = BEFORE_ITS_DAY,
+) {
+    await ends(installation);
     const { first, second } = await atOneLock(
         installation,
         {
-            first: async (over) => comingBack(over, RETURN_AT),
+            first: async (over) => comingBack(over, at),
             name: 'writes',
             method: 'startAgain',
-            second: (over) => deletingByHand(over),
+            second: (over) => deletingByHand(over, { at }),
         },
         'the operator',
     );
@@ -102,14 +116,17 @@ export async function assertAReturnFirstLeavesNothingToDelete(installation) {
 }
 
 /** The operator was first: the return waits, and is refused as the tenant is being deleted. */
-export async function assertTheOperatorFirstRefusesTheReturn(installation) {
-    await anEndedTenant(installation);
+export async function assertTheOperatorFirstRefusesTheReturn(
+    installation,
+    { at, ends } = BEFORE_ITS_DAY,
+) {
+    await ends(installation);
     const { first, second } = await atOneLock(
         installation,
         {
-            first: (over) => deletingByHand(over),
+            first: (over) => deletingByHand(over, { at }),
             ...BEGIN,
-            second: async (over) => comingBack(over, RETURN_AT),
+            second: async (over) => comingBack(over, at),
         },
         'the return',
     );
@@ -119,10 +136,10 @@ export async function assertTheOperatorFirstRefusesTheReturn(installation) {
     await assertNothingCameBack(installation);
 }
 
-/** The run over `installation` on the first moment of the deletion day, followed. */
-async function running({ ports, subscribers }) {
+/** The run over `installation` at `at`, the first moment of the deletion day unless given, followed. */
+async function running({ ports, subscribers }, at = DELETION_DAY) {
     const { service } = await setUp({ shared: ports, subscribers });
-    return followed(service.deleteDue(DELETION_DAY));
+    return followed(service.deleteDue(at));
 }
 
 /** The operator confirming in the last moment before the day, followed. */
@@ -134,6 +151,31 @@ export async function assertTheRunFirstLeavesNothingToBegin(installation) {
     const { first, second } = await atOneLock(
         installation,
         { first: running, ...BEGIN, second: atTheLastMoment },
+        'the operator',
+    );
+    assert.deepEqual(first, { value: { deleted: 1, halted: 0, failed: 0 } });
+    assert.equal(codeOf(second), 'TENANT_DELETION_BEGUN');
+    await assertOneDeletion(installation, null);
+}
+
+/**
+ * The hold fell after the operator's last look, and the run was first: the
+ * operator waits, and is told the deletion has begun — the run's, which the
+ * record names no operator for.
+ */
+export async function assertTheRunFirstTakesATenantNothingHoldsAnyMore(installation) {
+    const { at, ends } = HELD_PAST_ITS_DAY;
+    await ends(installation);
+    const { first, second } = await atOneLock(
+        installation,
+        {
+            first: async (over) => {
+                await installation.takeTheMarkOff();
+                return running(over, at);
+            },
+            ...BEGIN,
+            second: (over) => deletingByHand(over, { at }),
+        },
         'the operator',
     );
     assert.deepEqual(first, { value: { deleted: 1, halted: 0, failed: 0 } });
@@ -155,14 +197,17 @@ export async function assertTheOperatorFirstLeavesTheRunNothingToBegin(installat
 }
 
 /** Two operators confirm what they were both shown: one deletion, of the first. */
-export async function assertTwoOperatorsBeginOneDeletion(installation) {
-    await anEndedTenant(installation);
+export async function assertTwoOperatorsBeginOneDeletion(
+    installation,
+    { at, ends } = BEFORE_ITS_DAY,
+) {
+    await ends(installation);
     const { first, second } = await atOneLock(
         installation,
         {
-            first: (over) => deletingByHand(over, { reason: 'The first' }),
+            first: (over) => deletingByHand(over, { at, reason: 'The first' }),
             ...BEGIN,
-            second: (over) => deletingByHand(over, { reason: 'The second' }),
+            second: (over) => deletingByHand(over, { at, reason: 'The second' }),
         },
         'the second operator',
     );

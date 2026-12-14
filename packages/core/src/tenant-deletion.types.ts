@@ -314,8 +314,9 @@ export type PlatformDeletionHold = (typeof PLATFORM_DELETION_HOLDS)[number];
 export type PlatformDeletionHoldReason = PlatformDeletionHold | 'pilot-unknown';
 
 /**
- * What held a deletion past its day, as the run first found it on that day or
- * after it (`SC-PRIV-029`).
+ * What held a deletion past its day, as it was first found on that day or
+ * after it (`SC-PRIV-029`): by a run, or by the operator's own deletion where
+ * no run had found it yet.
  */
 export interface TenantDeletionHeldPastDay {
     readonly from: Date;
@@ -452,8 +453,9 @@ export interface TenantDeletionRecord {
      */
     readonly exportBlockedBySuspension: boolean;
     /**
-     * What held the deletion past its day before it began, as the run first
-     * found it on or after that day; null where nothing did.
+     * What held the deletion past its day before it began, as a run first
+     * found it on or after that day, or as the operator confirmed it where no
+     * run had; null where nothing was found to.
      */
     readonly heldPastDay: TenantDeletionHeldPastDay | null;
     /** The operator's own deletion, before its day or held past it; null where a run began it. */
@@ -504,7 +506,7 @@ export type NewTenantDeletionRecord = Pick<
     | 'keep'
     | 'startedAt'
 > & {
-    /** What held the deletion past its day; left out where nothing did. */
+    /** What held the deletion past its day; left out where nothing was found to. */
     readonly heldPastDay?: TenantDeletionHeldPastDay | null;
     /** The operator's own deletion; left out where a run begins it. */
     readonly byOperator?: TenantDeletionByOperator | null;
