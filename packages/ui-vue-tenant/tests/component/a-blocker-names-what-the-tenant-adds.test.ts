@@ -100,7 +100,7 @@ describe('every other reason', () => {
                 formatDate,
             ),
         ).toBe(
-            'Current usage 11 exceeds the target limit 5 (vehicles) in the Basic plan. Please reduce usage first.',
+            'Current usage 11 exceeds the limit of 5 (vehicles) you would have on the Basic plan. Please reduce usage first.',
         );
     });
 });

@@ -6,6 +6,7 @@ import {
     computeProration,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
+import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 
 // When a plan change takes effect, and why.
 //
@@ -49,14 +50,12 @@ const CATALOG = {
     ],
 };
 
-const entitlement = (plan) => ({
-    computeLimits: async () => ({
+const entitlement = (plan) =>
+    entitlementsGranting({
         plan,
         quotas: { users: plan === 'STANDARD' ? 8 : 3 },
-        features: new Set(plan === 'STANDARD' ? ['CORE', 'EXTRA'] : ['CORE']),
-    }),
-    invalidateTenant: () => {},
-});
+        features: plan === 'STANDARD' ? ['CORE', 'EXTRA'] : ['CORE'],
+    });
 
 const subscription = (plan, billingCycle, minimumTermUntil = null, status = 'ACTIVE') => ({
     findForTenant: async () => ({

@@ -17,6 +17,7 @@ import {
     computeProration,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
+import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
 const DAY_MS = 86_400_000;
@@ -73,10 +74,7 @@ function starterMonthly(periodStart, periodEnd, overrides = {}) {
     };
 }
 
-const entitlements = {
-    computeLimits: async () => ({ plan: 'STARTER', quotas: { users: 3 }, features: new Set() }),
-    invalidateTenant() {},
-};
+const entitlements = entitlementsGranting({ plan: 'STARTER', quotas: { users: 3 } });
 
 function previewService(subscription, { catalog = CATALOG, contract = null } = {}) {
     return new PlanChangePreviewService(

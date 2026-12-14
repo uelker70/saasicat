@@ -11,6 +11,7 @@
 import { NO_SCHEDULED_CHANGE, columnsOfPeriodOpened, columnsPutBack } from '@saasicat/core';
 
 import { givenPlanCatalogSource } from '../../dist/billing/index.js';
+import { aggregateLimits } from '../../dist/entitlement/index.js';
 
 export const PRO = {
     id: 'PRO',
@@ -203,6 +204,28 @@ export const FLAT_ENTITLEMENTS = {
     computeLimits: async () => ({ plan: 'STARTER', quotas: {}, features: new Set() }),
     invalidateTenant() {},
 };
+
+/**
+ * Entitlements that grant `limits` today, where a test hands them over
+ * rather than keeping a subscription to read them from. A change is answered
+ * with the platform's own sum: the version it binds, or `limits` where it
+ * keeps the one bound, and the add-ons that run on beside it.
+ */
+export function entitlementsGranting({ plan, quotas, features = [] }) {
+    const bound = { planId: plan, quotas, features };
+    return {
+        computeLimits: async () => ({ plan, quotas, features: new Set(features) }),
+        computeLimitsAfter: async (_tenantId, { binds, addOns }, now = new Date()) => {
+            const planVersion = binds ?? bound;
+            return aggregateLimits(
+                { plan: planVersion.planId, planVersion, subscriptionBundles: addOns },
+                { plans: [] },
+                now,
+            );
+        },
+        invalidateTenant() {},
+    };
+}
 
 /**
  * The plan version row a subscription on `plan` is bound to, as a contract

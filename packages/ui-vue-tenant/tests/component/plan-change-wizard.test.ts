@@ -359,7 +359,7 @@ describe('a change blocked at the moment it is made', () => {
         expect(
             [...(error?.querySelectorAll('li') ?? [])].map((li) => li.textContent?.trim()),
         ).toEqual([
-            'Current usage 6 exceeds the target limit 5 (vehicles) in the Basic plan. Please reduce usage first.',
+            'Current usage 6 exceeds the limit of 5 (vehicles) you would have on the Basic plan. Please reduce usage first.',
         ]);
     });
 

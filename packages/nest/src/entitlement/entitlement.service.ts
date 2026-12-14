@@ -66,6 +66,7 @@ import {
 } from './feature-aliases.js';
 import { LimitExceededError } from './limit-exceeded-error.js';
 import { arrangementPlanOf } from './arrangement-plan.js';
+import { bookedAddOn } from './booked-add-on.js';
 import { addOnsTheContractRecords } from './recorded-add-ons.js';
 import { resolveEntitlementPlan, type EntitlementResolutionConfig } from './plan-resolution.js';
 import {
@@ -74,7 +75,12 @@ import {
     SUBSCRIPTION_REPOSITORY_TOKEN,
     TRANSACTION_RUNNER_TOKEN,
 } from './entitlement.tokens.js';
-import type { EffectiveLimits, SubscriptionBundleSnapshot } from './entitlement.types.js';
+import type {
+    EffectiveLimits,
+    PlanVersionSnapshot,
+    SubscriptionBundleSnapshot,
+    SubscriptionLimitsInput,
+} from './entitlement.types.js';
 import { subscriptionNotFound } from '../billing/subscription-not-found.js';
 
 const CACHE_TTL_MS = 60_000;
@@ -105,6 +111,14 @@ export interface ContractLimits {
      * them until their effective date and a reader knows the snapshot does not.
      */
     leftOutBundleVersionIds: string[];
+}
+
+/** A change of plan, plan version or rhythm, as the limits it leaves are asked for. */
+export interface ChangeOfThePlan {
+    /** The plan version it binds; null where it keeps the one bound, a change of rhythm alone. */
+    readonly binds: PlanVersionSnapshot | null;
+    /** The add-ons still running when it takes effect, each on the version it runs on then. */
+    readonly addOns: readonly SubscriptionBundleSnapshot[];
 }
 
 interface AnswerOptions {
@@ -322,6 +336,55 @@ export class EntitlementService {
     }
 
     /**
+     * What the tenant has once `change` has taken effect: the plan version it
+     * binds, the add-ons running then and the limits agreed specially, summed
+     * as the contract of the change records them. Usage is held against this
+     * before a change is made (`SC-CHG-035`), and the preview shows it.
+     *
+     * Asked of the agreement, so three things are not in it, as they are not in
+     * a contract: a feature withdrawn stays counted, since the withdrawal takes
+     * it from every plan alike and no change does; a cancellation outstanding
+     * is that of the subscription, not of the change; and the plan granted for
+     * a trial, a pilot or a wait on sales is passed over where the change binds
+     * another version. A change of rhythm leaves that arrangement as it is, so
+     * there its plan is counted, at the version on sale at `now`, as
+     * `computeLimits` grants it today.
+     *
+     * The add-ons are the caller's to read, since when the change takes effect
+     * is the caller's to decide. Never cached.
+     */
+    async computeLimitsAfter(
+        tenantId: string,
+        change: ChangeOfThePlan,
+        now = new Date(),
+        catalog?: PlanCatalog,
+    ): Promise<EffectiveLimits> {
+        const sub = await this.requireSubscription(tenantId);
+        return this.aggregated(
+            {
+                ...(await this.planAfter(sub, change, now)),
+                subscriptionBundles: [...change.addOns],
+                customLimits: sub.customLimits ?? null,
+            },
+            catalog ?? (await this.catalogs.current()),
+            now,
+        );
+    }
+
+    /** The plan that is counted once `change` has taken effect, and its version. */
+    private async planAfter(
+        sub: SubscriptionRecord,
+        { binds }: ChangeOfThePlan,
+        now: Date,
+    ): Promise<Pick<SubscriptionLimitsInput, 'plan' | 'planVersion'>> {
+        if (binds) return { plan: binds.planId, planVersion: binds };
+        const arranged = arrangementPlanOf(sub, this.resolutionConfig ?? {});
+        return arranged === null || arranged === sub.plan
+            ? { plan: sub.plan, planVersion: sub.planVersion }
+            : { plan: arranged, planVersion: await this.findPlanVersionOnSale(arranged, now) };
+    }
+
+    /**
      * The features a contract of the tenant covering exactly `bundleVersionIds`
      * records when frozen now, and the plan version they are read from — or
      * `null` where the tenant has no subscription. They are the plan version
@@ -484,18 +547,15 @@ export class EntitlementService {
                 };
             }
             const floorVersion = await this.findPlanVersionOnSale(floor, now, tx);
-            const limits = this.asGrantable(
+            const limits = this.aggregated(
+                {
+                    plan: floor,
+                    planVersion: floorVersion,
+                    subscriptionBundles: [],
+                    customLimits: null,
+                },
                 catalog,
-                aggregateLimits(
-                    {
-                        plan: floor,
-                        planVersion: floorVersion,
-                        subscriptionBundles: [],
-                        customLimits: null,
-                    },
-                    catalog,
-                    now,
-                ),
+                now,
             );
             return { limits, nextBookingEnd: null, leftOutBundleVersionIds: [] };
         }
@@ -550,23 +610,29 @@ export class EntitlementService {
         // its version as that reads today, as it does beside any contract.
         const recorded = contract ? addOnsTheContractRecords(contract) : [];
         const recordedIds = new Set(recorded.map((addOn) => addOn.bundleVersionId));
-        const limits = this.asGrantable(
+        const limits = this.aggregated(
+            {
+                plan: effectivePlan,
+                planVersion,
+                subscriptionBundles: [
+                    ...recorded,
+                    ...counted.filter((booking) => !recordedIds.has(booking.bundleVersionId)),
+                ],
+                customLimits: sub.customLimits ?? null,
+            },
             catalog,
-            aggregateLimits(
-                {
-                    plan: effectivePlan,
-                    planVersion,
-                    subscriptionBundles: [
-                        ...recorded,
-                        ...counted.filter((booking) => !recordedIds.has(booking.bundleVersionId)),
-                    ],
-                    customLimits: sub.customLimits ?? null,
-                },
-                catalog,
-                now,
-            ),
+            now,
         );
         return { limits, nextBookingEnd, leftOutBundleVersionIds };
+    }
+
+    /** A plan, the add-ons beside it and special limits summed, as they may be granted. */
+    private aggregated(
+        input: SubscriptionLimitsInput,
+        catalog: PlanCatalog,
+        now: Date,
+    ): EffectiveLimits {
+        return this.asGrantable(catalog, aggregateLimits(input, catalog, now));
     }
 
     /**
@@ -656,13 +722,7 @@ export class EntitlementService {
                         `BundleVersion '${booking.bundleVersionId}' from an active subscription bundle not found`,
                     );
                 }
-                return {
-                    bundleKey: bv.bundleKey,
-                    bundleVersionId: booking.bundleVersionId,
-                    features: bv.features,
-                    quotas: bv.quotas,
-                    canceledEffectiveAt: booking.canceledEffectiveAt,
-                } satisfies SubscriptionBundleSnapshot;
+                return bookedAddOn(booking, bv);
             }),
         );
     }

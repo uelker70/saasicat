@@ -1429,6 +1429,9 @@ _Tested by:_
 - `packages/core/tests/an-ended-subscription-is-deleted-on-a-fixed-day.test.js`
     - an end read back from a store
         - says whether, and when, a new subscription lifted it
+- `packages/nest/tests/a-change-counts-the-add-ons-that-run-on.test.js`
+    - starting again after the end
+        - is measured by the plan alone: the add-ons ended with the subscription
 - `packages/nest/tests/a-checkout-offer-takes-an-ended-tenant-back.test.js`
     - a checkout offer for a tenant whose subscription ended takes it back
         - on 20 October: its contract is written, and the end and its reason are lifted as of then,

@@ -889,6 +889,15 @@ _Source:_ #357
 
 _Tested by:_
 
+- `packages/nest/tests/a-change-counts-the-add-ons-that-run-on.test.js`
+    - a version that takes something away
+        - is scheduled where the plan and the add-on that runs on hold the usage
+        - is refused one above what they hold, naming both together
+        - is refused where the add-on ends with the term
+        - is measured with the limits agreed specially
+        - is not refused for a quota only an add-on that ends with the term brought
+        - is refused for a quota it drops, also where the plan of the trial does not name it
+        - with a quota ${what}, usage ${outcome}
 - `packages/nest/tests/a-version-offer-is-taken.test.js`
     - an improvement and more for more are taken at once
         - an improvement binds the version offered on the plan and in the rhythm the subscription

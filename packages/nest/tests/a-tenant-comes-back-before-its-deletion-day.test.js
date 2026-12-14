@@ -797,8 +797,8 @@ describe('the plan it comes back on is refused as a plan change to it would be',
                         {
                             code: 'QUOTA_OVER_TARGET',
                             message:
-                                'Current usage 5 exceeds the target limit 3 (users) in the ' +
-                                'Starter plan. Please reduce usage first.',
+                                'Current usage 5 exceeds the limit of 3 (users) you would have ' +
+                                'on the Starter plan. Please reduce usage first.',
                             params: {
                                 used: '5',
                                 targetMax: 3,

@@ -2,6 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { PlanChangePreviewService, givenPlanCatalogSource } from '../dist/billing/index.js';
+import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import { tenantBillingRoutes } from './helpers/tenant-billing-routes.js';
 
 // A cancellation decides two things beyond its own date, and both have to reach
@@ -243,14 +244,11 @@ describe('a declaration made after the notice window closed', () => {
 
         const preview = new PlanChangePreviewService(
             givenPlanCatalogSource(CATALOG),
-            {
-                computeLimits: async () => ({
-                    plan: 'STANDARD',
-                    quotas: { users: 8 },
-                    features: new Set(['CORE', 'EXTRA']),
-                }),
-                invalidateTenant() {},
-            },
+            entitlementsGranting({
+                plan: 'STANDARD',
+                quotas: { users: 8 },
+                features: ['CORE', 'EXTRA'],
+            }),
             {
                 findForTenant: async () => ({
                     ...closingSoon,

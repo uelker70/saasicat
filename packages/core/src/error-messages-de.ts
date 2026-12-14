@@ -302,7 +302,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     PLAN_LOCKED:
         'Aktiver Sondervertrag {planName} — für einen Paketwechsel wenden Sie sich bitte an die Vertragsverwaltung.',
     QUOTA_OVER_TARGET:
-        'Aktuelle Nutzung {used} überschreitet das Ziel-Limit {targetMax} ({quotaKey}) im Paket {planName}. Bitte zuerst die Nutzung reduzieren.',
+        'Aktuelle Nutzung {used} überschreitet das Limit von {targetMax} ({quotaKey}), das Sie mit dem Paket {planName} hätten. Bitte zuerst die Nutzung reduzieren.',
     FEATURE_LOST:
         'Beim Wechsel verlieren Sie den Zugriff auf eine Funktion. Vorhandene Daten bleiben erhalten und werden nie gelöscht — ein späteres Upgrade schaltet sie wieder frei.',
     FEATURES_LOST:

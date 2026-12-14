@@ -22,6 +22,7 @@ import type {
 import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import type { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import type { SubscriptionBundleSnapshot } from '../entitlement/entitlement.types.js';
 import { planNamed } from './add-on-covered.js';
 import type { AddOnsAhead } from './add-on-fits-plan.js';
 import {
@@ -35,6 +36,7 @@ import {
     type AddOnsOfAPlanChange,
     type BookingBesideAddOns,
 } from './add-ons-a-plan-change-ends.js';
+import { grantedBy, runningAt } from './add-ons-running-at.js';
 import { resolveBundlePriceNet } from './bundle-price.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import type { UnderTheBookingLock } from './booking-lock.js';
@@ -186,6 +188,24 @@ export class AddOnsBesideAChangeService {
         @Inject(ADD_ONS_AHEAD_TOKEN)
         private readonly addOnsAhead: AddOnsAhead | null = null,
     ) {}
+
+    /**
+     * What the add-ons running beside `subscription` at `at` grant, each on
+     * the version it runs on then: what `EntitlementService.computeLimitsAfter`
+     * counts beside a plan version bound at that moment.
+     */
+    async grantedAt(
+        subscription: VersionChangeBesideAddOns['subscription'],
+        at: Date,
+    ): Promise<SubscriptionBundleSnapshot[]> {
+        const { id } = subscription;
+        if (!this.bookings || !id) return [];
+        const running = await runningAt(this.stores(this.bookings), {
+            subscription: { ...subscription, id },
+            at,
+        });
+        return grantedBy(running);
+    }
 
     /**
      * Which add-ons the switch `change` ends, which run on paid twice, what
