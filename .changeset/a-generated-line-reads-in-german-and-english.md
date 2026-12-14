@@ -12,10 +12,9 @@ a confirmation and an invoice that are German with English beside it. Their
 titles now carry both languages, German first (`SC-LANG-014`).
 
 The line of a promo code says what the code grants, where it read `25 % once`:
-"Promo-Code SPRING26: 25 % Rabatt für die ersten 3 Monate / Promo code SPRING26:
-25% discount for the first 3 months". Where a promotion and a code both take
-something off, the title names both; a promotion alone keeps the name you gave
-it.
+"Promo code SPRING26: 25% discount for the first 3 months", after the same in
+German. Where a promotion and a code both take something off, the title names
+both; a promotion alone keeps the name you gave it.
 
 There is nothing to do. A line written before keeps its title. If you recognise
 one of these lines, go by its `metadata.source`, not by its title; an
