@@ -18,10 +18,11 @@
         </div>
 
         <template v-else>
-            <!-- Read again after a change made elsewhere on the page, and that
-                 failed: what was read stays, said to be what it is. -->
+            <!-- Read again after a change, and that failed: what was read
+                 stays. Nothing is said of the change, which went through or
+                 says itself why not. -->
             <p v-if="billing.error.value" class="sp-plan-section__warn" role="alert">
-                {{ refusalText(billing.error.value) }}
+                {{ effectiveI18n.shownMayBeOutdated }}
             </p>
             <!--
                 What taking an offer did, and why it was refused, said here

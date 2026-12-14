@@ -685,6 +685,10 @@ _Tested by:_
         - on confirming: the sentence, and the terms as they stand when asked again
         - the subscription that cannot be read, in the language of the reader
         - the add-ons that cannot be read
+- `packages/ui-vue-tenant/tests/component/plan-change-wizard.test.ts`
+    - a preview or a change that fails says why
+        - the preview, ${failed}
+        - the change, ${failed}
 - `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
     - a hook of the application that fails
         - ${name} — for the order and for the code
@@ -2514,6 +2518,7 @@ _Tested by:_
         - each.name › is not read for a page that has not read it
         - each.name › is not read for a page that is gone
         - each.name › shows the later answer where the earlier one arrives after it
+        - each.name › stays with the later answer where the earlier read ${failed} after it
     - what stays as it was
         - the catalogue and the payment method, which no such change moves
         - a composable created outside any scope, which nothing would ever stop — unless the
@@ -2525,6 +2530,7 @@ _Tested by:_
         - ${each.name} tells everybody else once, and reads its own once
         - ${each.name} refused tells them too, since the state usually moved
         - ${name}: every change ${answered} tells them once, and nothing it only asks
+        - a change gone through keeps the plan and its add-ons where they cannot be read again
         - ${name}: the plan, its add-ons and what the tenant may use are read once
         - a preview tells nobody
         - an application that stopped hearing it hears nothing
@@ -2533,9 +2539,16 @@ _Tested by:_
         - adds no page twice where the change comes while one is being read
         - leaves out no invoice where the next page is asked for while it is read again
         - adds a page only to the list it was asked for
+        - says nothing of a page of the old list that failed, and keeps reading
+        - is read once where it was asked for anew after the change
+        - waits with a further page for the list asked for anew
 - `packages/ui-vue-tenant/tests/component/a-booking-names-the-add-ons-it-ends.test.ts`
     - a booking confirmed
         - reads the plan and its add-ons again, each once
+- `packages/ui-vue-tenant/tests/component/a-page-that-cannot-be-read-again.test.ts`
+    - a page whose tenant moved and that cannot be read again
+        - ${name} keeps what it showed and says it may be out of date
+        - ${name} says that it failed where there is nothing to show
 - `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
     - a return taken out on a page that shows more of the tenant
         - in the banner: the plan section shows the new subscription, read once

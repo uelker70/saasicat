@@ -673,6 +673,10 @@ function switchNaming(
 export interface UseTenantBillingResult {
     usage: Ref<UsageSnapshotShape | null>;
     loading: Ref<boolean>;
+    /**
+     * Why the last read failed. Beside a `usage` that still stands it was one
+     * after a change: what is shown may be out of date.
+     */
     error: Ref<Error | null>;
     reload: () => Promise<void>;
     previewPlanChange: (
@@ -848,6 +852,15 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         return read({ keepsShownOnFailure: false });
     }
 
+    /**
+     * After a change this page made. It went through, so what was read stays
+     * where reading again fails: cleared, the page would say no more than that
+     * something failed, to a tenant that has just bought something.
+     */
+    function readAfterChange(): Promise<void> {
+        return read({ keepsShownOnFailure: true });
+    }
+
     async function readBundles({
         keepsShownOnFailure,
     }: {
@@ -932,14 +945,14 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         if (options.addOnsEnding !== undefined) body.addOnsEnding = [...options.addOnsEnding];
         await reads.changing(() => sendJson(http, 'POST', at('/subscription-bundles'), body));
         // The plan's features and quotas count the add-ons in: the usage too.
-        await reload();
+        await readAfterChange();
     }
 
     async function cancelBundle(subscriptionBundleId: string) {
         await reads.changing(() =>
             sendJson(http, 'DELETE', at(`/subscription-bundles/${subscriptionBundleId}`), {}),
         );
-        await reload();
+        await readAfterChange();
     }
 
     async function reactivateBundle(
@@ -954,7 +967,7 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
                 addOnsEnding === undefined ? {} : { addOnsEnding: [...addOnsEnding] },
             ),
         );
-        await reload();
+        await readAfterChange();
     }
 
     async function switchBundleToReplacement(
@@ -969,7 +982,7 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
             ),
         );
         // The add-on's features and quotas follow the version: the usage too.
-        await reload();
+        await readAfterChange();
         return result;
     }
 
@@ -985,7 +998,7 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
             ),
         );
         // A switch at once moves the add-on's features and quotas: the usage too.
-        await reload();
+        await readAfterChange();
         return result;
     }
 
@@ -1033,7 +1046,7 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
                 addOnsEnding === undefined ? bound : { ...bound, addOnsEnding: [...addOnsEnding] },
             ),
         );
-        await reload();
+        await readAfterChange();
     }
 
     async function loadVersionOffer(): Promise<VersionOfferShape | null> {
@@ -1055,7 +1068,7 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
                 switchNaming(planVersionId, addOnsEnding),
             ),
         );
-        await reload();
+        await readAfterChange();
         return result;
     }
 
@@ -1070,7 +1083,7 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
                 switchNaming(planVersionId, addOnsEnding),
             ),
         );
-        await reload();
+        await readAfterChange();
         return result;
     }
 
@@ -1097,7 +1110,7 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
                 Object.keys(shown).length > 0 ? shown : undefined,
             ),
         );
-        await reload();
+        await readAfterChange();
         return result;
     }
 

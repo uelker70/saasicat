@@ -78,16 +78,20 @@ export function refusalMessage(
 
 /**
  * Why a hook the application handed in failed. An error it threw in its own
- * words is said in them; a failed request is said as `refusalMessage` says it.
+ * words is said in them; a failed request is said as `refusalMessage` says it,
+ * whichever client made it. An error that carries the server's answer is such a
+ * request, with a status beside it or without.
  */
 export function hookFailureMessage(
     err: unknown,
     i18n: IssueSentenceI18n,
     formatDate: (iso: string) => string,
 ): string {
-    const { status, body, detail } = toAdminError(err);
-    const saidByTheApplication = status === 0 && body === undefined && detail;
-    return saidByTheApplication || refusalMessage(err, i18n, formatDate);
+    if (refusalOf(err) !== null) return refusalMessage(err, i18n, formatDate);
+    const failure = toAdminError(err);
+    const saidByTheApplication =
+        failure.status === 0 && failure.body === undefined && failure.detail;
+    return saidByTheApplication || refusalMessage(failure, i18n, formatDate);
 }
 
 /**

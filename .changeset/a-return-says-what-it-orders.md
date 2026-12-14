@@ -38,3 +38,11 @@ A return after a subscription ended shows what it orders, and why it cannot
   for an answer that is not JSON, as the other composables do. The bulk
   publish of the administration names a failed entry by its status and the
   server's sentence.
+- Where reading again fails after a change that went through, the plan and the
+  add-ons stay on the page, with a word that they may be out of date; a failed
+  read after a change of the plan used to leave an error in their place.
+- For a page of your own: `TenantPlanSectionI18n` gains `requestFailed` and
+  `shownMayBeOutdated`, `PlanChangeWizardI18n` gains `requestFailed`; whoever
+  writes one of them whole adds the keys. `PlanChangeWizard` mounted by hand
+  still shows an error your own hooks throw in its words. The steps are in the
+  upgrade guide.

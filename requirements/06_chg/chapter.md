@@ -237,6 +237,9 @@ _Tested by:_
         - a refused move leaves focus alone
     - the progress list says where the tenant is without relying on colour
         - exactly one step is marked current, and it carries a word
+    - a preview or a change that fails says why
+        - the preview, ${failed}
+        - the change, ${failed}
     - the confirmation binds the version it showed
         - it sends the version of the preview on screen
         - refused because the plan changed, it shows the plan as it stands and says why
@@ -279,6 +282,9 @@ _Tested by:_
         - a refused move leaves focus alone
     - the progress list says where the tenant is without relying on colour
         - exactly one step is marked current, and it carries a word
+    - a preview or a change that fails says why
+        - the preview, ${failed}
+        - the change, ${failed}
     - the confirmation binds the version it showed
         - it sends the version of the preview on screen
         - refused because the plan changed, it shows the plan as it stands and says why

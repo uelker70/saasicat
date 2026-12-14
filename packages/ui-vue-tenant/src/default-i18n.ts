@@ -15,6 +15,11 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     sectionTitle: string;
     sectionSubtitle: string;
     loading: string;
+    /**
+     * Above what the page still shows, where reading it again failed. It says
+     * nothing of the change that came before, which may well have gone through.
+     */
+    shownMayBeOutdated: string;
     /** Instead of the next step, where the reader may not change the plan (`SC-ADM-026`). */
     wizardChangedByAdministration: string;
     /** Instead of the confirmation, where the reader may not end at once (`SC-ADM-026`). */
@@ -729,6 +734,8 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     wizardChangedByAdministration: 'Den Wechsel nimmt die Administration Ihres Kontos vor.',
     endAtOnceByAdministration: 'Das sofortige Ende nimmt die Administration Ihres Kontos vor.',
     noSubscription: 'Keine Subscription für diesen Mandanten gefunden.',
+    shownMayBeOutdated:
+        'Was Sie hier sehen, ist möglicherweise nicht mehr aktuell. Bitte laden Sie die Seite neu.',
     requestFailed:
         'Das hat nicht funktioniert. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
     activePlan: 'Aktuelles Paket',
@@ -1230,6 +1237,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     wizardChangedByAdministration: "The change is made by your account's administration.",
     endAtOnceByAdministration: "Ending at once is done by your account's administration.",
     noSubscription: 'No subscription found for this tenant.',
+    shownMayBeOutdated: 'What you see here may no longer be up to date. Please reload the page.',
     requestFailed: 'That did not work. Please reload the page and try again.',
     activePlan: 'Current plan',
     cycleMonthly: 'Monthly',

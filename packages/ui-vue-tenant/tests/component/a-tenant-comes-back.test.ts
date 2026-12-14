@@ -706,7 +706,7 @@ describe('a return taken out on a page that shows more of the tenant', () => {
         await click(buttonIn(dialog(), CONFIRM));
 
         expect(section.find('[role="alert"]').text()).toBe(
-            'That did not work. Please reload the page and try again.',
+            'What you see here may no longer be up to date. Please reload the page.',
         );
         expect(buttonIn(section.element, 'Cancel subscription')).toBeDefined();
     });

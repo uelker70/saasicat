@@ -260,6 +260,36 @@ describe('what a change of the subscription made on the page moves', () => {
 
                 assert.deepEqual(each.shows(reader), each.expected[1]);
             });
+
+            for (const [failed, status] of [
+                ['fails', 502],
+                ['is refused', 403],
+            ]) {
+                test(`stays with the later answer where the earlier read ${failed} after it`, async () => {
+                    const asked = server();
+                    const { reader } = inAScope(() => each.create(asked.client));
+                    asked.holding = true;
+                    asked.state[each.route] = status;
+                    const first = each.read(reader);
+                    await settled();
+                    const ofTheFirst = asked.held.splice(0);
+                    asked.state[each.route] = each.after;
+                    const second = each.read(reader);
+                    await settled();
+                    // The later one is answered while the earlier one is out.
+                    asked.holding = false;
+                    for (const letGo of asked.held.splice(0)) letGo();
+                    await settled();
+                    for (const letGo of ofTheFirst) letGo();
+                    await Promise.all([first, second]);
+                    await settled();
+
+                    assert.deepEqual(each.shows(reader), each.expected[1]);
+                    assert.equal(reader.error.value, null);
+                    assert.notEqual(reader.available?.value, false);
+                    assert.equal(reader.loading.value, false);
+                });
+            }
         });
     }
 });
@@ -465,6 +495,47 @@ describe('what tells the page', () => {
         }
     }
 
+    test('a change gone through keeps the plan and its add-ons where they cannot be read again', async () => {
+        const { reader: everything } = inAScope(() => useTenantBilling(manual(async () => ({}))));
+        const kept = [];
+        for (const called of Object.keys(everything)) {
+            if (typeof everything[called] !== 'function') continue;
+            const state = {
+                'GET /billing/usage': { plan: 'OLD', limits: { features: [] } },
+                'GET /billing/subscription-bundles': [{ id: 'sb-1' }],
+            };
+            const calls = [];
+            const server = aServer(state);
+            const { reader } = inAScope(() =>
+                useTenantBilling(
+                    manual(async (url, init) => {
+                        calls.push(`${init?.method ?? 'GET'} ${url}`);
+                        if (calls.at(-1).startsWith('GET ')) return server.client(url, init);
+                        return {
+                            status: 200,
+                            headers: { get: () => null },
+                            json: async () => ({}),
+                        };
+                    }),
+                ),
+            );
+            await reader.reload();
+            state['GET /billing/usage'] = 502;
+            state['GET /billing/subscription-bundles'] = 502;
+            calls.length = 0;
+
+            await Promise.resolve(reader[called]('id-1', 'id-2')).catch(() => undefined);
+            await settled();
+            if (!calls.some(writes)) continue;
+
+            assert.equal(reader.usage.value?.plan, 'OLD', called);
+            assert.deepEqual(reader.subscriptionBundles.value, [{ id: 'sb-1' }], called);
+            assert.equal(reader.error.value?.status, 502, called);
+            kept.push(called);
+        }
+        assert.ok(kept.length >= 9, kept.join());
+    });
+
     for (const [name, change] of [
         ['a plan changed', (billing) => billing.changePlan('PRO', 'MONTHLY', null)],
         ['an add-on booked', (billing) => billing.addBundle('bv-1')],
@@ -646,5 +717,65 @@ describe('a list of invoices the reader paged through', () => {
         await release();
         assert.equal(shown(reader), '7,6', 'what comes after 5 does not belong below 6');
         assert.equal(reader.hasMore.value, true);
+    });
+
+    test('says nothing of a page of the old list that failed, and keeps reading', async () => {
+        const state = { ids: ['6', '5', '4', '3'], confirmations: [] };
+        const { client, release } = heldServer(state);
+        const { reader } = inAScope(() =>
+            useTenantInvoices(
+                manual(async (url) => {
+                    const answer = await client(url);
+                    return aFurtherPage(url) ? { ...answer, status: 502 } : answer;
+                }),
+            ),
+        );
+        void reader.reload();
+        await release();
+
+        void reader.more();
+        await settled();
+        void reader.reload();
+        await release(aFurtherPage);
+        assert.equal(reader.error.value, null);
+        assert.equal(reader.loading.value, true, 'the list asked for anew is still being read');
+
+        await release();
+        assert.equal(shown(reader), '6,5');
+        assert.equal(reader.loading.value, false);
+    });
+
+    test('is read once where it was asked for anew after the change', async () => {
+        const state = { ids: ['6', '5', '4', '3'], confirmations: [] };
+        const { calls, client, release } = heldServer(state);
+        const { reader } = inAScope(() => useTenantInvoices(manual(client)));
+        void reader.reload();
+        await release();
+
+        void reader.more();
+        await settled();
+        announceTenantAccessChanged();
+        state.ids = ['7', ...state.ids];
+        void reader.reload();
+        for (let i = 0; i < 4; i += 1) await release();
+
+        assert.equal(shown(reader), '7,6');
+        assert.equal(calls.filter((url) => url.endsWith('/billing/invoices')).length, 2);
+    });
+
+    test('waits with a further page for the list asked for anew', async () => {
+        const state = { ids: ['6', '5', '4', '3'], confirmations: [] };
+        const { calls, client, release } = heldServer(state);
+        const { reader } = inAScope(() => useTenantInvoices(manual(client)));
+        void reader.reload();
+        await release();
+        state.ids = ['7', ...state.ids];
+
+        void reader.reload();
+        void reader.more();
+        for (let i = 0; i < 4; i += 1) await release();
+
+        assert.equal(shown(reader), '7,6');
+        assert.equal(calls.some(aFurtherPage), false);
     });
 });

@@ -235,6 +235,50 @@ const confirmButton = () =>
         (b) => b.textContent?.trim() === i18n.confirmAction,
     )!;
 
+// @requirement SC-UI-006 — What a person is shown after a failure is what the failing side said
+describe('a preview or a change that fails says why', () => {
+    const IN_ITS_OWN_WORDS = 'Your contract is managed by your reseller.';
+
+    for (const [failed, error, said] of [
+        ['in the words of the application', () => new Error(IN_ITS_OWN_WORDS), IN_ITS_OWN_WORDS],
+        [
+            'by a request without a reason',
+            () => new TypeError('Failed to fetch'),
+            i18n.requestFailed,
+        ],
+        [
+            'by a refusal the application read with axios',
+            () =>
+                Object.assign(new Error('Request failed with status code 409'), {
+                    response: {
+                        status: 409,
+                        data: { code: 'PLAN_CHANGE_BLOCKED', message: 'Blocked.' },
+                    },
+                }),
+            i18n.issueMessages.PLAN_CHANGE_BLOCKED!,
+        ],
+    ] as const) {
+        test(`the preview, ${failed}`, async () => {
+            const wrapper = openWizard({ previewPlanChange: () => Promise.reject(error()) });
+            await nextTick();
+            await pickPlan(wrapper, 'pl-2');
+            nextButton().click();
+            await flush();
+
+            expect(panel().textContent).toContain(said);
+        });
+
+        test(`the change, ${failed}`, async () => {
+            const wrapper = openWizard({ changePlan: () => Promise.reject(error()) });
+            await reachConfirmation(wrapper);
+            confirmButton().click();
+            await flush();
+
+            expect(panel().textContent).toContain(said);
+        });
+    }
+});
+
 // @requirement SC-CHG-023 — A plan change binds the version its preview showed, or nothing
 describe('the confirmation binds the version it showed', () => {
     test('it sends the version of the preview on screen', async () => {
