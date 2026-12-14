@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 808 entries: 🟢 684 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+Of 808 entries: 🟢 687 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
 🔵 95 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -150,12 +150,9 @@ Of 808 entries: 🟢 684 stand today, 🟡 22 decided but not yet delivered, ⚪
 [SC-PRIC-042](#sc-pric-042--an-invoice-is-issued-in-the-format-its-tax-adapter-requires),
 [SC-PRIC-043](#sc-pric-043--a-change-to-a-subscribers-tax-origin-applies-from-its-next-invoice),
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
-[SC-ADM-019](#sc-adm-019--early-deletion-cancelling-an-invoice-and-joining-a-subscriber-need-a-second-factor),
 [SC-ADM-020](#sc-adm-020--six-actions-require-a-written-reason-cancelling-an-invoice-among-them),
 [SC-ADM-061](#sc-adm-061--the-operator-deletes-a-tenant-held-past-its-day-with-the-safeguards-of-an-early-deletion),
 [SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
-[SC-PRIV-029](#sc-priv-029--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
-[SC-PRIV-031](#sc-priv-031--a-deletion-halted-for-a-lost-commercial-record-goes-on-only-on-the-operators-word),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
@@ -21625,12 +21622,11 @@ _Tested by:_
 
 ### SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Deleting a tenant before its recorded date (`SC-ADM-020`),
-cancelling an invoice and joining a returning customer's tenant to the subscriber it had
-(`SC-ADM-027`). Each also needs an explicit confirmation, and deleting a tenant early asks the
-operator to type the tenant's name. A deletion date is not scheduled or withdrawn by hand: it is
-recorded when a subscription ends and lifted by a new one (`SC-CANC-027`, `SC-CANC-039`). The
-actions that were there before are `SC-ADM-005`'s.
+🟢 🔒 Deleting a tenant before its recorded date (`SC-ADM-020`), cancelling an invoice and joining a
+returning customer's tenant to the subscriber it had (`SC-ADM-027`). Each also needs an explicit
+confirmation, and deleting a tenant early asks the operator to type the tenant's name. A deletion
+date is not scheduled or withdrawn by hand: it is recorded when a subscription ends and lifted by a
+new one (`SC-CANC-027`, `SC-CANC-039`). The actions that were there before are `SC-ADM-005`'s.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -21646,6 +21642,23 @@ _Tested by:_
     - the preview is the command, and the join the second one
         - with --apply it asks for the second factor and the confirmation, joins as the operator and
           records it
+- `packages/cli/tests/tenants-commands-as-typed.test.js`
+    - tenants delete-now, typed into a shell
+        - writes nothing without the second factor: a wrong code, or none enrolled
+        - writes nothing against production that is not confirmed, and does where there is none to
+          confirm
+    - tenants resume-deletion, typed into a shell
+        - writes nothing with a wrong code
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - what is asked for before a tenant is deleted
+        - the identity, the second factor and the confirmation, in this order, before the tenant is
+          looked up
+        - where ${step} refuses, neither the application nor the service is asked
+        - whom it acts as, where --as names somebody
+- `packages/cli/tests/tenants-resume-deletion-cli-flow.test.js`
+    - what is asked for before a deletion is resumed
+        - the identity, the second factor and the confirmation, in this order, before the service
+        - where ${step} refuses, the service is not asked
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - the operator types the name of the tenant to delete
         - ${name}: ${matches ? 'taken' : 'not taken'}
@@ -21713,6 +21726,11 @@ _Tested by:_
 - `packages/ui-vue/tests/use-subscriber-join.test.js`
     - useSubscriberJoin
         - joins behind the second factor, announces where it went, and hands the result on
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - deletes a tenant before its day: shown first, then with the code, and never without it
+        - resumes it where a run halted it over a lost invoice: shown first, then with the loss
+          accepted
 
 <!-- END proof -->
 
@@ -21904,6 +21922,13 @@ _Source:_ #339 (decided 2026-11-24 and 2026-11-25)
 
 _Tested by:_
 
+- `packages/cli/tests/tenants-commands-as-typed.test.js`
+    - tenants delete-now, typed into a shell
+        - shown first, then confirmed with the code of the operator: the deletion begins
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - deleting a tenant from the command line
+        - before its day: the tenant is closed, and the audit log has the one entry of the service
+        - held past its day: the deletion the run left goes on
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - from its day on, the operator deletes only what the platform holds
         - ${name}: from the first moment of the day, and as long as that holds
@@ -21957,6 +21982,9 @@ _Tested by:_
     - what is read of a deletion the operator began
         - held past its day: the same routes, which say since when and on which day it was found
           held
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - deletes a tenant before its day: shown first, then with the code, and never without it
 
 <!-- END proof -->
 
@@ -31498,18 +31526,18 @@ _Source:_ #338 (decided 2026-11-15)
 
 ### SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 
-🟡 _(Decided, not yet delivered.)_ 🔒 What was deleted, when and by which run, as counts per category.
-A deletion earlier than announced also records the announced date, the kind of legal reason and the
-operator's reason as written, and when the operator confirmed it against that date (`SC-ADM-020`);
-the reason is the one text in the record the platform cannot check for a person, and the operator is
-asked to name none. A deletion the platform held past its day (`SC-PRIV-030`) also records from when
-a run first found it held on or after that day, or the operator confirming it where no run had, and
-by what; where the operator then deleted it on purpose, the kind and text of the reason and when it
-was confirmed. Where the tenant was suspended at some moment between the end of its subscription and
-the beginning of its deletion, so that its export could not be taken then, the record says so. It is
-kept with the subscriber rather than in the audit log, which an installation may prune. The rows the
-platform keeps of the tenant beyond its deletion — its holds, its end and the day it was told, the
-downloads of its export and the notices it was sent — keep the role somebody acted in, the tenant's
+🟢 🔒 What was deleted, when and by which run, as counts per category. A deletion earlier than
+announced also records the announced date, the kind of legal reason and the operator's reason as
+written, and when the operator confirmed it against that date (`SC-ADM-020`); the reason is the one
+text in the record the platform cannot check for a person, and the operator is asked to name none. A
+deletion the platform held past its day (`SC-PRIV-030`) also records from when a run first found it
+held on or after that day, or the operator confirming it where no run had, and by what; where the
+operator then deleted it on purpose, the kind and text of the reason and when it was confirmed.
+Where the tenant was suspended at some moment between the end of its subscription and the beginning
+of its deletion, so that its export could not be taken then, the record says so. It is kept with the
+subscriber rather than in the audit log, which an installation may prune. The rows the platform
+keeps of the tenant beyond its deletion — its holds, its end and the day it was told, the downloads
+of its export and the notices it was sent — keep the role somebody acted in, the tenant's
 administrator, the operator or a run, rather than who it was; a hold keeps its kind and its days but
 not its note, which is free text and may name anybody; and a notice keeps how many it went to rather
 than to whom.
@@ -31520,6 +31548,12 @@ _Source:_ #339 (decided 2026-11-24)
 
 _Tested by:_
 
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - what the command reaches and what it says
+        - names nobody of the tenant, in text and in JSON, before, refused and after
+- `packages/cli/tests/tenants-resume-deletion-cli-flow.test.js`
+    - what the command reaches and what it says
+        - names nobody of the tenant, in text and in JSON
 - `packages/core/tests/a-deletion-record-is-read-back-as-it-was-kept.test.js`
     - a deletion record read back
         - has its stores in their order, each with its own counts, and the kept lines apart
@@ -31989,11 +32023,11 @@ _Tested by:_
 
 ### SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
 
-🟡 _(Decided, not yet delivered.)_ 🔒 No run takes it up again by itself. The operator resumes it, with
-the second factor, once the subscriber's commercial record is whole again, counted against what it
-was before the first store erased, or accepts the loss with a written reason, which the deletion
-record keeps beside the counts before, accepted and after. Once a loss is accepted, the record is
-counted against what was accepted, so a further loss halts the deletion again.
+🟢 🔒 No run takes it up again by itself. The operator resumes it, with the second factor, once the
+subscriber's commercial record is whole again, counted against what it was before the first store
+erased, or accepts the loss with a written reason, which the deletion record keeps beside the counts
+before, accepted and after. Once a loss is accepted, the record is counted against what was
+accepted, so a further loss halts the deletion again.
 
 _Source:_ #338 (decided 2026-11-17)
 
@@ -32013,6 +32047,15 @@ _Tested by:_
           stands
         - runs that had read it before the halt: one leaves it until the resumption is committed,
           one after counts against the loss accepted
+- `packages/cli/tests/tenants-commands-as-typed.test.js`
+    - tenants resume-deletion, typed into a shell
+        - shown first, then confirmed with the loss accepted: the deletion is resumed
+- `packages/cli/tests/tenants-resume-deletion-cli-flow.test.js`
+    - looking at a halted deletion before it is resumed
+        - shows what is missing, asks for the identity alone and writes nothing
+    - resuming a deletion from the command line
+        - with the loss accepted: kept with its reason, audited once, and the next run goes on
+        - whole again: goes on without a loss or a reason
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - what a commercial record is counted against
         - until a loss is accepted, what it was before the first store erased: ${what}
@@ -32088,6 +32131,10 @@ _Tested by:_
     - the application's stores a tenant is erased from, which the ends cannot start without
         - a halted deletion is resumed over the application’s stores, counted inside its bypass, and
           audited
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - resumes it where a run halted it over a lost invoice: shown first, then with the loss
+          accepted
 
 <!-- END proof -->
 
@@ -35626,6 +35673,11 @@ _Tested by:_
         - takes the tenant's own rows and leaves the subscriber's commercial record whole, and what
           the platform keeps of the tenant
         - erasing the tenant again is done, and changes nothing
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - deletes a tenant before its day: shown first, then with the code, and never without it
+        - resumes it where a run halted it over a lost invoice: shown first, then with the loss
+          accepted
 - `examples/notesapp/tests/notesapp-smoke.test.mjs`
     - notesapp platform wiring (smoke)
         - static entitlement resolves the STARTER plan for every tenant
@@ -35640,7 +35692,7 @@ _Tested by:_
         - refuses a booking the catalogue names no price for, rather than writing 0
 - `examples/notesapp/tests/the-notes-app-cli-marks-its-installation.test.mjs`
     - the notes app's command line
-        - offers the installation status, marking it, and the doctor — and no other command
+        - offers the installation, the deletion of a tenant and the doctor — and no other command
         - says it is an operator command line, which the application does not
         - runs the platform's checks in the doctor, the installation's mark among them
     - the notes app's operators

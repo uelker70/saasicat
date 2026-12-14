@@ -1082,18 +1082,18 @@ _Source:_ #338 (decided 2026-11-15)
 
 ### SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 
-🟡 _(Decided, not yet delivered.)_ 🔒 What was deleted, when and by which run, as counts per category.
-A deletion earlier than announced also records the announced date, the kind of legal reason and the
-operator's reason as written, and when the operator confirmed it against that date (`SC-ADM-020`);
-the reason is the one text in the record the platform cannot check for a person, and the operator is
-asked to name none. A deletion the platform held past its day (`SC-PRIV-030`) also records from when
-a run first found it held on or after that day, or the operator confirming it where no run had, and
-by what; where the operator then deleted it on purpose, the kind and text of the reason and when it
-was confirmed. Where the tenant was suspended at some moment between the end of its subscription and
-the beginning of its deletion, so that its export could not be taken then, the record says so. It is
-kept with the subscriber rather than in the audit log, which an installation may prune. The rows the
-platform keeps of the tenant beyond its deletion — its holds, its end and the day it was told, the
-downloads of its export and the notices it was sent — keep the role somebody acted in, the tenant's
+🟢 🔒 What was deleted, when and by which run, as counts per category. A deletion earlier than
+announced also records the announced date, the kind of legal reason and the operator's reason as
+written, and when the operator confirmed it against that date (`SC-ADM-020`); the reason is the one
+text in the record the platform cannot check for a person, and the operator is asked to name none. A
+deletion the platform held past its day (`SC-PRIV-030`) also records from when a run first found it
+held on or after that day, or the operator confirming it where no run had, and by what; where the
+operator then deleted it on purpose, the kind and text of the reason and when it was confirmed.
+Where the tenant was suspended at some moment between the end of its subscription and the beginning
+of its deletion, so that its export could not be taken then, the record says so. It is kept with the
+subscriber rather than in the audit log, which an installation may prune. The rows the platform
+keeps of the tenant beyond its deletion — its holds, its end and the day it was told, the downloads
+of its export and the notices it was sent — keep the role somebody acted in, the tenant's
 administrator, the operator or a run, rather than who it was; a hold keeps its kind and its days but
 not its note, which is free text and may name anybody; and a notice keeps how many it went to rather
 than to whom.
@@ -1104,6 +1104,12 @@ _Source:_ #339 (decided 2026-11-24)
 
 _Tested by:_
 
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - what the command reaches and what it says
+        - names nobody of the tenant, in text and in JSON, before, refused and after
+- `packages/cli/tests/tenants-resume-deletion-cli-flow.test.js`
+    - what the command reaches and what it says
+        - names nobody of the tenant, in text and in JSON
 - `packages/core/tests/a-deletion-record-is-read-back-as-it-was-kept.test.js`
     - a deletion record read back
         - has its stores in their order, each with its own counts, and the kept lines apart
@@ -1573,11 +1579,11 @@ _Tested by:_
 
 ### SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
 
-🟡 _(Decided, not yet delivered.)_ 🔒 No run takes it up again by itself. The operator resumes it, with
-the second factor, once the subscriber's commercial record is whole again, counted against what it
-was before the first store erased, or accepts the loss with a written reason, which the deletion
-record keeps beside the counts before, accepted and after. Once a loss is accepted, the record is
-counted against what was accepted, so a further loss halts the deletion again.
+🟢 🔒 No run takes it up again by itself. The operator resumes it, with the second factor, once the
+subscriber's commercial record is whole again, counted against what it was before the first store
+erased, or accepts the loss with a written reason, which the deletion record keeps beside the counts
+before, accepted and after. Once a loss is accepted, the record is counted against what was
+accepted, so a further loss halts the deletion again.
 
 _Source:_ #338 (decided 2026-11-17)
 
@@ -1597,6 +1603,15 @@ _Tested by:_
           stands
         - runs that had read it before the halt: one leaves it until the resumption is committed,
           one after counts against the loss accepted
+- `packages/cli/tests/tenants-commands-as-typed.test.js`
+    - tenants resume-deletion, typed into a shell
+        - shown first, then confirmed with the loss accepted: the deletion is resumed
+- `packages/cli/tests/tenants-resume-deletion-cli-flow.test.js`
+    - looking at a halted deletion before it is resumed
+        - shows what is missing, asks for the identity alone and writes nothing
+    - resuming a deletion from the command line
+        - with the loss accepted: kept with its reason, audited once, and the next run goes on
+        - whole again: goes on without a loss or a reason
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - what a commercial record is counted against
         - until a loss is accepted, what it was before the first store erased: ${what}
@@ -1672,6 +1687,10 @@ _Tested by:_
     - the application's stores a tenant is erased from, which the ends cannot start without
         - a halted deletion is resumed over the application’s stores, counted inside its bypass, and
           audited
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - resumes it where a run halted it over a lost invoice: shown first, then with the loss
+          accepted
 
 <!-- END proof -->
 

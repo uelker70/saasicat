@@ -797,12 +797,11 @@ _Tested by:_
 
 ### SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Deleting a tenant before its recorded date (`SC-ADM-020`),
-cancelling an invoice and joining a returning customer's tenant to the subscriber it had
-(`SC-ADM-027`). Each also needs an explicit confirmation, and deleting a tenant early asks the
-operator to type the tenant's name. A deletion date is not scheduled or withdrawn by hand: it is
-recorded when a subscription ends and lifted by a new one (`SC-CANC-027`, `SC-CANC-039`). The
-actions that were there before are `SC-ADM-005`'s.
+🟢 🔒 Deleting a tenant before its recorded date (`SC-ADM-020`), cancelling an invoice and joining a
+returning customer's tenant to the subscriber it had (`SC-ADM-027`). Each also needs an explicit
+confirmation, and deleting a tenant early asks the operator to type the tenant's name. A deletion
+date is not scheduled or withdrawn by hand: it is recorded when a subscription ends and lifted by a
+new one (`SC-CANC-027`, `SC-CANC-039`). The actions that were there before are `SC-ADM-005`'s.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -818,6 +817,23 @@ _Tested by:_
     - the preview is the command, and the join the second one
         - with --apply it asks for the second factor and the confirmation, joins as the operator and
           records it
+- `packages/cli/tests/tenants-commands-as-typed.test.js`
+    - tenants delete-now, typed into a shell
+        - writes nothing without the second factor: a wrong code, or none enrolled
+        - writes nothing against production that is not confirmed, and does where there is none to
+          confirm
+    - tenants resume-deletion, typed into a shell
+        - writes nothing with a wrong code
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - what is asked for before a tenant is deleted
+        - the identity, the second factor and the confirmation, in this order, before the tenant is
+          looked up
+        - where ${step} refuses, neither the application nor the service is asked
+        - whom it acts as, where --as names somebody
+- `packages/cli/tests/tenants-resume-deletion-cli-flow.test.js`
+    - what is asked for before a deletion is resumed
+        - the identity, the second factor and the confirmation, in this order, before the service
+        - where ${step} refuses, the service is not asked
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - the operator types the name of the tenant to delete
         - ${name}: ${matches ? 'taken' : 'not taken'}
@@ -885,6 +901,11 @@ _Tested by:_
 - `packages/ui-vue/tests/use-subscriber-join.test.js`
     - useSubscriberJoin
         - joins behind the second factor, announces where it went, and hands the result on
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - deletes a tenant before its day: shown first, then with the code, and never without it
+        - resumes it where a run halted it over a lost invoice: shown first, then with the loss
+          accepted
 
 <!-- END proof -->
 
@@ -1076,6 +1097,13 @@ _Source:_ #339 (decided 2026-11-24 and 2026-11-25)
 
 _Tested by:_
 
+- `packages/cli/tests/tenants-commands-as-typed.test.js`
+    - tenants delete-now, typed into a shell
+        - shown first, then confirmed with the code of the operator: the deletion begins
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - deleting a tenant from the command line
+        - before its day: the tenant is closed, and the audit log has the one entry of the service
+        - held past its day: the deletion the run left goes on
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - from its day on, the operator deletes only what the platform holds
         - ${name}: from the first moment of the day, and as long as that holds
@@ -1129,6 +1157,9 @@ _Tested by:_
     - what is read of a deletion the operator began
         - held past its day: the same routes, which say since when and on which day it was found
           held
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - deletes a tenant before its day: shown first, then with the code, and never without it
 
 <!-- END proof -->
 

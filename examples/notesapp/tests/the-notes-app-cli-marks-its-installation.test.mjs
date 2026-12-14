@@ -68,7 +68,7 @@ describe("the notes app's command line", () => {
         return { moduleRef, program: runner.commander };
     }
 
-    test('offers the installation status, marking it, and the doctor — and no other command', async () => {
+    test('offers the installation, the deletion of a tenant and the doctor — and no other command', async () => {
         const { moduleRef, program } = await compileTheCli();
         try {
             const offered = program.commands.map((command) => [
@@ -79,6 +79,7 @@ describe("the notes app's command line", () => {
             assert.deepEqual(Object.fromEntries(offered), {
                 doctor: [],
                 installation: ['status', 'mark'],
+                tenants: ['delete-now', 'resume-deletion'],
             });
         } finally {
             await moduleRef.close();

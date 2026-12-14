@@ -6,6 +6,11 @@ import {
     InstallationCommands,
     InstallationMarkCommand,
     InstallationStatusCommand,
+    TenantDeleteNowCliFlow,
+    TenantResumeDeletionCliFlow,
+    TenantsCommands,
+    TenantsDeleteNowCommand,
+    TenantsResumeDeletionCommand,
 } from '@saasicat/cli';
 import { SaaSiCatModule } from '@saasicat/nest/platform';
 
@@ -18,7 +23,9 @@ import { NotesOperators } from './notes-operators';
 
 /**
  * The notes app's command line: what an operator needs to let a tenant's data
- * be deleted — `installation status`, `installation mark <identifier>` — and
+ * be deleted (`installation status`, `installation mark <identifier>`), to
+ * delete a tenant with their own hand or resume a deletion that halted
+ * (`tenants delete-now <slug>`, `tenants resume-deletion <tenant-id>`), and
  * `doctor`, which says whether the database is marked among its other checks.
  * `docs/guides/extend-your-cli.md` lists every command the platform ships; an
  * application registers the ones its options switch on.
@@ -59,6 +66,12 @@ import { NotesOperators } from './notes-operators';
         InstallationCommands,
         InstallationStatusCommand,
         InstallationMarkCommand,
+        // Only with the ends of subscriptions and the administration's tenants (`adminResources`).
+        TenantDeleteNowCliFlow,
+        TenantResumeDeletionCliFlow,
+        TenantsCommands,
+        TenantsDeleteNowCommand,
+        TenantsResumeDeletionCommand,
     ],
 })
 export class CliModule {}

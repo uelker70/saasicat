@@ -43,13 +43,14 @@
 // stops the deletion there, halted until the operator acts, rather than
 // closing it. No run takes a halted deletion up by itself: the operator resumes
 // it (`TenantDeletionResumeService`), and where they accepted the loss, the run
-// counts against what they accepted from then on (`SC-PRIV-031`). A deletion outlives a run — a store may take hours, a run may stop
-// — so a run claims the record before it works on it, renews the claim before
-// each store, and lets it go when it stops; the next run goes on after the
-// last store that confirmed, and a store asked again answers what is already
-// gone as done (`SC-PRIV-018`). A call that runs past its time is left
-// unanswered with its claim held until the claim goes stale, so no second run
-// erases beside a call that may still be erasing.
+// counts against what they accepted from then on (`SC-PRIV-031`). A deletion
+// outlives a run — a store may take hours, a run may stop — so a run claims
+// the record before it works on it, renews the claim before each store, and
+// lets it go when it stops; the next run goes on after the last store that
+// confirmed, and a store asked again answers what is already gone as done
+// (`SC-PRIV-018`). A call that runs past its time is left unanswered with its
+// claim held until the claim goes stale, so no second run erases beside a call
+// that may still be erasing.
 //
 // What a failure leaves in the record is a code, never the application's
 // message: the record outlives the tenant, and a message may name anybody.
@@ -82,6 +83,7 @@ import {
     deletionHeldByThePlatform,
     installationZoneOf,
     isPlatformDeletionHold,
+    operatorDeletionRefusal,
     tenantCountsProblem,
     tenantIdProblem,
     tenantsSuspended,
@@ -171,6 +173,10 @@ const AUDITED_ENTITY = 'TenantDeletion';
 
 /** What a line about a held deletion ends with, so that its reader knows why it does not repeat. */
 const SAID_AGAIN = 'This is said again when it changes, and otherwise once a day.';
+
+/** How the operator deletes a tenant only the platform holds; the run knows its id, not its slug. */
+const DELETE_ALL_THE_SAME =
+    'To delete it all the same, the operator runs `<app> tenants delete-now <slug>` with its slug.';
 
 /** What one run came to. */
 export interface TenantDeletionRun {
@@ -546,8 +552,9 @@ export class TenantDeletionService implements OnModuleInit {
      * application, since a hold counts only before that. Otherwise every
      * reason is said — an error where somebody has to act for the run to tell
      * or to keep the record, a warning where the reason is somebody's decision —
-     * and the holds of the platform it found are kept with the end; `failed`
-     * where that could not be kept.
+     * with the operator's own command where it would be let through
+     * (`SC-ADM-061`), and the holds of the platform it found are kept with the
+     * end; `failed` where that could not be kept.
      */
     private async heldBeforeBeginning(
         end: SubscriptionEnd,
@@ -556,20 +563,29 @@ export class TenantDeletionService implements OnModuleInit {
     ): Promise<'halted' | 'failed' | null> {
         const { hasSubscriber, running, pilot, suspended } = found;
         const { isPilot } = pilot;
-        const heldBy = deletionHeldBy({
+        const holds = {
             verdict: round.verdict,
             hasSubscriber,
             contractRunsPastEnd: running !== null,
             isPilot,
             suspended,
-        });
+        };
+        const heldBy = deletionHeldBy(holds);
         if (heldBy.length === 0 || (await this.hasBegun(end.tenantId))) return null;
         const what = [...heldBy.map((held) => held.reason), pilot.why ?? ''].join(' ');
         if (this.heldSaid.shouldSay(`tenant:${end.tenantId}`, what, round.today)) {
             const clauses = heldBy.map((held) => whyItHolds(held, end, found));
+            const refused = operatorDeletionRefusal({
+                begun: false,
+                end,
+                holds,
+                now: round.now,
+                timeZone: installationZoneOf(this.settings),
+            });
             const message =
                 `Tenant ${end.tenantId} is due for deletion and is not deleted while ` +
-                `${clauses.join(', and while ')}. ${SAID_AGAIN}`;
+                `${clauses.join(', and while ')}. ` +
+                `${refused === null ? `${DELETE_ALL_THE_SAME} ` : ''}${SAID_AGAIN}`;
             if (pilot.error) this.logger.error(message, stackOf(pilot.error));
             else if (isPilot === null || !hasSubscriber) this.logger.error(message);
             else this.logger.warn(message);
@@ -897,7 +913,9 @@ export class TenantDeletionService implements OnModuleInit {
         this.logger.error(
             `The deletion of tenant ${record.tenantId} is halted: after store ` +
                 `${taken.store ?? '(none)'} erased, the subscriber's commercial record is short ` +
-                `(${counts}; SC-PRIV-011). No further store erases until the operator acts.`,
+                `(${counts}; SC-PRIV-011). No further store erases until the operator resumes it: ` +
+                `\`<app> tenants resume-deletion ${record.tenantId}\` shows what is missing and ` +
+                'how it goes on.',
         );
         try {
             await this.records.recordCommercial(record.id, 'after', taken.after);

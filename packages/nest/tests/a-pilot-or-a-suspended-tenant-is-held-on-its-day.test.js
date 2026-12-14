@@ -43,6 +43,9 @@ const HELD = { deleted: 0, halted: 1, failed: 0 };
 const DELETED = { deleted: 1, halted: 0, failed: 0 };
 const NOTHING_DUE = { deleted: 0, halted: 0, failed: 0 };
 
+/** The operator's own way to delete a tenant the platform holds, as the log names it. */
+const DELETE_NOW = '`<app> tenants delete-now <slug>`';
+
 const subscriptionOf = (tenantId) => `subscription-${tenantId}`;
 
 /** Suspends `tenantId` as the operator does. */
@@ -147,6 +150,7 @@ for (const { what, by, set, takeOff, said } of HOLDS) {
             assert.equal(run.said.warn.length, 1, run.said.warn.join('\n'));
             assert.match(run.said.warn[0], said);
             assert.match(run.said.warn[0], /Tenant t1 is due for deletion and is not deleted/);
+            assert.ok(run.said.warn[0].includes(DELETE_NOW), run.said.warn[0]);
             assert.doesNotMatch(run.said.warn[0], /Weber|ops@example/);
 
             await run.service.deleteDue(NEXT_DAY);
@@ -214,6 +218,7 @@ describe('a deletion the platform holds for more than one reason', () => {
         assert.deepEqual(await run.service.deleteDue(DAY), HELD);
         assert.equal(run.said.warn.length, 1, run.said.warn.join('\n'));
         for (const { said } of HOLDS) assert.match(run.said.warn[0], said);
+        assert.equal(run.said.warn[0].split(DELETE_NOW).length, 2, 'the command is named once');
         assert.deepEqual(heldPastDayOf(run), { from: DAY, by: ['pilot', 'suspended'] });
     });
 
@@ -241,6 +246,7 @@ describe('a deletion the platform holds for more than one reason', () => {
         assert.deepEqual(await run.service.deleteDue(DAY), HELD);
         assert.match(run.said.warn[0], /its subscription is a pilot/);
         assert.ok(run.said.warn[0].includes(`contract ${contract.id} runs`), run.said.warn[0]);
+        assert.ok(!run.said.warn[0].includes(DELETE_NOW), 'the command would be refused');
         assert.deepEqual(heldPastDayOf(run), { from: DAY, by: ['pilot'] });
     });
 
@@ -253,6 +259,7 @@ describe('a deletion the platform holds for more than one reason', () => {
         assert.deepEqual(await run.service.deleteDue(DAY), HELD);
         assert.match(run.said.error[0], /no subscriber/);
         assert.match(run.said.error[0], /the operator has suspended it/);
+        assert.ok(!run.said.error[0].includes(DELETE_NOW), 'the command would be refused');
         assert.deepEqual(heldPastDayOf(run), { from: DAY, by: ['suspended'] });
     });
 
@@ -272,6 +279,7 @@ describe('a deletion the platform holds for more than one reason', () => {
         assert.deepEqual(await run.service.deleteDue(DAY), HELD);
         assert.equal(run.said.warn.length, 1, run.said.warn.join('\n'));
         assert.doesNotMatch(run.said.warn[0], /pilot|suspended/);
+        assert.ok(!run.said.warn[0].includes(DELETE_NOW), 'the command would be refused');
         assert.equal(heldPastDayOf(run), null);
         assert.deepEqual(run.subscriptions.reads, []);
     });
@@ -366,6 +374,7 @@ describe('a pilot the run cannot read', () => {
                 lines[0],
                 /whether its subscription is a pilot cannot be read \(ECONNRESET/,
             );
+            assert.ok(lines[0].includes(DELETE_NOW), lines[0]);
         }
         const ofTheRead = run.said.error.filter((line) => line.includes('2 tenant(s)'));
         assert.equal(ofTheRead.length, 2, 'each run that meets the failure says it');
