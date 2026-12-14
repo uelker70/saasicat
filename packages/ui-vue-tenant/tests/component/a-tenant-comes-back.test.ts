@@ -7,14 +7,18 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import type { TenantAccessView } from '@saasicat/core';
-import type { HttpClient } from '@saasicat/ui-vue';
+import { SUPER_ADMIN_I18N_KEY, createSuperAdminI18n, type HttpClient } from '@saasicat/ui-vue';
 
+import MySubscriptionBundlesPage from '../../src/MySubscriptionBundlesPage.vue';
 import TenantAccessBanner from '../../src/TenantAccessBanner.vue';
 import TenantPlanSection from '../../src/TenantPlanSection.vue';
 import TenantPlanCardHeader from '../../src/tenant-plan-section/TenantPlanCardHeader.vue';
 import { aRunningSubscription } from './support/running-subscription.js';
 
 type Answer = [number, unknown];
+
+/** The body of an answer that is no JSON: what a proxy sends in the server's place. */
+const A_PROXYS_PAGE = '<html><body><h1>502 Bad Gateway</h1></body></html>';
 
 /** A client answering each `METHOD url` in turn with the answers listed for it, the last one again once the list runs out. */
 function httpRouting(routes: Record<string, Answer[]>) {
@@ -33,7 +37,10 @@ function httpRouting(routes: Record<string, Answer[]>) {
         return {
             status,
             headers: { get: () => 'application/json' },
-            json: async () => body,
+            json: async () => {
+                if (body === A_PROXYS_PAGE) throw new SyntaxError('Unexpected token <');
+                return body;
+            },
             text: async () => JSON.stringify(body),
             bytes: async () => new TextEncoder().encode(JSON.stringify(body)),
         };
@@ -181,6 +188,10 @@ async function click(button: HTMLButtonElement | undefined) {
 /** Opens the dialog from the banner and chooses STANDARD. */
 async function openAndChoose(wrapper: VueWrapper) {
     await click(buttonIn(wrapper.element, SUBSCRIBE_AGAIN));
+    await chooseStandard();
+}
+
+async function chooseStandard() {
     const card = [...(dialog()?.querySelectorAll<HTMLButtonElement>('.sp-model') ?? [])].find(
         (button) => button.textContent?.includes('Standard'),
     );
@@ -271,6 +282,25 @@ describe('before confirming, the tenant reads what it comes back on', () => {
         expect(said).not.toContain('subscriber');
     });
 
+    // @requirement SC-UI-031 — What a tenant agrees to is in view beside the button that agrees to it
+    test('directly above the confirmation, outside what scrolls, and announced', async () => {
+        const { http } = aTenantThatCanComeBack();
+        const wrapper = await mountBanner(http);
+        await click(buttonIn(wrapper.element, SUBSCRIBE_AGAIN));
+
+        const terms = dialog()?.querySelector('.sp-dialog__terms');
+        expect(terms?.getAttribute('aria-live'), 'there before it has anything to say').toBe(
+            'polite',
+        );
+        expect(terms?.textContent?.trim()).toBe('');
+
+        await chooseStandard();
+        expect(terms?.textContent).toContain('59.00 € net/month');
+        expect(terms?.textContent).toContain('no longer deleted on 30.10.2026');
+        expect(dialog()?.querySelector('.sp-dialog__body')?.contains(terms!)).toBe(false);
+        expect(terms?.nextElementSibling?.contains(buttonIn(dialog(), CONFIRM)!)).toBe(true);
+    });
+
     test('where the server says it cannot come back, why, naming the day', async () => {
         const { http } = aTenantThatCanComeBack({
             [PREVIEW]: [[200, { refusal: 'deletion-day-reached', deletesOn: '2026-10-30' }]],
@@ -281,6 +311,78 @@ describe('before confirming, the tenant reads what it comes back on', () => {
             'The deletion day of this account, 30.10.2026, has come',
         );
         expect(buttonIn(dialog(), CONFIRM)?.disabled).toBe(true);
+    });
+});
+
+// @requirement SC-UI-006 — What a person is shown after a failure is what the failing side said
+// @requirement SC-LANG-005 — Every string on a screen follows the language that was chosen
+describe('a request that fails without a reason anybody worded', () => {
+    const IN_ENGLISH = 'That did not work. Please reload the page and try again.';
+    const IN_GERMAN =
+        'Das hat nicht funktioniert. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.';
+    const UNWORDED: Array<[string, Answer]> = [
+        ["a proxy's page", [502, A_PROXYS_PAGE]],
+        ["a validation pipe's list", [400, { statusCode: 400, message: ['plan is a string'] }]],
+        ['a success nothing can be read from', [200, A_PROXYS_PAGE]],
+        ['a code that came without a sentence', [409, { code: 'AN_APPS_OWN_CODE' }]],
+    ];
+
+    for (const [name, answer] of UNWORDED) {
+        test(`${name}, where the terms would stand: a sentence, and the confirmation locked`, async () => {
+            const { http } = aTenantThatCanComeBack({ [PREVIEW]: [answer] });
+            await openAndChoose(await mountBanner(http));
+
+            expect(dialog()?.querySelector('.sp-dialog__terms')?.textContent?.trim()).toBe(
+                IN_ENGLISH,
+            );
+            expect(buttonIn(dialog(), CONFIRM)?.disabled).toBe(true);
+        });
+    }
+
+    test('on confirming: the sentence, and the terms as they stand when asked again', async () => {
+        const { http } = aTenantThatCanComeBack({ [TAKE_OUT]: [[502, A_PROXYS_PAGE]] });
+        await openAndChoose(await mountBanner(http));
+
+        await click(buttonIn(dialog(), CONFIRM));
+
+        expect(dialog()?.querySelector('.sp-return__error')?.textContent).toContain(IN_ENGLISH);
+        expect(dialog()?.textContent).toContain('59.00 € net/month');
+        expect(dialog()?.textContent).not.toMatch(/502|html|POST/);
+    });
+
+    test('the subscription that cannot be read, in the language of the reader', async () => {
+        for (const [locale, sentence] of [
+            ['en', IN_ENGLISH],
+            ['de', IN_GERMAN],
+        ] as const) {
+            const { http } = httpRouting({ 'GET /billing/usage': [[502, A_PROXYS_PAGE]] });
+            const wrapper = mount(TenantPlanSection, {
+                props: { http, apiPrefix: '/billing', formatDate, formatCurrency },
+                global: {
+                    provide: {
+                        [SUPER_ADMIN_I18N_KEY]: createSuperAdminI18n({ locale, persist: false }),
+                    },
+                },
+            });
+            mounted.push(wrapper);
+            await flushPromises();
+
+            expect(wrapper.find('[role="alert"]').text()).toBe(sentence);
+            expect(wrapper.text()).not.toMatch(/502|html/);
+        }
+    });
+
+    test('the add-ons that cannot be read', async () => {
+        const { http } = httpRouting({
+            'GET /api/billing/subscription-bundles': [[502, A_PROXYS_PAGE]],
+        });
+        const wrapper = mount(MySubscriptionBundlesPage, {
+            props: { http, billingEndpoint: '/api' },
+        });
+        mounted.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.find('.msb-error').text()).toBe(`Error: ${IN_ENGLISH}`);
     });
 });
 
@@ -530,5 +632,150 @@ describe('the plan section of an ended subscription', () => {
         mounted.push(header);
 
         expect(buttonIn(header.element, SUBSCRIBE_AGAIN)).toBeUndefined();
+    });
+});
+
+// @requirement SC-UI-030 — What a page shows of the tenant follows a change made on it
+describe('a return taken out on a page that shows more of the tenant', () => {
+    /** The banner and the plan section on one page, the subscription ended until the return. */
+    async function page(extra: Record<string, Answer[]> = {}) {
+        const ended = aRunningSubscription({
+            canceledAt: '2026-08-01T00:00:00.000Z',
+            canceledEffectiveAt: '2026-09-30T00:00:00.000Z',
+        });
+        const routes = aTenantThatCanComeBack({
+            'GET /billing/usage': [
+                [200, ended],
+                [200, aRunningSubscription({ plan: 'STANDARD' })],
+            ],
+            'GET /billing/access': [
+                [200, toAdministrator()],
+                [200, toAdministrator()],
+                [200, OPEN],
+            ],
+            [TAKE_OUT]: [[201, RETURNED]],
+            ...extra,
+        });
+        const banner = await mountBanner(routes.http);
+        const section = mount(TenantPlanSection, {
+            props: { http: routes.http, apiPrefix: '/billing', formatDate, formatCurrency },
+            attachTo: document.body,
+        });
+        mounted.push(section);
+        await flushPromises();
+        const count = (key: string) => routes.calls.filter((call) => call.key === key).length;
+        return { banner, section, count };
+    }
+
+    test('in the banner: the plan section shows the new subscription, read once', async () => {
+        const { banner, section, count } = await page();
+        expect(buttonIn(section.element, SUBSCRIBE_AGAIN)).toBeDefined();
+        expect(count('GET /billing/usage')).toBe(1);
+
+        await openAndChoose(banner);
+        await click(buttonIn(dialog(), CONFIRM));
+
+        expect(count('GET /billing/usage')).toBe(2);
+        expect(buttonIn(section.element, SUBSCRIBE_AGAIN)).toBeUndefined();
+        expect(buttonIn(section.element, 'Cancel subscription')).toBeDefined();
+        expect(banner.find('.sp-access-banner').exists()).toBe(false);
+    });
+
+    test('in the plan section: the banner goes, and the section reads its subscription once', async () => {
+        const { banner, section, count } = await page();
+
+        await openAndChoose(section);
+        await click(buttonIn(dialog(), CONFIRM));
+
+        expect(dialog()).toBeNull();
+        expect(banner.find('.sp-access-banner').exists()).toBe(false);
+        expect(count('GET /billing/usage')).toBe(2);
+        // One each when the page opened, one each after.
+        expect(count('GET /billing/access')).toBe(4);
+    });
+
+    test('where the subscription cannot be read again: what was read stays, with a line that says so', async () => {
+        const { banner, section } = await page({
+            'GET /billing/usage': [
+                [200, aRunningSubscription({ plan: 'STANDARD' })],
+                [502, A_PROXYS_PAGE],
+            ],
+        });
+
+        await openAndChoose(banner);
+        await click(buttonIn(dialog(), CONFIRM));
+
+        expect(section.find('[role="alert"]').text()).toBe(
+            'That did not work. Please reload the page and try again.',
+        );
+        expect(buttonIn(section.element, 'Cancel subscription')).toBeDefined();
+    });
+});
+
+// @requirement SC-CANC-036 — A tenant that cannot come back because a contract still runs is told so
+describe('a contract that still runs although the subscription ended', () => {
+    const HELD_UP = toAdministrator({ mayReturn: false, returnRefusal: 'contract-still-running' });
+    const SAID = 'This account still has a contract running although its subscription ended';
+
+    test('is said by the banner in place of the way back, with whom to ask', async () => {
+        const wrapper = await mountBanner(
+            httpRouting({ 'GET /billing/access': [[200, HELD_UP]] }).http,
+        );
+
+        expect(wrapper.text()).toContain(SAID);
+        expect(wrapper.text()).toContain('Please contact your provider');
+        expect(buttonIn(wrapper.element, SUBSCRIBE_AGAIN)).toBeUndefined();
+    });
+
+    test('is said by the plan section in place of the way back', async () => {
+        const wrapper = mount(TenantPlanSection, {
+            props: {
+                http: httpRouting({
+                    'GET /billing/usage': [
+                        [
+                            200,
+                            aRunningSubscription({
+                                canceledAt: '2026-08-01T00:00:00.000Z',
+                                canceledEffectiveAt: '2026-09-30T00:00:00.000Z',
+                            }),
+                        ],
+                    ],
+                    'GET /billing/access': [[200, HELD_UP]],
+                    'GET /billing/plans': [[200, PLANS]],
+                    'GET /billing/feature-registry': [[200, { features: [] }]],
+                }).http,
+                apiPrefix: '/billing',
+                formatDate,
+                formatCurrency,
+            },
+        });
+        mounted.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain(SAID);
+        expect(buttonIn(wrapper.element, SUBSCRIBE_AGAIN)).toBeUndefined();
+    });
+
+    test('is not said of any other refusal, which the reasons above already say', async () => {
+        const wrapper = await mountBanner(
+            httpRouting({
+                'GET /billing/access': [
+                    [200, toAdministrator({ mayReturn: false, returnRefusal: 'suspended' })],
+                ],
+            }).http,
+        );
+
+        expect(wrapper.find('.sp-access-banner').exists()).toBe(true);
+        expect(wrapper.find('.sp-access-banner__hint').exists()).toBe(false);
+    });
+
+    test('found while the dialog is open: the preview says it and the confirmation is locked', async () => {
+        const { http } = aTenantThatCanComeBack({
+            [PREVIEW]: [[200, { refusal: 'contract-still-running', deletesOn: '2026-10-30' }]],
+        });
+        await openAndChoose(await mountBanner(http));
+
+        expect(dialog()?.textContent).toContain(SAID);
+        expect(buttonIn(dialog(), CONFIRM)?.disabled).toBe(true);
     });
 });

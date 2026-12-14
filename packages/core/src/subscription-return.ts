@@ -9,10 +9,12 @@
 // the strictness of what refuses: a deletion that has begun holds the tenant
 // for good; a suspension is the operator's to lift, and comes before the
 // read-only period it would otherwise leave; without a recorded end there is
-// nothing to come back from; and from the deletion day on, in the
-// installation's days, the way back is a new tenant, even where the deletion
-// is held on that day. An invoice still overdue refuses nothing: it keeps the
-// tenant read-only once it is back, until it is paid.
+// nothing to come back from; from the deletion day on, in the installation's
+// days, the way back is a new tenant, even where the deletion is held on that
+// day; and where a contract of the tenant still runs, the new subscription's
+// would run beside it, until the operator ends it. An invoice still overdue
+// refuses nothing: it keeps the tenant read-only once it is back, until it is
+// paid.
 
 import type { SubscriptionEnd } from './subscription-end.types.js';
 import type { TenantAccessHold } from './tenant-access.types.js';
@@ -28,7 +30,13 @@ export type SubscriptionReturnRefusal =
     /** No open `ended` reason, or no end recorded for it yet. */
     | 'not-ended'
     /** The installation's day has reached the deletion day the end names. */
-    | 'deletion-day-reached';
+    | 'deletion-day-reached'
+    /**
+     * A contract of the tenant runs although its subscription ended: the old
+     * one, recorded without an end or with a later one, or one written beside
+     * the end. It stays so until the operator ends that contract.
+     */
+    | 'contract-still-running';
 
 /** What decides whether a tenant can come back. */
 export interface SubscriptionReturnInput {
@@ -36,6 +44,14 @@ export interface SubscriptionReturnInput {
     readonly holds: readonly TenantAccessHold[];
     /** The recorded end of the subscription the open `ended` reason names; null where none is. */
     readonly end: Pick<SubscriptionEnd, 'deletesOn'> | null;
+    /**
+     * Whether a contract of the tenant runs at `now` or begins after it. Read
+     * it before `end`: a conclusion beside this one writes its contract and
+     * lifts the end in one transaction, so a contract read first and an end
+     * that stands after it are not from the two sides of such a conclusion.
+     * Left out by a path that writes the contract itself.
+     */
+    readonly contractRuns?: boolean;
     readonly now: Date;
     /** The installation's zone, which decides the day it is at `now`. */
     readonly timeZone: string;
@@ -60,5 +76,6 @@ export function subscriptionReturnRefusal(
     if (deletionDayHasCome(input.end, dayInZone(input.now, input.timeZone))) {
         return 'deletion-day-reached';
     }
+    if (input.contractRuns) return 'contract-still-running';
     return null;
 }

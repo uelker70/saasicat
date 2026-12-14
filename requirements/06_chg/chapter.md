@@ -244,7 +244,7 @@ _Tested by:_
         - lists each reason the refusal carries under why it was refused
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
-        - a body with no code and a list of messages falls back to the thrown text
+        - a body with no code and a list of messages is said as a sentence of the catalogue
 
 <!-- END proof -->
 
@@ -286,7 +286,7 @@ _Tested by:_
         - lists each reason the refusal carries under why it was refused
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
-        - a body with no code and a list of messages falls back to the thrown text
+        - a body with no code and a list of messages is said as a sentence of the catalogue
 
 <!-- END proof -->
 

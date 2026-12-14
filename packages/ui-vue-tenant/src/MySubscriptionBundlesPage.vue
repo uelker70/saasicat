@@ -27,7 +27,8 @@
         </header>
 
         <div v-if="error" class="msb-error" role="alert">
-            <strong>{{ effectiveI18n.errorLabel }}:</strong> {{ error.message }}
+            <strong>{{ effectiveI18n.errorLabel }}:</strong>
+            {{ refusalMessage(error, effectiveI18n, formatDate) }}
         </div>
         <div v-if="switchError" class="msb-error" role="alert">{{ switchError }}</div>
         <p v-if="switchNote" class="msb-note" role="status">{{ switchNote }}</p>
@@ -41,7 +42,6 @@
             :api-prefix="`${billingEndpoint}/billing`"
             :format-currency="formatAmount"
             :format-date="formatDate"
-            @ended="load()"
         />
 
         <div v-if="loading && bundles.length === 0" class="msb-loading">

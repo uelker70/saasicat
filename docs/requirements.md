@@ -113,7 +113,7 @@ properties it has while doing it.
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 91      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 34      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 35      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 36      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 115     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
@@ -121,7 +121,7 @@ properties it has while doing it.
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 60      |
-| 15  | Working in the interface                     | `SC-UI-…`    | 29      |
+| 15  | Working in the interface                     | `SC-UI-…`    | 31      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 14      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 796 entries: 🟢 679 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 799 entries: 🟢 682 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
 🔵 89 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -255,7 +255,7 @@ Of 796 entries: 🟢 679 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 796 requirements. Do not edit by hand:
+Generated from `requirements/` — 799 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -1905,6 +1905,7 @@ _Tested by:_
     - useBulkPublish.run — parallel publishes
         - all successful → success count = 3, done=true
         - single error → success=2, failure=1, done=true
+        - a failed item says what the server said, and never the body itself
         - empty changeNote → all items failed
         - mfaCode sets X-Mfa-Code header
         - auth token is sent along
@@ -3277,6 +3278,10 @@ _Tested by:_
         - naming the plan rather than the version, and the rhythm in words of its own
     - an add-on the tenant already holds is refused on the screen, by its code
         - in ${locale}, naming what covers it, and the booking cannot be confirmed
+    - what is confirmed stands directly above the confirmation, outside what scrolls
+        - the price, the first period and the term of a booking
+        - the day a cancellation lands and what it saves
+        - while what is asked is loading, no terms — and the region is there to announce them
 
 <!-- END proof -->
 
@@ -9045,7 +9050,7 @@ _Tested by:_
         - lists each reason the refusal carries under why it was refused
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
-        - a body with no code and a list of messages falls back to the thrown text
+        - a body with no code and a list of messages is said as a sentence of the catalogue
 
 <!-- END proof -->
 
@@ -9087,7 +9092,7 @@ _Tested by:_
         - lists each reason the refusal carries under why it was refused
         - does not show an earlier refusal’s reasons while the next attempt is under way
     - a refused change always says why
-        - a body with no code and a list of messages falls back to the thrown text
+        - a body with no code and a list of messages is said as a sentence of the catalogue
 
 <!-- END proof -->
 
@@ -11764,7 +11769,8 @@ _Tested by:_
         - a tenant without a subscriber is refused before anything is written, an add-on included
         - where a gateway takes payment methods and the subscriber has none in use
         - a plan sold only by a contract of its own, or one the catalogue does not sell
-        - where a contract of the tenant runs past its end already
+        - where a contract came to run while the return was being taken out, which looking again
+          resolves
     - with a payment method where a gateway takes them
         - a tenant whose subscriber has one in use comes back
         - without a gateway none is asked for
@@ -11846,6 +11852,7 @@ _Tested by:_
         - with an invoice still unpaid, that it keeps the account read-only until it is paid
         - what stands in the way of the plan, which keeps the confirmation locked
         - an invoice address with gaps: the fields by their names, and where to add them
+        - directly above the confirmation, outside what scrolls, and announced
         - where the server says it cannot come back, why, naming the day
     - without a payment method, it is entered first
         - by a user holding the billing permission, here, and the confirmation stays locked until
@@ -11868,6 +11875,50 @@ _Tested by:_
     - a tenant of the notes app comes back before its deletion day, on PostgreSQL
         - its trial ended, it comes back on STARTER, and the end of the new subscription has a day
           of its own
+
+<!-- END proof -->
+
+### SC-CANC-036 — A tenant that cannot come back because a contract still runs is told so
+
+🟢 🔒 Where a contract of the tenant runs on although its subscription ended, the tenant cannot take
+out a new subscription (`SC-CANC-034`), and it is told before it confirms anything: that a contract
+still runs and that its provider can end it, with a stable code of its own. Where the way back would
+be offered, this sentence stands instead. The message for the operator names the contract to end. A
+contract concluded while the tenant confirms is a different refusal, after which looking again is
+enough.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - a contract that still runs although the subscription ended
+        - keeps the tenant from coming back, and is named last: whatever else holds it says more
+        - is named to whoever may take out a subscription, in place of the way back
+        - is left out for anybody else, where the way back is open, and where no end is recorded
+        - every other refusal is named the same way
+- `packages/nest/tests/a-read-only-tenant-may-come-back.test.js`
+    - while a contract of the ended subscription still runs
+        - its administrator is told why in place of the way back, and nobody else is
+        - the check refuses the route with it, and entering a payment method as read-only
+        - the state read while a return is concluded beside it names no contract as running
+        - of a tenant whose subscription did not end, its contract is not asked for
+- `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - a contract that still runs although the subscription ended
+        - ${name}: refused before anything is written, naming the contract to the operator
+        - one that ended by the moment of the return keeps nobody from coming back
+        - the preview says it, with the deletion day that still applies
+        - once the operator ended it, the tenant comes back
+        - what refuses the return for good is said first: the deletion day, a suspension
+        - the contract of a return concluded beside this one is not mistaken for it
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - a contract that still runs although the subscription ended
+        - is said by the banner in place of the way back, with whom to ask
+        - is said by the plan section in place of the way back
+        - is not said of any other refusal, which the reasons above already say
+        - found while the dialog is open: the preview says it and the confirmation is locked
 
 <!-- END proof -->
 
@@ -24538,6 +24589,15 @@ _Source:_ release 0.26.0
 
 _Tested by:_
 
+- `packages/ui-vue/tests/a-failed-request-is-read-once.test.js`
+    - a request of the plan section that fails
+        - with a coded refusal, carries the status, the code and the whole body
+        - with the page of a proxy, carries the status, and neither the page nor what a parser or a
+          second reading says of it
+        - with a success that is a page of HTML, fails as an answer nothing can be read from
+        - with a redirect nobody followed, fails rather than reading it as an answer
+        - of a return, says the same of the same answers
+    - what a parser says of a body that is not JSON is not the detail of a failure
 - `packages/ui-vue/tests/admin-error.test.js`
     - AdminError
         - defaults to status 0 — a request that never produced one
@@ -24621,6 +24681,18 @@ _Tested by:_
         - an AdminError carries it at `status`
         - an axios rejection carries it at `response.status`
         - anything else has none
+- `packages/ui-vue/tests/use-bulk-publish.test.js`
+    - useBulkPublish.run — parallel publishes
+        - a failed item says what the server said, and never the body itself
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - a request that fails without a reason anybody worded
+        - ${name}, where the terms would stand: a sentence, and the confirmation locked
+        - on confirming: the sentence, and the terms as they stand when asked again
+        - the subscription that cannot be read, in the language of the reader
+        - the add-ons that cannot be read
+- `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
+    - a hook of the application that fails
+        - ${name} — for the order and for the code
 
 <!-- END proof -->
 
@@ -24817,6 +24889,7 @@ _Tested by:_
     - useBulkPublish.run — parallel publishes
         - all successful → success count = 3, done=true
         - single error → success=2, failure=1, done=true
+        - a failed item says what the server said, and never the body itself
         - empty changeNote → all items failed
         - mfaCode sets X-Mfa-Code header
         - auth token is sent along
@@ -26420,6 +26493,89 @@ _Tested by:_
         - is what the package exports as ./quasar.css
         - imports Quasar's stylesheet and holds nothing of its own
         - names a stylesheet Quasar publishes beside its JavaScript
+
+<!-- END proof -->
+
+### SC-UI-030 — What a page shows of the tenant follows a change made on it
+
+🟢 A subscription taken out again, cancelled or ended at once, a plan or a version changed, an add-on
+booked, cancelled, taken back or moved to another version, and a payment started, change what the
+rest of the page shows as well: the plan and its add-ons, whether and why the tenant is held back,
+its account, its invoices, and what it may use. Each part that had been read is read again by
+itself, without a reload of the page, also where the change was scheduled for later; what it showed
+stays until the new answer is there, and stays where reading again fails. Nothing a person is typing
+is overwritten.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/a-page-follows-what-moved-the-tenant.test.js`
+    - what a change of the subscription made on the page moves
+        - each.name › is read again, and shows the old answer until the new one is there
+        - each.name › keeps what it showed where reading again fails
+        - each.name › is not read for a page that has not read it
+        - each.name › is not read for a page that is gone
+        - each.name › shows the later answer where the earlier one arrives after it
+    - what stays as it was
+        - the catalogue and the payment method, which no such change moves
+        - a composable created outside any scope, which nothing would ever stop — unless the
+          application holds it
+        - the add-ons that were read, where the plan can be read again and they cannot
+        - an entitlement asked for by the application itself and refused is cleared, as a lock-out
+          has to be
+    - what tells the page
+        - ${each.name} tells everybody else once, and reads its own once
+        - ${each.name} refused tells them too, since the state usually moved
+        - ${name}: every change ${answered} tells them once, and nothing it only asks
+        - ${name}: the plan, its add-ons and what the tenant may use are read once
+        - a preview tells nobody
+        - an application that stopped hearing it hears nothing
+    - a list of invoices the reader paged through
+        - keeps its length, gains the new invoice at its head, and shows the new confirmation
+        - adds no page twice where the change comes while one is being read
+- `packages/ui-vue-tenant/tests/component/a-booking-names-the-add-ons-it-ends.test.ts`
+    - a booking confirmed
+        - reads the plan and its add-ons again, each once
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - a return taken out on a page that shows more of the tenant
+        - in the banner: the plan section shows the new subscription, read once
+        - in the plan section: the banner goes, and the section reads its subscription once
+        - where the subscription cannot be read again: what was read stays, with a line that says so
+- `packages/ui-vue-tenant/tests/component/undoing-a-cancellation-names-the-add-ons-it-ends.test.ts`
+    - a cancellation of an add-on undone
+        - reads the plan and its add-ons again, each once
+
+<!-- END proof -->
+
+### SC-UI-031 — What a tenant agrees to is in view beside the button that agrees to it
+
+🟢 A tenant that subscribes again, books an add-on, changes its plan or cancels reads the price, the
+dates and the notice it agrees to directly before the button, and whenever that button is in view
+they are in view with it, on a desktop window and on a small phone, in the light and the dark theme.
+In a window with room for both, what the tenant chooses from scrolls and the terms and the button do
+not. In a narrow or a low one the dialog scrolls as one text that begins at its heading and ends in
+the terms and the button, so whoever reaches the button came past everything above it, a warning
+that a feature would be paid for twice as well.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/e2e/confirmation-terms.spec.ts`
+    - ${each.name}: the button is in view only together with its terms
+- `packages/ui-vue-tenant/tests/component/a-booking-states-what-it-commits-to.test.ts`
+    - what is confirmed stands directly above the confirmation, outside what scrolls
+        - the price, the first period and the term of a booking
+        - the day a cancellation lands and what it saves
+        - while what is asked is loading, no terms — and the region is there to announce them
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - before confirming, the tenant reads what it comes back on
+        - directly above the confirmation, outside what scrolls, and announced
 
 <!-- END proof -->
 
@@ -28516,6 +28672,12 @@ _Tested by:_
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - a request that fails without a reason anybody worded
+        - ${name}, where the terms would stand: a sentence, and the confirmation locked
+        - on confirming: the sentence, and the terms as they stand when asked again
+        - the subscription that cannot be read, in the language of the reader
+        - the add-ons that cannot be read
 
 <!-- END proof -->
 

@@ -16,6 +16,7 @@ import type {
 } from '@saasicat/core';
 import { requireServerAnswer } from '../client/http-json.js';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
+import { rereadWhenTenantMoves } from './reread-when-tenant-moves.js';
 
 export interface UseTenantSubscriptionBundlesOptions {
     /** App-global API prefix incl. `/billing` (e.g. `/api/v1`). */
@@ -160,16 +161,21 @@ export function useTenantSubscriptionBundles(
         return body as T;
     }
 
+    // A subscription taken out again comes back without the add-ons that ended
+    // with the old one.
+    const reads = rereadWhenTenantMoves(() => void load());
+
     async function load(): Promise<void> {
+        const isLatest = reads.begin();
         loading.value = true;
         error.value = null;
         try {
             const data = await fetchJson<TenantSubscriptionBundle[]>(baseUrl);
-            bundles.value = (data ?? []).map(rehydrateDates);
+            if (isLatest()) bundles.value = (data ?? []).map(rehydrateDates);
         } catch (err) {
-            error.value = err instanceof Error ? err : new Error(String(err));
+            if (isLatest()) error.value = err instanceof Error ? err : new Error(String(err));
         } finally {
-            loading.value = false;
+            if (isLatest()) loading.value = false;
         }
     }
 
@@ -196,10 +202,12 @@ export function useTenantSubscriptionBundles(
         minimumTermMonths?: number;
         billingCycle?: 'MONTHLY' | 'YEARLY';
     }): Promise<TenantSubscriptionBundle> {
-        const result = await fetchJson<TenantSubscriptionBundle>(baseUrl, {
-            method: 'POST',
-            body: JSON.stringify(data),
-        });
+        const result = await reads.changing(() =>
+            fetchJson<TenantSubscriptionBundle>(baseUrl, {
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+        );
         if (!result) {
             throw markEmptyResponse(
                 new TenantSubscriptionBundlesApiError(0, null, 'add returned no body'),
@@ -214,9 +222,11 @@ export function useTenantSubscriptionBundles(
         subscriptionBundleId: string,
         opts: { canceledAt?: string } = {},
     ): Promise<TenantSubscriptionBundle> {
-        const result = await fetchJson<TenantSubscriptionBundle>(
-            `${baseUrl}/${subscriptionBundleId}`,
-            { method: 'DELETE', body: JSON.stringify(opts) },
+        const result = await reads.changing(() =>
+            fetchJson<TenantSubscriptionBundle>(`${baseUrl}/${subscriptionBundleId}`, {
+                method: 'DELETE',
+                body: JSON.stringify(opts),
+            }),
         );
         if (!result) {
             throw markEmptyResponse(
@@ -232,9 +242,11 @@ export function useTenantSubscriptionBundles(
         subscriptionBundleId: string,
         bundleVersionId: string,
     ): Promise<BundleRetirementSwitchResult> {
-        const result = await fetchJson<BundleRetirementSwitchResult>(
-            `${baseUrl}/${subscriptionBundleId}/retirement/switch`,
-            { method: 'POST', body: JSON.stringify({ bundleVersionId }) },
+        const result = await reads.changing(() =>
+            fetchJson<BundleRetirementSwitchResult>(
+                `${baseUrl}/${subscriptionBundleId}/retirement/switch`,
+                { method: 'POST', body: JSON.stringify({ bundleVersionId }) },
+            ),
         );
         if (!result) {
             throw markEmptyResponse(
@@ -250,9 +262,11 @@ export function useTenantSubscriptionBundles(
         subscriptionBundleId: string,
         bundleVersionId: string,
     ): Promise<BundleVersionSwitchWithDays> {
-        const result = await fetchJson<BundleVersionSwitchWithDays>(
-            `${baseUrl}/${subscriptionBundleId}/version-offer/accept`,
-            { method: 'POST', body: JSON.stringify({ bundleVersionId }) },
+        const result = await reads.changing(() =>
+            fetchJson<BundleVersionSwitchWithDays>(
+                `${baseUrl}/${subscriptionBundleId}/version-offer/accept`,
+                { method: 'POST', body: JSON.stringify({ bundleVersionId }) },
+            ),
         );
         if (!result) {
             throw markEmptyResponse(

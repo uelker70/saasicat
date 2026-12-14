@@ -23,6 +23,7 @@ import {
     aSectionOver,
     aServerBesidePremium,
     clickInPanel,
+    countingReads,
     dmsEndsBesidePremium,
     endsBesidePremium,
     panel,
@@ -164,5 +165,22 @@ describe('undoing a cancellation names the add-ons its question said end', () =>
             { addOnsEnding: ['booking-dms', 'booking-calendar'] },
         ]);
         expect(panel()).toBeNull();
+    });
+});
+
+// @requirement SC-UI-030 — What a page shows of the tenant follows a change made on it
+describe('a cancellation of an add-on undone', () => {
+    test('reads the plan and its add-ons again, each once', async () => {
+        const server = aServerUndoing(null);
+        const reads = countingReads(server.http);
+        const wrapper = await aSectionOver(reads.http, mounted);
+        await storeAsks(wrapper, 'reactivate', 'sb-premium');
+        reads.forget();
+
+        await clickInPanel(i18n.bundleReactivateAction);
+
+        expect(server.sent).toHaveLength(1);
+        expect(reads.of('/usage')).toBe(1);
+        expect(reads.of('/subscription-bundles')).toBe(1);
     });
 });

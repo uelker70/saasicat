@@ -22,6 +22,7 @@ import { getJson, trimTrailingSlashes } from '../client/http-json.js';
 import { requestFile, type DownloadedFile } from '../client/resources/resource-request.js';
 import { saveFile } from '../client/save-file.js';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
+import { rereadWhenTenantMoves } from './reread-when-tenant-moves.js';
 
 export interface UseTenantInvoicesOptions {
     http?: HttpClient;
@@ -116,6 +117,10 @@ export function useTenantInvoices(options: UseTenantInvoicesOptions = {}): UseTe
         hasMore.value = page.next !== null;
     }
 
+    // A return writes a contract, whose confirmation is listed here, and a
+    // payment moves where an invoice stands.
+    const reads = rereadWhenTenantMoves(rereadAfterThePage);
+
     async function run(read: () => Promise<void>): Promise<void> {
         loading.value = true;
         error.value = null;
@@ -132,15 +137,46 @@ export function useTenantInvoices(options: UseTenantInvoicesOptions = {}): UseTe
 
     function reload(): Promise<void> {
         return run(async () => {
+            const isLatest = reads.begin();
             const [page, confirmed] = await Promise.all([pageAfter(null), readConfirmations()]);
+            if (!isLatest()) return;
             showPage(page, []);
             confirmations.value = confirmed;
         });
     }
 
+    /**
+     * Reads again as many invoices as are shown, so a list a reader has paged
+     * through keeps its length, and the confirmations; shown once all of it is
+     * there.
+     */
+    function rereadWhatIsShown(): Promise<void> {
+        return run(async () => {
+            const isLatest = reads.begin();
+            const [first, confirmed] = await Promise.all([pageAfter(null), readConfirmations()]);
+            let page = first;
+            const read = [...page.invoices];
+            while (isLatest() && read.length < invoices.value.length && page.next !== null) {
+                page = await pageAfter(page.next);
+                read.push(...page.invoices);
+            }
+            if (!isLatest()) return;
+            showPage({ invoices: [], next: page.next }, read);
+            confirmations.value = confirmed;
+        });
+    }
+
     // The page being read, which every caller waits for while it runs: two
-    // reads with the same cursor would add the same page twice.
+    // reads with the same cursor would add the same page twice, and so would a
+    // page added to a list read again meanwhile.
     let reading: Promise<void> | null = null;
+
+    function rereadAfterThePage(): void {
+        const reread = (reading ?? Promise.resolve()).then(rereadWhatIsShown).finally(() => {
+            if (reading === reread) reading = null;
+        });
+        reading = reread;
+    }
 
     function more(): Promise<void> {
         if (reading) return reading;

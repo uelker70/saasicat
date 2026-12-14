@@ -46,6 +46,8 @@ const OPEN = {
     mayReturn: false,
 };
 
+const HELD = { ...OPEN, state: 'read-only', reasons: [{ kind: 'ended' }], mayReturn: true };
+
 /** A client answering each `METHOD url` in turn with the `[status, body]` listed for it. */
 function routedHttp(routes) {
     const calls = [];
@@ -68,14 +70,13 @@ afterEach(() => {
     for (const scope of scopes.splice(0)) scope.stop();
 });
 
-/** A reader of the tenant's state, as a page holds one, that reads only when told. */
-function aReaderOfTheState(client) {
+/** A reader of the tenant's state, as a page holds one, that has read it once. */
+async function aReaderOfTheState(client) {
     const scope = effectScope();
     scopes.push(scope);
-    return {
-        scope,
-        access: scope.run(() => useTenantAccessState({ http: client, autoLoad: false })),
-    };
+    const access = scope.run(() => useTenantAccessState({ http: client, autoLoad: false }));
+    await access.reload();
+    return { scope, access };
 }
 
 async function settled() {
@@ -147,12 +148,14 @@ describe('taking the return out', () => {
         const { client, calls } = routedHttp({
             'POST /billing/subscription/return': [[201, RETURNED]],
             'GET /billing/access': [
+                [200, HELD],
+                [200, HELD],
                 [200, OPEN],
                 [200, OPEN],
             ],
         });
-        const banner = aReaderOfTheState(client);
-        const planSection = aReaderOfTheState(client);
+        const banner = await aReaderOfTheState(client);
+        const planSection = await aReaderOfTheState(client);
 
         const returned = await useTenantReturn({ http: client }).takeOut({
             plan: 'STANDARD',
@@ -163,7 +166,7 @@ describe('taking the return out', () => {
         await settled();
 
         assert.deepEqual(returned, RETURNED);
-        assert.deepEqual(calls[0], {
+        assert.deepEqual(calls[2], {
             key: 'POST /billing/subscription/return',
             body: {
                 plan: 'STANDARD',
@@ -172,7 +175,7 @@ describe('taking the return out', () => {
                 expectedDeletesOn: '2026-10-30',
             },
         });
-        assert.equal(reads(calls), 2);
+        assert.equal(reads(calls), 4);
         assert.deepEqual(banner.access.view.value, OPEN);
         assert.deepEqual(planSection.access.view.value, OPEN);
     });
@@ -202,9 +205,12 @@ describe('taking the return out', () => {
             'POST /billing/subscription/return': [
                 [409, { code: 'PLAN_CHANGE_QUOTE_CHANGED', message: '…', preview: now }],
             ],
-            'GET /billing/access': [[200, OPEN]],
+            'GET /billing/access': [
+                [200, HELD],
+                [200, OPEN],
+            ],
         });
-        aReaderOfTheState(client);
+        await aReaderOfTheState(client);
 
         await assert.rejects(
             useTenantReturn({ http: client }).takeOut({
@@ -221,14 +227,15 @@ describe('taking the return out', () => {
         );
         await settled();
 
-        assert.equal(reads(calls), 1);
+        assert.equal(reads(calls), 2);
     });
 
     test('a reader whose page is gone is not told', async () => {
         const { client, calls } = routedHttp({
             'POST /billing/subscription/return': [[201, RETURNED]],
+            'GET /billing/access': [[200, HELD]],
         });
-        aReaderOfTheState(client).scope.stop();
+        (await aReaderOfTheState(client)).scope.stop();
 
         await useTenantReturn({ http: client }).takeOut({
             plan: 'STANDARD',
@@ -238,6 +245,6 @@ describe('taking the return out', () => {
         });
         await settled();
 
-        assert.equal(reads(calls), 0);
+        assert.equal(reads(calls), 1);
     });
 });

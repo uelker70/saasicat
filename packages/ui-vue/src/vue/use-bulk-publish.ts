@@ -11,6 +11,7 @@
 // `mfaCode` parameter through.
 
 import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { readErrorDetail } from '../client/admin-error.js';
 import { mfaHeader } from '../client/mfa-header.js';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
 import { useSaMessages } from './use-super-admin-i18n.js';
@@ -109,7 +110,10 @@ export function useBulkPublish(options: UseBulkPublishOptions): UseBulkPublishRe
                 item.result = await res.json();
                 item.status = 'published';
             } else {
-                item.error = `HTTP ${res.status}: ${await res.text()}`;
+                // What the server said in words; the page of a proxy that
+                // answered in its place says nothing an operator can use.
+                const said = readErrorDetail(await res.json().catch(() => undefined));
+                item.error = said ? `HTTP ${res.status}: ${said}` : `HTTP ${res.status}`;
                 item.status = 'failed';
             }
         } catch (err) {

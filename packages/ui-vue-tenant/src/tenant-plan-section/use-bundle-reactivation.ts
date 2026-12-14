@@ -33,7 +33,7 @@ export interface BundleReactivation {
 }
 
 export function useBundleReactivation(
-    billing: Pick<UseTenantBillingResult, 'reactivateBundle' | 'reload' | 'loadBundles'>,
+    billing: Pick<UseTenantBillingResult, 'reactivateBundle' | 'loadBundles'>,
     booked: Readonly<Ref<SubscriptionBundleShape[]>>,
     report: BundleReactivationReport,
 ): BundleReactivation {
@@ -61,8 +61,6 @@ export function useBundleReactivation(
         try {
             await billing.reactivateBundle(subscriptionBundleId, addOnsEnding);
             askedId.value = null;
-            // Re-freeze server-side → reload features/quotas, not just the list.
-            await billing.reload();
         } catch (err) {
             if (refusalOf(err)?.code === BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED) {
                 changedMeanwhile.value = true;

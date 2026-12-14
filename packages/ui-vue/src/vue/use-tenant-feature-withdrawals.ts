@@ -22,6 +22,7 @@ import { httpStatusOf } from '../client/admin-error.js';
 import { isHiddenFromThisUser } from '../client/billing-area.js';
 import { getJson, postJson, trimTrailingSlashes } from '../client/http-json.js';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
+import { rereadWhenTenantMoves } from './reread-when-tenant-moves.js';
 
 export interface UseTenantFeatureWithdrawalsOptions {
     http?: HttpClient;
@@ -106,6 +107,10 @@ export function useTenantFeatureWithdrawals(
     const loading = ref(false);
     const error = ref<Error | null>(null);
 
+    // Ending a subscription at once, and taking one out again, move the lines a
+    // withdrawal reaches.
+    const reads = rereadWhenTenantMoves(() => void read({ keepsShownOnFailure: true }));
+
     // The list is read again at the next moment a withdrawal takes effect, is
     // lifted, or a scheduled change brings a line it reached: what the card
     // offers — ending at once — opens and closes then, and a page left open
@@ -142,7 +147,8 @@ export function useTenantFeatureWithdrawals(
     }
     if (getCurrentScope()) onScopeDispose(stopReading);
 
-    async function reload(): Promise<void> {
+    async function read({ keepsShownOnFailure }: { keepsShownOnFailure: boolean }): Promise<void> {
+        const isLatest = reads.begin();
         loading.value = true;
         error.value = null;
         try {
@@ -152,17 +158,23 @@ export function useTenantFeatureWithdrawals(
                 // subscription the page knows nothing about.
                 throw new Error(`${route} did not answer with a list of withdrawals.`);
             }
+            if (!isLatest()) return;
             withdrawals.value = answer;
             available.value = true;
             readAgainAtTheNextMoment();
         } catch (err) {
+            if (!isLatest()) return;
             stopReading();
-            withdrawals.value = [];
             available.value = !isHiddenFromThisUser(httpStatusOf(err));
+            if (!keepsShownOnFailure || !available.value) withdrawals.value = [];
             if (available.value) error.value = err instanceof Error ? err : new Error(String(err));
         } finally {
-            loading.value = false;
+            if (isLatest()) loading.value = false;
         }
+    }
+
+    function reload(): Promise<void> {
+        return read({ keepsShownOnFailure: false });
     }
 
     function endUrl(withdrawalId: string, subscriptionBundleId: string | null): string {
@@ -184,10 +196,13 @@ export function useTenantFeatureWithdrawals(
         subscriptionBundleId: string | null,
         expectedDeletesOn?: CalendarDay,
     ): Promise<EndedAtOnce> {
-        const ended = await postJson<EndedAtOnce>(
-            http,
-            endUrl(withdrawalId, subscriptionBundleId),
-            expectedDeletesOn ? { expectedDeletesOn } : {},
+        // Ended, the tenant may be held to reading from now on.
+        const ended = await reads.changing(() =>
+            postJson<EndedAtOnce>(
+                http,
+                endUrl(withdrawalId, subscriptionBundleId),
+                expectedDeletesOn ? { expectedDeletesOn } : {},
+            ),
         );
         await reload();
         return ended;

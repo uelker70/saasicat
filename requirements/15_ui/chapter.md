@@ -584,6 +584,15 @@ _Source:_ release 0.26.0
 
 _Tested by:_
 
+- `packages/ui-vue/tests/a-failed-request-is-read-once.test.js`
+    - a request of the plan section that fails
+        - with a coded refusal, carries the status, the code and the whole body
+        - with the page of a proxy, carries the status, and neither the page nor what a parser or a
+          second reading says of it
+        - with a success that is a page of HTML, fails as an answer nothing can be read from
+        - with a redirect nobody followed, fails rather than reading it as an answer
+        - of a return, says the same of the same answers
+    - what a parser says of a body that is not JSON is not the detail of a failure
 - `packages/ui-vue/tests/admin-error.test.js`
     - AdminError
         - defaults to status 0 — a request that never produced one
@@ -667,6 +676,18 @@ _Tested by:_
         - an AdminError carries it at `status`
         - an axios rejection carries it at `response.status`
         - anything else has none
+- `packages/ui-vue/tests/use-bulk-publish.test.js`
+    - useBulkPublish.run — parallel publishes
+        - a failed item says what the server said, and never the body itself
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - a request that fails without a reason anybody worded
+        - ${name}, where the terms would stand: a sentence, and the confirmation locked
+        - on confirming: the sentence, and the terms as they stand when asked again
+        - the subscription that cannot be read, in the language of the reader
+        - the add-ons that cannot be read
+- `packages/ui-vue-tenant/tests/component/the-configurator-sells-what-is-priced.test.ts`
+    - a hook of the application that fails
+        - ${name} — for the order and for the code
 
 <!-- END proof -->
 
@@ -863,6 +884,7 @@ _Tested by:_
     - useBulkPublish.run — parallel publishes
         - all successful → success count = 3, done=true
         - single error → success=2, failure=1, done=true
+        - a failed item says what the server said, and never the body itself
         - empty changeNote → all items failed
         - mfaCode sets X-Mfa-Code header
         - auth token is sent along
@@ -2466,5 +2488,88 @@ _Tested by:_
         - is what the package exports as ./quasar.css
         - imports Quasar's stylesheet and holds nothing of its own
         - names a stylesheet Quasar publishes beside its JavaScript
+
+<!-- END proof -->
+
+### SC-UI-030 — What a page shows of the tenant follows a change made on it
+
+🟢 A subscription taken out again, cancelled or ended at once, a plan or a version changed, an add-on
+booked, cancelled, taken back or moved to another version, and a payment started, change what the
+rest of the page shows as well: the plan and its add-ons, whether and why the tenant is held back,
+its account, its invoices, and what it may use. Each part that had been read is read again by
+itself, without a reload of the page, also where the change was scheduled for later; what it showed
+stays until the new answer is there, and stays where reading again fails. Nothing a person is typing
+is overwritten.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/a-page-follows-what-moved-the-tenant.test.js`
+    - what a change of the subscription made on the page moves
+        - each.name › is read again, and shows the old answer until the new one is there
+        - each.name › keeps what it showed where reading again fails
+        - each.name › is not read for a page that has not read it
+        - each.name › is not read for a page that is gone
+        - each.name › shows the later answer where the earlier one arrives after it
+    - what stays as it was
+        - the catalogue and the payment method, which no such change moves
+        - a composable created outside any scope, which nothing would ever stop — unless the
+          application holds it
+        - the add-ons that were read, where the plan can be read again and they cannot
+        - an entitlement asked for by the application itself and refused is cleared, as a lock-out
+          has to be
+    - what tells the page
+        - ${each.name} tells everybody else once, and reads its own once
+        - ${each.name} refused tells them too, since the state usually moved
+        - ${name}: every change ${answered} tells them once, and nothing it only asks
+        - ${name}: the plan, its add-ons and what the tenant may use are read once
+        - a preview tells nobody
+        - an application that stopped hearing it hears nothing
+    - a list of invoices the reader paged through
+        - keeps its length, gains the new invoice at its head, and shows the new confirmation
+        - adds no page twice where the change comes while one is being read
+- `packages/ui-vue-tenant/tests/component/a-booking-names-the-add-ons-it-ends.test.ts`
+    - a booking confirmed
+        - reads the plan and its add-ons again, each once
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - a return taken out on a page that shows more of the tenant
+        - in the banner: the plan section shows the new subscription, read once
+        - in the plan section: the banner goes, and the section reads its subscription once
+        - where the subscription cannot be read again: what was read stays, with a line that says so
+- `packages/ui-vue-tenant/tests/component/undoing-a-cancellation-names-the-add-ons-it-ends.test.ts`
+    - a cancellation of an add-on undone
+        - reads the plan and its add-ons again, each once
+
+<!-- END proof -->
+
+### SC-UI-031 — What a tenant agrees to is in view beside the button that agrees to it
+
+🟢 A tenant that subscribes again, books an add-on, changes its plan or cancels reads the price, the
+dates and the notice it agrees to directly before the button, and whenever that button is in view
+they are in view with it, on a desktop window and on a small phone, in the light and the dark theme.
+In a window with room for both, what the tenant chooses from scrolls and the terms and the button do
+not. In a narrow or a low one the dialog scrolls as one text that begins at its heading and ends in
+the terms and the button, so whoever reaches the button came past everything above it, a warning
+that a feature would be paid for twice as well.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/e2e/confirmation-terms.spec.ts`
+    - ${each.name}: the button is in view only together with its terms
+- `packages/ui-vue-tenant/tests/component/a-booking-states-what-it-commits-to.test.ts`
+    - what is confirmed stands directly above the confirmation, outside what scrolls
+        - the price, the first period and the term of a booking
+        - the day a cancellation lands and what it saves
+        - while what is asked is loading, no terms — and the region is there to announce them
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - before confirming, the tenant reads what it comes back on
+        - directly above the confirmation, outside what scrolls, and announced
 
 <!-- END proof -->

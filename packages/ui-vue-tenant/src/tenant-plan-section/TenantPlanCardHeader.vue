@@ -64,6 +64,9 @@
             {{ i18n.canceledUnchanged }}
             <template v-if="announced">{{ announced }}</template>
         </p>
+        <p v-if="hasEnded && returnHeldUp" class="sp-plan-section__canceled">
+            {{ returnHeldUp }}
+        </p>
         <div class="sp-plan-section__actions">
             <!--
                 A subscription that is over has no plan to change: the route
@@ -132,6 +135,8 @@ const props = defineProps<{
     formatDate: (value: string | Date) => string;
     /** Whether the tenant's state says this reader can subscribe again (`mayReturn`). */
     mayReturn?: boolean;
+    /** What keeps this reader from subscribing again until the operator acts, as a sentence. */
+    returnHeldUp?: string | null;
 }>();
 
 const emit = defineEmits<{

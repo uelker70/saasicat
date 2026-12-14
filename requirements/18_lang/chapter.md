@@ -365,6 +365,12 @@ _Tested by:_
         - and read again in another order, each still keeps its own
     - a reason against the plan of today reads as a sentence, not as data
         - naming the plan rather than the version, and the rhythm in words of its own
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - a request that fails without a reason anybody worded
+        - ${name}, where the terms would stand: a sentence, and the confirmation locked
+        - on confirming: the sentence, and the terms as they stand when asked again
+        - the subscription that cannot be read, in the language of the reader
+        - the add-ons that cannot be read
 
 <!-- END proof -->
 

@@ -787,6 +787,7 @@ _Tested by:_
     - useBulkPublish.run — parallel publishes
         - all successful → success count = 3, done=true
         - single error → success=2, failure=1, done=true
+        - a failed item says what the server said, and never the body itself
         - empty changeNote → all items failed
         - mfaCode sets X-Mfa-Code header
         - auth token is sent along

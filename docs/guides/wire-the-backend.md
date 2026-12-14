@@ -2605,7 +2605,8 @@ makes the tenant read-only in that run.
   (`SC-CANC-033`), and whether that day has come, `deletionDue` — until the deletion runs the data
   is still there — and both answer `mayExport`, whether this reader can take the tenant's export
   now, and `exportDeliveredBy`, `'platform'` or `'application'` where they can and `null` where not,
-  and `mayReturn`, whether this reader can take out a new subscription now
+  and `mayReturn`, whether this reader can take out a new subscription now, with `returnRefusal`
+  naming why not, for a reader who could take one out were nothing in the way
   ([A tenant comes back](#a-tenant-comes-back)).
   Both are let through in every state, suspended and being deleted included, since they carry the
   mark `reads-its-state`, which your guard's `enforce` reads as the platform does. Mount
@@ -2913,7 +2914,19 @@ end of the new subscription gets a deletion day of its own. `TenantAccessBanner`
 again", in a dialog that states the price, the first period, the notice and the deletion it lifts —
 to whoever the server says may (`mayReturn` in `GET billing/access`), and `TenantPlanSection` offers
 the same dialog on the plan card of the ended subscription, so where either is mounted there is
-nothing to wire.
+nothing to wire. Everything of `@saasicat/ui-vue` on the page that shows what a return changes reads
+again by itself (`SC-UI-030`), `useEntitlement` and `useTenantManifest` included. The same holds for
+every change made through `useTenantBilling` and `useTenantSubscriptionBundles`: the plan, its
+version, its cancellation, an add-on. A store of your own that holds the tenant's entitlements hears
+all of them through `onTenantAccessChanged`, and a page of your own that changes the subscription says
+so with `announceTenantAccessChanged`:
+
+```ts
+import { onTenantAccessChanged } from '@saasicat/ui-vue';
+
+// Once, where your application creates the store.
+onTenantAccessChanged(() => entitlements.reload());
+```
 
 - **The preview**, `POST billing/subscription/return/preview` with `plan` and `billingCycle`, answers
   what the tenant would come back on: the version on sale, `planVersionId`, its `price`, its first
@@ -2952,8 +2965,17 @@ nothing to wire.
   on sale. Where `payments.newPaymentMethods` names an account and the subscriber has no payment
   method in use, `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter one while
   it can come back, though no invoice is open ([Starting a payment is
-  left](#an-invoice-unpaid-on-its-due-date)). Where a contract of the tenant runs already,
-  `409 SUBSCRIPTION_CONTRACT_CHANGED`.
+  left](#an-invoice-unpaid-on-its-due-date)). Where a contract of the tenant is concluded while it
+  confirms, `409 SUBSCRIPTION_CONTRACT_CHANGED`: looking again is enough.
+- **Where the old contract still runs**, the tenant cannot come back (`SC-CANC-036`):
+  `409 TENANT_RETURN_CONTRACT_STILL_RUNNING`. It happens where the subscription ended and the
+  contract it was sold under was given no end, or one after the subscription's. The tenant cannot
+  change that, so it is told before it confirms: `mayReturn` is `false` with the `returnRefusal`
+  `contract-still-running`, the banner and the plan card say in place of "Subscribe again" that a
+  contract still runs and its provider can end it, and the preview answers the same `refusal`. For
+  you, the refusal's `message` names the contract, as `params.contractId` does. End it with
+  `SubscriptionContractService.terminate`, effective when the subscription ended; the tenant can
+  come back from then on.
 - **A checkout offer** concluded for such a tenant through `CheckoutOfferService.conclude` takes it
   back by itself, in the conclusion's transaction, and is refused as the route is, the offer left
   open. It is audited as `SUBSCRIPTION_RETURNED` too, naming the offer and no person. Its `within`

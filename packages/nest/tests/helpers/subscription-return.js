@@ -287,6 +287,12 @@ class LockingHolds extends TransactionalHolds {
     locks = new Map();
     waiting = 0;
 
+    // What was read stays as it was read, as a database's answer does: a reason
+    // lifted after it is still open in it.
+    async listOpen(tenantId) {
+        return (await super.listOpen(tenantId)).map((hold) => ({ ...hold }));
+    }
+
     async lockOpen(id, tx) {
         const before = this.locks.get(id) ?? Promise.resolve();
         let release;
@@ -605,16 +611,25 @@ export function aReturnHeldAtItsWrite(tenant) {
 export function aReturnHeldAfterItsChecks(tenant) {
     const held = aBarrier();
     const runningFrom = tenant.contractService.runningFrom.bind(tenant.contractService);
-    let holding = true;
+    // Asked once while it is decided, and once more as the last of the checks.
+    let asked = 0;
     tenant.contractService.runningFrom = async (tenantId, at) => {
         const running = await runningFrom(tenantId, at);
-        if (holding) {
-            holding = false;
-            await held.pass();
-        }
+        asked += 1;
+        if (asked === 2) await held.pass();
         return running;
     };
     return held;
+}
+
+/** Has `conclude` run to its end just before the tenant's contracts are first asked for. */
+export function concludedBeforeTheContractsAreRead(tenant, conclude) {
+    const runningFrom = tenant.contractService.runningFrom.bind(tenant.contractService);
+    tenant.contractService.runningFrom = async (tenantId, at) => {
+        tenant.contractService.runningFrom = runningFrom;
+        await conclude();
+        return runningFrom(tenantId, at);
+    };
 }
 
 /**

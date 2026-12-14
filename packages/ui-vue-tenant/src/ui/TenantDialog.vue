@@ -29,6 +29,12 @@
 
                 <div class="sp-dialog__body"><slot /></div>
 
+                <!-- Rendered before it has anything to say, so that what comes
+                     into it is announced. -->
+                <div v-if="$slots.terms" class="sp-dialog__terms" aria-live="polite">
+                    <slot name="terms" />
+                </div>
+
                 <TenantCardActions v-if="$slots.footer" class="sp-dialog__foot">
                     <slot name="footer" />
                 </TenantCardActions>
@@ -49,6 +55,15 @@ import TenantCardActions from './TenantCardActions.vue';
 // `title` is required, and it is what `aria-labelledby` points at: a component
 // that cannot be built without a name cannot ship an unnamed one. The dialog
 // this package had before announced itself as "dialog" and nothing else.
+//
+// `terms` is what the reader agrees to by confirming: what it costs, from
+// when, until when. It stands directly above the buttons, and the buttons are
+// never in view without it. Where the window has room, only the body scrolls,
+// and what the reader agrees to stays beside the button while they choose.
+// Where it has not — narrow, or too low to leave the body room beside terms
+// and buttons — the dialog scrolls as one text, which ends in the terms and
+// the buttons: whoever reaches the button came past everything above it, a
+// warning as well.
 //
 // The close control is always rendered, `persistent` or not. Persistent means
 // escape and the backdrop do not close it — which makes the visible control the
@@ -110,6 +125,7 @@ const { panelRef, panelProps, backdropProps, titleId, teleportTo } = useDialog({
     flex-direction: column;
     width: 100%;
     max-height: 90vh;
+    overflow-y: auto;
     border-radius: var(--sa-radius-card);
     background: var(--sa-color-bg-surface);
     color: var(--sa-color-fg-body);
@@ -153,9 +169,22 @@ const { panelRef, panelProps, backdropProps, titleId, teleportTo } = useDialog({
 }
 .sp-dialog__body {
     flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
     padding: var(--sa-space-5) var(--sa-space-6);
+}
+/* From Quasar's `sm` on, and high enough that head, terms and buttons, some
+ * 340 px, leave a row of plans in view; a custom property is not valid here. */
+@media (min-width: 600px) and (min-height: 720px) {
+    .sp-dialog__body {
+        min-height: 0;
+        overflow-y: auto;
+    }
+}
+.sp-dialog__body:empty {
+    padding: 0;
+}
+.sp-dialog__terms:not(:empty) {
+    padding: var(--sa-space-4) var(--sa-space-6);
+    border-top: 1px solid var(--sa-color-border);
 }
 .sp-dialog__foot {
     border-top: 1px solid var(--sa-color-border);

@@ -777,6 +777,10 @@ _Tested by:_
         - naming the plan rather than the version, and the rhythm in words of its own
     - an add-on the tenant already holds is refused on the screen, by its code
         - in ${locale}, naming what covers it, and the booking cannot be confirmed
+    - what is confirmed stands directly above the confirmation, outside what scrolls
+        - the price, the first period and the term of a booking
+        - the day a cancellation lands and what it saves
+        - while what is asked is loading, no terms — and the region is there to announce them
 
 <!-- END proof -->
 

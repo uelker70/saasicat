@@ -1527,7 +1527,8 @@ _Tested by:_
         - a tenant without a subscriber is refused before anything is written, an add-on included
         - where a gateway takes payment methods and the subscriber has none in use
         - a plan sold only by a contract of its own, or one the catalogue does not sell
-        - where a contract of the tenant runs past its end already
+        - where a contract came to run while the return was being taken out, which looking again
+          resolves
     - with a payment method where a gateway takes them
         - a tenant whose subscriber has one in use comes back
         - without a gateway none is asked for
@@ -1609,6 +1610,7 @@ _Tested by:_
         - with an invoice still unpaid, that it keeps the account read-only until it is paid
         - what stands in the way of the plan, which keeps the confirmation locked
         - an invoice address with gaps: the fields by their names, and where to add them
+        - directly above the confirmation, outside what scrolls, and announced
         - where the server says it cannot come back, why, naming the day
     - without a payment method, it is entered first
         - by a user holding the billing permission, here, and the confirmation stays locked until
@@ -1631,5 +1633,49 @@ _Tested by:_
     - a tenant of the notes app comes back before its deletion day, on PostgreSQL
         - its trial ended, it comes back on STARTER, and the end of the new subscription has a day
           of its own
+
+<!-- END proof -->
+
+### SC-CANC-036 — A tenant that cannot come back because a contract still runs is told so
+
+🟢 🔒 Where a contract of the tenant runs on although its subscription ended, the tenant cannot take
+out a new subscription (`SC-CANC-034`), and it is told before it confirms anything: that a contract
+still runs and that its provider can end it, with a stable code of its own. Where the way back would
+be offered, this sentence stands instead. The message for the operator names the contract to end. A
+contract concluded while the tenant confirms is a different refusal, after which looking again is
+enough.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - a contract that still runs although the subscription ended
+        - keeps the tenant from coming back, and is named last: whatever else holds it says more
+        - is named to whoever may take out a subscription, in place of the way back
+        - is left out for anybody else, where the way back is open, and where no end is recorded
+        - every other refusal is named the same way
+- `packages/nest/tests/a-read-only-tenant-may-come-back.test.js`
+    - while a contract of the ended subscription still runs
+        - its administrator is told why in place of the way back, and nobody else is
+        - the check refuses the route with it, and entering a payment method as read-only
+        - the state read while a return is concluded beside it names no contract as running
+        - of a tenant whose subscription did not end, its contract is not asked for
+- `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - a contract that still runs although the subscription ended
+        - ${name}: refused before anything is written, naming the contract to the operator
+        - one that ended by the moment of the return keeps nobody from coming back
+        - the preview says it, with the deletion day that still applies
+        - once the operator ended it, the tenant comes back
+        - what refuses the return for good is said first: the deletion day, a suspension
+        - the contract of a return concluded beside this one is not mistaken for it
+- `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
+    - a contract that still runs although the subscription ended
+        - is said by the banner in place of the way back, with whom to ask
+        - is said by the plan section in place of the way back
+        - is not said of any other refusal, which the reasons above already say
+        - found while the dialog is open: the preview says it and the confirmation is locked
 
 <!-- END proof -->

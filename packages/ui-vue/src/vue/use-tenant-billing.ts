@@ -34,7 +34,8 @@ import {
 } from '@saasicat/core';
 import { ref, type Ref } from 'vue';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
-import { trimTrailingSlashes } from '../client/http-json.js';
+import { getJson, postJson, sendJson, trimTrailingSlashes } from '../client/http-json.js';
+import { rereadWhenTenantMoves } from './reread-when-tenant-moves.js';
 
 export type BillingCycleStr = 'MONTHLY' | 'YEARLY';
 
@@ -761,12 +762,12 @@ export interface UseTenantBillingResult {
     loadBundlePrices(bundleVersionIds: string[]): Promise<Record<string, ResolvedBundlePrice>>;
     /** Reloads only the booked bundles (non-fatal). */
     loadBundles: () => Promise<void>;
-    /** Books a bundle via `bundleVersionId` + reloads the list. */
+    /** Books a bundle via `bundleVersionId` + reloads the usage and the list. */
     addBundle: (bundleVersionId: string, options?: BundleBookingConfirmation) => Promise<void>;
-    /** Cancels a booked bundle via SubscriptionBundle PK + reloads. */
+    /** Cancels a booked bundle via SubscriptionBundle PK + reloads the usage and the list. */
     cancelBundle: (subscriptionBundleId: string) => Promise<void>;
     /**
-     * Reverses a cancellation that has not yet taken effect + reloads.
+     * Reverses a cancellation that has not yet taken effect + reloads the usage and the list.
      * `addOnsEnding` are the ids of the add-ons the page said end with it
      * (`reactivation.addOnsEnding`), sent for the server to check; refused
      * with `SUBSCRIPTION_CHANGED` where it ends others by now.
@@ -816,63 +817,61 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
     const error = ref<Error | null>(null);
     const subscriptionBundles = ref<SubscriptionBundleShape[]>([]);
 
-    function authHeaders(): Record<string, string> {
-        const headers: Record<string, string> = {};
-        return headers;
-    }
+    const at = (path: string): string => `${apiPrefix}${path}`;
 
-    async function fetchOrThrow<T>(
-        path: string,
-        init?: { method?: string; body?: unknown },
-    ): Promise<T> {
-        const res = await http(`${apiPrefix}${path}`, {
-            method: init?.method ?? 'GET',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
-        });
-        if (res.status >= 400) {
-            // Wrapper error with status — the caller (UI) decides whether specific
-            // codes (402 Payment Required, 403 Feature Locked) get special handling.
-            let body: unknown;
-            try {
-                body = await res.json();
-            } catch {
-                body = await res.text();
-            }
-            const err = new Error(
-                `${apiPrefix}${path} → HTTP ${res.status}: ${typeof body === 'string' ? body : JSON.stringify(body)}`,
-            ) as Error & { status?: number; body?: unknown };
-            err.status = res.status;
-            err.body = body;
-            throw err;
-        }
-        if (res.status === 204) return undefined as T;
-        return (await res.json()) as T;
-    }
+    // A subscription taken out again is another one: its plan, its term and
+    // the add-ons it comes back with.
+    const reads = rereadWhenTenantMoves(() => void read({ keepsShownOnFailure: true }));
+    let latestBundleRead = 0;
 
-    async function reload() {
+    async function read({ keepsShownOnFailure }: { keepsShownOnFailure: boolean }): Promise<void> {
+        const isLatest = reads.begin();
         loading.value = true;
         error.value = null;
         try {
-            usage.value = await fetchOrThrow<UsageSnapshotShape>('/usage');
+            const answered = await sendJson<UsageSnapshotShape>(http, 'GET', at('/usage'));
+            if (isLatest()) usage.value = answered ?? null;
         } catch (err) {
-            error.value = err instanceof Error ? err : new Error(String(err));
-            usage.value = null;
+            if (isLatest()) {
+                error.value = err instanceof Error ? err : new Error(String(err));
+                if (!keepsShownOnFailure) usage.value = null;
+            }
         } finally {
-            loading.value = false;
+            if (isLatest()) loading.value = false;
         }
         // Reload bundles non-fatally — a missing/4xx endpoint must not tip the
         // plan page into an error state.
-        await loadBundles();
+        if (isLatest()) await readBundles({ keepsShownOnFailure });
     }
 
-    async function loadBundles() {
+    function reload(): Promise<void> {
+        return read({ keepsShownOnFailure: false });
+    }
+
+    async function readBundles({
+        keepsShownOnFailure,
+    }: {
+        keepsShownOnFailure: boolean;
+    }): Promise<void> {
+        latestBundleRead += 1;
+        const bundleRead = latestBundleRead;
+        let answered: SubscriptionBundleShape[] | undefined;
         try {
-            subscriptionBundles.value =
-                (await fetchOrThrow<SubscriptionBundleShape[]>('/subscription-bundles')) ?? [];
+            answered = await sendJson<SubscriptionBundleShape[]>(
+                http,
+                'GET',
+                at('/subscription-bundles'),
+            );
         } catch {
-            subscriptionBundles.value = [];
+            // Answered by the list that stands: none for a page that has no
+            // such route, what was read for one whose reading again failed.
+            if (keepsShownOnFailure) return;
         }
+        if (bundleRead === latestBundleRead) subscriptionBundles.value = answered ?? [];
+    }
+
+    function loadBundles(): Promise<void> {
+        return readBundles({ keepsShownOnFailure: false });
     }
 
     /**
@@ -907,9 +906,11 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         try {
             const answers = await Promise.all(
                 batches.map((ids) =>
-                    fetchOrThrow<Record<string, ResolvedBundlePrice>>(
-                        '/subscription-bundles/prices',
-                        { method: 'POST', body: { bundleVersionIds: ids } },
+                    sendJson<Record<string, ResolvedBundlePrice>>(
+                        http,
+                        'POST',
+                        at('/subscription-bundles/prices'),
+                        { bundleVersionIds: ids },
                     ),
                 ),
             );
@@ -929,36 +930,43 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
     async function addBundle(bundleVersionId: string, options: BundleBookingConfirmation = {}) {
         const body = bundleBookingBody(bundleVersionId, options);
         if (options.addOnsEnding !== undefined) body.addOnsEnding = [...options.addOnsEnding];
-        await fetchOrThrow('/subscription-bundles', { method: 'POST', body });
-        await loadBundles();
+        await reads.changing(() => sendJson(http, 'POST', at('/subscription-bundles'), body));
+        // The plan's features and quotas count the add-ons in: the usage too.
+        await reload();
     }
 
     async function cancelBundle(subscriptionBundleId: string) {
-        await fetchOrThrow(`/subscription-bundles/${subscriptionBundleId}`, {
-            method: 'DELETE',
-            body: {},
-        });
-        await loadBundles();
+        await reads.changing(() =>
+            sendJson(http, 'DELETE', at(`/subscription-bundles/${subscriptionBundleId}`), {}),
+        );
+        await reload();
     }
 
     async function reactivateBundle(
         subscriptionBundleId: string,
         addOnsEnding?: readonly string[],
     ) {
-        await fetchOrThrow(`/subscription-bundles/${subscriptionBundleId}/reactivate`, {
-            method: 'POST',
-            body: addOnsEnding === undefined ? {} : { addOnsEnding: [...addOnsEnding] },
-        });
-        await loadBundles();
+        await reads.changing(() =>
+            sendJson(
+                http,
+                'POST',
+                at(`/subscription-bundles/${subscriptionBundleId}/reactivate`),
+                addOnsEnding === undefined ? {} : { addOnsEnding: [...addOnsEnding] },
+            ),
+        );
+        await reload();
     }
 
     async function switchBundleToReplacement(
         subscriptionBundleId: string,
         bundleVersionId: string,
     ): Promise<BundleRetirementSwitchResult> {
-        const result = await fetchOrThrow<BundleRetirementSwitchResult>(
-            `/subscription-bundles/${subscriptionBundleId}/retirement/switch`,
-            { method: 'POST', body: { bundleVersionId } },
+        const result = await reads.changing(() =>
+            postJson<BundleRetirementSwitchResult>(
+                http,
+                at(`/subscription-bundles/${subscriptionBundleId}/retirement/switch`),
+                { bundleVersionId },
+            ),
         );
         // The add-on's features and quotas follow the version: the usage too.
         await reload();
@@ -969,9 +977,12 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         subscriptionBundleId: string,
         bundleVersionId: string,
     ): Promise<BundleVersionSwitchWithDays> {
-        const result = await fetchOrThrow<BundleVersionSwitchWithDays>(
-            `/subscription-bundles/${subscriptionBundleId}/version-offer/accept`,
-            { method: 'POST', body: { bundleVersionId } },
+        const result = await reads.changing(() =>
+            postJson<BundleVersionSwitchWithDays>(
+                http,
+                at(`/subscription-bundles/${subscriptionBundleId}/version-offer/accept`),
+                { bundleVersionId },
+            ),
         );
         // A switch at once moves the add-on's features and quotas: the usage too.
         await reload();
@@ -982,26 +993,23 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         bundleVersionId: string,
         options: BundleBookingOptions = {},
     ): Promise<BundleAddPreviewShape> {
-        return fetchOrThrow<BundleAddPreviewShape>('/subscription-bundles/preview', {
-            method: 'POST',
-            body: bundleBookingBody(bundleVersionId, options),
-        });
+        return postJson<BundleAddPreviewShape>(
+            http,
+            at('/subscription-bundles/preview'),
+            bundleBookingBody(bundleVersionId, options),
+        );
     }
 
     async function previewCancelBundle(
         subscriptionBundleId: string,
     ): Promise<BundleCancelPreviewShape> {
-        return fetchOrThrow<BundleCancelPreviewShape>('/subscription-bundles/preview', {
-            method: 'POST',
-            body: { subscriptionBundleId },
+        return postJson<BundleCancelPreviewShape>(http, at('/subscription-bundles/preview'), {
+            subscriptionBundleId,
         });
     }
 
     async function previewPlanChange(plan: string, billingCycle: BillingCycleStr) {
-        return fetchOrThrow<PlanChangePreviewShape>('/plan/preview', {
-            method: 'POST',
-            body: { plan, billingCycle },
-        });
+        return postJson<PlanChangePreviewShape>(http, at('/plan/preview'), { plan, billingCycle });
     }
 
     async function changePlan(
@@ -1017,16 +1025,22 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         // end a term it was inside.
         const bound =
             planVersionId === null ? { plan, billingCycle } : { plan, billingCycle, planVersionId };
-        await fetchOrThrow('/plan', {
-            method: 'POST',
-            body:
+        await reads.changing(() =>
+            sendJson(
+                http,
+                'POST',
+                at('/plan'),
                 addOnsEnding === undefined ? bound : { ...bound, addOnsEnding: [...addOnsEnding] },
-        });
+            ),
+        );
         await reload();
     }
 
     async function loadVersionOffer(): Promise<VersionOfferShape | null> {
-        const { offer } = await fetchOrThrow<{ offer: VersionOfferShape | null }>('/version-offer');
+        const { offer } = await getJson<{ offer: VersionOfferShape | null }>(
+            http,
+            at('/version-offer'),
+        );
         return offer;
     }
 
@@ -1034,10 +1048,13 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         planVersionId: string,
         addOnsEnding?: readonly string[],
     ): Promise<VersionSwitchWithDays> {
-        const result = await fetchOrThrow<VersionSwitchWithDays>('/version-offer/accept', {
-            method: 'POST',
-            body: switchNaming(planVersionId, addOnsEnding),
-        });
+        const result = await reads.changing(() =>
+            postJson<VersionSwitchWithDays>(
+                http,
+                at('/version-offer/accept'),
+                switchNaming(planVersionId, addOnsEnding),
+            ),
+        );
         await reload();
         return result;
     }
@@ -1046,10 +1063,13 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         planVersionId: string,
         addOnsEnding?: readonly string[],
     ): Promise<RetirementSwitchResult> {
-        const result = await fetchOrThrow<RetirementSwitchResult>('/retirement/switch', {
-            method: 'POST',
-            body: switchNaming(planVersionId, addOnsEnding),
-        });
+        const result = await reads.changing(() =>
+            postJson<RetirementSwitchResult>(
+                http,
+                at('/retirement/switch'),
+                switchNaming(planVersionId, addOnsEnding),
+            ),
+        );
         await reload();
         return result;
     }
@@ -1068,10 +1088,15 @@ export function useTenantBilling(options: UseTenantBillingOptions = {}): UseTena
         const shown: { expectedEffectiveAt?: string; expectedDeletesOn?: CalendarDay } = {};
         if (expectedEffectiveAt) shown.expectedEffectiveAt = expectedEffectiveAt;
         if (expectedDeletesOn) shown.expectedDeletesOn = expectedDeletesOn;
-        const result = await fetchOrThrow<CancellationResultShape>('/cancel', {
-            method: 'POST',
-            body: Object.keys(shown).length > 0 ? shown : undefined,
-        });
+        // Cancelled, the subscription may have ended at once, which holds the
+        // tenant to reading.
+        const result = await reads.changing(() =>
+            postJson<CancellationResultShape>(
+                http,
+                at('/cancel'),
+                Object.keys(shown).length > 0 ? shown : undefined,
+            ),
+        );
         await reload();
         return result;
     }

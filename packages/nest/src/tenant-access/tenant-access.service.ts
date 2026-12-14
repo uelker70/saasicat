@@ -98,6 +98,12 @@ export interface SubscriptionReturnSource {
     mayComeBack(tenantId: string, now: Date): Promise<boolean>;
     /** Refuses, as a return is refused, where `tenantId` cannot come back at `now`. */
     assertMayComeBack(tenantId: string, now: Date): Promise<void>;
+    /**
+     * Whether a contract of `tenantId` runs at `now` or begins after it, which
+     * keeps a tenant whose subscription ended from coming back until the
+     * operator ends it.
+     */
+    contractStillRuns(tenantId: string, now: Date): Promise<boolean>;
 }
 
 /** An invoice a reason names, by what tells it apart and whose record lists it. */
@@ -240,24 +246,34 @@ export class TenantAccessService {
      * `asked` says who they are: the invoices its reasons name are read by
      * number only for a user who holds the billing permission, and the ends of
      * the subscriptions they name, for their days, only where one ended
-     * (`SC-CANC-033`) — once each, whatever the number of reasons.
+     * (`SC-CANC-033`) — once each, whatever the number of reasons. Whether a
+     * contract still runs is read there too, for a user who may take a
+     * subscription out.
      */
     async viewOf(
         tenantId: string,
         asked: Omit<
             TenantAccessViewOptions,
-            'invoiceNumbers' | 'deletionDays' | 'exportWired' | 'exportDeliveredBy'
+            'invoiceNumbers' | 'deletionDays' | 'exportWired' | 'exportDeliveredBy' | 'contractRuns'
         >,
     ): Promise<TenantAccessView> {
         const access = await this.accessOf(tenantId);
+        const ended = referencesOf(access.holds, 'ended');
+        // Before the ends: a conclusion beside this read lifts the end together
+        // with writing its contract (`SubscriptionReturnInput.contractRuns`).
+        const contractRuns =
+            ended.length > 0 &&
+            asked.mayTakeOutSubscription === true &&
+            (await this.contractStillRuns(tenantId, asked.now));
         const [named, ends] = await Promise.all([
             asked.holdsBillingPermission
                 ? this.invoicesNamed(referencesOf(access.holds, 'overdue'))
                 : [],
-            this.endsOf(tenantId, referencesOf(access.holds, 'ended')),
+            this.endsOf(tenantId, ended),
         ]);
         return tenantAccessViewOf(access, {
             ...asked,
+            contractRuns,
             invoiceNumbers: new Map(named.map((invoice) => [invoice.id, invoice.number])),
             deletionDays: new Map(ends.map((end) => [end.subscriptionId, end.deletesOn])),
             exportWired: this.endedSubscriptions !== null,
@@ -453,6 +469,13 @@ export class TenantAccessService {
         // may pay at all is the billing permission's.
         if (intent.startsPayment !== true) return false;
         return (await this.hasOpenInvoice(tenantId)) || (await this.mayComeBack(tenantId));
+    }
+
+    /** Whether a contract of `tenantId` still runs; not where nothing answers for a return. */
+    private async contractStillRuns(tenantId: string, now: Date): Promise<boolean> {
+        const returns = this.returns;
+        if (!returns) return false;
+        return this.throughTheBypass(() => returns.contractStillRuns(tenantId, now));
     }
 
     /** Whether `tenantId` can come back now; never where nothing answers for a return. */

@@ -7,6 +7,7 @@ import type {
     PlanChangePreviewShape,
 } from '../../../src/vue/use-tenant-billing.js';
 import {
+    FIXTURE_BOOKING_PREVIEW,
     FIXTURE_PLAN_CHANGE_CREDIT_OVER_THE_CHARGE,
     FIXTURE_PLAN_CHANGE_ENDING_ADD_ONS,
     FIXTURE_PLAN_CHANGE_PREVIEW,
@@ -575,6 +576,36 @@ export const VISUAL_CASES: readonly VisualCase[] = [
             apiPrefix: '/api/return-billing',
             formatDate: (iso: string) => String(iso).slice(0, 10),
             formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
+        }),
+    }),
+    // The way back opened, with a plan chosen: what it costs, from when, and
+    // which deletion it lifts, above the button that agrees to it.
+    visualCase({
+        id: 'tenant-return',
+        load: () => import('@saasicat/ui-vue-tenant/TenantAccessBanner.vue'),
+        props: ({ http }) => ({
+            http,
+            apiPrefix: '/api/return-billing',
+            formatDate: (iso: string) => String(iso).slice(0, 10),
+            formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
+        }),
+        revealBy: ['.sp-access-banner__actions .sp-btn:last-child', '.sp-model:nth-child(2)'],
+    }),
+    // The booking of an add-on with every term it can state, open as the page
+    // opens it once the preview is there.
+    visualCase({
+        id: 'tenant-booking-preview',
+        load: () => import('@saasicat/ui-vue-tenant/tenant-plan-section/BundlePreviewDialog.vue'),
+        props: () => ({
+            modelValue: true,
+            preview: FIXTURE_BOOKING_PREVIEW,
+            loading: false,
+            error: null,
+            submitting: false,
+            subscriptionStatus: 'ACTIVE',
+            formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
+            formatDate: (iso: string) => iso.slice(0, 10),
+            featureLabel: (key: string) => key,
         }),
     }),
     visualCase({

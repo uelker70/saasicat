@@ -336,9 +336,9 @@ describe('a change blocked at the moment it is made', () => {
 });
 
 describe('a refused change always says why', () => {
-    test('a body with no code and a list of messages falls back to the thrown text', async () => {
+    test('a body with no code and a list of messages is said as a sentence of the catalogue', async () => {
         // The shape a validation pipe answers with: nothing a catalogue can
-        // resolve, so the reader is shown the error rather than an empty line.
+        // resolve, and nothing a tenant can act on.
         const refusal = Object.assign(new Error('Bad Request'), {
             body: { statusCode: 400, message: ['plan must be a string'], error: 'Bad Request' },
         });
@@ -348,6 +348,8 @@ describe('a refused change always says why', () => {
         await flush();
 
         const error = panel().querySelector('.sp-wizard__error--spaced');
-        expect(error?.textContent?.trim()).toBe('Bad Request');
+        expect(error?.textContent?.trim()).toBe(
+            'That did not work. Please reload the page and try again.',
+        );
     });
 });

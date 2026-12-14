@@ -160,6 +160,66 @@ describe('whether its view offers the tenant to come back', () => {
     });
 });
 
+// @requirement SC-CANC-036 — A tenant that cannot come back because a contract still runs is told so
+describe('a contract that still runs although the subscription ended', () => {
+    const running = (holds, options = {}) =>
+        subscriptionReturnRefusal({
+            holds,
+            end: END,
+            now: IN_THE_PERIOD,
+            timeZone: ZONE,
+            contractRuns: true,
+            ...options,
+        });
+    const viewWith = (overrides = {}, holds = [hold('ended')]) =>
+        tenantAccessViewOf(tenantAccessOf(holds), {
+            timeZone: ZONE,
+            now: IN_THE_PERIOD,
+            holdsBillingPermission: true,
+            mayTakeOutSubscription: true,
+            deletionDays: new Map([['sub-1', DELETES_ON]]),
+            contractRuns: true,
+            ...overrides,
+        });
+
+    test('keeps the tenant from coming back, and is named last: whatever else holds it says more', () => {
+        assert.equal(running([hold('ended')]), 'contract-still-running');
+        assert.equal(running([hold('ended')], { contractRuns: false }), null);
+        assert.equal(running([hold('ended'), hold('suspended')]), 'suspended');
+        assert.equal(running([hold('ended')], { end: null }), 'not-ended');
+        assert.equal(
+            running([hold('ended')], { now: FIRST_MOMENT_OF_THE_DAY }),
+            'deletion-day-reached',
+        );
+    });
+
+    test('is named to whoever may take out a subscription, in place of the way back', () => {
+        const told = viewWith();
+        assert.equal(told.mayReturn, false);
+        assert.equal(told.returnRefusal, 'contract-still-running');
+    });
+
+    test('is left out for anybody else, where the way back is open, and where no end is recorded', () => {
+        for (const view of [
+            viewWith({ mayTakeOutSubscription: false }),
+            viewWith({ contractRuns: false }),
+            viewWith({ contractRuns: undefined }),
+            viewWith({ deletionDays: new Map() }),
+            viewWith({}, [hold('overdue')]),
+        ]) {
+            assert.equal('returnRefusal' in view, false);
+        }
+    });
+
+    test('every other refusal is named the same way', () => {
+        assert.equal(viewWith({}, [hold('ended'), hold('suspended')]).returnRefusal, 'suspended');
+        assert.equal(
+            viewWith({ now: FIRST_MOMENT_OF_THE_DAY }).returnRefusal,
+            'deletion-day-reached',
+        );
+    });
+});
+
 const RECORDED_AT = new Date('2027-03-31T22:05:00.000Z');
 
 // @requirement SC-PRIV-024 — A tenant is deleted only after its full export was offered in the read-only period

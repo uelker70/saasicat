@@ -111,6 +111,8 @@ import {
 } from '@saasicat/ui-vue';
 import { provideWithdrawnFeatures } from './withdrawn-features.js';
 import { latestAnswerWins } from './latest-answer-wins.js';
+import { hookFailureMessage } from './refusal-of.js';
+import { useTenantI18n } from './tenant-i18n.js';
 import type { CatalogPlan } from '@saasicat/ui-vue';
 import type { BillingCycleStr } from '@saasicat/ui-vue';
 import type {
@@ -234,6 +236,10 @@ const { intlLocale } = useSuperAdminI18n();
 const formatDate = (iso: string): string => new Date(iso).toLocaleDateString(intlLocale.value);
 provideWithdrawnFeatures(() => props.featureRegistry, formatDate);
 
+/** Why one of the application's hooks failed: its own words, or a sentence of the catalogue. */
+const tenantI18n = useTenantI18n();
+const failureText = (err: unknown): string => hookFailureMessage(err, tenantI18n.value, formatDate);
+
 const subscriptionBundleOptions = computed(() => props.availableBundles ?? []);
 
 const draft: SubscriptionDraft = useSubscriptionDraft({
@@ -298,7 +304,7 @@ async function previewPromoState(request: PromoPreviewRequest): Promise<PromoSta
         return {
             status: 'invalid',
             preview: null,
-            message: err instanceof Error ? err.message : String(err),
+            message: failureText(err),
         };
     }
 }
@@ -332,9 +338,8 @@ async function handleSubmit(): Promise<void> {
         const result = await props.submit(payload);
         emit('submitted', result);
     } catch (err) {
-        const e = err instanceof Error ? err : new Error(String(err));
-        submitError.value = e.message;
-        emit('error', e);
+        submitError.value = failureText(err);
+        emit('error', err instanceof Error ? err : new Error(String(err)));
     } finally {
         submitting.value = false;
     }

@@ -525,3 +525,38 @@ describe('a withdrawn feature beside an add-on', () => {
         expect(mark).not.toContain(new Date(effectiveFrom).toLocaleDateString(intlLocale.value));
     });
 });
+
+// @requirement SC-UI-006 — What a person is shown after a failure is what the failing side said
+describe('a hook of the application that fails', () => {
+    const PRO = { initialPlan: 'PRO', initialCycle: 'MONTHLY' };
+    const UNWORDED = 'That did not work. Please reload the page and try again.';
+    const answered = (status: number, body?: unknown) =>
+        Object.assign(new Error(`POST /onboarding → HTTP ${status}`), { status, body });
+
+    for (const [name, failure, said] of [
+        [
+            'in words of its own, is said in them',
+            new Error('Please sign in again.'),
+            'Please sign in again.',
+        ],
+        ['on the page of a proxy, is said as a sentence', answered(502, '<html>'), UNWORDED],
+        ['on its own defect, is said as a sentence', new TypeError('x is undefined'), UNWORDED],
+        [
+            'on a coded refusal, is said as the catalogue words it',
+            answered(409, { code: 'TENANT_RETURN_PAYMENT_METHOD_REQUIRED', message: '…' }),
+            'Please enter a payment method first; then you can subscribe again.',
+        ],
+    ] as const) {
+        test(`${name} — for the order and for the code`, async () => {
+            const fails = vi.fn(() => Promise.reject(failure));
+            const wrapper = mountConfigurator({ ...PRO, submit: fails, previewPromo: fails });
+
+            await cta(wrapper).trigger('click');
+            await flushPromises();
+            expect(wrapper.find('.sp-onb__error').text()).toBe(said);
+
+            await applyCode(wrapper, 'START');
+            expect(wrapper.find('.sp-promo__msg').text()).toContain(said);
+        });
+    }
+});

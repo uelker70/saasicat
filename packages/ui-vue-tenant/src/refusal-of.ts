@@ -5,7 +5,7 @@ import {
     writeDayParams,
     type ResolvableErrorBody,
 } from '@saasicat/core';
-import type { PlanChangePreviewIssueShape } from '@saasicat/ui-vue';
+import { toAdminError, type PlanChangePreviewIssueShape } from '@saasicat/ui-vue';
 
 import { writeDay } from './day-as-instant.js';
 import { messageText } from './message-parts.js';
@@ -32,6 +32,11 @@ export interface IssueSentenceI18n extends BillingContactLabelsI18n {
     billingAddressIncomplete: string;
     /** `{reason}` is the tax adapter's own sentence; also in place of `TAX_TREATMENT_NOT_SUPPORTED`. */
     billingDetailsTaxRefusal: string;
+    /**
+     * A request that failed without a reason anybody worded: the server did
+     * not answer, or answered with something other than a coded refusal.
+     */
+    requestFailed: string;
 }
 
 /**
@@ -48,10 +53,11 @@ export function refusalOf(err: unknown): (ResolvableErrorBody & Record<string, u
 
 /**
  * A refusal in the reader's language, from its code, each day it names written
- * by the application's `formatDate` (`SC-UI-028`). The thrown text where the
- * body says nothing that can be read — a validation pipe answers with a list
- * of messages and no code, and a sentence that resolves to nothing would leave
- * the reader with a refused click and no reason.
+ * by the application's `formatDate` (`SC-UI-028`): the catalogue's sentence for
+ * it, or the server's own where the catalogue does not know the code, as for
+ * one of the application's. Anything without a code — the page of a proxy, a
+ * validation pipe's list, a connection that broke — is `requestFailed`: what
+ * such an answer says is for a developer, and stays on the error.
  */
 export function refusalMessage(
     err: unknown,
@@ -59,15 +65,29 @@ export function refusalMessage(
     formatDate: (iso: string) => string,
 ): string {
     const body = refusalOf(err);
-    const resolved = body
-        ? (tenantsOwnSentence(body.code, body.params, i18n) ??
-          resolveErrorMessage(
-              { ...body, params: daysWritten(body.params, body.dayParams, formatDate) },
-              i18n.issueMessages,
-          ))
-        : '';
-    if (resolved) return resolved;
-    return err instanceof Error ? err.message : String(err);
+    if (typeof body?.code !== 'string') return i18n.requestFailed;
+    const worded =
+        tenantsOwnSentence(body.code, body.params, i18n) ??
+        resolveErrorMessage(
+            { ...body, params: daysWritten(body.params, body.dayParams, formatDate) },
+            i18n.issueMessages,
+        );
+    // A code nobody worded resolves to itself, which is not a sentence.
+    return worded && worded !== body.code ? worded : i18n.requestFailed;
+}
+
+/**
+ * Why a hook the application handed in failed. An error it threw in its own
+ * words is said in them; a failed request is said as `refusalMessage` says it.
+ */
+export function hookFailureMessage(
+    err: unknown,
+    i18n: IssueSentenceI18n,
+    formatDate: (iso: string) => string,
+): string {
+    const { status, body, detail } = toAdminError(err);
+    const saidByTheApplication = status === 0 && body === undefined && detail;
+    return saidByTheApplication || refusalMessage(err, i18n, formatDate);
 }
 
 /**

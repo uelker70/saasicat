@@ -35,9 +35,10 @@ import {
     TENANT,
     V3,
     aTenantThatEnded,
+    concludedBeforeTheContractsAreRead,
     endsOf,
 } from './helpers/subscription-return.js';
-import { RUN, ZONE } from './helpers/tenant-deletion.js';
+import { RUN, ZONE, contracted } from './helpers/tenant-deletion.js';
 
 /** STANDARD, monthly, at the version its preview showed. */
 const STANDARD_MONTHLY = { plan: 'STANDARD', billingCycle: 'MONTHLY', planVersionId: V3.id };
@@ -340,6 +341,67 @@ describe('whom the tenant’s state offers to come back', () => {
         const suspended = await aTenantThatEnded();
         await heldBy(suspended, 'suspended');
         assert.equal((await accessStateFor(suspended, requestOf())).mayReturn, false);
+    });
+});
+
+// @requirement SC-CANC-036 — A tenant that cannot come back because a contract still runs is told so
+describe('while a contract of the ended subscription still runs', () => {
+    /** The tenant at the return, its contract recorded without an end. */
+    async function aTenantStillContracted() {
+        const tenant = await aTenantThatEnded();
+        await contracted(tenant, TENANT, new Date('2026-01-01T00:00:00.000Z'));
+        return tenant;
+    }
+
+    test('its administrator is told why in place of the way back, and nobody else is', async (t) => {
+        at(t, RETURN_AT);
+        const tenant = await aTenantStillContracted();
+
+        const told = await accessStateFor(tenant, requestOf());
+        assert.equal(told.mayReturn, false);
+        assert.equal(told.returnRefusal, 'contract-still-running');
+        for (const role of ['USER', 'SUPER_ADMIN']) {
+            assert.equal('returnRefusal' in (await accessStateFor(tenant, requestOf(role))), false);
+        }
+    });
+
+    test('the check refuses the route with it, and entering a payment method as read-only', async (t) => {
+        at(t, RETURN_AT);
+        const tenant = await aTenantStillContracted();
+
+        await assert.rejects(
+            tenant.access.enforce(takingOut(), TENANT),
+            refusedWith(ConflictException, 'TENANT_RETURN_CONTRACT_STILL_RUNNING'),
+        );
+        await assert.rejects(
+            tenant.access.enforce(enteringAPaymentMethod(), TENANT),
+            refusedWith(ForbiddenException, 'TENANT_READ_ONLY'),
+        );
+    });
+
+    test('the state read while a return is concluded beside it names no contract as running', async (t) => {
+        at(t, RETURN_AT);
+        const tenant = await aTenantThatEnded();
+        concludedBeforeTheContractsAreRead(tenant, () =>
+            routeOf(tenant).takeOut(requestOf(), {
+                ...STANDARD_MONTHLY,
+                expectedDeletesOn: DELETES_ON,
+            }),
+        );
+
+        const told = await accessStateFor(tenant, requestOf());
+
+        assert.equal(told.mayReturn, false);
+        assert.equal('returnRefusal' in told, false);
+    });
+
+    test('of a tenant whose subscription did not end, its contract is not asked for', async (t) => {
+        at(t, RETURN_AT);
+        const tenant = await aTenantThatEnded(RUNNING);
+        await heldBy(tenant, 'overdue');
+        concludedBeforeTheContractsAreRead(tenant, () => assert.fail('asked for its contracts'));
+
+        assert.equal((await accessStateFor(tenant, requestOf())).mayReturn, false);
     });
 });
 

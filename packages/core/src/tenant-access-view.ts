@@ -12,9 +12,14 @@
 // gone by. Whether they can take the tenant's export, and who delivers it, is
 // said to the tenant's administrator alone (`SC-PRIV-020`); whether they can
 // come back with a new subscription, to whoever may take one out, by the rule
-// the route that takes it out refuses by (`SC-CANC-034`).
+// the route that takes it out refuses by (`SC-CANC-034`), and where they cannot,
+// why.
 
-import { openEndedHoldOf, subscriptionReturnRefusal } from './subscription-return.js';
+import {
+    openEndedHoldOf,
+    subscriptionReturnRefusal,
+    type SubscriptionReturnRefusal,
+} from './subscription-return.js';
 import {
     holdsOldestFirst,
     type TenantAccess,
@@ -89,10 +94,17 @@ export interface TenantAccessView {
      * Whether this user can come back here with a new subscription: they may
      * take one out for the tenant, and `subscriptionReturnRefusal` refuses
      * nothing — its subscription ended, its end is recorded, its deletion day
-     * has not come in the installation's zone, and neither a suspension nor a
-     * deletion under way holds it.
+     * has not come in the installation's zone, neither a suspension nor a
+     * deletion under way holds it, and no contract of it still runs.
      */
     mayReturn: boolean;
+    /**
+     * Why this user, who may take a subscription out, cannot come back now
+     * although its subscription ended: what the route would refuse them with.
+     * Left out where they can, where they may not take one out, and where no
+     * end is recorded to come back from.
+     */
+    returnRefusal?: Exclude<SubscriptionReturnRefusal, 'not-ended'>;
 }
 
 /** Who is told, and what the view of them is made from. */
@@ -136,6 +148,11 @@ export interface TenantAccessViewOptions {
      * tenant can come back now. Default `false`.
      */
     mayTakeOutSubscription?: boolean;
+    /**
+     * Whether a contract of the tenant still runs, read before `deletionDays`
+     * (`SubscriptionReturnInput.contractRuns`). Default `false`.
+     */
+    contractRuns?: boolean;
 }
 
 /** What `access` tells a user of the tenant, as `options` says who is asking. */
@@ -167,6 +184,8 @@ export function tenantAccessViewOf(
         options.exportWired === true &&
         access.state === 'read-only' &&
         reasons.some((reason) => reason.kind === 'ended' && reason.deletesOn !== null);
+    const refusal =
+        options.mayTakeOutSubscription === true ? returnRefusalOf(access, options) : 'not-ended';
     return {
         state: access.state,
         reasons,
@@ -174,19 +193,27 @@ export function tenantAccessViewOf(
         mayPay: options.holdsBillingPermission && options.mayPay,
         mayExport,
         exportDeliveredBy: mayExport ? (options.exportDeliveredBy ?? 'platform') : null,
-        mayReturn: options.mayTakeOutSubscription === true && mayComeBack(access, options),
+        mayReturn: refusal === null,
+        ...(refusal !== null && refusal !== 'not-ended' && { returnRefusal: refusal }),
     };
 }
 
-/** Whether the rule lets the tenant come back now, its end's day read from `options`. */
-function mayComeBack(access: TenantAccess, options: TenantAccessViewOptions): boolean {
+/** Why the rule does not let the tenant come back now, its end's day read from `options`. */
+function returnRefusalOf(
+    access: TenantAccess,
+    options: TenantAccessViewOptions,
+): SubscriptionReturnRefusal | null {
     const reference = openEndedHoldOf(access.holds)?.reference ?? null;
     const deletesOn = reference === null ? undefined : options.deletionDays?.get(reference);
-    const refusal = subscriptionReturnRefusal({
+    const end = deletesOn === undefined ? null : { deletesOn };
+    // Without an end there is nothing to come back from, whatever else holds
+    // the tenant.
+    if (end === null) return 'not-ended';
+    return subscriptionReturnRefusal({
         holds: access.holds,
-        end: deletesOn === undefined ? null : { deletesOn },
+        end,
+        contractRuns: options.contractRuns,
         now: options.now,
         timeZone: options.timeZone,
     });
-    return refusal === null;
 }

@@ -48,7 +48,11 @@ import type {
     UsageSnapshotShape,
 } from '../../../src/vue/use-tenant-billing.js';
 import type { CatalogPlan } from '../../../src/vue/use-tenant-billing-catalog.js';
-import type { PlanChangePreviewShape } from '../../../src/vue/use-tenant-billing.js';
+import type {
+    BundleAddPreviewShape,
+    PlanChangePreviewShape,
+} from '../../../src/vue/use-tenant-billing.js';
+import type { SubscriptionReturnPreviewShape } from '../../../src/vue/use-tenant-return.js';
 
 export const FIXTURE_MANIFEST: AdminManifest = {
     schemaVersion: 1,
@@ -1057,6 +1061,49 @@ export const FIXTURE_PLAN_CHANGE_CREDIT_OVER_THE_CHARGE: PlanChangePreviewShape 
     FIXTURE_ZONE,
 );
 
+/**
+ * A booking beside a running plan that is to end: the part of the running
+ * period, the regular price, the minimum term, the plan's own end and the tax,
+ * below a list of what it duplicates.
+ */
+export const FIXTURE_BOOKING_PREVIEW: BundleAddPreviewShape = {
+    action: 'add',
+    bundle: {
+        bundleVersionId: 'bv-1',
+        bundleKey: 'ANALYTICS',
+        label: 'Analytics',
+        features: ['reports', 'export', 'sso', 'audit'],
+        quotas: { dashboards: 10, users: 5 },
+    },
+    billingCycle: 'MONTHLY',
+    proration: {
+        daysRemainingInPeriod: 17,
+        daysInPeriod: 31,
+        periodStart: '2025-12-31T23:00:00.000Z',
+        periodEnd: '2026-01-31T23:00:00.000Z',
+        currentPriceNet: 0,
+        targetPriceNet: 19,
+        prorataDeltaNet: 10.42,
+    },
+    nextPeriodPriceNet: 19,
+    minimumTermMonths: 3,
+    minimumTermEndsAt: '2026-04-14T22:00:00.000Z',
+    firstPeriodEnd: '2026-01-31T23:00:00.000Z',
+    endsWithPlanAt: '2026-06-30T22:00:00.000Z',
+    minimumTermEndsDays: { until: '2026-04-14', from: '2026-04-15' },
+    firstPeriodEndDays: { until: '2026-01-31', from: '2026-02-01' },
+    endsWithPlanDays: { until: '2026-06-30', from: '2026-07-01' },
+    redundantFeatures: [
+        { featureKey: 'export', coveredBy: 'PLAN', coveredByKey: 'PRO' },
+        { featureKey: 'sso', coveredBy: 'PLAN', coveredByKey: 'PRO' },
+        { featureKey: 'audit', coveredBy: 'BUNDLE', coveredByKey: 'COMPLIANCE' },
+    ],
+    missingRequires: [],
+    blockers: [],
+    warnings: [],
+    tax: { basis: 'decided', kind: 'standard', rate: 19 },
+};
+
 // ─── Rows the PAGES fetch ────────────────────────────────────────────────────
 //
 // These used to be handed to a page as a prop by the case that rendered it.
@@ -1268,6 +1315,32 @@ const TENANT_ACCESS_ENDED = {
 // The same tenant before its deletion day where its administrator may
 // subscribe again: paying, taking the export and subscribing again offered.
 const TENANT_ACCESS_RETURNABLE = { ...TENANT_ACCESS_ENDED, mayReturn: true };
+
+// What it would come back on: every line the dialog can state beside its button.
+const TENANT_RETURN_TERMS: SubscriptionReturnPreviewShape = {
+    plan: 'pl-1',
+    billingCycle: 'MONTHLY',
+    planVersionId: 'pv-pro-3',
+    periodStart: '2026-12-05T12:00:00.000Z',
+    periodEnd: '2027-01-04T23:00:00.000Z',
+    periodStartDays: { until: '2026-12-04', from: '2026-12-05' },
+    periodEndDays: { until: '2027-01-04', from: '2027-01-05' },
+    refusal: null,
+    deletesOn: '2026-12-31',
+    blockers: [],
+    price: {
+        currency: 'EUR',
+        billingCycle: 'monthly',
+        subtotalNet: 49,
+        discountNet: 0,
+        totalNet: 49,
+        vatRate: 19,
+        totalGross: 58.31,
+    },
+    tax: { basis: 'decided', kind: 'standard', rate: 19 },
+    cancellationNoticeDays: 30,
+    paymentMethodRequired: false,
+};
 
 // What the tenant's account owes, which the banner reads to offer paying.
 const TENANT_ACCESS_ACCOUNT = {
@@ -2512,6 +2585,10 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
     ['/api/return-billing/access', TENANT_ACCESS_RETURNABLE],
     ['/api/return-billing/access/keep', { keep: [] }],
     ['/api/return-billing/account', TENANT_ACCESS_ACCOUNT],
+    ['/api/return-billing/plans', TENANT_CATALOG_PLANS],
+    ['/api/return-billing/bundles', []],
+    ['/api/return-billing/feature-registry', { features: {}, quotas: {} }],
+    ['/api/return-billing/subscription/return/preview', TENANT_RETURN_TERMS],
 ];
 
 /**

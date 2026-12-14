@@ -187,6 +187,20 @@ export function aServerBesidePremium({
     return { http, sent };
 }
 
+/** `http` with how often each route was read; `forget` starts counting anew. */
+export function countingReads(http: HttpClient) {
+    const reads: string[] = [];
+    const counted: HttpClient = (url, init) => {
+        if ((init?.method ?? 'GET') === 'GET') reads.push(url);
+        return http(url, init);
+    };
+    return {
+        http: counted,
+        of: (route: string) => reads.filter((url) => url.endsWith(route)).length,
+        forget: () => reads.splice(0),
+    };
+}
+
 /** A mounted plan section: what the cases read from it and ask of it. */
 export type Section = Pick<VueWrapper, 'find' | 'findAll' | 'findComponent'>;
 

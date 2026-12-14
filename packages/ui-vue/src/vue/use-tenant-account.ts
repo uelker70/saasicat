@@ -20,6 +20,7 @@ import { httpStatusOf } from '../client/admin-error.js';
 import { isHiddenFromThisUser } from '../client/billing-area.js';
 import { getJson, postJson, trimTrailingSlashes } from '../client/http-json.js';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
+import { rereadWhenTenantMoves } from './reread-when-tenant-moves.js';
 
 export interface UseTenantAccountOptions {
     http?: HttpClient;
@@ -76,7 +77,10 @@ export function useTenantAccount(options: UseTenantAccountOptions = {}): UseTena
     const loading = ref(false);
     const error = ref<Error | null>(null);
 
+    const reads = rereadWhenTenantMoves(() => void reload());
+
     async function reload(): Promise<void> {
+        const isLatest = reads.begin();
         loading.value = true;
         error.value = null;
         try {
@@ -86,6 +90,7 @@ export function useTenantAccount(options: UseTenantAccountOptions = {}): UseTena
             if (!isAccount(answer)) {
                 throw new Error(`${prefix}/account did not answer with { balances }.`);
             }
+            if (!isLatest()) return;
             balances.value = answer.balances;
             directDebitCollectedOn.value =
                 typeof answer.directDebitCollectedOn === 'string'
@@ -93,10 +98,11 @@ export function useTenantAccount(options: UseTenantAccountOptions = {}): UseTena
                     : null;
             available.value = true;
         } catch (err) {
+            if (!isLatest()) return;
             available.value = !isHiddenFromThisUser(httpStatusOf(err));
             if (available.value) error.value = err instanceof Error ? err : new Error(String(err));
         } finally {
-            loading.value = false;
+            if (isLatest()) loading.value = false;
         }
     }
 
@@ -108,7 +114,11 @@ export function useTenantAccount(options: UseTenantAccountOptions = {}): UseTena
         paying.value = true;
         payError.value = null;
         try {
-            started.value = await postJson<TenantPaymentStarted>(http, `${prefix}/account/pay`, {});
+            // A payment that arrives at once lifts what an overdue invoice
+            // holds; one refused usually says nothing is open any more.
+            started.value = await reads.changing(() =>
+                postJson<TenantPaymentStarted>(http, `${prefix}/account/pay`, {}),
+            );
             await reload();
         } catch (err) {
             payError.value = err instanceof Error ? err : new Error(String(err));

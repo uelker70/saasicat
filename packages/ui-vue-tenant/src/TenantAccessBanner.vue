@@ -27,7 +27,7 @@
             </ul>
         </template>
         <div v-if="payable || exportable || returnable" class="sp-access-banner__actions">
-            <TenantButton v-if="payable" :loading="account.paying.value" @click="pay">
+            <TenantButton v-if="payable" :loading="account.paying.value" @click="account.payNow()">
                 {{ i18n.accountPayNow }}
             </TenantButton>
             <TenantButton v-if="exportable" :loading="exportBusy" @click="takeExport">
@@ -47,6 +47,7 @@
         <p v-else-if="askBilling" class="sp-access-banner__hint">
             {{ i18n.accessAskBilling }}
         </p>
+        <p v-if="returnHeldUp" class="sp-access-banner__hint">{{ returnHeldUp }}</p>
         <p v-if="exportFailure" class="sp-access-banner__error" role="alert">
             {{ exportFailure }}
         </p>
@@ -83,6 +84,7 @@ import {
     heldBackView,
     keepLines,
 } from './tenant-access/access-lines.js';
+import { returnHeldUpSentence } from './tenant-access/return-terms.js';
 import TenantReturnDialog from './tenant-access/TenantReturnDialog.vue';
 import { useTenantI18n } from './tenant-i18n.js';
 import TenantButton from './ui/TenantButton.vue';
@@ -115,7 +117,8 @@ import './ui/tenant-ui.css';
 // here where the server says they may (`mayReturn`, `SC-CANC-034`): a dialog
 // of its own states what the new subscription costs and that the deletion is
 // lifted, and once it is taken out the state is read again — the banner goes,
-// or stays for an invoice still unpaid.
+// or stays for an invoice still unpaid. Where a contract of the tenant still
+// runs, which only the operator can end, the banner says so in its place.
 //
 // While an end holds the tenant to reading, every user also reads what the
 // tenant keeps for obligations of its own (`SC-PRIV-022`), in the reader's
@@ -209,6 +212,7 @@ const deliveredByTheApplication = computed(() => held.value?.exportDeliveredBy =
 // The server says it only to whoever may take a subscription out, and only
 // until the deletion day.
 const returnable = computed(() => held.value?.mayReturn === true);
+const returnHeldUp = computed(() => returnHeldUpSentence(held.value, i18n.value));
 const exportBusy = computed(
     () => tenantExport.downloading.value || startingApplicationExport.value,
 );
@@ -247,11 +251,6 @@ const hint = computed(() =>
 const startedMessage = computed(() =>
     account.started.value ? paymentStartedMessage(account.started.value, i18n.value) : null,
 );
-
-async function pay(): Promise<void> {
-    await account.payNow();
-    await access.reload();
-}
 
 async function takeExport(): Promise<void> {
     exportFailure.value = null;
