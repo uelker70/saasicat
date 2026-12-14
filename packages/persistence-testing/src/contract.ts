@@ -15851,7 +15851,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-CANC-034
+        // @requirement SC-CANC-039
         describe('the end a new subscription lifts', () => {
             const TENANT = 'tenant-back';
             const SUBSCRIPTION = 'sub-back';
@@ -18990,7 +18990,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             });
         });
 
-        // @requirement SC-CANC-034
+        // @requirement SC-CANC-039
         describe('a subscription whose cancellation landed, started again', () => {
             const LANDED = new Date('2026-09-30T22:00:00.000Z');
             const CAME_BACK = new Date('2026-10-20T08:00:00.000Z');

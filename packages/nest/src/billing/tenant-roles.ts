@@ -70,7 +70,7 @@ export function mayTakeTheTenantsExport(request: unknown, actingAsOperator: bool
  * for its reader, by the rules the return is refused by: the tenant's own
  * administrator alone. The subscription is the subscriber's to take out, and
  * the operator acting as the tenant cannot conclude it in its name
- * (`SC-CANC-034`).
+ * (`SC-CANC-039`).
  */
 export function mayTakeOutTheTenantsSubscription(
     request: unknown,

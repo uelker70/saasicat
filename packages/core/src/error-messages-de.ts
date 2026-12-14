@@ -617,7 +617,7 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     TENANT_RETURN_PAYMENT_METHOD_REQUIRED:
         'Bitte hinterlegen Sie zuerst ein Zahlungsmittel; danach können Sie wieder abonnieren.',
     TENANT_RETURN_DELETION_DAY_CHANGED:
-        'Diese Seite zeigte einen anderen Löschtag als den, der jetzt gilt, den {deletesOn}. Bitte laden Sie sie neu und sehen Sie noch einmal nach, bevor Sie abonnieren.',
+        'Was diese Seite zur Löschung dieses Kontos zeigte, gilt nicht mehr. Bitte laden Sie sie neu und sehen Sie noch einmal nach, bevor Sie abonnieren.',
     TENANT_RETURN_CONTRACT_STILL_RUNNING:
         'Für dieses Konto läuft trotz des beendeten Abonnements noch ein Vertrag; deshalb lässt sich hier noch kein neues Abonnement abschließen. Bitte wenden Sie sich an Ihren Anbieter, der diesen Vertrag beenden kann.',
     TENANT_RETURN_NOT_FOR_OPERATOR:

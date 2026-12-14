@@ -801,7 +801,7 @@ _Tested by:_
 cancelling an invoice and joining a returning customer's tenant to the subscriber it had
 (`SC-ADM-027`). Each also needs an explicit confirmation, and deleting a tenant early asks the
 operator to type the tenant's name. A deletion date is not scheduled or withdrawn by hand: it is
-recorded when a subscription ends and lifted by a new one (`SC-CANC-027`, `SC-CANC-034`). The
+recorded when a subscription ends and lifted by a new one (`SC-CANC-027`, `SC-CANC-039`). The
 actions that were there before are `SC-ADM-005`'s.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
@@ -1108,6 +1108,37 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-ADM-060 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 
+🔵 _(Superseded on 2026-12-14 by `SC-ADM-062`.)_ 🔒 SaaSiCat decides the state, and records it with
+every reason that holds, such as an ended subscription (`SC-CANC-027`), an invoice unpaid on its due
+date (`SC-PRIC-104`), a suspension or a deletion under way; the strictest of them applies, a
+deletion under way before a suspension and a suspension before read-only, and ending one reason
+lifts only that one. The application checks it on every request through a port, sign-in included, so
+a session that was already open when the state changed is held to it on its next request; SaaSiCat
+does the same on the routes it protects. A state that is recorded and not enforced is a switch that
+looks like protection. The operator acting as the tenant (`SC-ADM-005`) is not one of its users and
+is not held to the state, except once the tenant is being deleted (`SC-PRIV-018`), so support and an
+export stay possible on a suspended tenant; that access requires the second factor and is recorded.
+Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
+invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
+now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
+subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
+administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
+add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
+`SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
+period it does not want; whatever it owes stays owed, and it stays read-only for as long as its
+reason holds. The third is coming back: until the deletion day of its end, and while its deletion
+has not begun, the tenant's administrator can enter a payment method and take out a new subscription
+(`SC-CANC-034`), because a tenant that wants to stay is not held to leaving. Nothing else is let
+through: reinstating an add-on, booking one or changing the plan stays refused. A suspended tenant
+has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`). Once the tenant is
+deleted nobody is left to act in it, so an invoice still open is settled through a payment page of
+the gateway that the operator sends to the contact address `SC-PRIV-028` keeps, where the subscriber
+can pay it with a new payment method and needs no tenant.
+
+_Source:_ #276 · #339 (decided 2026-11-17) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
+
 🟡 _(Decided, not yet delivered.)_ 🔒 SaaSiCat decides the state, and records it with every reason
 that holds, such as an ended subscription (`SC-CANC-027`), an invoice unpaid on its due date
 (`SC-PRIC-104`), a suspension or a deletion under way; the strictest of them applies, a deletion
@@ -1123,19 +1154,20 @@ invoices is open, a user of the tenant holding the billing permission (`SC-UI-02
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
-add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn
-(`SC-CANC-024`, `SC-BUN-062`), because a tenant is never told it may not leave and refusing would
-bill it for a period it does not want; whatever it owes stays owed, and it stays read-only for as
-long as its reason holds. The third is coming back: until the deletion day of its end, and while its
-deletion has not begun, the tenant's administrator can enter a payment method and take out a new
-subscription (`SC-CANC-034`), because a tenant that wants to stay is not held to leaving. Nothing
-else is let through: reinstating an add-on, booking one or changing the plan stays refused. A
-suspended tenant has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`).
-Once the tenant is deleted nobody is left to act in it, so an invoice still open is settled through
-a payment page of the gateway that the operator sends to the contact address `SC-PRIV-028` keeps,
-where the subscriber can pay it with a new payment method and needs no tenant.
+add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
+`SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
+period it does not want; whatever it owes stays owed, and it stays read-only for as long as its
+reason holds. The third is coming back: until the deletion day of its end, or after it as a pilot
+whose deletion the platform holds (`SC-PRIV-030`), and while its deletion has not begun, the
+tenant's administrator can enter a payment method and take out a new subscription (`SC-CANC-039`),
+because a tenant that wants to stay is not held to leaving. Nothing else is let through: reinstating
+an add-on, booking one or changing the plan stays refused. A suspended tenant has none of the three,
+and lifting a suspension is the operator's (`SC-ADM-005`). Once the tenant is deleted nobody is left
+to act in it, so an invoice still open is settled through a payment page of the gateway that the
+operator sends to the contact address `SC-PRIV-028` keeps, where the subscriber can pay it with a
+new payment method and needs no tenant.
 
-_Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #339
+_Source:_ #276 · #339 (decided 2026-11-17, 2026-11-25 and 2026-12-14) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 <!-- BEGIN proof -->
 
@@ -1175,6 +1207,15 @@ _Tested by:_
         - is let through until its deletion day, though no invoice is open
         - is refused from its deletion day on
         - is refused where it cannot come back, though read-only: its subscription runs
+    - a pilot whose deletion the platform holds past its day
+        - enters a payment method and comes back through the route, its page having shown no day
+        - its page having shown no day, it is refused with the day through the route once it is a
+          pilot no more
+        - the operator acting as it is refused, and nothing is written
+        - its state offers the way back to its administrator alone, and names no day
+        - its state read while it comes back beside it says neither a day nor that the day has come
+        - where it cannot be read whether it is one, both requests are refused as read-only from the
+          day on, and let through before it
     - the other exceptions stay as they were
         - a route through which the tenant leaves is let through on its deletion day as well
         - the route carries the mark of coming back, its preview the mark of writing nothing
@@ -1309,11 +1350,9 @@ _Tested by:_
 
 <!-- END proof -->
 
-(decided 2026-11-17)
-
 ### SC-ADM-053 — The operator sees every reason a tenant is held back for
 
-🟢 🔒 The operator's page for a tenant names every reason it is held back for (`SC-ADM-060`), the
+🟢 🔒 The operator's page for a tenant names every reason it is held back for (`SC-ADM-062`), the
 oldest first: what it is, the day it began in the installation's days, the operator's own note on
 a suspension, and an invoice unpaid on its due date by its number, with the way into the record of
 the subscriber it belongs to (`SC-PRIC-104`). A tenant held back by nothing says so. Where the
@@ -1508,7 +1547,7 @@ _Tested by:_
 
 ### SC-ADM-054 — A tenant's users read why it is held back
 
-🟢 🔒 Every user of a tenant held back (`SC-ADM-060`) reads why above the application, in every
+🟢 🔒 Every user of a tenant held back (`SC-ADM-062`) reads why above the application, in every
 state a session of theirs is in, a suspension and a deletion under way included: the state in the
 words a refused request uses for it, and beneath it every reason, the oldest first, each with the
 day it began in the installation's days. A sign-in the state refuses says why itself. An invoice

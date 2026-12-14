@@ -2556,7 +2556,7 @@ application issuing for the same issuer is not supported.
 ### An invoice unpaid on its due date
 
 An invoice still open on its due date makes the tenant its subscriber is live for read-only from
-that day until it is paid (`SC-PRIC-104`, `SC-ADM-060`); there is no grace period, and before its due
+that day until it is paid (`SC-PRIC-104`, `SC-ADM-062`); there is no grace period, and before its due
 date an invoice holds nobody back. A subscription paid on its date sets `invoicing.paymentTermDays`
 to `0`: the invoice is then due the day it is issued, and a card declined in the run that issues it
 makes the tenant read-only in that run.
@@ -2588,7 +2588,7 @@ makes the tenant read-only in that run.
   which calls `TenantAccessService.enforce`, lets both routes through as the platform does, since
   they carry the mark the check reads (`starts-payment`). A suspended tenant, and one being deleted,
   cannot.
-- **Leaving is left too** (`SC-ADM-060`, `SC-CANC-001`): the tenant's administrator declares the
+- **Leaving is left too** (`SC-ADM-062`, `SC-CANC-001`): the tenant's administrator declares the
   cancellation of its subscription, cancels an add-on, and ends either at once while a feature is
   withdrawn, whatever it owes, since a tenant is never told it may not leave. The four routes carry
   the mark `leaves`, which your guard's `enforce` reads as the platform does; a route of your own
@@ -2627,7 +2627,7 @@ makes the tenant read-only in that run.
 A subscription ends when its cancellation lands — the tenant's own, or one your application
 declares for a trial that ran out unbought or through the operator's path in your administration.
 From that moment the tenant is read-only until the day its data is deleted (`SC-CANC-027`,
-`SC-ADM-060`). Its add-ons end with it: before the platform records the end, every booking of the
+`SC-ADM-062`). Its add-ons end with it: before the platform records the end, every booking of the
 subscription that began before the end and runs past it is ended there, so none comes back with a
 later subscription on the same row. A booking cancelled for a later date is ended through the
 `SubscriptionBundleRepository`'s `endNow`; a repository of your own without it leaves the end
@@ -2911,7 +2911,7 @@ and [Erase a tenant's stores](#erase-a-tenants-stores). Until then it can come b
 
 Until the deletion day of its end, and while its deletion has not begun, the administrator of a
 tenant whose subscription ended can take out a new subscription at the catalogue's current terms
-(`SC-CANC-034`). It lifts the end, its deletion day and the read-only state that end put the tenant
+(`SC-CANC-039`). It lifts the end, its deletion day and the read-only state that end put the tenant
 in, in the moment it is concluded: no reminder follows, the export is no longer offered, and a later
 end of the new subscription gets a deletion day of its own. `TenantAccessBanner` offers it — "Subscribe
 again", in a dialog that states the price, the first period, the notice and the deletion it lifts —

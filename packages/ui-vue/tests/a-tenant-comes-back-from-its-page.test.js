@@ -88,7 +88,7 @@ async function settled() {
 
 const reads = (calls) => calls.filter((call) => call.key === 'GET /billing/access').length;
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('what a tenant would come back on', () => {
     test('is asked for the plan and the rhythm chosen, under the prefix the app gives, and answered as the server says', async () => {
         const { client, calls } = routedHttp({
@@ -142,7 +142,7 @@ describe('what a tenant would come back on', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('taking the return out', () => {
     test('sends the version and the deletion day the preview showed, and every reader of the state reads it again', async () => {
         const { client, calls } = routedHttp({
@@ -197,6 +197,21 @@ describe('taking the return out', () => {
             billingCycle: 'YEARLY',
             expectedDeletesOn: '2026-10-30',
         });
+    });
+
+    test('says that the preview named no deletion day, rather than leaving it out', async () => {
+        const { client, calls } = routedHttp({
+            'POST /billing/subscription/return': [[201, RETURNED]],
+        });
+
+        await useTenantReturn({ http: client }).takeOut({
+            plan: 'STANDARD',
+            billingCycle: 'MONTHLY',
+            planVersionId: 'standard-v3',
+            expectedDeletesOn: null,
+        });
+
+        assert.equal(calls[0].body.expectedDeletesOn, null);
     });
 
     test('refused, reaches the caller with its code and the preview as it now stands, and the state is read again', async () => {

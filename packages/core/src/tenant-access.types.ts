@@ -1,4 +1,4 @@
-// What a tenant's users may do, and why (`SC-ADM-060`).
+// What a tenant's users may do, and why (`SC-ADM-062`).
 //
 // A tenant is held back for reasons, and every reason that holds is recorded on
 // its own: an operator's suspension, an invoice unpaid on its due date, a
@@ -21,9 +21,10 @@
 // subscription, cancelling an add-on, or ending either at once while a feature
 // is withdrawn —, because a tenant is never told it may not leave. The third is
 // coming back — entering a payment method and taking out a new subscription
-// until the deletion day of its end (`SC-CANC-034`) —, because a tenant that
-// wants to stay is not held to leaving. The routes that do any of them say so
-// with a mark of their own, and are still writes everywhere else.
+// until the deletion day of its end, and as a pilot the platform holds past it
+// as well (`SC-CANC-039`) —, because a tenant that wants to stay is not held to
+// leaving. The routes that do any of them say so with a mark of their own, and
+// are still writes everywhere else.
 //
 // One kind of read passes every state, a suspension and a deletion under way
 // included: the tenant's own state, which is what tells its users why they
@@ -137,7 +138,7 @@ export function holdsOldestFirst(holds: readonly TenantAccessHold[]): TenantAcce
  * ending either at once while a feature is withdrawn, a write read-only lets
  * through as well, since a tenant is never told it may not leave —; it lets
  * the tenant come back — taking out a new subscription after its own ended, a
- * write read-only lets through until the deletion day of that end
+ * write read-only lets through while the tenant can come back
  * (`subscriptionReturnRefusal`) —; or it answers the tenant's own state, which
  * every state lets through, a suspension and a deletion under way included:
  * being told why one cannot act is not acting.

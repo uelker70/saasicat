@@ -530,8 +530,7 @@ export interface EndNowInput {
 
 /**
  * What starting a subscription again after its end landed takes: the tenant
- * came back before its deletion day with a new subscription on the same row
- * (`SC-CANC-034`).
+ * came back with a new subscription on the same row (`SC-CANC-039`).
  */
 export interface StartAgainInput {
     readonly planId: string;

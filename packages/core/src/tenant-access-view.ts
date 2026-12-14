@@ -4,7 +4,7 @@
 // on a suspension and the subscriber whose record lists an invoice; a tenant's
 // users are told neither. They are told what holds them back and from which
 // day, and the invoice by its number only where they hold the billing
-// permission — the permission that lets them pay it (`SC-ADM-060`). Where a
+// permission — the permission that lets them pay it (`SC-ADM-062`). Where a
 // subscription ended, every one of them is told the last day the tenant can
 // still read and the day its data is deleted on (`SC-CANC-037`), and whether
 // that day has come: until the deletion runs the data is still there, and a
@@ -16,7 +16,9 @@
 // who delivers it, is said to the tenant's administrator alone
 // (`SC-PRIV-020`); whether they can come back with a new subscription, to
 // whoever may take one out, by the rule the route that takes it out refuses
-// by (`SC-CANC-034`), and where they cannot, why.
+// by (`SC-CANC-039`), and where they cannot, why — except where the platform
+// cannot tell whether the subscription is a pilot: what it does not know is no
+// reason to give them.
 
 import {
     openEndedHoldOf,
@@ -31,7 +33,7 @@ import {
     type TenantAccessState,
 } from './tenant-access.types.js';
 import type { TenantExportDeliverer } from './tenant-data-export.types.js';
-import { deletionHeldByThePlatform } from './tenant-deletion-status.js';
+import { platformHoldsDeletionOf } from './tenant-deletion-status.js';
 import { addDaysToDay, dayInZone, type CalendarDay } from './zoned-day.js';
 
 /** One reason a tenant is held back, as its own users are told it. */
@@ -106,18 +108,23 @@ export interface TenantAccessView {
      * Whether this user can come back here with a new subscription: they may
      * take one out for the tenant, and `subscriptionReturnRefusal` refuses
      * nothing — its subscription ended, its end is recorded, its deletion day
-     * has not come in the installation's zone, neither a suspension nor a
-     * deletion under way holds it, and no contract of it still runs.
+     * has not come in the installation's zone or the subscription is a pilot,
+     * neither a suspension nor a deletion under way holds it, and no contract
+     * of it still runs.
      */
     mayReturn: boolean;
     /**
      * Why this user, who may take a subscription out, cannot come back now
      * although its subscription ended: what the route would refuse them with.
-     * Left out where they can, where they may not take one out, and where no
-     * end is recorded to come back from.
+     * Left out where they can, where they may not take one out, where no end is
+     * recorded to come back from, and where its deletion day has come and it is
+     * not known whether the subscription is a pilot.
      */
-    returnRefusal?: Exclude<SubscriptionReturnRefusal, 'not-ended'>;
+    returnRefusal?: Exclude<SubscriptionReturnRefusal, UntoldRefusal>;
 }
+
+/** The refusals a view leaves out: they name nothing the tenant could act on or ask about. */
+type UntoldRefusal = Extract<SubscriptionReturnRefusal, 'not-ended' | 'pilot-unknown'>;
 
 /** Who is told, and what the view of them is made from. */
 export interface TenantAccessViewOptions {
@@ -149,8 +156,9 @@ export interface TenantAccessViewOptions {
     /**
      * Whether each ended subscription the reasons name is a pilot, by
      * subscription id: read only where an `ended` reason is open. Of one that
-     * is null or absent it is not known, and no day is told of it. A suspension
-     * is read from the reasons themselves.
+     * is null or absent it is not known: no day is told of it, and from its
+     * deletion day on no way back is offered. A suspension is read from the
+     * reasons themselves.
      */
     pilotSubscriptions?: ReadonlyMap<string, boolean | null>;
     /**
@@ -183,7 +191,9 @@ export function tenantAccessViewOf(
     const today = dayInZone(options.now, options.timeZone);
     const reasons = holdsOldestFirst(access.holds).map((hold) => {
         const deletionHeld =
-            hold.kind === 'ended' ? platformHoldsDeletion(access, hold, options) : null;
+            hold.kind === 'ended'
+                ? platformHoldsDeletionOf(access.holds, isPilotOf(hold.reference, options))
+                : null;
         const deletesOn = deletionHeld ? null : recordedDeletionDay(hold, options);
         return {
             kind: hold.kind,
@@ -213,8 +223,15 @@ export function tenantAccessViewOf(
         mayExport,
         exportDeliveredBy: mayExport ? (options.exportDeliveredBy ?? 'platform') : null,
         mayReturn: refusal === null,
-        ...(refusal !== null && refusal !== 'not-ended' && { returnRefusal: refusal }),
+        ...(refusal !== null && isTold(refusal) && { returnRefusal: refusal }),
     };
+}
+
+/** Whether a view gives `refusal` as the reason there is no way back. */
+function isTold(
+    refusal: SubscriptionReturnRefusal,
+): refusal is Exclude<SubscriptionReturnRefusal, UntoldRefusal> {
+    return refusal !== 'not-ended' && refusal !== 'pilot-unknown';
 }
 
 /**
@@ -229,25 +246,15 @@ function recordedDeletionDay(
     return options.deletionDays?.get(hold.reference) ?? null;
 }
 
-/**
- * Whether the platform holds the deletion the `ended` reason `ended` leads to.
- * One that has begun goes on whatever else holds the tenant.
- */
-function platformHoldsDeletion(
-    access: TenantAccess,
-    ended: TenantAccessHold,
-    options: TenantAccessViewOptions,
-): boolean {
-    if (access.state === 'deleting') return false;
-    const isPilot =
-        ended.reference === null
-            ? null
-            : (options.pilotSubscriptions?.get(ended.reference) ?? null);
-    const suspended = access.holds.some((hold) => hold.kind === 'suspended');
-    return deletionHeldByThePlatform({ isPilot, suspended }).length > 0;
+/** Whether the ended subscription `reference` names is a pilot; null where that is not known. */
+function isPilotOf(reference: string | null, options: TenantAccessViewOptions): boolean | null {
+    return reference === null ? null : (options.pilotSubscriptions?.get(reference) ?? null);
 }
 
-/** Why the rule does not let the tenant come back now, its end's day read from `options`. */
+/**
+ * Why the rule does not let the tenant come back now, its end's day and whether
+ * it is a pilot read from `options`.
+ */
 function returnRefusalOf(
     access: TenantAccess,
     options: TenantAccessViewOptions,
@@ -261,6 +268,7 @@ function returnRefusalOf(
     return subscriptionReturnRefusal({
         holds: access.holds,
         end,
+        isPilot: isPilotOf(reference, options),
         contractRuns: options.contractRuns,
         now: options.now,
         timeZone: options.timeZone,

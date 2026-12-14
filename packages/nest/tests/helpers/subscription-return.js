@@ -1,10 +1,12 @@
 // A tenant whose subscription ended, and the service it comes back through
-// before its deletion day (`SC-CANC-034`), over the in-memory ports of a
+// before its deletion day (`SC-CANC-039`), over the in-memory ports of a
 // deletion (`./tenant-deletion.js`): one database, so a return and a deletion
 // run lock and write the same rows. The contract is composed, checked and
 // written by the platform's own services over the in-memory contract store;
 // only what the application owns is stood in for — its subscription row, its
 // subscriber and its payment method.
+
+import assert from 'node:assert/strict';
 
 import { Reflector } from '@nestjs/core';
 import { columnsOfPeriodOpened, specialTermsOf } from '@saasicat/core';
@@ -40,6 +42,15 @@ export const RETURN_AT = new Date('2026-10-20T08:00:00.000Z');
 export const LAST_MOMENT = new Date('2026-10-29T22:59:59.999Z');
 /** Midnight into 30 October in Berlin: the deletion day has come. */
 export const DELETION_DAY = new Date('2026-10-29T23:00:00.000Z');
+/** The morning of 15 December, six weeks after the deletion day. */
+export const WEEKS_AFTER_THE_DAY = new Date('2026-12-15T09:00:00.000Z');
+
+/** STANDARD, monthly, at the version its preview showed. */
+export const STANDARD_MONTHLY = Object.freeze({
+    plan: 'STANDARD',
+    billingCycle: 'MONTHLY',
+    planVersionId: 'pv-standard-3',
+});
 
 /** The tenant's administrator, as the tenant's billing area names who acts. */
 export const ADMIN = {
@@ -105,7 +116,7 @@ export const V2 = boundPlanVersion(
     'pv-standard-2',
 );
 /** The version on sale now, which a return buys. */
-export const V3 = boundPlanVersion(STANDARD, 'pv-standard-3');
+export const V3 = boundPlanVersion(STANDARD, STANDARD_MONTHLY.planVersionId);
 /** The version that succeeds V3, on sale from the moment a test names (`successorFrom`). */
 export const V4 = boundPlanVersion(
     { ...STANDARD, monthlyNet: 69, yearlyNet: 690 },
@@ -521,6 +532,33 @@ export const endsOf = (tenant) => tenant.ends.ends.filter((end) => end.tenantId 
 
 /** The tenant's contracts, as kept. */
 export const contractsOf = (tenant) => tenant.contracts.list({ tenantId: TENANT });
+
+/** What the stores hold of the tenant, to show a refused return wrote nothing. */
+export async function whatIsKept(tenant) {
+    return {
+        subscription: { ...tenant.subscription.row },
+        reasons: structuredClone(reasonsOf(tenant)),
+        ends: structuredClone(endsOf(tenant)),
+        contracts: (await contractsOf(tenant)).length,
+        bookings: structuredClone(await tenant.bookings.listBySubscription(SUBSCRIPTION)),
+    };
+}
+
+/**
+ * Asserts that `attempt` is refused with `code`, and that the stores hold what
+ * they held before; answers the body it was refused with.
+ */
+export async function refusedWritingNothing(tenant, attempt, code) {
+    const before = await whatIsKept(tenant);
+    const error = await attempt.then(
+        () => assert.fail(`not refused, expected ${code}`),
+        (refusal) => refusal,
+    );
+    assert.equal(error.response?.code, code, String(error));
+    assert.deepEqual(await whatIsKept(tenant), before);
+    assert.deepEqual(tenant.calls.audited, []);
+    return error.response;
+}
 
 /** The reason the end at `ENDED` put the tenant in, as kept. */
 export const firstEndedReasonOf = (tenant) =>

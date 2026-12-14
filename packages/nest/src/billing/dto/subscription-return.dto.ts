@@ -12,13 +12,16 @@ import { ChangePlanDto } from './tenant-billing.dto.js';
  */
 export class SubscriptionReturnDto extends ChangePlanDto {
     /**
-     * The deletion day the page showed, `YYYY-MM-DD`: where the tenant's end
-     * names another, the return is refused with the day that applies, and
-     * nothing is written.
+     * What the page showed of the deletion day, the preview's `deletesOn`: the
+     * day, `YYYY-MM-DD`, or `null` where it showed none because the platform
+     * holds the deletion. Where the tenant is told anything else now, the
+     * return is refused with the day that applies, or without one, and nothing
+     * is written. `null` says that no day was shown; left out, nothing is said
+     * and nothing is compared.
      */
     @IsOptional()
     @IsString()
     @Matches(CALENDAR_DAY_PATTERN, { message: 'expectedDeletesOn must be a day, YYYY-MM-DD' })
     @IsISO8601({ strict: true })
-    expectedDeletesOn?: CalendarDay;
+    expectedDeletesOn?: CalendarDay | null;
 }

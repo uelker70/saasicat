@@ -658,8 +658,8 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
      */
     accessKeepLine: string;
     /**
-     * To the tenant's administrator once its subscription has ended and until
-     * its deletion day (`SC-CANC-034`): opens the dialog that takes a new
+     * To the tenant's administrator once its subscription has ended and while
+     * it can come back (`SC-CANC-039`): opens the dialog that takes a new
      * subscription out, and is that dialog's title.
      */
     returnAction: string;

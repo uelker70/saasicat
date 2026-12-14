@@ -1,4 +1,4 @@
-// Whether a tenant whose subscription ended can come back (`SC-CANC-034`):
+// Whether a tenant whose subscription ended can come back (`SC-CANC-039`):
 // take out a new subscription on the same subscription row, which lifts the
 // end, its deletion day and the read-only state that end put it in.
 //
@@ -10,11 +10,13 @@
 // for good; a suspension is the operator's to lift, and comes before the
 // read-only period it would otherwise leave; without a recorded end there is
 // nothing to come back from; from the deletion day on, in the installation's
-// days, the way back is a new tenant, even where the deletion is held on that
-// day; and where a contract of the tenant still runs, the new subscription's
-// would run beside it, until the operator ends it. An invoice still overdue
-// refuses nothing: it keeps the tenant read-only once it is back, until it is
-// paid.
+// days, the way back is a new tenant — but not for a pilot, whose deletion the
+// platform holds (`SC-PRIV-030`) and whose data is all still there; and where a
+// contract of the tenant still runs, the new subscription's would run beside
+// it, until the operator ends it. Nothing else that holds a deletion on its day
+// opens the way: a suspended tenant has none, and the rest the operator is to
+// clear up, after which the tenant is deleted. An invoice still overdue refuses
+// nothing: it keeps the tenant read-only once it is back, until it is paid.
 
 import type { SubscriptionEnd } from './subscription-end.types.js';
 import type { TenantAccessHold } from './tenant-access.types.js';
@@ -29,8 +31,17 @@ export type SubscriptionReturnRefusal =
     | 'suspended'
     /** No open `ended` reason, or no end recorded for it yet. */
     | 'not-ended'
-    /** The installation's day has reached the deletion day the end names. */
+    /**
+     * The installation's day has reached the deletion day the end names, and
+     * the subscription is no pilot.
+     */
     | 'deletion-day-reached'
+    /**
+     * The day has come, and it is not known whether the subscription is a
+     * pilot: that the deletion is held for it opens no way back, and a tenant
+     * the day may not apply to is not told that it has come.
+     */
+    | 'pilot-unknown'
     /**
      * A contract of the tenant runs although its subscription ended: the old
      * one, recorded without an end or with a later one, or one written beside
@@ -44,6 +55,12 @@ export interface SubscriptionReturnInput {
     readonly holds: readonly TenantAccessHold[];
     /** The recorded end of the subscription the open `ended` reason names; null where none is. */
     readonly end: Pick<SubscriptionEnd, 'deletesOn'> | null;
+    /**
+     * Whether the subscription that ended is a pilot; null where that cannot be
+     * told. Asked only from the deletion day on: before it every tenant can
+     * come back alike.
+     */
+    readonly isPilot: boolean | null;
     /**
      * Whether a contract of the tenant runs at `now` or begins after it. Read
      * it before `end`: a conclusion beside this one writes its contract and
@@ -74,7 +91,8 @@ export function subscriptionReturnRefusal(
     if (open.some((hold) => hold.kind === 'suspended')) return 'suspended';
     if (!openEndedHoldOf(open) || !input.end) return 'not-ended';
     if (deletionDayHasCome(input.end, dayInZone(input.now, input.timeZone))) {
-        return 'deletion-day-reached';
+        if (input.isPilot === null) return 'pilot-unknown';
+        if (!input.isPilot) return 'deletion-day-reached';
     }
     if (input.contractRuns) return 'contract-still-running';
     return null;

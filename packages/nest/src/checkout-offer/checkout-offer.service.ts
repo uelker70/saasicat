@@ -7,7 +7,7 @@
 // contract to the caller). Every amount on an offer comes from
 // `CheckoutOfferPricing`; a caller only chooses. An offer concluded for a
 // tenant whose subscription ended takes it back, as a return does
-// (`SC-CANC-034`): its new contract lifts the end, its deletion day and the
+// (`SC-CANC-039`): its new contract lifts the end, its deletion day and the
 // read-only state that end put the tenant in.
 
 import { isDeepStrictEqual } from 'node:util';
@@ -204,7 +204,7 @@ export interface ConcludeCheckoutOfferOptions extends CreateContractFromOfferOpt
  * is consumed and its contract written; throwing undoes all of it.
  *
  * Where the offer takes back a tenant whose subscription ended
- * (`SC-CANC-034`), they start the subscription again and empty its
+ * (`SC-CANC-039`), they start the subscription again and empty its
  * cancellation dates, `canceledAt` and `canceledEffectiveAt`, as
  * `TenantSubscriptionWritePort.startAgain` does for a return through the
  * platform. Read again once they ran, a subscription whose cancellation has
@@ -470,16 +470,17 @@ export class CheckoutOfferService {
      * the others, and the offer can be concluded again.
      *
      * A tenant whose subscription ended is taken back by the contract, as a
-     * return is (`SC-CANC-034`): in the same transaction, once the offer is
+     * return is (`SC-CANC-039`): in the same transaction, once the offer is
      * consumed and before the contract is asked about again, the end and the
      * reason it put the tenant in are lifted, the reason locked first as a
      * deletion beginning beside it locks it. It is refused as a return is —
-     * from the deletion day, while its deletion has begun, while the operator
-     * suspends it —, first ahead of the offer's own checks and again once the
-     * reason is locked, nothing written. A return that took the tenant back
-     * meanwhile leaves a contract in force, which refuses the offer. A tenant
-     * without an end — in a trial, or suspended without one — concludes as
-     * before. The return is audited once the conclusion stands.
+     * from the deletion day unless it is a pilot, while its deletion has
+     * begun, while the operator suspends it —, first ahead of the offer's own
+     * checks and again once the reason is locked, nothing written. A return
+     * that took the tenant back meanwhile leaves a contract in force, which
+     * refuses the offer. A tenant without an end — in a trial, or suspended
+     * without one — concludes as before. The return is audited once the
+     * conclusion stands.
      *
      * Starting the subscription again is the application's, in `within`: once
      * it ran, the subscription of a tenant taken back is read again on the
@@ -949,7 +950,7 @@ export class CheckoutOfferService {
                 'subscription, and once `within` ran, its cancellation has still landed. ' +
                 '`within` starts the subscription again and empties its cancellation dates, ' +
                 '`canceledAt` and `canceledEffectiveAt`, as `TenantSubscriptionWritePort.startAgain` ' +
-                'does for a return through the platform. Nothing was written (SC-CANC-034).',
+                'does for a return through the platform. Nothing was written (SC-CANC-039).',
         );
     }
 

@@ -1569,6 +1569,7 @@ _Tested by:_
         - on ${where}, for a tenant without add-ons, reads nothing beside it
         - on ${where}, names an add-on running that the offer does not
         - on ${where}, takes back a tenant whose subscription ended
+        - on ${where}, takes back a pilot held past its deletion day, reading it on that transaction
         - on ${where}, leaves a suspension without an end as it is
         - on ${where}, is refused ${what}, and writes nothing
         - on ${where}, is refused as changed where an add-on is ${what} between its checks and its

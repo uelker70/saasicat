@@ -1,4 +1,4 @@
-// Where the reasons a tenant is held back are kept (`SC-ADM-060`).
+// Where the reasons a tenant is held back are kept (`SC-ADM-062`).
 
 import type {
     NewTenantAccessHold,

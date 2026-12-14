@@ -810,7 +810,7 @@ export class PlanChangePreviewService {
 
     /**
      * What stands in the way of a subscription that ended starting again on
-     * `targetPlan` in `targetCycle` at `now` (`SC-CANC-034`): what the target
+     * `targetPlan` in `targetCycle` at `now` (`SC-CANC-039`): what the target
      * refuses a plan change onto it (`targetBlockers`), asked of its version
      * on sale, which starting again binds. Nothing of the subscription that
      * ended is asked — its end is what starting again lifts, its add-ons end

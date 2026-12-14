@@ -1,6 +1,6 @@
 // A tenant whose subscription ended comes back before its deletion day with a
 // new subscription on the same row, at the catalogue's current terms
-// (`SC-CANC-034`). The new subscription, its contract, and the lift of the end
+// (`SC-CANC-039`). The new subscription, its contract, and the lift of the end
 // and of the reason it put the tenant in are written in one transaction, which
 // first locks that reason: a deletion that begins beside the return locks the
 // same one, so exactly one of the two acts on it.
@@ -27,6 +27,7 @@ import {
     ENDED,
     LAST_MOMENT,
     RETURN_AT,
+    STANDARD_MONTHLY,
     SUBSCRIPTION,
     TENANT,
     V2,
@@ -43,7 +44,9 @@ import {
     endsOf,
     firstEndedReasonOf,
     reasonsOf,
+    refusedWritingNothing,
     untilItWaitsOrEnds,
+    whatIsKept,
 } from './helpers/subscription-return.js';
 import { aRateCutAfter } from './helpers/invoice-run.js';
 import {
@@ -53,9 +56,6 @@ import {
     unsupportedTaxCase,
 } from './helpers/tax-adapter.js';
 import { RUN, SubscriptionsOfTheEnds, contracted } from './helpers/tenant-deletion.js';
-
-/** STANDARD, monthly, at the version its preview showed. */
-const STANDARD_MONTHLY = { plan: 'STANDARD', billingCycle: 'MONTHLY', planVersionId: V3.id };
 
 /**
  * One month on from the return, at the time of day it came back in Berlin:
@@ -78,25 +78,6 @@ async function bookingEndOf(tenant, id) {
     return [booking.canceledAt, booking.canceledEffectiveAt];
 }
 
-/** What the stores hold of the tenant, to show a refused return wrote nothing. */
-async function whatIsKept(tenant) {
-    return {
-        subscription: { ...tenant.subscription.row },
-        reasons: structuredClone(reasonsOf(tenant)),
-        ends: structuredClone(endsOf(tenant)),
-        contracts: (await contractsOf(tenant)).length,
-        bookings: structuredClone(await tenant.bookings.listBySubscription(SUBSCRIPTION)),
-    };
-}
-
-/** Asserts that `attempt` is refused with `code`, and that the stores hold what they held before. */
-async function refusedWritingNothing(tenant, attempt, code) {
-    const before = await whatIsKept(tenant);
-    await assert.rejects(attempt, refusedWith(code));
-    assert.deepEqual(await whatIsKept(tenant), before);
-    assert.deepEqual(tenant.calls.audited, []);
-}
-
 /** Holds `tenantId` back with an open reason of `kind`. */
 const heldBy = (tenant, kind, since = ENDED) =>
     tenant.holds.record({
@@ -110,7 +91,7 @@ const heldBy = (tenant, kind, since = ENDED) =>
 
 const accessOver = (tenant) => new TenantAccessService(tenant.holds, new Reflector());
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('a tenant that comes back before its deletion day', () => {
     test('on 20 October: the end and its reason lifted, the subscription running on the version on sale, its contract in force from then', async () => {
         const tenant = await aTenantThatEnded();
@@ -289,7 +270,7 @@ describe('a tenant that comes back before its deletion day', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('the deletion day, in the installation’s days, is where coming back stops', () => {
     test('the last moment of the day before is still in time', async () => {
         const tenant = await aTenantThatEnded();
@@ -319,7 +300,7 @@ describe('the deletion day, in the installation’s days, is where coming back s
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('a return that is refused writes nothing', () => {
     test('once the deletion has begun, as the tenant is answered wherever it asks', async () => {
         const tenant = await aTenantThatEnded();
@@ -557,7 +538,7 @@ describe('a contract that still runs although the subscription ended', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('with a payment method where a gateway takes them', () => {
     test('a tenant whose subscriber has one in use comes back', async () => {
         const tenant = await aTenantThatEnded({
@@ -579,7 +560,7 @@ describe('with a payment method where a gateway takes them', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('a return and a deletion beside it lock the same reason', { timeout: 5000 }, () => {
     test('the deletion first: the return waits for it, finds the tenant being deleted and is refused', async () => {
         const tenant = await aTenantThatEnded();
@@ -618,7 +599,7 @@ describe('a return and a deletion beside it lock the same reason', { timeout: 50
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('two returns beside each other', { timeout: 5000 }, () => {
     test('the one that waited is refused, and ends no add-on the tenant booked once the other took it back', async () => {
         const tenant = await aTenantThatEnded();
@@ -640,7 +621,7 @@ describe('two returns beside each other', { timeout: 5000 }, () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('after it came back', () => {
     test('a cancellation that lands again is recorded as an end of its own, with a day of its own', async () => {
         const tenant = await aTenantThatEnded();
@@ -712,7 +693,7 @@ describe('after it came back', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('what the tenant is shown before it comes back', () => {
     test('the catalogue of today: the version on sale, its price, its first period and the notice it is owed', async () => {
         const tenant = await aTenantThatEnded({ gateway: true });
@@ -779,7 +760,7 @@ describe('what the tenant is shown before it comes back', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('the plan it comes back on is refused as a plan change to it would be', () => {
     const STARTER_MONTHLY = { plan: 'STARTER', billingCycle: 'MONTHLY' };
 
@@ -869,7 +850,7 @@ describe('the plan it comes back on is refused as a plan change to it would be',
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('the version it comes back on is the one its preview showed', () => {
     // The page opened at 08:00 and showed V3 at 59 €; V4 at 69 € succeeds it
     // on sale five minutes later, while the page is still open.
@@ -975,7 +956,7 @@ describe('the version it comes back on is the one its preview showed', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('taking the tenant back inside a transaction of the caller', () => {
     test('lifts the end and its reason in it, and with it taken back, nothing is lifted', async () => {
         const tenant = await aTenantThatEnded();
@@ -1044,7 +1025,7 @@ const takenBackLeavingTheCancellation = (tenant) =>
         });
     });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('a way back of the application’s own that leaves the cancellation standing', () => {
     test('the run records no end of it and holds the tenant no second time, and says why, naming the subscription', async () => {
         const tenant = await aTenantThatEnded();
@@ -1087,7 +1068,7 @@ describe('a way back of the application’s own that leaves the cancellation sta
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('a run that read the subscription before its tenant came back through the route', () => {
     test('records no end and holds the tenant no second time, and has nothing to say', async () => {
         const tenant = await aTenantThatEnded();

@@ -126,7 +126,7 @@ ALTER TABLE tenant_access_holds
 -- At most ONE end of a subscription, and ONE day told for its cancellation,
 -- stand unlifted. A tenant that comes back with a new subscription lifts both,
 -- and the rows leave the indexes, so the new subscription can end and be told
--- a day of its own (`SC-CANC-034`). A run repeated, or two at once, therefore
+-- a day of its own (`SC-CANC-039`). A run repeated, or two at once, therefore
 -- record an end once, and two confirmations at once announce a day once.
 CREATE UNIQUE INDEX IF NOT EXISTS subscription_ends_one_not_lifted
     ON subscription_ends ("subscriptionId") WHERE "liftedAt" IS NULL;

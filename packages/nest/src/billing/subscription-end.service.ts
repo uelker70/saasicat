@@ -1,6 +1,6 @@
 // A subscription that ended is recorded once, with the day its tenant's data
 // is deleted on, and its tenant is held to reading until then (`SC-CANC-027`,
-// `SC-ADM-060`). Before that, a tenant that ends its subscription is told the
+// `SC-ADM-062`). Before that, a tenant that ends its subscription is told the
 // day, and the day it was told is the one recorded (`SC-CANC-021`).
 //
 // Nothing marks the moment a cancellation lands: the subscription keeps its
@@ -10,7 +10,7 @@
 // landed and has none yet — whichever path declared it: the tenant's own
 // cancellation, one the application declared for a trial that ran out, or the
 // operator's own path in the application. An end the tenant came back from
-// (`SC-CANC-034`) is not one of them, even where the way back left the
+// (`SC-CANC-039`) is not one of them, even where the way back left the
 // cancellation standing.
 //
 // The deletion day never moves once a tenant has been told it. Where the
@@ -302,7 +302,7 @@ export class SubscriptionEndService implements OnModuleInit {
      * announced where there is an `announcement` and the end landed no later
      * than the one it was made for, and counted now otherwise.
      *
-     * An end its tenant came back from (`SC-CANC-034`) is not recorded again,
+     * An end its tenant came back from (`SC-CANC-039`) is not recorded again,
      * and holds the tenant no second time: nothing is written for it
      * (`cameBackFrom`). Its tenant may come back between that read and the
      * record, from an end another instance of the run records meanwhile; the
@@ -344,7 +344,7 @@ export class SubscriptionEndService implements OnModuleInit {
                     `its tenant came back from the end at ${subscription.endsAt.toISOString()} ` +
                     `while this run recorded it, so the reason ${held.id} it held the tenant in ` +
                     'is lifted again. Should that not finish, the tenant stays read-only for an ' +
-                    'end that no longer holds, and no run comes back to it (SC-CANC-034).',
+                    'end that no longer holds, and no run comes back to it (SC-CANC-039).',
             );
             await this.holds?.lift(held.id, now, recordedBy);
         }
@@ -377,7 +377,7 @@ export class SubscriptionEndService implements OnModuleInit {
                     'and the tenant is not held again, but the platform reads the subscription ' +
                     'as ended and grants and charges nothing of it. Whoever takes a tenant back ' +
                     'empties the cancellation dates, `canceledAt` and `canceledEffectiveAt`, as ' +
-                    '`TenantSubscriptionWritePort.startAgain` does (SC-CANC-034).',
+                    '`TenantSubscriptionWritePort.startAgain` does (SC-CANC-039).',
             );
         }
         return true;

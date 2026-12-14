@@ -245,7 +245,7 @@ describe('an offer concluded where a query beside its transaction is refused', (
             assert.deepEqual(addOnsNamedBy(contract), [ADD_ONS.calendar.id]);
         });
 
-        // @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+        // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
         test(`on ${where}, takes back a tenant whose subscription ended`, async (t) => {
             const conclusion = await aConclusionHeldToItsTransaction(t, { ended: true });
 
@@ -259,7 +259,24 @@ describe('an offer concluded where a query beside its transaction is refused', (
             assert.equal((await contractsOf(conclusion.tenant)).length, 1);
         });
 
-        // @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+        // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+        test(`on ${where}, takes back a pilot held past its deletion day, reading it on that transaction`, async (t) => {
+            const conclusion = await aConclusionHeldToItsTransaction(t, {
+                ended: true,
+                row: { isPilot: true },
+            });
+            t.mock.timers.setTime(DELETION_DAY.getTime());
+
+            await concludeOn(conclusion);
+
+            assert.deepEqual(conclusion.transactions.refused, []);
+            assert.deepEqual(
+                endsOf(conclusion.tenant).map((end) => end.liftedAt),
+                [DELETION_DAY],
+            );
+        });
+
+        // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
         test(`on ${where}, leaves a suspension without an end as it is`, async (t) => {
             const conclusion = await aConclusionHeldToItsTransaction(t);
             await heldBy(conclusion.tenant, 'suspended');
@@ -285,7 +302,7 @@ describe('an offer concluded where a query beside its transaction is refused', (
                 (conclusion) => heldBy(conclusion.tenant, 'deleting'),
             ],
         ]) {
-            // @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+            // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
             test(`on ${where}, is refused ${what}, and writes nothing`, async (t) => {
                 const conclusion = await aConclusionHeldToItsTransaction(t, { ended: true });
                 await prepare(conclusion, t);
@@ -434,7 +451,7 @@ describe('an offer concluded where a query beside its transaction is refused', (
     }
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('an application taking a tenant back in its own transaction', () => {
     test('has everything read on that transaction', async (t) => {
         const { tenant, transactions, runner, returns } = await aConclusionHeldToItsTransaction(t, {

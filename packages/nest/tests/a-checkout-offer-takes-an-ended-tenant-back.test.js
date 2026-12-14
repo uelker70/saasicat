@@ -1,5 +1,5 @@
 // A checkout offer concluded for a tenant whose subscription ended takes the
-// tenant back, as a return through the platform's route does (`SC-CANC-034`):
+// tenant back, as a return through the platform's route does (`SC-CANC-039`):
 // in the conclusion's transaction, the end and the reason it put the tenant in
 // are lifted, the reason locked first, as a deletion that begins beside it and
 // a return beside it lock it. Where the tenant cannot come back, the offer is
@@ -57,6 +57,7 @@ import {
     SUBSCRIPTION,
     TENANT,
     V3,
+    WEEKS_AFTER_THE_DAY,
     aBarrier,
     aDeletionHeldAtItsBeginning,
     aReturnHeldAtItsWrite,
@@ -120,7 +121,7 @@ async function refusedWritingNothing(tenant, { offers, offer, statusOf }, at, co
     assert.deepEqual(tenant.calls.audited, []);
 }
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('a checkout offer for a tenant whose subscription ended takes it back', () => {
     test('on 20 October: its contract is written, and the end and its reason are lifted as of then, by the offer', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: RETURN_AT });
@@ -250,7 +251,7 @@ describe('a checkout offer for a tenant whose subscription ended takes it back',
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('an offer for a tenant whose subscription ended with an add-on booked', () => {
     const BOOKED = { ...BUNDLE_VERSION, version: 1 };
     const OFFERED = { ...BUNDLE_VERSION, id: 'bv-2', version: 2 };
@@ -285,7 +286,73 @@ describe('an offer for a tenant whose subscription ended with an add-on booked',
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+describe('an offer for a tenant of which the platform holds the deletion past its day', () => {
+    /** The pilot six weeks after its deletion day, and an open offer for it. */
+    async function aHeldPilotOffered(t) {
+        t.mock.timers.enable({ apis: ['Date'], now: WEEKS_AFTER_THE_DAY });
+        const tenant = await aTenantThatEnded({ row: { isPilot: true } });
+        return { tenant, conclusion: await anOfferFor(tenant) };
+    }
+
+    test('a pilot is taken back: the end and its reason are lifted by the offer, and it is audited', async (t) => {
+        const { tenant, conclusion } = await aHeldPilotOffered(t);
+        const { offers, offer } = conclusion;
+
+        await offers.conclude(
+            offer.id,
+            concludedFor(WEEKS_AFTER_THE_DAY),
+            startingTheSubscription(tenant, WEEKS_AFTER_THE_DAY),
+        );
+
+        assert.deepEqual(
+            endsOf(tenant).map((end) => end.liftedAt),
+            [WEEKS_AFTER_THE_DAY],
+        );
+        assert.equal(firstEndedReasonOf(tenant).liftedBy, `checkout-offer:${offer.id}`);
+        assert.deepEqual(
+            tenant.calls.audited.map(({ changes }) => [changes.via, changes.deletesOn]),
+            [['checkout-offer', DELETES_ON]],
+        );
+    });
+
+    test('where nobody can tell whether it is a pilot, it is refused as read-only, and the offer stays open', async (t) => {
+        const { tenant, conclusion } = await aHeldPilotOffered(t);
+        tenant.subscription.findForTenant = async () => null;
+
+        await refusedWritingNothing(tenant, conclusion, WEEKS_AFTER_THE_DAY, 'TENANT_READ_ONLY');
+    });
+
+    test('where the application takes the mark off between the checks and the lock, it is refused for the day, and nothing stays', async (t) => {
+        const { tenant, conclusion } = await aHeldPilotOffered(t);
+        const { service, subscription } = tenant;
+        const checking = service.assertMayBeTakenBack.bind(service);
+        service.assertMayBeTakenBack = async (...asked) => {
+            await checking(...asked);
+            subscription.row.isPilot = false;
+        };
+        const before = await whatIsKept(tenant, conclusion.statusOf);
+
+        await assert.rejects(
+            conclusion.offers.conclude(
+                conclusion.offer.id,
+                concludedFor(WEEKS_AFTER_THE_DAY),
+                startingTheSubscription(tenant, WEEKS_AFTER_THE_DAY),
+            ),
+            refusedWith('TENANT_RETURN_DELETION_DAY_REACHED'),
+        );
+
+        const kept = await whatIsKept(tenant, conclusion.statusOf);
+        assert.equal(kept.subscription.isPilot, false, 'the premise: it was taken off');
+        assert.deepEqual(
+            { ...kept, subscription: { ...kept.subscription, isPilot: true } },
+            before,
+        );
+        assert.deepEqual(tenant.calls.audited, []);
+    });
+});
+
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('an offer for a tenant that cannot come back is refused as a return is, and stays open', () => {
     test('from midnight of the deletion day, naming the day', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: DELETION_DAY });
@@ -351,7 +418,7 @@ describe('an offer for a tenant that cannot come back is refused as a return is,
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('an offer whose own writes leave the subscription it takes back ended', () => {
     test('is refused for the application’s developer, naming what `within` owes, and nothing stays', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: RETURN_AT });
@@ -396,7 +463,7 @@ describe('an offer whose own writes leave the subscription it takes back ended',
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('a tenant without an end concludes an offer as before', () => {
     test('one in its trial: the contract is written, nothing is lifted or audited', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: RETURN_AT });
@@ -427,7 +494,7 @@ describe('a tenant without an end concludes an offer as before', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('an offer, a deletion and a return beside it lock one reason', { timeout: 5000 }, () => {
     test('the deletion first: the offer waits for it, finds the tenant being deleted and is refused', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: LAST_MOMENT });
@@ -611,7 +678,7 @@ async function aPlatformWithAnEndedTenant({ subscription = null } = {}) {
     return { moduleRef, holds, ends };
 }
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('an application that composes the platform', () => {
     test('concludes an offer through it that takes a tenant whose subscription ended back', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: RETURN_AT });

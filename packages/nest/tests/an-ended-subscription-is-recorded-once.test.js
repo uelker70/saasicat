@@ -1,6 +1,6 @@
 // A subscription whose cancellation landed is recorded once, with the day its
 // tenant's data is deleted on, and its tenant is held to reading from the
-// moment it ended (`SC-CANC-027`, `SC-ADM-060`).
+// moment it ended (`SC-CANC-027`, `SC-ADM-062`).
 //
 // The run is driven directly: the subscriptions a cancellation was declared
 // for come from a port that answers what the test hands it, the ends and the
@@ -190,7 +190,7 @@ describe('the run that records the subscriptions that ended', () => {
         assert.equal((await endedHolds(holds, 't-1')).length, 1);
     });
 
-    // @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+    // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
     test('a run that read the subscription before its tenant came back records nothing, and holds the tenant no second time', async () => {
         const { service, ends, holds } = runOver([cancelled('t-1', NEW_YEAR)]);
         assert.deepEqual(await service.recordEnded(FIRST_RUN), { ended: 1 });
@@ -210,7 +210,7 @@ describe('the run that records the subscriptions that ended', () => {
         assert.equal(ends.ends.length, 1, 'the lifted end is not recorded again');
     });
 
-    // @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+    // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
     test('a tenant that comes back while the run records its end is held no longer, and the run says so while it still holds it', async () => {
         const { service, ends, holds } = runOver([cancelled('t-1', NEW_YEAR)]);
         const said = [];
@@ -351,7 +351,7 @@ async function bookedOn(entries) {
     return { bookings, booked, endOf };
 }
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('the add-ons of a subscription that ended end with it', () => {
     test('a booking not cancelled ends at the end, and the end is recorded', async () => {
         const { bookings, booked, endOf } = await bookedOn([{}]);

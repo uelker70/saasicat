@@ -113,14 +113,14 @@ properties it has while doing it.
 | 4   | Add-on bundles                               | `SC-BUN-…`   | 91      |
 | 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 38      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 39      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 115     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 61      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 62      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 31      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 806 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪ 0 drafts,
-🔵 93 superseded, 🔴 7 withdrawn.
+Of 808 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪ 0 drafts,
+🔵 95 superseded, 🔴 7 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -153,7 +153,7 @@ Of 806 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪
 [SC-ADM-019](#sc-adm-019--early-deletion-cancelling-an-invoice-and-joining-a-subscriber-need-a-second-factor),
 [SC-ADM-020](#sc-adm-020--six-actions-require-a-written-reason-cancelling-an-invoice-among-them),
 [SC-ADM-061](#sc-adm-061--the-operator-deletes-a-tenant-held-past-its-day-with-the-safeguards-of-an-early-deletion),
-[SC-ADM-060](#sc-adm-060--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
+[SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
 [SC-PRIV-029](#sc-priv-029--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-PRIV-030](#sc-priv-030--the-platform-holds-the-deletion-of-a-pilot-and-of-a-suspended-tenant-itself),
 [SC-PRIV-031](#sc-priv-031--a-deletion-halted-for-a-lost-commercial-record-goes-on-only-on-the-operators-word),
@@ -196,6 +196,7 @@ Of 806 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪
 [SC-CANC-022](#sc-canc-022--a-tenant-is-reminded-before-its-data-is-deleted),
 [SC-CANC-033](#sc-canc-033--an-ended-subscriptions-deletion-day-is-shown-to-the-tenant-and-to-the-operator),
 [SC-CANC-028](#sc-canc-028--a-new-subscription-before-the-deletion-day-keeps-the-tenant),
+[SC-CANC-034](#sc-canc-034--a-tenant-whose-subscription-ended-can-come-back-until-its-deletion-day),
 [SC-PRIC-003](#sc-pric-003--this-platform-never-pays-money-back),
 [SC-PRIC-076](#sc-pric-076--no-charge-is-paid-back-except-the-unused-rest-of-what-a-withdrawal-ends-at-once),
 [SC-PRIC-108](#sc-pric-108--no-charge-is-paid-back-except-the-unused-rest-of-what-ends-at-once),
@@ -234,6 +235,7 @@ Of 806 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪
 [SC-ADM-024](#sc-adm-024--a-suspended-tenants-users-cannot-act-and-a-read-only-tenant-cannot-write),
 [SC-ADM-052](#sc-adm-052--a-suspended-tenant-cannot-act-and-a-read-only-one-writes-nothing-but-a-payment),
 [SC-ADM-055](#sc-adm-055--a-suspended-tenant-cannot-act-and-a-read-only-one-writes-only-to-pay-or-to-leave),
+[SC-ADM-060](#sc-adm-060--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
 [SC-ADM-028](#sc-adm-028--an-operator-reads-a-subscribers-charges-beside-its-tenant),
 [SC-ADM-032](#sc-adm-032--the-operator-reads-a-subscribers-history-with-who-when-and-why),
 [SC-ADM-033](#sc-adm-033--the-operator-reconciles-what-no-credit-matched-and-closes-each-case-with-a-note),
@@ -261,7 +263,7 @@ Of 806 entries: 🟢 683 stand today, 🟡 23 decided but not yet delivered, ⚪
 [SC-REG-016](#sc-reg-016--the-account-the-tenant-and-the-subscription-are-created-together-or-not-at-all),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 806 requirements. Do not edit by hand:
+Generated from `requirements/` — 808 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -10239,7 +10241,7 @@ usage is above the limits today; the preview shows what an add-on ending by then
 warning that the change takes it. An activation on the plan already booked is not measured either,
 whichever version of it is on sale. An add-on that ends after the change is the case of any
 cancellation, and refuses nothing today. A subscription that starts again after its end is measured
-by the plan alone, because its add-ons ended with it (`SC-CANC-034`). And while a trial or a pilot
+by the plan alone, because its add-ons ended with it (`SC-CANC-039`). And while a trial or a pilot
 grants a plan of its own, a change to another plan is measured by the plan booked.
 
 _Source:_ #339
@@ -11678,8 +11680,8 @@ tenant confirmed carries the day announced at confirmation (`SC-CANC-021`); one 
 gets its day from the period, counted from the day it ended, or from the day SaaSiCat records the
 end where that is later, so nobody is given less than the period's notice. A later change to the
 period moves no day already recorded, and the one way to delete earlier is `SC-ADM-020`'s. From the
-moment it ended until that day the tenant is read-only (`SC-ADM-060`); a new subscription before it
-is `SC-CANC-034`'s, and how the deletion runs is `SC-PRIV-022`'s.
+moment it ended until that day the tenant is read-only (`SC-ADM-062`); a new subscription before it
+is `SC-CANC-039`'s, and how the deletion runs is `SC-PRIV-022`'s.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #337
 
@@ -11779,6 +11781,19 @@ _Source:_ #276 · #337 (decided 2026-11-10)
 
 ### SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
 
+🔵 _(Superseded on 2026-12-14 by `SC-CANC-039`.)_ 🔒 Until the day its end names, in the
+installation's days, and while its deletion has not begun, the tenant's administrator can enter a
+payment method and take out a new subscription at the catalogue's current terms, and a checkout
+offer concluded for the tenant does the same (`SC-MKT-034`). The new subscription lifts the end, its
+deletion day and the read-only state that end put the tenant in, in the moment it is concluded; an
+invoice still unpaid keeps the tenant read-only until it is paid (`SC-PRIC-104`). From the deletion
+day on, or once the deletion has begun, it is refused with a stable code. The new subscription's own
+end records a day of its own.
+
+_Source:_ #276 · #337 · #339 (decided 2026-11-17)
+
+### SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+
 🟢 🔒 Until the day its end names, in the installation's days, and while its deletion has not begun,
 the tenant's administrator can enter a payment method and take out a new subscription at the
 catalogue's current terms, and a checkout offer concluded for the tenant does the same
@@ -11787,12 +11802,40 @@ end put the tenant in, in the moment it is concluded; an invoice still unpaid ke
 read-only until it is paid (`SC-PRIC-104`). From the deletion day on, or once the deletion has
 begun, it is refused with a stable code. The new subscription's own end records a day of its own.
 
-_Source:_ #276 · #337 · #339 (decided 2026-11-17)
+A pilot, whose deletion the platform holds (`SC-PRIV-030`), can still come back from that day on,
+until its deletion begins; the subscription the platform starts again for it is no pilot. Nothing
+else that holds a deletion opens that way. A suspended tenant cannot come back, before the day or
+after it. Where it is not known whether the subscription is a pilot, the tenant is offered no way
+back from the day on, and is not told that the day has come.
+
+While the platform holds the deletion, neither what the tenant is shown before it comes back nor a
+refusal names a deletion day. A new subscription confirmed on a page that showed another day than
+the one that applies by then, or none where one applies, or one where none does, is refused, and the
+refusal names what applies.
+
+Where it stops: the application marks a pilot and takes the mark off, and the platform holds no lock
+on that mark. It is read again once the return holds the lock the beginning of a deletion takes. A
+mark taken off by then has the day apply again; one taken off after that does not stop the return. A
+page that does not say what it showed is not compared.
+
+_Source:_ #276 · #337 · #339 (decided 2026-11-17, 2026-11-25 and 2026-12-14)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-return-beside-a-deletion.integration.test.js`
+    - a held pilot coming back at the moment its deletion could begin, against PostgreSQL
+        - the deletion first: the return waits for it and is refused, as the tenant is being deleted
+        - the return first: the deletion waits for it and begins nothing, and the tenant is back
+        - the mark taken off while it waits: the return reads the pilot once it has the lock, and is
+          refused
+- `packages/adapter-prisma/tests/integration/a-return-beside-a-deletion.integration.test.js`
+    - a held pilot coming back at the moment its deletion could begin, against PostgreSQL
+        - the deletion first: the return waits for it and is refused, as the tenant is being deleted
+        - the return first: the deletion waits for it and begins nothing, and the tenant is back
+        - the mark taken off while it waits: the return reads the pilot once it has the lock, and is
+          refused
 - `packages/core/tests/a-cancellation-announces-its-deletion-day.test.js`
     - an announcement read back from a store
         - says whether, and when, a new subscription lifted it
@@ -11808,12 +11851,20 @@ _Tested by:_
         - nor one whose end is not recorded yet
         - an invoice still overdue does not keep it from coming back
         - a suspension the operator lifted holds it back no longer
+    - whether a pilot whose subscription ended can come back
+        - ${when} it can
+        - after the day whatever else holds it refuses as before, in the same order
+        - after the day neither an overdue invoice nor a suspension lifted since keeps it
+        - where it is not known to be one, the day opens nothing, and is not said to have come
     - the reason a return lifts
         - of a tenant that came back once and ended again, is the open one
     - whether its view offers the tenant to come back
         - to whoever may take out a subscription, while the rule lets it
         - to nobody else of the tenant
         - nowhere the rule refuses it
+        - to a pilot after its deletion day as well, naming no day
+        - to a pilot after the day it names every other refusal, and offers nobody else the way back
+        - where ${what}, from the day on it offers no way back and gives no reason for it
 - `packages/core/tests/an-ended-subscription-is-deleted-on-a-fixed-day.test.js`
     - an end read back from a store
         - says whether, and when, a new subscription lifted it
@@ -11834,6 +11885,12 @@ _Tested by:_
     - an offer for a tenant whose subscription ended with an add-on booked
         - takes it back without that add-on: not granted again, and not read as booked in another
           version
+    - an offer for a tenant of which the platform holds the deletion past its day
+        - a pilot is taken back: the end and its reason are lifted by the offer, and it is audited
+        - where nobody can tell whether it is a pilot, it is refused as read-only, and the offer
+          stays open
+        - where the application takes the mark off between the checks and the lock, it is refused
+          for the day, and nothing stays
     - an offer for a tenant that cannot come back is refused as a return is, and stays open
         - from midnight of the deletion day, naming the day
         - once its deletion has begun, as the tenant is told wherever it asks — before what the
@@ -11859,11 +11916,46 @@ _Tested by:_
 - `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
     - an offer concluded where a query beside its transaction is refused
         - on ${where}, takes back a tenant whose subscription ended
+        - on ${where}, takes back a pilot held past its deletion day, reading it on that transaction
         - on ${where}, leaves a suspension without an end as it is
         - on ${where}, is refused ${what}, and writes nothing
     - an application taking a tenant back in its own transaction
         - has everything read on that transaction
         - is refused on it from the deletion day, and nothing is lifted
+- `packages/nest/tests/a-held-pilot-comes-back-after-its-deletion-day.test.js`
+    - a held pilot that comes back after its deletion day
+        - ${when}: its subscription runs from then, it is a pilot no more, and its deletion is
+          lifted
+        - the run that held its deletion deletes nothing once it is back
+        - a later end has a day of its own and nothing of the first, and on that day it is deleted
+        - is audited with the day its end named, and the pilot among the special terms that ended
+        - an invoice still unpaid keeps it read-only for that invoice alone
+    - after the deletion day whatever else refuses a return refuses a held pilot’s
+        - one ${what}
+        - one without a payment method where a gateway takes them
+    - where nobody can tell whether the subscription is a pilot
+        - because the application ${what}: after the day no way back, and nothing said of the day
+        - before the day it comes back as anybody does, its preview naming no day
+        - a read that fails is said to the operator by its code, without what it names, and one that
+          answers is not
+        - a read that fails on the transaction fails the return, before the day as well, and nothing
+          stays
+    - what a tenant whose deletion the platform holds is shown before it comes back
+        - a pilot ${when}: the terms, and no deletion day
+        - what
+    - a return is confirmed against the day the page showed, or that it showed none
+        - none shown and the deletion still held: it comes back
+        - none shown, and the application took the mark off since: refused with the day that applies
+          now
+        - none shown, and the mark taken off since the day has come: refused for the day
+        - a day shown, and the deletion held since: refused without one, in a sentence that has no
+          hole
+        - it is asked before the plan is: a page that showed neither the day nor the version on sale
+          is told of the day
+        - nothing sent: nothing is compared, whether a day applies or not
+    - a held pilot that comes back in two tabs at once
+        - the second, reading whether it is a pilot once the first is written, finds no end left and
+          not a day that has come
 - `packages/nest/tests/a-read-only-tenant-may-come-back.test.js`
     - a read-only tenant entering the payment method it comes back with
         - is let through until its deletion day, though no invoice is open
@@ -11888,9 +11980,21 @@ _Tested by:_
         - its administrator, until the deletion day
         - nobody else of the tenant, and not the operator
         - nobody from the deletion day, or while the tenant is suspended
+    - a pilot whose deletion the platform holds past its day
+        - enters a payment method and comes back through the route, its page having shown no day
+        - its page having shown no day, it is refused with the day through the route once it is a
+          pilot no more
+        - the operator acting as it is refused, and nothing is written
+        - its state offers the way back to its administrator alone, and names no day
+        - its state read while it comes back beside it says neither a day nor that the day has come
+        - where it cannot be read whether it is one, both requests are refused as read-only from the
+          day on, and let through before it
     - the version the route reads from the body
         - the version the preview showed is kept, as a plan change keeps it
         - none at all passes, for the return to say whether it binds one
+        - ${what} is refused
+    - the deletion day the route reads from the body
+        - that the page showed none is kept as that, and is not the same as saying nothing
         - ${what} is refused
 - `packages/nest/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
     - a tenant that comes back before its deletion day
@@ -11990,6 +12094,7 @@ _Tested by:_
         - sends the version and the deletion day the preview showed, and every reader of the state
           reads it again
         - names no version where the installation binds none
+        - says that the preview named no deletion day, rather than leaving it out
         - refused, reaches the caller with its code and the preview as it now stands, and the state
           is read again
         - a reader whose page is gone is not told
@@ -12002,6 +12107,7 @@ _Tested by:_
         - what stands in the way of the plan, which keeps the confirmation locked
         - an invoice address with gaps: the fields by their names, and where to add them
         - directly above the confirmation, outside what scrolls, and announced
+        - where the server says it cannot tell yet, that the account is read-only, and no day
         - where the server says it cannot come back, why, naming the day
     - without a payment method, it is entered first
         - by a user holding the billing permission, here, and the confirmation stays locked until
@@ -12009,6 +12115,7 @@ _Tested by:_
         - by whoever looks after billing, which a user without the permission is told
     - confirming
         - sends the version and the deletion day shown, closes the dialog, and the banner goes
+        - where the preview names no deletion day, shows none and says so when it confirms
         - with an invoice still unpaid, the banner stays for it alone
         - refused because the deletion day came after it was opened: says why with the day, and the
           state is read again
@@ -12030,7 +12137,7 @@ _Tested by:_
 ### SC-CANC-036 — A tenant that cannot come back because a contract still runs is told so
 
 🟢 🔒 Where a contract of the tenant runs on although its subscription ended, the tenant cannot take
-out a new subscription (`SC-CANC-034`), and it is told before it confirms anything: that a contract
+out a new subscription (`SC-CANC-039`), and it is told before it confirms anything: that a contract
 still runs and that its provider can end it, with a stable code of its own. Where the way back would
 be offered, this sentence stands instead. The message for the operator names the contract to end. A
 contract concluded while the tenant confirms is a different refusal, after which looking again is
@@ -14372,7 +14479,7 @@ _Tested by:_
 details `SC-PRIV-005` allows, never the IBAN or the card number. Adding or changing a payment
 method needs the billing permission (`SC-UI-023`) and is taken in the subscriber's one live tenant
 (`SC-SCOPE-012`), or, once that tenant is deleted, on the gateway's payment page for an open invoice
-(`SC-ADM-060`). A reference is only meaningful to the gateway account that issued it,
+(`SC-ADM-062`). A reference is only meaningful to the gateway account that issued it,
 the provider and the merchant account there, so each payment method and each payment records that
 account. `config/saas.yaml` names the account that takes new payment methods; one that still holds
 a payment method in use, an open collection, a credit to refund, a payment inside its reversal
@@ -15193,7 +15300,7 @@ _Tested by:_
 ### SC-PRIC-100 — A subscriber pays what is open now
 
 🟢 💰 A user of the tenant holding the billing permission (`SC-UI-023`) can pay every invoice still
-open at once with the payment method in use, read-only included (`SC-ADM-060`), from the account
+open at once with the payment method in use, read-only included (`SC-ADM-062`), from the account
 that shows what is open (`SC-PRIC-049`): a card is charged at once, and the tenant is let go once
 the payment is there (`SC-PRIC-104`); a direct debit is announced and collected the lead time after
 (`SC-PRIC-028`), and the tenant stays read-only until the bank confirms it. Before paying, the user
@@ -15602,7 +15709,7 @@ _Source:_ #276 · #337 (decided 2026-11-09) · #498
 ### SC-PRIC-104 — An invoice unpaid on its due date makes the tenant read-only until it is paid
 
 🟢 💰 An invoice still open on its due date (`SC-PRIC-046`) makes the tenant its subscriber is live
-for read-only (`SC-ADM-060`) from that day, within the quarter of an hour the run takes, until it is
+for read-only (`SC-ADM-062`) from that day, within the quarter of an hour the run takes, until it is
 paid; there is no grace period, and before its due date an invoice holds nobody back, unless an
 invoice it replaced had come due, was refused and still owed when it was replaced: a correction is
 not a payment, and the tenant stays read-only until the replacement is paid, whatever day the
@@ -21505,7 +21612,7 @@ _Tested by:_
 cancelling an invoice and joining a returning customer's tenant to the subscriber it had
 (`SC-ADM-027`). Each also needs an explicit confirmation, and deleting a tenant early asks the
 operator to type the tenant's name. A deletion date is not scheduled or withdrawn by hand: it is
-recorded when a subscription ends and lifted by a new one (`SC-CANC-027`, `SC-CANC-034`). The
+recorded when a subscription ends and lifted by a new one (`SC-CANC-027`, `SC-CANC-039`). The
 actions that were there before are `SC-ADM-005`'s.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
@@ -21812,6 +21919,37 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-ADM-060 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 
+🔵 _(Superseded on 2026-12-14 by `SC-ADM-062`.)_ 🔒 SaaSiCat decides the state, and records it with
+every reason that holds, such as an ended subscription (`SC-CANC-027`), an invoice unpaid on its due
+date (`SC-PRIC-104`), a suspension or a deletion under way; the strictest of them applies, a
+deletion under way before a suspension and a suspension before read-only, and ending one reason
+lifts only that one. The application checks it on every request through a port, sign-in included, so
+a session that was already open when the state changed is held to it on its next request; SaaSiCat
+does the same on the routes it protects. A state that is recorded and not enforced is a switch that
+looks like protection. The operator acting as the tenant (`SC-ADM-005`) is not one of its users and
+is not held to the state, except once the tenant is being deleted (`SC-PRIV-018`), so support and an
+export stay possible on a suspended tenant; that access requires the second factor and is recorded.
+Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
+invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
+now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
+subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
+administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
+add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
+`SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
+period it does not want; whatever it owes stays owed, and it stays read-only for as long as its
+reason holds. The third is coming back: until the deletion day of its end, and while its deletion
+has not begun, the tenant's administrator can enter a payment method and take out a new subscription
+(`SC-CANC-034`), because a tenant that wants to stay is not held to leaving. Nothing else is let
+through: reinstating an add-on, booking one or changing the plan stays refused. A suspended tenant
+has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`). Once the tenant is
+deleted nobody is left to act in it, so an invoice still open is settled through a payment page of
+the gateway that the operator sends to the contact address `SC-PRIV-028` keeps, where the subscriber
+can pay it with a new payment method and needs no tenant.
+
+_Source:_ #276 · #339 (decided 2026-11-17) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
+
 🟡 _(Decided, not yet delivered.)_ 🔒 SaaSiCat decides the state, and records it with every reason
 that holds, such as an ended subscription (`SC-CANC-027`), an invoice unpaid on its due date
 (`SC-PRIC-104`), a suspension or a deletion under way; the strictest of them applies, a deletion
@@ -21827,19 +21965,20 @@ invoices is open, a user of the tenant holding the billing permission (`SC-UI-02
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
-add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn
-(`SC-CANC-024`, `SC-BUN-062`), because a tenant is never told it may not leave and refusing would
-bill it for a period it does not want; whatever it owes stays owed, and it stays read-only for as
-long as its reason holds. The third is coming back: until the deletion day of its end, and while its
-deletion has not begun, the tenant's administrator can enter a payment method and take out a new
-subscription (`SC-CANC-034`), because a tenant that wants to stay is not held to leaving. Nothing
-else is let through: reinstating an add-on, booking one or changing the plan stays refused. A
-suspended tenant has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`).
-Once the tenant is deleted nobody is left to act in it, so an invoice still open is settled through
-a payment page of the gateway that the operator sends to the contact address `SC-PRIV-028` keeps,
-where the subscriber can pay it with a new payment method and needs no tenant.
+add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
+`SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
+period it does not want; whatever it owes stays owed, and it stays read-only for as long as its
+reason holds. The third is coming back: until the deletion day of its end, or after it as a pilot
+whose deletion the platform holds (`SC-PRIV-030`), and while its deletion has not begun, the
+tenant's administrator can enter a payment method and take out a new subscription (`SC-CANC-039`),
+because a tenant that wants to stay is not held to leaving. Nothing else is let through: reinstating
+an add-on, booking one or changing the plan stays refused. A suspended tenant has none of the three,
+and lifting a suspension is the operator's (`SC-ADM-005`). Once the tenant is deleted nobody is left
+to act in it, so an invoice still open is settled through a payment page of the gateway that the
+operator sends to the contact address `SC-PRIV-028` keeps, where the subscriber can pay it with a
+new payment method and needs no tenant.
 
-_Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #339
+_Source:_ #276 · #339 (decided 2026-11-17, 2026-11-25 and 2026-12-14) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 <!-- BEGIN proof -->
 
@@ -21879,6 +22018,15 @@ _Tested by:_
         - is let through until its deletion day, though no invoice is open
         - is refused from its deletion day on
         - is refused where it cannot come back, though read-only: its subscription runs
+    - a pilot whose deletion the platform holds past its day
+        - enters a payment method and comes back through the route, its page having shown no day
+        - its page having shown no day, it is refused with the day through the route once it is a
+          pilot no more
+        - the operator acting as it is refused, and nothing is written
+        - its state offers the way back to its administrator alone, and names no day
+        - its state read while it comes back beside it says neither a day nor that the day has come
+        - where it cannot be read whether it is one, both requests are refused as read-only from the
+          day on, and let through before it
     - the other exceptions stay as they were
         - a route through which the tenant leaves is let through on its deletion day as well
         - the route carries the mark of coming back, its preview the mark of writing nothing
@@ -22013,11 +22161,9 @@ _Tested by:_
 
 <!-- END proof -->
 
-(decided 2026-11-17)
-
 ### SC-ADM-053 — The operator sees every reason a tenant is held back for
 
-🟢 🔒 The operator's page for a tenant names every reason it is held back for (`SC-ADM-060`), the
+🟢 🔒 The operator's page for a tenant names every reason it is held back for (`SC-ADM-062`), the
 oldest first: what it is, the day it began in the installation's days, the operator's own note on
 a suspension, and an invoice unpaid on its due date by its number, with the way into the record of
 the subscriber it belongs to (`SC-PRIC-104`). A tenant held back by nothing says so. Where the
@@ -22212,7 +22358,7 @@ _Tested by:_
 
 ### SC-ADM-054 — A tenant's users read why it is held back
 
-🟢 🔒 Every user of a tenant held back (`SC-ADM-060`) reads why above the application, in every
+🟢 🔒 Every user of a tenant held back (`SC-ADM-062`) reads why above the application, in every
 state a session of theirs is in, a suspension and a deletion under way included: the state in the
 words a refused request uses for it, and beneath it every reason, the oldest first, each with the
 day it began in the installation's days. A sign-in the state refuses says why itself. An invoice
@@ -29923,7 +30069,7 @@ is checked against that subscriber first, and another subscriber's invoice or co
 as one that does not exist. Two checks of a tenant's request read past the policy as well, because
 they run in guards and interceptors, before the installation opens the request's frame, and so read
 the same wherever they are asked: in a guard, in a handler, in a job and on an operator's route. The
-check of what a tenant's users may do (`SC-ADM-060`) reads the tenant's reasons and what they name —
+check of what a tenant's users may do (`SC-ADM-062`) reads the tenant's reasons and what they name —
 an invoice's number, the deletion day of an ended subscription — and, where a read-only tenant
 starts a payment, whether one of its subscriber's invoices is open. The checks of what its plan
 allows read its subscription — and where the full entitlement answers, the contract in force and the
@@ -30540,7 +30686,7 @@ out after it has already erased. Each eraser treats what is already gone as done
 partway is reported and repeated rather than left half-finished, and the deletion record
 (`SC-PRIV-029`) is written only when every store has confirmed. Once a run has begun the tenant is
 being deleted: nobody writes to it any more, the operator acting as the tenant included
-(`SC-ADM-060`). Before its first destructive call, each store counts what it is about to erase and
+(`SC-ADM-062`). Before its first destructive call, each store counts what it is about to erase and
 keeps those counts with the run, so a call whose answer was lost, and a repeat that finds the store
 already empty, still leave the counts that were erased rather than a record that nothing was
 deleted.
@@ -30612,7 +30758,7 @@ offered while the data is there. The tenant is always the session's, never one t
 The application either hands the file over for the platform to serve, or declares that it delivers
 the export from a download of its own; it does not start with neither, nor with a declaration naming
 anybody else as delivering it. Where the platform serves the file, a suspension or a deletion under
-way refuses the download as it refuses every request of the tenant's users (`SC-ADM-060`), and any
+way refuses the download as it refuses every request of the tenant's users (`SC-ADM-062`), and any
 other download outside these rules is refused with a stable code; the application is asked on every
 download, the download is recorded only once the application has handed the whole file over, and the
 file is sent only once its download is recorded, so a file never leaves without its record and a
@@ -31247,13 +31393,13 @@ _Tested by:_
 one exception, so that none is left standing, or naming a person, once the tenant is gone. An
 invoice records or lifts no reason on it any more, neither through the quarter-hourly run nor
 through the payment that settles it (`SC-PRIC-104`), and the operator cannot suspend it: the
-deletion already holds it back more strictly than either (`SC-ADM-060`). The exception is lifting a
+deletion already holds it back more strictly than either (`SC-ADM-062`). The exception is lifting a
 suspension that stands, which stays the operator's (`SC-ADM-005`), and whose record names a role
 once the tenant is gone (`SC-PRIV-029`). When the deletion closes, every reason of the tenant still
 open — an unpaid invoice, a suspension, the end of its subscription — is lifted by the run, and only
 the deletion's own stays open, since nobody acts in a deleted tenant again. Nothing is recorded
 against the tenant afterwards while its subscriber still owes: the claim itself stays in the
-subscriber's ledger (`SC-PRIV-028`) and is settled without a tenant (`SC-ADM-060`).
+subscriber's ledger (`SC-PRIV-028`) and is settled without a tenant (`SC-ADM-062`).
 
 _Source:_ #338 (decided 2026-11-16)
 
@@ -31290,7 +31436,7 @@ deletion does not begin while a contract of the tenant is in force at that end o
 one concluded since, as a checkout offer may be for a tenant whose earlier contract has ended
 (`SC-MKT-034`). The run holds it, writes nothing and says so in the server log, and asks again on
 its next run; a contract that ended before that end, or with it, does not hold it. It holds beside
-the new subscription that lifts the deletion day (`SC-CANC-034`), so that no tenant under contract
+the new subscription that lifts the deletion day (`SC-CANC-039`), so that no tenant under contract
 is erased for an end its contracts have moved past. Where it stops: the contracts are read just
 before the deletion begins rather than in the transaction that begins it, so one concluded in that
 moment is not seen, and a deletion already begun is not stopped by one concluded afterwards.
@@ -31323,7 +31469,7 @@ _Tested by:_
 ### SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
 
 🟡 _(Decided, not yet delivered.)_ 🔒 A tenant whose subscription is a pilot, or that a suspension
-holds (`SC-ADM-060`), is not deleted on its day, nor after it while that holds; the application
+holds (`SC-ADM-062`), is not deleted on its day, nor after it while that holds; the application
 writes nothing for it. The run begins nothing, says so in the server log once a day, and keeps with
 the end from when it first found the hold on or after the day and by what (`SC-PRIV-029`). Where
 whether the subscription is a pilot is not known, because the application does not answer for it or
@@ -31357,6 +31503,10 @@ _Tested by:_
     - a suspension at the moment the deletion begins, against PostgreSQL
         - that comes first is found by the run, which waited for it and begins nothing
         - that comes second waits for the beginning and is refused, and none is recorded
+- `packages/core/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - whether the platform holds the deletion of a tenant held back
+        - of a pilot, of one it cannot tell is none, and of a suspended tenant
+        - not once the operator lifted the suspension, nor once the deletion has begun
 - `packages/core/tests/an-ended-subscription-is-deleted-on-a-fixed-day.test.js`
     - an end read back from a store
         - says what held its deletion past the day, or that nothing did
@@ -34947,6 +35097,7 @@ _Tested by:_
         - on ${where}, for a tenant without add-ons, reads nothing beside it
         - on ${where}, names an add-on running that the offer does not
         - on ${where}, takes back a tenant whose subscription ended
+        - on ${where}, takes back a pilot held past its deletion day, reading it on that transaction
         - on ${where}, leaves a suspension without an end as it is
         - on ${where}, is refused ${what}, and writes nothing
         - on ${where}, is refused as changed where an add-on is ${what} between its checks and its

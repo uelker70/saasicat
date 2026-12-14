@@ -12,6 +12,7 @@
 
 import type { InstallationMarkVerdict } from './installation-mark.types.js';
 import type { SubscriptionEnd } from './subscription-end.types.js';
+import type { TenantAccessHold } from './tenant-access.types.js';
 import {
     commercialRecordLost,
     type CommercialRecordCounts,
@@ -135,6 +136,22 @@ export function deletionHeldByThePlatform(
     else if (inputs.isPilot) reasons.push('pilot');
     if (inputs.suspended) reasons.push('suspended');
     return reasons;
+}
+
+/**
+ * Whether the platform holds the deletion of a tenant with the reasons `holds`,
+ * whose subscription that ended is a pilot as `isPilot` says. One that has begun
+ * goes on whatever else holds the tenant. While it is held no deletion day is
+ * told: it would be a day that does not come.
+ */
+export function platformHoldsDeletionOf(
+    holds: readonly Pick<TenantAccessHold, 'kind' | 'liftedAt'>[],
+    isPilot: boolean | null,
+): boolean {
+    const open = holds.filter((hold) => hold.liftedAt === null);
+    if (open.some((hold) => hold.kind === 'deleting')) return false;
+    const suspended = open.some((hold) => hold.kind === 'suspended');
+    return deletionHeldByThePlatform({ isPilot, suspended }).length > 0;
 }
 
 /**

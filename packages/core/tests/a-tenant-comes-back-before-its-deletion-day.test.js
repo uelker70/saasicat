@@ -3,8 +3,10 @@
 // pure rule the access check, the tenant's view and the service that writes
 // the return all read: a deletion that has begun refuses it before anything
 // else, a suspension next, then a tenant with no recorded end to come back
-// from, and last the day in the installation's zone. An invoice still overdue
-// does not refuse it — it keeps the tenant read-only after it came back.
+// from, and then the day in the installation's zone — which refuses no pilot,
+// whose deletion the platform holds and whose data is all still there. An
+// invoice still overdue does not refuse it — it keeps the tenant read-only
+// after it came back.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +14,7 @@ import assert from 'node:assert/strict';
 import {
     downloadBelongsToEnd,
     openEndedHoldOf,
+    platformHoldsDeletionOf,
     subscriptionReturnRefusal,
     tenantAccessOf,
     tenantAccessViewOf,
@@ -23,6 +26,7 @@ const DELETES_ON = '2026-10-30';
 const LAST_MOMENT_BEFORE = new Date('2026-10-29T22:59:59.999Z');
 const FIRST_MOMENT_OF_THE_DAY = new Date('2026-10-29T23:00:00.000Z');
 const IN_THE_PERIOD = new Date('2026-10-20T08:00:00.000Z');
+const WEEKS_AFTER_THE_DAY = new Date('2026-12-15T09:00:00.000Z');
 
 let ids = 0;
 const hold = (kind, overrides = {}) => ({
@@ -39,10 +43,10 @@ const hold = (kind, overrides = {}) => ({
 });
 const END = { deletesOn: DELETES_ON };
 
-const refusal = (holds, { end = END, now = IN_THE_PERIOD } = {}) =>
-    subscriptionReturnRefusal({ holds, end, now, timeZone: ZONE });
+const refusal = (holds, { end = END, now = IN_THE_PERIOD, isPilot = false, ...asked } = {}) =>
+    subscriptionReturnRefusal({ holds, end, isPilot, now, timeZone: ZONE, ...asked });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('whether a tenant whose subscription ended can come back', () => {
     test('in its read-only period it can', () => {
         assert.equal(refusal([hold('ended')]), null);
@@ -112,7 +116,73 @@ describe('whether a tenant whose subscription ended can come back', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+describe('whether a pilot whose subscription ended can come back', () => {
+    const asPilot = (holds, asked = {}) => refusal(holds, { isPilot: true, ...asked });
+    const onTheDay = { now: FIRST_MOMENT_OF_THE_DAY };
+
+    for (const [when, now] of [
+        ['in the last moment before its deletion day', LAST_MOMENT_BEFORE],
+        ['in the first moment of the day, on which the platform holds its deletion', onTheDay.now],
+        ['weeks after it, as long as its deletion has not begun', WEEKS_AFTER_THE_DAY],
+    ]) {
+        test(`${when} it can`, () => {
+            assert.equal(asPilot([hold('ended')], { now }), null);
+        });
+    }
+
+    test('after the day whatever else holds it refuses as before, in the same order', () => {
+        const ended = hold('ended');
+        assert.equal(
+            asPilot([ended, hold('suspended'), hold('deleting')], onTheDay),
+            'deletion-begun',
+        );
+        assert.equal(asPilot([ended, hold('suspended')], onTheDay), 'suspended');
+        assert.equal(asPilot([ended], { ...onTheDay, end: null }), 'not-ended');
+        assert.equal(
+            asPilot([{ ...ended, liftedAt: IN_THE_PERIOD }], onTheDay),
+            'not-ended',
+            'it came back already',
+        );
+        assert.equal(
+            asPilot([ended], { ...onTheDay, contractRuns: true }),
+            'contract-still-running',
+        );
+    });
+
+    test('after the day neither an overdue invoice nor a suspension lifted since keeps it', () => {
+        assert.equal(asPilot([hold('ended'), hold('overdue')], onTheDay), null);
+        const lifted = hold('suspended', { liftedAt: LAST_MOMENT_BEFORE });
+        assert.equal(asPilot([hold('ended'), lifted], onTheDay), null);
+    });
+
+    test('where it is not known to be one, the day opens nothing, and is not said to have come', () => {
+        const notKnown = (now) => refusal([hold('ended')], { isPilot: null, now });
+        assert.equal(notKnown(LAST_MOMENT_BEFORE), null, 'before the day it does not matter');
+        assert.equal(notKnown(FIRST_MOMENT_OF_THE_DAY), 'pilot-unknown');
+        assert.equal(notKnown(WEEKS_AFTER_THE_DAY), 'pilot-unknown');
+    });
+});
+
+// @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+describe('whether the platform holds the deletion of a tenant held back', () => {
+    test('of a pilot, of one it cannot tell is none, and of a suspended tenant', () => {
+        assert.equal(platformHoldsDeletionOf([hold('ended')], true), true);
+        assert.equal(platformHoldsDeletionOf([hold('ended')], null), true);
+        assert.equal(platformHoldsDeletionOf([hold('ended'), hold('suspended')], false), true);
+        assert.equal(platformHoldsDeletionOf([hold('ended'), hold('overdue')], false), false);
+    });
+
+    test('not once the operator lifted the suspension, nor once the deletion has begun', () => {
+        const lifted = hold('suspended', { liftedAt: IN_THE_PERIOD });
+        assert.equal(platformHoldsDeletionOf([hold('ended'), lifted], false), false);
+        assert.equal(platformHoldsDeletionOf([hold('ended'), hold('deleting')], true), false);
+        const begunOnce = hold('deleting', { liftedAt: IN_THE_PERIOD });
+        assert.equal(platformHoldsDeletionOf([hold('ended'), begunOnce], true), true);
+    });
+});
+
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('the reason a return lifts', () => {
     test('of a tenant that came back once and ended again, is the open one', () => {
         const first = hold('ended', {
@@ -135,11 +205,13 @@ const ADMINISTRATOR = {
     mayTakeOutSubscription: true,
     exportWired: true,
     deletionDays: new Map([['sub-1', DELETES_ON]]),
+    pilotSubscriptions: new Map([['sub-1', false]]),
 };
-const mayReturn = (holds, asked = {}) =>
-    tenantAccessViewOf(tenantAccessOf(holds), { ...ADMINISTRATOR, ...asked }).mayReturn;
+const viewFor = (holds, asked = {}) =>
+    tenantAccessViewOf(tenantAccessOf(holds), { ...ADMINISTRATOR, ...asked });
+const mayReturn = (holds, asked) => viewFor(holds, asked).mayReturn;
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('whether its view offers the tenant to come back', () => {
     test('to whoever may take out a subscription, while the rule lets it', () => {
         assert.equal(mayReturn([hold('ended')]), true);
@@ -158,19 +230,56 @@ describe('whether its view offers the tenant to come back', () => {
         assert.equal(mayReturn([]), false);
         assert.equal(mayReturn([hold('ended')], { deletionDays: new Map() }), false);
     });
+
+    test('to a pilot after its deletion day as well, naming no day', () => {
+        const told = viewFor([hold('ended')], {
+            pilotSubscriptions: new Map([['sub-1', true]]),
+            now: WEEKS_AFTER_THE_DAY,
+        });
+        assert.equal(told.mayReturn, true);
+        assert.equal('returnRefusal' in told, false);
+        const [reason] = told.reasons;
+        assert.deepEqual([reason.deletesOn, reason.deletionHeld], [null, true]);
+    });
+
+    test('to a pilot after the day it names every other refusal, and offers nobody else the way back', () => {
+        const asPilot = (holds, asked) =>
+            viewFor(holds, {
+                pilotSubscriptions: new Map([['sub-1', true]]),
+                now: FIRST_MOMENT_OF_THE_DAY,
+                ...asked,
+            });
+        for (const [holds, asked, refusal] of [
+            [[hold('ended'), hold('suspended')], {}, 'suspended'],
+            [[hold('ended'), hold('deleting')], {}, 'deletion-begun'],
+            [[hold('ended')], { contractRuns: true }, 'contract-still-running'],
+            [[hold('ended')], { mayTakeOutSubscription: false }, undefined],
+        ]) {
+            const told = asPilot(holds, asked);
+            assert.deepEqual([told.mayReturn, told.returnRefusal], [false, refusal]);
+        }
+    });
+
+    for (const [what, pilotSubscriptions] of [
+        ['the read answered that it cannot tell', new Map([['sub-1', null]])],
+        ['nothing answered for the subscription', new Map()],
+        ['nothing was asked', undefined],
+    ]) {
+        test(`where ${what}, from the day on it offers no way back and gives no reason for it`, () => {
+            const onTheDay = viewFor([hold('ended')], {
+                pilotSubscriptions,
+                now: FIRST_MOMENT_OF_THE_DAY,
+            });
+            assert.equal(onTheDay.mayReturn, false);
+            assert.equal('returnRefusal' in onTheDay, false);
+            assert.equal(mayReturn([hold('ended')], { pilotSubscriptions }), true, 'before it');
+        });
+    }
 });
 
 // @requirement SC-CANC-036 — A tenant that cannot come back because a contract still runs is told so
 describe('a contract that still runs although the subscription ended', () => {
-    const running = (holds, options = {}) =>
-        subscriptionReturnRefusal({
-            holds,
-            end: END,
-            now: IN_THE_PERIOD,
-            timeZone: ZONE,
-            contractRuns: true,
-            ...options,
-        });
+    const running = (holds, options = {}) => refusal(holds, { contractRuns: true, ...options });
     const viewWith = (overrides = {}, holds = [hold('ended')]) =>
         tenantAccessViewOf(tenantAccessOf(holds), {
             timeZone: ZONE,
@@ -178,6 +287,7 @@ describe('a contract that still runs although the subscription ended', () => {
             holdsBillingPermission: true,
             mayTakeOutSubscription: true,
             deletionDays: new Map([['sub-1', DELETES_ON]]),
+            pilotSubscriptions: new Map([['sub-1', false]]),
             contractRuns: true,
             ...overrides,
         });

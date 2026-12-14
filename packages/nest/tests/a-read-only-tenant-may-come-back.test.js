@@ -1,5 +1,5 @@
 // A read-only tenant whose subscription ended may come back until its deletion
-// day (`SC-CANC-034`, `SC-ADM-060`): its administrator enters a payment method
+// day (`SC-CANC-039`, `SC-ADM-062`): its administrator enters a payment method
 // and takes out a new subscription, though no invoice is open. The exception
 // is decided where every tenant request is checked — `TenantAccessService` —,
 // which asks the return whether the tenant can come back, so on the day it
@@ -32,16 +32,15 @@ import {
     ENDED,
     LAST_MOMENT,
     RETURN_AT,
+    STANDARD_MONTHLY,
     TENANT,
     V3,
+    WEEKS_AFTER_THE_DAY,
     aTenantThatEnded,
     concludedBeforeTheContractsAreRead,
     endsOf,
 } from './helpers/subscription-return.js';
 import { RUN, ZONE, contracted } from './helpers/tenant-deletion.js';
-
-/** STANDARD, monthly, at the version its preview showed. */
-const STANDARD_MONTHLY = { plan: 'STANDARD', billingCycle: 'MONTHLY', planVersionId: V3.id };
 
 /** The subscription as it runs: never cancelled. */
 const RUNNING = { row: { canceledAt: null, canceledEffectiveAt: null }, ended: false };
@@ -90,14 +89,20 @@ const routeOf = (tenant) =>
         tenant.access,
     );
 
-/** What `GET billing/access` tells the user `request` carries. */
-async function accessStateFor(tenant, request) {
+/**
+ * What `GET billing/access` tells the user `request` carries; `beforeThePilotIsRead`
+ * runs where it reads whether the tenant is a pilot.
+ */
+async function accessStateFor(tenant, request, beforeThePilotIsRead = async () => {}) {
     tenant.access.answerEndsFrom({
         exportDeliveredBy: 'platform',
         endsOf: async (tenantId, ids) =>
             (await tenant.ends.listFor(ids)).filter((end) => end.tenantId === tenantId),
         endsWithDownloadsOf: async () => [],
-        pilotsOf: async (_tenantId, ids) => new Map(ids.map((id) => [id, false])),
+        pilotsOf: async (_tenantId, ids) => {
+            await beforeThePilotIsRead();
+            return new Map(ids.map((id) => [id, tenant.subscription.row.isPilot]));
+        },
     });
     return new TenantAccessStateController(ZONE, null, tenant.access).state(request, null);
 }
@@ -112,8 +117,8 @@ async function validated(body) {
     return { faults: errors.map((error) => error.property), dto };
 }
 
-// @requirement SC-ADM-060 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('a read-only tenant entering the payment method it comes back with', () => {
     test('is let through until its deletion day, though no invoice is open', async (t) => {
         at(t, LAST_MOMENT);
@@ -144,7 +149,7 @@ describe('a read-only tenant entering the payment method it comes back with', ()
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('coming back through the route', () => {
     test('its administrator comes back, and the check lets the request through', async (t) => {
         at(t, RETURN_AT);
@@ -284,7 +289,7 @@ describe('coming back through the route', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('what the route shows before the tenant comes back', () => {
     test('the terms with the days of the first period, and what stands in the way of the plan', async (t) => {
         at(t, RETURN_AT);
@@ -316,7 +321,7 @@ describe('what the route shows before the tenant comes back', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('whom the tenant’s state offers to come back', () => {
     test('its administrator, until the deletion day', async (t) => {
         at(t, LAST_MOMENT);
@@ -342,6 +347,104 @@ describe('whom the tenant’s state offers to come back', () => {
         const suspended = await aTenantThatEnded();
         await heldBy(suspended, 'suspended');
         assert.equal((await accessStateFor(suspended, requestOf())).mayReturn, false);
+    });
+});
+
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+// @requirement SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
+describe('a pilot whose deletion the platform holds past its day', () => {
+    test('enters a payment method and comes back through the route, its page having shown no day', async (t) => {
+        at(t, WEEKS_AFTER_THE_DAY);
+        const tenant = await aTenantThatEnded({ row: { isPilot: true } });
+
+        await tenant.access.enforce(enteringAPaymentMethod(), TENANT);
+        await tenant.access.enforce(takingOut(), TENANT);
+        const shown = await routeOf(tenant).preview(requestOf(), STANDARD_MONTHLY);
+        await routeOf(tenant).takeOut(requestOf(), {
+            ...STANDARD_MONTHLY,
+            expectedDeletesOn: shown.deletesOn,
+        });
+
+        assert.equal(shown.deletesOn, null);
+        const { status, isPilot } = tenant.subscription.row;
+        assert.deepEqual([status, isPilot], ['ACTIVE', false]);
+    });
+
+    test('its page having shown no day, it is refused with the day through the route once it is a pilot no more', async (t) => {
+        at(t, RETURN_AT);
+        const tenant = await aTenantThatEnded({ row: { isPilot: true } });
+        const { deletesOn } = await routeOf(tenant).preview(requestOf(), STANDARD_MONTHLY);
+        tenant.subscription.row.isPilot = false;
+
+        await assert.rejects(
+            routeOf(tenant).takeOut(requestOf(), {
+                ...STANDARD_MONTHLY,
+                expectedDeletesOn: deletesOn,
+            }),
+            (error) => {
+                assert.equal(error.getResponse().code, 'TENANT_RETURN_DELETION_DAY_CHANGED');
+                assert.deepEqual(error.getResponse().params, { deletesOn: DELETES_ON });
+                return true;
+            },
+        );
+        assert.equal(tenant.subscription.row.canceledEffectiveAt, ENDED);
+    });
+
+    test('the operator acting as it is refused, and nothing is written', async (t) => {
+        at(t, WEEKS_AFTER_THE_DAY);
+        const tenant = await aTenantThatEnded({ row: { isPilot: true } });
+        const asOperator = requestOf();
+        await tenant.access.enforce(takingOut(asOperator), TENANT, { actingAsOperator: true });
+
+        await assert.rejects(
+            routeOf(tenant).takeOut(asOperator, STANDARD_MONTHLY),
+            refusedWith(ForbiddenException, 'TENANT_RETURN_NOT_FOR_OPERATOR'),
+        );
+        assert.equal(tenant.subscription.row.canceledEffectiveAt, ENDED);
+    });
+
+    test('its state offers the way back to its administrator alone, and names no day', async (t) => {
+        at(t, WEEKS_AFTER_THE_DAY);
+        const tenant = await aTenantThatEnded({ row: { isPilot: true } });
+
+        const told = await accessStateFor(tenant, requestOf());
+        assert.deepEqual([told.mayReturn, 'returnRefusal' in told], [true, false]);
+        assert.equal(told.reasons[0].deletesOn, null);
+        for (const role of ['USER', 'SUPER_ADMIN']) {
+            const other = await accessStateFor(tenant, requestOf(role));
+            assert.deepEqual([other.mayReturn, 'returnRefusal' in other], [false, false]);
+        }
+    });
+
+    test('its state read while it comes back beside it says neither a day nor that the day has come', async (t) => {
+        at(t, WEEKS_AFTER_THE_DAY);
+        const tenant = await aTenantThatEnded({ row: { isPilot: true } });
+
+        const told = await accessStateFor(tenant, requestOf(), () =>
+            routeOf(tenant).takeOut(requestOf(), STANDARD_MONTHLY),
+        );
+
+        assert.deepEqual([told.mayReturn, 'returnRefusal' in told], [false, false]);
+        assert.equal(told.reasons[0].deletesOn, null);
+    });
+
+    test('where it cannot be read whether it is one, both requests are refused as read-only from the day on, and let through before it', async (t) => {
+        at(t, DELETION_DAY);
+        const tenant = await aTenantThatEnded({ row: { isPilot: true } });
+        tenant.service.logger.error = () => {};
+        tenant.subscription.findForTenant = async () => {
+            throw new Error('the connection was closed');
+        };
+
+        for (const request of [enteringAPaymentMethod(), takingOut()]) {
+            await assert.rejects(
+                tenant.access.enforce(request, TENANT),
+                refusedWith(ForbiddenException, 'TENANT_READ_ONLY'),
+            );
+        }
+        t.mock.timers.setTime(LAST_MOMENT.getTime());
+        await tenant.access.enforce(enteringAPaymentMethod(), TENANT);
+        await tenant.access.enforce(takingOut(), TENANT);
     });
 });
 
@@ -406,7 +509,7 @@ describe('while a contract of the ended subscription still runs', () => {
     });
 });
 
-// @requirement SC-ADM-060 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
+// @requirement SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 describe('the other exceptions stay as they were', () => {
     test('a route through which the tenant leaves is let through on its deletion day as well', async (t) => {
         at(t, DELETION_DAY);
@@ -422,7 +525,7 @@ describe('the other exceptions stay as they were', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('the version the route reads from the body', () => {
     test('the version the preview showed is kept, as a plan change keeps it', async () => {
         const { faults, dto } = await validated(STANDARD_MONTHLY);
@@ -445,6 +548,29 @@ describe('the version the route reads from the body', () => {
             assert.deepEqual((await validated({ ...STANDARD_MONTHLY, planVersionId })).faults, [
                 'planVersionId',
             ]);
+        });
+    }
+});
+
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+describe('the deletion day the route reads from the body', () => {
+    test('that the page showed none is kept as that, and is not the same as saying nothing', async () => {
+        const none = await validated({ ...STANDARD_MONTHLY, expectedDeletesOn: null });
+        const nothing = await validated(STANDARD_MONTHLY);
+
+        assert.deepEqual([none.faults, none.dto.expectedDeletesOn], [[], null]);
+        assert.deepEqual([nothing.faults, nothing.dto.expectedDeletesOn], [[], undefined]);
+    });
+
+    for (const [what, expectedDeletesOn] of [
+        ['an empty one', ''],
+        ['a number', 20261030],
+        ['a day no calendar has', '2026-02-30'],
+        ['a day written another way', '30.10.2026'],
+    ]) {
+        test(`${what} is refused`, async () => {
+            const { faults } = await validated({ ...STANDARD_MONTHLY, expectedDeletesOn });
+            assert.deepEqual(faults, ['expectedDeletesOn']);
         });
     }
 });

@@ -1,5 +1,5 @@
 // TenantAccessService — what a tenant's users may do, asked on every request
-// (`SC-ADM-060`).
+// (`SC-ADM-062`).
 //
 // The application calls `enforce` at the end of its own authentication guard,
 // once the tenant of the request is known, and `assertAllowed` where there is
@@ -67,20 +67,21 @@ export interface TenantAccessIntent extends TenantAccessActor {
      * It starts a payment — pays now, or replaces the payment method: one of
      * the three kinds of write a read-only tenant may make, while one of its
      * subscriber's invoices is open, or while it can come back, which takes a
-     * payment method first (`SC-ADM-060`).
+     * payment method first (`SC-ADM-062`).
      */
     startsPayment?: boolean;
     /**
      * It lets the tenant leave — declares the cancellation of its
      * subscription, cancels an add-on, or ends either at once while a feature
      * is withdrawn: the second kind of write a read-only tenant may make
-     * (`SC-ADM-060`, `SC-CANC-001`).
+     * (`SC-ADM-062`, `SC-CANC-001`).
      */
     leaves?: boolean;
     /**
      * It lets the tenant come back — takes out a new subscription after its
      * own ended: the third kind of write a read-only tenant may make, until
-     * the deletion day of that end (`SC-ADM-060`, `SC-CANC-034`).
+     * the deletion day of that end, and a pilot the platform holds past it as
+     * well (`SC-ADM-062`, `SC-CANC-039`).
      */
     returns?: boolean;
 }
@@ -95,9 +96,10 @@ export interface OpenInvoiceSource {
 
 /**
  * Whether a tenant whose subscription ended can come back now
- * (`subscriptionReturnRefusal`, `SC-CANC-034`), so that a read-only tenant may
+ * (`subscriptionReturnRefusal`, `SC-CANC-039`), so that a read-only tenant may
  * take out a new subscription, and enter the payment method it needs first,
- * until its deletion day. Answered by the return wherever the ends are kept.
+ * until its deletion day, and as a pilot after it too. Answered by the return
+ * wherever the ends are kept.
  */
 export interface SubscriptionReturnSource {
     /** Whether `tenantId` can come back at `now`. */
@@ -285,18 +287,19 @@ export class TenantAccessService {
     ): Promise<TenantAccessView> {
         const access = await this.accessOf(tenantId);
         const ended = referencesOf(access.holds, 'ended');
-        // Before the ends: a conclusion beside this read lifts the end together
-        // with writing its contract (`SubscriptionReturnInput.contractRuns`).
+        // Both before the ends: a conclusion beside this read lifts the end
+        // together with writing its contract
+        // (`SubscriptionReturnInput.contractRuns`) and ending the pilot.
         const contractRuns =
             ended.length > 0 &&
             asked.mayTakeOutSubscription === true &&
             (await this.contractStillRuns(tenantId, asked.now));
-        const [named, ends, pilotSubscriptions] = await Promise.all([
+        const pilotSubscriptions = await this.pilotsOf(tenantId, ended);
+        const [named, ends] = await Promise.all([
             asked.holdsBillingPermission
                 ? this.invoicesNamed(referencesOf(access.holds, 'overdue'))
                 : [],
             this.endsOf(tenantId, ended),
-            this.pilotsOf(tenantId, ended),
         ]);
         return tenantAccessViewOf(access, {
             ...asked,
@@ -524,8 +527,8 @@ export class TenantAccessService {
         // cancel is the administrator's guard's.
         if (intent.leaves === true) return true;
         // A tenant whose subscription ended may come back until its deletion
-        // day, and where it cannot it is told why as the return tells it —
-        // not merely that it is read-only.
+        // day, a held pilot after it as well, and where it cannot it is told
+        // why as the return tells it — not merely that it is read-only.
         if (intent.returns === true) return this.letsComeBack(tenantId);
         // A payment is started while an invoice is open, or where the tenant
         // can come back, which takes a payment method first. Whether the user

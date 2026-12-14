@@ -5,64 +5,15 @@
 // theirs, since only a database proves the lock.
 
 import assert from 'node:assert/strict';
-import { setTimeout as pause } from 'node:timers/promises';
 import { Reflector } from '@nestjs/core';
 
 import { TenantAccessService } from '../../dist/index.js';
 import { THIS_INSTALLATION } from './installation-mark.js';
 import { DAY, ENDED_AT, ended, setUp } from './tenant-deletion.js';
+import { assertWaits, followed, stoppedBefore } from './two-at-one-lock.js';
 
 const TENANT = 't1';
 const OPERATOR = 'web:ops@example.com:s1';
-/** How long the second is given to go on if nothing holds it up. */
-const UNTIL_IT_WOULD_HAVE_GONE_ON_MS = 300;
-
-/**
- * `port`, with a call of `method` stopped before it is made: `reached` settles
- * once it was called, and `goOn` lets it through.
- */
-function stoppedBefore(port, method) {
-    const reached = Promise.withResolvers();
-    const released = Promise.withResolvers();
-    const stopped = async (...args) => {
-        reached.resolve();
-        await released.promise;
-        return port[method](...args);
-    };
-    return {
-        port: new Proxy(port, {
-            get(target, name) {
-                if (name === method) return stopped;
-                const value = target[name];
-                return typeof value === 'function' ? value.bind(target) : value;
-            },
-        }),
-        reached: reached.promise,
-        goOn: released.resolve,
-    };
-}
-
-/** Follows `promise`: how it ended, and whether it has. */
-function followed(promise) {
-    const state = { settled: false };
-    state.outcome = promise.then(
-        (value) => {
-            state.settled = true;
-            return { value };
-        },
-        (error) => {
-            state.settled = true;
-            return { error };
-        },
-    );
-    return state;
-}
-
-/** Fails if `second` went on although the first has not ended. */
-async function assertWaits(second, what) {
-    await pause(UNTIL_IT_WOULD_HAVE_GONE_ON_MS);
-    assert.equal(second.settled, false, `${what} did not wait for the other`);
-}
 
 /** Marks the database as this installation's and ends `TENANT`'s subscription in it. */
 async function anEndedTenant(ports) {

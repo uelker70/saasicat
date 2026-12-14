@@ -1,6 +1,7 @@
 // Whether the subscriptions that ended are pilots (`SC-PRIV-030`), read through
 // the application's port for everybody who decides on it: the run that deletes
-// a tenant, and whoever names or announces its deletion day.
+// a tenant, whoever names or announces its deletion day, and the return that
+// takes a pilot back after it (`SC-CANC-039`).
 //
 // A deletion cannot be taken back, and a day once told is relied on. So where
 // the application does not answer for a subscription, or has no such
@@ -8,7 +9,12 @@
 // that is never read as that it is none.
 
 import type { Logger } from '@nestjs/common';
-import { dayInZone, type SubscriptionEnd, type SubscriptionUsagePort } from '@saasicat/core';
+import {
+    dayInZone,
+    type SubscriptionEnd,
+    type SubscriptionUsagePort,
+    type TransactionContext,
+} from '@saasicat/core';
 
 import { subscriptionsById } from '../subscriptions-by-id.js';
 import { DeletionLogThrottle } from './deletion-log-throttle.js';
@@ -50,6 +56,24 @@ export async function pilotsAmongEnds(
         if (usage?.tenantId === end.tenantId) pilots.set(end.id, usage.subscription.isPilot);
     }
     return pilots;
+}
+
+/**
+ * Whether the ended subscription `subscriptionId` of `tenantId` is a pilot, read
+ * as the tenant's own, on `tx` where one is given: for a request of the tenant,
+ * which sees no other tenant's. Null where the tenant has no subscription, or
+ * another one than the one that ended, and where the application's port says
+ * nothing of it.
+ */
+export async function ownSubscriptionIsPilot(
+    subscriptions: Pick<SubscriptionUsagePort, 'findForTenant'>,
+    tenantId: string,
+    subscriptionId: string,
+    tx?: TransactionContext,
+): Promise<boolean | null> {
+    const subscription = await subscriptions.findForTenant(tenantId, tx);
+    if (subscription?.id !== subscriptionId) return null;
+    return subscription.isPilot ?? null;
 }
 
 /** Whether the subscription of `end` is a pilot, as the application answers it now; never throws. */

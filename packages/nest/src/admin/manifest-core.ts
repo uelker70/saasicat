@@ -405,7 +405,7 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
             },
             {
                 key: 'SUBSCRIPTION_RETURNED',
-                label: 'Tenant came back before its deletion day: a new subscription, and its end, deletion day and read-only state lifted',
+                label: 'Tenant came back after its subscription ended: a new subscription, and its end, deletion day and read-only state lifted',
                 severity: 'high',
             },
             {

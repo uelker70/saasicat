@@ -214,7 +214,7 @@
                 @confirm="confirmCancelSubscription"
             />
 
-            <!-- Subscribing again once the subscription has ended (`SC-CANC-034`). -->
+            <!-- Subscribing again once the subscription has ended (`SC-CANC-039`). -->
             <TenantReturnDialog
                 v-model="showReturn"
                 :http="http"

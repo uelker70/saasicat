@@ -4,10 +4,10 @@
 // application declared for a trial that ran out unbought, or one the operator
 // landed through its own path. The platform learns of it on its next run,
 // records the end with the day the tenant's data is deleted on, and holds the
-// tenant read-only until then (`SC-ADM-060`).
+// tenant read-only until then (`SC-ADM-062`).
 //
-// A tenant that takes out a new subscription before that day comes back on the
-// same subscription (`SC-CANC-034`): the end and the day it was told are
+// A tenant that takes out a new subscription while it can come back does so on
+// the same subscription (`SC-CANC-039`): the end and the day it was told are
 // lifted, not deleted, and the new subscription's own end is a row of its own
 // with a day of its own. At most one end and one announcement of a
 // subscription stand unlifted, and every reader of "the end of a subscription"
@@ -39,7 +39,7 @@ export interface SubscriptionEnd {
     recordedBy: string;
     /**
      * When a new subscription lifted the end, its deletion day with it
-     * (`SC-CANC-034`); null while the end stands.
+     * (`SC-CANC-039`); null while the end stands.
      */
     liftedAt: Date | null;
     /**
@@ -110,7 +110,7 @@ export interface SubscriptionEndAnnouncement {
     announcedBy: string;
     /**
      * When a new subscription lifted the end this day was told for
-     * (`SC-CANC-034`); null while it stands.
+     * (`SC-CANC-039`); null while it stands.
      */
     liftedAt: Date | null;
 }

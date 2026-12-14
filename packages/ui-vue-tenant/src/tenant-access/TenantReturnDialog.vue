@@ -163,7 +163,7 @@ import {
 } from './return-terms.js';
 
 // The dialog a tenant whose subscription ended comes back through
-// (`SC-CANC-034`): a plan and a rhythm from today's catalogue, and before the
+// (`SC-CANC-039`): a plan and a rhythm from today's catalogue, and before the
 // confirmation, directly above its button, what the server says it would come back on — the plan, one period's
 // price, from which day, how it can be cancelled, the deletion it lifts, and
 // whether the tenant is open again at once —, or why it cannot. Whatever

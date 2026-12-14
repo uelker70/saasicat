@@ -473,10 +473,9 @@ export interface SubscriptionDeletionOptions {
     subscribers: ProviderSpec<SubscriberRepository>;
     /**
      * Begins a deletion — its record and the reason holding the tenant back —
-     * in one transaction, and a tenant's return before its deletion day — its
-     * new subscription, its contract and the lift of its end — in another
-     * (`SC-CANC-034`). Both lock the reason the end put the tenant in, so the
-     * runner is one.
+     * in one transaction, and a tenant's return — its new subscription, its
+     * contract and the lift of its end — in another (`SC-CANC-039`). Both lock
+     * the reason the end put the tenant in, so the runner is one.
      */
     transactionRunner: ProviderSpec<TransactionRunner>;
     /**

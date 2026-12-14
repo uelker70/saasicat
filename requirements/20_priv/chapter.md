@@ -518,7 +518,7 @@ out after it has already erased. Each eraser treats what is already gone as done
 partway is reported and repeated rather than left half-finished, and the deletion record
 (`SC-PRIV-029`) is written only when every store has confirmed. Once a run has begun the tenant is
 being deleted: nobody writes to it any more, the operator acting as the tenant included
-(`SC-ADM-060`). Before its first destructive call, each store counts what it is about to erase and
+(`SC-ADM-062`). Before its first destructive call, each store counts what it is about to erase and
 keeps those counts with the run, so a call whose answer was lost, and a repeat that finds the store
 already empty, still leave the counts that were erased rather than a record that nothing was
 deleted.
@@ -590,7 +590,7 @@ offered while the data is there. The tenant is always the session's, never one t
 The application either hands the file over for the platform to serve, or declares that it delivers
 the export from a download of its own; it does not start with neither, nor with a declaration naming
 anybody else as delivering it. Where the platform serves the file, a suspension or a deletion under
-way refuses the download as it refuses every request of the tenant's users (`SC-ADM-060`), and any
+way refuses the download as it refuses every request of the tenant's users (`SC-ADM-062`), and any
 other download outside these rules is refused with a stable code; the application is asked on every
 download, the download is recorded only once the application has handed the whole file over, and the
 file is sent only once its download is recorded, so a file never leaves without its record and a
@@ -1225,13 +1225,13 @@ _Tested by:_
 one exception, so that none is left standing, or naming a person, once the tenant is gone. An
 invoice records or lifts no reason on it any more, neither through the quarter-hourly run nor
 through the payment that settles it (`SC-PRIC-104`), and the operator cannot suspend it: the
-deletion already holds it back more strictly than either (`SC-ADM-060`). The exception is lifting a
+deletion already holds it back more strictly than either (`SC-ADM-062`). The exception is lifting a
 suspension that stands, which stays the operator's (`SC-ADM-005`), and whose record names a role
 once the tenant is gone (`SC-PRIV-029`). When the deletion closes, every reason of the tenant still
 open — an unpaid invoice, a suspension, the end of its subscription — is lifted by the run, and only
 the deletion's own stays open, since nobody acts in a deleted tenant again. Nothing is recorded
 against the tenant afterwards while its subscriber still owes: the claim itself stays in the
-subscriber's ledger (`SC-PRIV-028`) and is settled without a tenant (`SC-ADM-060`).
+subscriber's ledger (`SC-PRIV-028`) and is settled without a tenant (`SC-ADM-062`).
 
 _Source:_ #338 (decided 2026-11-16)
 
@@ -1268,7 +1268,7 @@ deletion does not begin while a contract of the tenant is in force at that end o
 one concluded since, as a checkout offer may be for a tenant whose earlier contract has ended
 (`SC-MKT-034`). The run holds it, writes nothing and says so in the server log, and asks again on
 its next run; a contract that ended before that end, or with it, does not hold it. It holds beside
-the new subscription that lifts the deletion day (`SC-CANC-034`), so that no tenant under contract
+the new subscription that lifts the deletion day (`SC-CANC-039`), so that no tenant under contract
 is erased for an end its contracts have moved past. Where it stops: the contracts are read just
 before the deletion begins rather than in the transaction that begins it, so one concluded in that
 moment is not seen, and a deletion already begun is not stopped by one concluded afterwards.
@@ -1301,7 +1301,7 @@ _Tested by:_
 ### SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
 
 🟡 _(Decided, not yet delivered.)_ 🔒 A tenant whose subscription is a pilot, or that a suspension
-holds (`SC-ADM-060`), is not deleted on its day, nor after it while that holds; the application
+holds (`SC-ADM-062`), is not deleted on its day, nor after it while that holds; the application
 writes nothing for it. The run begins nothing, says so in the server log once a day, and keeps with
 the end from when it first found the hold on or after the day and by what (`SC-PRIV-029`). Where
 whether the subscription is a pilot is not known, because the application does not answer for it or
@@ -1335,6 +1335,10 @@ _Tested by:_
     - a suspension at the moment the deletion begins, against PostgreSQL
         - that comes first is found by the run, which waited for it and begins nothing
         - that comes second waits for the beginning and is refused, and none is recorded
+- `packages/core/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - whether the platform holds the deletion of a tenant held back
+        - of a pilot, of one it cannot tell is none, and of a suspended tenant
+        - not once the operator lifted the suspension, nor once the deletion has begun
 - `packages/core/tests/an-ended-subscription-is-deleted-on-a-fixed-day.test.js`
     - an end read back from a store
         - says what held its deletion past the day, or that nothing did

@@ -82,7 +82,7 @@ describe('an end read back from a store', () => {
         assert.deepEqual(fromPrisma, fromDrizzle);
     });
 
-    // @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+    // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
     test('says whether, and when, a new subscription lifted it', () => {
         const lifted = new Date('2027-01-20T08:00:00.000Z');
         assert.equal(toSubscriptionEnd({ ...row, deletesOn: '2027-01-31' }).liftedAt, null);

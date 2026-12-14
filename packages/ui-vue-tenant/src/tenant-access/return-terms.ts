@@ -1,4 +1,4 @@
-// What the dialog that brings a tenant back says (`SC-CANC-034`), as sentences
+// What the dialog that brings a tenant back says (`SC-CANC-039`), as sentences
 // built from the server's preview: what one period costs, from which day, how
 // it can be cancelled, which deletion it lifts and whether the tenant is open
 // again at once — or, where it cannot come back, why, in the words the route
@@ -78,6 +78,7 @@ const CODE_OF_REFUSAL: Readonly<Record<SubscriptionReturnRefusal, string>> = {
     suspended: TENANT_ACCESS_ERROR_CODES.TENANT_SUSPENDED,
     'not-ended': TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_NOT_ENDED,
     'deletion-day-reached': TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DELETION_DAY_REACHED,
+    'pilot-unknown': TENANT_ACCESS_ERROR_CODES.TENANT_READ_ONLY,
     'contract-still-running': TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_CONTRACT_STILL_RUNNING,
 };
 

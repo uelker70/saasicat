@@ -140,7 +140,7 @@ describe('a tenant of the notes app comes back before its deletion day, on Postg
         }
     });
 
-    // @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+    // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
     test('its trial ended, it comes back on STARTER, and the end of the new subscription has a day of its own', async () => {
         const ranOut = new Date();
         const starter = await prisma.planVersion.findUniqueOrThrow({
