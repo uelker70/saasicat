@@ -28,6 +28,9 @@ export default defineConfig({
         include: ['tests/component/**/*.test.ts'],
         environment: 'jsdom',
         root: fileURLToPath(new URL('.', import.meta.url)),
+        // A wall clock that a host's time sync cannot step back, or a click
+        // may miss its listener: tests/component/support/steady-wall-clock.ts.
+        setupFiles: ['tests/component/support/steady-wall-clock.setup.ts'],
         server: { deps: { inline: ['quasar'] } },
     },
 });

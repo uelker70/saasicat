@@ -18,5 +18,9 @@ export default defineConfig({
         include: ['tests/component/**/*.test.ts'],
         environment: 'jsdom',
         root: fileURLToPath(new URL('.', import.meta.url)),
+        // The admin's suite and this one read one wall clock, which a host's
+        // time sync cannot step back, or a click may miss its listener:
+        // ../ui-vue/tests/component/support/steady-wall-clock.ts.
+        setupFiles: ['../ui-vue/tests/component/support/steady-wall-clock.setup.ts'],
     },
 });
