@@ -1033,6 +1033,11 @@ _Tested by:_
         - a month nobody charged before the end is charged first, on its own invoice, and its rest
           set off
         - a month ended in its first moment, before anything charged it, sets nothing off
+    - a month cancelled with the code on its invoice: the code shrinks with it, and counts once
+        - cancelled in full: a return sets nothing off
+        - cancelled to 29: a return sets off the 23.20 the month still costs
+        - cancelled in full: an end at once halfway through credits nothing
+        - cancelled to 29: an end at once halfway through credits 15 of 31 days of the 23.20
     - the rest at its edges
         - back in the last moment of the paid month: no whole day is left, and nothing is set off
         - back twelve hours before its end: half a day counts as one, 49 × 1/31
@@ -1047,6 +1052,10 @@ _Tested by:_
           after it are charged in full
     - an upgrade into a year sets off the rest of the month at what it cost, as its preview said
         - a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50
+        - the month’s invoice cancelled to 29, the code with it: half of the 23.20 is set off, in
+          the preview and the account
+        - a change inside the month whose invoice was cancelled: its rest is set off less its
+          correction, once
         - a month at its full price: 24.50 of it, in the preview and the account alike
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - a discount and a plan change
@@ -1077,6 +1086,10 @@ _Tested by:_
 - `packages/nest/tests/a-period-is-set-off-once.test.js`
     - an upgrade into a year sets off the rest of the month at what it cost, as its preview said
         - a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50
+        - the month’s invoice cancelled to 29, the code with it: half of the 23.20 is set off, in
+          the preview and the account
+        - a change inside the month whose invoice was cancelled: its rest is set off less its
+          correction, once
         - a month at its full price: 24.50 of it, in the preview and the account alike
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - an immediate upgrade in the same rhythm is charged the difference for the rest of the period
@@ -5095,6 +5108,8 @@ _Tested by:_
         - is written into the contract before the period is charged
         - is asked for only where the subscription was told of a withdrawal
         - leaves the rest charged where writing it fails
+    - a period whose invoice was cancelled
+        - the reduction does not grow into the discount the cancellation took back
 
 <!-- END proof -->
 

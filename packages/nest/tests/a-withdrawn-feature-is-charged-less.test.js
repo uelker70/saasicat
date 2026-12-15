@@ -13,7 +13,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { anAccount, line, utc } from './helpers/charge-journal.js';
+import { anAccount, cancelledOwing, line, utc } from './helpers/charge-journal.js';
 
 const plan = (priceNet = 49, overrides = {}) =>
     line('plan', 'STANDARD', priceNet, {
@@ -788,5 +788,33 @@ describe('a reduction no contract records yet', () => {
         account.toldOfWithdrawal(withdrawal({ effectiveFrom: utc('2026-02-01') }));
         await account.charge(utc('2026-01-10'));
         assert.deepEqual(account.entries(), [['2026-01-01', 'plan', 'activation', 49]]);
+    });
+});
+
+// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+describe('a period whose invoice was cancelled', () => {
+    test('the reduction does not grow into the discount the cancellation took back', async () => {
+        // Agreed with the contract of 10 March, so April is the period it takes 9.80 off.
+        const promo = line('discount', 'promo:SPRING', -9.8);
+        const account = await chargedThroughMarch();
+        await announced(account, { effectiveFrom: utc('2026-04-01') }, [
+            plan(),
+            promo,
+            planReduction(49),
+        ]);
+        await renew(account, '2026-04-01', '2026-05-01');
+        // No more than April costs after the 9.80.
+        assert.deepEqual(
+            account.discounts().filter(([day]) => day >= '2026-04-01'),
+            [
+                ['2026-04-01', 'feature-withdrawal:fw-1', 'renewal', -39.2],
+                ['2026-04-01', 'promo:SPRING', 'renewal', -9.8],
+            ],
+        );
+
+        // The 49, the 9.80 and the 39.20 each move to nothing: April stands at nothing.
+        await cancelledOwing(account.ledger, utc('2026-04-01'), 0);
+
+        assert.deepEqual(await account.charge(utc('2026-04-10')), []);
     });
 });

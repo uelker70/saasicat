@@ -19,12 +19,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { counterEntryOf, invoiceGroupsOf } from '@saasicat/core';
+import { invoiceGroupsOf } from '@saasicat/core';
 import { SubscriberChargeService } from '../dist/billing/index.js';
-import { aTenant, NOVEMBER } from './helpers/a-tenant-changing-its-plan.js';
+import { aTenant, CHANGE, NOVEMBER } from './helpers/a-tenant-changing-its-plan.js';
 import {
     aJournal,
     anAccount,
+    cancelledOwing,
     discountLine,
     invoiceAt,
     line,
@@ -212,7 +213,6 @@ async function endedAtOnceUnderAWithdrawal(world, at) {
 }
 
 /**
- * Takes the return out at `at`,/**
  * Takes the return out at `at`, and answers the first invoice of it — the
  * charges the return booked under its contract, or null where they make
  * none — with the contract and every entry of the account.
@@ -246,17 +246,7 @@ async function renewedForAYear({ tenant, journal }, start) {
 }
 
 /** Cancels `by` of the charge for October, as the cancellation of its invoice writes it. */
-async function cancelledInPart({ ledger }, by) {
-    const october = ledger.rows.find((row) => row.periodStart.getTime() === OCT_1.getTime());
-    await ledger.recordCharges([
-        counterEntryOf(october, {
-            invoiceId: 'invoice-2026-10',
-            by,
-            reason: 'Not owed in full',
-            bookedAt: new Date('2026-10-01T06:00:00.000Z'),
-        }),
-    ]);
-}
+const cancelledInPart = ({ ledger }, by) => cancelledOwing(ledger, OCT_1, 49 - by);
 
 // @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
 describe('a return while the period it paid for still runs sets off its rest', () => {
@@ -459,6 +449,46 @@ describe('the rest set off is what the period still costs', () => {
 });
 
 // @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+describe('a month cancelled with the code on its invoice: the code shrinks with it, and counts once', () => {
+    /** Midnight into 17 October in Berlin: 15 of October's 31 days are left. */
+    const HALFWAY = new Date('2026-10-16T22:00:00.000Z');
+
+    /** The month at 49 with the code, its invoice cancelled to `owed`. */
+    async function cancelledTo(owed) {
+        const world = await aChargedTenant({ lines: [STANDARD_AT_49(), WELCOME()] });
+        await cancelledOwing(world.ledger, OCT_1, owed);
+        return world;
+    }
+
+    const backTheSameDay = (t, world) =>
+        firstInvoiceOf(t, world, {
+            endedAt: new Date('2026-10-01T07:00:00.000Z'),
+            back: new Date('2026-10-01T08:00:00.000Z'),
+        });
+
+    test('cancelled in full: a return sets nothing off', async (t) => {
+        assert.equal(await backTheSameDay(t, await cancelledTo(0)), 59);
+    });
+
+    test('cancelled to 29: a return sets off the 23.20 the month still costs', async (t) => {
+        // The code shrinks with the month: 9.80 × 29/49 = 5.80.
+        assert.equal(await backTheSameDay(t, await cancelledTo(29)), 35.8, '59 − (29 − 5.80)');
+    });
+
+    test('cancelled in full: an end at once halfway through credits nothing', async () => {
+        assert.deepEqual(await endedAtOnceUnderAWithdrawal(await cancelledTo(0), HALFWAY), []);
+    });
+
+    test('cancelled to 29: an end at once halfway through credits 15 of 31 days of the 23.20', async () => {
+        // 49, −9.80 and the corrections −20 and +4.00, each × 15/31.
+        assert.deepEqual(
+            await endedAtOnceUnderAWithdrawal(await cancelledTo(29), HALFWAY),
+            [-11.23],
+        );
+    });
+});
+
+// @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
 describe('the rest at its edges', () => {
     const backAt = async (t, back, { endedAt: end = new Date(back.getTime() - HOUR) } = {}) =>
         firstInvoiceOf(t, await aChargedTenant(), { endedAt: end, back });
@@ -643,7 +673,8 @@ describe('a journal the application feeds itself is derived by the same rule', (
 // @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
 // @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
 describe('an upgrade into a year sets off the rest of the month at what it cost, as its preview said', () => {
-    test('a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50', async (t) => {
+    /** November on STANDARD at 49 with the code, charged on the 1st. */
+    async function aNovemberWithTheCode(t) {
         const tenant = await aTenant(t, { addOns: [], charged: false });
         await tenant.account.contract({
             effectiveFrom: NOVEMBER,
@@ -653,7 +684,18 @@ describe('an upgrade into a year sets off the rest of the month at what it cost,
             ],
         });
         await tenant.account.charge(NOVEMBER);
-        t.mock.timers.setTime(utc('2026-11-16').getTime());
+        return tenant;
+    }
+
+    /** The year the upgrade charged: the plan's last change written. */
+    const yearCharged = (tenant) =>
+        tenant.account.ledger.rows
+            .filter((row) => row.source === 'plan' && row.origin === 'planChange')
+            .at(-1);
+
+    test('a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50', async (t) => {
+        const tenant = await aNovemberWithTheCode(t);
+        t.mock.timers.setTime(CHANGE.getTime());
 
         const shown = await tenant.preview('BUSINESS', 'YEARLY');
         await tenant.change('BUSINESS', 'YEARLY');
@@ -661,10 +703,37 @@ describe('an upgrade into a year sets off the rest of the month at what it cost,
         // Fifteen of thirty days of the 39.20 November cost.
         assert.equal(shown.proration.remainderNet, 19.6);
         assert.equal(shown.proration.prorataDeltaNet, 970.4, '990 − 19.60');
-        const charged = tenant.account.ledger.rows.find(
-            (row) => row.source === 'plan' && row.origin === 'planChange',
-        );
-        assert.equal(charged.amountNet, shown.proration.prorataDeltaNet);
+        assert.equal(yearCharged(tenant).amountNet, shown.proration.prorataDeltaNet);
+    });
+
+    test('the month’s invoice cancelled to 29, the code with it: half of the 23.20 is set off, in the preview and the account', async (t) => {
+        const tenant = await aNovemberWithTheCode(t);
+        await cancelledOwing(tenant.account.ledger, NOVEMBER, 29);
+        t.mock.timers.setTime(CHANGE.getTime());
+
+        const shown = await tenant.preview('BUSINESS', 'YEARLY');
+        await tenant.change('BUSINESS', 'YEARLY');
+
+        // 29 less the code shrunk with it, 9.80 × 29/49 = 5.80; fifteen of thirty days.
+        assert.equal(shown.proration.remainderNet, 11.6);
+        assert.equal(shown.proration.prorataDeltaNet, 978.4, '990 − 11.60');
+        assert.equal(yearCharged(tenant).amountNet, 978.4);
+    });
+
+    test('a change inside the month whose invoice was cancelled: its rest is set off less its correction, once', async (t) => {
+        const tenant = await aTenant(t, { addOns: [] });
+        // On the 16th, to STANDARD PLUS in the same rhythm: 1 × 15/30.
+        await tenant.change('STANDARD_PLUS');
+        await cancelledOwing(tenant.account.ledger, CHANGE, 0);
+        t.mock.timers.setTime(utc('2026-11-21').getTime());
+
+        const shown = await tenant.preview('BUSINESS', 'YEARLY');
+        await tenant.change('BUSINESS', 'YEARLY');
+
+        // Ten of thirty days of the 49 (16.33); the 0.50 the change added
+        // (0.33 of it left) is taken back whole by the cancellation (−0.33).
+        assert.equal(shown.proration.remainderNet, 16.33);
+        assert.equal(yearCharged(tenant).amountNet, 973.67, '990 − 16.33');
     });
 
     test('a month at its full price: 24.50 of it, in the preview and the account alike', async (t) => {

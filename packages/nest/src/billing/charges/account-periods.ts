@@ -107,9 +107,20 @@ export function bookingPeriods(
 }
 
 /**
+ * Whether `entry` is one `period` was charged, changed or discounted by. A
+ * correction is not: it moves the entry it names, and `correctionsOf` counts it
+ * with that entry. A discount's correction carries the discount's contract
+ * line, so read by its line it would pass for the discount itself.
+ */
+function chargedIn(entry: Entry, period: ChargePeriod): boolean {
+    return entry.correction === null && belongsTo(entry, period);
+}
+
+/**
  * The entries of a period other than a withdrawal's: its charge, what a change
  * inside it added up to its end, and the discounts it carried — a held add-on
- * price on its booking, every other discount on the plan.
+ * price on its booking, every other discount on the plan. As charged: what a
+ * cancellation took back of any of them is `correctionsOf` them.
  */
 export function othersOf(
     period: LinePeriod,
@@ -118,7 +129,7 @@ export function othersOf(
 ): Entry[] {
     const { source, sourceRef } = period.charge;
     return entries.filter((entry) => {
-        if (!belongsTo(entry, period)) return false;
+        if (!chargedIn(entry, period)) return false;
         if (entry.source === source && entry.sourceRef === sourceRef) {
             // The period's own charge, and what a change inside it added up to
             // its end; never a period of its own, nor a credit.
@@ -154,7 +165,10 @@ function idOf(entry: Entry): string | null {
     return 'id' in entry && typeof entry.id === 'string' ? entry.id : null;
 }
 
-/** The reductions of withdrawals in a period of its line: written, or derived in this run. */
+/**
+ * The reductions of withdrawals in a period of its line: written, or derived in
+ * this run. As charged, like `othersOf`.
+ */
 export function withdrawalReductionsIn(
     period: LinePeriod,
     entries: readonly Entry[],
@@ -162,7 +176,7 @@ export function withdrawalReductionsIn(
 ): Entry[] {
     const { source, sourceRef } = period.charge;
     return entries.filter((entry) => {
-        if (entry.source !== 'discount' || !belongsTo(entry, period)) return false;
+        if (entry.source !== 'discount' || !chargedIn(entry, period)) return false;
         const line = discountLineOf(entry, input);
         const reduction = line ? withdrawalReductionOf(line) : null;
         if (!reduction) return false;
@@ -188,7 +202,12 @@ function discountLineOf(entry: Entry, input: ChargeDerivationInput): ContractLin
     return null;
 }
 
-/** What a period costs after its other discounts, in cents. */
+/**
+ * What a period costs after its other discounts, in cents, as they were
+ * charged. A cancellation shrinks a withdrawal's reduction on the invoice in
+ * the share it shrinks the period (`lineCorrectionsOf`), so what it took back
+ * does not move the reduction's bound as well.
+ */
 export function netOfOthers(
     period: LinePeriod,
     entries: readonly Entry[],

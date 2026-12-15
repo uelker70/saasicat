@@ -8,6 +8,7 @@ import {
     assertCorrectionsFitTheirCharges,
     correctedChargeIdsOf,
     invoiceGroupsOf,
+    lineCorrectionsOf,
     subscriberChargeColumns,
     toCents,
 } from '@saasicat/core';
@@ -31,6 +32,8 @@ export const PARTIES = {
 };
 
 export const utc = (iso) => new Date(`${iso}T00:00:00.000Z`);
+
+const HOUR = 3_600_000;
 
 /** The add-on the account books: 10 a month. */
 export const ARCHIVE = () => line('bundle', 'ARCHIVE', 10, { sourceVersionId: 'bv-archive' });
@@ -110,6 +113,34 @@ export function heldToTheStoresRules(charges, rows) {
         charges,
         rows.filter((row) => named.includes(row.id)),
     );
+}
+
+/**
+ * Cancels the invoice that holds the charges of `ledger` from `start`, the
+ * plan's charge owed at `owed`, as the operator's cancellation writes it
+ * (`lineCorrectionsOf`): every discount on the invoice shrinks with what it
+ * reduced. The counter-entries are booked eight hours after `start`.
+ */
+export async function cancelledOwing(ledger, start, owed) {
+    const charged = ledger.rows.filter((row) => row.periodStart.getTime() === start.getTime());
+    const invoice = {
+        id: 'cancelled-invoice',
+        number: 'RE-CANCELLED',
+        lines: charged.map((row, index) => ({
+            position: index + 1,
+            chargeId: row.id,
+            origin: row.origin,
+            source: row.source,
+        })),
+    };
+    const plan = invoice.lines.find((one) => one.source === 'plan');
+    const { counterEntries } = lineCorrectionsOf(invoice, [{ position: plan.position, owed }], {
+        journal: ledger.rows,
+        reduces: () => ({ source: 'plan' }),
+        reason: 'Not owed in full',
+        bookedAt: new Date(start.getTime() + 8 * HOUR),
+    });
+    await ledger.recordCharges(counterEntries);
 }
 
 /**

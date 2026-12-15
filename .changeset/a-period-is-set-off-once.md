@@ -26,7 +26,14 @@ runs — is charged its price less the unused rest of that period
   was withdrawn had credited already. A cancellation now reduces the rest, and
   a rest credited once is not set off again. The credit of an end at once
   takes its rest the same way, so it no longer credits what a cancelled
-  invoice took back.
+  invoice took back. Where the cancelled invoice carried a discount, its
+  correction is counted once: a return to a month at 49 with 9.80 off,
+  cancelled in full, set off 9.80 of it and now sets off nothing.
+
+A reduction while a feature is withdrawn no longer grows after a cancellation
+(`SC-PRIC-073`). Where the invoice of a period it reduced was cancelled with
+another discount on it, the next run credited the reduction again by what the
+cancellation took back of that discount, and took the period below nothing.
 
 Charges already written stay as they are; the journal is append-only, and the
 periods after them are charged by the rule above. `computeNewPeriodCharge`
