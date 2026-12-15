@@ -12,7 +12,8 @@
 //
 // The same rest is what a plan period opened inside one already charged sets
 // off — an upgrade into a longer rhythm, or a return while the period ran —
-// once, and less whatever of it was credited already (`SC-PRIC-116`).
+// once, and less whatever of it was credited already (`period-set-off.ts`,
+// `SC-PRIC-116`).
 
 import type {
     ContractLineItemRecord,
@@ -22,11 +23,9 @@ import type {
 import { prorate } from '@saasicat/core';
 
 import {
-    belongsTo,
     bookingPeriods,
     cents,
     correctionsOf,
-    endOfPlanPeriod,
     laterOf,
     othersOf,
     planPeriods,
@@ -128,7 +127,7 @@ export function unusedRestCredits(
     for (const { periods, ending } of lines) {
         if (!ending) continue;
         for (const period of periodsCutShort(periods, ending.at)) {
-            const credit = restOf(period, ending.at, entries, input);
+            const credit = unusedRestOf(period, ending.at, entries, input);
             if (credit > 0) credits.push(...creditEntry(input, period, ending, credit));
         }
     }
@@ -148,51 +147,8 @@ function periodsCutShort(periods: readonly LinePeriod[], at: Date): LinePeriod[]
     return holding ? [holding, ...after] : after;
 }
 
-/**
- * The whole plan period a plan period opened at `at` opens inside, and what
- * it sets off of it, in cents: its unused rest from `at` (`restToSetOff`).
- * Null where the new period follows on from the account instead.
- */
-export function setOffOfAPeriodOpenedAt(
-    input: ChargeDerivationInput,
-    entries: readonly AccountEntry[],
-    at: Date,
-): { replaced: LinePeriod; restCents: number } | null {
-    const periods = planPeriods(input, entries, new Set());
-    const replaced = periods.find(
-        (period) => period.start < at && at < endOfPlanPeriod(period, periods),
-    );
-    if (!replaced) return null;
-    return { replaced, restCents: restToSetOff(replaced, at, entries, input) };
-}
-
-/**
- * What a period opened inside `period` at `at` sets off of it, in cents: the
- * unused rest an end at `at` would credit, less what was credited of the
- * period already — an end at once while a feature was withdrawn gave back
- * the rest from that end. Never below nothing.
- */
-function restToSetOff(
-    period: LinePeriod,
-    at: Date,
-    entries: readonly AccountEntry[],
-    input: ChargeDerivationInput,
-): number {
-    const { source, sourceRef } = period.charge;
-    const credited = entries
-        .filter(
-            (entry) =>
-                entry.origin === 'credit' &&
-                entry.source === source &&
-                entry.sourceRef === sourceRef &&
-                belongsTo(entry, period),
-        )
-        .reduce((sum, entry) => sum - cents(entry.amountNet), 0);
-    return Math.max(0, restOf(period, at, entries, input) - credited);
-}
-
 /** The unused rest of `period` from `at`, in cents, never more than the period still costs. */
-function restOf(
+export function unusedRestOf(
     period: LinePeriod,
     at: Date,
     entries: readonly AccountEntry[],

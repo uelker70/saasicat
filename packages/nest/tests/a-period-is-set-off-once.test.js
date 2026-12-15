@@ -29,6 +29,7 @@ import {
     discountLine,
     invoiceAt,
     line,
+    planReductionLine,
     utc,
 } from './helpers/charge-journal.js';
 import { partiesNamed } from './helpers/contract-parties.js';
@@ -749,5 +750,215 @@ describe('an upgrade into a year sets off the rest of the month at what it cost,
         );
         assert.equal(charged.amountNet, 965.5);
         assert.equal(shown.proration.prorataDeltaNet, 965.5);
+    });
+});
+
+/** STANDARD at 49 granting EXPORT, which the withdrawal `fw-1` takes away. */
+const STANDARD_WITH_EXPORT = (overrides = {}) =>
+    line('plan', 'STANDARD', 49, {
+        sourceVersionId: 'pv-standard',
+        featuresSnapshot: ['EXPORT'],
+        ...overrides,
+    });
+
+/** The withdrawal `fw-1` of EXPORT from `effectiveFrom`, never lifted. */
+const exportWithdrawnFrom = (effectiveFrom) => ({
+    id: 'fw-1',
+    featureKey: 'EXPORT',
+    effectiveFrom,
+    liftedFrom: null,
+});
+
+const totalOf = (rows) => rows.reduce((sum, row) => sum + Math.round(row.amountNet * 100), 0) / 100;
+
+// @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+describe('a month a withdrawal reduced sets off its rest as the change leaves it', () => {
+    test('April reduced in full, a year at 490 from 16 April: 465.50 and the 24.50 of the reduction the change gives back, 490 in all', async () => {
+        const account = anAccount({
+            subscription: {
+                startedAt: utc('2026-04-01'),
+                currentPeriodStart: utc('2026-04-01'),
+                currentPeriodEnd: utc('2026-05-01'),
+            },
+        });
+        account.toldOfWithdrawal(exportWithdrawnFrom(utc('2026-04-01')));
+        await account.contract({
+            effectiveFrom: utc('2026-04-01'),
+            lineItems: [STANDARD_WITH_EXPORT(), planReductionLine(49)],
+        });
+        await account.charge(utc('2026-04-01'));
+
+        await account.supersede(utc('2026-04-16'));
+        await account.contract({
+            effectiveFrom: utc('2026-04-16'),
+            lineItems: [STANDARD_WITH_EXPORT({ priceNet: 490, billingCycle: 'yearly' })],
+        });
+        account.subscription.billingCycle = 'YEARLY';
+        account.roll(utc('2026-04-16'), utc('2027-04-16'));
+        await account.charge(utc('2026-04-16'));
+
+        // The reduction ends where the year opens and gives back its fifteen
+        // days; the rest of April is set off at the 49 those days cost again.
+        assert.deepEqual(account.entries().slice(-2), [
+            ['2026-04-16', 'discount', 'reductionTakenBack', 24.5],
+            ['2026-04-16', 'plan', 'planChange', 465.5],
+        ]);
+        assert.equal(totalOf(account.ledger.rows), 490, 'April without the feature costs nothing');
+    });
+});
+
+// @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+// @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
+describe('an upgrade into a year sets off a month a withdrawal reduced as it quotes it', () => {
+    /**
+     * November on STANDARD at 49 granting EXPORT, with the reduction of 49 a
+     * month the withdrawal from `from` wrote, charged on the 1st. With
+     * `toldLater` the withdrawal is announced after November was charged, and
+     * the account is brought up to date on `runAt`, where given.
+     */
+    async function aNovemberReduced(t, { from, toldLater = false, runAt = null, code = false }) {
+        const tenant = await aTenant(t, { addOns: [], charged: false });
+        const told = () => tenant.account.toldOfWithdrawal(exportWithdrawnFrom(from));
+        if (!toldLater) told();
+        await tenant.account.contract({
+            effectiveFrom: NOVEMBER,
+            lineItems: [
+                STANDARD_WITH_EXPORT(),
+                ...(code ? [WELCOME()] : []),
+                planReductionLine(49),
+            ],
+        });
+        await tenant.account.charge(NOVEMBER);
+        if (toldLater) told();
+        if (runAt) await tenant.account.charge(runAt);
+        t.mock.timers.setTime(CHANGE.getTime());
+        return tenant;
+    }
+
+    /** What the upgrade to BUSINESS for a year quoted, what it charged, and November and the year in all. */
+    async function upgraded(tenant) {
+        const shown = await tenant.preview('BUSINESS', 'YEARLY');
+        await tenant.change('BUSINESS', 'YEARLY');
+        const rows = tenant.account.ledger.rows;
+        return {
+            quoted: [shown.proration.remainderNet, shown.proration.prorataDeltaNet],
+            charged: rows.find((row) => row.source === 'plan' && row.origin === 'planChange')
+                .amountNet,
+            takenBack: rows
+                .filter((row) => row.origin === 'reductionTakenBack')
+                .map((row) => row.amountNet),
+            total: totalOf(rows),
+        };
+    }
+
+    // Fifteen of November's thirty days are left on the 16th: 24.50 of 49.
+    // Whatever the reduction took off them comes back with the change, so the
+    // rest set off is the same 24.50 however much of the month it reduced.
+    const cases = [
+        {
+            name: 'reduced in full: November costs nothing, the year 990',
+            world: { from: NOVEMBER },
+            total: 990,
+        },
+        {
+            name: 'reduced from the 10th, with the charge: the six days without the feature stay reduced, 9.80',
+            world: { from: utc('2026-11-10') },
+            total: 1004.7,
+        },
+        {
+            name: 'reduced from the 10th, credited by a run before the change',
+            world: { from: utc('2026-11-10'), toldLater: true, runAt: utc('2026-11-12') },
+            total: 1004.7,
+        },
+        {
+            name: 'reduced from the 10th and credited by no run yet: the change credits it first',
+            world: { from: utc('2026-11-10'), toldLater: true },
+            total: 1004.7,
+        },
+    ];
+    for (const { name, world, total } of cases) {
+        test(`${name}: 24.50 set off, in the preview and the account`, async (t) => {
+            const done = await upgraded(await aNovemberReduced(t, world));
+
+            assert.deepEqual(done.quoted, [24.5, 965.5]);
+            assert.equal(done.charged, 965.5);
+            assert.deepEqual(done.takenBack, [24.5]);
+            assert.equal(done.total, total);
+        });
+    }
+
+    test('with the code that took 9.80 off: 19.60 set off, as without the withdrawal', async (t) => {
+        const done = await upgraded(await aNovemberReduced(t, { from: NOVEMBER, code: true }));
+
+        // The reduction took the 39.20 the code left; it gives back 19.60.
+        assert.deepEqual(done.quoted, [19.6, 970.4]);
+        assert.equal(done.charged, 970.4);
+        assert.deepEqual(done.takenBack, [19.6]);
+    });
+});
+
+// @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+describe('a return sets off a month a withdrawal reduced as the return leaves it', () => {
+    /**
+     * October on STANDARD at 49 granting EXPORT, with the reduction of 49 a
+     * month the withdrawal from `from` wrote, ended by the operator on 12
+     * October and back on the 15th at 59. With `toldLater` the withdrawal is
+     * announced after October was charged, and the account is brought up to
+     * date on `runAt`, where given. Answers the return's invoice and the
+     * account in all.
+     */
+    async function backAfterAReducedOctober(t, { from, toldLater = false, runAt = null }) {
+        const world = await aChargedTenant({
+            lines: [{ ...STANDARD_AT_49(), featuresSnapshot: ['EXPORT'] }, planReductionLine(49)],
+            charged: false,
+        });
+        const told = () => {
+            world.withdrawals.push(exportWithdrawnFrom(from));
+            world.told.push({
+                kind: 'feature-withdrawn',
+                subject: 'fw-1',
+                subscriptionId: SUBSCRIPTION,
+                delivery: null,
+                content: { withdrawalId: 'fw-1' },
+            });
+        };
+        if (!toldLater) told();
+        await world.journal.recordDueCharges(TENANT, new Date(OCT_1.getTime() + HOUR));
+        if (toldLater) told();
+        if (runAt) await world.journal.recordDueCharges(TENANT, runAt);
+        await endedAtOnce(world, new Date('2026-10-12T08:00:00.000Z'));
+        const { invoice } = await comesBack(t, world, new Date('2026-10-15T08:00:00.000Z'));
+        return { invoice: invoice.totalNet, total: totalOf(world.ledger.rows) };
+    }
+
+    // From 15 October 17 of 31 days are left: 49 × 17/31 = 26.87, taken back
+    // of the reduction and set off of the return's 59.
+    test('reduced in full: the return costs 32.13, and October with it 59 in all', async (t) => {
+        assert.deepEqual(
+            await backAfterAReducedOctober(t, { from: new Date('2026-09-01T00:00:00.000Z') }),
+            { invoice: 32.13, total: 59 },
+        );
+    });
+
+    test('reduced from 10 October, credited before the end: 32.13, the five days without the feature stay reduced', async (t) => {
+        assert.deepEqual(
+            await backAfterAReducedOctober(t, {
+                from: new Date('2026-10-09T22:00:00.000Z'),
+                toldLater: true,
+                runAt: new Date('2026-10-10T08:00:00.000Z'),
+            }),
+            // 49 − 49 × 5/31 for the days without it, and the 59 less 26.87.
+            { invoice: 32.13, total: 73.23 },
+        );
+    });
+
+    test('reduced from 10 October and credited by no run before the return: it credits it first, and costs 32.13', async (t) => {
+        assert.deepEqual(
+            await backAfterAReducedOctober(t, {
+                from: new Date('2026-10-09T22:00:00.000Z'),
+                toldLater: true,
+            }),
+            { invoice: 32.13, total: 73.23 },
+        );
     });
 });

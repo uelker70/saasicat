@@ -46,10 +46,17 @@ export function belongsTo(entry: Entry, period: ChargePeriod): boolean {
  * a longer rhythm, or a return while it still ran — which replaced the rest of
  * it, or else at its own end. Nothing opened after that replaces it again, and
  * the periods after the change run on from the one the change opened.
+ * `opensAt` is the start of a period about to open that `periods` does not
+ * hold yet, counted as one of them.
  */
-export function endOfPlanPeriod(period: ChargePeriod, periods: readonly ChargePeriod[]): Date {
-    return periods.reduce(
-        (end, other) => (other.start > period.start && other.start < end ? other.start : end),
+export function endOfPlanPeriod(
+    period: ChargePeriod,
+    periods: readonly ChargePeriod[],
+    opensAt: Date | null = null,
+): Date {
+    const starts = periods.map((other) => other.start);
+    return [...starts, ...(opensAt ? [opensAt] : [])].reduce(
+        (end, start) => (start > period.start && start < end ? start : end),
         period.end,
     );
 }

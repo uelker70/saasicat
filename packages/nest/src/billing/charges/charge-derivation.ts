@@ -37,7 +37,8 @@ import {
     sameInstant,
     type AccountEntry,
 } from './charge-entries.js';
-import { setOffOfAPeriodOpenedAt, type EndedAt } from './unused-rest-credits.js';
+import { setOffOfAPeriodOpenedAt } from './period-set-off.js';
+import type { EndedAt } from './unused-rest-credits.js';
 import { deriveWithdrawalCharges } from './withdrawal-charges.js';
 
 /** A billing period, start inclusive, end exclusive. */

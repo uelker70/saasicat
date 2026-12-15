@@ -42,7 +42,8 @@ import {
 } from './charge-derivation.js';
 import { entryKeyOf } from './charge-entries.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './subscriber-charge.tokens.js';
-import { setOffOfAPeriodOpenedAt, type EndedAt } from './unused-rest-credits.js';
+import { setOffOfAPeriodOpenedAt } from './period-set-off.js';
+import type { EndedAt } from './unused-rest-credits.js';
 import {
     coveredAddOnEndOf,
     coveredAddOnLineOf,

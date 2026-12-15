@@ -21,7 +21,11 @@ runs — is charged its price less the unused rest of that period
   970.40, where it was 965.50. The preview of the change asks the journal for
   the rest, so it quotes the same figure (`SC-PRIC-117`). Its
   `proration.remainderNet` is that rest, so it is no longer `currentPriceNet`
-  prorated over `daysRemainingInPeriod`.
+  prorated over `daysRemainingInPeriod`. A reduction for a withdrawn feature
+  ends where the new period opens and gives back what it took off the days
+  after, so those days are set off at what they cost without it: a month at
+  49 reduced in full and upgraded on its 16th day into a year at 490 sets off
+  24.50 and costs 465.50, 490 with the month.
 - It was set off even where nothing of it was owed: a month whose invoice was
   cancelled, in whole or in part, or whose rest an end at once while a feature
   was withdrawn had credited already. A cancellation now reduces the rest, and

@@ -13,7 +13,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { anAccount, cancelledOwing, line, utc } from './helpers/charge-journal.js';
+import {
+    anAccount,
+    cancelledOwing,
+    line,
+    planReductionLine,
+    utc,
+} from './helpers/charge-journal.js';
 
 const plan = (priceNet = 49, overrides = {}) =>
     line('plan', 'STANDARD', priceNet, {
@@ -23,21 +29,7 @@ const plan = (priceNet = 49, overrides = {}) =>
     });
 
 /** The reduction line the announcement adds for the plan. */
-const planReduction = (amountNet = 10, overrides = {}) =>
-    line('discount', 'feature-withdrawal:fw-1', -amountNet, {
-        metadata: {
-            generated: true,
-            source: 'feature-withdrawal',
-            reduction: {
-                withdrawalId: 'fw-1',
-                line: 'plan',
-                key: 'STANDARD',
-                subscriptionBundleId: null,
-                amountNet,
-            },
-        },
-        ...overrides,
-    });
+const planReduction = (amountNet = 10, overrides = {}) => planReductionLine(amountNet, overrides);
 
 /** The reduction line the announcement adds for one booking of an add-on. */
 const bookingReduction = (subscriptionBundleId, amountNet) =>

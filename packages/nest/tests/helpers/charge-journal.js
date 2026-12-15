@@ -78,6 +78,27 @@ export function invoiceAt(account, contract, at) {
     };
 }
 
+/**
+ * The reduction line the announcement of withdrawal `fw-1` adds for the plan
+ * `STANDARD`: `amountNet` off a month for the days without the feature.
+ */
+export function planReductionLine(amountNet, overrides = {}) {
+    return line('discount', 'feature-withdrawal:fw-1', -amountNet, {
+        metadata: {
+            generated: true,
+            source: 'feature-withdrawal',
+            reduction: {
+                withdrawalId: 'fw-1',
+                line: 'plan',
+                key: 'STANDARD',
+                subscriptionBundleId: null,
+                amountNet,
+            },
+        },
+        ...overrides,
+    });
+}
+
 /** The discount line an offer concludes with, carrying what it was built from. */
 export function discountLine(discountNet, { promoCode = null, promotions = [] } = {}) {
     return line(

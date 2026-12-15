@@ -1057,6 +1057,18 @@ _Tested by:_
         - a change inside the month whose invoice was cancelled: its rest is set off less its
           correction, once
         - a month at its full price: 24.50 of it, in the preview and the account alike
+    - a month a withdrawal reduced sets off its rest as the change leaves it
+        - April reduced in full, a year at 490 from 16 April: 465.50 and the 24.50 of the reduction
+          the change gives back, 490 in all
+    - an upgrade into a year sets off a month a withdrawal reduced as it quotes it
+        - ${name}: 24.50 set off, in the preview and the account
+        - with the code that took 9.80 off: 19.60 set off, as without the withdrawal
+    - a return sets off a month a withdrawal reduced as the return leaves it
+        - reduced in full: the return costs 32.13, and October with it 59 in all
+        - reduced from 10 October, credited before the end: 32.13, the five days without the feature
+          stay reduced
+        - reduced from 10 October and credited by no run before the return: it credits it first, and
+          costs 32.13
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - a discount and a plan change
         - into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost
@@ -1091,6 +1103,9 @@ _Tested by:_
         - a change inside the month whose invoice was cancelled: its rest is set off less its
           correction, once
         - a month at its full price: 24.50 of it, in the preview and the account alike
+    - an upgrade into a year sets off a month a withdrawal reduced as it quotes it
+        - ${name}: 24.50 set off, in the preview and the account
+        - with the code that took 9.80 off: 19.60 set off, as without the withdrawal
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - an immediate upgrade in the same rhythm is charged the difference for the rest of the period
         - Standard 49 to Pro 99 on day 15 of 30 costs 25.00 now, and the next renewal 99

@@ -8,10 +8,11 @@
 // one entry whenever what is known changes. Charged together with its period,
 // the reduction is part of that charge. A period charged before the
 // withdrawal takes effect is credited from its date (`credit`). Where the days
-// shrink — the feature came back, or the line ended at once, or the period was
-// replaced by one in a longer rhythm — what was reduced for the days after is
-// taken back (`reductionTakenBack`). A reduction never takes a period below
-// nothing: it is held to what the period costs after its other discounts.
+// shrink — the feature came back, or the line ended at once, or a change
+// opened a plan period of its own inside the period — what was reduced for the
+// days after is taken back (`reductionTakenBack`). A reduction never takes a
+// period below nothing: it is held to what the period costs after its other
+// discounts.
 //
 // What ends with its unused rest credited — at once, or because something now
 // holds a booking whole — is credited by `unused-rest-credits.ts`, and the
@@ -86,8 +87,39 @@ export function deriveWithdrawalCharges(
     const fresh = due.filter((entry) => !written.has(entryKeyOf(entry)));
     const entries: Entry[] = [...input.written, ...fresh];
     const dueSet = new Set<Entry>(fresh);
+    const charges = reductionMoves(input, entries, dueSet, null);
+    charges.push(...unusedRestCredits(input, [...entries, ...charges], dueSet));
+    return charges;
+}
+
+/**
+ * What the reductions move once a plan period of its own opens at `at` inside
+ * the one that holds it, before the account holds the new period: that one's
+ * reductions end there and take back what they took off the days after
+ * (`replacedAt`), as the derivation that charges the new period writes them.
+ * Read by what the new period sets off of the old one (`period-set-off.ts`).
+ */
+export function reductionMovesWhereAPeriodOpens(
+    input: ChargeDerivationInput,
+    entries: readonly Entry[],
+    at: Date,
+): NewSubscriberCharge[] {
+    return reductionMoves({ ...input, now: laterOf(input.now, at) }, entries, new Set(), at);
+}
+
+/**
+ * The entries that bring every reduction to what it takes off its period:
+ * written, or due in `dueSet`, with a plan period about to open at `opensAt`
+ * counted as though the account held it.
+ */
+function reductionMoves(
+    input: ChargeDerivationInput,
+    entries: readonly Entry[],
+    dueSet: ReadonlySet<Entry>,
+    opensAt: Date | null,
+): NewSubscriberCharge[] {
     const charges: NewSubscriberCharge[] = [];
-    const slices = reductionSlices(input, entries, dueSet);
+    const slices = reductionSlices(input, entries, dueSet, opensAt);
     // The moments a reduction of a period stops: where another reduction of
     // the same period grows after it was credited — the days the first gave
     // back are the second's again — the growth is booked at the moment that
@@ -145,7 +177,6 @@ export function deriveWithdrawalCharges(
         const growth = Math.max(difference, -room);
         if (growth < 0) move(slice, growth);
     }
-    charges.push(...unusedRestCredits(input, [...entries, ...charges], dueSet));
     return charges;
 }
 
@@ -166,6 +197,7 @@ function reductionSlices(
     input: ChargeDerivationInput,
     entries: readonly Entry[],
     dueSet: ReadonlySet<Entry>,
+    opensAt: Date | null,
 ): ReductionSlice[] {
     const withdrawals = new Map((input.withdrawals ?? []).map((one) => [one.id, one]));
     const slices: ReductionSlice[] = [];
@@ -183,7 +215,7 @@ function reductionSlices(
             const until = earliestOf(
                 withdrawal.liftedFrom,
                 ending?.at ?? null,
-                replacedAt(period, periods, reduction),
+                replacedAt(period, periods, reduction, opensAt),
             );
             const from = laterOf(period.start, withdrawal.effectiveFrom);
             const to = until && until < period.end ? until : period.end;
@@ -299,15 +331,17 @@ function grantsByItsSnapshot(line: ContractLineItemRecord, featureKey: string): 
 
 /**
  * The moment a plan period stopped being the subscription's own
- * (`endOfPlanPeriod`): a change opened a period of its own inside it and set
- * off what is left of this one — so this one's reduction ends there too.
+ * (`endOfPlanPeriod`): a change opened a period of its own inside it — or is
+ * about to, at `opensAt` — and set off what is left of this one, so this one's
+ * reduction ends there too.
  */
 function replacedAt(
     period: LinePeriod,
     periods: readonly LinePeriod[],
     reduction: ReductionLine,
+    opensAt: Date | null,
 ): Date | null {
     if (reduction.mark.subscriptionBundleId !== null) return null;
-    const end = endOfPlanPeriod(period, periods);
+    const end = endOfPlanPeriod(period, periods, opensAt);
     return end < period.end ? end : null;
 }
