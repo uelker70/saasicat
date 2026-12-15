@@ -805,8 +805,308 @@ describe('a period whose invoice was cancelled', () => {
         );
 
         // The 49, the 9.80 and the 39.20 each move to nothing: April stands at nothing.
-        await cancelledOwing(account.ledger, utc('2026-04-01'), 0);
+        await cancelledOwing(account.ledger, utc('2026-04-01'), 0, {
+            contracts: account.contracts,
+        });
 
         assert.deepEqual(await account.charge(utc('2026-04-10')), []);
+    });
+});
+
+/**
+ * April on `STANDARD` at 49, charged on its first day, with the reduction of
+ * `by` a month for the withdrawal from `from`. With `toldLater` the withdrawal
+ * is announced after April was charged, so the run on its date credits it.
+ */
+async function anApril({ by, from = utc('2026-04-01'), toldLater = false }) {
+    const account = anAccount({
+        subscription: {
+            startedAt: utc('2026-04-01'),
+            currentPeriodStart: utc('2026-04-01'),
+            currentPeriodEnd: utc('2026-05-01'),
+        },
+    });
+    const withdrawn = withdrawal({ effectiveFrom: from });
+    const tell = () => account.toldOfWithdrawal(withdrawn);
+    if (!toldLater) tell();
+    await account.contract({
+        effectiveFrom: utc('2026-04-01'),
+        lineItems: [plan(), planReduction(by)],
+    });
+    await account.charge(utc('2026-04-01'));
+    return { account, tell, withdrawn };
+}
+
+/** Cancels April's invoice, its 49 owed at `owed`, as the operator's cancellation writes it. */
+const aprilCancelledTo = (account, owed) =>
+    cancelledOwing(account.ledger, utc('2026-04-01'), owed, { contracts: account.contracts });
+
+/** The cancellation's counter-entries, as `[source, amount]`. */
+const correctionsIn = (account) =>
+    account.ledger.rows
+        .filter((row) => row.origin === 'correction')
+        .map((row) => [row.source, row.amountNet]);
+
+const aprilAsks = (account) =>
+    account.ledger.rows.reduce((sum, row) => sum + Math.round(row.amountNet * 100), 0) / 100;
+
+// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+describe('a reduction on an invoice cancelled in part keeps the amount named for its days', () => {
+    test('reduced by 10 and owed at 29: the 10 stays, April asks 19, and no run moves it', async () => {
+        const { account } = await anApril({ by: 10 });
+        await aprilCancelledTo(account, 29);
+
+        assert.deepEqual(correctionsIn(account), [['plan', -20]]);
+        assert.equal(aprilAsks(account), 19);
+        assert.deepEqual(await account.charge(utc('2026-04-20')), []);
+    });
+
+    test('reduced by 10 and owed at nothing: the reduction falls to nothing with it', async () => {
+        const { account } = await anApril({ by: 10 });
+        await aprilCancelledTo(account, 0);
+
+        assert.deepEqual(correctionsIn(account), [
+            ['plan', -49],
+            ['discount', 10],
+        ]);
+        assert.equal(aprilAsks(account), 0);
+        assert.deepEqual(await account.charge(utc('2026-04-20')), []);
+    });
+
+    test('reduced by 49 and owed at 29: the reduction falls to the 29 left, never below nothing', async () => {
+        const { account } = await anApril({ by: 49 });
+        await aprilCancelledTo(account, 29);
+
+        assert.deepEqual(correctionsIn(account), [
+            ['plan', -20],
+            ['discount', 20],
+        ]);
+        assert.equal(aprilAsks(account), 0);
+        assert.deepEqual(await account.charge(utc('2026-04-20')), []);
+    });
+});
+
+// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+describe('a period cancelled in part before its reduction is credited', () => {
+    // From 16 April, 15 of April's 30 days are without the feature.
+    const cases = [
+        {
+            name: 'owed at 29, reduced by 10: the 5 named for the days, 24 in all',
+            by: 10,
+            owed: 29,
+            credited: [-5],
+            total: 24,
+        },
+        {
+            name: 'owed at 29, reduced by 49: no more than the 14.50 the days cost at 29',
+            by: 49,
+            owed: 29,
+            credited: [-14.5],
+            total: 14.5,
+        },
+        {
+            name: 'owed at nothing: nothing is credited',
+            by: 10,
+            owed: 0,
+            credited: [],
+            total: 0,
+        },
+    ];
+    for (const { name, by, owed, credited, total } of cases) {
+        test(name, async () => {
+            const { account, tell } = await anApril({
+                by,
+                from: utc('2026-04-16'),
+                toldLater: true,
+            });
+            await aprilCancelledTo(account, owed);
+            tell();
+
+            const written = await account.charge(utc('2026-04-16'));
+
+            assert.deepEqual(
+                written.map((entry) => entry.amountNet),
+                credited,
+            );
+            assert.equal(aprilAsks(account), total);
+        });
+    }
+});
+
+// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+describe('a reduction credited on an invoice of its own, after the period’s invoice is cancelled', () => {
+    /** April charged at 49, the reduction of 10 from the 16th credited by the run on that day: −5. */
+    async function creditedOnItsOwn() {
+        const { account, tell } = await anApril({
+            by: 10,
+            from: utc('2026-04-16'),
+            toldLater: true,
+        });
+        tell();
+        await account.charge(utc('2026-04-16'));
+        return account;
+    }
+
+    test('owed at nothing: the next run takes the 5 back, and April asks nothing', async () => {
+        const account = await creditedOnItsOwn();
+        await aprilCancelledTo(account, 0);
+        assert.equal(aprilAsks(account), -5, 'the cancellation reaches only its own invoice');
+
+        const written = await account.charge(utc('2026-04-20'));
+
+        assert.deepEqual(
+            written.map((entry) => [entry.origin, entry.amountNet]),
+            [['reductionTakenBack', 5]],
+        );
+        assert.equal(aprilAsks(account), 0);
+        assert.deepEqual(await account.charge(utc('2026-05-10')), [], 'once');
+    });
+
+    test('owed at 29: the 5 stays, 24 in all', async () => {
+        const account = await creditedOnItsOwn();
+        await aprilCancelledTo(account, 29);
+
+        assert.deepEqual(await account.charge(utc('2026-04-20')), []);
+        assert.equal(aprilAsks(account), 24);
+    });
+
+    test('owed at 8: the days cost 4 of it, and the next run takes back 1', async () => {
+        const account = await creditedOnItsOwn();
+        await aprilCancelledTo(account, 8);
+
+        const written = await account.charge(utc('2026-04-20'));
+
+        assert.deepEqual(
+            written.map((entry) => entry.amountNet),
+            [1],
+        );
+        assert.equal(aprilAsks(account), 4);
+    });
+
+    test('ended at once on the 20th, then owed at nothing: what is left of the reduction goes back too', async () => {
+        const account = await creditedOnItsOwn();
+        account.endAtOnce(utc('2026-04-20'));
+        await account.charge(utc('2026-04-20'));
+        await aprilCancelledTo(account, 0);
+
+        const written = await account.charge(utc('2026-04-25'));
+
+        // The end gave back 11 of the 15 days (3.67); the 4 days left (1.33)
+        // reduced a month that is owed nothing.
+        assert.deepEqual(
+            written.map((entry) => [entry.origin, entry.amountNet]),
+            [['reductionTakenBack', 1.33]],
+        );
+    });
+});
+
+// @requirement SC-PRIC-074 — A reduction for days the feature turned out not to miss is taken back
+describe('a reduction on an invoice cancelled in part, the feature back on the 16th', () => {
+    test('reduced by 10, owed at 29: half of the 10 is taken back, 24 in all', async () => {
+        const { account, withdrawn } = await anApril({ by: 10 });
+        await aprilCancelledTo(account, 29);
+        withdrawn.liftedFrom = utc('2026-04-16');
+
+        const written = await account.charge(utc('2026-04-16'));
+
+        assert.deepEqual(
+            written.map((entry) => [entry.origin, entry.amountNet]),
+            [['reductionTakenBack', 5]],
+        );
+        assert.equal(aprilAsks(account), 24);
+    });
+
+    test('reduced by 49, owed at 29: the 15 days without it keep 14.50, at what they cost', async () => {
+        const { account, withdrawn } = await anApril({ by: 49 });
+        await aprilCancelledTo(account, 29);
+        withdrawn.liftedFrom = utc('2026-04-16');
+
+        const written = await account.charge(utc('2026-04-16'));
+
+        assert.deepEqual(
+            written.map((entry) => [entry.origin, entry.amountNet]),
+            [['reductionTakenBack', 14.5]],
+        );
+        assert.equal(aprilAsks(account), 14.5);
+    });
+});
+
+// @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+// @requirement SC-PRIC-075 — Ending at once under a withdrawal credits the unused rest of what was charged
+describe('ending at once on the 16th, April’s invoice cancelled in part', () => {
+    // 15 of April's 30 days are left at the end. Answers what the end wrote and what April asks.
+    async function endedOnTheSixteenth(account) {
+        account.endAtOnce(utc('2026-04-16'));
+        const written = await account.charge(utc('2026-04-16'));
+        return {
+            written: written.map((entry) => [entry.source, entry.origin, entry.amountNet]),
+            asks: aprilAsks(account),
+        };
+    }
+
+    test('reduced by 10, owed at 29: 5 of the reduction given back, 14.50 credited, 9.50 asked', async () => {
+        const { account } = await anApril({ by: 10 });
+        await aprilCancelledTo(account, 29);
+
+        assert.deepEqual(await endedOnTheSixteenth(account), {
+            written: [
+                ['discount', 'reductionTakenBack', 5],
+                ['plan', 'credit', -14.5],
+            ],
+            asks: 9.5,
+        });
+    });
+
+    test('reduced in full, owed at 29: the 14.50 the reduction held for the rest goes back, and nothing is asked', async () => {
+        const { account } = await anApril({ by: 49 });
+        await aprilCancelledTo(account, 29);
+
+        assert.deepEqual(await endedOnTheSixteenth(account), {
+            written: [
+                ['discount', 'reductionTakenBack', 14.5],
+                ['plan', 'credit', -14.5],
+            ],
+            asks: 0,
+        });
+    });
+
+    test('reduced in full, owed at nothing: nothing is given back or credited', async () => {
+        const { account } = await anApril({ by: 49 });
+        await aprilCancelledTo(account, 0);
+
+        assert.deepEqual(await endedOnTheSixteenth(account), { written: [], asks: 0 });
+    });
+
+    test('owed at 29 first, then reduced from the 10th and credited by no run: the six days at 29, 8.70 asked', async () => {
+        const { account, tell } = await anApril({
+            by: 49,
+            from: utc('2026-04-10'),
+            toldLater: true,
+        });
+        await aprilCancelledTo(account, 29);
+        tell();
+
+        // 29 × 6/30 for the days without the feature, 29 × 15/30 for the rest.
+        assert.deepEqual(await endedOnTheSixteenth(account), {
+            written: [
+                ['discount', 'credit', -5.8],
+                ['plan', 'credit', -14.5],
+            ],
+            asks: 8.7,
+        });
+    });
+
+    test('owed at nothing first, then reduced from the 10th: nothing is credited', async () => {
+        const { account, tell } = await anApril({
+            by: 49,
+            from: utc('2026-04-10'),
+            toldLater: true,
+        });
+        await aprilCancelledTo(account, 0);
+        tell();
+
+        assert.deepEqual(await endedOnTheSixteenth(account), { written: [], asks: 0 });
     });
 });

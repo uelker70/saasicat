@@ -1902,7 +1902,7 @@ another add-on.
 The charges of the journal, issued as invoices: one invoice for the charges booked together under a
 contract — the charges a billing period opens with, or one that arises later in the period — numbered
 without gaps in one range per year (`SC-PRIC-072`). Invoicing ships switched off. An issued invoice
-is never edited: a wrong one is corrected by [cancelling it](#cancelling-an-invoice) (`SC-PRIC-095`).
+is never edited: a wrong one is corrected by [cancelling it](#cancelling-an-invoice) (`SC-PRIC-118`).
 Each invoice is issued, rendered into the file its tax law requires — by
 `@saasicat/invoice-zugferd`, or a renderer of your own — archived and mailed.
 
@@ -2359,7 +2359,7 @@ that each standing lists exactly the contracts their days put there.
 
 ### Cancelling an invoice
 
-An issued invoice is never edited (`SC-PRIC-095`): the operator cancels it, and the platform writes
+An issued invoice is never edited (`SC-PRIC-118`): the operator cancels it, and the platform writes
 a cancellation invoice that reverses it and asks for nothing, and a replacement for its charges under
 a new number, with what was paid for it moved onto the replacement or, where the replacement does
 not take it, credited for the operator to refund. The next run archives and mails both like any
@@ -2385,8 +2385,9 @@ invoice.
   `422 SUBSCRIPTION_INVOICE_CANCELLATION_REASON_INVALID` and
   `422 SUBSCRIPTION_INVOICE_DELIVERY_ADDRESS_INVALID` (`SC-ADM-059`). Each line named is
   lowered by a counter-entry with the reason, each discount that reduced it follows in the share it
-  fell, and the preview's `lines` say what each charge line stands at and becomes, in the
-  invoice's currency. Both invoices and the
+  fell — a feature withdrawal's reduction keeps its amount as far as what is left covers it
+  (`SC-PRIC-118`) —, and the preview's `lines` say what each charge line stands at and becomes, in
+  the invoice's currency. Both invoices and the
   replacement's collection notices go there, one address for all of it; nothing is written back
   onto the record (`SC-PRIC-094`). The manifest announces both routes as `invoices.cancel`, and
   the audit log records `SUBSCRIPTION_INVOICE_CANCELLED` with the reason, which lines moved from

@@ -139,13 +139,18 @@ export function heldToTheStoresRules(charges, rows) {
 /**
  * Cancels the invoice that holds the charges of `ledger` from `start`, the
  * plan's charge owed at `owed`, as the operator's cancellation writes it
- * (`lineCorrectionsOf`): every discount on the invoice shrinks with what it
- * reduced. The counter-entries are booked eight hours after `start`.
+ * (`lineCorrectionsOf`): a discount on the invoice shrinks with what it
+ * reduced, and a feature withdrawal's reduction of the plan — read off its line
+ * in `contracts`, as the cancellation reads it — keeps its amount as far as
+ * what is left covers it. The counter-entries are booked eight hours after
+ * `start`.
  */
-export async function cancelledOwing(ledger, start, owed) {
-    const charged = ledger.rows.filter((row) => row.periodStart.getTime() === start.getTime());
+export async function cancelledOwing(ledger, start, owed, { contracts } = {}) {
+    const charged = ledger.rows.filter(
+        (row) => row.periodStart.getTime() === start.getTime() && row.origin !== 'correction',
+    );
     const invoice = {
-        id: 'cancelled-invoice',
+        id: `cancelled-invoice-${ledger.rows.length}`,
         number: 'RE-CANCELLED',
         lines: charged.map((row, index) => ({
             position: index + 1,
@@ -154,10 +159,19 @@ export async function cancelledOwing(ledger, start, owed) {
             source: row.source,
         })),
     };
+    const reductions = new Set();
+    for (const row of charged) {
+        const contract = await contracts?.findById(row.contractId);
+        const line = contract?.lineItems.find((item) => item.id === row.contractLineItemId);
+        if (line?.metadata?.source === 'feature-withdrawal') reductions.add(row.id);
+    }
     const plan = invoice.lines.find((one) => one.source === 'plan');
     const { counterEntries } = lineCorrectionsOf(invoice, [{ position: plan.position, owed }], {
         journal: ledger.rows,
-        reduces: () => ({ source: 'plan' }),
+        reduces: (discount) =>
+            reductions.has(discount.id)
+                ? { source: 'plan', keepsItsAmount: true }
+                : { source: 'plan' },
         reason: 'Not owed in full',
         bookedAt: new Date(start.getTime() + 8 * HOUR),
     });

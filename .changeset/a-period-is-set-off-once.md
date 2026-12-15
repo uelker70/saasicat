@@ -1,4 +1,5 @@
 ---
+'@saasicat/core': patch
 '@saasicat/nest': patch
 ---
 
@@ -35,10 +36,39 @@ runs — is charged its price less the unused rest of that period
   correction is counted once: a return to a month at 49 with 9.80 off,
   cancelled in full, set off 9.80 of it and now sets off nothing.
 
-A reduction while a feature is withdrawn no longer grows after a cancellation
-(`SC-PRIC-073`). Where the invoice of a period it reduced was cancelled with
-another discount on it, the next run credited the reduction again by what the
-cancellation took back of that discount, and took the period below nothing.
+A reduction while a feature is withdrawn is the amount named for the days
+without the feature (`SC-PRIC-073`), and a cancellation now leaves it at that
+amount (`SC-PRIC-118`, which supersedes `SC-PRIC-095`). A month at 49 reduced
+by 10 and cancelled to 29 shrank the reduction with the 49 to 5.92 and asked
+23.08 on the replacement; it now keeps the 10 and asks 19. The reduction falls
+only as far as the period, after its other discounts, no longer covers it:
+reduced by 49 and cancelled to 29 it falls to 29, cancelled in full to
+nothing. `DiscountReduces` in `@saasicat/core` takes `keepsItsAmount` for such
+a reduction, and the platform's cancellation sets it from the contract line.
+
+Every path that reads the reduction afterwards reads it as the cancellation
+left it, and holds it to what the period still costs:
+
+- An upgrade into a year at 990 from a November reduced in full and cancelled
+  in full gave the reduction back again: 1,014.50 in all, now 990. Its preview
+  quotes the same.
+- An end at once on 16 April after the same cancellation asked 24.50 for a
+  month owed nothing, and now asks nothing.
+- A withdrawal lifted on 16 April from a month reduced in full and cancelled
+  to 29 asked 24.50 and now asks the 14.50 its last fifteen days cost at 29.
+- A month cancelled in full before the withdrawal took effect was credited 10
+  for its days without the feature; it is now credited nothing.
+- A reduction credited on an invoice of its own is not on the invoice the
+  cancellation corrects, so it stayed standing: April at 49, reduced by 10 from
+  the 16th and credited 5, then cancelled in full, kept a credit of 5. The next
+  run now takes it back.
+- A reduction no longer grows after a cancellation that took back another
+  discount on the same invoice, and no period is taken below nothing.
+
+A return after an end at once no longer gives the reduction back the days whose
+rest the end credited: October at 49 reduced in full, ended at once on 12
+October and back on the 15th at 59, cost 54.26 in all, a credit of 4.74 too
+much; it now costs 59.
 
 Charges already written stay as they are; the journal is append-only, and the
 periods after them are charged by the rule above. `computeNewPeriodCharge`

@@ -1063,12 +1063,19 @@ _Tested by:_
     - an upgrade into a year sets off a month a withdrawal reduced as it quotes it
         - ${name}: 24.50 set off, in the preview and the account
         - with the code that took 9.80 off: 19.60 set off, as without the withdrawal
+        - November’s invoice cancelled as well › ${name}, in the preview and the account
     - a return sets off a month a withdrawal reduced as the return leaves it
         - reduced in full: the return costs 32.13, and October with it 59 in all
         - reduced from 10 October, credited before the end: 32.13, the five days without the feature
           stay reduced
         - reduced from 10 October and credited by no run before the return: it credits it first, and
           costs 32.13
+        - reduced in full and owed at nothing: the return costs 59, and nothing else
+        - reduced in full and owed at 29: 29 × 17/31 given back and set off, 59 in all
+        - reduced in full and ended under the withdrawal, its rest credited at the end: the return
+          costs 59, October nothing
+        - reduced from 5 October and ended under the withdrawal: the return costs 59, October its
+          eleven days less seven reduced
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - a discount and a plan change
         - into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost
@@ -1106,6 +1113,7 @@ _Tested by:_
     - an upgrade into a year sets off a month a withdrawal reduced as it quotes it
         - ${name}: 24.50 set off, in the preview and the account
         - with the code that took 9.80 off: 19.60 set off, as without the withdrawal
+        - November’s invoice cancelled as well › ${name}, in the preview and the account
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - an immediate upgrade in the same rhythm is charged the difference for the rest of the period
         - Standard 49 to Pro 99 on day 15 of 30 costs 25.00 now, and the next renewal 99
@@ -1324,10 +1332,10 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-PRIC-095 — An issued invoice is never edited; its cancellation corrects what was not owed
 
-🟡 _(Decided, not yet delivered.)_ 💰 An invoice is cancelled only once its document is archived
-(`SC-PRIC-033`), so a cancellation never corrects a document the subscriber could not have received.
-The cancellation invoice cancels the whole invoice, names it and the reason given for it
-(`SC-ADM-020`), and carries the issuer and the subscriber of that invoice rather than whatever
+🔵 _(Superseded on 2026-12-15 by `SC-PRIC-118`.)_ 💰 An invoice is cancelled only once its document
+is archived (`SC-PRIC-033`), so a cancellation never corrects a document the subscriber could not
+have received. The cancellation invoice cancels the whole invoice, names it and the reason given for
+it (`SC-ADM-020`), and carries the issuer and the subscriber of that invoice rather than whatever
 `config/saas.yaml` or the subscriber's record names by then, so an invoice stays correctable after
 either has changed. The operator may say which lines of the cancelled invoice are not owed, or owed
 at a lower amount: a line whose charge asks for something — not a discount, a credit or a
@@ -1375,6 +1383,65 @@ each invoice then follows `SC-PRIC-033`.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #334
 
+### SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+
+🟡 _(Decided, not yet delivered.)_ 💰 An invoice is cancelled only once its document is archived
+(`SC-PRIC-033`), so a cancellation never corrects a document the subscriber could not have received.
+The cancellation invoice cancels the whole invoice, names it and the reason given for it
+(`SC-ADM-020`), and carries the issuer and the subscriber of that invoice rather than whatever
+`config/saas.yaml` or the subscriber's record names by then, so an invoice stays correctable after
+either has changed. The operator may say which lines of the cancelled invoice are not owed, or owed
+at a lower amount: a line whose charge asks for something — not a discount, a credit or a
+correction —, owed at least nothing and below what it stands at, its charge with every correction
+of it written along the chain, so the corrections of one charge never take it below nothing. Each
+such line moves to what is owed of it by a counter-entry that names the charge, the cancelled
+invoice and the reason (`SC-PRIC-020`), and each discount that reduced it follows — a held add-on
+price, and a feature withdrawal's reduction of a booking, with that booking's charges of its period,
+every other discount with the plan's —, so no discount stays standing on what is no longer asked. A
+discount moves in the share its charges fell, to the cent, the remainder its own. A feature
+withdrawal's reduction is an amount named for the days without the feature (`SC-PRIC-073`), not a
+share of the price: it keeps that amount and falls only as far as its charges, after the other
+discounts on them, no longer cover it. A month at 49 reduced by 10 and owed at 29 keeps the 10 and
+asks for 19; owed at nothing, the reduction falls to nothing. A reduction credited on an invoice of
+its own stands on no line the cancellation corrects: the account's next run takes back what of it
+the period, as it is owed now, no longer covers. Where something is still owed, a
+replacement invoice follows under a new number and names the invoice it replaces: every charge
+still owed in any part, a counter-entry that lowers it after its line, each line naming the line it
+replaces and each counter-entry's line the line on the replacement whose charge it corrects
+(`SC-AUD-013`); a charge owed no more, and its counter-entries, stand on no invoice that stands.
+Where nothing is owed any more there is no replacement, and a replacement that would ask for less
+than nothing is refused. The replacement names the parties of the invoice it replaces, the legal
+entity it named as the issuer and the subscriber, rather than whichever entity `config/saas.yaml` or
+whatever the subscriber's record names by then: the charges are owed between the parties of their
+contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-028`).
+It is a business letter of its own issue date, though: while `config/saas.yaml` names that same
+entity, the replacement carries the address, the contact details and the footer lines the file
+names for it on that day (`SC-PRIC-092`, `SC-PRIC-093`), so the account to pay into and the
+managing directors are those of the day it is sent; the cancellation invoice keeps everything of
+the invoice it cancels. Where a party detail on the cancelled invoice was wrong, such as the billing
+address, the name or a tax identifier, the operator records the corrected detail with the
+cancellation and its reason, and the replacement carries it; a correction of the issuer declared in
+`config/saas.yaml` (`SC-PRIC-092`) or of the subscriber's legal identity (`SC-SUB-017`) applies as
+well. The charges on the replacement are then invoiced there, so what was paid settles them like
+the others, and the cancelled invoice no longer counts for them (`SC-PRIC-097`). What a payment for
+the cancelled invoice settles moves with the charges, whether it was paid before the cancellation
+or confirmed by the gateway after it: it is applied to the replacement as a new entry rather than
+collected again, and where there is no replacement, or the payment exceeds it, the rest is a credit
+on the subscriber's account for the operator to refund (`SC-PRIC-083`). A collection for the
+cancelled invoice not yet submitted to the gateway is not submitted, and no invoice of its chain is
+collected while one already submitted for any of them is unresolved (`SC-PRIC-036`). Where several
+payments settled the cancelled invoice, they settle the replacement in the order they were
+confirmed, the oldest first, and what remains of the most recent ones becomes the credit; each
+payment's share is recorded, so a later reversal takes back exactly that payment's part
+(`SC-PRIC-084`). The cancellation invoice, its replacement, its counter-entries and the movement of
+what was paid onto the replacement or into a credit are written in one transaction, so an
+interruption leaves all of them or none, and it takes its turn with everything else that changes the
+invoice (`SC-PRIC-036`), so an invoice is cancelled once and a payment event that commits after the
+cancellation settles the replacement or the credit rather than the cancelled invoice; archiving
+each invoice then follows `SC-PRIC-033`.
+
+_Source:_ #572 (decided 2026-12-15) · #276 · #334 ·
+
 <!-- BEGIN proof -->
 
 _Tested by:_
@@ -1401,6 +1468,14 @@ _Tested by:_
         - held on a booking, follows the booking and leaves the plan’s discount alone
         - of the plan, follows the plan and leaves a booking’s held price alone
         - of another period, stays what it stands at
+    - a feature withdrawal’s reduction, when what it reduced falls
+        - keeps its amount where what is left of the month still covers it: 29 − 10
+        - falls to what is left of the month where it took more: 49 off a month owed at 29
+        - falls a cent short of the month where that is what is left: owed at 9.99
+        - falls entirely with a month owed no more
+        - is held to what the code leaves once the code has fallen in its share
+        - of two, the first on the invoice keeps its amount and the second what is left
+        - of a booking, follows the booking and leaves the plan alone
     - a line corrected before, along the chain
         - stands at its charge and every correction of it
         - moves from where it stands, so the corrections of a charge never take it below nothing
@@ -1469,6 +1544,17 @@ _Tested by:_
         - counts a number the record held and no longer holds as not validated, however its check
           went
         - counts the record’s own number as not validated where its check found it invalid
+- `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
+    - a reduction on an invoice cancelled in part keeps the amount named for its days
+        - reduced by 10 and owed at 29: the 10 stays, April asks 19, and no run moves it
+        - reduced by 10 and owed at nothing: the reduction falls to nothing with it
+        - reduced by 49 and owed at 29: the reduction falls to the 29 left, never below nothing
+    - a reduction credited on an invoice of its own, after the period’s invoice is cancelled
+        - owed at nothing: the next run takes the 5 back, and April asks nothing
+        - owed at 29: the 5 stays, 24 in all
+        - owed at 8: the days cost 4 of it, and the next run takes back 1
+        - ended at once on the 20th, then owed at nothing: what is left of the reduction goes back
+          too
 - `packages/nest/tests/an-invoice-is-cancelled.test.js`
     - an invoice cancelled by the operator
         - is written as its preview showed it, and the preview writes nothing
@@ -1503,6 +1589,8 @@ _Tested by:_
         - names the line where it ${what}
         - lowers a held add-on price with its booking, read off its contract line, and leaves the
           plan’s discount
+        - keeps a feature withdrawal’s reduction at its amount, read off its contract line, while
+          the code shrinks
         - owed for a cent less than all of it, is written
         - is refused where what is left asks for less than nothing, and nothing is written
 - `packages/tax-de/tests/an-invoice-document-is-the-file-german-law-asks-for.test.js`
@@ -1512,6 +1600,8 @@ _Tested by:_
         - that took over what was paid for the invoice it replaces › stating ${what} is refused
 
 <!-- END proof -->
+
+`docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 ### SC-PRIC-089 — A cancellation is titled as one, and a correction names the invoice it corrects
 
@@ -1587,7 +1677,7 @@ to, with a declared correction of that entity applied; its address and contact d
 contract's copy otherwise. The subscriber's details are copied from its record. A cancellation
 invoice keeps both parties of the invoice it cancels; a replacement names the legal entity and the
 subscriber of the invoice it replaces, and takes the issuer's address and contact details as an
-invoice issued on its day does (`SC-PRIC-095`). Either way a later change leaves the invoice as it
+invoice issued on its day does (`SC-PRIC-118`). Either way a later change leaves the invoice as it
 was, and a new contract takes its issuer from `config/saas.yaml`. An installation that names a
 different identity while contracts with the previous one still run does not start, and names those
 contracts: moving a contract to another legal entity is a transfer, not an edit of a setting, and an
@@ -1728,7 +1818,7 @@ named in `config/saas.yaml` as lines of text, so that it fits any legal form. An
 those lines on its issue date, as it does the issuer's address (`SC-PRIC-092`), and its document
 shows them; a later change leaves the invoices issued before as they were. A cancellation invoice
 keeps the lines of the invoice it cancels, and a replacement, a letter of its own issue date,
-carries the lines the file names on that day (`SC-PRIC-095`). The lines are those of the entity the
+carries the lines the file names on that day (`SC-PRIC-118`). The lines are those of the entity the
 file names, so an invoice that names the contract's copy of another entity carries none rather than
 another company's register or account.
 
@@ -1816,7 +1906,7 @@ mandate reference, and it reaches the subscriber at least the lead time named in
 `config/saas.yaml` before the collection. A collection whose date or mandate differs from what the
 invoice announced, such as after the payment method was replaced or a collection is retried, is
 announced again with its own date and mandate reference, the same lead time before it; that notice
-stands on its own and leaves the invoice as it was issued (`SC-PRIC-095`).
+stands on its own and leaves the invoice as it was issued (`SC-PRIC-118`).
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -2526,7 +2616,7 @@ reversed itself, the cover is lifted before anything else, and the later reversa
 as its own. The earlier one then takes what the credit covered as it would have without that
 credit, as everything stands when the cover is lifted (`SC-PRIC-084`): the credits its own payment
 left first — its share of a cancelled invoice that the replacement did not take among them
-(`SC-PRIC-095`) —, then the open credits other payments left for its invoice, and only then the
+(`SC-PRIC-118`) —, then the open credits other payments left for its invoice, and only then the
 invoice of its chain that payment still settles — the replacement, where its invoice was cancelled
 —, which it opens again by no more than that. What goes beyond all of them, such as a credit of its
 payment already paid out, is a case to reconcile. Two reversals of one invoice's payments therefore
@@ -3422,7 +3512,7 @@ _Tested by:_
 
 ### SC-PRIC-036 — What an invoice owes and how it is paid changes one step at a time
 
-🟢 💰 Cancelling an invoice (`SC-PRIC-095`), recording a payment event (`SC-PRIC-029`) or a reversal
+🟢 💰 Cancelling an invoice (`SC-PRIC-118`), recording a payment event (`SC-PRIC-029`) or a reversal
 (`SC-PRIC-084`) against it, and marking a collection for it as submitted to the gateway
 (`SC-PRIC-034`) take turns, and the turn belongs to the invoice's chain: the invoice and every
 replacement that follows it, however many cancellations deep, share one. Each reads the chain's
@@ -3529,7 +3619,7 @@ _Source:_ #276 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 🟡 _(Decided, not yet delivered.)_ 💰 The treatment, the rate, the note and the adapter's name and
 version are written with the contract when it is concluded and with each invoice when it is issued,
 so a document still says why it carries the tax it does after the adapter is updated or replaced. An
-update never changes a document already issued (`SC-PRIC-095`).
+update never changes a document already issued (`SC-PRIC-118`).
 
 _Source:_ #276 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 
@@ -3879,7 +3969,7 @@ _Tested by:_
 
 🟡 _(Decided, not yet delivered.)_ 💰 The change is recorded with its date, and a new tax identifier
 is validated first (`SC-PRIC-040`). An invoice already issued keeps its treatment; one issued under
-a detail that was wrong is corrected by cancelling it (`SC-PRIC-095`).
+a detail that was wrong is corrected by cancelling it (`SC-PRIC-118`).
 
 _Source:_ #276 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 
@@ -5086,6 +5176,12 @@ _Source:_ #357
 
 _Tested by:_
 
+- `packages/nest/tests/a-period-is-set-off-once.test.js`
+    - an upgrade into a year sets off a month a withdrawal reduced as it quotes it
+        - November’s invoice cancelled as well › ${name}, in the preview and the account
+    - a return sets off a month a withdrawal reduced as the return leaves it
+        - reduced in full and owed at nothing: the return costs 59, and nothing else
+        - reduced in full and owed at 29: 29 × 17/31 given back and set off, 59 in all
 - `packages/nest/tests/a-reduction-is-written-into-the-contract.test.js`
     - the reductions of a withdrawal
         - are written into a successor of the contract in force, which keeps everything else
@@ -5125,6 +5221,26 @@ _Tested by:_
         - leaves the rest charged where writing it fails
     - a period whose invoice was cancelled
         - the reduction does not grow into the discount the cancellation took back
+    - a reduction on an invoice cancelled in part keeps the amount named for its days
+        - reduced by 10 and owed at 29: the 10 stays, April asks 19, and no run moves it
+        - reduced by 10 and owed at nothing: the reduction falls to nothing with it
+        - reduced by 49 and owed at 29: the reduction falls to the 29 left, never below nothing
+    - a period cancelled in part before its reduction is credited
+        - name
+    - a reduction credited on an invoice of its own, after the period’s invoice is cancelled
+        - owed at nothing: the next run takes the 5 back, and April asks nothing
+        - owed at 29: the 5 stays, 24 in all
+        - owed at 8: the days cost 4 of it, and the next run takes back 1
+        - ended at once on the 20th, then owed at nothing: what is left of the reduction goes back
+          too
+    - ending at once on the 16th, April’s invoice cancelled in part
+        - reduced by 10, owed at 29: 5 of the reduction given back, 14.50 credited, 9.50 asked
+        - reduced in full, owed at 29: the 14.50 the reduction held for the rest goes back, and
+          nothing is asked
+        - reduced in full, owed at nothing: nothing is given back or credited
+        - owed at 29 first, then reduced from the 10th and credited by no run: the six days at 29,
+          8.70 asked
+        - owed at nothing first, then reduced from the 10th: nothing is credited
 
 <!-- END proof -->
 
@@ -5146,6 +5262,9 @@ _Tested by:_
         - is taken back from the day it returned, on that day
         - takes nothing back where the withdrawal was lifted before its date
         - ends with a change into a longer rhythm, which credits the rest of the period
+    - a reduction on an invoice cancelled in part, the feature back on the 16th
+        - reduced by 10, owed at 29: half of the 10 is taken back, 24 in all
+        - reduced by 49, owed at 29: the 15 days without it keep 14.50, at what they cost
 
 <!-- END proof -->
 
@@ -5174,6 +5293,14 @@ _Tested by:_
         - credits nothing for an end the account was not told was at once
         - credits nothing where the end recorded is not the one the notice names
         - writes each entry once however often the account is brought up to date
+    - ending at once on the 16th, April’s invoice cancelled in part
+        - reduced by 10, owed at 29: 5 of the reduction given back, 14.50 credited, 9.50 asked
+        - reduced in full, owed at 29: the 14.50 the reduction held for the rest goes back, and
+          nothing is asked
+        - reduced in full, owed at nothing: nothing is given back or credited
+        - owed at 29 first, then reduced from the 10th and credited by no run: the six days at 29,
+          8.70 asked
+        - owed at nothing first, then reduced from the 10th: nothing is credited
 
 <!-- END proof -->
 
@@ -5185,9 +5312,9 @@ mid-period (`SC-BUN-003`) or the difference of an immediate upgrade (`SC-CHG-020
 its own rather than added to one already issued. A counter-entry is the exception: the cancellation
 that wrote it invoices it, on that invoice's replacement where the charge it corrects is still owed
 in part, and on no invoice where that charge is owed no more, as the charge then stands on none
-either (`SC-PRIC-095`); the invoice run never invoices one. A billing period whose charges are all
+either (`SC-PRIC-118`); the invoice run never invoices one. A billing period whose charges are all
 zero is the other: it issues no invoice (`SC-PRIC-048`). Once means on one invoice that stands: a
-cancelled invoice and the replacement that follows it (`SC-PRIC-095`) are not two. Each charge
+cancelled invoice and the replacement that follows it (`SC-PRIC-118`) are not two. Each charge
 carries its period (`SC-AUD-011`). An invoice holds only the charges of the tenant it was issued
 for; a tenant's users see the invoices of their subscriber, an earlier tenant's joined into it
 included (`SC-ADM-027`, `SC-SEC-020`).

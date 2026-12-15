@@ -6,7 +6,7 @@
 // the generated output diverge.
 
 /**
- * What made the charge arise. activation: the first period of a subscription. renewal: a later period. planChange: what an immediate plan change adds. bundleBooking: the first, short period of an add-on. bundleChange: what an add-on's switch to a dearer version adds for the rest of its period. credit: a decision that reduces what is owed. correction: a counter-entry by which what an earlier charge asks falls, in whole or in part, which is how the append-only journal answers a mistake; only the cancellation of the invoice the charge stood on writes one, and only that cancellation's replacement invoices it. reductionTakenBack: a reduction granted in advance, taken back for the days it no longer covers — the feature it was granted for came back, or what it reduced ended at once.
+ * What made the charge arise. activation: the first period of a subscription. renewal: a later period. planChange: what an immediate plan change adds. bundleBooking: the first, short period of an add-on. bundleChange: what an add-on's switch to a dearer version adds for the rest of its period. credit: a decision that reduces what is owed. correction: a counter-entry by which what an earlier charge asks falls, in whole or in part, which is how the append-only journal answers a mistake; only the cancellation of the invoice the charge stood on writes one, and only that cancellation's replacement invoices it. reductionTakenBack: a reduction granted in advance, taken back for the days it no longer covers — the feature it was granted for came back, or what it reduced ended at once — or for what the period no longer costs once a cancellation lowered it.
  */
 export type SubscriberChargeOrigin =
     | 'activation'

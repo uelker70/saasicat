@@ -13093,7 +13093,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-PRIC-095
+        // @requirement SC-PRIC-118
         test('an invoice is cancelled by a cancellation invoice and a replacement that follow it in its chain, each naming it', async (t) => {
             const account = await payable(t, 'tenant-cancel-once');
             if (!account) return;
@@ -13281,7 +13281,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-PRIC-095
+        // @requirement SC-PRIC-118
         test('what was paid for a cancelled invoice moves onto the replacement, the oldest payment first, and what it does not take is a credit of the payment and the cancellation', async (t) => {
             const account = await payable(t, 'tenant-cancel-paid');
             if (!account) return;
@@ -13336,7 +13336,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-095
+        // @requirement SC-PRIC-118
         // @requirement SC-PRIC-036
         test('a payment confirmed after the cancellation settles the replacement, and is a credit where the cancellation left none', async (t) => {
             const account = await payable(t, 'tenant-cancel-then-paid', 2);
@@ -13369,7 +13369,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-095
+        // @requirement SC-PRIC-118
         // @requirement SC-PRIC-084
         test('a reversal of a payment whose share moved takes the credit the cancellation left first, then opens the replacement', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-reversed');
@@ -13402,7 +13402,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-095
+        // @requirement SC-PRIC-118
         // @requirement SC-PRIC-086
         test('a reversal given back after its invoice was cancelled settles the replacement, part by part, and leaves no credit', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-given-back');
@@ -13486,7 +13486,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         }
 
-        // @requirement SC-PRIC-095
+        // @requirement SC-PRIC-118
         // @requirement SC-PRIC-090
         test("a cover lifted after its invoice was cancelled takes the credit the cancellation left first, and opens the replacement by no more than its payment's share", async (t) => {
             const account = await coveredThenCancelled(t, 'tenant-cancel-lift');
@@ -13611,7 +13611,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await payments.owedBy(replacement.id), sumToCents(net, -5));
         });
 
-        // @requirement SC-PRIC-095
+        // @requirement SC-PRIC-118
         test('a cancellation interrupted before it ends leaves none of it, and hands its numbers back', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-interrupted');
             if (!account) return;

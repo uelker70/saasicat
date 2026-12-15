@@ -11,8 +11,13 @@
 // shrink — the feature came back, or the line ended at once, or a change
 // opened a plan period of its own inside the period — what was reduced for the
 // days after is taken back (`reductionTakenBack`). A reduction never takes a
-// period below nothing: it is held to what the period costs after its other
-// discounts.
+// period below nothing: it is held to what the period still costs after its
+// other discounts and after what cancellations took back of them, and what it
+// holds is read as owed too. A cancellation leaves a reduction on its invoice
+// at its amount and lowers it only to what is left there (`lineCorrectionsOf`);
+// one that leaves the period costing less than a reduction holds — on another
+// invoice, or for fewer days than the period — has the rest taken back by the
+// next run.
 //
 // What ends with its unused rest credited — at once, or because something now
 // holds a booking whole — is credited by `unused-rest-credits.ts`, and the
@@ -31,6 +36,7 @@ import {
     type WithdrawalReductionMark,
 } from '../feature-withdrawal-lines.js';
 import {
+    asOwed,
     belongsTo,
     bookingPeriods,
     cents,
@@ -41,6 +47,7 @@ import {
     periodDays,
     planPeriods,
     remainingDays,
+    restCreditsOf,
     type LinePeriod,
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
@@ -145,10 +152,7 @@ function reductionMoves(
             Math.max(0, netCents - (reducedSoFar.get(periodKey) ?? 0)),
         );
         reducedSoFar.set(periodKey, (reducedSoFar.get(periodKey) ?? 0) - targetCents);
-        const writtenCents = writtenFor(slice, entries).reduce(
-            (sum, entry) => sum + cents(entry.amountNet),
-            0,
-        );
+        const writtenCents = asOwed(writtenFor(slice, entries), entries);
         held.set(periodKey, (held.get(periodKey) ?? 0) - writtenCents);
         return { slice, netCents, difference: targetCents - writtenCents };
     });
@@ -212,9 +216,12 @@ function reductionSlices(
         for (const period of periods) {
             const priced = lineById(input.contracts, period.charge.contractLineItemId);
             if (!priced || !reduces(reduction, priced, withdrawal.featureKey, input)) continue;
+            // An end whose rest was credited cuts the days short for good: a
+            // return after it does not give the reduction those days again.
             const until = earliestOf(
                 withdrawal.liftedFrom,
                 ending?.at ?? null,
+                restCreditedFrom(period, entries),
                 replacedAt(period, periods, reduction, opensAt),
             );
             const from = laterOf(period.start, withdrawal.effectiveFrom);
@@ -246,7 +253,8 @@ function writtenFor(slice: ReductionSlice, entries: readonly Entry[]): Entry[] {
  * reduction of the period stopped by now: the account keeps one entry per
  * moment, and the first credit already holds the withdrawal's date. Taken
  * back where the line ended, it is written under the line that end is credited
- * under, so that it stands beside the credit it belongs with.
+ * under, so that it stands beside the credit it belongs with; taken back
+ * because the period came to cost less, from the reduction's first day.
  */
 function reductionEntry(
     input: ChargeDerivationInput,
@@ -286,7 +294,23 @@ function reductionEntry(
             .sort((a, b) => b.getTime() - a.getTime())[0];
         return charge('credit', freed ?? from);
     }
-    return to <= input.now ? charge('reductionTakenBack', to, endedHere ?? reduction) : null;
+    const takenBackAt = (at: Date) =>
+        writtenFor(slice, entries).some(
+            (entry) => entry.origin === 'reductionTakenBack' && sameInstant(entry.periodStart, at),
+        );
+    if (to < period.end && !takenBackAt(to)) {
+        return to <= input.now ? charge('reductionTakenBack', to, endedHere ?? reduction) : null;
+    }
+    // Its days did not shrink, or what they gave back is written: the period
+    // came to cost less than the reduction holds, and the rest is taken back as
+    // soon as that is known, from its first day. The account keeps one entry
+    // per moment, so a further time is one this period has no moment left for.
+    return from <= input.now && !takenBackAt(from) ? charge('reductionTakenBack', from) : null;
+}
+
+/** Where the account credited the unused rest of `period`, or null where it credited none. */
+function restCreditedFrom(period: LinePeriod, entries: readonly Entry[]): Date | null {
+    return earliestOf(...restCreditsOf(period, entries).map((entry) => entry.periodStart));
 }
 
 /** Each reduction line, with the earliest contract that records it. */

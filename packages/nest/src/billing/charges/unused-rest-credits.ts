@@ -23,6 +23,7 @@ import type {
 import { prorate } from '@saasicat/core';
 
 import {
+    asOwed,
     bookingPeriods,
     cents,
     correctionsOf,
@@ -172,10 +173,9 @@ export function unusedRestOf(
     // invoices took back are counted: the rest and the reduction are each
     // rounded to the cent, and the two halves of one cent must not credit a
     // cent nobody paid.
-    const costs = [...others, ...withdrawalReductionsIn(period, entries, input)];
-    const stillCosts = [...costs, ...correctionsOf(costs, entries)].reduce(
-        (sum, entry) => sum + cents(entry.amountNet),
-        0,
+    const stillCosts = asOwed(
+        [...others, ...withdrawalReductionsIn(period, entries, input)],
+        entries,
     );
     return Math.min(rest, stillCosts);
 }

@@ -210,17 +210,38 @@ function discountLineOf(entry: Entry, input: ChargeDerivationInput): ContractLin
 }
 
 /**
- * What a period costs after its other discounts, in cents, as they were
- * charged. A cancellation shrinks a withdrawal's reduction on the invoice in
- * the share it shrinks the period (`lineCorrectionsOf`), so what it took back
- * does not move the reduction's bound as well.
+ * What a period still costs after its other discounts, in cents: as owed, what
+ * a cancellation took back of any of them counted.
  */
 export function netOfOthers(
     period: LinePeriod,
     entries: readonly Entry[],
     input: ChargeDerivationInput,
 ): number {
-    return othersOf(period, entries, input).reduce((sum, entry) => sum + cents(entry.amountNet), 0);
+    return asOwed(othersOf(period, entries, input), entries);
+}
+
+/** What `moved` stands at in cents, each with every correction of it. */
+export function asOwed(moved: readonly Entry[], entries: readonly Entry[]): number {
+    return [...moved, ...correctionsOf(moved, entries)].reduce(
+        (sum, entry) => sum + cents(entry.amountNet),
+        0,
+    );
+}
+
+/**
+ * The credits of the unused rest of `period` the account holds — an end at
+ * once, or an end because something now holds a booking whole.
+ */
+export function restCreditsOf(period: LinePeriod, entries: readonly Entry[]): Entry[] {
+    const { source, sourceRef } = period.charge;
+    return entries.filter(
+        (entry) =>
+            entry.origin === 'credit' &&
+            entry.source === source &&
+            entry.sourceRef === sourceRef &&
+            belongsTo(entry, period),
+    );
 }
 
 /** Whole days from `at` to the period's end, as the platform's proration counts them. */

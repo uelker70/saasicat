@@ -89,7 +89,7 @@ const corrections = (invoice, owed, journal) =>
 const becomes = (corrected) =>
     Object.fromEntries(corrected.lines.map((line) => [line.position, line.becomes / 100]));
 
-// @requirement SC-PRIC-095 — An issued invoice is never edited; its cancellation corrects what was not owed
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('a line named as not owed, or owed in part', () => {
     const invoice = invoiceOf([PLAN, DISCOUNT]);
     const journal = [PLAN, DISCOUNT];
@@ -138,7 +138,7 @@ describe('a line named as not owed, or owed in part', () => {
     });
 });
 
-// @requirement SC-PRIC-095 — An issued invoice is never edited; its cancellation corrects what was not owed
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('a discount, when what it reduced falls', () => {
     test('falls in the same share, a counter-entry giving back what it no longer takes off', () => {
         const corrected = corrections(
@@ -225,7 +225,94 @@ describe('a discount, when what it reduced falls', () => {
     });
 });
 
-// @requirement SC-PRIC-095 — An issued invoice is never edited; its cancellation corrects what was not owed
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+describe('a feature withdrawal’s reduction, when what it reduced falls', () => {
+    const MONTH = charge('month', 49);
+    const reduction = (amountNet, id = 'reduction') =>
+        charge(id, amountNet, { source: 'discount', sourceRef: `feature-withdrawal:${id}` });
+    const CODE = charge('code', -9.8, { source: 'discount', sourceRef: 'WELCOME20' });
+
+    /** The plan's reductions keep their amount; a held price follows its booking; the rest shares. */
+    const keeping = (discount) => {
+        if (discount.sourceRef === 'feature-withdrawal:booking') {
+            return { source: 'bundle', subscriptionBundleId: 'booking-1', keepsItsAmount: true };
+        }
+        if (discount.sourceRef.startsWith('feature-withdrawal:')) {
+            return { source: 'plan', keepsItsAmount: true };
+        }
+        return reduces(discount);
+    };
+    const cancelled = (charges, owed) =>
+        lineCorrectionsOf(invoiceOf(charges), owed, {
+            journal: charges,
+            reduces: keeping,
+            reason: REASON,
+            bookedAt: CORRECTED_AT,
+        });
+    const counterEntriesOf = (corrected) =>
+        corrected.counterEntries.map((entry) => [entry.correction.chargeId, entry.amountNet]);
+
+    test('keeps its amount where what is left of the month still covers it: 29 − 10', () => {
+        const corrected = cancelled([MONTH, reduction(-10)], [{ position: 1, owed: 29 }]);
+
+        assert.deepEqual(becomes(corrected), { 1: 29, 2: -10 });
+        assert.deepEqual(counterEntriesOf(corrected), [['month', -20]]);
+    });
+
+    test('falls to what is left of the month where it took more: 49 off a month owed at 29', () => {
+        const corrected = cancelled([MONTH, reduction(-49)], [{ position: 1, owed: 29 }]);
+
+        assert.deepEqual(becomes(corrected), { 1: 29, 2: -29 });
+        assert.deepEqual(counterEntriesOf(corrected), [
+            ['month', -20],
+            ['reduction', 20],
+        ]);
+    });
+
+    test('falls a cent short of the month where that is what is left: owed at 9.99', () => {
+        const corrected = cancelled([MONTH, reduction(-10)], [{ position: 1, owed: 9.99 }]);
+
+        assert.deepEqual(becomes(corrected), { 1: 9.99, 2: -9.99 });
+    });
+
+    test('falls entirely with a month owed no more', () => {
+        const corrected = cancelled([MONTH, reduction(-10)], [{ position: 1, owed: 0 }]);
+
+        assert.deepEqual(becomes(corrected), { 1: 0, 2: 0 });
+        assert.deepEqual(counterEntriesOf(corrected), [
+            ['month', -49],
+            ['reduction', 10],
+        ]);
+    });
+
+    test('is held to what the code leaves once the code has fallen in its share', () => {
+        // The code: 9.80 × 29/49 = 5.80; the reduction took the 39.20 the code left.
+        const corrected = cancelled([MONTH, CODE, reduction(-39.2)], [{ position: 1, owed: 29 }]);
+
+        assert.deepEqual(becomes(corrected), { 1: 29, 2: -5.8, 3: -23.2 });
+    });
+
+    test('of two, the first on the invoice keeps its amount and the second what is left', () => {
+        const corrected = cancelled(
+            [MONTH, reduction(-20, 'first'), reduction(-20, 'second')],
+            [{ position: 1, owed: 30 }],
+        );
+
+        assert.deepEqual(becomes(corrected), { 1: 30, 2: -20, 3: -10 });
+    });
+
+    test('of a booking, follows the booking and leaves the plan alone', () => {
+        const addOn = charge('add-on', 10, { source: 'bundle', sourceRef: 'booking-1' });
+        const corrected = cancelled(
+            [MONTH, reduction(-10), addOn, reduction(-10, 'booking')],
+            [{ position: 3, owed: 4 }],
+        );
+
+        assert.deepEqual(becomes(corrected), { 1: 49, 2: -10, 3: 4, 4: -4 });
+    });
+});
+
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('a line corrected before, along the chain', () => {
     const earlier = charge('earlier', -10, {
         origin: 'correction',
@@ -263,7 +350,7 @@ describe('which line the operator may correct', () => {
     }
 });
 
-// @requirement SC-PRIC-095 — An issued invoice is never edited; its cancellation corrects what was not owed
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('the replacement’s lines', () => {
     const invoice = invoiceOf([PLAN, DISCOUNT, SEATS]);
     const journal = [PLAN, DISCOUNT, SEATS];

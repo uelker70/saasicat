@@ -811,26 +811,47 @@ describe('a month a withdrawal reduced sets off its rest as the change leaves it
 // @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
 describe('an upgrade into a year sets off a month a withdrawal reduced as it quotes it', () => {
     /**
-     * November on STANDARD at 49 granting EXPORT, with the reduction of 49 a
+     * November on STANDARD at 49 granting EXPORT, with the reduction of `by` a
      * month the withdrawal from `from` wrote, charged on the 1st. With
      * `toldLater` the withdrawal is announced after November was charged, and
-     * the account is brought up to date on `runAt`, where given.
+     * the account is brought up to date on `runAt`, where given. With `owed`
+     * November's invoice is cancelled, its 49 owed at that: after all of it,
+     * or with `cancelledFirst` before the withdrawal is announced.
      */
-    async function aNovemberReduced(t, { from, toldLater = false, runAt = null, code = false }) {
+    async function aNovemberReduced(
+        t,
+        {
+            from,
+            by = 49,
+            toldLater = false,
+            runAt = null,
+            code = false,
+            owed = null,
+            cancelledFirst = false,
+        },
+    ) {
         const tenant = await aTenant(t, { addOns: [], charged: false });
         const told = () => tenant.account.toldOfWithdrawal(exportWithdrawnFrom(from));
+        const cancelled = async () => {
+            if (owed === null) return;
+            await cancelledOwing(tenant.account.ledger, NOVEMBER, owed, {
+                contracts: tenant.account.contracts,
+            });
+        };
         if (!toldLater) told();
         await tenant.account.contract({
             effectiveFrom: NOVEMBER,
             lineItems: [
                 STANDARD_WITH_EXPORT(),
                 ...(code ? [WELCOME()] : []),
-                planReductionLine(49),
+                planReductionLine(by),
             ],
         });
         await tenant.account.charge(NOVEMBER);
+        if (cancelledFirst) await cancelled();
         if (toldLater) told();
         if (runAt) await tenant.account.charge(runAt);
+        if (!cancelledFirst) await cancelled();
         t.mock.timers.setTime(CHANGE.getTime());
         return tenant;
     }
@@ -895,6 +916,73 @@ describe('an upgrade into a year sets off a month a withdrawal reduced as it quo
         assert.equal(done.charged, 970.4);
         assert.deepEqual(done.takenBack, [19.6]);
     });
+
+    // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+    describe('November’s invoice cancelled as well', () => {
+        // A reduction keeps the amount named for its days, held to what
+        // November costs as owed; the change gives back what it held for the
+        // fifteen days left and sets off what those days cost as owed.
+        const cancelledCases = [
+            {
+                name: 'reduced in full, owed at nothing: nothing set off, nothing given back, the year 990',
+                world: { from: NOVEMBER, owed: 0 },
+                quoted: [0, 990],
+                takenBack: [],
+                total: 990,
+            },
+            {
+                name: 'reduced in full, owed at 29: the reduction held the 29, gives back 14.50, and 14.50 is set off',
+                world: { from: NOVEMBER, owed: 29 },
+                quoted: [14.5, 975.5],
+                takenBack: [14.5],
+                total: 990,
+            },
+            {
+                name: 'reduced by 10, owed at 29: the 10 stays, gives back 5, and 14.50 is set off',
+                world: { from: NOVEMBER, by: 10, owed: 29 },
+                quoted: [14.5, 975.5],
+                takenBack: [5],
+                // 29 − 10 + 5 for November, and the year less 14.50.
+                total: 999.5,
+            },
+            {
+                name: 'owed at 29 first, then reduced from the 10th and credited by a run: 20.30 credited, 14.50 of it given back',
+                world: {
+                    from: utc('2026-11-10'),
+                    toldLater: true,
+                    runAt: utc('2026-11-12'),
+                    owed: 29,
+                    cancelledFirst: true,
+                },
+                quoted: [14.5, 975.5],
+                takenBack: [14.5],
+                // The six days without the feature stay reduced, 29 × 6/30.
+                total: 998.7,
+            },
+            {
+                name: 'reduced from the 10th on an invoice of its own, then owed at nothing: the 34.30 credited goes back whole',
+                world: {
+                    from: utc('2026-11-10'),
+                    toldLater: true,
+                    runAt: utc('2026-11-12'),
+                    owed: 0,
+                },
+                quoted: [0, 990],
+                takenBack: [34.3],
+                total: 990,
+            },
+        ];
+        for (const { name, world, quoted, takenBack, total } of cancelledCases) {
+            test(`${name}, in the preview and the account`, async (t) => {
+                const done = await upgraded(await aNovemberReduced(t, world));
+
+                assert.deepEqual(done.quoted, quoted);
+                assert.equal(done.charged, quoted[1]);
+                assert.deepEqual(done.takenBack, takenBack);
+                assert.equal(done.total, total);
+            });
+        }
+    });
 });
 
 // @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
@@ -907,7 +995,10 @@ describe('a return sets off a month a withdrawal reduced as the return leaves it
      * date on `runAt`, where given. Answers the return's invoice and the
      * account in all.
      */
-    async function backAfterAReducedOctober(t, { from, toldLater = false, runAt = null }) {
+    async function backAfterAReducedOctober(
+        t,
+        { from, toldLater = false, runAt = null, owed = null, endedUnderIt = false },
+    ) {
         const world = await aChargedTenant({
             lines: [{ ...STANDARD_AT_49(), featuresSnapshot: ['EXPORT'] }, planReductionLine(49)],
             charged: false,
@@ -926,7 +1017,25 @@ describe('a return sets off a month a withdrawal reduced as the return leaves it
         await world.journal.recordDueCharges(TENANT, new Date(OCT_1.getTime() + HOUR));
         if (toldLater) told();
         if (runAt) await world.journal.recordDueCharges(TENANT, runAt);
-        await endedAtOnce(world, new Date('2026-10-12T08:00:00.000Z'));
+        if (owed !== null) {
+            await cancelledOwing(world.ledger, OCT_1, owed, { contracts: world.tenant.contracts });
+        }
+        const end = new Date('2026-10-12T08:00:00.000Z');
+        if (endedUnderIt) {
+            world.told.push({
+                kind: 'ended-at-once',
+                subject: SUBSCRIPTION,
+                subscriptionId: SUBSCRIPTION,
+                delivery: null,
+                content: {
+                    withdrawalId: 'fw-1',
+                    subscriptionBundleId: null,
+                    endedAt: end.toISOString(),
+                },
+            });
+        }
+        await endedAtOnce(world, end);
+        if (endedUnderIt) await world.journal.recordDueCharges(TENANT, end);
         const { invoice } = await comesBack(t, world, new Date('2026-10-15T08:00:00.000Z'));
         return { invoice: invoice.totalNet, total: totalOf(world.ledger.rows) };
     }
@@ -959,6 +1068,50 @@ describe('a return sets off a month a withdrawal reduced as the return leaves it
                 toldLater: true,
             }),
             { invoice: 32.13, total: 73.23 },
+        );
+    });
+
+    // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+    test('reduced in full and owed at nothing: the return costs 59, and nothing else', async (t) => {
+        assert.deepEqual(
+            await backAfterAReducedOctober(t, {
+                from: new Date('2026-09-01T00:00:00.000Z'),
+                owed: 0,
+            }),
+            { invoice: 59, total: 59 },
+        );
+    });
+
+    // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
+    test('reduced in full and owed at 29: 29 × 17/31 given back and set off, 59 in all', async (t) => {
+        assert.deepEqual(
+            await backAfterAReducedOctober(t, {
+                from: new Date('2026-09-01T00:00:00.000Z'),
+                owed: 29,
+            }),
+            { invoice: 43.1, total: 59 },
+        );
+    });
+
+    test('reduced in full and ended under the withdrawal, its rest credited at the end: the return costs 59, October nothing', async (t) => {
+        assert.deepEqual(
+            await backAfterAReducedOctober(t, {
+                from: new Date('2026-09-01T00:00:00.000Z'),
+                endedUnderIt: true,
+            }),
+            { invoice: 59, total: 59 },
+        );
+    });
+
+    test('reduced from 5 October and ended under the withdrawal: the return costs 59, October its eleven days less seven reduced', async (t) => {
+        assert.deepEqual(
+            await backAfterAReducedOctober(t, {
+                from: new Date('2026-10-04T22:00:00.000Z'),
+                runAt: new Date('2026-10-05T08:00:00.000Z'),
+                endedUnderIt: true,
+            }),
+            // 49 × 11/31 − 49 × 7/31 = 17.39 − 11.06, and the 59.
+            { invoice: 59, total: 65.33 },
         );
     });
 });

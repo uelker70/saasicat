@@ -60,7 +60,7 @@ async function runAt(installation, at) {
     return installation.collect(at);
 }
 
-// @requirement SC-PRIC-095 — An issued invoice is never edited; its cancellation corrects what was not owed
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('an invoice cancelled by the operator', () => {
     clockFrom(FIRST_RUN);
 
@@ -306,7 +306,7 @@ describe('an invoice cancelled by the operator', () => {
     });
 });
 
-// @requirement SC-PRIC-095 — An issued invoice is never edited; its cancellation corrects what was not owed
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 // @requirement SC-PRIC-036 — What an invoice owes and how it is paid changes one step at a time
 describe('a cancellation refused', () => {
     clockFrom(FIRST_RUN);
@@ -411,7 +411,7 @@ const correctionsIn = ({ journal }) =>
         .filter((entry) => entry.origin === 'correction')
         .map((entry) => [entry.correction.chargeId, entry.correction.invoiceId, entry.amountNet]);
 
-// @requirement SC-PRIC-095 — An issued invoice is never edited; its cancellation corrects what was not owed
+// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('a cancellation that says what was not owed', () => {
     clockFrom(FIRST_RUN);
 
@@ -680,6 +680,55 @@ describe('a cancellation that says what was not owed', () => {
         assert.deepEqual(correctionsIn(installation), [
             [addOn.id, invoice.id, -10],
             [heldCharge.id, invoice.id, 2],
+        ]);
+    });
+
+    test('keeps a feature withdrawal’s reduction at its amount, read off its contract line, while the code shrinks', async () => {
+        const installation = aCollectingInstallation();
+        const subscriber = await installation.aSubscriber('t1', {
+            invoiceEmail: 'billing@t1.example',
+        });
+        const reduction = {
+            ...line('discount', 'feature-withdrawal:fw-1', -10, 'Reduction'),
+            metadata: {
+                generated: true,
+                source: 'feature-withdrawal',
+                reduction: {
+                    withdrawalId: 'fw-1',
+                    line: 'plan',
+                    key: 'STANDARD',
+                    subscriptionBundleId: null,
+                    amountNet: 10,
+                },
+            },
+        };
+        const contract = await installation.aContract(subscriber, {
+            lineItems: [line('plan', 'STANDARD', 49), line('discount', 'WELCOME', -4.9), reduction],
+        });
+        const reductionLine = contract.lineItems.find(
+            (item) => item.sourceKey === 'feature-withdrawal:fw-1',
+        );
+        const plan = installation.charge(contract, 'plan');
+        const code = installation.charge(contract, 'discount');
+        installation.charge(contract, 'discount', {
+            contractLineItemId: reductionLine.id,
+            amountNet: -10,
+        });
+        const invoice = await installation.anInvoiceMailed(subscriber.id, ISSUED);
+        const position = (charge) =>
+            invoice.lines.find((each) => each.chargeId === charge.id).position;
+
+        await installation.cancellation.cancel(
+            invoice.id,
+            { ...REQUEST, lines: [{ position: position(plan), owed: 29 }] },
+            'operator:anna',
+            CANCELLED_AT,
+        );
+
+        // The code moves with the 49, 4.90 × 29/49 = 2.90; the 10 stays.
+        assert.deepEqual(correctionsIn(installation), [
+            [plan.id, invoice.id, -20],
+            [code.id, invoice.id, 2],
         ]);
     });
 

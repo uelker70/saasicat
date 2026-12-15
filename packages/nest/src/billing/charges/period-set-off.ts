@@ -6,10 +6,10 @@
 // quotes it, so both name the same figure (`SC-PRIC-117`).
 
 import {
-    belongsTo,
     cents,
     endOfPlanPeriod,
     planPeriods,
+    restCreditsOf,
     type LinePeriod,
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
@@ -54,15 +54,9 @@ function restToSetOff(
     entries: readonly AccountEntry[],
     input: ChargeDerivationInput,
 ): number {
-    const { source, sourceRef } = period.charge;
-    const credited = entries
-        .filter(
-            (entry) =>
-                entry.origin === 'credit' &&
-                entry.source === source &&
-                entry.sourceRef === sourceRef &&
-                belongsTo(entry, period),
-        )
-        .reduce((sum, entry) => sum - cents(entry.amountNet), 0);
+    const credited = restCreditsOf(period, entries).reduce(
+        (sum, entry) => sum - cents(entry.amountNet),
+        0,
+    );
     return Math.max(0, unusedRestOf(period, at, entries, input) - credited);
 }
