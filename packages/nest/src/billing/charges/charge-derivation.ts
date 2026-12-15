@@ -24,17 +24,20 @@ import { bookingOverBy } from '../bundle-retirement-reach.js';
 import { coveredAddOnLineOf, type CoveredAddOnEnd } from '../covered-add-on-lines.js';
 import { computeNewPeriodCharge, computeProration } from '../proration.js';
 import { toCents } from '@saasicat/core';
+import { endOfPlanPeriod, planPeriods, type LinePeriod } from './account-periods.js';
 import {
     PERIOD_ORIGINS,
     addOnHoldOf,
     chargeOf,
+    entryKeyOf,
     isRecord,
     isWholePlanPeriod,
     lineById,
     numberOr0,
     sameInstant,
+    type AccountEntry,
 } from './charge-entries.js';
-import type { EndedAt } from './unused-rest-credits.js';
+import { setOffOfAPeriodOpenedAt, type EndedAt } from './unused-rest-credits.js';
 import { deriveWithdrawalCharges } from './withdrawal-charges.js';
 
 /** A billing period, start inclusive, end exclusive. */
@@ -286,13 +289,14 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
     const isPlanLine = (item: ContractLineItemRecord) =>
         item.kind === 'plan' && item.billingCycle === rhythm;
 
-    const replaced = periodReplacedBy(window, input);
-    if (replaced) return newPeriodAfterChange(input, window, replaced, isPlanLine);
+    // The rest is set off from the moment the new period opens.
+    const setOff = setOffOfAPeriodOpenedAt(input, accountBefore(window.start, input), window.start);
+    if (setOff) return newPeriodAfterChange(input, window, setOff, isPlanLine);
     const retiredBy = retiredLines(input);
 
     const priced = periodsToCharge({
         window,
-        from: lastPeriodEnd(input.written, 'plan', subscription.id) ?? window.start,
+        from: lastPlanPeriodEnd(input) ?? window.start,
         cycle: subscription.billingCycle,
         calendar: subscription.calendar,
         input,
@@ -326,78 +330,55 @@ function derivePlanCharges(input: ChargeDerivationInput): DuePlanCharge[] {
 // ── The plan change ──────────────────────────────────────────────────────
 
 /**
- * The whole period the current window was opened inside, where it was: an
- * upgrade into a longer rhythm starts its period on the day of the change
- * (`SC-CHG-021`), inside one the journal already charged. Null where the
- * window follows on from the journal.
+ * What the account holds before `at`: what is written, and what an upgrade in
+ * the same rhythm that took effect before `at` adds to a period this run
+ * writes beside the window — so the rest of a period counts the price in
+ * force just before a later change, as the preview counts it. A contract that
+ * takes effect at `at` is the change itself, and adds nothing to the rest.
  */
-function periodReplacedBy(
-    window: ChargePeriod,
-    input: ChargeDerivationInput,
-): SubscriberChargeRecord | null {
-    const whole = input.written.filter((charge) =>
-        isWholePlanPeriod(charge, input.written, input.subscription.id),
+function accountBefore(at: Date, input: ChargeDerivationInput): AccountEntry[] {
+    const written = new Set(input.written.map(entryKeyOf));
+    const differences = deriveUpgradeDifferences(input, writtenPlanPeriods(input)).filter(
+        (charge) => charge.periodStart < at && !written.has(entryKeyOf(charge)),
     );
-    return (
-        whole
-            .filter(
-                (charge) => charge.periodStart < window.start && window.start < charge.periodEnd,
-            )
-            .sort((a, b) => a.periodStart.getTime() - b.periodStart.getTime())[0] ?? null
-    );
+    return [...input.written, ...differences];
 }
 
 /**
- * The new period an upgrade into a longer rhythm opens: charged in full, less
- * what is left of the period it replaces at the price that was paid for it,
- * and never below nothing — the arithmetic the preview quoted (`SC-CHG-021`,
- * `SC-PRIC-109`). The renewals after it run on from its end.
+ * The new period a change opened inside a whole plan period already charged —
+ * an upgrade into a longer rhythm (`SC-CHG-021`), or a return while the period
+ * still ran: charged in full, less the unused rest of the period it replaces
+ * at what that period still costs, and never below nothing (`SC-PRIC-109`,
+ * `SC-PRIC-116`). The rest is set off once; the renewals after it run on from
+ * its end.
  */
 function newPeriodAfterChange(
     input: ChargeDerivationInput,
     window: ChargePeriod,
-    replaced: SubscriberChargeRecord,
+    setOff: { replaced: LinePeriod; restCents: number },
     isPlanLine: (item: ContractLineItemRecord) => boolean,
 ): DuePlanCharge[] {
     const { subscription } = input;
     if (!isChargeable(window, input, subscription.endsAt)) return [];
     const found = lineFor(input.contracts, window, isPlanLine, retiredLines(input));
     if (!found) return [];
+    const { replaced, restCents } = setOff;
     const charge = chargeOf(input, found.contract, found.line, {
         origin: 'planChange',
         source: 'plan',
         sourceRef: subscription.id,
         period: window,
         amountNet: computeNewPeriodCharge({
-            periodStart: replaced.periodStart,
-            periodEnd: replaced.periodEnd,
+            periodStart: replaced.start,
+            periodEnd: replaced.end,
             now: window.start,
-            currentPriceNet: pricePaidBefore(window.start, replaced, input.contracts),
+            currentPriceNet: replaced.charge.amountNet,
             targetPriceNet: found.line.priceNet,
+            remainderNet: restCents / CENTS,
         }).prorataDeltaNet,
         bookedAt: window.start,
     });
     return [{ charge, period: { charge, rhythm: rhythmOf(subscription.billingCycle) } }];
-}
-
-/**
- * What the replaced period was being paid at when the change came: the plan
- * line in force just before it, in that period's rhythm — so a same-rhythm
- * upgrade earlier in the period counts, as the preview counts it — or, failing
- * that, the line the period was charged under.
- */
-function pricePaidBefore(
-    at: Date,
-    replaced: SubscriberChargeRecord,
-    contracts: readonly SubscriptionContractRecord[],
-): number {
-    const chargedUnder = lineById(contracts, replaced.contractLineItemId);
-    const rhythm = chargedUnder?.billingCycle;
-    const before = contractInForce(contracts, new Date(at.getTime() - 1));
-    const line = before?.lineItems.find(
-        (item) => item.kind === 'plan' && item.billingCycle === rhythm,
-    );
-    return line?.priceNet ?? chargedUnder?.priceNet ?? replaced.amountNet;
 }
 
 /**
@@ -495,7 +476,7 @@ function deriveBundleCharges(
         if (!window) continue;
         const cycle = booking.billingCycle ?? subscription.billingCycle;
         const endsAt = earlierOf(cancellationLandsAt(booking), subscription.endsAt);
-        const lastEnd = lastPeriodEnd(input.written, 'bundle', booking.id);
+        const lastEnd = lastBookingPeriodEnd(input.written, booking.id);
         // A booking carries its start, so its periods are rebuilt from there —
         // but not from before the account begins: a booking made in a trial
         // runs from the first period the plan is charged for.
@@ -1110,15 +1091,27 @@ function firstBundlePeriod(
     return [{ start, end: firstBoundaryAfter(window, start, cycle, calendar) }];
 }
 
-/** The end of the latest whole period charged for one source. */
-function lastPeriodEnd(
+/**
+ * Where the plan's periods charged so far end, each where it stopped being the
+ * subscription's own (`endOfPlanPeriod`): a period a change replaced the rest
+ * of ends where the change opened its own.
+ */
+function lastPlanPeriodEnd(input: ChargeDerivationInput): Date | null {
+    const periods = planPeriods(input, input.written, new Set());
+    return periods.reduce<Date | null>((last, period) => {
+        const end = endOfPlanPeriod(period, periods);
+        return !last || end > last ? end : last;
+    }, null);
+}
+
+/** The end of the latest whole period charged for one booking. */
+function lastBookingPeriodEnd(
     written: readonly SubscriberChargeRecord[],
-    source: 'plan' | 'bundle',
-    sourceRef: string,
+    subscriptionBundleId: string,
 ): Date | null {
     let last: Date | null = null;
     for (const charge of written) {
-        if (charge.source !== source || charge.sourceRef !== sourceRef) continue;
+        if (charge.source !== 'bundle' || charge.sourceRef !== subscriptionBundleId) continue;
         if (!PERIOD_ORIGINS.includes(charge.origin)) continue;
         if (!last || charge.periodEnd > last) last = charge.periodEnd;
     }

@@ -9,7 +9,8 @@
 // An upgrade into a longer rhythm is the one case that does not run inside the
 // period already paid: its period starts on the day of the change, so it is
 // charged in full, less what is left of the period it replaces
-// (`computeNewPeriodCharge`).
+// (`computeNewPeriodCharge`) — taken from the account where a journal keeps
+// one, which knows what that period still costs.
 
 import { prorate, sumToCents } from '@saasicat/core';
 
@@ -100,6 +101,17 @@ export function computeProration(input: ProrationInput): ProrationDto {
     };
 }
 
+export interface NewPeriodInput extends ProrationInput {
+    /**
+     * What is left of the replaced period, net, as the subscriber's account
+     * sets it off (`setOffOfAPeriodOpenedAt`): its unused rest at what the
+     * period still costs, after its discounts, what a cancelled invoice took
+     * back and what was credited of it already. Left out where no journal
+     * keeps the account; the rest is then taken at `currentPriceNet`.
+     */
+    remainderNet?: number;
+}
+
 /**
  * The charge for a target that starts a period of its own today: its full
  * price, less the unused remainder of the period it replaces.
@@ -107,12 +119,13 @@ export function computeProration(input: ProrationInput): ProrationDto {
  * `periodStart`/`periodEnd` are the replaced period's, and `currentPriceNet`
  * its price — the remainder is taken at the price that was paid for it. The
  * remainder only reduces this charge: floored at zero like every other
- * proration, it is never paid out.
+ * proration, it is never paid out (`SC-PRIC-109`).
  */
-export function computeNewPeriodCharge(input: ProrationInput): ProrationDto {
+export function computeNewPeriodCharge(input: NewPeriodInput): ProrationDto {
     const { periodStart, periodEnd, now, currentPriceNet, targetPriceNet } = input;
     const { daysInPeriod, daysRemaining } = daysOf(periodStart, periodEnd, now);
-    const remainderNet = prorate(currentPriceNet, daysRemaining, daysInPeriod);
+    const remainderNet =
+        input.remainderNet ?? prorate(currentPriceNet, daysRemaining, daysInPeriod);
     const rawDeltaNet = sumToCents(targetPriceNet, -remainderNet);
 
     return {

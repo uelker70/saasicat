@@ -1,0 +1,684 @@
+// A plan period of its own that opens inside one already charged — a return
+// while the period the tenant paid for still runs, an upgrade into a longer
+// rhythm — sets off the unused rest of that period, once, at what the period
+// still costs (`SC-PRIC-116`).
+//
+// The return is taken out through the platform's own return service, and the
+// charges are written by the journal that writes them in production
+// (`SubscriberChargeService`); what an invoice says is what `invoiceGroupsOf`
+// makes of them. The tenant of `helpers/subscription-return.js` is on
+// STANDARD at V2, 49 a month (490 a year), charged for October; the operator
+// ends it at once, and it comes back on STANDARD at V3, 59 a month, 590 a year.
+//
+// A return goes only where it costs at least as much. What the derivation
+// makes of a cheaper month, or of a month after a year, is shown on a journal
+// the application feeds itself, as one that concludes an offer and opens its
+// window may: the derivation answers for every journal, not only for the
+// paths the platform opens.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { counterEntryOf, invoiceGroupsOf } from '@saasicat/core';
+import { SubscriberChargeService } from '../dist/billing/index.js';
+import { aTenant, NOVEMBER } from './helpers/a-tenant-changing-its-plan.js';
+import {
+    aJournal,
+    anAccount,
+    discountLine,
+    invoiceAt,
+    line,
+    utc,
+} from './helpers/charge-journal.js';
+import { partiesNamed } from './helpers/contract-parties.js';
+import {
+    ADMIN,
+    STANDARD_MONTHLY,
+    SUBSCRIPTION,
+    TENANT,
+    V2,
+    aTenantThatEnded,
+} from './helpers/subscription-return.js';
+import { endedAt } from './helpers/tenant-deletion.js';
+
+/** 1 October 2026, midnight in Berlin: the period the tenant was charged for begins. */
+const OCT_1 = new Date('2026-09-30T22:00:00.000Z');
+/** 1 November 2026, midnight in Berlin, after the clocks went back on 25 October. */
+const NOV_1 = new Date('2026-10-31T23:00:00.000Z');
+const HOUR = 3_600_000;
+
+const STANDARD_YEARLY = { ...STANDARD_MONTHLY, billingCycle: 'YEARLY' };
+
+/** STANDARD at V2 for 49 a month: what the tenant paid until it ended. */
+const STANDARD_AT_49 = () => line('plan', 'STANDARD', 49, { sourceVersionId: V2.id });
+
+/** A code that took 9.80 off each of twelve months. */
+const WELCOME = () =>
+    discountLine(9.8, {
+        promoCode: {
+            code: 'WELCOME20',
+            durationType: 'MONTHS',
+            durationValue: 12,
+            resolvedAmountNet: 9.8,
+        },
+    });
+
+/**
+ * The tenant in `period` on `row`, under a contract of `lines` with the add-on
+ * booked where `addOn` says so, charged for the period by the real journal
+ * unless `charged` is false. The return service is wired to that journal.
+ */
+async function aChargedTenant({
+    cycle = 'MONTHLY',
+    period = { start: OCT_1, end: NOV_1 },
+    row = {},
+    lines = [STANDARD_AT_49()],
+    addOn = false,
+    charged = true,
+} = {}) {
+    const tenant = await aTenantThatEnded({
+        ended: false,
+        row: {
+            billingCycle: cycle,
+            currentPeriodStart: period.start,
+            currentPeriodEnd: period.end,
+            canceledAt: null,
+            canceledEffectiveAt: null,
+            ...row,
+        },
+    });
+    const ledger = aJournal();
+    // What the subscription was told, and the feature withdrawals on record.
+    const told = [];
+    const withdrawals = [];
+    const journal = new SubscriberChargeService(
+        ledger,
+        tenant.contracts,
+        { findByTenantId: async () => ({ id: 'subscriber-t1' }) },
+        tenant.subscription,
+        tenant.bookings,
+        null,
+        { listForSubscription: async () => told },
+        { list: async () => withdrawals },
+    );
+    tenant.charges.recordDueCharges = (tenantId, now) => journal.recordDueCharges(tenantId, now);
+    const rhythm = cycle === 'YEARLY' ? 'yearly' : 'monthly';
+    const booking = addOn
+        ? await tenant.bookings.add({
+              subscriptionId: SUBSCRIPTION,
+              bundleVersionId: 'bv-archive-1',
+              startedAt: period.start,
+              billingCycle: cycle,
+              currentPeriodStart: period.start,
+              currentPeriodEnd: period.end,
+          })
+        : null;
+    const old = await tenant.contracts.create({
+        tenantId: TENANT,
+        status: 'active',
+        effectiveFrom: new Date('2025-10-01T08:00:00.000Z'),
+        effectiveUntil: null,
+        agreedAt: new Date('2025-10-01T08:00:00.000Z'),
+        priceSnapshot: {
+            currency: 'EUR',
+            billingCycle: rhythm,
+            subtotalNet: 49,
+            discountNet: 0,
+            totalNet: 49,
+            vatRate: 19,
+            totalGross: 58.31,
+        },
+        entitlementSnapshot: { plan: 'STANDARD', quotas: {}, features: [] },
+        lineItems: [
+            ...lines,
+            ...(addOn
+                ? [
+                      line('bundle', 'ARCHIVE', 10, {
+                          sourceVersionId: 'bv-archive-1',
+                          billingCycle: rhythm,
+                      }),
+                  ]
+                : []),
+        ],
+        parties: partiesNamed('Fahrschule Weber'),
+    });
+    if (charged) await journal.recordDueCharges(TENANT, new Date(period.start.getTime() + HOUR));
+    return { tenant, ledger, journal, old, booking, told, withdrawals };
+}
+
+/** The operator ends the subscription at once at `at`, and the run records the end. */
+async function endedAtOnce({ tenant, old, booking }, at) {
+    Object.assign(tenant.subscription.row, {
+        canceledAt: at,
+        canceledEffectiveAt: at,
+        status: 'CANCELED',
+    });
+    if (booking) {
+        Object.assign(await tenant.bookings.findById(booking.id), {
+            canceledAt: at,
+            canceledEffectiveAt: at,
+        });
+    }
+    await tenant.contracts.terminate(old.id, {
+        tenantId: TENANT,
+        effectiveUntil: at,
+        status: 'terminated',
+    });
+    await endedAt(tenant.run, TENANT, {
+        subscriptionId: SUBSCRIPTION,
+        endsAt: at,
+        deletesOn: '2026-12-31',
+    });
+}
+
+/**
+ * The tenant ends at once at `at` while a feature is withdrawn, as its page
+ * lets it (`SC-CANC-024`), and the end brings the account up to date at its
+ * moment: the unused rest of what was charged is credited (`SC-PRIC-075`).
+ * Answers the plan's credits, as amounts.
+ */
+async function endedAtOnceUnderAWithdrawal(world, at) {
+    world.withdrawals.push({
+        id: 'fw-1',
+        featureKey: 'REPORTS',
+        effectiveFrom: new Date(at.getTime() - HOUR),
+        liftedFrom: null,
+    });
+    world.told.push(
+        {
+            kind: 'feature-withdrawn',
+            subject: 'fw-1',
+            subscriptionId: SUBSCRIPTION,
+            delivery: null,
+            content: { withdrawalId: 'fw-1' },
+        },
+        {
+            kind: 'ended-at-once',
+            subject: SUBSCRIPTION,
+            subscriptionId: SUBSCRIPTION,
+            delivery: null,
+            content: {
+                withdrawalId: 'fw-1',
+                subscriptionBundleId: null,
+                endedAt: at.toISOString(),
+            },
+        },
+    );
+    await endedAtOnce(world, at);
+    await world.journal.recordDueCharges(TENANT, at);
+    return world.ledger.rows
+        .filter((row) => row.source === 'plan' && row.origin === 'credit')
+        .map((row) => row.amountNet);
+}
+
+/**
+ * Takes the return out at `at`,/**
+ * Takes the return out at `at`, and answers the first invoice of it — the
+ * charges the return booked under its contract, or null where they make
+ * none — with the contract and every entry of the account.
+ */
+async function comesBack(t, world, at, choice = STANDARD_MONTHLY) {
+    t.mock.timers.enable({ apis: ['Date'], now: at.getTime() });
+    await world.tenant.service.takeOut(TENANT, choice, ADMIN, at);
+    const contracts = await world.tenant.contracts.list({ tenantId: TENANT });
+    const returned = contracts.find((one) => one.effectiveFrom.getTime() === at.getTime());
+    return { invoice: invoiceAt(world, returned, at), returned };
+}
+
+/** The net of the first invoice of a return at `at` after an end at once at `endedAt`. */
+async function firstInvoiceOf(t, world, { endedAt: end, back, choice }) {
+    await endedAtOnce(world, end);
+    const { invoice } = await comesBack(t, world, back, choice);
+    return invoice?.totalNet ?? null;
+}
+
+/**
+ * Rolls the subscription's window on by a year from `start`, as the renewal
+ * job does, and brings the account up to date a minute in; answers what was
+ * written, as `[origin, amount]`.
+ */
+async function renewedForAYear({ tenant, journal }, start) {
+    const end = new Date(start);
+    end.setUTCFullYear(end.getUTCFullYear() + 1);
+    Object.assign(tenant.subscription.row, { currentPeriodStart: start, currentPeriodEnd: end });
+    const written = await journal.recordDueCharges(TENANT, new Date(start.getTime() + 60_000));
+    return written.map((charge) => [charge.origin, charge.amountNet]);
+}
+
+/** Cancels `by` of the charge for October, as the cancellation of its invoice writes it. */
+async function cancelledInPart({ ledger }, by) {
+    const october = ledger.rows.find((row) => row.periodStart.getTime() === OCT_1.getTime());
+    await ledger.recordCharges([
+        counterEntryOf(october, {
+            invoiceId: 'invoice-2026-10',
+            by,
+            reason: 'Not owed in full',
+            bookedAt: new Date('2026-10-01T06:00:00.000Z'),
+        }),
+    ]);
+}
+
+// @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+describe('a return while the period it paid for still runs sets off its rest', () => {
+    test('back the same day on a dearer plan: the month less the whole of the one paid, as AHP met it', async (t) => {
+        const world = await aChargedTenant({
+            row: { plan: 'FLEX', planVersionId: 'pv-flex-1' },
+            lines: [line('plan', 'FLEX', 29, { sourceVersionId: 'pv-flex-1' })],
+        });
+
+        const invoice = await firstInvoiceOf(t, world, {
+            endedAt: new Date('2026-10-01T07:00:00.000Z'),
+            back: new Date('2026-10-01T08:00:00.000Z'),
+        });
+
+        // 59 − 29 × 31/31.
+        assert.equal(invoice, 30);
+    });
+
+    test('back the same day on a newer version of the same plan: 59 − 49', async (t) => {
+        const world = await aChargedTenant();
+
+        const invoice = await firstInvoiceOf(t, world, {
+            endedAt: new Date('2026-10-01T07:00:00.000Z'),
+            back: new Date('2026-10-01T08:00:00.000Z'),
+        });
+
+        assert.equal(invoice, 10);
+    });
+
+    test('ended on 5 October and back on 15 October: the rest counts from the return', async (t) => {
+        const world = await aChargedTenant();
+
+        const invoice = await firstInvoiceOf(t, world, {
+            endedAt: new Date('2026-10-05T08:00:00.000Z'),
+            back: new Date('2026-10-15T08:00:00.000Z'),
+        });
+
+        // 59 − 49 × 17/31: the ten days between the end and the return are not set off.
+        assert.equal(invoice, 32.13);
+    });
+
+    test('back on a year after a month: the year less the month’s rest, and the next year in full', async (t) => {
+        const world = await aChargedTenant();
+        const back = new Date('2026-10-01T08:00:00.000Z');
+
+        const invoice = await firstInvoiceOf(t, world, {
+            endedAt: new Date('2026-10-01T07:00:00.000Z'),
+            back,
+            choice: STANDARD_YEARLY,
+        });
+
+        assert.equal(invoice, 541, '590 − 49 × 31/31');
+        assert.deepEqual(
+            await renewedForAYear(world, world.tenant.subscription.row.currentPeriodEnd),
+            [['renewal', 590]],
+        );
+    });
+
+    test('an add-on that ended with the plan is not set off: only the plan’s rest is', async (t) => {
+        const world = await aChargedTenant({ addOn: true });
+        await endedAtOnce(world, new Date('2026-10-01T07:00:00.000Z'));
+
+        const { invoice } = await comesBack(t, world, new Date('2026-10-01T08:00:00.000Z'));
+
+        assert.deepEqual(invoice, { charges: [['planChange', 'plan', 10]], totalNet: 10 });
+        assert.equal(
+            world.ledger.rows.filter((row) => row.source === 'bundle' && row.origin === 'credit')
+                .length,
+            0,
+        );
+    });
+});
+
+// @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+describe('the rest set off is what the period still costs', () => {
+    test('a code that took 9.80 off the month: 39.20 of it is set off, not 49', async (t) => {
+        const world = await aChargedTenant({ lines: [STANDARD_AT_49(), WELCOME()] });
+
+        const invoice = await firstInvoiceOf(t, world, {
+            endedAt: new Date('2026-10-01T07:00:00.000Z'),
+            back: new Date('2026-10-01T08:00:00.000Z'),
+        });
+
+        assert.equal(invoice, 19.8, '59 − (49 − 9.80)');
+    });
+
+    test('a month whose invoice was cancelled in full sets nothing off', async (t) => {
+        const world = await aChargedTenant();
+        await cancelledInPart(world, 49);
+
+        const invoice = await firstInvoiceOf(t, world, {
+            endedAt: new Date('2026-10-01T07:00:00.000Z'),
+            back: new Date('2026-10-01T08:00:00.000Z'),
+        });
+
+        assert.equal(invoice, 59);
+    });
+
+    test('a month whose invoice was cancelled in part sets off what is left of it', async (t) => {
+        const world = await aChargedTenant();
+        await cancelledInPart(world, 20);
+
+        const invoice = await firstInvoiceOf(t, world, {
+            endedAt: new Date('2026-10-01T07:00:00.000Z'),
+            back: new Date('2026-10-01T08:00:00.000Z'),
+        });
+
+        assert.equal(invoice, 30, '59 − (49 − 20)');
+    });
+
+    test('a rest the end at once already credited is not set off a second time', async (t) => {
+        const world = await aChargedTenant();
+        await endedAtOnceUnderAWithdrawal(world, new Date('2026-10-01T07:00:00.000Z'));
+
+        const { invoice } = await comesBack(t, world, new Date('2026-10-01T08:00:00.000Z'));
+
+        assert.deepEqual(
+            world.ledger.rows
+                .filter((row) => row.origin === 'credit')
+                .map((row) => [row.source, row.amountNet]),
+            [['plan', -49]],
+        );
+        assert.equal(invoice.totalNet, 59);
+    });
+
+    test('an end at once credits the rest the same way: nothing of a month whose invoice was cancelled', async () => {
+        const world = await aChargedTenant();
+        await cancelledInPart(world, 49);
+
+        const credits = await endedAtOnceUnderAWithdrawal(
+            world,
+            new Date('2026-10-01T07:00:00.000Z'),
+        );
+
+        assert.deepEqual(credits, []);
+    });
+
+    test('an end at once credits what is left of a month whose invoice was cancelled in part', async () => {
+        const world = await aChargedTenant();
+        await cancelledInPart(world, 20);
+
+        const credits = await endedAtOnceUnderAWithdrawal(
+            world,
+            new Date('2026-10-01T07:00:00.000Z'),
+        );
+
+        assert.deepEqual(credits, [-29]);
+    });
+
+    test('a month still unpaid stays its own invoice: the return’s holds none of it', async (t) => {
+        const world = await aChargedTenant();
+        await endedAtOnce(world, new Date('2026-10-01T07:00:00.000Z'));
+
+        const { invoice, returned } = await comesBack(
+            t,
+            world,
+            new Date('2026-10-01T08:00:00.000Z'),
+        );
+
+        assert.equal(invoice.totalNet, 10);
+        assert.deepEqual(
+            invoiceGroupsOf(world.ledger.rows).map((group) => [
+                group.contractId === returned.id ? 'return' : 'October',
+                group.bookedAt.toISOString(),
+            ]),
+            [
+                ['October', OCT_1.toISOString()],
+                ['return', '2026-10-01T08:00:00.000Z'],
+            ],
+        );
+    });
+
+    test('a month nobody charged before the end is charged first, on its own invoice, and its rest set off', async (t) => {
+        const world = await aChargedTenant({ charged: false });
+
+        const invoice = await firstInvoiceOf(t, world, {
+            endedAt: new Date('2026-10-01T07:00:00.000Z'),
+            back: new Date('2026-10-01T08:00:00.000Z'),
+        });
+
+        assert.equal(invoice, 10);
+        const [october] = world.ledger.rows;
+        assert.deepEqual(
+            [october.origin, october.periodStart, october.amountNet],
+            ['renewal', OCT_1, 49],
+        );
+    });
+
+    test('a month ended in its first moment, before anything charged it, sets nothing off', async (t) => {
+        const world = await aChargedTenant({ charged: false });
+
+        const invoice = await firstInvoiceOf(t, world, {
+            endedAt: OCT_1,
+            back: new Date('2026-10-01T08:00:00.000Z'),
+        });
+
+        assert.equal(invoice, 59);
+        assert.equal(world.ledger.rows.length, 1);
+    });
+});
+
+// @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+describe('the rest at its edges', () => {
+    const backAt = async (t, back, { endedAt: end = new Date(back.getTime() - HOUR) } = {}) =>
+        firstInvoiceOf(t, await aChargedTenant(), { endedAt: end, back });
+
+    test('back in the last moment of the paid month: no whole day is left, and nothing is set off', async (t) => {
+        assert.equal(await backAt(t, new Date(NOV_1.getTime() - 1)), 59);
+    });
+
+    test('back twelve hours before its end: half a day counts as one, 49 × 1/31', async (t) => {
+        assert.equal(await backAt(t, new Date(NOV_1.getTime() - 12 * HOUR)), 57.42);
+    });
+
+    test('back a moment later: less than half a day counts as none', async (t) => {
+        assert.equal(await backAt(t, new Date(NOV_1.getTime() - 12 * HOUR + 1)), 59);
+    });
+
+    test('back in the first moment after the period: it follows on, and nothing is set off', async (t) => {
+        assert.equal(await backAt(t, NOV_1, { endedAt: NOV_1 }), 59);
+    });
+
+    test('the month the clocks go back in still counts the days of the calendar', async (t) => {
+        // Midnight into 20 October is summer time, into 26 October winter time.
+        assert.equal(
+            await backAt(t, new Date('2026-10-19T22:00:00.000Z')),
+            40.03,
+            '59 − 49 × 12/31',
+        );
+        t.mock.timers.reset();
+        assert.equal(
+            await backAt(t, new Date('2026-10-25T23:00:00.000Z')),
+            49.52,
+            '59 − 49 × 6/31',
+        );
+    });
+});
+
+// @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+describe('a journal the application feeds itself is derived by the same rule', () => {
+    /**
+     * A year on STANDARD at 490 from 1 October, charged; on 15 November the
+     * application concludes a month at 59 and opens its window there itself,
+     * as an application that concludes an offer may.
+     */
+    async function aYearTheApplicationMovesToAMonth() {
+        const account = anAccount({
+            subscription: {
+                billingCycle: 'YEARLY',
+                startedAt: utc('2026-10-01'),
+                currentPeriodStart: utc('2026-10-01'),
+                currentPeriodEnd: utc('2027-10-01'),
+            },
+        });
+        await account.contract({
+            effectiveFrom: utc('2026-10-01'),
+            lineItems: [
+                line('plan', 'STANDARD', 490, {
+                    sourceVersionId: 'pv-standard',
+                    billingCycle: 'yearly',
+                }),
+            ],
+        });
+        await account.charge(utc('2026-10-01'));
+        await concludedAMonth(account, utc('2026-11-15'), 59);
+        return account;
+    }
+
+    /** The application concludes a month at `price` at `at`, and opens its window there. */
+    async function concludedAMonth(account, at, price) {
+        await account.supersede(at);
+        await account.contract({
+            effectiveFrom: at,
+            lineItems: [line('plan', 'STANDARD', price, { sourceVersionId: 'pv-standard-3' })],
+        });
+        Object.assign(account.subscription, {
+            billingCycle: 'MONTHLY',
+            billingAnchorDay: at.getUTCDate(),
+        });
+        account.roll(at, monthAfter(at));
+        return account.charge(at);
+    }
+
+    /** Rolls the window on by `months` months, charging each, as `[origin, amount]`. */
+    async function monthsAfter(account, months) {
+        const written = [];
+        for (let month = 0; month < months; month += 1) {
+            const start = account.subscription.currentPeriodEnd;
+            account.roll(start, monthAfter(start));
+            const charged = await account.charge(start);
+            written.push(charged.map((charge) => [charge.origin, charge.amountNet]));
+        }
+        return written;
+    }
+
+    const monthAfter = (start) =>
+        new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, start.getUTCDate()));
+
+    test('a month after a year: the year’s rest once, and every month after it in full', async () => {
+        const account = await aYearTheApplicationMovesToAMonth();
+
+        // 59 less 490 × 320/365 = 429.59 is less than nothing.
+        assert.deepEqual(account.entries().slice(-1), [['2026-11-15', 'plan', 'planChange', 0]]);
+        // From 15 December 2026 to 15 December 2027, past the day the year
+        // would have ended: thirteen months, each charged its price.
+        assert.deepEqual(await monthsAfter(account, 13), Array(13).fill([['renewal', 59]]));
+    });
+
+    test('a rest worth more than the new month makes it cost nothing, and the excess is not carried', async () => {
+        const account = anAccount({
+            subscription: {
+                startedAt: utc('2026-10-01'),
+                currentPeriodStart: utc('2026-10-01'),
+                currentPeriodEnd: utc('2026-11-01'),
+            },
+        });
+        await account.contract({
+            effectiveFrom: utc('2026-10-01'),
+            lineItems: [line('plan', 'STANDARD', 49, { sourceVersionId: 'pv-standard' })],
+        });
+        await account.charge(utc('2026-10-01'));
+
+        const written = await concludedAMonth(account, utc('2026-10-16'), 19);
+
+        // 19 less 49 × 16/31 = 25.29 is 0; the 6.29 beyond it is credited nowhere.
+        assert.deepEqual(
+            written.map((charge) => [charge.origin, charge.amountNet]),
+            [['planChange', 0]],
+        );
+        assert.deepEqual(await monthsAfter(account, 1), [[['renewal', 19]]]);
+        assert.equal(account.ledger.rows.filter((row) => row.origin === 'credit').length, 0);
+    });
+
+    test('a rest worth exactly the new month makes it cost nothing', async () => {
+        const account = anAccount({
+            subscription: {
+                startedAt: utc('2026-10-01'),
+                currentPeriodStart: utc('2026-10-01'),
+                currentPeriodEnd: utc('2026-11-01'),
+            },
+        });
+        await account.contract({
+            effectiveFrom: utc('2026-10-01'),
+            lineItems: [line('plan', 'STANDARD', 19, { sourceVersionId: 'pv-standard' })],
+        });
+        await account.charge(utc('2026-10-01'));
+
+        // Eight hours into the month: 30 days and 16 hours left count as 31.
+        const written = await concludedAMonth(account, new Date('2026-10-01T08:00:00.000Z'), 19);
+
+        assert.deepEqual(
+            written.map((charge) => [charge.origin, charge.amountNet]),
+            [['planChange', 0]],
+        );
+    });
+
+    test('a month an earlier derivation set the year off against a second time stays, and the months after it are charged in full', async () => {
+        const earlier = await aYearTheApplicationMovesToAMonth();
+        const now = await aYearTheApplicationMovesToAMonth();
+        // What the derivation before this one wrote for December: the year's
+        // rest set off a second time, against a month it did not replace.
+        const december = utc('2026-12-15');
+        const [moved] = earlier.ledger.rows.slice(-1);
+        await earlier.ledger.recordCharges([
+            {
+                ...moved,
+                id: undefined,
+                createdAt: undefined,
+                periodStart: december,
+                periodEnd: utc('2027-01-15'),
+                bookedAt: december,
+            },
+        ]);
+        await monthsAfter(now, 1);
+        earlier.roll(december, utc('2027-01-15'));
+
+        const after = await monthsAfter(earlier, 12);
+
+        assert.deepEqual(after, Array(12).fill([['renewal', 59]]));
+        assert.deepEqual(after, await monthsAfter(now, 12));
+    });
+});
+
+// @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+// @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
+describe('an upgrade into a year sets off the rest of the month at what it cost, as its preview said', () => {
+    test('a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50', async (t) => {
+        const tenant = await aTenant(t, { addOns: [], charged: false });
+        await tenant.account.contract({
+            effectiveFrom: NOVEMBER,
+            lineItems: [
+                line('plan', 'STANDARD', 49, { sourceVersionId: 'pv-standard' }),
+                WELCOME(),
+            ],
+        });
+        await tenant.account.charge(NOVEMBER);
+        t.mock.timers.setTime(utc('2026-11-16').getTime());
+
+        const shown = await tenant.preview('BUSINESS', 'YEARLY');
+        await tenant.change('BUSINESS', 'YEARLY');
+
+        // Fifteen of thirty days of the 39.20 November cost.
+        assert.equal(shown.proration.remainderNet, 19.6);
+        assert.equal(shown.proration.prorataDeltaNet, 970.4, '990 − 19.60');
+        const charged = tenant.account.ledger.rows.find(
+            (row) => row.source === 'plan' && row.origin === 'planChange',
+        );
+        assert.equal(charged.amountNet, shown.proration.prorataDeltaNet);
+    });
+
+    test('a month at its full price: 24.50 of it, in the preview and the account alike', async (t) => {
+        const tenant = await aTenant(t, { addOns: [] });
+        t.mock.timers.setTime(utc('2026-11-16').getTime());
+
+        const shown = await tenant.preview('BUSINESS', 'YEARLY');
+        await tenant.change('BUSINESS', 'YEARLY');
+
+        assert.equal(shown.proration.remainderNet, 24.5);
+        const charged = tenant.account.ledger.rows.find(
+            (row) => row.source === 'plan' && row.origin === 'planChange',
+        );
+        assert.equal(charged.amountNet, 965.5);
+        assert.equal(shown.proration.prorataDeltaNet, 965.5);
+    });
+});

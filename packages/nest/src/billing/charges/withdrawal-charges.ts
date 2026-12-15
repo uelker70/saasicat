@@ -34,6 +34,7 @@ import {
     bookingPeriods,
     cents,
     earliestOf,
+    endOfPlanPeriod,
     laterOf,
     netOfOthers,
     periodDays,
@@ -297,9 +298,9 @@ function grantsByItsSnapshot(line: ContractLineItemRecord, featureKey: string): 
 }
 
 /**
- * The moment a plan period stopped being the subscription's own: a change into
- * a longer rhythm starts a period of its own inside it, and credits what is
- * left of this one at its price — so this one's reduction ends there too.
+ * The moment a plan period stopped being the subscription's own
+ * (`endOfPlanPeriod`): a change opened a period of its own inside it and set
+ * off what is left of this one — so this one's reduction ends there too.
  */
 function replacedAt(
     period: LinePeriod,
@@ -307,8 +308,6 @@ function replacedAt(
     reduction: ReductionLine,
 ): Date | null {
     if (reduction.mark.subscriptionBundleId !== null) return null;
-    const replacing = periods.find(
-        (other) => other.start > period.start && other.start < period.end,
-    );
-    return replacing?.start ?? null;
+    const end = endOfPlanPeriod(period, periods);
+    return end < period.end ? end : null;
 }

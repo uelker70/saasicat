@@ -40,14 +40,17 @@ import {
     endsNoContractNames,
     type ChargeDerivationInput,
 } from './charge-derivation.js';
+import { entryKeyOf } from './charge-entries.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from './subscriber-charge.tokens.js';
-import type { EndedAt } from './unused-rest-credits.js';
+import { setOffOfAPeriodOpenedAt, type EndedAt } from './unused-rest-credits.js';
 import {
     coveredAddOnEndOf,
     coveredAddOnLineOf,
     type CoveredAddOnEnd,
 } from '../covered-add-on-lines.js';
 import { latestAgreementOf } from '../../subscription-contract/contract-agreement.js';
+
+const CENTS = 100;
 
 /**
  * The usage port types it as a string, but the column behind it is the
@@ -158,6 +161,25 @@ export class SubscriberChargeService {
             ends: { ending, at },
         });
         return creditAt(input ? deriveDueCharges(input) : [], at);
+    }
+
+    /**
+     * What a plan period opened at `at` would set off of the one the
+     * subscription is in, worked out by the derivation that writes it and
+     * written nowhere (`SC-PRIC-116`): that period's unused rest from `at`, at
+     * what it still costs, net. A period begun before `at` and not charged
+     * yet counts as the change charges it first (`recordChargesBefore`). 0
+     * where `at` falls inside no period charged; null where nothing can be
+     * charged.
+     */
+    async restSetOffAt(tenantId: string, at: Date): Promise<number | null> {
+        const before = new Date(at.getTime() - 1);
+        const input = await this.inputOf(tenantId, before, { writesContracts: false });
+        if (!input) return null;
+        const written = new Set(input.written.map(entryKeyOf));
+        const due = deriveDueCharges(input).filter((charge) => !written.has(entryKeyOf(charge)));
+        const setOff = setOffOfAPeriodOpenedAt(input, [...input.written, ...due], at);
+        return (setOff?.restCents ?? 0) / CENTS;
     }
 
     /**

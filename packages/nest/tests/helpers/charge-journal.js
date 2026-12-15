@@ -112,7 +112,11 @@ export function heldToTheStoresRules(charges, rows) {
     );
 }
 
-function journal() {
+/**
+ * The journal in memory, keeping the natural key the way the unique index does
+ * and refusing what a store refuses.
+ */
+export function aJournal() {
     const rows = [];
     // Everything a run asked to write, including what the key turned away.
     const offered = [];
@@ -179,7 +183,7 @@ export function anAccount({
     };
     const contracts = new FakeSubscriptionContractRepository();
     const bookings = [];
-    const ledger = journal();
+    const ledger = aJournal();
     // The retirement notices the subscription was told, as the record keeps them.
     const told = [];
     // The feature withdrawals on record.

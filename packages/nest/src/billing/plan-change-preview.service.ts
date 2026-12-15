@@ -549,21 +549,21 @@ export class PlanChangePreviewService {
 
         const proration =
             isImmediate && ctx.status !== 'TRIAL'
-                ? this.computeProration(
-                      ctx,
-                      now,
-                      (await planPricePaid(
-                          this.contracts,
-                          tenantId,
-                          sub.plan,
-                          sub.billingCycle,
-                          now,
-                      )) ??
+                ? this.computeProration(ctx, now, cycleDirection, {
+                      currentPriceNet:
+                          (await planPricePaid(
+                              this.contracts,
+                              tenantId,
+                              sub.plan,
+                              sub.billingCycle,
+                              now,
+                          )) ??
                           priceForCycle(currentSnap, sub.billingCycle) ??
                           0,
-                      priceForCycle(targetSnap, targetCycle) ?? 0,
-                      cycleDirection,
-                  )
+                      targetPriceNet: priceForCycle(targetSnap, targetCycle) ?? 0,
+                      remainderNet:
+                          cycleDirection === 'SAME' ? null : await this.restSetOffBy(tenantId, now),
+                  })
                 : null;
 
         const blockers: PlanChangePreviewIssue[] = [];
@@ -1025,12 +1025,30 @@ export class PlanChangePreviewService {
         return idx;
     }
 
+    /**
+     * What a period of its own opened now sets off of the one the tenant is
+     * in, as the journal writes it — at what that period still costs, after
+     * its discounts and what was taken back or credited of it (`SC-PRIC-116`);
+     * null where no journal keeps the account.
+     */
+    private async restSetOffBy(tenantId: string, now: Date): Promise<number | null> {
+        return (await this.charges?.restSetOffAt(tenantId, now)) ?? null;
+    }
+
+    /**
+     * What the change costs today: the difference over what is left of the
+     * period in the same rhythm, or a period of its own less the rest of this
+     * one — `remainderNet` where the journal says it, else at `currentPriceNet`.
+     */
     private computeProration(
         ctx: PlanChangeContext,
         now: Date,
-        currentPriceNet: number,
-        targetPriceNet: number,
         cycleDirection: CycleDirection,
+        {
+            currentPriceNet,
+            targetPriceNet,
+            remainderNet,
+        }: { currentPriceNet: number; targetPriceNet: number; remainderNet: number | null },
     ): ProrationDto {
         // A subscription with no period yet has nothing paid to run inside:
         // the change opens its first period, in full.
@@ -1048,15 +1066,15 @@ export class PlanChangePreviewService {
         // (`SC-CHG-020`); a longer rhythm is a period of its own that starts
         // today (`SC-CHG-021`), and taking a difference between a year's price
         // and a month's over what is left of the month prices nothing.
-        const charge = cycleDirection === 'SAME' ? computeProration : computeNewPeriodCharge;
-
-        return charge({
+        const prices = {
             periodStart,
             periodEnd: ctx.currentPeriodEnd,
             now,
             currentPriceNet,
             targetPriceNet,
-        });
+        };
+        if (cycleDirection === 'SAME') return computeProration(prices);
+        return computeNewPeriodCharge(remainderNet === null ? prices : { ...prices, remainderNet });
     }
 }
 

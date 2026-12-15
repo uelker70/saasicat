@@ -40,6 +40,20 @@ export function belongsTo(entry: Entry, period: ChargePeriod): boolean {
     );
 }
 
+/**
+ * Where a whole plan period ends as the subscription's own: at the start of
+ * the first period of its own that a change opened inside it — an upgrade into
+ * a longer rhythm, or a return while it still ran — which replaced the rest of
+ * it, or else at its own end. Nothing opened after that replaces it again, and
+ * the periods after the change run on from the one the change opened.
+ */
+export function endOfPlanPeriod(period: ChargePeriod, periods: readonly ChargePeriod[]): Date {
+    return periods.reduce(
+        (end, other) => (other.start > period.start && other.start < end ? other.start : end),
+        period.end,
+    );
+}
+
 /** The whole plan periods the account holds or is about to, the earliest first. */
 export function planPeriods(
     input: ChargeDerivationInput,
@@ -120,6 +134,24 @@ export function othersOf(
         const hold = addOnHoldOf(line);
         return source === 'bundle' ? hold?.subscriptionBundleId === sourceRef : !hold;
     });
+}
+
+/**
+ * The corrections that moved one of `moved`: the cancellation of an invoice a
+ * charge was not owed on, or not in full, takes that much back. A correction
+ * carries the period of the charge it corrects, so it counts over the same
+ * days.
+ */
+export function correctionsOf(moved: readonly Entry[], entries: readonly Entry[]): Entry[] {
+    const ids = new Set(moved.flatMap((entry) => idOf(entry) ?? []));
+    return entries.filter(
+        (entry) => entry.correction !== null && ids.has(entry.correction.chargeId),
+    );
+}
+
+/** The id of an entry the journal holds; one due in this derivation has none yet. */
+function idOf(entry: Entry): string | null {
+    return 'id' in entry && typeof entry.id === 'string' ? entry.id : null;
 }
 
 /** The reductions of withdrawals in a period of its line: written, or derived in this run. */

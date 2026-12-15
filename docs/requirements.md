@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 39      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 115     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 117     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 809 entries: 🟢 688 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
-🔵 96 superseded, 🔴 8 withdrawn.
+Of 811 entries: 🟢 689 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+🔵 97 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -198,6 +198,7 @@ Of 809 entries: 🟢 688 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-PRIC-009](#sc-pric-009--an-installation-sells-in-one-currency-and-applies-one-tax-rate-both-named-once),
 [SC-PRIC-016](#sc-pric-016--a-tax-rate-has-a-validity-window),
 [SC-PRIC-114](#sc-pric-114--what-came-before-is-charged-before-a-change-opens-a-billing-window),
+[SC-PRIC-059](#sc-pric-059--an-immediate-upgrade-is-charged-as-it-was-quoted),
 [SC-PRIC-022](#sc-pric-022--every-charge-of-a-subscription-is-invoiced-once-on-that-subscriptions-invoice),
 [SC-PRIC-096](#sc-pric-096--every-charge-is-invoiced-once-a-counter-entry-by-the-cancellation-that-wrote-it),
 [SC-PRIC-023](#sc-pric-023--invoice-numbers-have-no-gaps-within-an-installation-and-a-prefix-sets-it-apart),
@@ -259,7 +260,7 @@ Of 809 entries: 🟢 688 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 809 requirements. Do not edit by hand:
+Generated from `requirements/` — 811 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -13564,21 +13565,104 @@ _Tested by:_
 
 ### SC-PRIC-059 — An immediate upgrade is charged as it was quoted
 
-🟢 💰 The account records what the plan change quoted (`SC-CHG-020`, `SC-CHG-021`), derived from
-the contract and the window the change leaves behind. In the same rhythm it is the difference for
-what is left of the period, beside the period's own charge: Standard at 49 to Pro at 99 on day 15
-of 30 is 25.00. A further upgrade in the same period is charged from the price before it. Into a
-longer rhythm it is the new period in full, less the unused rest of the period it replaces, at the
-price in force just before the change: 990 − 24.50 = 965.50. That is never below nothing, and the
-renewals run on from the new period's end. A contract written again at the same price adds
-nothing, and nothing is paid out (`SC-PRIC-109`).
+🔵 _(Superseded on 2026-12-15 by `SC-PRIC-117`.)_ 💰 The account records what the plan change quoted
+(`SC-CHG-020`, `SC-CHG-021`), derived from the contract and the window the change leaves behind. In
+the same rhythm it is the difference for what is left of the period, beside the period's own charge:
+Standard at 49 to Pro at 99 on day 15 of 30 is 25.00. A further upgrade in the same period is
+charged from the price before it. Into a longer rhythm it is the new period in full, less the unused
+rest of the period it replaces, at the price in force just before the change: 990 − 24.50 = 965.50.
+That is never below nothing, and the renewals run on from the new period's end. A contract written
+again at the same price adds nothing, and nothing is paid out (`SC-PRIC-109`).
 
 _Source:_ #318
+
+### SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+
+🟢 💰 A plan period of its own that opens inside one already charged — an upgrade into a longer rhythm
+(`SC-CHG-021`), or a return while the period already charged still runs (`SC-CANC-039`) — is
+charged its price less the unused rest of that period from the moment it opens, never below nothing
+(`SC-PRIC-109`). The rest is set off once: the period it replaces ends there, and every period after
+the new one is charged its price, whatever rhythm either runs in. The rest is taken at what the
+period still costs: net of its discounts, of what the cancellation of its invoice took back, and of
+what an end at once already credited of it (`SC-PRIC-075`); the credit of an end at once takes its
+rest the same way. The rest of an add-on that ended with the subscription is not set off against the
+plan.
+
+Where it stops: the rest is counted from the moment the new period opens, not from an end before
+it, and what it is worth beyond the new period's price is neither carried to a later period nor
+paid out.
+
+_Source:_ #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/nest/tests/a-period-is-set-off-once.test.js`
+    - a return while the period it paid for still runs sets off its rest
+        - back the same day on a dearer plan: the month less the whole of the one paid, as AHP met
+          it
+        - back the same day on a newer version of the same plan: 59 − 49
+        - ended on 5 October and back on 15 October: the rest counts from the return
+        - back on a year after a month: the year less the month’s rest, and the next year in full
+        - an add-on that ended with the plan is not set off: only the plan’s rest is
+    - the rest set off is what the period still costs
+        - a code that took 9.80 off the month: 39.20 of it is set off, not 49
+        - a month whose invoice was cancelled in full sets nothing off
+        - a month whose invoice was cancelled in part sets off what is left of it
+        - a rest the end at once already credited is not set off a second time
+        - an end at once credits the rest the same way: nothing of a month whose invoice was
+          cancelled
+        - an end at once credits what is left of a month whose invoice was cancelled in part
+        - a month still unpaid stays its own invoice: the return’s holds none of it
+        - a month nobody charged before the end is charged first, on its own invoice, and its rest
+          set off
+        - a month ended in its first moment, before anything charged it, sets nothing off
+    - the rest at its edges
+        - back in the last moment of the paid month: no whole day is left, and nothing is set off
+        - back twelve hours before its end: half a day counts as one, 49 × 1/31
+        - back a moment later: less than half a day counts as none
+        - back in the first moment after the period: it follows on, and nothing is set off
+        - the month the clocks go back in still counts the days of the calendar
+    - a journal the application feeds itself is derived by the same rule
+        - a month after a year: the year’s rest once, and every month after it in full
+        - a rest worth more than the new month makes it cost nothing, and the excess is not carried
+        - a rest worth exactly the new month makes it cost nothing
+        - a month an earlier derivation set the year off against a second time stays, and the months
+          after it are charged in full
+    - an upgrade into a year sets off the rest of the month at what it cost, as its preview said
+        - a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50
+        - a month at its full price: 24.50 of it, in the preview and the account alike
+- `packages/nest/tests/a-plan-change-is-charged.test.js`
+    - a discount and a plan change
+        - into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost
+        - a new period an earlier derivation set the list price off against stays, and the year
+          after it is charged in full
+
+<!-- END proof -->
+
+### SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
+
+🟢 💰 The account records what the plan change quoted (`SC-CHG-020`, `SC-CHG-021`), derived from
+the contract and the window the change leaves behind. In the same rhythm it is the difference for
+what is left of the period, beside the period's own charge: Standard at 49 to Pro at 99 on day 15
+of 30 is 25.00. A further upgrade in the same period is charged from the price before it. Into a
+longer rhythm it is the new period in full, less the unused rest of the period it replaces at what
+that period still costs (`SC-PRIC-116`): 990 − 24.50 = 965.50, or 990 − 19.60 = 970.40 where a code
+took 9.80 off that month, and the preview quotes the same. That is never below nothing, and the
+renewals run on from the new period's end. A contract written again at the same price adds
+nothing, and nothing is paid out (`SC-PRIC-109`).
+
+_Source:_ #318 · #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-period-is-set-off-once.test.js`
+    - an upgrade into a year sets off the rest of the month at what it cost, as its preview said
+        - a month a code took 9.80 off: the preview and the account both set off 19.60, not 24.50
+        - a month at its full price: 24.50 of it, in the preview and the account alike
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - an immediate upgrade in the same rhythm is charged the difference for the rest of the period
         - Standard 49 to Pro 99 on day 15 of 30 costs 25.00 now, and the next renewal 99
@@ -13593,6 +13677,8 @@ _Tested by:_
           included
         - a rest larger than the new period costs nothing, and is never paid out
         - a second call charges the new period no second time
+    - a discount and a plan change
+        - into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost
 - `packages/nest/tests/an-upgrade-runs-inside-the-paid-period.test.js`
     - an immediate upgrade brings the account up to date
         - once, for the tenant, after the contract that prices the change is written
@@ -13621,6 +13707,9 @@ _Tested by:_
         - an upgrade offer with its own code mid-period: the difference now, the code from the next
           period
         - into a longer rhythm, the months left of a code are taken off the new period
+        - into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost
+        - a new period an earlier derivation set the list price off against stays, and the year
+          after it is charged in full
         - the billing periods left are carried, and a one-off code that was used carries nothing
         - what is carried takes no more off than the new period costs
         - a code concluded with the change takes the new period as its first

@@ -1516,11 +1516,15 @@ takes a rhythm takes it as `BILLING_CYCLES` from `@saasicat/core` spells it, `MO
 any other value, such as `yearly` from a column of your own, is refused with a `RangeError` before
 anything is read or priced (`SC-PRIC-106`).
 
-An immediate upgrade is charged as its preview quoted it (`SC-PRIC-059`). In the same rhythm that
+An immediate upgrade is charged as its preview quoted it (`SC-PRIC-117`). In the same rhythm that
 is the difference for the rest of the period, beside the period's own charge. Into a longer rhythm
-it is the new period less the unused rest of the one it replaces. A discount stays with the rhythm
-it was agreed in; at the first change of rhythm after it was agreed, what is left of it comes off
-the new period, once (`SC-PRIC-060`).
+it is the new period less the unused rest of the one it replaces, at what that period still costs:
+net of its discounts, of what the cancellation of its invoice took back and of what an end at once
+already credited of it. A return while a paid period still runs sets off its rest the same way, and
+either sets it off once: the periods after the new one are charged in full (`SC-PRIC-116`). The
+preview asks the journal for that rest, so it quotes what the account then records. A discount
+stays with the rhythm it was agreed in; at the first change of rhythm after it was agreed, what is
+left of it comes off the new period, once (`SC-PRIC-060`).
 
 With `adminResources` on as well, the operator reads an account in the subscriber's record. The
 platform serves `GET admin/subscribers/:id/charges` behind the same guards as the other routes of
