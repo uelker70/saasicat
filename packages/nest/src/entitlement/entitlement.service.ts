@@ -309,7 +309,7 @@ export class EntitlementService {
      * `computeLimits` with a catalogue.
      *
      * With `startsAgainOn`, for the subscription as starting it again on that
-     * version will leave it (`SC-CANC-034`), before that is written: the
+     * version will leave it (`SC-CANC-039`), before that is written: the
      * contract of a tenant coming back is composed while its subscription
      * still reads as ended, which grants nothing. Its bookings belonged to the
      * subscription that ended and are not counted.

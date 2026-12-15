@@ -1,8 +1,9 @@
 // `POST billing/subscription/return` and its preview — a tenant whose
-// subscription ended takes out a new one before its deletion day
-// (`SC-CANC-034`). The tenant is the session's, never the body's, and the rules
-// are the return's (`SubscriptionReturnService`): this controller says who
-// asks, and hands out the days of the moments it answers with.
+// subscription ended takes out a new one before its deletion day, and a pilot
+// the platform holds past it as well (`SC-CANC-039`). The tenant is the
+// session's, never the body's, and the rules are the return's
+// (`SubscriptionReturnService`): this controller says who asks, and hands out
+// the days of the moments it answers with.
 //
 // Its own controller rather than a route of `TenantBillingController`, which
 // carries every other tenant billing route already.
@@ -109,9 +110,10 @@ export class TenantSubscriptionReturnController {
 
     /**
      * Takes out the new subscription, as the tenant's own administrator, at
-     * the version its preview showed while that is still on sale, where the
-     * deletion day its page showed, if it sent one, is still the one its end
-     * names. The operator acting as the tenant is refused.
+     * the version its preview showed while that is still on sale, where what
+     * its page showed of the deletion day, a day or none, is still what it is
+     * told; a page that sends nothing of it is not compared. The operator
+     * acting as the tenant is refused.
      */
     @Post()
     @UseGuards(TenantAdminGuard)

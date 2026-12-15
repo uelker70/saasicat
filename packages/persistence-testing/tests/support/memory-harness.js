@@ -15,12 +15,15 @@ import {
     columnsOfPeriodOpened,
     columnsPutBack,
     NO_SCHEDULED_CHANGE,
+    OPERATOR_DELETION_CATEGORIES,
+    PLATFORM_DELETION_HOLDS,
     specialTermsOf,
     formatCustomerNumber,
     formatInvoiceNumber,
     identityCorrectionDelta,
     isVersionActiveAt,
     noActivePlanVersion,
+    operatorReasonRefusal,
     planKeyTaken,
     promoCodeTaken,
     readCustomLimits,
@@ -249,6 +252,33 @@ export function createMemoryHarness() {
     const uncommittedSubscriptionWrites = new Map();
     const uncommittedRows = new Map();
     let transactionCounter = 0;
+
+    /** Refuses what `table`'s checks refuse of what held a deletion past its day. */
+    function refuseAHoldTheDatabaseWould(table, held) {
+        if (held === null) return;
+        const known = held.by.every((hold) => PLATFORM_DELETION_HOLDS.includes(hold));
+        if (held.by.length === 0 || !known) {
+            throw new Error(`${table}: a hold is a moment with at least one of the platform's own`);
+        }
+    }
+
+    /** Refuses a reason the checks of a deletion's record refuse. */
+    function refuseAReasonTheDatabaseWould(reason) {
+        const refused = operatorReasonRefusal(reason);
+        if (refused) throw new Error(`subscriber_tenant_deletions: a reason is ${refused}`);
+    }
+
+    /** Refuses what the checks of a deletion's record refuse of the operator's own deletion. */
+    function refuseAnOperatorsDeletionTheDatabaseWould(byOperator) {
+        if (byOperator === null) return;
+        if (
+            !OPERATOR_DELETION_CATEGORIES.includes(byOperator.category) ||
+            !byOperator.confirmedAt
+        ) {
+            throw new Error('subscriber_tenant_deletions: not a deletion of the operator');
+        }
+        refuseAReasonTheDatabaseWould(byOperator.reason);
+    }
 
     /** Adds `row` to `rows`, for `tx` alone until it commits where one is given. */
     function insertOn(rows, row, tx) {
@@ -2347,7 +2377,12 @@ export function createMemoryHarness() {
     const subscriptionEnds = {
         async record(end) {
             if (keptAlready(state.subscriptionEnds, end)) return null;
-            const row = { id: nextId('end'), ...structuredClone(end), liftedAt: null };
+            const row = {
+                id: nextId('end'),
+                ...structuredClone(end),
+                liftedAt: null,
+                deletionHeld: null,
+            };
             state.subscriptionEnds.push(row);
             return structuredClone(row);
         },
@@ -2404,6 +2439,15 @@ export function createMemoryHarness() {
             changeOn(end, { liftedAt: new Date(liftedAt) }, tx);
             const announced = state.subscriptionEndAnnouncements.find(standing);
             if (announced) announced.liftedAt = new Date(liftedAt);
+            return true;
+        },
+        async recordDeletionHeld(endId, held, tx) {
+            const end = state.subscriptionEnds.find(
+                (row) => row.id === endId && row.liftedAt === null && row.deletionHeld === null,
+            );
+            if (!end) return false;
+            refuseAHoldTheDatabaseWould('subscription_ends', held);
+            changeOn(end, { deletionHeld: structuredClone(held) }, tx);
             return true;
         },
         async recordExportDownload(download) {
@@ -2745,6 +2789,8 @@ export function createMemoryHarness() {
             const row = {
                 id: nextId('deletion'),
                 ...structuredClone(record),
+                heldPastDay: structuredClone(record.heldPastDay ?? null),
+                byOperator: structuredClone(record.byOperator ?? null),
                 stores: record.stores.map(({ store, position }) => ({
                     store,
                     position,
@@ -2758,26 +2804,30 @@ export function createMemoryHarness() {
                 attempts: 0,
                 lastFailure: null,
                 halt: null,
+                resumptions: [],
                 closedAt: null,
             };
+            refuseAHoldTheDatabaseWould('subscriber_tenant_deletions', row.heldPastDay);
+            refuseAnOperatorsDeletionTheDatabaseWould(row.byOperator);
             refuseARowForAJoinedSubscriber('subscriber_tenant_deletions', row.subscriberId);
             state.tenantDeletions.push(row);
             return deletionRecordOf(row);
         },
         async findForTenants(tenantIds) {
-            return state.tenantDeletions
+            return rowsSeenOn(state.tenantDeletions)
                 .filter((row) => tenantIds.includes(row.tenantId))
                 .map(deletionRecordOf);
         },
         async findForSubscriber(subscriberId) {
-            return state.tenantDeletions
+            return rowsSeenOn(state.tenantDeletions)
                 .filter((row) => row.subscriberId === subscriberId)
                 .sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? 1 : -1))
                 .map(deletionRecordOf);
         },
         async claim(id, now, staleBefore) {
             const row = openDeletion(id);
-            if (!row || (row.claimedAt !== null && row.claimedAt >= staleBefore)) return null;
+            if (!row || row.halt !== null) return null;
+            if (row.claimedAt !== null && row.claimedAt >= staleBefore) return null;
             row.claimedAt = now;
             return deletionRecordOf(row);
         },
@@ -2811,8 +2861,27 @@ export function createMemoryHarness() {
             Object.assign(row, {
                 lastFailure: { ...failure },
                 attempts: row.attempts + 1,
-                halt,
+                halt: halt ?? row.halt,
             });
+        },
+        async resume(id, haltedAt, at, accepted, tx) {
+            const [seen] = rowsSeenOn(state.tenantDeletions, tx).filter((row) => row.id === id);
+            if (!seen || seen.closedAt !== null || seen.halt === null) return false;
+            if (seen.lastFailure?.at.getTime() !== haltedAt.getTime()) return false;
+            if (accepted) refuseAReasonTheDatabaseWould(accepted.reason);
+            const row = state.tenantDeletions.find((candidate) => candidate.id === id);
+            const resumption = { at, lossAccepted: structuredClone(accepted) };
+            changeOn(
+                row,
+                {
+                    halt: null,
+                    lastFailure: null,
+                    claimedAt: null,
+                    resumptions: [...row.resumptions, resumption],
+                },
+                tx,
+            );
+            return true;
         },
         async close(id, at) {
             const row = openDeletion(id);

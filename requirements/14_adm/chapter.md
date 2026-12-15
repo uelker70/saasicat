@@ -152,24 +152,11 @@ _Tested by:_
 
 ### SC-ADM-006 — Two actions require a written reason before they run
 
-🟢 Resetting somebody's password and deactivating a user. The reason is part of the record, which is
+🔴 _(Withdrawn on 2026-12-15.)_ `SC-ADM-020` covers this ground, four more actions with it.
+Resetting somebody's password and deactivating a user. The reason is part of the record, which is
 why a confirmation can carry a value rather than only a yes.
 
 _Source:_ release 0.26.0
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/nest/tests/admin-guards.test.js`
-    - AdminAuditService
-        - actorTag formats source:email:context
-        - log() writes through and appends the actor tag to changes
-        - fromWebRequest builds AdminActor with source=web
-        - fromWebRequest falls back to "unknown" when there is no session
-        - fromCli builds AdminActor with source=cli + hostname
-
-<!-- END proof -->
 
 ### SC-ADM-007 — There is no default confirmation that answers yes
 
@@ -426,6 +413,11 @@ _Tested by:_
     - where cancelling is offered
         - ${what}: ${offered ? 'at an invoice that stands' : 'nowhere'}
         - never at a cancellation invoice, wherever it is served
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - whether the flow offers the deletion
+        - ${what}: ${offer ?? 'not offered'}
+        - it follows where the deletion stands
+        - where it is not offered it does not open either
 - `packages/ui-vue/tests/app-served-resources.test.js`
     - pilotsResource — the paths a consumer already serves
         - ${c.op} calls ${c.method} ${c.url}
@@ -436,8 +428,9 @@ _Tested by:_
     - the second factor travels as a header, and only when there is one
         - ${name} sends the header with a code
         - ${name} sends no header for an empty code
-    - the two operations the platform ships but does not serve
+    - the operations the platform ships but does not serve
         - users.resetPassword posts the audit reason
+        - users.deactivate posts the audit reason
         - promoCodes.detail reads one code by id
     - dashboardResource — the endpoint comes from the card, not from us
         - reads exactly the endpoint the card declares
@@ -797,12 +790,11 @@ _Tested by:_
 
 ### SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Deleting a tenant before its recorded date (`SC-ADM-020`),
-cancelling an invoice and joining a returning customer's tenant to the subscriber it had
-(`SC-ADM-027`). Each also needs an explicit confirmation, and deleting a tenant early asks the
-operator to type the tenant's name. A deletion date is not scheduled or withdrawn by hand: it is
-recorded when a subscription ends and lifted by a new one (`SC-CANC-027`, `SC-CANC-034`). The
-actions that were there before are `SC-ADM-005`'s.
+🟢 🔒 Deleting a tenant before its recorded date (`SC-ADM-020`), cancelling an invoice and joining a
+returning customer's tenant to the subscriber it had (`SC-ADM-027`). Each also needs an explicit
+confirmation, and deleting a tenant early asks the operator to type the tenant's name. A deletion
+date is not scheduled or withdrawn by hand: it is recorded when a subscription ends and lifted by a
+new one (`SC-CANC-027`, `SC-CANC-039`). The actions that were there before are `SC-ADM-005`'s.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -818,16 +810,84 @@ _Tested by:_
     - the preview is the command, and the join the second one
         - with --apply it asks for the second factor and the confirmation, joins as the operator and
           records it
+- `packages/cli/tests/tenants-commands-as-typed.test.js`
+    - tenants delete-now, typed into a shell
+        - writes nothing without the second factor: a wrong code, or none enrolled
+        - writes nothing against production that is not confirmed, and does where there is none to
+          confirm
+    - tenants resume-deletion, typed into a shell
+        - writes nothing with a wrong code
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - what is asked for before a tenant is deleted
+        - the identity, the second factor and the confirmation, in this order, before the tenant is
+          looked up
+        - where ${step} refuses, neither the application nor the service is asked
+        - whom it acts as, where --as names somebody
+- `packages/cli/tests/tenants-resume-deletion-cli-flow.test.js`
+    - what is asked for before a deletion is resumed
+        - the identity, the second factor and the confirmation, in this order, before the service
+        - where ${step} refuses, the service is not asked
+- `packages/core/tests/an-operator-deletes-a-tenant.test.js`
+    - the operator types the name of the tenant to delete
+        - ${name}: ${matches ? 'taken' : 'not taken'}
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - a deletion the operator confirmed
+        - is recorded with the operator by role, their reason as written and what the tenant keeps
+        - closes the tenant for everybody, the operator acting as it included, and erases nothing
+          yet
+        - is carried out by the next run, weeks before the day, and nothing kept names who confirmed
+          it
+        - is written to the audit log after it began: who, which day and what kind, never the reason
+        - stands where the audit log cannot be written, and the log says so
+        - needs no audit log
+        - can be confirmed until the last moment before the day, and a while after it was shown
+        - is not confirmed at the first moment of the day, which is the run’s
+    - what the confirmation lacks
+        - the name typed as ${JSON.stringify(typedName)}
+        - the kind of reason given as ${JSON.stringify(category)}
+        - that the deletion was due, before its day
+        - the reason given as ${JSON.stringify(reason)}
+        - a reason of 501 characters
+        - a reason with a character the database refuses
+        - everything: the name is asked for first
+        - everything but the name: the kind of reason is asked for next
+        - ${what} is taken
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - who deletes a tenant through the administration
+        - ${on.name}: ${who} is refused both, with a valid code too, and is not told whether there
+          is such a tenant
+        - ${on.name}: an operator ${how} looks and does not delete, and is not told whether there is
+          such a tenant
+        - ${on.name}: the operator with a valid code deletes it
+        - everything is read across the tenants, outside the policy that keeps them apart
+    - what reaches the deletion of a request
+        - ${here}: a body that confirms nothing is refused with the preview to confirm, never as a
+          failure
+        - ${here}: a field that holds no text is refused as a missing one, by the deletion’s own
+          code
+        - ${here}: what is given arrives as it was written, and a field nobody asked for changes
+          nothing
+        - ${on.name}: the preview asks for nothing, and a body beside it changes nothing
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - the subscribers descriptor
         - cancels with the second factor and the preview’s digest
     - cancelling an invoice
         - is confirmed behind the second factor with the request previewed and its digest,
           announced, and read again
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - the tenants descriptor
+        - deletes with the second factor and what the operator confirmed
+    - deleting the tenant
+        - asks for the second factor, sends what was shown and given, says so and reads the page
+          again
+        - a wrong code is asked for again, and the same request goes with the next one
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - is confirmed behind the second factor with the preview’s digest, announced, and the
           invoices read again
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - confirming
+        - asks for the second factor, sends what was shown and given, and the page says it has begun
 - `packages/ui-vue/tests/component/an-operator-reads-the-invoice-register.test.ts`
     - an invoice cancelled from the register
         - reads the subscriber’s record each time the dialog opens, for the same subscriber too
@@ -844,21 +904,25 @@ _Tested by:_
 - `packages/ui-vue/tests/use-subscriber-join.test.js`
     - useSubscriberJoin
         - joins behind the second factor, announces where it went, and hands the result on
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - deletes a tenant before its day: shown first, then with the code, and never without it
+        - resumes it where a run halted it over a lost invoice: shown first, then with the loss
+          accepted
 
 <!-- END proof -->
 
 ### SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
 
-🟡 _(Decided, not yet delivered.)_ Resetting somebody's password, deactivating a user, cancelling an
-invoice, correcting a subscriber's legal identity (`SC-SUB-017`), joining a tenant to the subscriber
-a returning customer had (`SC-ADM-027`), and deleting a tenant before the
-deletion date recorded when its subscription ended (`SC-CANC-027`, `SC-CANC-021`). The reason is
-part of the record. An early deletion is for a legal reason, such as abuse or an order from an
-authority, and only once the export was offered (`SC-PRIV-024`): the operator is shown the announced
-date, and nothing is deleted until the operator confirms the deletion against it. Cancelling an
-invoice records, beside the reason, any party detail the replacement has to carry corrected
-(`SC-PRIC-095`), and an address to deliver to where the subscriber's record no longer holds an
-invoice email (`SC-PRIC-094`). This entry supersedes `SC-ADM-006` in the change that delivers it.
+🟢 Resetting somebody's password, deactivating a user, cancelling an invoice, correcting a
+subscriber's legal identity (`SC-SUB-017`), joining a tenant to the subscriber a returning customer
+had (`SC-ADM-027`), and deleting a tenant before the deletion date recorded when its subscription
+ended (`SC-CANC-027`, `SC-CANC-021`). The reason is part of the record. An early deletion is for a
+legal reason, such as abuse or an order from an authority, and only once the export was offered
+(`SC-PRIV-024`): the operator is shown the announced date, and nothing is deleted until the operator
+confirms the deletion against it. Cancelling an invoice records, beside the reason, any party detail
+the replacement has to carry corrected (`SC-PRIC-095`), and an address to deliver to where the
+subscriber's record no longer holds an invoice email (`SC-PRIC-094`).
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -866,10 +930,88 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
+- `packages/adapter-prisma/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
+- `packages/cli/tests/invoice-cancel-cli-flow.test.js`
+    - what the command refuses
+        - without ${flag}, cancelling nothing
 - `packages/cli/tests/subscriber-join-cli-flow.test.js`
     - the preview is the command, and the join the second one
         - with --apply it asks for the second factor and the confirmation, joins as the operator and
           records it
+    - the command is refused
+        - with --apply and no reason, before it asks for anything
+- `packages/cli/tests/the-user-command-asks-for-a-written-reason.test.js`
+    - a password reset and a deactivation are given a written reason
+        - user ${sub} ${what} is refused before the application or the second factor is asked
+        - user reset-password keeps the reason as written in its audit entry
+        - user deactivate hands the reason to the application and keeps it in its audit entry
+- `packages/core/tests/an-operator-deletes-a-tenant.test.js`
+    - before its day, the operator deletes a tenant early
+        - up to the last moment before the day in the installation
+        - from the first moment of the day the run takes it, and the operator does not
+        - ${name} is deleted early like any other
+        - ${refusal} refuses it
+        - without a recorded end there is no day to be earlier than
+        - a deletion that has begun is not begun again
+- `packages/nest/tests/a-subscriber-identity-is-corrected-not-replaced.test.js`
+    - a correction of the legal identity
+        - writes the corrected values and records the ones it replaced, why, and by whom
+        - ${what} is refused, and nothing is recorded
+- `packages/nest/tests/an-invoice-is-cancelled.test.js`
+    - an invoice cancelled by the operator
+        - is written as its preview showed it, and the preview writes nothing
+        - names the subscriber as the operator corrected it, and as its legal identity was corrected
+          since, not its contact details
+    - a cancellation refused
+        - where the subscriber can be reached at no address, until one is given
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - a deletion the operator confirmed
+        - is recorded with the operator by role, their reason as written and what the tenant keeps
+        - closes the tenant for everybody, the operator acting as it included, and erases nothing
+          yet
+        - is carried out by the next run, weeks before the day, and nothing kept names who confirmed
+          it
+        - is written to the audit log after it began: who, which day and what kind, never the reason
+        - stands where the audit log cannot be written, and the log says so
+        - needs no audit log
+        - can be confirmed until the last moment before the day, and a while after it was shown
+        - is not confirmed at the first moment of the day, which is the run’s
+    - a tenant whose deletion the platform holds
+        - a suspended one is deleted, and its record says the suspension blocked the export
+        - one that was suspended after its end is recorded as blocked as well
+        - ${what} is deleted, and the run carries it out
+    - a tenant that cannot be deleted by hand
+        - ${state.what}: ${state.body.code}, before anything else is judged
+        - where the application does not say what it keeps: 503, nothing begun
+    - what changed since the preview
+        - ${what}: refused with the preview as it stands, which then begins it
+        - not the time, nor the order the application lists its lines in
+        - a confirmation that names ${JSON.stringify(previewDigest)} as its preview
+        - the preview of another tenant begins nothing, for either
+    - what changes while the application still answers
+        - ${what}: refused with the preview as it stands
+        - ${what}: ${code}
+    - a confirmation that cannot be written
+        - begins nothing and audits nothing, and the next one begins it
+        - where nothing keeps the reasons: a sentence, never that no end is recorded
+        - for the tenant ${JSON.stringify(id)}: refused before anything is read
 - `packages/nest/tests/an-operator-cancels-an-invoice.test.js`
     - what an operator gives a cancellation
         - passes with a reason, and with corrections and an address beside it
@@ -895,16 +1037,274 @@ _Tested by:_
         - writes the cancellation and records it under the operator, the address not named
         - records each line it moved, from what to what, in the invoice’s currency
         - of an invoice there is not is refused as none, and nothing is recorded
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - who deletes a tenant through the administration
+        - ${on.name}: ${who} is refused both, with a valid code too, and is not told whether there
+          is such a tenant
+        - ${on.name}: an operator ${how} looks and does not delete, and is not told whether there is
+          such a tenant
+        - ${on.name}: the operator with a valid code deletes it
+        - everything is read across the tenants, outside the policy that keeps them apart
+    - which tenant is deleted
+        - one the application does not have is answered as not found by both, and nothing more is
+          read
+        - ${what}: both say why, ${refusal.code}
+        - one deleted since is not found, as the application has it no longer
+        - one whose subscriber was joined into another since is looked at again, and its record is
+          kept with that one
+        - another tenant’s preview or name confirms nothing
+    - what reaches the deletion of a request
+        - ${here}: a body that confirms nothing is refused with the preview to confirm, never as a
+          failure
+        - ${here}: a field that holds no text is refused as a missing one, by the deletion’s own
+          code
+        - ${here}: what is given arrives as it was written, and a field nobody asked for changes
+          nothing
+        - ${on.name}: the preview asks for nothing, and a body beside it changes nothing
+    - where the administration offers to delete a tenant
+        - with the tenants and their billing, its manifest announces it beside where a deletion
+          stands
+        - without ${without}, there is neither the offer nor a route
+        - every entry a deletion writes to the audit log has a sentence in the manifest
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - what the operator is shown before the deletion day
+        - the tenant, its day, its export, what it keeps and the reasons that can be given
+        - nobody who took the export is named
+        - only downloads of the export offered for this end are shown
+        - looking writes nothing and asks no store
+        - a field the application added to the tenant or to a line is not passed on
+        - a contract that ended with the subscription refuses nothing
+        - it is all read inside the bypass
+    - what the platform holds is shown and refuses nothing
+        - ${what} can be deleted, and is shown as held
+    - why a tenant cannot be deleted by hand
+        - ${state.what}: ${state.body.code}, with no fingerprint to confirm
+        - until the last moment before the day, in the installation’s zone, it can
+    - what nobody can be shown
+        - the tenant ${JSON.stringify(id)}: refused before anything is read
+        - where nothing keeps the reasons: a sentence, never that no end is recorded
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - a join is refused
         - without a reason, before anything about the subscribers is asked
+- `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
+    - the application's stores a tenant is erased from, which the ends cannot start without
+        - the operator’s own deletion reads the application’s stores, begins in a transaction of the
+          runner the run begins through, and is audited
 - `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
     - the request what the operator entered makes
         - with nothing but a reason: the reason trimmed, no corrections, no address
         - each text trimmed, a detail typed as nothing left as it was, one taken over as none kept
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - what the operator reads before confirming
+        - before its day: what happens, the announced day, the export taken, nothing to keep
+        - before its day, with what would hold it then: each reason, and no word of a next run
+        - past its day: that it has come, what holds it now, and since when and by what it was first
+          held
+        - past its day, where only whether it is a pilot is not known: no hold was found
+        - an export never taken is a warning, with the suspension that kept it
+        - an export taken all the same names the suspension among the facts, and warns of nothing
+        - an export never offered is said, and not as one the tenant did not take
+        - what the tenant has to keep, line by line, in the language of the reader or in English
+        - in German, all of it in German
+        - every kind of reason has a label of its own in both languages
+    - what the operator gives
+        - begins with no kind chosen and no reason
+        - where several kinds are possible none is chosen, and where one is it is that
+        - the kind chosen stays chosen as long as it is offered, and is none once it is not
+        - nothing is chosen without a preview, nor of one that is refused
+        - the request carries the preview, the name, the kind and the reason, each as it was given
+        - ${what}: ${made ? 'a request' : 'none'}
+        - a reason that cannot be kept is refused at its field with the sentence of the server’s
+          code
+        - a reason not written yet is no mistake to point at
+    - the tenants descriptor
+        - asks for the preview of the tenant, its slug escaped, without the second factor
+    - deleting the tenant
+        - asks for the second factor, sends what was shown and given, says so and reads the page
+          again
+        - a held tenant the same way, for the reason that its day has come
+        - asks for nothing with ${what}
+        - without the second factor nothing is sent, and everything typed is still there
+        - a wrong code is asked for again, and the same request goes with the next one
+        - an operator without a second factor reads why, and the question stays
+        - what changed since is shown in place of it, and the kind and the reason stay
+        - a kind of reason that is gone from what stands now is not confirmed
+        - a tenant that cannot be deleted any more says why in place of the form, and what was typed
+          waits
+        - ${what}: the failure is said, and everything stays as it was
+        - a notice that cannot be shown does not turn a deletion begun into a failed one
+- `packages/ui-vue/tests/app-served-resources.test.js`
+    - the operations the platform ships but does not serve
+        - users.resetPassword posts the audit reason
+        - users.deactivate posts the audit reason
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - previews what the reason and the corrections would write, the record’s values offered
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - what the dialog shows before it asks
+        - while the preview is read it says so, and offers nothing to confirm
+        - first what happens and what the tenant has not fetched, then the questions
+        - of a held tenant: what holds it, and that the day has come
+        - a preview that cannot be read is said, and read again on request
+        - a tenant that cannot be deleted by hand now: the sentence, and no form
+        - in German, all of it in German
+    - what the operator gives
+        - the kinds the preview offers and no others, none of them chosen
+        - the only kind there is stands chosen
+        - each of the three is needed: the kind, the reason and the name
+        - the reason is counted as it is kept, and a longer one is not cut but said
+        - every field says what it is and what to mind to whoever cannot see it
+        - the first thing focused is the dialog, not the field at its end
+    - confirming
+        - asks for the second factor, sends what was shown and given, and the page says it has begun
+        - afterwards focus is at the deletion, whose button is gone
+        - a button that goes while it has focus hands it to the deletion
+        - stepping back from the second factor leaves everything typed as it was
+        - what changed since is shown in its place and said so; kind, reason and name stay
+        - a tenant renamed meanwhile has its new name typed, and nothing else again
+        - a tenant that cannot be deleted any more: the sentence in place of the form
+        - %s: the sentence is there, and so is the form as it was
+- `packages/ui-vue/tests/component/an-operator-gives-a-reason-to-reset-or-deactivate.test.ts`
+    - a password reset and a deactivation from the users page
+        - ${label}: the reason is asked for with the confirmation
+        - ${label}: confirmed with ${what} as the reason, nothing is sent, and the operator is told
+          why
+        - ${label}: confirmed with a reason, it goes to the application with the request
+    - the platform's own dialog asks for the reason
+        - ${label}: cannot be confirmed with nothing or only blanks, by button or by Enter
+        - ${label}: once a reason is written, confirming sends it
+        - a reason counts as written with anything but blanks in it
+
+<!-- END proof -->
+
+### SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+
+🟢 🔒 A tenant whose deletion day has come and that only the platform
+holds (`SC-PRIV-030`) — it is a pilot or suspended, or whether it is a pilot is not known — is
+deleted by the operator from its page or the command line, with the second factor, its name typed
+and the kind and text of a reason, confirmed against the announced day (`SC-ADM-019`, `SC-ADM-020`).
+That the deletion was due is a kind of reason of its own, taken from that day on and refused before
+it, where a deletion is for a legal reason. Any other hold — the installation's mark
+(`SC-PRIV-021`), a missing subscriber, a contract running past the end (`SC-PRIV-026`) — refuses it
+with its own code: its cause is the operator's to resolve. A tenant that nothing holds is refused as
+well, because the next run deletes it. The deletion record says that the deletion was held, from
+when and by what (`SC-PRIV-029`); where it was only not known whether the tenant is a pilot, no hold
+was found, and the operator's reason stands alone.
+
+_Source:_ #339 (decided 2026-11-24 and 2026-11-25)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/cli/tests/tenants-commands-as-typed.test.js`
+    - tenants delete-now, typed into a shell
+        - shown first, then confirmed with the code of the operator: the deletion begins
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - deleting a tenant from the command line
+        - before its day: the tenant is closed, and the audit log has the one entry of the service
+        - held past its day: the deletion the run left goes on
+- `packages/core/tests/an-operator-deletes-a-tenant.test.js`
+    - from its day on, the operator deletes only what the platform holds
+        - ${name}: from the first moment of the day, and as long as that holds
+        - ${name}, held by ${refusal} as well, is refused for that
+        - ${refusal} alone refuses it by its own name, not as one the run takes
+    - where several conditions fail, the first the rule asks is the answer
+        - ${refusal}, before the day and after it
+    - a page asks the rule of where the deletion stands, and is answered as the server is
+        - ${what}, ${end ? 'with' : 'without'} a recorded end: in every state and at every moment
+    - that the deletion was due is a reason only from its day on
+        - it is one of five kinds of reason
+        - refused up to the last moment before the day, taken from its first
+        - ${category} holds before the day and after it
+- `packages/nest/tests/an-operator-deletes-a-held-tenant-past-its-day.test.js`
+    - what the operator is shown of a tenant held past its day
+        - ${what}: can be deleted from the first moment of the day, as due or for a legal reason
+        - ${what}: since when a run had found it held, and by what
+        - a pilot before its day has been held by nothing yet
+        - a pilot suspended since: both hold it, and the first finding stays
+        - one nothing holds any more is the run’s: no fingerprint, the application asked nothing,
+          what had held it still said
+    - a held tenant the operator deletes past its day
+        - ${what}: its record says since when a run had found it held and by what, and why the
+          operator let it go on
+        - ${what}: where no run had found it, its record says it was held from the confirmation on
+        - ${what}: the next run erases and closes it while that still holds, and nothing kept names
+          who confirmed it
+        - found held as a pilot, though nobody can tell any more whether it is one: the finding
+          stands
+        - found held as a pilot and suspended by now: the record keeps the finding, the audit log
+          what held it then
+        - what held it past the day of an earlier end is not said of the one that decides
+        - the kind of reason ${category} is taken
+        - a suspended one is closed for everybody from then on, the operator acting as it included
+    - the audit log of a held tenant the operator deletes
+        - ${what}: says once it began who let it go, due on which day, held by what, never the
+          reason
+        - before its day a pilot is brought forward, not released: nothing had held it yet
+        - where it cannot be written, the deletion stands and the server log says which entry is
+          missing
+    - a pilot past its day that something else holds as well
+        - ${what}: ${body.code}, and nothing is written
+    - what held the tenant falls after the operator looked
+        - ${what} ${moment.when}: nothing begins here, and the next run deletes it as its own
+        - ${what} after a run had found it: the run’s record says what had held it, and names no
+          operator
+    - what holds the tenant changes after the operator looked
+        - ${what} ${moment.when}: refused with the preview as it stands, which then begins it
+        - the day came since: what was shown as early is due now, and is confirmed as that
+        - a confirmation that cannot be written begins nothing and audits nothing, and the next one
+          begins it
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - where the deletion of a tenant is offered
+        - ${what}: ${offer ?? 'not offered'}
+    - deleting the tenant
+        - asks for the second factor, sends what was shown and given, says so and reads the page
+          again
+        - a held tenant the same way, for the reason that its day has come
+        - asks for nothing with ${what}
+        - without the second factor nothing is sent, and everything typed is still there
+        - a wrong code is asked for again, and the same request goes with the next one
+        - an operator without a second factor reads why, and the question stays
+        - what changed since is shown in place of it, and the kind and the reason stay
+        - a kind of reason that is gone from what stands now is not confirmed
+        - a tenant that cannot be deleted any more says why in place of the form, and what was typed
+          waits
+        - ${what}: the failure is said, and everything stays as it was
+        - a notice that cannot be shown does not turn a deletion begun into a failed one
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - the button at the tenant’s deletion
+        - %s it is there
+        - %s there is none
+        - a pilot with a contract ahead: no button, and each reason says what to do
+        - a tenant no end decides a deletion for has no such section
+    - confirming
+        - asks for the second factor, sends what was shown and given, and the page says it has begun
+        - afterwards focus is at the deletion, whose button is gone
+        - a button that goes while it has focus hands it to the deletion
+        - stepping back from the second factor leaves everything typed as it was
+        - what changed since is shown in its place and said so; kind, reason and name stay
+        - a tenant renamed meanwhile has its new name typed, and nothing else again
+        - a tenant that cannot be deleted any more: the sentence in place of the form
+        - %s: the sentence is there, and so is the form as it was
+- `packages/ui-vue/tests/where-a-deletion-stands-is-worded.test.js`
+    - where a deletion stands, by state
+        - begun by the operator › and reached by no run yet: that the next run erases the data
+        - begun by the operator › and reached by a run: how far it got, as any other
+        - begun by the operator › and failed before any store was counted: how far it got, and the
+          failure
+        - begun by the operator › begun by its day and not counted yet: how far it got, not the
+          operator
+    - every reason that holds a deletion, with what it names
+        - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
+          run does once they are gone
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - deletes a tenant before its day: shown first, then with the code, and never without it
 
 <!-- END proof -->
 
@@ -1063,6 +1463,37 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-ADM-060 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 
+🔵 _(Superseded on 2026-12-14 by `SC-ADM-062`.)_ 🔒 SaaSiCat decides the state, and records it with
+every reason that holds, such as an ended subscription (`SC-CANC-027`), an invoice unpaid on its due
+date (`SC-PRIC-104`), a suspension or a deletion under way; the strictest of them applies, a
+deletion under way before a suspension and a suspension before read-only, and ending one reason
+lifts only that one. The application checks it on every request through a port, sign-in included, so
+a session that was already open when the state changed is held to it on its next request; SaaSiCat
+does the same on the routes it protects. A state that is recorded and not enforced is a switch that
+looks like protection. The operator acting as the tenant (`SC-ADM-005`) is not one of its users and
+is not held to the state, except once the tenant is being deleted (`SC-PRIV-018`), so support and an
+export stay possible on a suspended tenant; that access requires the second factor and is recorded.
+Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
+invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
+now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
+subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
+administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
+add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
+`SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
+period it does not want; whatever it owes stays owed, and it stays read-only for as long as its
+reason holds. The third is coming back: until the deletion day of its end, and while its deletion
+has not begun, the tenant's administrator can enter a payment method and take out a new subscription
+(`SC-CANC-034`), because a tenant that wants to stay is not held to leaving. Nothing else is let
+through: reinstating an add-on, booking one or changing the plan stays refused. A suspended tenant
+has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`). Once the tenant is
+deleted nobody is left to act in it, so an invoice still open is settled through a payment page of
+the gateway that the operator sends to the contact address `SC-PRIV-028` keeps, where the subscriber
+can pay it with a new payment method and needs no tenant.
+
+_Source:_ #276 · #339 (decided 2026-11-17) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
+
 🟡 _(Decided, not yet delivered.)_ 🔒 SaaSiCat decides the state, and records it with every reason
 that holds, such as an ended subscription (`SC-CANC-027`), an invoice unpaid on its due date
 (`SC-PRIC-104`), a suspension or a deletion under way; the strictest of them applies, a deletion
@@ -1078,19 +1509,20 @@ invoices is open, a user of the tenant holding the billing permission (`SC-UI-02
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
-add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn
-(`SC-CANC-024`, `SC-BUN-062`), because a tenant is never told it may not leave and refusing would
-bill it for a period it does not want; whatever it owes stays owed, and it stays read-only for as
-long as its reason holds. The third is coming back: until the deletion day of its end, and while its
-deletion has not begun, the tenant's administrator can enter a payment method and take out a new
-subscription (`SC-CANC-034`), because a tenant that wants to stay is not held to leaving. Nothing
-else is let through: reinstating an add-on, booking one or changing the plan stays refused. A
-suspended tenant has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`).
-Once the tenant is deleted nobody is left to act in it, so an invoice still open is settled through
-a payment page of the gateway that the operator sends to the contact address `SC-PRIV-028` keeps,
-where the subscriber can pay it with a new payment method and needs no tenant.
+add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
+`SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
+period it does not want; whatever it owes stays owed, and it stays read-only for as long as its
+reason holds. The third is coming back: until the deletion day of its end, or after it as a pilot
+whose deletion the platform holds (`SC-PRIV-030`), and while its deletion has not begun, the
+tenant's administrator can enter a payment method and take out a new subscription (`SC-CANC-039`),
+because a tenant that wants to stay is not held to leaving. Nothing else is let through: reinstating
+an add-on, booking one or changing the plan stays refused. A suspended tenant has none of the three,
+and lifting a suspension is the operator's (`SC-ADM-005`). Once the tenant is deleted nobody is left
+to act in it, so an invoice still open is settled through a payment page of the gateway that the
+operator sends to the contact address `SC-PRIV-028` keeps, where the subscriber can pay it with a
+new payment method and needs no tenant.
 
-_Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #339
+_Source:_ #276 · #339 (decided 2026-11-17, 2026-11-25 and 2026-12-14) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 <!-- BEGIN proof -->
 
@@ -1130,6 +1562,15 @@ _Tested by:_
         - is let through until its deletion day, though no invoice is open
         - is refused from its deletion day on
         - is refused where it cannot come back, though read-only: its subscription runs
+    - a pilot whose deletion the platform holds past its day
+        - enters a payment method and comes back through the route, its page having shown no day
+        - its page having shown no day, it is refused with the day through the route once it is a
+          pilot no more
+        - the operator acting as it is refused, and nothing is written
+        - its state offers the way back to its administrator alone, and names no day
+        - its state read while it comes back beside it says neither a day nor that the day has come
+        - where it cannot be read whether it is one, both requests are refused as read-only from the
+          day on, and let through before it
     - the other exceptions stay as they were
         - a route through which the tenant leaves is let through on its deletion day as well
         - the route carries the mark of coming back, its preview the mark of writing nothing
@@ -1264,11 +1705,9 @@ _Tested by:_
 
 <!-- END proof -->
 
-(decided 2026-11-17)
-
 ### SC-ADM-053 — The operator sees every reason a tenant is held back for
 
-🟢 🔒 The operator's page for a tenant names every reason it is held back for (`SC-ADM-060`), the
+🟢 🔒 The operator's page for a tenant names every reason it is held back for (`SC-ADM-062`), the
 oldest first: what it is, the day it began in the installation's days, the operator's own note on
 a suspension, and an invoice unpaid on its due date by its number, with the way into the record of
 the subscriber it belongs to (`SC-PRIC-104`). A tenant held back by nothing says so. Where the
@@ -1313,14 +1752,27 @@ _Tested by:_
 
 ### SC-ADM-058 — The operator sees where a tenant's deletion stands
 
-🟢 🔒 The operator's page for a tenant and the record of its
-subscriber say whether its deletion is scheduled, due, halted — with every reason that holds it and
-what each one names — under way, retried after a failure, or done; the record also once the
-application no longer has the tenant (`SC-ADM-021`). A deletion halted by the installation's mark is
-the operator's preview (`SC-PRIV-021`). The pages only show: what lets a halted deletion go on is the
-operator's act elsewhere.
+🔵 _(Superseded on 2026-12-15 by `SC-ADM-063`.)_ 🔒 The operator's page for a tenant and the
+record of its subscriber say whether its deletion is scheduled, due, halted — with every reason that
+holds it and what each one names — under way, retried after a failure, or done; the record also once
+the application no longer has the tenant (`SC-ADM-021`). A deletion halted by the installation's
+mark is the operator's preview (`SC-PRIV-021`). The pages only show: what lets a halted deletion go
+on is the operator's act elsewhere.
 
 _Source:_ #338 (decided 2026-11-17)
+
+### SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
+
+🟢 🔒 The operator's page for a tenant and the record of its subscriber say whether its deletion is
+scheduled, due, halted — with every reason that holds it and what each one names — under way,
+retried after a failure, or done; the record also once the application no longer has the tenant
+(`SC-ADM-021`). A deletion halted by the installation's mark is the operator's preview
+(`SC-PRIV-021`). The record only shows. The tenant's page offers the operator's own deletion where
+they may make it (`SC-ADM-020`, `SC-ADM-061`), and says what is in the way where they may not; a
+deletion halted over a lost commercial record goes on only on the operator's word at the command
+line (`SC-PRIV-031`).
+
+_Source:_ #338 (decided 2026-11-17), #339 (decided 2026-11-24)
 
 <!-- BEGIN proof -->
 
@@ -1338,11 +1790,20 @@ _Tested by:_
         - begun, held by no run and failed nowhere, it waits for the next run as under way
         - a call that timed out keeps its claim, and the deletion is under way with that failure
         - a store that took the commercial record along halts it, naming the store and the parts
+        - a halt after a loss was accepted names what is missing beyond it, not what was accepted
         - a kept halt on a database whose mark does not match names the mark first, then the halt
         - a mark that does not match holds an open deletion before its next store
         - a subscriber or a contract asked before the beginning holds nothing once it began
         - a closed deletion is done, also once no end holds its tenant any more
         - a run ${goesOn ? 'goes on with' : 'leaves'} ${name}
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - before its day: under way on the tenant’s page and in its subscriber’s record, with why
+          and when, and by nobody’s name
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
+        - carried out: the subscriber’s record still says all of it, the tenant’s page is gone
+        - stands where the audit log cannot be written
 - `packages/nest/tests/an-operator-reads-where-a-deletion-stands.test.js`
     - a tenant's deletion is served on its page and in its subscriber's record
         - with the tenants and their billing, both routes answer and the manifest announces them
@@ -1353,11 +1814,15 @@ _Tested by:_
         - the tenant, the subscriber and the deletions are read outside the tenants' row-level
           policy
         - without ${without}, neither route nor the capability exists
-    - who reads a tenant's deletion
+    - who reads a tenant's deletion and deletes one
         - the routes are mounted where everything is on
         - a signed-in tenant user is refused by name, the platform's administrator passes
     - mounted by hand
         - without the bypass port, it refuses to start rather than read in a tenant scope
+- `packages/nest/tests/an-operator-resumes-a-halted-deletion.test.js`
+    - a deletion the operator resumed
+        - is read as under way and not as retried, and once it closed with the resumption on its
+          record
 - `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
     - a deletion not begun, on the tenant page
         - over an unmarked database on its day is halted, naming the identifier to mark it with;
@@ -1367,6 +1832,8 @@ _Tested by:_
           ended with it
         - is halted where the tenant has no subscriber to keep the record with
         - names every reason that holds it, in the order the run asks them
+        - names its day all the same while the platform holds it, ${what}: due and held on it,
+          forecast before it
         - is nothing to come where the reason holding the tenant was lifted, though its end stands
         - is nothing to come for a tenant whose subscription never ended
     - a deletion done, on the record of its subscriber
@@ -1383,8 +1850,16 @@ _Tested by:_
         - by stores listed otherwise than when it began is retried, with the code
     - the record of a subscriber
         - shows its own tenants' deletions and not another subscriber's
+        - reads the pilots among its tenants in one go, and one that cannot be read holds that one
+          alone
         - shows the deletion still to come first, then the begun ones, each with its own reminders
           and downloads
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - the button at the tenant’s deletion
+        - %s it is there
+        - %s there is none
+        - a pilot with a contract ahead: no button, and each reason says what to do
+        - a tenant no end decides a deletion for has no such section
 - `packages/ui-vue/tests/component/subscriber-record-shows-its-deletions.test.ts`
     - the subscriber's record shows its tenants' deletions
         - a tenant the application no longer has, named by its id, with all that is recorded of its
@@ -1397,6 +1872,10 @@ _Tested by:_
         - a read that fails says so, and asks again on retry
         - a subscriber the platform does not have shows nothing to delete
         - without the capability, nothing is asked and no section is shown
+    - the record shows a deletion and offers none
+        - ${when}, which the tenant's page offers to delete, with the manifest serving the deletion
+        - begun and halted for a lost commercial record: its record names the command that resumes
+          it, and offers nothing to press
 - `packages/ui-vue/tests/component/tenant-detail-shows-where-its-deletion-stands.test.ts`
     - the tenant detail shows where the tenant's deletion stands
         - $label: its pill and what it says
@@ -1437,6 +1916,12 @@ _Tested by:_
         - scheduled, with nothing that would hold it, names its day
         - due names the day it has been due since
         - under way names when it began and how many stores have erased
+        - begun by the operator › and reached by no run yet: that the next run erases the data
+        - begun by the operator › and reached by a run: how far it got, as any other
+        - begun by the operator › and failed before any store was counted: how far it got, and the
+          failure
+        - begun by the operator › begun by its day and not counted yet: how far it got, not the
+          operator
         - under way past a store that did not answer names the failure and explains it
         - retried after an application's failure names the attempts and the code as it was kept
         - retried because the stores changed says that it does not pass by itself, and what to do
@@ -1446,18 +1931,30 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
+        - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
+          run does once they are gone
+        - before the day they are the forecast alone: no run deletes the tenant next
+        - a contract beside the pilot says nothing of the next run, and each stays its own sentence
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
+        - a loss the operator accepted is not named as missing again, only what fell after it
         - a commercial record found short with no store to lay it at says so without one
         - in German, the same reason in German, with the same identifier
     - a failure the platform found itself
         - ${code} is explained in both languages, after the code
+- `tests/the-api-schema-names-why-a-deletion-is-held.test.js`
+    - the admin API schema for a deletion
+        - names every reason a deletion does not go on that a page is told, and no other
+        - names the parts of the commercial record a halt can name
+        - names what the platform holds a deletion for past its day
+        - names the kinds of reason an operator gives, and how long a reason is
+        - names every code the operator’s own deletion is refused with
 
 <!-- END proof -->
 
 ### SC-ADM-054 — A tenant's users read why it is held back
 
-🟢 🔒 Every user of a tenant held back (`SC-ADM-060`) reads why above the application, in every
+🟢 🔒 Every user of a tenant held back (`SC-ADM-062`) reads why above the application, in every
 state a session of theirs is in, a suspension and a deletion under way included: the state in the
 words a refused request uses for it, and beneath it every reason, the oldest first, each with the
 day it began in the installation's days. A sign-in the state refuses says why itself. An invoice
@@ -1536,13 +2033,20 @@ _Tested by:_
         - once the deletion day has come and nothing has deleted the data, says the deletion is due
           and that it can still read
         - says the deletion is due in German to a German reader
-        - suspended past the deletion day, names the two days as days and says nothing of reading
-          now
+        - being deleted past the deletion day, names the two days as days and says nothing of
+          reading now
         - names no days while the end is not recorded yet
-        - while suspended, names the two days as days and says nothing of reading now, and offers no
-          export
+        - while suspended, names no day and says nothing of reading now, and offers no export
         - while being deleted, names the two days as days and says nothing of reading now
-        - while suspended, names the two days as days in German to a German reader
+        - while being deleted, names the two days as days in German to a German reader
+    - the banner of a tenant whose deletion only the platform holds
+        - tells a held pilot's administrator that it can read, with no day of reading or deleting,
+          and offers its export and its return
+        - in German, the same: no day, the export and the return offered
+        - where nobody can tell whether it was a pilot, offers the export and no return, and says
+          nothing in its place
+        - tells a user who is not its administrator the same, and offers no export
+        - held by a suspension: suspended, no day, and no export
     - the tenant's export, taken from the banner
         - is offered to its administrator as a button named for what it downloads, reached from the
           keyboard
@@ -3108,6 +3612,10 @@ _Source:_ #335 (decided 2026-10-27 and 2026-10-28) · #470
 
 _Tested by:_
 
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
 - `packages/nest/tests/an-operator-reconciles-what-matched-nothing.test.js`
     - the cases to reconcile
         - a case closed already is named by the day it was closed on in the installation’s zone

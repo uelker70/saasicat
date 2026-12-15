@@ -88,6 +88,16 @@ const CASES = [
         call: (http, code) => viaResource(tenantsResource)(http).reactivate('acme', code),
     },
     {
+        name: 'tenantsResource.deleteNow',
+        route: 'POST /api/v1/admin/tenants/acme/deletion',
+        call: (http, code) =>
+            viaResource(tenantsResource)(http).deleteNow(
+                'acme',
+                { previewDigest: 'd', typedName: 'Acme', category: 'abuse', reason: 'why' },
+                code,
+            ),
+    },
+    {
         name: 'usePlans().hardDelete',
         route: 'DELETE /api/v1/admin/catalog/plans/p/purge',
         call: (http, code) => usePlans({ adminEndpoint: CTX.apiBase, http }).hardDelete('p', code),

@@ -35,6 +35,7 @@ import {
     type DeliveredTenantExport,
     type RlsBypassPort,
     type SubscriptionEndPort,
+    type SubscriptionUsagePort,
     type TenantExportDownload,
 } from '@saasicat/core';
 
@@ -47,6 +48,7 @@ import { exportTakerOf, isHead, type ExportTakerResolvers } from './export-taker
 import {
     AUDIT_CONTEXT_RESOLVER_TOKEN,
     SUBSCRIPTION_END_PORT_TOKEN,
+    SUBSCRIPTION_USAGE_PORT_TOKEN,
     TENANT_ID_RESOLVER_TOKEN,
     USER_EMAIL_RESOLVER_TOKEN,
     USER_ID_RESOLVER_TOKEN,
@@ -64,6 +66,8 @@ export class TenantExportDeliveryService implements OnModuleInit {
 
     constructor(
         @Inject(SUBSCRIPTION_END_PORT_TOKEN) ends: SubscriptionEndPort,
+        @Inject(SUBSCRIPTION_USAGE_PORT_TOKEN)
+        subscriptions: Pick<SubscriptionUsagePort, 'listByIds'>,
         // Absent only where tenant billing is wired by hand without
         // `SaaSiCatModule`: nothing records the `ended` reason then, so no
         // download is recorded, and nothing says the operator is acting as the
@@ -90,7 +94,14 @@ export class TenantExportDeliveryService implements OnModuleInit {
         @Inject(AUDIT_CONTEXT_RESOLVER_TOKEN)
         private readonly auditContextResolver: AuditContextResolver | null = null,
     ) {
-        this.downloads = new TenantExportDownloads(ends, access, rlsBypass, audit, 'application');
+        this.downloads = new TenantExportDownloads(
+            ends,
+            subscriptions,
+            access,
+            rlsBypass,
+            audit,
+            'application',
+        );
     }
 
     onModuleInit(): void {

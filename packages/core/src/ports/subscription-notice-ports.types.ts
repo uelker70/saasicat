@@ -88,7 +88,7 @@ export interface SubscriptionNoticeRepository {
      * has no recipients and no number to keep, and is marked all the same. A
      * number already kept stands; where none is, it is the recipients'. A
      * deleted tenant's notices say how many they went to, not to whom
-     * (`SC-PRIV-023`).
+     * (`SC-PRIV-029`).
      */
     forgetRecipients(tenantId: string, at: Date, tx?: TransactionContext): Promise<number>;
 }

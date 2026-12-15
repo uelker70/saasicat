@@ -103,7 +103,7 @@ export interface SubscriptionNoticeRecord extends SubscriptionNoticeKey {
     readonly recipientCount: number | null;
     /**
      * When its recipients were forgotten because its tenant was deleted
-     * (`SC-PRIV-023`); null while they are kept.
+     * (`SC-PRIV-029`); null while they are kept.
      */
     readonly recipientsForgottenAt: Date | null;
 }

@@ -15,6 +15,8 @@ import {
     deletionGoesOn,
     deletionHeldBy,
     deletionHeldByTheMark,
+    deletionHeldByThePlatform,
+    isPlatformDeletionHold,
     isTenantDeletionPlatformFailureCode,
     tenantDeletionStatusOf,
 } from '../dist/index.js';
@@ -29,7 +31,13 @@ const END = { deletesOn: DELETES_ON };
 const MATCHES = { kind: 'matches', identifier: 'ahp-prod' };
 const UNMARKED = { kind: 'unmarked', expected: 'ahp-prod' };
 const DIFFERS = { kind: 'differs', expected: 'ahp-prod', marked: 'ahp-staging' };
-const NOTHING_HOLDS = { verdict: MATCHES, hasSubscriber: true, contractRunsPastEnd: false };
+const NOTHING_HOLDS = {
+    verdict: MATCHES,
+    hasSubscriber: true,
+    contractRunsPastEnd: false,
+    isPilot: false,
+    suspended: false,
+};
 
 const COMMERCIAL = {
     subscriber: 1,
@@ -52,6 +60,8 @@ function record(overrides = {}) {
         deletesOn: DELETES_ON,
         exportOfferedFrom: new Date('2026-10-31T12:00:00.000Z'),
         exportBlockedBySuspension: false,
+        heldPastDay: null,
+        byOperator: null,
         keep: [],
         commercialBefore: COMMERCIAL,
         commercialAfter: null,
@@ -60,6 +70,7 @@ function record(overrides = {}) {
         attempts: 0,
         lastFailure: null,
         halt: null,
+        resumptions: [],
         closedAt: null,
         stores: [
             { store: 'notes-data', position: 0, countedAt: STARTED, counts: [], erasedAt: STARTED },
@@ -89,7 +100,7 @@ test('the operator view of a deletion is announced as one capability', () => {
     assert.equal(TENANT_DELETION_CAPABILITY, 'deletions.read');
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('a deletion not begun waits for its day in the installation', () => {
     for (const { now, kind } of [
         { now: new Date('2026-11-30T22:59:59.999Z'), kind: 'scheduled' },
@@ -155,11 +166,19 @@ describe('what holds a due deletion before it begins', () => {
 
     test('every reason that holds is named, in the order the run asks them', () => {
         assert.deepEqual(
-            deletionHeldBy({ verdict: UNMARKED, hasSubscriber: false, contractRunsPastEnd: true }),
+            deletionHeldBy({
+                verdict: UNMARKED,
+                hasSubscriber: false,
+                contractRunsPastEnd: true,
+                isPilot: true,
+                suspended: true,
+            }),
             [
                 { reason: 'installation-unmarked', expected: 'ahp-prod' },
                 { reason: 'no-subscriber' },
                 { reason: 'contract-runs-past-end' },
+                { reason: 'pilot' },
+                { reason: 'suspended' },
             ],
         );
     });
@@ -204,7 +223,74 @@ describe('what holds a due deletion before it begins', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+describe('the platform holds the deletion of a pilot and of a suspended tenant itself', () => {
+    for (const { name, held, heldBy } of [
+        { name: 'a pilot', held: { isPilot: true }, heldBy: ['pilot'] },
+        {
+            name: 'a tenant of which it is not known whether it is a pilot',
+            held: { isPilot: null },
+            heldBy: ['pilot-unknown'],
+        },
+        { name: 'a suspended tenant', held: { suspended: true }, heldBy: ['suspended'] },
+        {
+            name: 'a suspended pilot',
+            held: { isPilot: true, suspended: true },
+            heldBy: ['pilot', 'suspended'],
+        },
+        {
+            name: 'a suspended tenant that may be a pilot',
+            held: { isPilot: null, suspended: true },
+            heldBy: ['pilot-unknown', 'suspended'],
+        },
+    ]) {
+        const holds = { ...NOTHING_HOLDS, ...held };
+        const reasons = heldBy.map((reason) => ({ reason }));
+
+        test(`${name}: scheduled until its day, with what would hold it`, () => {
+            assert.deepEqual(statusOf({ holds, now: new Date('2026-11-30T22:59:59.999Z') }), {
+                kind: 'scheduled',
+                deletesOn: DELETES_ON,
+                wouldBeHeldBy: reasons,
+            });
+        });
+
+        test(`${name}: halted from the first moment of its day, and as long as that holds`, () => {
+            for (const now of ['2026-11-30T23:00:00.000Z', '2027-02-01T10:00:00.000Z']) {
+                assert.deepEqual(
+                    statusOf({ holds, now: new Date(now) }),
+                    { kind: 'halted', deletesOn: DELETES_ON, heldBy: reasons },
+                    now,
+                );
+            }
+        });
+
+        test(`${name}: a deletion that has begun goes on`, () => {
+            const deletion = record({ claimedAt: shifted(NOW, -60_000) });
+            assert.equal(statusOf({ deletion, holds }).kind, 'running');
+        });
+
+        test(`${name}: the platform's own holds are named alone`, () => {
+            assert.deepEqual(
+                deletionHeldByThePlatform({ isPilot: false, suspended: false, ...held }),
+                heldBy,
+            );
+        });
+    }
+
+    test('neither a pilot nor suspended, the platform holds nothing', () => {
+        assert.deepEqual(deletionHeldByThePlatform({ isPilot: false, suspended: false }), []);
+    });
+
+    test('a pilot and a suspension are holds it found; that it cannot tell is none', () => {
+        assert.deepEqual(['pilot', 'pilot-unknown', 'suspended'].filter(isPlatformDeletionHold), [
+            'pilot',
+            'suspended',
+        ]);
+    });
+});
+
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('a begun deletion stands where its record says', () => {
     test('a run holding a fresh claim is erasing, counting the stores done', () => {
         const claimedAt = shifted(NOW, -60_000);
@@ -279,6 +365,25 @@ describe('a begun deletion stands where its record says', () => {
         });
     });
 
+    // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+    test('a halt after a loss was accepted names what is missing beyond it, not what was accepted', () => {
+        const accepted = { ...COMMERCIAL, invoices: COMMERCIAL.invoices - 1 };
+        const deletion = record({
+            commercialAfter: { ...accepted, payments: accepted.payments - 1 },
+            resumptions: [{ at: STARTED, lossAccepted: { reason: 'Agreed', counts: accepted } }],
+            lastFailure: {
+                step: 'guard',
+                store: 'files',
+                code: 'commercial-record-lost',
+                at: STARTED,
+            },
+            halt: 'commercial-record-lost',
+        });
+        assert.deepEqual(statusOf({ deletion }).heldBy, [
+            { reason: 'commercial-record-lost', store: 'files', lost: ['payments'] },
+        ]);
+    });
+
     test('a kept halt on a database whose mark does not match names the mark first, then the halt', () => {
         const deletion = record({
             claimedAt: shifted(NOW, -60_000),
@@ -314,7 +419,7 @@ describe('a begun deletion stands where its record says', () => {
 
     test('a subscriber or a contract asked before the beginning holds nothing once it began', () => {
         const deletion = record({ claimedAt: shifted(NOW, -60_000) });
-        const holds = { verdict: MATCHES, hasSubscriber: false, contractRunsPastEnd: true };
+        const holds = { ...NOTHING_HOLDS, hasSubscriber: false, contractRunsPastEnd: true };
         assert.equal(statusOf({ deletion, holds }).kind, 'running');
     });
 

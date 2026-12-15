@@ -413,6 +413,17 @@ _Source:_ release 1.0.0-rc.12
 
 _Tested by:_
 
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - who deletes a tenant through the administration
+        - ${on.name}: ${who} is refused both, with a valid code too, and is not told whether there
+          is such a tenant
+        - ${on.name}: an operator ${how} looks and does not delete, and is not told whether there is
+          such a tenant
+        - ${on.name}: the operator with a valid code deletes it
+        - everything is read across the tenants, outside the policy that keeps them apart
+    - mounted by hand
+        - without what deletes a tenant, or without the second factor, it does not start
+        - without the platform around it, it still acts across tenants and knows who confirmed
 - `packages/nest/tests/lasting-operator-actions-require-the-second-factor.test.js`
     - which routes the platform mounts ask for the second factor
         - the walk reaches every lasting action
@@ -627,7 +638,7 @@ is checked against that subscriber first, and another subscriber's invoice or co
 as one that does not exist. Two checks of a tenant's request read past the policy as well, because
 they run in guards and interceptors, before the installation opens the request's frame, and so read
 the same wherever they are asked: in a guard, in a handler, in a job and on an operator's route. The
-check of what a tenant's users may do (`SC-ADM-060`) reads the tenant's reasons and what they name —
+check of what a tenant's users may do (`SC-ADM-062`) reads the tenant's reasons and what they name —
 an invoice's number, the deletion day of an ended subscription — and, where a read-only tenant
 starts a payment, whether one of its subscriber's invoices is open. The checks of what its plan
 allows read its subscription — and where the full entitlement answers, the contract in force and the

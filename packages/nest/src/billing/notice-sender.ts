@@ -38,7 +38,7 @@ export function noticesNotWired(option: string): string {
         `${option} is missing: wherever tenants are served, the application sends the notices ` +
         "the platform decides are due through a SubscriptionNoticePort, and a tenant's " +
         'administrators learn the day its data is deleted from them once nobody signs in any ' +
-        'more (SC-CANC-022).'
+        'more (SC-CANC-038).'
     );
 }
 

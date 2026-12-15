@@ -11,6 +11,7 @@ import type {
     SubscriptionEndAnnouncement,
     TenantExportDownload,
 } from '../subscription-end.types.js';
+import type { TenantDeletionHeldPastDay } from '../tenant-deletion.types.js';
 import type { TenantDataExport } from '../tenant-data-export.types.js';
 import type { CalendarDay } from '../zoned-day.js';
 import type { TransactionContext } from './core-ports.types.js';
@@ -23,10 +24,10 @@ import type { TransactionContext } from './core-ports.types.js';
  * it has landed; an end is written once it has, with the announced day where
  * there is one.
  *
- * A tenant that comes back with a new subscription before its deletion day
- * (`SC-CANC-034`) lifts the end and its announcement: both stay, marked lifted,
- * and the new subscription's own end and announcement are records of their
- * own. "The end" of a subscription is the one that is not lifted.
+ * A tenant that comes back with a new subscription (`SC-CANC-039`) lifts the
+ * end and its announcement: both stay, marked lifted, and the new
+ * subscription's own end and announcement are records of their own. "The end"
+ * of a subscription is the one that is not lifted.
  *
  * Beside them it keeps every download of the tenant's export, as many per
  * subscription as were taken.
@@ -78,10 +79,22 @@ export interface SubscriptionEndPort {
      * Lifts, at `liftedAt`, the end of `subscriptionId` that is not lifted and
      * the announcement beside it that is not, in the caller's transaction
      * where one is given and in one of its own otherwise: a new subscription
-     * took the tenant back (`SC-CANC-034`). Returns false where no end of the
+     * took the tenant back (`SC-CANC-039`). Returns false where no end of the
      * subscription stands, and changes nothing then.
      */
     lift(subscriptionId: string, liftedAt: Date, tx?: TransactionContext): Promise<boolean>;
+    /**
+     * Records on the end `endId` what held its tenant's deletion on its day or
+     * after it (`SC-PRIV-030`), in the caller's transaction where one is given.
+     * Returns false, and changes nothing, where one is recorded already — the
+     * first one found stays —, where the end is lifted and so decides no
+     * deletion any more, and where there is no such end.
+     */
+    recordDeletionHeld(
+        endId: string,
+        held: TenantDeletionHeldPastDay,
+        tx?: TransactionContext,
+    ): Promise<boolean>;
     /**
      * Records `download` and returns it as stored — the id is the adapter's to
      * assign. Never merged with an earlier download of the same subscription.
@@ -108,7 +121,7 @@ export interface SubscriptionEndPort {
      * Writes who acted on each end, announcement and download named, as
      * given, in the caller's transaction where one is given; changes nothing
      * else. What a deletion leaves of a tenant's end names roles, not persons
-     * (`SC-PRIV-023`).
+     * (`SC-PRIV-029`).
      */
     replaceActors(
         replacements: {

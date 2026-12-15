@@ -1,4 +1,4 @@
-// What a deleted tenant's rows say of who acted (`SC-PRIV-023`): the rows the
+// What a deleted tenant's rows say of who acted (`SC-PRIV-029`): the rows the
 // platform keeps of a tenant beyond its deletion stay, since the deletion
 // record reads its days from them, but each names the role somebody acted in
 // rather than who it was. Planned here from the rows as read; the run writes

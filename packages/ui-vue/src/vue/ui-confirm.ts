@@ -33,6 +33,18 @@ export interface UiConfirmPrompt {
     initial?: string;
     /** Input kind. Only the two the standard pages need. */
     type?: 'text' | 'date';
+    /**
+     * The operator cannot confirm until they have written an answer —
+     * `isWrittenAnswer` says which counts. An implementation keeps its
+     * confirming button disabled until then, so that confirming never meets a
+     * page that has to refuse the answer.
+     */
+    required?: boolean;
+}
+
+/** Whether `value` answers a `required` prompt: written, and not only blanks. */
+export function isWrittenAnswer(value: unknown): value is string {
+    return typeof value === 'string' && value.trim() !== '';
 }
 
 export interface UiConfirmRequest {

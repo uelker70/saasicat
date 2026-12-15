@@ -37,6 +37,7 @@ import {
 } from '@saasicat/nest';
 import { AdminResourcesService } from '@saasicat/nest/platform';
 
+import { acrossTenants } from './across-tenants.js';
 import { CliContextService, CliError } from './cli-context.service.js';
 import { refusalsAsCliErrors } from './cli-refusals.js';
 
@@ -76,9 +77,6 @@ export class InvoiceCancelCliFlow {
         @Inject(AdminResourcesService) private readonly tenants: AdminResourcesService,
         @Inject(InvoiceCancellationService)
         private readonly cancellations: InvoiceCancellationService,
-        // The command runs outside any request, so nothing else lifts the
-        // tenant policy for it: where row-level security is on, the tenant
-        // would read as none without it.
         @Optional()
         @Inject(RLS_BYPASS_PORT_TOKEN)
         private readonly rlsBypass: RlsBypassPort | null = null,
@@ -189,7 +187,7 @@ export class InvoiceCancelCliFlow {
             slug === undefined
                 ? null
                 : await refusalsAsCliErrors('TENANT_NOT_FOUND', () =>
-                      this.acrossTenants(() => this.tenants.getTenantDetail(slug)),
+                      acrossTenants(this.rlsBypass, () => this.tenants.getTenantDetail(slug)),
                   );
         const numbered = await this.cancellations.invoiceNumbered(number);
         if (!numbered) {
@@ -207,11 +205,6 @@ export class InvoiceCancelCliFlow {
             );
         }
         return { invoiceId: numbered.invoiceId };
-    }
-
-    /** `read` in the bypass frame where one is bound, and plainly where none is. */
-    private acrossTenants<T>(read: () => Promise<T>): Promise<T> {
-        return this.rlsBypass ? this.rlsBypass.runWithBypass(read) : read();
     }
 }
 

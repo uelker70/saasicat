@@ -15,7 +15,7 @@
 // lands earlier than it was to gives a tenant another day.
 //
 // A new subscription that lifts the end lifts the day told for it as well
-// (`SC-CANC-034`): the row stays with `liftedAt` set, and the next
+// (`SC-CANC-039`): the row stays with `liftedAt` set, and the next
 // cancellation of the subscription is told a day of its own.
 //
 // At most ONE row per subscription is not lifted, and no two of one

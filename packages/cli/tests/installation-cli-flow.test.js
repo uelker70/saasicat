@@ -16,12 +16,11 @@ import { InstallationMarkService } from '@saasicat/nest';
 import { FakeInstallationMarkRepository } from '@saasicat/nest/testing';
 
 import {
-    CliError,
     InstallationCliFlow,
     InstallationMarkCommand,
     InstallationStatusCommand,
 } from '../dist/index.js';
-import { cliErrorOf, printed, recordingContext } from './helpers/operator-cli.js';
+import { cliErrorOf, printed, recordingContext, refusing } from './helpers/operator-cli.js';
 
 const OPERATOR_TAG = 'cli:ops@example.com:deploy-host';
 const EARLIER = new Date('2026-11-01T09:00:00Z');
@@ -67,14 +66,6 @@ async function setUp({
     const confirmations = { recordedOperations: async () => documentOperationsOf([]) };
     const service = new InstallationMarkService(writes, environment, null, invoices, confirmations);
     return { ctx, store, flow: new InstallationCliFlow(ctx, service) };
-}
-
-/** A step of the context that refuses, as a missing second factor or a declined confirmation does. */
-function refusing(ctx, step) {
-    return async () => {
-        ctx.asked.push(`${step} refused`);
-        throw new CliError('REFUSED', `${step} refused`, 1);
-    };
 }
 
 // @requirement SC-PRIV-021 — A tenant is deleted only in the database its installation marked as its own

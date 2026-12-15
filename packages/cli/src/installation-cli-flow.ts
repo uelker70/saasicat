@@ -27,7 +27,6 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import {
-    type AdminActor,
     INSTALLATION_OPERATIONS,
     type InstallationOperation,
     type InstallationStatus,
@@ -37,6 +36,7 @@ import { InstallationMarkService, type InstallationMarkOutcome } from '@saasicat
 
 import { CliContextService, CliError } from './cli-context.service.js';
 import { refusalsAsCliErrors } from './cli-refusals.js';
+import { confirmedOperator } from './confirmed-operator.js';
 import { installationStatusText } from './installation-verdict.js';
 
 const EXIT_USER_ERROR = 1;
@@ -77,16 +77,7 @@ export class InstallationCliFlow {
         options: InstallationMarkOptions,
     ): Promise<InstallationMarkOutcome> {
         const operation = operationOf(options.operation);
-        const identity = this.ctx.resolveIdentity(options.as);
-        const user = await this.ctx.ensureSuperAdmin(identity);
-        await this.ctx.requireMfa(user.id);
-        await this.ctx.ensureProductionConfirmation({ yes: options.yes });
-        const actor: AdminActor = {
-            userId: user.id,
-            email: identity.email,
-            source: 'cli',
-            context: identity.host,
-        };
+        const actor = await confirmedOperator(this.ctx, options);
         const write = operation === undefined ? {} : { operation };
         return refusalsAsCliErrors('INSTALLATION_MARK_REFUSED', () =>
             options.replace

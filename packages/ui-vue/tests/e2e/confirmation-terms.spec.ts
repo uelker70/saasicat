@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { reveal, visualReady } from './visual/collect.js';
-import { VISUAL_CASES } from './visual/pages.js';
+import { VISUAL_CASES, type RevealStep } from './visual/pages.js';
 
 declare global {
     interface Window {
@@ -104,7 +104,7 @@ async function inView(locator: Locator): Promise<'whole' | 'part' | 'none'> {
 }
 
 /** What the visual case clicks: opens the dialog, and chooses in it. */
-function clicksOf(caseId: string): readonly string[] {
+function clicksOf(caseId: string): readonly RevealStep[] {
     const visualCase = VISUAL_CASES.find((entry) => entry.id === caseId);
     if (!visualCase) throw new Error(`no visual case ${caseId}`);
     return visualCase.revealBy ?? [];

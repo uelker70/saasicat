@@ -6,13 +6,10 @@
 // end that has not been lifted, which a partial unique index of the shipped
 // constraints holds, and no stand-in for the client knows that index.
 //
-// The database is built as the notes app's entrypoint builds a new one — the
-// schema pushed, then the shipped migrations, then the constraints; the pass of
-// the migrations before the push finds no table on an empty database — and
-// filled by the notes app's own seed, which activates its subscriptions through
-// the platform. The platform is then started from the same options the seed
-// starts it with (`SeedModule`): without HTTP and without the scheduler, so the
-// test decides each moment itself.
+// The database is the notes app's own, built and seeded as its entrypoint does
+// (`helpers/the-notes-apps-database.mjs`). The platform is then started from the
+// same options the seed starts it with (`SeedModule`): without HTTP and without
+// the scheduler, so the test decides each moment itself.
 //
 // Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database: it
 // drops the `public` schema. Run after `pnpm --filter notesapp-example build`.
@@ -22,64 +19,17 @@
 import 'reflect-metadata';
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+
+import {
+    ENVIRONMENT,
+    NOTESAPP_ROOT,
+    buildAndSeed,
+    databaseUrl,
+} from './helpers/the-notes-apps-database.mjs';
 
 const require = createRequire(import.meta.url);
 const { PrismaClient } = require('@prisma/client');
-
-const NOTESAPP_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SHIPPED_SQL = join(dirname(require.resolve('@saasicat/spec/package.json')), 'sql');
-/** The two files of the directory that are no migration, as the entrypoint skips them. */
-const NOT_A_MIGRATION = new Set(['reference-schema.postgres.sql', 'constraints.postgres.sql']);
-
-const databaseUrl = process.env.SAASICAT_TEST_DATABASE_URL;
-if (!databaseUrl) {
-    throw new Error(
-        'SAASICAT_TEST_DATABASE_URL is required for this test — point it at a disposable ' +
-            'PostgreSQL database. It drops the `public` schema.',
-    );
-}
-
-/** What the notes app's start reads from its environment, here pointed at the test database. */
-const ENVIRONMENT = {
-    DATABASE_URL: databaseUrl,
-    SECRET_SEALER_KEY: 'ZGVtby1rZXktZm9yLXRoZS1ub3Rlc2FwcC1zdGFjayE=',
-    SAASICAT_INSTALLATION: 'notesapp-integration-test',
-    PRISMA_HIDE_UPDATE_MESSAGE: '1',
-};
-
-/** Runs `command` with `args` in the notes app's directory, against the test database. */
-function inTheNotesApp(command, args) {
-    execFileSync(command, args, {
-        cwd: NOTESAPP_ROOT,
-        env: { ...process.env, ...ENVIRONMENT },
-        stdio: 'pipe',
-    });
-}
-
-/** Applies a shipped `.sql` file as the entrypoint does. */
-function applySql(file) {
-    inTheNotesApp('pnpm', [
-        'exec',
-        'prisma',
-        'db',
-        'execute',
-        '--file',
-        join(SHIPPED_SQL, file),
-        '--schema',
-        'prisma/schema.prisma',
-    ]);
-}
-
-function applyShippedMigrations() {
-    for (const file of readdirSync(SHIPPED_SQL).sort()) {
-        if (file.endsWith('.sql') && !NOT_A_MIGRATION.has(file)) applySql(file);
-    }
-}
 
 /** The day a date column holds: Prisma hands it back as midnight UTC. */
 const dayOf = (column) => column.toISOString().slice(0, 10);
@@ -98,12 +48,7 @@ describe('a tenant of the notes app comes back before its deletion day, on Postg
             saved[key] = process.env[key];
             process.env[key] = value;
         }
-        await prisma.$executeRaw`DROP SCHEMA IF EXISTS public CASCADE`;
-        await prisma.$executeRaw`CREATE SCHEMA public`;
-        inTheNotesApp('pnpm', ['exec', 'prisma', 'db', 'push', '--skip-generate']);
-        applyShippedMigrations();
-        applySql('constraints.postgres.sql');
-        inTheNotesApp('node', ['dist/seed.js']);
+        await buildAndSeed(prisma);
 
         // The app is compiled to CommonJS, so its module and the platform's
         // services are the classes its `require` loads; the ES module of the
@@ -140,7 +85,7 @@ describe('a tenant of the notes app comes back before its deletion day, on Postg
         }
     });
 
-    // @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+    // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
     test('its trial ended, it comes back on STARTER, and the end of the new subscription has a day of its own', async () => {
         const ranOut = new Date();
         const starter = await prisma.planVersion.findUniqueOrThrow({

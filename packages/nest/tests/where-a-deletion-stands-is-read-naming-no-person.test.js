@@ -1,8 +1,8 @@
-// What the operator reads of a tenant's deletion (`SC-ADM-058`): where it
+// What the operator reads of a tenant's deletion (`SC-ADM-063`): where it
 // stands, decided as the run decides it, and the record kept of it with the
 // subscriber — read on the tenant's page and on the subscriber's record, the
 // latter also once the application has no tenant any more. The record names
-// roles and numbers, never a person (`SC-PRIV-023`), also while the rows it is
+// roles and numbers, never a person (`SC-PRIV-029`), also while the rows it is
 // read from still name them.
 //
 // The reading runs over the in-memory ports the platform ships for tests, and
@@ -14,7 +14,15 @@ import 'reflect-metadata';
 
 import { deletionReminderSubjectOf } from '@saasicat/core';
 
+import { misfitsOf } from './helpers/admin-api-schema.js';
 import { THIS_INSTALLATION } from './helpers/installation-mark.js';
+import {
+    REASON,
+    WEEKS_AFTER,
+    anInstallation,
+    deleteByHand,
+    suspend,
+} from './helpers/operator-deletion.js';
 import {
     DAY,
     DELETES_ON,
@@ -88,6 +96,54 @@ async function endedWithItsTrail(run) {
     return end;
 }
 
+/** Suspends `tenantId` as the operator does. */
+const suspended = (run, tenantId) =>
+    run.holds.record({
+        tenantId,
+        kind: 'suspended',
+        reference: null,
+        note: 'chargeback by Anna',
+        since: ENDED_AT,
+        recordedBy: 'web:ops@example.com:s1',
+    });
+
+/** What the application answers where its database is away. */
+const unreadable = async () => {
+    throw Object.assign(new Error('for Anna Weber'), { code: 'ECONNRESET' });
+};
+
+/** What the platform holds a deletion for, and how each comes about. */
+const PLATFORM_HOLDS = [
+    {
+        what: 'as a pilot',
+        hold: (run, tenantId) => run.subscriptions.pilots.add(`subscription-${tenantId}`),
+        reason: 'pilot',
+    },
+    { what: 'suspended', hold: suspended, reason: 'suspended' },
+    {
+        what: 'its subscription not readable',
+        hold: (run) => {
+            run.subscriptions.listByIds = unreadable;
+        },
+        reason: 'pilot-unknown',
+    },
+    {
+        what: 'its subscription not found',
+        hold: (run) => {
+            run.subscriptions.listByIds = async () => [];
+        },
+        reason: 'pilot-unknown',
+    },
+    {
+        what: 'its subscription another tenant’s',
+        hold: (run) => {
+            run.subscriptions.listByIds = async (ids) =>
+                ids.map((id) => ({ tenantId: 't9', subscription: { id, isPilot: false } }));
+        },
+        reason: 'pilot-unknown',
+    },
+];
+
 /** A keep report answering one line for every tenant. */
 const keepingReceipts = () => ({
     keep: async () => [
@@ -95,7 +151,7 @@ const keepingReceipts = () => ({
     ],
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 // @requirement SC-PRIV-021 — A tenant is deleted only in the database its installation marked as its own
 describe('a deletion not begun, on the tenant page', () => {
     test('over an unmarked database on its day is halted, naming the identifier to mark it with; marked, it is due', async () => {
@@ -168,12 +224,41 @@ describe('a deletion not begun, on the tenant page', () => {
         const run = await setUp({ marked: null, subscribers: nobody });
         await ended(run, 't1');
         await contracted(run, 't1', new Date('2026-11-10T00:00:00.000Z'));
+        run.subscriptions.pilots.add('subscription-t1');
+        await suspended(run, 't1');
 
         assert.deepEqual(
             (await aReaderOf(run).ofTenant('t1', DAY)).status.heldBy.map((held) => held.reason),
-            ['installation-unmarked', 'no-subscriber', 'contract-runs-past-end'],
+            [
+                'installation-unmarked',
+                'no-subscriber',
+                'contract-runs-past-end',
+                'pilot',
+                'suspended',
+            ],
         );
     });
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    for (const { what, hold, reason } of PLATFORM_HOLDS) {
+        test(`names its day all the same while the platform holds it, ${what}: due and held on it, forecast before it`, async () => {
+            const run = await setUp();
+            await ended(run, 't1');
+            await hold(run, 't1');
+            const reader = aReaderOf(run);
+
+            assert.deepEqual((await reader.ofTenant('t1', DAY)).status, {
+                kind: 'halted',
+                deletesOn: DELETES_ON,
+                heldBy: [{ reason }],
+            });
+            assert.deepEqual((await reader.ofTenant('t1', EVE)).status, {
+                kind: 'scheduled',
+                deletesOn: DELETES_ON,
+                wouldBeHeldBy: [{ reason }],
+            });
+        });
+    }
 
     test('is nothing to come where the reason holding the tenant was lifted, though its end stands', async () => {
         const run = await setUp();
@@ -193,10 +278,10 @@ describe('a deletion not begun, on the tenant page', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
-// @requirement SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 // @requirement SC-PRIV-024 — A tenant is deleted only after its full export was offered in the read-only period
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('a deletion done, on the record of its subscriber', () => {
     test('is read once the application has no tenant any more, with every store, the commercial record, the reminders and the downloads, naming no person', async () => {
         const run = await setUp({ keep: keepingReceipts() });
@@ -360,7 +445,7 @@ describe('a deletion done, on the record of its subscriber', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('a deletion begun and stopped', () => {
     test('by a store that took the commercial record along is halted, naming the store and what fell', async () => {
         const run = await setUp();
@@ -409,7 +494,124 @@ describe('a deletion begun and stopped', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+/** Moments around midnight in Berlin, with the days either side of each in two zones. */
+const AROUND_MIDNIGHT = [
+    {
+        at: '2026-11-09T22:59:59.999Z',
+        berlin: { until: '2026-11-09', from: '2026-11-09' },
+        utc: { until: '2026-11-09', from: '2026-11-09' },
+    },
+    {
+        at: '2026-11-09T23:00:00.000Z',
+        berlin: { until: '2026-11-09', from: '2026-11-10' },
+        utc: { until: '2026-11-09', from: '2026-11-09' },
+    },
+    {
+        at: '2026-11-09T23:30:00.000Z',
+        berlin: { until: '2026-11-10', from: '2026-11-10' },
+        utc: { until: '2026-11-09', from: '2026-11-09' },
+    },
+];
+
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
+describe('what the operator did to a deletion, on its record', () => {
+    test('is nothing where a run began it on its day and nothing held it', async () => {
+        const run = await setUp();
+        await ended(run, 't1');
+        await run.service.deleteDue(DAY);
+
+        const { record } = await aReaderOf(run).ofTenant('t1', LATER);
+
+        assert.deepEqual(
+            [record.byOperator, record.heldPastDay, record.resumptions],
+            [null, null, []],
+        );
+    });
+
+    // @requirement SC-ADM-048 — Every day the administration shows is a day of the installation
+    for (const { at, berlin, utc } of AROUND_MIDNIGHT) {
+        test(`confirmed at ${at} is of the installation’s day`, async () => {
+            const tenant = await anInstallation();
+            await deleteByHand(tenant, { at: new Date(at) });
+
+            for (const [zone, confirmedDays] of [
+                [undefined, berlin],
+                [{ timeZone: 'UTC' }, utc],
+            ]) {
+                const reader = aReaderOf(tenant, tenant.subscribers, zone);
+                const { record } = await reader.ofTenant('t1', LATER);
+                assert.deepEqual(record.byOperator, {
+                    category: 'authority-order',
+                    reason: REASON,
+                    confirmedAt: at,
+                    confirmedDays,
+                });
+            }
+        });
+    }
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('holds what held it past its day, from the first finding on', async () => {
+        const tenant = await anInstallation();
+        await suspend(tenant);
+        await tenant.run.deleteDue(DAY);
+        tenant.subscriptions.pilots.add('subscription-t1');
+        await deleteByHand(tenant, { at: WEEKS_AFTER, given: { category: 'due' } });
+
+        const { record } = await aReaderOf(tenant).ofTenant('t1', WEEKS_AFTER);
+
+        assert.deepEqual(record.heldPastDay, {
+            from: DAY.toISOString(),
+            fromDays: { until: '2026-11-30', from: '2026-12-01' },
+            by: ['suspended'],
+        });
+    });
+
+    test('holds each time they resumed it, the oldest first, with the loss they accepted and why', async () => {
+        const run = await setUp();
+        await ended(run, 't1');
+        const counts = {
+            subscriber: 1,
+            contracts: 1,
+            charges: 4,
+            invoices: 2,
+            payments: 2,
+            credits: 0,
+        };
+        let counted = 0;
+        // Three invoices before the first store erased, two after each.
+        run.records.commercialRecord = () => ({ ...counts, invoices: counted++ === 0 ? 3 : 2 });
+        const halted = { deleted: 0, halted: 1, failed: 0 };
+        assert.deepEqual(await run.service.deleteDue(DAY), halted);
+        const { id } = run.records.deletions[0];
+        /** The moment of the failure the deletion is halted with as it stands. */
+        const haltedAt = () => run.records.deletions[0].lastFailure.at;
+        const whole = new Date('2026-12-02T08:00:00.000Z');
+        assert.equal(await run.records.resume(id, haltedAt(), whole, null), true);
+        assert.deepEqual(await run.service.deleteDue(whole), halted);
+        const accepted = new Date('2026-12-03T23:30:00.000Z');
+        const reason = 'Two drafts, never sent, deleted by the accountant';
+        assert.equal(await run.records.resume(id, haltedAt(), accepted, { reason, counts }), true);
+
+        const view = await aReaderOf(run).ofTenant('t1', accepted);
+
+        assert.deepEqual(view.record.resumptions, [
+            {
+                at: whole.toISOString(),
+                atDays: { until: '2026-12-02', from: '2026-12-02' },
+                lossAccepted: null,
+            },
+            {
+                at: accepted.toISOString(),
+                atDays: { until: '2026-12-04', from: '2026-12-04' },
+                lossAccepted: { reason, counts },
+            },
+        ]);
+        assert.deepEqual(misfitsOf('AdminTenantDeletion', view), []);
+    });
+});
+
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('the record of a subscriber', () => {
     test("shows its own tenants' deletions and not another subscriber's", async () => {
         const run = await setUp();
@@ -436,6 +638,37 @@ describe('the record of a subscriber', () => {
                 record: null,
             },
         ]);
+    });
+
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('reads the pilots among its tenants in one go, and one that cannot be read holds that one alone', async () => {
+        const tenants = ['t1', 't2', 't3'];
+        const subscribers = {
+            findById: async () => ({ id: 's' }),
+            findByTenantId: async () => ({ id: 's' }),
+            listTenantLinks: async () =>
+                tenants.map((tenantId) => ({ tenantId, linkedAt: ENDED_AT, unlinkedAt: null })),
+        };
+        const run = await setUp({ subscribers });
+        for (const tenantId of tenants) await ended(run, tenantId);
+        run.subscriptions.pilots.add('subscription-t2');
+        const heldByTenant = async () => {
+            const { deletions } = await aReaderOf(run).ofSubscriber('s', DAY);
+            return Object.fromEntries(
+                deletions.map(({ tenantId, status }) => [
+                    tenantId,
+                    (status.heldBy ?? []).map((held) => held.reason),
+                ]),
+            );
+        };
+
+        assert.deepEqual(await heldByTenant(), { t1: [], t2: ['pilot'], t3: [] });
+        assert.deepEqual(run.subscriptions.reads, [tenants.map((id) => `subscription-${id}`)]);
+
+        const read = run.subscriptions.listByIds.bind(run.subscriptions);
+        run.subscriptions.listByIds = async (ids) =>
+            ids.includes('subscription-t1') ? unreadable() : read(ids);
+        assert.deepEqual(await heldByTenant(), { t1: ['pilot-unknown'], t2: ['pilot'], t3: [] });
     });
 
     test('shows the deletion still to come first, then the begun ones, each with its own reminders and downloads', async () => {

@@ -33,6 +33,7 @@ const reason = (kind) => ({
     readOnlyUntil: kind === 'ended' ? '2026-11-30' : null,
     deletesOn: kind === 'ended' ? '2026-12-01' : null,
     deletionDue: kind === 'ended' ? false : null,
+    deletionHeld: kind === 'ended' ? false : null,
 });
 
 /** The tenant's state as `GET billing/access` answers it, held back for `kinds`. */

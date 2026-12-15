@@ -40,7 +40,16 @@ The following operations **MUST** prompt for a TOTP code
 - `… tenant suspend|impersonate` (tenant security operations)
 - `… plan-version publish` (PlanVersion publication)
 - `… user reassign-admin` (last-admin escalation)
+- `… user create-super-admin|deactivate` (a new SUPER_ADMIN, a user locked out)
 - `… admin mfa-reset` (MFA reset of another SUPER_ADMIN)
+- `… installation mark` (marking the database as this environment's
+  installation, or replacing another's mark)
+- `… invoices cancel --apply` (cancelling an issued invoice by a cancellation
+  invoice and its replacement)
+- `… subscribers join --apply` (joining a returning customer's new subscriber
+  into the one it had)
+- `… tenants delete-now|resume-deletion --apply` (deleting a tenant with the
+  operator's own hand, resuming a deletion halted over the commercial record)
 
 Setup via `… admin mfa-setup` (generates a secret, shows a QR code, persists
 `MfaPort.setSecret`). Without MFA setup → the first critical invocation forces

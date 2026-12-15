@@ -17,6 +17,7 @@ import type {
     AdminSubscriberShrink,
     AdminSubscriberInvoice,
     AdminTenantDeletion,
+    AdminTenantDeletionPreview,
     BundleRow,
     BundleVersionRow,
     CapabilityCatalogEntryRow,
@@ -1274,6 +1275,115 @@ const TENANT_DELETION_HALTED: { deletion: AdminTenantDeletion } = {
     },
 };
 
+/** The installation's days around a moment on `day`, as the server hands them out beside it. */
+const daysOn = (day: string) => ({ until: day, from: day });
+
+/** Northwind's page as that of another tenant, whose deletion a case shows apart. */
+const tenantDetailOf = (id: string, slug: string, name: string) => ({
+    ...TENANT_DETAIL,
+    id,
+    slug,
+    name,
+});
+
+// The operator deletes a tenant by hand. Contoso before its deletion day, with
+// every kind of reason but the day's own to choose from and its export taken.
+const CONTOSO_DELETION: { deletion: AdminTenantDeletion } = {
+    deletion: {
+        tenantId: 't-0002',
+        status: { kind: 'scheduled', deletesOn: '2026-02-15', wouldBeHeldBy: [] },
+        record: null,
+    },
+};
+const CONTOSO_PREVIEW: AdminTenantDeletionPreview = {
+    tenant: { id: 't-0002', slug: 'contoso', name: 'Contoso Ltd' },
+    deletesOn: '2026-02-15',
+    dayHasCome: false,
+    heldBy: [],
+    heldPastDay: null,
+    exportOfferedFrom: '2026-01-01T00:00:00.000Z',
+    exportBlockedBySuspension: false,
+    downloads: [{ at: '2026-01-03T09:15:00.000Z', size: 48_213, by: 'tenant-admin' }],
+    refusal: null,
+    keep: [{ category: 'receipts', count: 412, labels: { en: 'Receipts', de: 'Belege' } }],
+    categories: ['abuse', 'authority-order', 'tenant-request', 'other-legal'],
+    digest: 'contoso-preview',
+};
+
+// Fabrikam past its day, held only by its pilot: the day's own reason, since
+// when it is held, and an export never taken. Confirmed, it is refused because
+// a suspension came to hold it too, beside the preview that stands now.
+const FABRIKAM_DELETION: { deletion: AdminTenantDeletion } = {
+    deletion: {
+        tenantId: 't-0003',
+        status: { kind: 'halted', deletesOn: '2026-01-10', heldBy: [{ reason: 'pilot' }] },
+        record: null,
+    },
+};
+const FABRIKAM_PREVIEW: AdminTenantDeletionPreview = {
+    tenant: { id: 't-0003', slug: 'fabrikam', name: 'Fabrikam Inc' },
+    deletesOn: '2026-01-10',
+    dayHasCome: true,
+    heldBy: [{ reason: 'pilot' }],
+    heldPastDay: {
+        from: '2026-01-10T00:15:00.000Z',
+        fromDays: daysOn('2026-01-10'),
+        by: ['pilot'],
+    },
+    exportOfferedFrom: '2025-12-11T00:00:00.000Z',
+    exportBlockedBySuspension: false,
+    downloads: [],
+    refusal: null,
+    keep: [],
+    categories: ['due'],
+    digest: 'fabrikam-preview',
+};
+const FABRIKAM_PREVIEW_CHANGED = {
+    code: 'TENANT_DELETION_PREVIEW_CHANGED',
+    message:
+        'What was shown of this deletion has changed since. Look at it again before confirming.',
+    preview: {
+        ...FABRIKAM_PREVIEW,
+        heldBy: [{ reason: 'pilot' }, { reason: 'suspended' }],
+        exportBlockedBySuspension: true,
+        digest: 'fabrikam-preview-changed',
+    },
+};
+
+// Tailspin, held by its pilot as the page last read it, which the operator
+// cannot delete: a contract concluded since runs past the end.
+const TAILSPIN_DELETION: { deletion: AdminTenantDeletion } = {
+    deletion: { ...FABRIKAM_DELETION.deletion, tenantId: 't-0004' },
+};
+const TAILSPIN_PREVIEW: AdminTenantDeletionPreview = {
+    tenant: { id: 't-0004', slug: 'tailspin', name: 'Tailspin Toys' },
+    deletesOn: '2026-01-10',
+    dayHasCome: true,
+    heldBy: [{ reason: 'pilot' }],
+    heldPastDay: null,
+    exportOfferedFrom: '2025-12-11T00:00:00.000Z',
+    exportBlockedBySuspension: false,
+    downloads: [],
+    refusal: {
+        code: 'TENANT_DELETION_CONTRACT_STILL_RUNNING',
+        message:
+            'Contract c-0003 of this tenant runs past the end of its subscription. End that contract first.',
+        params: { contractId: 'c-0003' },
+    },
+};
+
+/** The routes of a tenant whose page a case opens to delete it by hand. */
+const tenantDeletedByHandRoutes = (
+    [id, slug, name]: readonly [string, string, string],
+    deletion: { deletion: AdminTenantDeletion },
+    preview: AdminTenantDeletionPreview,
+): [string, unknown][] => [
+    [`/api/admin/tenants/${slug}`, tenantDetailOf(id, slug, name)],
+    [`/api/admin/tenants/${slug}/subscriber`, TENANT_SUBSCRIBER],
+    [`/api/admin/tenants/${slug}/deletion`, deletion],
+    [`/api/admin/tenants/${slug}/deletion/preview`, preview],
+];
+
 // The banner above a tenant's application once its subscription has ended and
 // two invoices stayed unpaid, as its administrator reads it: the days the end
 // leaves, and both paying and taking the export offered.
@@ -1287,6 +1397,7 @@ const TENANT_ACCESS_ENDED = {
             readOnlyUntil: null,
             deletesOn: null,
             deletionDue: null,
+            deletionHeld: null,
         },
         {
             kind: 'overdue',
@@ -1295,6 +1406,7 @@ const TENANT_ACCESS_ENDED = {
             readOnlyUntil: null,
             deletesOn: null,
             deletionDue: null,
+            deletionHeld: null,
         },
         {
             kind: 'ended',
@@ -1303,6 +1415,7 @@ const TENANT_ACCESS_ENDED = {
             readOnlyUntil: '2026-12-30',
             deletesOn: '2026-12-31',
             deletionDue: false,
+            deletionHeld: false,
         },
     ],
     holdsBillingPermission: true,
@@ -1315,6 +1428,29 @@ const TENANT_ACCESS_ENDED = {
 // The same tenant before its deletion day where its administrator may
 // subscribe again: paying, taking the export and subscribing again offered.
 const TENANT_ACCESS_RETURNABLE = { ...TENANT_ACCESS_ENDED, mayReturn: true };
+
+// A tenant whose deletion only the platform holds, its subscription having
+// been a pilot, as its administrator reads it: the end with no day to read
+// until or to be deleted on, and taking the export and subscribing again offered.
+const TENANT_ACCESS_HELD = {
+    state: 'read-only',
+    reasons: [
+        {
+            kind: 'ended',
+            since: '2025-12-01',
+            invoiceNumber: null,
+            readOnlyUntil: null,
+            deletesOn: null,
+            deletionDue: null,
+            deletionHeld: true,
+        },
+    ],
+    holdsBillingPermission: true,
+    mayPay: false,
+    mayExport: true,
+    exportDeliveredBy: 'platform',
+    mayReturn: true,
+};
 
 // What it would come back on: every line the dialog can state beside its button.
 const TENANT_RETURN_TERMS: SubscriptionReturnPreviewShape = {
@@ -1547,6 +1683,9 @@ const SUBSCRIBER_DELETIONS: AdminSubscriberDeletions = {
                 closedAt: null,
                 attempts: 0,
                 lastFailure: null,
+                byOperator: null,
+                heldPastDay: null,
+                resumptions: [],
                 reminders: [
                     {
                         daysBefore: 30,
@@ -1620,6 +1759,9 @@ const SUBSCRIBER_DELETIONS: AdminSubscriberDeletions = {
                     code: 'ECONNRESET',
                     at: '2025-12-31T23:20:00.000Z',
                 },
+                byOperator: null,
+                heldPastDay: null,
+                resumptions: [],
                 reminders: [
                     {
                         daysBefore: 30,
@@ -1639,6 +1781,123 @@ const SUBSCRIBER_DELETIONS: AdminSubscriberDeletions = {
                 downloads: [
                     { at: '2025-12-03T09:15:00.000Z', size: 48_213_000, by: 'tenant-admin' },
                 ],
+            },
+        },
+    ],
+};
+
+// The deletions of a subscriber whose tenants' deletions were moved by hand.
+// The one the application no longer has, deleted early by the operator on an
+// authority's order, halted and resumed twice — once accepting a lost invoice,
+// once whole again — and halted since by a payment that fell: the record's
+// course, a column of what was accepted, and the command that resumes it. Then
+// Northwind, held past its day by its pilot and a suspension and deleted by
+// the operator after it.
+const SUBSCRIBER_DELETION_COURSE: AdminSubscriberDeletions = {
+    deletions: [
+        {
+            tenantId: 't-0009',
+            status: {
+                kind: 'halted',
+                deletesOn: '2026-01-15',
+                heldBy: [
+                    { reason: 'commercial-record-lost', store: 'notes-data', lost: ['payments'] },
+                ],
+            },
+            record: {
+                exportOfferedFrom: '2025-12-15T09:00:00.000Z',
+                exportBlockedBySuspension: false,
+                announcedOn: '2025-12-16',
+                keep: [],
+                stores: [
+                    {
+                        store: 'files',
+                        position: 0,
+                        countedAt: '2026-01-05T10:15:00.000Z',
+                        counts: [{ category: 'documents', count: 1204 }],
+                        erasedAt: '2026-01-05T10:38:00.000Z',
+                    },
+                    {
+                        store: 'notes-data',
+                        position: 1,
+                        countedAt: '2026-01-05T10:15:00.000Z',
+                        counts: [{ category: 'notes', count: 3812 }],
+                        erasedAt: '2026-01-09T10:41:00.000Z',
+                    },
+                ],
+                commercialBefore: commercialRecord(14),
+                commercialAfter: { ...commercialRecord(13), payments: 12 },
+                startedAt: '2026-01-05T10:12:00.000Z',
+                closedAt: null,
+                attempts: 0,
+                lastFailure: null,
+                byOperator: {
+                    category: 'authority-order',
+                    reason: 'Order of the regulator, file 2026-114.',
+                    confirmedAt: '2026-01-05T10:12:00.000Z',
+                    confirmedDays: daysOn('2026-01-05'),
+                },
+                heldPastDay: null,
+                resumptions: [
+                    {
+                        at: '2026-01-07T09:30:00.000Z',
+                        atDays: daysOn('2026-01-07'),
+                        lossAccepted: {
+                            reason: 'The invoice was archived by hand before the deletion.',
+                            counts: commercialRecord(13),
+                        },
+                    },
+                    {
+                        at: '2026-01-09T09:30:00.000Z',
+                        atDays: daysOn('2026-01-09'),
+                        lossAccepted: null,
+                    },
+                ],
+                reminders: [],
+                downloads: [],
+            },
+        },
+        {
+            tenantId: 't-0001',
+            status: {
+                kind: 'deleted',
+                deletesOn: '2026-01-01',
+                closedAt: '2026-01-12T10:41:00.000Z',
+            },
+            record: {
+                exportOfferedFrom: '2025-11-30T23:00:00.000Z',
+                exportBlockedBySuspension: true,
+                announcedOn: '2025-11-12',
+                keep: [],
+                stores: [
+                    {
+                        store: 'files',
+                        position: 0,
+                        countedAt: '2026-01-12T10:15:00.000Z',
+                        counts: [{ category: 'documents', count: 88 }],
+                        erasedAt: '2026-01-12T10:38:00.000Z',
+                    },
+                ],
+                commercialBefore: commercialRecord(4),
+                commercialAfter: commercialRecord(4),
+                startedAt: '2026-01-12T10:02:00.000Z',
+                closedAt: '2026-01-12T10:41:00.000Z',
+                attempts: 0,
+                lastFailure: null,
+                byOperator: {
+                    category: 'due',
+                    reason: 'The pilot ended without a contract.',
+                    confirmedAt: '2026-01-12T10:02:00.000Z',
+                    confirmedDays: daysOn('2026-01-12'),
+                },
+                heldPastDay: {
+                    from: '2026-01-01T00:15:00.000Z',
+                    fromDays: daysOn('2026-01-01'),
+                    by: ['pilot', 'suspended'],
+                },
+                resumptions: [],
+                reminders: [],
+                downloads: [],
             },
         },
     ],
@@ -2524,6 +2783,23 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
     ['/api/admin/tenants/northwind', TENANT_DETAIL],
     ['/api/admin/tenants/northwind/subscriber', TENANT_SUBSCRIBER],
     ['/api/admin/tenants/northwind/deletion', TENANT_DELETION_HALTED],
+    // Three tenants the operator deletes by hand, each a slug of its own so
+    // that Northwind's page keeps showing its deletion without the action.
+    ...tenantDeletedByHandRoutes(
+        ['t-0002', 'contoso', 'Contoso Ltd'],
+        CONTOSO_DELETION,
+        CONTOSO_PREVIEW,
+    ),
+    ...tenantDeletedByHandRoutes(
+        ['t-0003', 'fabrikam', 'Fabrikam Inc'],
+        FABRIKAM_DELETION,
+        FABRIKAM_PREVIEW,
+    ),
+    ...tenantDeletedByHandRoutes(
+        ['t-0004', 'tailspin', 'Tailspin Toys'],
+        TAILSPIN_DELETION,
+        TAILSPIN_PREVIEW,
+    ),
     ['/api/admin/subscribers', SUBSCRIBER_ROWS],
     ['/api/admin/subscribers/s-0001', SUBSCRIBER_RECORD],
     ['/api/admin/subscribers/s-0001/charges', TENANT_ACCOUNT],
@@ -2532,6 +2808,14 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
     ['/api/admin/subscribers/s-0001/contracts/c-0003', SUBSCRIBER_CONTRACT_DOSSIER],
     ['/api/admin/subscribers/s-0001/deletions', SUBSCRIBER_DELETIONS],
     ['/api/admin/subscribers/s-0001/shrink', SUBSCRIBER_SHRINK_LIVE],
+    // The record of a subscriber whose deletions were moved by hand: an id of
+    // its own, so the case above keeps rendering deletions only runs began.
+    ['/api/admin/subscribers/s-0004', SUBSCRIBER_RECORD],
+    ['/api/admin/subscribers/s-0004/charges', TENANT_ACCOUNT],
+    ['/api/admin/subscribers/s-0004/payments', TENANT_PAYMENTS],
+    ['/api/admin/subscribers/s-0004/contracts', SUBSCRIBER_CONTRACTS],
+    ['/api/admin/subscribers/s-0004/deletions', SUBSCRIBER_DELETION_COURSE],
+    ['/api/admin/subscribers/s-0004/shrink', SUBSCRIBER_SHRINK_LIVE],
     ...formerCustomerRoutes('s-0002', SUBSCRIBER_SHRINK_HELD),
     ...formerCustomerRoutes('s-0003', SUBSCRIBER_SHRINK_FORGOTTEN),
     ['/api/admin/invoices/inv-124', INVOICE_TO_CANCEL],
@@ -2589,6 +2873,21 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
     ['/api/return-billing/bundles', []],
     ['/api/return-billing/feature-registry', { features: {}, quotas: {} }],
     ['/api/return-billing/subscription/return/preview', TENANT_RETURN_TERMS],
+    // The banner of a tenant whose deletion only the platform holds, with what
+    // it keeps itself: a prefix of its own, so the cases above keep rendering
+    // an end with its days.
+    ['/api/held-billing/access', TENANT_ACCESS_HELD],
+    ['/api/held-billing/access/keep', TENANT_KEEP],
+];
+
+/**
+ * The answers that are not the body of a GET: a request with its method, the
+ * status it is answered with, and the body. Apart from `ROUTES`, since a POST
+ * to a path a GET also reads — the confirmation of a deletion — is a different
+ * question, and a refusal is not answered with 200.
+ */
+const ANSWERS: ReadonlyArray<readonly [string, string, number, unknown]> = [
+    ['POST', '/api/admin/tenants/fabrikam/deletion', 409, FABRIKAM_PREVIEW_CHANGED],
 ];
 
 /**
@@ -2603,11 +2902,22 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
  */
 export const unmatchedRequests: string[] = [];
 
-/** Returns the fixture body for a URL. */
-export function respondTo(url: string, _method: string): unknown {
+/** What the fixture answers a request with. */
+export interface FixtureAnswer {
+    status: number;
+    body: unknown;
+}
+
+const OK = 200;
+
+/** Returns the fixture's answer to a request. */
+export function respondTo(url: string, method: string): FixtureAnswer {
     const path = url.split('?')[0].replace(/(?<!\/)\/+$/, '');
+    for (const [answeredMethod, route, status, body] of ANSWERS) {
+        if (method === answeredMethod && path === route) return { status, body };
+    }
     for (const [route, body] of ROUTES) {
-        if (path === route) return body;
+        if (path === route) return { status: OK, body };
     }
 
     if (!unmatchedRequests.includes(path)) unmatchedRequests.push(path);
@@ -2616,5 +2926,5 @@ export function respondTo(url: string, _method: string): unknown {
     // paginated envelope: a 404 would make the baseline about the error banner,
     // and `{ items: [] }` is not iterable — several callers spread the body
     // directly. `[]` satisfies both, since `useApiList` accepts a bare array.
-    return [];
+    return { status: OK, body: [] };
 }

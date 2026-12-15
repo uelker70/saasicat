@@ -71,7 +71,9 @@ import { SubscriberClaimsReadingService } from './deletion/subscriber-claims-rea
 import { SubscriberShrinkService } from './deletion/subscriber-shrink.service.js';
 import { SubscriberShrinkReadingService } from './deletion/subscriber-shrink-reading.service.js';
 import { TenantDeletionReadingService } from './deletion/tenant-deletion-reading.service.js';
+import { TenantDeletionResumeService } from './deletion/tenant-deletion-resume.service.js';
 import { TenantDeletionService } from './deletion/tenant-deletion.service.js';
+import { TenantOperatorDeletionService } from './deletion/tenant-operator-deletion.service.js';
 import { TenantKeepReadingService } from './deletion/tenant-keep-reading.service.js';
 import { ComposedTenantAuthGuard } from './composed-tenant-auth.guard.js';
 import { TenantAdminGuard } from './tenant-admin.guard.js';
@@ -413,7 +415,7 @@ export interface SubscriptionEndsOptions {
     /**
      * Default `true`: a run every quarter of an hour records the subscriptions
      * that ended, then reminds each tenant whose deletion day is near
-     * (`SC-CANC-022`), then sets off the deletion of each tenant whose day has
+     * (`SC-CANC-038`), then sets off the deletion of each tenant whose day has
      * come (`SC-PRIV-022`) and the reduction of each subscriber with whom
      * nothing is left, without waiting for them. Needs `ScheduleModule`; set
      * `false` where none runs, or where the application calls
@@ -440,7 +442,7 @@ export interface SubscriptionEndsOptions {
 /**
  * The brake in front of a tenant's deletion (`SC-PRIV-021`), the
  * application's stores it is erased from and what it keeps itself
- * (`SC-PRIV-022`), and where the deletion is recorded (`SC-PRIV-023`).
+ * (`SC-PRIV-022`), and where the deletion is recorded (`SC-PRIV-029`).
  */
 export interface SubscriptionDeletionOptions {
     /**
@@ -461,7 +463,7 @@ export interface SubscriptionDeletionOptions {
     erasers: ProviderSpec<readonly TenantEraser[]>;
     /** What a tenant keeps itself for obligations of its own, told before its deletion (`SC-PRIV-022`). */
     keep: ProviderSpec<TenantKeepReportPort>;
-    /** Where each deletion is recorded, with the tenant's subscriber (`SC-PRIV-023`). */
+    /** Where each deletion is recorded, with the tenant's subscriber (`SC-PRIV-029`). */
     records: ProviderSpec<TenantDeletionRecordPort>;
     /**
      * Where each reduction of a subscriber to what its documents need is
@@ -473,10 +475,9 @@ export interface SubscriptionDeletionOptions {
     subscribers: ProviderSpec<SubscriberRepository>;
     /**
      * Begins a deletion — its record and the reason holding the tenant back —
-     * in one transaction, and a tenant's return before its deletion day — its
-     * new subscription, its contract and the lift of its end — in another
-     * (`SC-CANC-034`). Both lock the reason the end put the tenant in, so the
-     * runner is one.
+     * in one transaction, and a tenant's return — its new subscription, its
+     * contract and the lift of its end — in another (`SC-CANC-039`). Both lock
+     * the reason the end put the tenant in, so the runner is one.
      */
     transactionRunner: ProviderSpec<TransactionRunner>;
     /**
@@ -809,7 +810,7 @@ export interface TenantBillingModuleOptions {
     /**
      * The application's notice port and the record of each notice. Required
      * with `subscriptionEnds`, whose tenants are reminded before their data is
-     * deleted (`SC-CANC-022`), with `versionNotices`, and with invoices that
+     * deleted (`SC-CANC-038`), with `versionNotices`, and with invoices that
      * are collected; `SaaSiCatModule` requires it wherever tenant billing is
      * on.
      */
@@ -830,7 +831,7 @@ export interface TenantBillingModuleOptions {
      * deleted on, holds the tenant to reading until then
      * (`SubscriptionEndService`, `SC-CANC-027`), and reminds its
      * administrators before that day through `notices`
-     * (`DeletionReminderService`, `SC-CANC-022`). `SaaSiCatModule` passes the
+     * (`DeletionReminderService`, `SC-CANC-038`). `SaaSiCatModule` passes the
      * bundle's store; without this no end is recorded, which only a module
      * wired by hand does.
      */
@@ -1162,6 +1163,8 @@ export class TenantBillingModule {
                 SubscriptionReturnService,
                 TenantDeletionService,
                 TenantDeletionReadingService,
+                TenantOperatorDeletionService,
+                TenantDeletionResumeService,
                 TenantKeepReadingService,
                 SubscriberClaimsReadingService,
                 SubscriberShrinkService,
@@ -1306,6 +1309,8 @@ export class TenantBillingModule {
                           InstallationMarkService,
                           TenantDeletionService,
                           TenantDeletionReadingService,
+                          TenantOperatorDeletionService,
+                          TenantDeletionResumeService,
                           SubscriberClaimsReadingService,
                           SubscriberShrinkService,
                           SubscriberShrinkReadingService,

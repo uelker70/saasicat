@@ -22,6 +22,8 @@ import {
     SUBSCRIBER_ATTENTION_PAGE_SIZE,
     type AdminSubscriberAttention,
     type AdminTenantDeletion,
+    type AdminTenantDeletionBegun,
+    type AdminTenantDeletionPreview,
     type AdminTenantDetailEntry,
     type AdminTenantSubscriber,
     type TenantDto,
@@ -29,6 +31,7 @@ import {
 } from '@saasicat/core';
 
 import { mfaHeader } from '../mfa-header.js';
+import type { TenantDeletionConfirmation } from '../tenant-deletion-by-operator.js';
 import { defineResource, type ResourceContext } from './define-resource.js';
 import { defineListOp, type ListFilterOf } from './list-resource.js';
 import { requestJson, requestJsonBody } from './resource-request.js';
@@ -106,6 +109,38 @@ export const tenantsResource = defineResource('tenants', {
         );
         return answer.deletion;
     },
+
+    /**
+     * What deleting the tenant with the operator's own hand would do, or why it
+     * cannot be deleted so now (`SC-ADM-020`). Writes nothing. Served, with
+     * `deleteNow`, only where the manifest announces `deletions.deleteNow`.
+     */
+    previewDeletion: async (http, ctx, slug: string): Promise<AdminTenantDeletionPreview> =>
+        requestJsonBody<AdminTenantDeletionPreview>(
+            http,
+            `${tenantUrl(ctx, slug)}/deletion/preview`,
+            'The preview of the deletion returned no body',
+            { method: 'POST' },
+        ),
+
+    /**
+     * Begins the deletion the operator confirmed, with the second factor: the
+     * tenant is closed for everybody at once and the next run erases its data.
+     * Refused with the new preview where what they were shown has changed.
+     */
+    deleteNow: async (
+        http,
+        ctx,
+        slug: string,
+        confirmation: TenantDeletionConfirmation,
+        mfaCode?: string,
+    ): Promise<AdminTenantDeletionBegun> =>
+        requestJsonBody<AdminTenantDeletionBegun>(
+            http,
+            `${tenantUrl(ctx, slug)}/deletion`,
+            'The deletion returned no body',
+            { method: 'POST', body: confirmation, headers: mfaHeader(mfaCode) },
+        ),
 
     /**
      * Which of these tenants hold their subscriber back from its next

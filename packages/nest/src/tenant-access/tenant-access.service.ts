@@ -1,5 +1,5 @@
 // TenantAccessService — what a tenant's users may do, asked on every request
-// (`SC-ADM-060`).
+// (`SC-ADM-062`).
 //
 // The application calls `enforce` at the end of its own authentication guard,
 // once the tenant of the request is known, and `assertAllowed` where there is
@@ -38,6 +38,8 @@ import {
     type TenantAccessViewOptions,
     type TenantExportDeliverer,
     type TenantExportDownload,
+    type TransactionContext,
+    type TransactionRunner,
     type RlsBypassPort,
     requestWrites,
     tenantAccessOf,
@@ -48,11 +50,15 @@ import {
 
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
+import { decidingEnds } from '../billing/deciding-end.js';
 import { codedError } from '../errors/coded-error.js';
 import { heldBackRefusal } from './held-back-refusal.js';
 import { referencesOf } from './hold-references.js';
 import { tenantAccessMarkOf } from './tenant-access-marks.js';
-import { TENANT_ACCESS_HOLDS_TOKEN } from './tenant-access.tokens.js';
+import {
+    TENANT_ACCESS_HOLDS_TOKEN,
+    TENANT_ACCESS_TRANSACTION_RUNNER_TOKEN,
+} from './tenant-access.tokens.js';
 
 /** What a request asks to do, where there is no request to read it from. */
 export interface TenantAccessIntent extends TenantAccessActor {
@@ -61,20 +67,21 @@ export interface TenantAccessIntent extends TenantAccessActor {
      * It starts a payment — pays now, or replaces the payment method: one of
      * the three kinds of write a read-only tenant may make, while one of its
      * subscriber's invoices is open, or while it can come back, which takes a
-     * payment method first (`SC-ADM-060`).
+     * payment method first (`SC-ADM-062`).
      */
     startsPayment?: boolean;
     /**
      * It lets the tenant leave — declares the cancellation of its
      * subscription, cancels an add-on, or ends either at once while a feature
      * is withdrawn: the second kind of write a read-only tenant may make
-     * (`SC-ADM-060`, `SC-CANC-001`).
+     * (`SC-ADM-062`, `SC-CANC-001`).
      */
     leaves?: boolean;
     /**
      * It lets the tenant come back — takes out a new subscription after its
      * own ended: the third kind of write a read-only tenant may make, until
-     * the deletion day of that end (`SC-ADM-060`, `SC-CANC-034`).
+     * the deletion day of that end, and a pilot the platform holds past it as
+     * well (`SC-ADM-062`, `SC-CANC-039`).
      */
     returns?: boolean;
 }
@@ -89,9 +96,10 @@ export interface OpenInvoiceSource {
 
 /**
  * Whether a tenant whose subscription ended can come back now
- * (`subscriptionReturnRefusal`, `SC-CANC-034`), so that a read-only tenant may
+ * (`subscriptionReturnRefusal`, `SC-CANC-039`), so that a read-only tenant may
  * take out a new subscription, and enter the payment method it needs first,
- * until its deletion day. Answered by the return wherever the ends are kept.
+ * until its deletion day, and as a pilot after it too. Answered by the return
+ * wherever the ends are kept.
  */
 export interface SubscriptionReturnSource {
     /** Whether `tenantId` can come back at `now`. */
@@ -130,6 +138,16 @@ export interface EndedSubscriptionSource {
     readonly exportDeliveredBy: TenantExportDeliverer;
     /** The recorded ends of `tenantId` among `subscriptionIds`, as its own users read them, in one read. */
     endsOf(tenantId: string, subscriptionIds: readonly string[]): Promise<SubscriptionEnd[]>;
+    /**
+     * Whether each of `subscriptionIds` is a pilot of `tenantId`, by its id,
+     * whose deletion the platform holds (`SC-PRIV-030`); null where that is
+     * not known. Never throws, so a subscription that cannot be read costs its
+     * tenant the day and not the view.
+     */
+    pilotsOf(
+        tenantId: string,
+        subscriptionIds: readonly string[],
+    ): Promise<ReadonlyMap<string, boolean | null>>;
     /**
      * The same ends as the operator reads them, each with every download of
      * the export taken for it.
@@ -199,6 +217,11 @@ export class TenantAccessService {
         @Optional()
         @Inject(RLS_BYPASS_PORT_TOKEN)
         private readonly rlsBypass: RlsBypassPort | null = null,
+        // Present wherever tenants are billed. Without it no subscription ends
+        // and no deletion begins, so there is none to suspend a tenant against.
+        @Optional()
+        @Inject(TENANT_ACCESS_TRANSACTION_RUNNER_TOKEN)
+        private readonly transactions: TransactionRunner | null = null,
     ) {}
 
     /** Runs `work` inside the bypass where one is bound, and plainly where none is. */
@@ -245,26 +268,33 @@ export class TenantAccessService {
      * What a user of `tenantId` is told of its state (`SC-ADM-054`), as
      * `asked` says who they are: the invoices its reasons name are read by
      * number only for a user who holds the billing permission, and the ends of
-     * the subscriptions they name, for their days, only where one ended
-     * (`SC-CANC-033`) — once each, whatever the number of reasons. Whether a
-     * contract still runs is read there too, for a user who may take a
-     * subscription out.
+     * the subscriptions they name, for their days, and whether those are
+     * pilots, which are told none, only where one ended (`SC-CANC-037`) — once
+     * each, whatever the number of reasons. Whether a contract still runs is
+     * read there too, for a user who may take a subscription out.
      */
     async viewOf(
         tenantId: string,
         asked: Omit<
             TenantAccessViewOptions,
-            'invoiceNumbers' | 'deletionDays' | 'exportWired' | 'exportDeliveredBy' | 'contractRuns'
+            | 'invoiceNumbers'
+            | 'deletionDays'
+            | 'pilotSubscriptions'
+            | 'exportWired'
+            | 'exportDeliveredBy'
+            | 'contractRuns'
         >,
     ): Promise<TenantAccessView> {
         const access = await this.accessOf(tenantId);
         const ended = referencesOf(access.holds, 'ended');
-        // Before the ends: a conclusion beside this read lifts the end together
-        // with writing its contract (`SubscriptionReturnInput.contractRuns`).
+        // Both before the ends: a conclusion beside this read lifts the end
+        // together with writing its contract
+        // (`SubscriptionReturnInput.contractRuns`) and ending the pilot.
         const contractRuns =
             ended.length > 0 &&
             asked.mayTakeOutSubscription === true &&
             (await this.contractStillRuns(tenantId, asked.now));
+        const pilotSubscriptions = await this.pilotsOf(tenantId, ended);
         const [named, ends] = await Promise.all([
             asked.holdsBillingPermission
                 ? this.invoicesNamed(referencesOf(access.holds, 'overdue'))
@@ -276,6 +306,7 @@ export class TenantAccessService {
             contractRuns,
             invoiceNumbers: new Map(named.map((invoice) => [invoice.id, invoice.number])),
             deletionDays: new Map(ends.map((end) => [end.subscriptionId, end.deletesOn])),
+            pilotSubscriptions,
             exportWired: this.endedSubscriptions !== null,
             exportDeliveredBy: this.endedSubscriptions?.exportDeliveredBy,
         });
@@ -284,7 +315,7 @@ export class TenantAccessService {
     /**
      * The ended subscriptions among `subscriptionIds` whose end is recorded for
      * `tenantId`, each with its deletion day and every download of the export
-     * taken for it, as the operator reads them (`SC-CANC-033`, `SC-PRIV-020`);
+     * taken for it, as the operator reads them (`SC-CANC-037`, `SC-PRIV-020`);
      * none where nothing answers for the ends. One read of the ends and one of
      * the downloads.
      */
@@ -301,6 +332,15 @@ export class TenantAccessService {
         const ends = this.endedSubscriptions;
         if (subscriptionIds.length === 0 || !ends) return [];
         return this.throughTheBypass(() => ends.endsOf(tenantId, subscriptionIds));
+    }
+
+    private async pilotsOf(
+        tenantId: string,
+        subscriptionIds: readonly string[],
+    ): Promise<ReadonlyMap<string, boolean | null>> {
+        const ends = this.endedSubscriptions;
+        if (subscriptionIds.length === 0 || !ends) return new Map();
+        return this.throughTheBypass(() => ends.pilotsOf(tenantId, subscriptionIds));
     }
 
     /** Every tenant nobody of which acts at all: suspended, or being deleted. */
@@ -333,6 +373,14 @@ export class TenantAccessService {
      * on only the deletion changes its reasons, but for the operator lifting
      * a suspension that stands, so none is left open, or naming a person,
      * after the tenant is gone (`SC-PRIV-025`).
+     *
+     * A suspension holds the deletion (`SC-PRIV-030`), which cannot be taken
+     * back, so an operator whose suspension is confirmed must not find that it
+     * began at the same moment. Where an end decides one, the suspension is
+     * therefore recorded in a transaction that first locks the reason the
+     * deletion begins on, the one reason `TenantDeletionService` locks first
+     * as well: whichever of the two comes second waits for the first and sees
+     * what it wrote. Only that reason, so the two never wait for each other.
      */
     async suspend(
         tenantId: string,
@@ -340,21 +388,39 @@ export class TenantAccessService {
         recordedBy: string,
         at: Date,
     ): Promise<TenantAccessHold | null> {
-        return this.throughTheBypass(async () => {
-            if (tenantsBeingDeleted(await this.holds.listOpen(tenantId)).has(tenantId)) {
+        const recordUnlessDeleting = async (
+            tx?: TransactionContext,
+        ): Promise<TenantAccessHold | null> => {
+            if (tenantsBeingDeleted(await this.holds.listOpen(tenantId, tx)).has(tenantId)) {
                 throw new ConflictException(
                     codedError(TENANT_ACCESS_ERROR_CODES.TENANT_DELETION_BEGUN, { tenantId }),
                 );
             }
-            return this.holds.record({
-                tenantId,
-                kind: 'suspended',
-                reference: null,
-                note,
-                since: at,
-                recordedBy,
+            return this.holds.record(
+                { tenantId, kind: 'suspended', reference: null, note, since: at, recordedBy },
+                tx,
+            );
+        };
+        return this.throughTheBypass(async () => {
+            const transactions = this.transactions;
+            const beginsOn = transactions && (await this.reasonADeletionBeginsOn(tenantId));
+            if (!beginsOn) return recordUnlessDeleting();
+            return transactions.run(async (tx) => {
+                await this.holds.lockOpen(beginsOn.id, tx);
+                return recordUnlessDeleting(tx);
             });
         });
+    }
+
+    /**
+     * The open reason the deletion of `tenantId` begins on once its day comes,
+     * found as the deletion finds it (`decidingEnds`); null where no recorded
+     * end decides one.
+     */
+    private async reasonADeletionBeginsOn(tenantId: string): Promise<TenantAccessHold | null> {
+        const open = await this.holds.listOpen(tenantId);
+        const ends = await this.endsOf(tenantId, referencesOf(open, 'ended'));
+        return decidingEnds(open, ends).get(tenantId)?.ended ?? null;
     }
 
     /**
@@ -461,8 +527,8 @@ export class TenantAccessService {
         // cancel is the administrator's guard's.
         if (intent.leaves === true) return true;
         // A tenant whose subscription ended may come back until its deletion
-        // day, and where it cannot it is told why as the return tells it —
-        // not merely that it is read-only.
+        // day, a held pilot after it as well, and where it cannot it is told
+        // why as the return tells it — not merely that it is read-only.
         if (intent.returns === true) return this.letsComeBack(tenantId);
         // A payment is started while an invoice is open, or where the tenant
         // can come back, which takes a payment method first. Whether the user

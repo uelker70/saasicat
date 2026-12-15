@@ -658,8 +658,8 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
      */
     accessKeepLine: string;
     /**
-     * To the tenant's administrator once its subscription has ended and until
-     * its deletion day (`SC-CANC-034`): opens the dialog that takes a new
+     * To the tenant's administrator once its subscription has ended and while
+     * it can come back (`SC-CANC-039`): opens the dialog that takes a new
      * subscription out, and is that dialog's title.
      */
     returnAction: string;
@@ -685,8 +685,6 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     returnNoNotice: string;
     /** The deletion the new subscription lifts, on `{deletesOn}`. */
     returnDeletionLifted: string;
-    /** As `returnDeletionLifted`, where no day is named. */
-    returnDeletionLiftedUndated: string;
     /** That the tenant is open again once it has come back. */
     returnOpensAtOnce: string;
     /** Instead of `returnOpensAtOnce`, where an unpaid invoice holds the tenant too. */
@@ -1205,7 +1203,6 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     returnNotice: 'Kündbar zum Ende eines Zeitraums mit einer Frist von {days} Tagen.',
     returnNoNotice: 'Kündbar zum Ende jedes Zeitraums.',
     returnDeletionLifted: 'Ihre Daten werden dann nicht mehr am {deletesOn} gelöscht.',
-    returnDeletionLiftedUndated: 'Ihre Daten werden dann nicht mehr gelöscht.',
     returnOpensAtOnce: 'Das Konto lässt sich sofort wieder ändern.',
     returnUnpaidStays:
         'Eine noch unbezahlte Rechnung hält das Konto auf Nur-Lesen, bis sie bezahlt ist.',
@@ -1701,7 +1698,6 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     returnNotice: "Can be cancelled to the end of a period with {days} days' notice.",
     returnNoNotice: 'Can be cancelled to the end of any period.',
     returnDeletionLifted: 'Your data is then no longer deleted on {deletesOn}.',
-    returnDeletionLiftedUndated: 'Your data is then no longer deleted.',
     returnOpensAtOnce: 'The account can be changed again at once.',
     returnUnpaidStays: 'An invoice still unpaid keeps the account read-only until it is paid.',
     returnPaymentMethodByBilling: 'Whoever looks after billing in your organisation can enter it.',

@@ -122,7 +122,7 @@ export class AdminResourcesService {
      * The tenant with its state and every reason it is held back for, the
      * oldest first, an invoice named by its number (`SC-ADM-053`), and an
      * ended subscription with its deletion day and every download of the
-     * tenant's export (`SC-CANC-033`, `SC-PRIV-020`) — each read once, and
+     * tenant's export (`SC-CANC-037`, `SC-PRIV-020`) — each read once, and
      * the ends only where one is open.
      */
     async getTenantDetail(slug: string): Promise<AdminTenantDetailEntry> {
@@ -175,7 +175,7 @@ export class AdminResourcesService {
 
     /**
      * Records the operator's suspension as a reason the tenant is held back
-     * (`SC-ADM-060`). Nothing of the application's is written — neither its
+     * (`SC-ADM-062`). Nothing of the application's is written — neither its
      * tenant row nor a subscription: a suspension is not an overdue invoice,
      * and reactivating must not turn a cancelled subscription active again.
      */

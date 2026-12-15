@@ -44,7 +44,7 @@ export const tenantsMessages = defineMessages(
             accessExportDownload: 'Export heruntergeladen am {day} von {by}',
             accessExportNone: 'Der Export wurde noch nicht heruntergeladen.',
             // Where the tenant's deletion stands, on its page and in its
-            // subscriber's record alike (`SC-ADM-058`).
+            // subscriber's record alike (`SC-ADM-063`).
             deletion: {
                 title: 'Löschung',
                 loadFailed: 'Die Löschung konnte nicht geladen werden.',
@@ -63,6 +63,8 @@ export const tenantsMessages = defineMessages(
                 haltedDue: 'Fällig seit {day}, angehalten:',
                 haltedBegun: 'Begonnen am {moment}, angehalten:',
                 running: 'Läuft seit {moment}; {erased} von {total} Speichern gelöscht.',
+                begunByOperator:
+                    'Vom Betreiber begonnen am {moment}. Der nächste Lauf löscht die Daten des Mandanten.',
                 retrying:
                     'Begonnen am {moment}; gescheiterte Versuche bisher: {attempts}. Der nächste Lauf versucht es erneut.',
                 deleted: 'Gelöscht am {moment}.',
@@ -78,11 +80,23 @@ export const tenantsMessages = defineMessages(
                         'Der Mandant hat keinen Vertragspartner, bei dem das Protokoll der Löschung bleibt.',
                     'contract-runs-past-end':
                         'Ein Vertrag des Mandanten läuft über das Ende seines Abonnements hinaus.',
+                    pilot: 'Das Abonnement des Mandanten ist ein Pilot.',
+                    'pilot-unknown':
+                        'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund.',
+                    suspended: 'Der Mandant ist gesperrt.',
                     'commercial-record-lost':
-                        'Speicher „{store}“ hat Teile des kaufmännischen Datensatzes mitgenommen ({lost}). Kein weiterer Speicher löscht, bis ein Mensch entscheidet.',
+                        'Speicher „{store}“ hat Teile des kaufmännischen Datensatzes mitgenommen ({lost}). Kein weiterer Speicher löscht, bis der Betreiber die Löschung fortsetzt: „tenants resume-deletion {tenantId}“ in der Kommandozeile der Anwendung zeigt, was fehlt.',
+                },
+                // Follows the reason from the deletion day on.
+                onceGone: {
+                    pilot: 'Sobald es keiner mehr ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
+                    'pilot-unknown':
+                        'Sobald feststeht, dass es keiner ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
+                    suspended:
+                        'Sobald die Sperre aufgehoben ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
                 },
                 commercialRecordLostNoStore:
-                    'Teile des kaufmännischen Datensatzes fehlen ({lost}). Kein weiterer Speicher löscht, bis ein Mensch entscheidet.',
+                    'Teile des kaufmännischen Datensatzes fehlen ({lost}). Kein weiterer Speicher löscht, bis der Betreiber die Löschung fortsetzt: „tenants resume-deletion {tenantId}“ in der Kommandozeile der Anwendung zeigt, was fehlt.',
                 lostPart: '{part} {before} → {after}',
                 steps: {
                     count: 'Zählen',
@@ -107,6 +121,49 @@ export const tenantsMessages = defineMessages(
                     invoices: 'Rechnungen',
                     payments: 'Zahlungen',
                     credits: 'Gutschriften',
+                },
+                // The operator's own deletion of the tenant, before its day or
+                // past it where only the platform holds it.
+                byOperator: {
+                    action: { early: 'Vorzeitig löschen …', held: 'Jetzt löschen …' },
+                    title: {
+                        early: 'Mandanten vorzeitig löschen',
+                        held: 'Mandanten jetzt löschen',
+                    },
+                    submit: 'Mandanten löschen',
+                    loadFailed: 'Was die Löschung bewirkt, konnte nicht geladen werden.',
+                    refused: 'Dieser Mandant lässt sich jetzt nicht von Hand löschen.',
+                    what: {
+                        early: 'Die Löschung beginnt vor dem angekündigten Löschtag. Sobald Sie bestätigen, hat niemand mehr Zugang zu diesem Mandanten, und der nächste Lauf löscht seine Daten. Das lässt sich nicht rückgängig machen.',
+                        held: 'Der Löschtag ist erreicht, und nur die Plattform hält die Löschung an. Sobald Sie bestätigen, hat niemand mehr Zugang zu diesem Mandanten, und der nächste Lauf löscht seine Daten. Das lässt sich nicht rückgängig machen.',
+                    },
+                    deletesOn: 'Angekündigter Löschtag',
+                    dayHasCome: '{day}, erreicht',
+                    holds: 'Hält die Löschung an',
+                    wouldHold: 'Würde die Löschung am Löschtag anhalten',
+                    heldSince: 'Angehalten seit',
+                    heldSinceLine: '{moment}, zuerst durch: {by}',
+                    heldBy: { pilot: 'Pilot', suspended: 'Sperre' },
+                    export: 'Export',
+                    exportNotOffered: 'Dem Mandanten wurde kein Export angeboten.',
+                    exportTaken: 'Heruntergeladen am {moment}, {size}, durch: {by}.',
+                    exportNotTaken:
+                        'Der Mandant hat seinen Export noch nicht heruntergeladen. Sobald Sie bestätigen, kann er es nicht mehr.',
+                    category: 'Art des Grundes',
+                    categories: {
+                        abuse: 'Missbrauch',
+                        'authority-order': 'Anordnung einer Behörde',
+                        'tenant-request': 'Wunsch des Mandanten',
+                        'other-legal': 'Anderer rechtlicher Grund',
+                        due: 'Löschtag ist erreicht',
+                    },
+                    reason: 'Grund',
+                    reasonHint:
+                        'Bleibt im Protokoll der Löschung stehen. Bitte keine Person nennen.',
+                    reasonLength: '{count} von {max} Zeichen',
+                    typedName: 'Zur Bestätigung den Namen des Mandanten eingeben: {name}',
+                    mfa: 'Mandanten „{name}“ löschen. TOTP-Code eingeben.',
+                    begun: 'Die Löschung des Mandanten „{name}“ hat begonnen. Der nächste Lauf löscht seine Daten.',
                 },
             },
         },
@@ -192,6 +249,8 @@ export const tenantsMessages = defineMessages(
                 haltedDue: 'Due since {day}, halted:',
                 haltedBegun: 'Begun on {moment}, halted:',
                 running: 'Under way since {moment}; {erased} of {total} stores erased.',
+                begunByOperator:
+                    "Begun by the operator on {moment}. The next run erases the tenant's data.",
                 retrying:
                     'Begun on {moment}; failed attempts so far: {attempts}. The next run tries again.',
                 deleted: 'Deleted on {moment}.',
@@ -206,11 +265,22 @@ export const tenantsMessages = defineMessages(
                         'The tenant has no subscriber to keep the record of its deletion with.',
                     'contract-runs-past-end':
                         'A contract of the tenant runs past the end of its subscription.',
+                    pilot: "The tenant's subscription is a pilot.",
+                    'pilot-unknown':
+                        "Whether the tenant's subscription is a pilot is not known; the server log says why.",
+                    suspended: 'The tenant is suspended.',
                     'commercial-record-lost':
-                        'Store “{store}” took parts of the commercial record with it ({lost}). No further store erases until a person decides.',
+                        "Store “{store}” took parts of the commercial record with it ({lost}). No further store erases until the operator resumes the deletion: “tenants resume-deletion {tenantId}” on the application's command line shows what is missing.",
+                },
+                onceGone: {
+                    pilot: 'Once it is one no longer, the next run deletes the tenant without another reminder, unless something else holds the deletion.',
+                    'pilot-unknown':
+                        'Once it is known to be none, the next run deletes the tenant without another reminder, unless something else holds the deletion.',
+                    suspended:
+                        'Once the suspension is lifted, the next run deletes the tenant without another reminder, unless something else holds the deletion.',
                 },
                 commercialRecordLostNoStore:
-                    'Parts of the commercial record are missing ({lost}). No further store erases until a person decides.',
+                    "Parts of the commercial record are missing ({lost}). No further store erases until the operator resumes the deletion: “tenants resume-deletion {tenantId}” on the application's command line shows what is missing.",
                 lostPart: '{part} {before} → {after}',
                 steps: {
                     count: 'Counting',
@@ -235,6 +305,46 @@ export const tenantsMessages = defineMessages(
                     invoices: 'Invoices',
                     payments: 'Payments',
                     credits: 'Credits',
+                },
+                byOperator: {
+                    action: { early: 'Delete early …', held: 'Delete now …' },
+                    title: {
+                        early: 'Delete the tenant early',
+                        held: 'Delete the tenant now',
+                    },
+                    submit: 'Delete the tenant',
+                    loadFailed: 'What the deletion would do could not be read.',
+                    refused: 'This tenant cannot be deleted by hand now.',
+                    what: {
+                        early: 'The deletion begins before the announced deletion day. Once you confirm, nobody has access to this tenant any more, and the next run erases its data. That cannot be undone.',
+                        held: 'The deletion day has come, and only the platform holds the deletion. Once you confirm, nobody has access to this tenant any more, and the next run erases its data. That cannot be undone.',
+                    },
+                    deletesOn: 'Announced deletion day',
+                    dayHasCome: '{day}, which has come',
+                    holds: 'Holds the deletion',
+                    wouldHold: 'Would hold the deletion on its day',
+                    heldSince: 'Held since',
+                    heldSinceLine: '{moment}, first by: {by}',
+                    heldBy: { pilot: 'Pilot', suspended: 'Suspension' },
+                    export: 'Export',
+                    exportNotOffered: 'The tenant was offered no export.',
+                    exportTaken: 'Downloaded on {moment}, {size}, by: {by}.',
+                    exportNotTaken:
+                        'The tenant has not downloaded its export yet. Once you confirm, it cannot any more.',
+                    category: 'Kind of reason',
+                    categories: {
+                        abuse: 'Abuse',
+                        'authority-order': 'Order of an authority',
+                        'tenant-request': 'Request of the tenant',
+                        'other-legal': 'Other legal reason',
+                        due: 'Deletion day has come',
+                    },
+                    reason: 'Reason',
+                    reasonHint: 'Stays in the record of the deletion. Please name no person.',
+                    reasonLength: '{count} of {max} characters',
+                    typedName: "To confirm, type the tenant's name: {name}",
+                    mfa: 'Delete tenant “{name}”. Enter the TOTP code.',
+                    begun: 'The deletion of tenant “{name}” has begun. The next run erases its data.',
                 },
             },
         },

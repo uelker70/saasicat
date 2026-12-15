@@ -612,6 +612,12 @@ _Tested by:_
         - every schema has a generated file, and every generated file a schema
         - a schema with no title is refused rather than generated as undefined
         - ${genFile} is in sync with ${file}
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - where the administration offers to delete a tenant
+        - with the tenants and their billing, its manifest announces it beside where a deletion
+          stands
+        - without ${without}, there is neither the offer nor a route
+        - every entry a deletion writes to the audit log has a sentence in the manifest
 - `packages/spec/tests/openapi-version-is-the-package-version.test.js`
     - the OpenAPI document carries the version this package publishes
 - `tests/dist-is-self-contained.test.js`
@@ -642,6 +648,13 @@ _Tested by:_
     - a public option type names only types this package publishes
         - the sweep found the components and their interfaces
         - every Quasar type in an exported interface is re-exported
+- `tests/the-api-schema-names-why-a-deletion-is-held.test.js`
+    - the admin API schema for a deletion
+        - names every reason a deletion does not go on that a page is told, and no other
+        - names the parts of the commercial record a halt can name
+        - names what the platform holds a deletion for past its day
+        - names the kinds of reason an operator gives, and how long a reason is
+        - names every code the operator’s own deletion is refused with
 - `tests/vue-entry-is-complete.test.js`
     - the vue entry publishes exactly the layer the main entry re-exports
         - there is a layer to compare
@@ -1044,6 +1057,7 @@ _Tested by:_
         - a store's counts are written only by the call that marked it counted
         - a confirmation is written where none is yet
         - a failure counts its attempt in the statement that records it, its moment as text
+        - a failure that halts names the halt, and one that does not leaves a halt kept as it is
         - the commercial record is written to the column it was counted for
         - a close names the open record, on the transaction given
         - the records are read by tenant, or by subscriber the most recently begun first
@@ -1568,6 +1582,7 @@ _Tested by:_
         - on ${where}, for a tenant without add-ons, reads nothing beside it
         - on ${where}, names an add-on running that the offer does not
         - on ${where}, takes back a tenant whose subscription ended
+        - on ${where}, takes back a pilot held past its deletion day, reading it on that transaction
         - on ${where}, leaves a suspension without an end as it is
         - on ${where}, is refused ${what}, and writes nothing
         - on ${where}, is refused as changed where an add-on is ${what} between its checks and its
@@ -1623,6 +1638,12 @@ _Tested by:_
         - takes the tenant's own rows and leaves the subscriber's commercial record whole, and what
           the platform keeps of the tenant
         - erasing the tenant again is done, and changes nothing
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - deletes a tenant before its day: shown first, then with the code, and never without it
+        - resumes it where a run halted it over a lost invoice: shown first, then with the loss
+          accepted
+        - the next run erases the tenant the operator deleted, though its day is two weeks off
 - `examples/notesapp/tests/notesapp-smoke.test.mjs`
     - notesapp platform wiring (smoke)
         - static entitlement resolves the STARTER plan for every tenant
@@ -1637,7 +1658,7 @@ _Tested by:_
         - refuses a booking the catalogue names no price for, rather than writing 0
 - `examples/notesapp/tests/the-notes-app-cli-marks-its-installation.test.mjs`
     - the notes app's command line
-        - offers the installation status, marking it, and the doctor — and no other command
+        - offers the installation, the deletion of a tenant and the doctor — and no other command
         - says it is an operator command line, which the application does not
         - runs the platform's checks in the doctor, the installation's mark among them
     - the notes app's operators

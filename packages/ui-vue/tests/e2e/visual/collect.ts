@@ -11,6 +11,8 @@
  */
 import { expect, type Page } from '@playwright/test';
 
+import type { RevealStep } from './pages.js';
+
 export const COLLECT = ({ properties }: { properties: readonly string[] }) => {
     const lines: string[] = [];
 
@@ -143,15 +145,16 @@ export function structuralPaths(collected: string): Set<string> {
  * mouse where it landed, and whatever `:hover` that element carries would
  * otherwise be recorded as its resting appearance.
  */
-export async function reveal(page: Page, selectors: readonly string[], caseId: string) {
-    if (!selectors.length) return;
+export async function reveal(page: Page, steps: readonly RevealStep[], caseId: string) {
+    if (!steps.length) return;
 
     const paths = async () =>
         structuralPaths(await page.evaluate(COLLECT, { properties: [] as readonly string[] }));
     const before = await paths();
 
-    for (const selector of selectors) {
-        await page.locator(selector).first().click();
+    for (const step of steps) {
+        if (typeof step === 'string') await page.locator(step).first().click();
+        else await page.locator(step.fill).first().fill(step.with);
     }
 
     await expect

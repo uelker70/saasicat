@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 348 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 368 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -446,12 +446,39 @@ What a held-back tenant's users meet, with the open reasons in `params.reasons`,
 | `TENANT_NOT_SUSPENDED`                  | This tenant is not suspended.                                                                                                                                                                                  |
 | `TENANT_READ_ONLY`                      | This account can be read but not changed at the moment. You can still view and export its data.                                                                                                                |
 | `TENANT_RETURN_CONTRACT_STILL_RUNNING`  | This account still has a contract running although its subscription ended, so it cannot subscribe again here yet. Please contact your provider, who can end that contract.                                     |
-| `TENANT_RETURN_DELETION_DAY_CHANGED`    | This page showed another deletion day than the one that applies now, {deletesOn}. Please reload it and look again before you subscribe.                                                                        |
+| `TENANT_RETURN_DELETION_DAY_CHANGED`    | What this page showed about the deletion of this account no longer applies. Please reload it and look again before you subscribe.                                                                              |
 | `TENANT_RETURN_DELETION_DAY_REACHED`    | The deletion day of this account, {deletesOn}, has come, so it can no longer subscribe again. Please contact your provider, who can set up a new account for you.                                              |
 | `TENANT_RETURN_NOT_ENDED`               | This account has no ended subscription to subscribe again to: its subscription is running, or its end is still being recorded, which takes up to a quarter of an hour. Reload the page to see where it stands. |
 | `TENANT_RETURN_NOT_FOR_OPERATOR`        | Only an administrator of this account can subscribe it again, not the provider acting as the account.                                                                                                          |
 | `TENANT_RETURN_PAYMENT_METHOD_REQUIRED` | Please enter a payment method first; then you can subscribe again.                                                                                                                                             |
 | `TENANT_SUSPENDED`                      | This account is suspended. Please contact your provider.                                                                                                                                                       |
+
+## The operator's deletion of a tenant
+
+Why a tenant cannot be deleted by hand or its halted deletion not be resumed, and what the confirmation lacks. Nothing is begun or resumed with any of them.
+
+| Code                                       | Shipped English text                                                                                                                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TENANT_DELETION_CATEGORY_NOT_DUE_YET`     | This deletion is not due before {deletesOn}. Until then, choose the legal reason it is for.                                                                                             |
+| `TENANT_DELETION_CATEGORY_NOT_KNOWN`       | Choose the kind of reason: {categories}.                                                                                                                                                |
+| `TENANT_DELETION_CLOSED`                   | The deletion of this tenant closed on {closedOn}. There is nothing left to resume.                                                                                                      |
+| `TENANT_DELETION_CONTRACT_STILL_RUNNING`   | Contract {contractId} of this tenant runs past the end of its subscription. End that contract first.                                                                                    |
+| `TENANT_DELETION_INSTALLATION_DIFFERS`     | This database is marked as installation {marked}, not as {expected}, and no tenant is deleted in it. Settle first which of the two is right.                                            |
+| `TENANT_DELETION_INSTALLATION_UNMARKED`    | This database is not marked as an installation of its own, and no tenant is deleted in it until it is. Mark it as {expected} on the command line first.                                 |
+| `TENANT_DELETION_KEEP_NOT_ANSWERED`        | The application did not say what this tenant has to keep itself, which the record of a deletion carries. Nothing was begun; please try again later.                                     |
+| `TENANT_DELETION_LEFT_TO_THE_RUN`          | The deletion day, {deletesOn}, has come and nothing holds the deletion: the next run deletes this tenant, and nothing is left to do here.                                               |
+| `TENANT_DELETION_LOSS_REASON_REQUIRED`     | Accepting the loss needs a written reason, which the record of the deletion keeps.                                                                                                      |
+| `TENANT_DELETION_NAME_NOT_MATCHING`        | What was typed is not the name of this tenant, {name}. Type it exactly, capitals included.                                                                                              |
+| `TENANT_DELETION_NOT_FOUND`                | No deletion of a tenant with the id {tenantId} has begun. The tenant's id is expected, not its slug; the server log and the subscriber's record name it.                                |
+| `TENANT_DELETION_NOT_HALTED`               | The deletion of this tenant is not halted over a lost commercial record, so there is nothing to resume: a run goes on with it by itself as soon as nothing else holds it.               |
+| `TENANT_DELETION_NO_END`                   | No end of this tenant's subscription is recorded, so no deletion day has been announced. Its subscription has to end first; an end that landed is recorded within a quarter of an hour. |
+| `TENANT_DELETION_NO_LOSS_TO_ACCEPT`        | Nothing of the subscriber's commercial record is missing any more, so there is no loss to accept and no reason to keep. Resume the deletion without them.                               |
+| `TENANT_DELETION_NO_SUBSCRIBER`            | This tenant has no subscriber to keep the record of its deletion with. Assign it to one first.                                                                                          |
+| `TENANT_DELETION_PREVIEW_CHANGED`          | What was shown of this deletion has changed since. Look at it again before confirming.                                                                                                  |
+| `TENANT_DELETION_REASON_INVALID_CHARACTER` | The reason contains a character that cannot be kept (NUL). Remove it, or type the reason anew.                                                                                          |
+| `TENANT_DELETION_REASON_REQUIRED`          | Deleting a tenant by hand needs a written reason.                                                                                                                                       |
+| `TENANT_DELETION_REASON_TOO_LONG`          | The reason may have {max} characters at most.                                                                                                                                           |
+| `TENANT_DELETION_RECORD_STILL_SHORT`       | Parts of the subscriber's commercial record are still missing: {lost}. Put them back first, or accept the loss with a written reason.                                                   |
 
 ## Installation
 

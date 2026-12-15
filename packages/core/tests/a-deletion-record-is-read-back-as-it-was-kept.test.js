@@ -32,6 +32,11 @@ const ROW = {
     deletesOn: new Date('2027-01-31T00:00:00.000Z'),
     exportOfferedFrom: new Date('2027-01-01T00:05:00.456Z'),
     exportBlockedBySuspension: true,
+    heldFrom: null,
+    heldBy: [],
+    operatorCategory: null,
+    operatorReason: null,
+    operatorConfirmedAt: null,
     commercialBefore: COMMERCIAL,
     commercialAfter: null,
     startedAt: STARTED,
@@ -44,6 +49,7 @@ const ROW = {
         { store: 'files', position: 1, countedAt: STARTED, erasedAt: null },
         { store: 'notes-data', position: 0, countedAt: STARTED, erasedAt: STARTED },
     ],
+    resumptions: [],
     counts: [
         { kind: 'erased', store: 'notes-data', category: 'notes', count: 3, labels: null },
         { kind: 'erased', store: 'notes-data', category: 'note-links', count: 0, labels: null },
@@ -59,7 +65,19 @@ const ROW = {
     ],
 };
 
-// @requirement SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
+const BY_OPERATOR = {
+    operatorCategory: 'due',
+    operatorReason: 'The pilot is over',
+    operatorConfirmedAt: STARTED,
+};
+const RESUMED_WITH_A_LOSS = {
+    position: 0,
+    resumedAt: STARTED,
+    lossAcceptedReason: 'Agreed with the auditor',
+    commercialAccepted: { ...COMMERCIAL, invoices: 0 },
+};
+
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 describe('a deletion record read back', () => {
     test('has its stores in their order, each with its own counts, and the kept lines apart', () => {
         const record = toTenantDeletionRecord(ROW);
@@ -113,6 +131,44 @@ describe('a deletion record read back', () => {
             toTenantDeletionRecord({ ...ROW, lastFailure: column }).lastFailure,
             failure,
         );
+    });
+
+    test('what held it past its day is read back as it was found, or as nothing', () => {
+        const found = new Date('2027-01-30T23:15:00.000Z');
+        assert.equal(toTenantDeletionRecord(ROW).heldPastDay, null);
+        assert.deepEqual(
+            toTenantDeletionRecord({ ...ROW, heldFrom: found, heldBy: ['pilot', 'suspended'] })
+                .heldPastDay,
+            { from: found, by: ['pilot', 'suspended'] },
+        );
+    });
+
+    test("the operator's own deletion is read back as they confirmed it, or as a run's", () => {
+        assert.equal(toTenantDeletionRecord(ROW).byOperator, null);
+        assert.deepEqual(toTenantDeletionRecord({ ...ROW, ...BY_OPERATOR }).byOperator, {
+            category: 'due',
+            reason: 'The pilot is over',
+            confirmedAt: STARTED,
+        });
+    });
+
+    test('each time it was resumed is read back in its order, with the loss accepted or without one', () => {
+        // Both of one moment: the place orders them, whatever order the rows come in.
+        const resumptions = [
+            { position: 1, resumedAt: STARTED, lossAcceptedReason: null, commercialAccepted: null },
+            RESUMED_WITH_A_LOSS,
+        ];
+        assert.deepEqual(toTenantDeletionRecord({ ...ROW, resumptions }).resumptions, [
+            {
+                at: STARTED,
+                lossAccepted: {
+                    reason: 'Agreed with the auditor',
+                    counts: { ...COMMERCIAL, invoices: 0 },
+                },
+            },
+            { at: STARTED, lossAccepted: null },
+        ]);
+        assert.deepEqual(toTenantDeletionRecord(ROW).resumptions, []);
     });
 
     test('the one halt a record keeps is read back as it was', () => {
@@ -170,6 +226,33 @@ describe('a deletion record read back', () => {
             /lastFailure/,
         ],
         ['a day that is none', { deletesOn: 'soon' }, /deletesOn/],
+        ...Object.keys(BY_OPERATOR).map((column) => [
+            `the operator's deletion without ${column}`,
+            { ...BY_OPERATOR, [column]: null },
+            /part of the operator's own deletion/,
+        ]),
+        [
+            'a kind of reason there is none of',
+            { ...BY_OPERATOR, operatorCategory: 'cleanup' },
+            /operatorCategory 'cleanup'/,
+        ],
+        ...['lossAcceptedReason', 'commercialAccepted'].map((column) => [
+            `a loss accepted without ${column}`,
+            { resumptions: [{ ...RESUMED_WITH_A_LOSS, [column]: null }] },
+            /part of a loss the operator accepted/,
+        ]),
+        [
+            'counts accepted that are none',
+            { resumptions: [{ ...RESUMED_WITH_A_LOSS, commercialAccepted: { invoices: 1 } }] },
+            /commercialAccepted/,
+        ],
+        ['a hold past its day without its moment', { heldBy: ['pilot'] }, /half of what held/],
+        ['the moment of a hold without the hold', { heldFrom: STARTED }, /half of what held/],
+        [
+            'a hold past its day that is not one of the platform',
+            { heldFrom: STARTED, heldBy: ['no-subscriber'] },
+            /heldBy 'no-subscriber'/,
+        ],
         [
             'kept words without English',
             { counts: [{ ...ROW.counts[3], labels: { de: 'Belege' } }] },

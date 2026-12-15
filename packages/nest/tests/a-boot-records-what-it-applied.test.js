@@ -452,6 +452,7 @@ describe('the record is a mirror, never a source', () => {
                         subscriptionUsagePort: {
                             findForTenant: async () => null,
                             listCancelled: async () => [],
+                            listByIds: async () => [],
                         },
                         usageSnapshotPort: { snapshot: async () => ({}) },
                         subscriptionWritePort: {},

@@ -45,7 +45,7 @@ import type { TenantAccessLabels } from './types.js';
 // operator's note on a suspension, and an invoice unpaid on its due date by
 // its number, linked to the record that lists it. An ended subscription names
 // the day the tenant's data is deleted on and every download of its export,
-// with its day and who took it, or that nobody has yet (`SC-CANC-033`). Pure
+// with its day and who took it, or that nobody has yet (`SC-CANC-037`). Pure
 // presentation: the page resolves the labels and writes the days.
 
 const props = defineProps<{

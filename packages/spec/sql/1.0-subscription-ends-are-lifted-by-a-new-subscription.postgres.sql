@@ -3,7 +3,7 @@
 -- =============================================================================
 --
 -- A tenant whose subscription ended can take out a new one before its deletion
--- day, on the same subscription (`SC-CANC-034`). That lifts the end and the day
+-- day, on the same subscription (`SC-CANC-039`). That lifts the end and the day
 -- the tenant was told for it, which stay as rows with `liftedAt` set, and the
 -- new subscription's own end is a row of its own with a day of its own. One
 -- row per subscription, as the tables held it until now, cannot say that.

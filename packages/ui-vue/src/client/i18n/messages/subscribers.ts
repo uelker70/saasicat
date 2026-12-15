@@ -44,7 +44,7 @@ export const subscribersMessages = defineMessages(
                 open: 'Mandant {name} öffnen',
             },
             // What the record keeps of each deletion of the subscriber's
-            // tenants (`SC-PRIV-023`): roles and numbers, never a person.
+            // tenants (`SC-PRIV-029`): roles and numbers, never a person.
             deletions: {
                 title: 'Löschungen',
                 subtitle:
@@ -56,6 +56,20 @@ export const subscribersMessages = defineMessages(
                 exportNotBlocked: 'Keine Sperre hat den Export verhindert.',
                 announced: 'Löschtag mitgeteilt am {day}.',
                 notAnnounced: 'Der Löschtag wurde nicht mitgeteilt.',
+                // Who moved the deletion, when and why, in the order it
+                // happened (`SC-PRIV-029`, `SC-PRIV-031`): roles, never a person.
+                course: 'Verlauf',
+                heldPastDay:
+                    'Am Löschtag oder danach hat die Plattform die Löschung angehalten, zuerst festgestellt am {day}, durch: {by}.',
+                begunByRun: 'Ein Lauf hat die Löschung am {moment} begonnen.',
+                byOperatorEarly:
+                    'Der Betreiber hat die Löschung am {day} bestätigt und damit vor dem angekündigten Löschtag {deletesOn} begonnen. Art des Grundes: {category}. Grund im Wortlaut: „{reason}“',
+                byOperatorPastDay:
+                    'Der Betreiber hat die Löschung am {day} bestätigt und damit begonnen, nachdem der angekündigte Löschtag {deletesOn} erreicht war. Art des Grundes: {category}. Grund im Wortlaut: „{reason}“',
+                resumedWhole:
+                    'Am {day} hat der Betreiber die angehaltene Löschung fortgesetzt; der kaufmännische Datensatz war wieder vollständig.',
+                resumedLossAccepted:
+                    'Am {day} hat der Betreiber die angehaltene Löschung fortgesetzt und den Verlust angenommen ({lost}). Grund im Wortlaut: „{reason}“',
                 keep: 'Was der Mandant selbst aufbewahren sollte',
                 keepNone: 'Nichts genannt.',
                 stores: 'Speicher',
@@ -67,6 +81,7 @@ export const subscribersMessages = defineMessages(
                 columnPart: 'Teil',
                 columnBefore: 'Vorher',
                 columnAfter: 'Nachher',
+                columnAccepted: 'Angenommen am {day}',
                 lost: 'Weniger als vorher',
                 reminders: 'Erinnerungen',
                 remindersNone: 'Keine Erinnerung.',
@@ -611,6 +626,18 @@ export const subscribersMessages = defineMessages(
                 exportNotBlocked: 'No suspension kept the export from being taken.',
                 announced: 'Deletion day announced on {day}.',
                 notAnnounced: 'The deletion day was not announced.',
+                course: 'Course',
+                heldPastDay:
+                    'On its deletion day or after it, the platform held the deletion, first found on {day}, by: {by}.',
+                begunByRun: 'A run began the deletion on {moment}.',
+                byOperatorEarly:
+                    'The operator confirmed the deletion on {day}, beginning it before the announced deletion day {deletesOn}. Kind of reason: {category}. Reason as written: “{reason}”',
+                byOperatorPastDay:
+                    'The operator confirmed the deletion on {day}, beginning it once the announced deletion day {deletesOn} had come. Kind of reason: {category}. Reason as written: “{reason}”',
+                resumedWhole:
+                    'On {day} the operator resumed the halted deletion; the commercial record was whole again.',
+                resumedLossAccepted:
+                    'On {day} the operator resumed the halted deletion and accepted the loss ({lost}). Reason as written: “{reason}”',
                 keep: 'What the tenant was told to keep itself',
                 keepNone: 'Nothing named.',
                 stores: 'Stores',
@@ -622,6 +649,7 @@ export const subscribersMessages = defineMessages(
                 columnPart: 'Part',
                 columnBefore: 'Before',
                 columnAfter: 'After',
+                columnAccepted: 'Accepted on {day}',
                 lost: 'Fewer than before',
                 reminders: 'Reminders',
                 remindersNone: 'No reminder.',

@@ -1418,7 +1418,7 @@ usage is above the limits today; the preview shows what an add-on ending by then
 warning that the change takes it. An activation on the plan already booked is not measured either,
 whichever version of it is on sale. An add-on that ends after the change is the case of any
 cancellation, and refuses nothing today. A subscription that starts again after its end is measured
-by the plan alone, because its add-ons ended with it (`SC-CANC-034`). And while a trial or a pilot
+by the plan alone, because its add-ons ended with it (`SC-CANC-039`). And while a trial or a pilot
 grants a plan of its own, a change to another plan is measured by the plan booked.
 
 _Source:_ #339

@@ -201,7 +201,12 @@ Four answers, and the first one that fits wins:
 1. A yes/no question, possibly with one value back, raised from script →
    the `UiConfirm` port (`useSuperAdminConfirm()`). No markup, no `v-model`, no component.
 2. That question, but it carries markup, a typed confirmation, or a body longer than a
-   sentence → `AdminConfirmDialog`.
+   sentence → `AdminConfirmDialog`. What its body says is read before anything is typed, so focus
+   waits at the top of the dialog rather than in the field at its end. A typed name is compared
+   as the server compares one (`typedNameMatches` from `@saasicat/core`), and has to be typed
+   anew once it names something else. Where nothing can be confirmed now — a preview still
+   loading, a refusal, a question not yet answered — `confirm` is `null` and the confirming button
+   waits, disabled.
 3. A form the operator fills in and submits → `AdminFormDialog`. It owns the whole
    lifecycle: disabled while pending, the failure shown without closing, closed and
    announced on success.

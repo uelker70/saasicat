@@ -15,7 +15,7 @@
 // after it.
 //
 // A tenant that takes out a new subscription before that day lifts the end
-// (`SC-CANC-034`): the row stays with `liftedAt` set, and the new
+// (`SC-CANC-039`): the row stays with `liftedAt` set, and the new
 // subscription's own end, on the same `subscriptionId`, is a row of its own.
 //
 // At most ONE row per subscription is not lifted, and no two of one
@@ -25,28 +25,39 @@
 // record an end once — and a run that read the subscription before it came
 // back record the lifted end no second time.
 //
+// A deletion the platform itself holds on its day or after it — for a pilot or
+// a suspension (`SC-PRIV-030`) — has no record of its own yet, so the run keeps
+// with the end when it first found the hold, and by what. It writes both once:
+// what the deletion's record takes over is the first finding, however often a
+// later run finds a hold. That the two belong together and name only those
+// holds is checked in sql/constraints.postgres.sql.
+//
 // Required wherever tenants are served: the platform refuses to start without
 // a place to keep the ends, since a deletion day that is not recorded cannot be
 // told or kept.
 
 model SubscriptionEnd {
-    id             String   @id @default(uuid())
+    id               String    @id @default(uuid())
     // The tenant whose subscription ended. Not a relation: the tenant model is
     // the application's, and the record outlives the subscription row.
-    tenantId       String
-    subscriptionId String
+    tenantId         String
+    subscriptionId   String
     // The moment the cancellation landed.
-    endsAt         DateTime
+    endsAt           DateTime
     // The installation's day the tenant's data is deleted on: the first day
     // after the read-only period.
-    deletesOn      DateTime @db.Date
+    deletesOn        DateTime  @db.Date
     // When the end was recorded, and who recorded it (an actor tag, as the audit
     // log writes it, or the run that did).
-    recordedAt     DateTime
-    recordedBy     String
+    recordedAt       DateTime
+    recordedBy       String
     // When a new subscription lifted the end, and its deletion day with it.
-    liftedAt       DateTime?
-    createdAt      DateTime  @default(now())
+    liftedAt         DateTime?
+    // When the run first found the platform holding the deletion on its day or
+    // after it, and by what: pilot, suspended. Null and empty where it never did.
+    deletionHeldFrom DateTime?
+    deletionHeldBy   String[]  @default([])
+    createdAt        DateTime  @default(now())
 
     @@unique([subscriptionId, endsAt])
     @@index([tenantId])

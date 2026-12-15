@@ -3,7 +3,7 @@
 // platform serves it. A subject the server does not know answers nothing to
 // show: the page that names it says so already.
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 // @requirement SC-ADM-015 — The administration only offers what the application actually has
 
 import { describe, test } from 'node:test';

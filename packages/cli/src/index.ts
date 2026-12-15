@@ -19,6 +19,9 @@
 //   - invoice-export-cli-flow: InvoiceExportCliFlow for `<app> invoices export`
 //   - subscriber-join-cli-flow: SubscriberJoinCliFlow for `<app> subscribers join`
 //   - installation-cli-flow: InstallationCliFlow for `<app> installation status|mark`
+//   - tenant-delete-now-cli-flow: TenantDeleteNowCliFlow for `<app> tenants delete-now`
+//   - tenant-resume-deletion-cli-flow: TenantResumeDeletionCliFlow for
+//     `<app> tenants resume-deletion`
 //   - manifest-cli-flow:   ManifestCliFlow + ManifestCheck interface
 //   - manifest-checks:     DEFAULT_MANIFEST_CHECKS (10 platform defaults)
 //   - migration-constraints: where the non-DSL constraints go in a migration
@@ -75,5 +78,8 @@ export * from './subscriber-join-cli-flow.js';
 export * from './subscribers.command.js';
 export * from './installation-cli-flow.js';
 export * from './installation.command.js';
+export * from './tenant-delete-now-cli-flow.js';
+export * from './tenant-resume-deletion-cli-flow.js';
+export * from './tenants.command.js';
 export * from './discovery.command.js';
 export * from './user.command.js';

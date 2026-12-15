@@ -516,9 +516,9 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 🟢 🔒 Data and files live in different stores, and a call can time
 out after it has already erased. Each eraser treats what is already gone as done, a run that stops
 partway is reported and repeated rather than left half-finished, and the deletion record
-(`SC-PRIV-023`) is written only when every store has confirmed. Once a run has begun the tenant is
+(`SC-PRIV-029`) is written only when every store has confirmed. Once a run has begun the tenant is
 being deleted: nobody writes to it any more, the operator acting as the tenant included
-(`SC-ADM-060`). Before its first destructive call, each store counts what it is about to erase and
+(`SC-ADM-062`). Before its first destructive call, each store counts what it is about to erase and
 keeps those counts with the run, so a call whose answer was lost, and a repeat that finds the store
 already empty, still leave the counts that were erased rather than a record that nothing was
 deleted.
@@ -590,7 +590,7 @@ offered while the data is there. The tenant is always the session's, never one t
 The application either hands the file over for the platform to serve, or declares that it delivers
 the export from a download of its own; it does not start with neither, nor with a declaration naming
 anybody else as delivering it. Where the platform serves the file, a suspension or a deletion under
-way refuses the download as it refuses every request of the tenant's users (`SC-ADM-060`), and any
+way refuses the download as it refuses every request of the tenant's users (`SC-ADM-062`), and any
 other download outside these rules is refused with a stable code; the application is asked on every
 download, the download is recorded only once the application has handed the whole file over, and the
 file is sent only once its download is recorded, so a file never leaves without its record and a
@@ -615,6 +615,7 @@ _Tested by:_
 - `packages/core/tests/an-ended-subscription-names-its-days-and-offers-the-export.test.js`
     - the export is offered to the administrator only where the route serves it
         - read-only for an ended subscription whose end is recorded, the export wired: offered
+        - to the administrator of a pilot, who is told no day: offered once its end is recorded
         - to a user who is not the administrator: not offered
         - where the application wired no export: not offered
         - while the end is not recorded yet: not offered
@@ -856,6 +857,15 @@ _Tested by:_
           says so once for the run
         - a mark changed while a deletion is under way stops it before the next store, and the
           record stays open
+- `packages/nest/tests/an-operator-resumes-a-halted-deletion.test.js`
+    - what the operator is shown of a halted deletion
+        - why it cannot be resumed beside the counts, and no fingerprint, where the database is
+          ${what}
+    - what the operator resumes is what they were shown
+        - is refused where the database is ${what} since, whatever else is wrong with it
+    - a deletion the operator resumed
+        - that another resumed first and a run halted again is refused over the mark where the
+          database is ${what} by then
 - `packages/nest/tests/the-compiler-asks-for-what-serving-tenants-needs.test.js`
     - the options of an application that serves tenants
         - compile with the environment's identifier passed as the environment gives it
@@ -899,6 +909,8 @@ _Tested by:_
           ended with it
         - is halted where the tenant has no subscriber to keep the record with
         - names every reason that holds it, in the order the run asks them
+        - names its day all the same while the platform holds it, ${what}: due and held on it,
+          forecast before it
         - is nothing to come where the reason holding the tenant was lifted, though its end stands
         - is nothing to come for a tenant whose subscription never ended
 - `packages/ui-vue/tests/component/tenant-detail-shows-where-its-deletion-stands.test.ts`
@@ -918,8 +930,13 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
+        - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
+          run does once they are gone
+        - before the day they are the forecast alone: no run deletes the tenant next
+        - a contract beside the pilot says nothing of the next run, and each stays its own sentence
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
+        - a loss the operator accepted is not named as missing again, only what fell after it
         - a commercial record found short with no store to lay it at says so without one
         - in German, the same reason in German, with the same identifier
 
@@ -931,7 +948,7 @@ _Tested by:_
 by store, records it locks against deletion included, and provides a full export (`SC-PRIV-020`).
 Beforehand it reports what the tenant has to keep for obligations of its own, such as receipts under
 a retention period, as lines of a category and a count. Those lines appear in the banner of the
-read-only period, in every reminder (`SC-CANC-022`) and in the deletion record (`SC-PRIV-023`), and
+read-only period, in every reminder (`SC-CANC-038`) and in the deletion record (`SC-PRIV-029`), and
 they do not stop the deletion: keeping those records is the tenant's obligation, not the operator's,
 and the read-only period of `SC-CANC-027` is the time to take them along. SaaSiCat decides when and
 records that it happened. The confirmation it deletes on is the installation's, given once by
@@ -990,9 +1007,24 @@ _Tested by:_
     - where the route is mounted
         - beside the deletion of tenants
         - nowhere a subscription’s end is kept
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - where the application does not say what the tenant keeps
+        - ${what}: no preview, and the log names no data of the tenant
+        - it is waited for as long as allowed, and no longer
 - `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
     - the application's stores a tenant is erased from, which the ends cannot start without
         - wired, nothing is refused, and the run is there to be called
+        - the run reads pilots from the subscriptions the application wired, and holds one
+        - the state a tenant reads and the operator’s page read pilots from them too, where ${who}
+          delivers the export
+        - a suspension is recorded in a transaction of the runner the deletion begins through;
+          without tenant billing there is none, and it is recorded
+        - the operator’s own deletion reads the application’s stores, begins in a transaction of the
+          runner the run begins through, and is audited
+        - a halted deletion is resumed over the application’s stores, counted inside its bypass, and
+          audited
+        - subscriptions a pilot cannot be read from are refused at the start, and not asked for
+          where no tenant is deleted
         - erasers missing, none listed, one named twice or named with no stable key: the start is
           refused in one sentence naming the option and the requirement
         - erasers a factory builds are held to the same once built, before anything runs
@@ -1038,28 +1070,57 @@ _Tested by:_
 
 ### SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
 
-🟡 _(Decided, not yet delivered.)_ 🔒 What was deleted, when and by which run, as counts per
-category. A deletion earlier than announced also records the announced date, the reason and that
-the operator confirmed it against that date (`SC-ADM-020`). Where the tenant was suspended at some
-moment between the end of its subscription and the beginning of its deletion, so that its export
-could not be taken then, the record says so. It is kept with the subscriber rather than in the audit
-log, which an installation may prune. The rows the platform keeps of the tenant beyond its deletion
-— its holds, its end and the day it was told, the downloads of its export and the notices it was
-sent — keep the role somebody acted in, the tenant's administrator, the operator or a run, rather
-than who it was; a hold keeps its kind and its days but not its note, which is free text and may
-name anybody; and a notice keeps how many it went to rather than to whom.
+🔵 _(Superseded on 2026-12-14 by `SC-PRIV-029`.)_ 🔒 What was deleted, when and by which run, as
+counts per category. A deletion earlier than announced also records the announced date, the reason
+and that the operator confirmed it against that date (`SC-ADM-020`). Where the tenant was suspended
+at some moment between the end of its subscription and the beginning of its deletion, so that its
+export could not be taken then, the record says so. It is kept with the subscriber rather than in
+the audit log, which an installation may prune. The rows the platform keeps of the tenant beyond its
+deletion — its holds, its end and the day it was told, the downloads of its export and the notices
+it was sent — keep the role somebody acted in, the tenant's administrator, the operator or a run,
+rather than who it was; a hold keeps its kind and its days but not its note, which is free text and
+may name anybody; and a notice keeps how many it went to rather than to whom.
 
 _Source:_ #338 (decided 2026-11-15)
+
+### SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
+
+🟢 🔒 What was deleted, when and by which run, as counts per category. A deletion earlier than
+announced also records the announced date, the kind of legal reason and the operator's reason as
+written, and when the operator confirmed it against that date (`SC-ADM-020`); the reason is the one
+text in the record the platform cannot check for a person, and the operator is asked to name none. A
+deletion the platform held past its day (`SC-PRIV-030`) also records from when a run first found it
+held on or after that day, or the operator confirming it where no run had, and by what; where the
+operator then deleted it on purpose, the kind and text of the reason and when it was confirmed.
+Where the tenant was suspended at some moment between the end of its subscription and the beginning
+of its deletion, so that its export could not be taken then, the record says so. It is kept with the
+subscriber rather than in the audit log, which an installation may prune. The rows the platform
+keeps of the tenant beyond its deletion — its holds, its end and the day it was told, the downloads
+of its export and the notices it was sent — keep the role somebody acted in, the tenant's
+administrator, the operator or a run, rather than who it was; a hold keeps its kind and its days but
+not its note, which is free text and may name anybody; and a notice keeps how many it went to rather
+than to whom.
+
+_Source:_ #339 (decided 2026-11-24)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/cli/tests/tenants-delete-now-cli-flow.test.js`
+    - what the command reaches and what it says
+        - names nobody of the tenant, in text and in JSON, before, refused and after
+- `packages/cli/tests/tenants-resume-deletion-cli-flow.test.js`
+    - what the command reaches and what it says
+        - names nobody of the tenant, in text and in JSON
 - `packages/core/tests/a-deletion-record-is-read-back-as-it-was-kept.test.js`
     - a deletion record read back
         - has its stores in their order, each with its own counts, and the kept lines apart
         - reads a day kept as text as the same day
         - a failure written is read back as it was
+        - what held it past its day is read back as it was found, or as nothing
+        - the operator's own deletion is read back as they confirmed it, or as a run's
+        - each time it was resumed is read back in its order, with the loss accepted or without one
         - the one halt a record keeps is read back as it was
         - the count rows to write say what each is
         - refuses a value the platform never writes, naming its row
@@ -1086,11 +1147,69 @@ _Tested by:_
         - lift every reason still open but the deletion’s own, as the run, once the deletion closes
         - keep the operator’s lift of a suspension that lands while the deletion closes, as the
           operator’s
+        - leave the operator's own words in the record of a deletion they began
+- `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
+    - the fake store of deletions keeps what held one past its day
+        - as it was found, and nothing where nothing is given
+        - refuses ${what}, and begins nothing
+    - the fake store of deletions keeps what the operator did
+        - their own deletion as they confirmed it, and nothing where a run began it
+- `packages/nest/tests/a-pilot-or-a-suspended-tenant-is-held-on-its-day.test.js`
+    - ${what} whose deletion day comes
+        - no longer held after it, is deleted by the next run, and its record says what had held it
+          since when
+    - a hold that comes in while the run is at the tenant
+        - a finding another instance kept meanwhile is the one the record carries
 - `packages/nest/tests/a-tenant-takes-its-export-before-its-deletion.test.js`
     - an export whose deletion begins while it is produced is not handed out
         - a deletion ${closed ? 'closed' : 'under way'} by the time the file arrives: refused,
           nothing recorded or audited
         - another tenant's export produced at the same time is handed out and recorded
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - a deletion the operator confirmed
+        - is recorded with the operator by role, their reason as written and what the tenant keeps
+        - closes the tenant for everybody, the operator acting as it included, and erases nothing
+          yet
+        - is carried out by the next run, weeks before the day, and nothing kept names who confirmed
+          it
+        - is written to the audit log after it began: who, which day and what kind, never the reason
+        - stands where the audit log cannot be written, and the log says so
+        - needs no audit log
+        - can be confirmed until the last moment before the day, and a while after it was shown
+        - is not confirmed at the first moment of the day, which is the run’s
+- `packages/nest/tests/an-operator-deletes-a-held-tenant-past-its-day.test.js`
+    - a held tenant the operator deletes past its day
+        - ${what}: its record says since when a run had found it held and by what, and why the
+          operator let it go on
+        - ${what}: where no run had found it, its record says it was held from the confirmation on
+        - ${what}: the next run erases and closes it while that still holds, and nothing kept names
+          who confirmed it
+        - found held as a pilot, though nobody can tell any more whether it is one: the finding
+          stands
+        - found held as a pilot and suspended by now: the record keeps the finding, the audit log
+          what held it then
+        - what held it past the day of an earlier end is not said of the one that decides
+        - the kind of reason ${category} is taken
+        - a suspended one is closed for everybody from then on, the operator acting as it included
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - before its day: under way on the tenant’s page and in its subscriber’s record, with why
+          and when, and by nobody’s name
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
+        - carried out: the subscriber’s record still says all of it, the tenant’s page is gone
+        - stands where the audit log cannot be written
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - what the operator is shown before the deletion day
+        - nobody who took the export is named
+- `packages/nest/tests/an-operator-resumes-a-halted-deletion.test.js`
+    - a halted deletion whose commercial record is still short
+        - goes on once the loss is accepted, its record keeping the counts before, accepted and
+          after, when and why
+    - a deletion the operator resumed
+        - names who resumed it in the audit log alone, with the store and what was missing, never
+          the reason
+        - that the operator had begun keeps their words of then beside those of now
 - `packages/nest/tests/the-application-delivers-the-tenants-export.test.js`
     - a delivery reported once the deletion has begun is not recorded
         - a deletion under way, however long ago the download started: refused, nothing recorded or
@@ -1106,13 +1225,48 @@ _Tested by:_
         - counts a reminder that reached nobody as 0, and one not delivered as not delivered
         - says on both pages that a suspension kept the export from being taken between the end and
           the deletion
+    - what the operator did to a deletion, on its record
+        - is nothing where a run began it on its day and nothing held it
+        - confirmed at ${at} is of the installation’s day
+        - holds what held it past its day, from the first finding on
+        - holds each time they resumed it, the oldest first, with the loss they accepted and why
+- `packages/ui-vue/tests/a-deletion-record-says-who-moved-it.test.js`
+    - who moved a deletion, in the record
+        - begun by a run, with nothing held and nothing resumed: who began it and when, and nothing
+          else
+        - begun early by the operator: the day they confirmed, the day announced, the kind of reason
+          and the reason as written
+        - confirmed on ${confirmed} against the deletion day ${DELETES_ON} reads as ${early ?
+          'early' : 'once the day had come'}
+        - held past its day by a pilot and a suspension, then deleted by the operator: what held it
+          and since when, then their deletion
+        - held only because nobody could tell whether it was a pilot: no hold is kept, and the
+          operator still deleted it after the day
+        - held past its day and begun by a run once nothing held it any more
+        - resumed once the commercial record was whole again: the day, and that nothing was accepted
+        - resumed accepting a loss: the day, each part that fell from before to what was accepted,
+          and the reason as written
+        - two losses accepted one after the other: the second counted from the first, each with its
+          own reason
+        - in the order it happened: the hold, the beginning, then each resumption
+        - every kind of reason and every hold is worded, in English and in German
+        - in German, the same course in German, naming roles alone
+- `packages/ui-vue/tests/component/subscriber-record-shows-its-deletions.test.ts`
+    - the record says who moved a deletion, when and why
+        - begun early by the operator, halted and resumed twice: each step in a sentence, and each
+          loss accepted as a column
+        - halted for a loss, names the command that resumes it with the id of a tenant the
+          application no longer has
+        - held past its day and deleted by the operator: what held it and since when, and their
+          deletion after the day
+        - begun by a run and nothing else: that a run began it, and no column of anything accepted
 
 <!-- END proof -->
 
 ### SC-PRIV-024 — A tenant is deleted only after its full export was offered in the read-only period
 
 🟢 🔒 The offer, the reminders sent and the tenant's
-acknowledgement, where it gave one, are part of the deletion record (`SC-PRIV-023`). An
+acknowledgement, where it gave one, are part of the deletion record (`SC-PRIV-029`). An
 acknowledgement that never comes does not stop the deletion. The export counts as offered from the
 moment the end is recorded even where a suspension kept the tenant from taking it, and the record
 says that the tenant was suspended.
@@ -1132,6 +1286,10 @@ _Tested by:_
         - says a suspension kept it from being taken where one held after the end
         - deletes the tenant on its day though nobody ever took its export
         - says none did where the suspension was lifted before the end
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - whether a suspension kept the export from being taken
+        - one that stands, and one that was lifted after the end
+        - not one lifted before the subscription ended
 - `packages/nest/tests/the-days-and-downloads-of-an-ended-subscription-are-shown.test.js`
     - the operator's page names the day and every download of the export
         - a tenant that came back and ended again is listed the downloads of this end alone
@@ -1164,6 +1322,7 @@ _Tested by:_
         - the export: offered since when, whether a suspension kept it, and whether the day was told
         - each store in the order it erases in, with its counts as kept and what it has done
         - the commercial record, every part before and after, the ones that fell marked
+        - a loss the operator accepted is not marked as one, and the count before stays what it was
         - a commercial record not counted yet has every part, and no number
         - each reminder with its lead time, how many it reached, or that it reached nobody or was
           not delivered
@@ -1177,13 +1336,13 @@ _Tested by:_
 one exception, so that none is left standing, or naming a person, once the tenant is gone. An
 invoice records or lifts no reason on it any more, neither through the quarter-hourly run nor
 through the payment that settles it (`SC-PRIC-104`), and the operator cannot suspend it: the
-deletion already holds it back more strictly than either (`SC-ADM-060`). The exception is lifting a
+deletion already holds it back more strictly than either (`SC-ADM-062`). The exception is lifting a
 suspension that stands, which stays the operator's (`SC-ADM-005`), and whose record names a role
-once the tenant is gone (`SC-PRIV-023`). When the deletion closes, every reason of the tenant still
+once the tenant is gone (`SC-PRIV-029`). When the deletion closes, every reason of the tenant still
 open — an unpaid invoice, a suspension, the end of its subscription — is lifted by the run, and only
 the deletion's own stays open, since nobody acts in a deleted tenant again. Nothing is recorded
 against the tenant afterwards while its subscriber still owes: the claim itself stays in the
-subscriber's ledger (`SC-PRIV-028`) and is settled without a tenant (`SC-ADM-060`).
+subscriber's ledger (`SC-PRIV-028`) and is settled without a tenant (`SC-ADM-062`).
 
 _Source:_ #338 (decided 2026-11-16)
 
@@ -1220,7 +1379,7 @@ deletion does not begin while a contract of the tenant is in force at that end o
 one concluded since, as a checkout offer may be for a tenant whose earlier contract has ended
 (`SC-MKT-034`). The run holds it, writes nothing and says so in the server log, and asks again on
 its next run; a contract that ended before that end, or with it, does not hold it. It holds beside
-the new subscription that lifts the deletion day (`SC-CANC-034`), so that no tenant under contract
+the new subscription that lifts the deletion day (`SC-CANC-039`), so that no tenant under contract
 is erased for an end its contracts have moved past. Where it stops: the contracts are read just
 before the deletion begins rather than in the transaction that begins it, so one concluded in that
 moment is not seen, and a deletion already begun is not stopped by one concluded afterwards.
@@ -1247,6 +1406,360 @@ _Tested by:_
     - a tenant held by two ends, with a contract concluded between them
         - the contract ended ${how}: deleted on the later end's day, not before, and recorded
           against it
+
+<!-- END proof -->
+
+### SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+
+🟢 🔒 A tenant whose subscription is a pilot, or that a suspension
+holds (`SC-ADM-062`), is not deleted on its day, nor after it while that holds; the application
+writes nothing for it. The run begins nothing, says so in the server log once a day, and keeps with
+the end from when it first found the hold on or after the day and by what (`SC-PRIV-029`). Where
+whether the subscription is a pilot is not known, because the application does not answer for it or
+no longer has it, that holds the deletion too, and nothing is kept of it, since no hold was found.
+The operator's page names the deletion as due and held by it (`SC-ADM-063`). Once the subscription
+has ended and while such a hold stands, neither the tenant's users (`SC-CANC-037`) nor a reminder
+(`SC-CANC-038`) are told a deletion day: it would be a day that does not come. A pilot that ends its
+subscription is told the day all the same (`SC-CANC-021`), because the mark may be gone by then and
+nothing else would have named it one. Where the operator lifts the hold after the day, the next run
+deletes the tenant without another reminder; the operator can also delete it on purpose while it is
+held. A hold counts only before the deletion begins. Of a suspension and the beginning of a
+deletion, the one that comes second gives way: a suspension confirmed to the operator holds the
+deletion, and one that comes after the beginning is refused.
+
+Where it stops: the application marks a pilot and takes the mark off, and the platform holds no lock
+on that mark. The pilot is read just before the transaction that begins the deletion, so a pilot
+marked in that moment is read as coming after the beginning. A mark taken off in that moment holds
+the run's deletion until the next run, and is what an operator's deletion is recorded as held by.
+
+_Source:_ #339 (decided 2026-11-24)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-suspension-beside-a-deletion.integration.test.js`
+    - a suspension at the moment the deletion begins, against PostgreSQL
+        - that comes first is found by the run, which waited for it and begins nothing
+        - that comes second waits for the beginning and is refused, and none is recorded
+- `packages/adapter-drizzle/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
+- `packages/adapter-prisma/tests/integration/a-suspension-beside-a-deletion.integration.test.js`
+    - a suspension at the moment the deletion begins, against PostgreSQL
+        - that comes first is found by the run, which waited for it and begins nothing
+        - that comes second waits for the beginning and is refused, and none is recorded
+- `packages/adapter-prisma/tests/integration/an-operator-beside-a-deletion.integration.test.js`
+    - the operator and whoever else decides about the tenant at that moment, against PostgreSQL
+        - the tenant came back first: the operator waits, and there is no end to delete it after
+        - the operator first: the return waits, and is refused as the tenant is being deleted
+        - the run first as the day comes: the operator waits, and is told it has begun
+        - the operator first as the day comes: the run waits, and begins no second deletion
+        - two operators: the second waits, and one deletion has begun, with the first’s reason
+        - a suspension first: the operator waits, and is shown the preview that names it
+        - the operator first: the suspension waits, and is refused as the deletion has begun
+- `packages/core/tests/a-tenant-comes-back-before-its-deletion-day.test.js`
+    - whether the platform holds the deletion of a tenant held back
+        - of a pilot, of one it cannot tell is none, and of a suspended tenant
+        - not once the operator lifted the suspension, nor once the deletion has begun
+- `packages/core/tests/an-ended-subscription-is-deleted-on-a-fixed-day.test.js`
+    - an end read back from a store
+        - says what held its deletion past the day, or that nothing did
+- `packages/core/tests/where-a-tenants-deletion-stands.test.js`
+    - the platform holds the deletion of a pilot and of a suspended tenant itself
+        - ${name}: scheduled until its day, with what would hold it
+        - ${name}: halted from the first moment of its day, and as long as that holds
+        - ${name}: a deletion that has begun goes on
+        - ${name}: the platform's own holds are named alone
+        - neither a pilot nor suspended, the platform holds nothing
+        - a pilot and a suspension are holds it found; that it cannot tell is none
+- `packages/nest/tests/a-cancellation-announces-the-day-its-data-is-deleted.test.js`
+    - a pilot that cancels
+        - is told the day as every tenant is: by the account, the answer and the record
+- `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
+    - the fake store of ends keeps what held a deletion
+        - once: the first finding stays
+        - for no end nobody recorded, and none that is lifted
+        - refuses ${what}
+- `packages/nest/tests/a-pilot-or-a-suspended-tenant-is-held-on-its-day.test.js`
+    - ${what} whose deletion day comes
+        - is not looked at before its day, and held from the first moment of it
+        - is said once a day, naming the tenant and nobody, and the first finding stays
+        - no longer held on its day, is deleted on it, and nothing says it was held
+        - no longer held after it, is deleted by the next run, and its record says what had held it
+          since when
+        - only from after its deletion began, has it go on and close
+    - a deletion the platform holds for more than one reason
+        - a suspended pilot is one line and one finding, naming both
+        - a second hold is said at once; the finding stays the first
+        - a contract holds a pilot as well: both are said, and what is kept is the pilot
+        - a suspended tenant without a subscriber is said as an error, and what is kept is the
+          suspension
+        - a contract alone is no hold of the platform’s: nothing is kept with the end
+        - over a database that is not the installation’s, the run reaches no tenant and writes
+          nothing
+    - a hold that comes in while the run is at the tenant
+        - ${what} from while the application answers what it keeps: nothing begins, and it is kept
+          and said
+        - a suspension recorded as the transaction that would begin it opens is read in it
+        - a finding another instance kept meanwhile is the one the record carries
+        - an end lifted meanwhile begins nothing
+    - a pilot the run cannot read
+        - holds every tenant due, said once a day each, and the next run that can read deletes them
+        - for one tenant, holds that one and no other
+        - for a suspended tenant, keeps the suspension that was found
+        - only once the application answered what it keeps, holds it all the same
+        - where its subscription ${what}, holds the tenant and says which subscription
+        - does not stop a deletion that has begun
+    - a run over many tenants
+        - a hold that cannot be kept leaves that tenant to the next run, and holds up no other
+        - reads the pilots among them together, a thousand at a time, not one read for each
+    - an application whose port cannot read a subscription by its id
+        - is refused at its start, with what to add
+- `packages/nest/tests/a-subscriber-ends-at-once.test.js`
+    - the day its data is deleted on, where a subscription ends at once
+        - is the same for a pilot: shown, recorded and named in its notice
+- `packages/nest/tests/a-tenant-is-reminded-before-its-deletion.test.js`
+    - a deletion the platform holds
+        - ${what}: none on its lead time's day, nothing on record, and the next run after it sends
+          the one due
+        - ${what} past a lead time, gone after the next: only the one due then is sent
+        - of one tenant alone holds up no reminder of another, the pilots read in one go
+        - for one tenant the application cannot answer for, reminds the others, and the log says so
+          without its message
+    - the reminders, as the platform wires them
+        - a tenant the operator suspended, and a pilot, are reminded of nothing, and one beside them
+          is
+- `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
+    - a tenant whose deletion the platform holds
+        - a suspended one is deleted, and its record says the suspension blocked the export
+        - one that was suspended after its end is recorded as blocked as well
+        - ${what} is deleted, and the run carries it out
+- `packages/nest/tests/an-operator-deletes-a-held-tenant-past-its-day.test.js`
+    - what the operator is shown of a tenant held past its day
+        - ${what}: can be deleted from the first moment of the day, as due or for a legal reason
+        - ${what}: since when a run had found it held, and by what
+        - a pilot before its day has been held by nothing yet
+        - a pilot suspended since: both hold it, and the first finding stays
+        - one nothing holds any more is the run’s: no fingerprint, the application asked nothing,
+          what had held it still said
+    - a held tenant the operator deletes past its day
+        - ${what}: its record says since when a run had found it held and by what, and why the
+          operator let it go on
+        - ${what}: where no run had found it, its record says it was held from the confirmation on
+        - ${what}: the next run erases and closes it while that still holds, and nothing kept names
+          who confirmed it
+        - found held as a pilot, though nobody can tell any more whether it is one: the finding
+          stands
+        - found held as a pilot and suspended by now: the record keeps the finding, the audit log
+          what held it then
+        - what held it past the day of an earlier end is not said of the one that decides
+        - the kind of reason ${category} is taken
+        - a suspended one is closed for everybody from then on, the operator acting as it included
+    - what held the tenant falls after the operator looked
+        - ${what} ${moment.when}: nothing begins here, and the next run deletes it as its own
+        - ${what} after a run had found it: the run’s record says what had held it, and names no
+          operator
+    - a run that comes to the tenant after the operator began its deletion
+        - ${what} it had read as held is begun: it keeps no hold and says none, and the next run
+          closes it
+        - ${what} held and begun while the application answers the run: the same
+        - one that another run has closed since, its subscriber’s link with it, is not held for
+          having no subscriber
+- `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
+    - what is read of a deletion the operator began
+        - held past its day: the same routes, which say since when and on which day it was found
+          held
+- `packages/nest/tests/an-operator-is-shown-a-deletion-before-beginning-it.test.js`
+    - what the platform holds is shown and refuses nothing
+        - ${what} can be deleted, and is shown as held
+- `packages/nest/tests/an-operator-suspends-a-tenant-whose-deletion-comes.test.js`
+    - a suspension at the moment the deletion begins
+        - that comes first is found by the run, which waited for it and begins nothing
+        - that comes second waits for the beginning and is refused, and none is recorded
+    - what a suspension locks
+        - of two ended subscriptions, the reason of the one that decides the deletion, and no other
+        - where the transaction fails, leaves no suspension behind
+        - where ${what}: recorded once, and a second one finds it there
+        - where no subscription ended, or its end is not recorded yet: nothing, since no deletion
+          can begin
+- `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
+    - the application's stores a tenant is erased from, which the ends cannot start without
+        - the run reads pilots from the subscriptions the application wired, and holds one
+        - a suspension is recorded in a transaction of the runner the deletion begins through;
+          without tenant billing there is none, and it is recorded
+        - subscriptions a pilot cannot be read from are refused at the start, and not asked for
+          where no tenant is deleted
+- `packages/nest/tests/the-days-and-downloads-of-an-ended-subscription-are-shown.test.js`
+    - while the platform holds the deletion
+        - of ${what}: no user is told a day, on either read, and the operator still reads it
+        - of none of them: the days, and that nothing holds it
+        - that its subscription cannot be read is said once a day, with the code and not the message
+        - the subscription is read once, and not at all where none ended
+- `packages/nest/tests/where-a-deletion-stands-is-read-naming-no-person.test.js`
+    - what the operator did to a deletion, on its record
+        - holds what held it past its day, from the first finding on
+    - the record of a subscriber
+        - reads the pilots among its tenants in one go, and one that cannot be read holds that one
+          alone
+
+<!-- END proof -->
+
+### SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+
+🟢 🔒 No run takes it up again by itself. The operator resumes it, with the second factor, once the
+subscriber's commercial record is whole again, counted against what it was before the first store
+erased, or accepts the loss with a written reason, which the deletion record keeps beside the counts
+before, accepted and after. Once a loss is accepted, the record is counted against what was
+accepted, so a further loss halts the deletion again.
+
+_Source:_ #338 (decided 2026-11-17)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-resumption-beside-a-run.integration.test.js`
+    - a halted deletion resumed while somebody else comes to it, against PostgreSQL
+        - two operators: the second waits, is told nothing is halted, and the first’s resumption
+          stands
+        - runs that had read it before the halt: one leaves it until the resumption is committed,
+          one after counts against the loss accepted
+- `packages/adapter-prisma/tests/integration/a-resumption-beside-a-run.integration.test.js`
+    - a halted deletion resumed while somebody else comes to it, against PostgreSQL
+        - two operators: the second waits, is told nothing is halted, and the first’s resumption
+          stands
+        - runs that had read it before the halt: one leaves it until the resumption is committed,
+          one after counts against the loss accepted
+- `packages/cli/tests/tenants-commands-as-typed.test.js`
+    - tenants resume-deletion, typed into a shell
+        - shown first, then confirmed with the loss accepted: the deletion is resumed
+- `packages/cli/tests/tenants-resume-deletion-cli-flow.test.js`
+    - looking at a halted deletion before it is resumed
+        - shows what is missing, asks for the identity alone and writes nothing
+    - resuming a deletion from the command line
+        - with the loss accepted: kept with its reason, audited once, and the next run goes on
+        - whole again: goes on without a loss or a reason
+- `packages/core/tests/an-operator-deletes-a-tenant.test.js`
+    - what a commercial record is counted against
+        - until a loss is accepted, what it was before the first store erased: ${what}
+        - once it is, what the operator accepted: that loss holds nothing, a further one does:
+          ${what}
+        - nothing, where no store has been asked to erase yet
+- `packages/core/tests/where-a-tenants-deletion-stands.test.js`
+    - a begun deletion stands where its record says
+        - a halt after a loss was accepted names what is missing beyond it, not what was accepted
+- `packages/nest/tests/a-fake-store-keeps-what-held-a-deletion-as-the-tables-do.test.js`
+    - the fake store of deletions keeps what the operator did
+        - a halted deletion is claimed by no run until they resume it, once
+        - a deletion halted twice keeps both resumptions, the oldest first
+        - a deletion closed, not halted or not there is not resumed
+        - a deletion resumed and halted again is resumed only from the halt it stands in
+        - a loss accepted with a reason ${how} is refused, and the deletion stays halted
+- `packages/nest/tests/an-operator-resumes-a-halted-deletion.test.js`
+    - what the operator is shown of a halted deletion
+        - the store, since when, what is missing and the counts before and now, and nothing is
+          written or erased
+        - nothing missing once the record is whole again
+        - what stands now and not what the run found, where more went missing since
+        - a record that grew beside what is missing: only what fell is missing
+        - one fingerprint for one state, whenever it is asked for
+        - another fingerprint once the count of ${part} changed
+        - another fingerprint where it was ${what} with the same counts
+        - is refused where there is nothing to resume: ${what}
+        - why it cannot be resumed beside the counts, and no fingerprint, where the database is
+          ${what}
+        - it is all read inside the bypass, and resumed inside it
+    - a halted deletion whose commercial record is whole again
+        - is taken up by no run until the operator resumes it
+        - is resumed with no loss accepted: the halt, its failure and the claim gone, all else as it
+          was
+        - goes on with the next store and closes; the store that erased is not asked again
+        - closes without asking a store where the last of them had erased
+        - is counted once more before the next store erases, and halts where it is short again
+        - keeps no loss nobody had: ${what} is refused, and it stays halted
+        - is resumed where ${JSON.stringify(reason)} is given for a reason, which says nothing
+    - a halted deletion whose commercial record is still short
+        - is refused where the loss is not accepted (${JSON.stringify(acceptLoss)}), naming what is
+          missing
+        - goes on once the loss is accepted, its record keeping the counts before, accepted and
+          after, when and why
+        - halts again at a further loss and at nothing else, until that one is accepted too
+        - is counted against the accepted loss by a run that had read it before it was halted
+        - keeps no loss without a reason that can be kept: ${what}
+        - keeps the reason as it was written: ${what}
+    - what the operator resumes is what they were shown
+        - a resumption of ${JSON.stringify(previewDigest)} is refused with the preview, and goes
+          through with that one’s
+        - the fingerprint of another tenant’s deletion with the same counts resumes nothing
+        - nobody accepts a loss they were not shown: ${what} since
+        - a record shown as whole and short again since is not resumed
+        - is refused where the database is ${what} since, whatever else is wrong with it
+        - is refused where there is nothing to resume any more: ${what}
+        - a halt kept without the failure it was halted at is neither shown nor resumed, and nothing
+          is written
+        - the preview is asked for before whether the loss is accepted, and that before the reason
+    - a deletion the operator resumed
+        - two at once: one resumption is kept and audited, and the other is told nothing is halted
+        - that another resumed first and a run halted again is refused over the mark where the
+          database is ${what} by then
+        - that another resumed first and a run halted again is refused with what is missing now
+        - stays halted where it cannot be written, with no word of it in the audit log, and can be
+          resumed then
+        - names who resumed it in the audit log alone, with the store and what was missing, never
+          the reason
+        - whole again, the audit log says that nothing was missing
+        - stands where the audit log cannot be written, and the log says so
+        - needs no audit log
+        - is read as under way and not as retried, and once it closed with the resumption on its
+          record
+        - that the operator had begun keeps their words of then beside those of now
+- `packages/nest/tests/subscription-ends-are-wired-where-tenants-are-served.test.js`
+    - the application's stores a tenant is erased from, which the ends cannot start without
+        - a halted deletion is resumed over the application’s stores, counted inside its bypass, and
+          audited
+- `packages/ui-vue/tests/a-deletion-record-says-who-moved-it.test.js`
+    - who moved a deletion, in the record
+        - resumed once the commercial record was whole again: the day, and that nothing was accepted
+        - resumed accepting a loss: the day, each part that fell from before to what was accepted,
+          and the reason as written
+        - two losses accepted one after the other: the second counted from the first, each with its
+          own reason
+    - the commercial record before, as accepted, and after
+        - with no loss accepted, there is no column of what was accepted
+        - each loss accepted is a column of its own, in the order accepted, between before and after
+        - in German, the column of what was accepted in German
+    - a deletion halted for a lost commercial record names what resumes it
+        - the command on the application’s command line, with the tenant’s id, after the store and
+          what fell
+        - found short with no store to lay it at, the same command
+        - in German, the same command
+        - beside the installation’s mark, both are named, and only the lost record names the command
+        - no other reason names it, in either language
+- `packages/ui-vue/tests/component/subscriber-record-shows-its-deletions.test.ts`
+    - the record says who moved a deletion, when and why
+        - begun early by the operator, halted and resumed twice: each step in a sentence, and each
+          loss accepted as a column
+        - halted for a loss, names the command that resumes it with the id of a tenant the
+          application no longer has
+        - held past its day and deleted by the operator: what held it and since when, and their
+          deletion after the day
+        - begun by a run and nothing else: that a run began it, and no column of anything accepted
+- `packages/ui-vue/tests/where-a-deletion-stands-is-worded.test.js`
+    - every reason that holds a deletion, with what it names
+        - a loss the operator accepted is not named as missing again, only what fell after it
+    - what the subscriber's record keeps of a deletion
+        - a loss the operator accepted is not marked as one, and the count before stays what it was
+- `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
+    - the operator of the notes app at its command line, on PostgreSQL
+        - resumes it where a run halted it over a lost invoice: shown first, then with the loss
+          accepted
 
 <!-- END proof -->
 

@@ -9,6 +9,7 @@ import {
     type SubscriptionEnd,
     type SubscriptionEndAnnouncement,
     type SubscriptionEndPort,
+    type TenantDeletionHeldPastDay,
     type TenantExportDownload,
     type TransactionContext,
     toSubscriptionEnd,
@@ -132,6 +133,26 @@ export class DrizzleSubscriptionEndRepository implements SubscriptionEndPort {
                 );
             return true;
         });
+    }
+
+    /** One conditional `UPDATE`: of two that found a hold at once, the second finds one recorded. */
+    async recordDeletionHeld(
+        endId: string,
+        held: TenantDeletionHeldPastDay,
+        tx?: TransactionContext,
+    ): Promise<boolean> {
+        const recorded = await resolveDb(this.db, tx)
+            .update(subscriptionEnds)
+            .set({ deletionHeldFrom: held.from, deletionHeldBy: [...held.by] })
+            .where(
+                and(
+                    eq(subscriptionEnds.id, endId),
+                    isNull(subscriptionEnds.deletionHeldFrom),
+                    isNull(subscriptionEnds.liftedAt),
+                ),
+            )
+            .returning({ id: subscriptionEnds.id });
+        return recorded.length === 1;
     }
 
     /** A plain insert: no key refuses a second download of one subscription. */

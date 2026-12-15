@@ -42,6 +42,7 @@ import {
     type AdminActor,
     type RlsBypassPort,
     type SubscriptionEndPort,
+    type SubscriptionUsagePort,
     type TenantDataExport,
     type TenantDataExportPort,
 } from '@saasicat/core';
@@ -52,6 +53,7 @@ import { codedError } from '../errors/coded-error.js';
 import { TenantAccessService } from '../tenant-access/tenant-access.service.js';
 import {
     SUBSCRIPTION_END_PORT_TOKEN,
+    SUBSCRIPTION_USAGE_PORT_TOKEN,
     TENANT_DATA_EXPORT_PORT_TOKEN,
 } from './tenant-billing.tokens.js';
 import { TenantExportDownloads, isRecordableFile } from './tenant-export-downloads.js';
@@ -67,6 +69,8 @@ export class TenantDataExportService implements OnModuleInit {
     constructor(
         @Inject(SUBSCRIPTION_END_PORT_TOKEN) ends: SubscriptionEndPort,
         @Inject(TENANT_DATA_EXPORT_PORT_TOKEN) private readonly exports: TenantDataExportPort,
+        @Inject(SUBSCRIPTION_USAGE_PORT_TOKEN)
+        subscriptions: Pick<SubscriptionUsagePort, 'listByIds'>,
         // Absent only where tenant billing is wired by hand without
         // `SaaSiCatModule`: nothing records the `ended` reason then, so the
         // export is never offered.
@@ -82,7 +86,14 @@ export class TenantDataExportService implements OnModuleInit {
         @Inject(AdminAuditService)
         audit: AdminAuditService | null = null,
     ) {
-        this.downloads = new TenantExportDownloads(ends, access, rlsBypass, audit, 'platform');
+        this.downloads = new TenantExportDownloads(
+            ends,
+            subscriptions,
+            access,
+            rlsBypass,
+            audit,
+            'platform',
+        );
     }
 
     onModuleInit(): void {

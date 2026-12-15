@@ -8,6 +8,7 @@ import {
     type TenantCount,
     type TenantDeletionCountColumns,
     type TenantDeletionFailure,
+    type TenantDeletionLossAccepted,
     type TenantDeletionRecord,
     type TenantDeletionRecordHalt,
     type TenantDeletionRecordPort,
@@ -32,16 +33,18 @@ interface TenantDeletionPrisma {
     subscriberTenantDeletion: PrismaModelDelegateLike<CanonicalTenantDeletionRow>;
     subscriberTenantDeletionStore: PrismaModelDelegateLike<unknown>;
     subscriberTenantDeletionCount: PrismaModelDelegateLike<unknown>;
+    subscriberTenantDeletionResumption: PrismaModelDelegateLike<unknown>;
     subscriber: CountingDelegate;
     subscriptionContract: CountingDelegate;
     subscriberLedgerEntry?: CountingDelegate;
     subscriptionInvoice?: CountingDelegate;
     subscriberPayment?: CountingDelegate;
     subscriberCredit?: CountingDelegate;
+    $executeRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<number>;
 }
 
 /**
- * What the constructor takes: a client that has the three delegates of
+ * What the constructor takes: a client that has the delegates of
  * fragment 33 and an interactive transaction. A client generated from a schema
  * without fragment 33 fails to compile here rather than at the first run.
  */
@@ -49,8 +52,10 @@ interface TenantDeletionRepositoryClient {
     subscriberTenantDeletion: unknown;
     subscriberTenantDeletionStore: unknown;
     subscriberTenantDeletionCount: unknown;
+    subscriberTenantDeletionResumption: unknown;
     subscriber: unknown;
     subscriptionContract: unknown;
+    $executeRaw: unknown;
     $transaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T>;
 }
 
@@ -64,6 +69,11 @@ const COLUMNS = {
     deletesOn: true,
     exportOfferedFrom: true,
     exportBlockedBySuspension: true,
+    heldFrom: true,
+    heldBy: true,
+    operatorCategory: true,
+    operatorReason: true,
+    operatorConfirmedAt: true,
     commercialBefore: true,
     commercialAfter: true,
     startedAt: true,
@@ -74,12 +84,21 @@ const COLUMNS = {
     closedAt: true,
     stores: { select: { store: true, position: true, countedAt: true, erasedAt: true } },
     counts: { select: { kind: true, store: true, category: true, count: true, labels: true } },
+    resumptions: {
+        select: {
+            position: true,
+            resumedAt: true,
+            lossAcceptedReason: true,
+            commercialAccepted: true,
+        },
+    },
 } as const;
 
 /**
  * `TenantDeletionRecordPort` against the canonical
- * `subscriber_tenant_deletions`, `subscriber_tenant_deletion_stores` and
- * `subscriber_tenant_deletion_counts` tables.
+ * `subscriber_tenant_deletions`, `subscriber_tenant_deletion_stores`,
+ * `subscriber_tenant_deletion_counts` and
+ * `subscriber_tenant_deletion_resumptions` tables.
  *
  * Every write that may race another run is one conditional statement naming
  * the state it expects, so the database lets one through and the other's
@@ -101,9 +120,9 @@ export class PrismaTenantDeletionRepository implements TenantDeletionRecordPort 
         // SAFETY: the root client and every transaction client it hands out
         // carry the delegates of fragment 33's models, whose rows read back
         // with `COLUMNS` are `CanonicalTenantDeletionRow`, and those of the
-        // commercial record's models the schema adopts; the generated-client
-        // test compiles this adapter against a client generated from the
-        // fragments.
+        // commercial record's models the schema adopts, beside the raw
+        // statement every client has; the generated-client test compiles this
+        // adapter against a client generated from the fragments.
         return (tx ?? this.prisma) as TenantDeletionPrisma;
     }
 
@@ -139,6 +158,11 @@ export class PrismaTenantDeletionRepository implements TenantDeletionRecordPort 
                         deletesOn: utcMidnightOf(record.deletesOn),
                         exportOfferedFrom: record.exportOfferedFrom,
                         exportBlockedBySuspension: record.exportBlockedBySuspension,
+                        heldFrom: record.heldPastDay?.from ?? null,
+                        heldBy: [...(record.heldPastDay?.by ?? [])],
+                        operatorCategory: record.byOperator?.category ?? null,
+                        operatorReason: record.byOperator?.reason ?? null,
+                        operatorConfirmedAt: record.byOperator?.confirmedAt ?? null,
                         startedAt: record.startedAt,
                     },
                 ],
@@ -177,12 +201,16 @@ export class PrismaTenantDeletionRepository implements TenantDeletionRecordPort 
         return rows.map(toTenantDeletionRecord);
     }
 
-    /** One guarded `UPDATE`: of two runs, the second finds the claim fresh and changes nothing. */
+    /**
+     * One guarded `UPDATE`: of two runs, the second finds the claim fresh and
+     * changes nothing, and neither finds a record halted meanwhile.
+     */
     async claim(id: string, now: Date, staleBefore: Date): Promise<TenantDeletionRecord | null> {
         const { count } = await this.db().subscriberTenantDeletion.updateMany({
             where: {
                 id,
                 closedAt: null,
+                halt: null,
                 OR: [{ claimedAt: null }, { claimedAt: { lt: staleBefore } }],
             },
             data: { claimedAt: now },
@@ -249,14 +277,60 @@ export class PrismaTenantDeletionRepository implements TenantDeletionRecordPort 
         failure: TenantDeletionFailure,
         halt: TenantDeletionRecordHalt | null,
     ): Promise<void> {
+        const failed = {
+            lastFailure: tenantDeletionFailureColumn(failure),
+            attempts: { increment: 1 },
+        };
         await this.db().subscriberTenantDeletion.updateMany({
             where: { id },
-            data: {
-                lastFailure: tenantDeletionFailureColumn(failure),
-                attempts: { increment: 1 },
-                halt,
-            },
+            data: halt === null ? failed : { ...failed, halt },
         });
+    }
+
+    /**
+     * One guarded `UPDATE` and the resumption it let through, in one
+     * transaction: of two calls, the second finds no halt and keeps nothing,
+     * and a call that names an earlier halt finds a later failure. The moment
+     * is compared as the ISO text `lastFailure` keeps it in. The `UPDATE`
+     * locks the record until the transaction ends, so the resumptions counted
+     * after it are all there are and the next place is free. It is raw
+     * because `lastFailure` is emptied: Prisma takes no plain null for a JSON
+     * column, and this package has no generated client to name its marker for
+     * one.
+     */
+    resume(
+        id: string,
+        haltedAt: Date,
+        at: Date,
+        accepted: TenantDeletionLossAccepted | null,
+        tx?: TransactionContext,
+    ): Promise<boolean> {
+        return this.inTransaction(async (db) => {
+            const resumed = await db.$executeRaw`
+                UPDATE subscriber_tenant_deletions
+                SET "halt" = NULL, "lastFailure" = NULL, "claimedAt" = NULL
+                WHERE "id" = ${id} AND "closedAt" IS NULL AND "halt" IS NOT NULL
+                    AND "lastFailure" ->> 'at' = ${haltedAt.toISOString()}`;
+            if (resumed !== 1) return false;
+            const position = await db.subscriberTenantDeletionResumption.count({
+                where: { deletionId: id },
+            });
+            await db.subscriberTenantDeletionResumption.createMany({
+                data: [
+                    {
+                        id: randomUUID(),
+                        deletionId: id,
+                        position,
+                        resumedAt: at,
+                        lossAcceptedReason: accepted?.reason ?? null,
+                        // Left out rather than null: Prisma writes a `null` in
+                        // a `Json` column as JSON `null`, which counts nothing.
+                        commercialAccepted: accepted ? { ...accepted.counts } : undefined,
+                    },
+                ],
+            });
+            return true;
+        }, tx);
     }
 
     async close(id: string, at: Date, tx?: TransactionContext): Promise<boolean> {

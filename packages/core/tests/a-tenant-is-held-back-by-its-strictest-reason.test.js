@@ -32,7 +32,7 @@ const hold = (kind, overrides = {}) => ({
 });
 const stateOf = (...holds) => tenantAccessOf(holds).state;
 
-// @requirement SC-ADM-060 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
+// @requirement SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 describe('the strictest open reason decides the state', () => {
     test('no reason leaves the tenant open', () => {
         assert.deepEqual(tenantAccessOf([]), { state: 'open', holds: [] });
@@ -64,7 +64,7 @@ describe('the strictest open reason decides the state', () => {
     });
 });
 
-// @requirement SC-ADM-060 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
+// @requirement SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 describe('a request writes by its method, unless its route says otherwise', () => {
     test('GET, HEAD and OPTIONS read, in any case', () => {
         for (const method of ['GET', 'HEAD', 'OPTIONS', 'get', 'Head']) {
@@ -107,7 +107,7 @@ describe('a request writes by its method, unless its route says otherwise', () =
     });
 });
 
-// @requirement SC-ADM-060 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
+// @requirement SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 describe('who is refused, and for what', () => {
     const refusalOf = (holds, writes, actor) =>
         tenantAccessRefusal(tenantAccessOf(holds), writes, actor);

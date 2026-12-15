@@ -17,6 +17,9 @@ import type {
     NewTenantDeletionRecord,
     TenantCount,
     TenantDeletionFailure,
+    TenantDeletionByOperator,
+    TenantDeletionHeldPastDay,
+    TenantDeletionLossAccepted,
     TenantDeletionRecord,
     TenantDeletionRecordHalt,
     TenantDeletionRecordPort,
@@ -102,6 +105,9 @@ import type {
 } from '@saasicat/core';
 import {
     ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
+    OPERATOR_DELETION_CATEGORIES,
+    operatorReasonRefusal,
+    PLATFORM_DELETION_HOLDS,
     contactHeldBy,
     forgottenCustomersOf,
     shrinkForgottenColumn,
@@ -1209,8 +1215,10 @@ export class FakeTenantAccessHoldRepository implements TenantAccessHoldPort {
  * In-memory `SubscriptionEndPort` for tests: at most one end and one
  * announcement of a subscription not lifted, and none twice for one moment, as
  * the unique keys hold them in the database, and every download of the export,
- * as no key refuses one. Starts empty. A row a test pushes without `liftedAt`
- * stands, as one written before the column was.
+ * as no key refuses one. What held a deletion past its day is kept once, and
+ * refused where the checks of the table refuse it. Starts empty. A row a test
+ * pushes without `liftedAt` or `deletionHeld` stands and was held by nothing,
+ * as one written before the columns were.
  */
 export class FakeSubscriptionEndRepository implements SubscriptionEndPort {
     readonly ends: SubscriptionEnd[] = [];
@@ -1220,7 +1228,12 @@ export class FakeSubscriptionEndRepository implements SubscriptionEndPort {
 
     async record(end: NewSubscriptionEnd): Promise<SubscriptionEnd | null> {
         if (keptAlready(this.ends, end)) return null;
-        const recorded: SubscriptionEnd = { ...end, id: `end-${this.nextId++}`, liftedAt: null };
+        const recorded: SubscriptionEnd = {
+            ...end,
+            id: `end-${this.nextId++}`,
+            liftedAt: null,
+            deletionHeld: null,
+        };
         this.ends.push(recorded);
         return { ...recorded };
     }
@@ -1281,6 +1294,18 @@ export class FakeSubscriptionEndRepository implements SubscriptionEndPort {
         end.liftedAt = liftedAt;
         const announced = this.announcements.find(ofIt);
         if (announced) announced.liftedAt = liftedAt;
+        return true;
+    }
+
+    async recordDeletionHeld(
+        endId: string,
+        held: TenantDeletionHeldPastDay,
+        _tx?: TransactionContext,
+    ): Promise<boolean> {
+        const end = this.ends.find((candidate) => candidate.id === endId && standing(candidate));
+        if (!end || end.deletionHeld) return false;
+        refuseAHoldTheDatabaseWould('subscription_ends', held);
+        end.deletionHeld = structuredClone(held);
         return true;
     }
 
@@ -1346,6 +1371,35 @@ export class FakeSubscriptionEndRepository implements SubscriptionEndPort {
             if (download) Object.assign(download, { downloadedBy, downloadedByUserId });
         }
     }
+}
+
+/** Throws where the checks of `table` refuse `held` as what held a deletion past its day. */
+function refuseAHoldTheDatabaseWould(table: string, held: TenantDeletionHeldPastDay): void {
+    const known = held.by.every((hold) => PLATFORM_DELETION_HOLDS.includes(hold));
+    if (held.by.length === 0 || !known) {
+        throw new Error(
+            `${table}: what held a deletion past its day names at least one hold, and only ` +
+                `${PLATFORM_DELETION_HOLDS.join(' or ')}.`,
+        );
+    }
+}
+
+/** Throws where the checks of a deletion's record refuse `reason`, written by the operator. */
+function refuseAReasonTheDatabaseWould(reason: string): void {
+    const refused = operatorReasonRefusal(reason);
+    if (refused)
+        throw new Error(`subscriber_tenant_deletions: an operator's reason is ${refused}.`);
+}
+
+/** Throws where the checks of a deletion's record refuse the operator's own deletion. */
+function refuseAnOperatorsDeletionTheDatabaseWould(byOperator: TenantDeletionByOperator): void {
+    if (!OPERATOR_DELETION_CATEGORIES.includes(byOperator.category) || !byOperator.confirmedAt) {
+        throw new Error(
+            "subscriber_tenant_deletions: the operator's own deletion names when it was " +
+                `confirmed and one of ${OPERATOR_DELETION_CATEGORIES.join(', ')}.`,
+        );
+    }
+    refuseAReasonTheDatabaseWould(byOperator.reason);
 }
 
 /** Whether an end or announcement stands: not lifted, or pushed by a test without the field. */
@@ -1628,7 +1682,8 @@ export class FakeSubscriberShrinkRepository implements SubscriberShrinkRepositor
 /**
  * In-memory `TenantDeletionRecordPort` for tests: one record per tenant, as
  * the unique key holds it in the database, claims that hold until they go
- * stale, and counts and confirmations recorded once. What the commercial
+ * stale and that no halted record takes, and counts and confirmations recorded
+ * once. What the checks of the table refuse is refused here. What the commercial
  * record counts is the test's to say through `commercialRecord`, which may
  * count the test's own in-memory stores; none at all unless it says. A
  * transaction is the caller's, so nothing here rolls back.
@@ -1644,8 +1699,14 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
 
     async begin(record: NewTenantDeletionRecord): Promise<TenantDeletionRecord | null> {
         if (this.deletions.some((row) => row.tenantId === record.tenantId)) return null;
+        const heldPastDay = structuredClone(record.heldPastDay ?? null);
+        if (heldPastDay) refuseAHoldTheDatabaseWould('subscriber_tenant_deletions', heldPastDay);
+        const byOperator = structuredClone(record.byOperator ?? null);
+        if (byOperator) refuseAnOperatorsDeletionTheDatabaseWould(byOperator);
         const row: MutableDeletion = {
             ...structuredClone(record),
+            heldPastDay,
+            byOperator,
             id: `deletion-${this.nextId++}`,
             stores: record.stores.map(({ store, position }) => ({
                 store,
@@ -1660,6 +1721,7 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
             attempts: 0,
             lastFailure: null,
             halt: null,
+            resumptions: [],
             closedAt: null,
         };
         this.deletions.push(row);
@@ -1681,7 +1743,8 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
 
     async claim(id: string, now: Date, staleBefore: Date): Promise<TenantDeletionRecord | null> {
         const row = this.open(id);
-        if (!row || (row.claimedAt !== null && row.claimedAt >= staleBefore)) return null;
+        if (!row || row.halt !== null) return null;
+        if (row.claimedAt !== null && row.claimedAt >= staleBefore) return null;
         row.claimedAt = now;
         return structuredClone(row);
     }
@@ -1732,7 +1795,32 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
     ): Promise<void> {
         const row = this.deletions.find((candidate) => candidate.id === id);
         if (!row) return;
-        Object.assign(row, { lastFailure: { ...failure }, attempts: row.attempts + 1, halt });
+        Object.assign(row, {
+            lastFailure: { ...failure },
+            attempts: row.attempts + 1,
+            halt: halt ?? row.halt,
+        });
+    }
+
+    async resume(
+        id: string,
+        haltedAt: Date,
+        at: Date,
+        accepted: TenantDeletionLossAccepted | null,
+        _tx?: TransactionContext,
+    ): Promise<boolean> {
+        const row = this.open(id);
+        if (!row || row.halt === null) return false;
+        if (row.lastFailure?.at.getTime() !== haltedAt.getTime()) return false;
+        if (accepted) refuseAReasonTheDatabaseWould(accepted.reason);
+        const resumption = { at, lossAccepted: structuredClone(accepted) };
+        Object.assign(row, {
+            halt: null,
+            lastFailure: null,
+            claimedAt: null,
+            resumptions: [...row.resumptions, resumption],
+        });
+        return true;
     }
 
     async close(id: string, at: Date): Promise<boolean> {

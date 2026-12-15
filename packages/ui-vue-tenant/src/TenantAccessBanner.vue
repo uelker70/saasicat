@@ -106,19 +106,19 @@ import './ui/tenant-ui.css';
 // payment through, and paying would be refused.
 //
 // Once its subscription has ended, every user reads the last day the tenant
-// can still read and the day its data is deleted on (`SC-CANC-033`), and its
+// can still read and the day its data is deleted on (`SC-CANC-037`), and its
 // administrator can take the tenant's full export from here where the server
 // says they may (`SC-PRIV-020`): downloaded from the platform, or, where the
 // server says the application delivers it, started through the application's
 // `take-export` listener. A download that fails says why beneath and leaves
 // the banner as it was.
 //
-// Until its deletion day, the tenant's administrator can subscribe again from
-// here where the server says they may (`mayReturn`, `SC-CANC-034`): a dialog
-// of its own states what the new subscription costs and that the deletion is
-// lifted, and once it is taken out the state is read again — the banner goes,
-// or stays for an invoice still unpaid. Where a contract of the tenant still
-// runs, which only the operator can end, the banner says so in its place.
+// Where the server says they may (`mayReturn`, `SC-CANC-039`), the tenant's
+// administrator can subscribe again from here: a dialog of its own states what
+// the new subscription costs and that the deletion is lifted, and once it is
+// taken out the state is read again — the banner goes, or stays for an invoice
+// still unpaid. Where a contract of the tenant still runs, which only the
+// operator can end, the banner says so in its place.
 //
 // While an end holds the tenant to reading, every user also reads what the
 // tenant keeps for obligations of its own (`SC-PRIV-022`), in the reader's
@@ -210,7 +210,7 @@ const askBilling = computed(() => payableNow.value && held.value?.holdsBillingPe
 const exportable = computed(() => held.value?.mayExport === true);
 const deliveredByTheApplication = computed(() => held.value?.exportDeliveredBy === 'application');
 // The server says it only to whoever may take a subscription out, and only
-// until the deletion day.
+// while the tenant can come back.
 const returnable = computed(() => held.value?.mayReturn === true);
 const returnHeldUp = computed(() => returnHeldUpSentence(held.value, i18n.value));
 const exportBusy = computed(

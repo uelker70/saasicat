@@ -7,12 +7,19 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import type { TenantAccessView } from '@saasicat/core';
-import { SUPER_ADMIN_I18N_KEY, createSuperAdminI18n, type HttpClient } from '@saasicat/ui-vue';
+import {
+    SUPER_ADMIN_I18N_KEY,
+    createSuperAdminI18n,
+    type HttpClient,
+    type SubscriptionReturnTermsShape,
+} from '@saasicat/ui-vue';
 
 import MySubscriptionBundlesPage from '../../src/MySubscriptionBundlesPage.vue';
 import TenantAccessBanner from '../../src/TenantAccessBanner.vue';
 import TenantPlanSection from '../../src/TenantPlanSection.vue';
 import TenantPlanCardHeader from '../../src/tenant-plan-section/TenantPlanCardHeader.vue';
+import { DEFAULT_I18N_DE } from '../../src/default-i18n.js';
+import { returnTermsLines } from '../../src/tenant-access/return-terms.js';
 import { aRunningSubscription } from './support/running-subscription.js';
 
 type Answer = [number, unknown];
@@ -56,6 +63,7 @@ const ENDED = {
     readOnlyUntil: '2026-10-29',
     deletesOn: '2026-10-30',
     deletionDue: false,
+    deletionHeld: false,
 } as const;
 const OVERDUE = {
     kind: 'overdue',
@@ -64,6 +72,7 @@ const OVERDUE = {
     readOnlyUntil: null,
     deletesOn: null,
     deletionDue: null,
+    deletionHeld: null,
 } as const;
 
 /** What the tenant's administrator reads of it: they may subscribe again. */
@@ -120,7 +129,7 @@ const TERMS = {
     tax: { basis: 'decided', kind: 'standard', rate: 19 },
     cancellationNoticeDays: 0,
     paymentMethodRequired: false,
-};
+} satisfies SubscriptionReturnTermsShape;
 const RETURNED = {
     plan: 'STANDARD',
     billingCycle: 'MONTHLY',
@@ -198,7 +207,7 @@ async function chooseStandard() {
     await click(card);
 }
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('the banner offers to subscribe again', () => {
     test('to whoever the server says may, and to nobody else', async () => {
         const offered = await mountBanner(aTenantThatCanComeBack().http);
@@ -212,7 +221,7 @@ describe('the banner offers to subscribe again', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('before confirming, the tenant reads what it comes back on', () => {
     test("the price, the first period, the notice and the deletion lifted, each day the server's", async () => {
         const { http, calls } = aTenantThatCanComeBack();
@@ -299,6 +308,17 @@ describe('before confirming, the tenant reads what it comes back on', () => {
         expect(terms?.textContent).toContain('no longer deleted on 30.10.2026');
         expect(dialog()?.querySelector('.sp-dialog__body')?.contains(terms!)).toBe(false);
         expect(terms?.nextElementSibling?.contains(buttonIn(dialog(), CONFIRM)!)).toBe(true);
+    });
+
+    test('where the server says it cannot tell yet, that the account is read-only, and no day', async () => {
+        const { http } = aTenantThatCanComeBack({
+            [PREVIEW]: [[200, { refusal: 'pilot-unknown', deletesOn: null }]],
+        });
+        await openAndChoose(await mountBanner(http));
+
+        expect(dialog()?.textContent).toContain('This account can be read but not changed');
+        expect(dialog()?.textContent).not.toContain('deletion day');
+        expect(buttonIn(dialog(), CONFIRM)?.disabled).toBe(true);
     });
 
     test('where the server says it cannot come back, why, naming the day', async () => {
@@ -421,7 +441,7 @@ describe('the tax of the price it comes back at', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('without a payment method, it is entered first', () => {
     test('by a user holding the billing permission, here, and the confirmation stays locked until then', async () => {
         const { http, calls } = aTenantThatCanComeBack({
@@ -450,7 +470,7 @@ describe('without a payment method, it is entered first', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('confirming', () => {
     test('sends the version and the deletion day shown, closes the dialog, and the banner goes', async () => {
         const { http, calls } = aTenantThatCanComeBack({
@@ -473,6 +493,39 @@ describe('confirming', () => {
         });
         expect(dialog()).toBeNull();
         expect(wrapper.find('.sp-access-banner').exists()).toBe(false);
+    });
+
+    // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+    test('where the preview names no deletion day, since only the platform holds it, says nothing of a deletion it was never told and says so when it confirms', async () => {
+        const { http, calls } = aTenantThatCanComeBack({
+            [PREVIEW]: [[200, { ...TERMS, deletesOn: null }]],
+            [TAKE_OUT]: [[201, RETURNED]],
+        });
+        await openAndChoose(await mountBanner(http));
+
+        const lines = [...(dialog()?.querySelectorAll('.sp-return__line') ?? [])].map((line) =>
+            line.textContent?.trim(),
+        );
+        expect(lines.at(-1)).toBe('The account can be changed again at once.');
+        expect(dialog()?.textContent).not.toMatch(/deleted|deletion/);
+        await click(buttonIn(dialog(), CONFIRM));
+
+        expect(calls.find((call) => call.key === TAKE_OUT)?.body).toMatchObject({
+            expectedDeletesOn: null,
+        });
+    });
+
+    // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+    test('in German, the deletion it lifts on the day told, and nothing of one where no day was told', () => {
+        const formats = { formatDate, formatCurrency };
+        const linesOf = (deletesOn: string | null) =>
+            returnTermsLines({ ...TERMS, deletesOn }, null, false, DEFAULT_I18N_DE, formats);
+
+        expect(linesOf('2026-10-30').deletion).toBe(
+            'Ihre Daten werden dann nicht mehr am 30.10.2026 gelöscht.',
+        );
+        expect(linesOf(null).deletion).toBeNull();
+        expect(linesOf(null).afterwards).toBe('Das Konto lässt sich sofort wieder ändern.');
     });
 
     test('with an invoice still unpaid, the banner stays for it alone', async () => {
@@ -554,7 +607,7 @@ describe('confirming', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('the dialog, by keyboard', () => {
     test('is named by its title, takes the focus, and Escape closes it and gives the focus back', async () => {
         const wrapper = await mountBanner(aTenantThatCanComeBack().http);
@@ -575,7 +628,7 @@ describe('the dialog, by keyboard', () => {
     });
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('the plan section of an ended subscription', () => {
     const ended = aRunningSubscription({
         canceledAt: '2026-08-01T00:00:00.000Z',

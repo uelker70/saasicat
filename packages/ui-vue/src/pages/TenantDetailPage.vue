@@ -65,11 +65,14 @@
 
                 <!-- Where the tenant's deletion stands, where the platform serves it -->
                 <TenantDeletionState
+                    ref="deletionSection"
                     :deletion="deletion.data.value"
                     :error="deletion.error.value"
                     :retry="deletion.reload"
                     :subscriber-id="subscriber.data.value?.subscriber?.id ?? null"
                     :record-route="subscriberRecordRoute"
+                    :offer="deleteNow.offer.value"
+                    @delete="deleteNow.open"
                 />
 
                 <!-- Whom the tenant's contracts are concluded with, and the way into its record -->
@@ -107,7 +110,10 @@
             </template>
         </AdminBody>
 
-        <!-- Manifest-driven action flow dialogs -->
+        <!-- The operator's own deletion of the tenant; its state is one tenant's -->
+        <TenantDeletionDialog :key="tenantSlug" :flow="deleteNow" @hidden="returnFocus" />
+
+        <!-- The second factor, which the dialog above and the manifest's actions ask for -->
         <MfaPromptDialog
             :model-value="mfa.show.value"
             :description="mfa.description.value"
@@ -115,6 +121,7 @@
             @update:model-value="mfa.onVisibility"
             @confirm="mfa.onConfirm"
         />
+        <!-- Manifest-driven action flow dialog -->
         <TenantActionConfirmDialog
             v-model="confirmState.show"
             :def="confirmState.def"
@@ -147,6 +154,7 @@ import { useSuperAdminNotify } from '../quasar/notify.js';
 import type { AdminManifest, TenantAccessState, TenantActionDef, TenantDto } from '@saasicat/core';
 import { formatMessage } from '../client/i18n/format.js';
 import TenantAccessReasons from '../internal/tenant-detail/TenantAccessReasons.vue';
+import TenantDeletionDialog from '../internal/tenant-detail/TenantDeletionDialog.vue';
 import TenantDeletionState from '../internal/tenant-detail/TenantDeletionState.vue';
 import TenantMasterData from '../internal/tenant-detail/TenantMasterData.vue';
 import TenantSubscriberCard from '../internal/tenant-detail/TenantSubscriberCard.vue';
@@ -158,6 +166,7 @@ import { useInstallationDays } from '../vue/use-installation-days.js';
 import { useSaMessages } from '../vue/use-super-admin-i18n.js';
 import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { useTenantDeletion } from '../vue/use-tenant-deletion.js';
+import { useTenantDeletionByOperator } from '../vue/use-tenant-deletion-by-operator.js';
 import { useTenantSubscriber } from '../vue/use-tenant-subscriber.js';
 import { useTenantActionFlow } from '../vue/use-tenant-action-flow.js';
 import { tenantActionVisible } from '../vue/use-platform-tenant-actions.js';
@@ -302,6 +311,23 @@ function subscriberRecordRoute(subscriberId: string): RouteLocationRaw {
 const manifestRef = computed(() => props.options?.manifest ?? null);
 
 const mfa = useMfaPrompt();
+
+// ── The operator deletes the tenant with their own hand ────────────────
+const deleteNow = useTenantDeletionByOperator(tenantSlug, servedBy, deletion.data, tenants, {
+    notify,
+    mfa,
+    reread: () => void deletion.reload(),
+    onBegun: () => {
+        void load();
+        void deletion.reload();
+    },
+});
+const deletionSection = ref<InstanceType<typeof TenantDeletionState> | null>(null);
+
+/** Where the button that opened the dialog went with what the server said, focus is nowhere. */
+function returnFocus(): void {
+    if (document.activeElement === document.body) deletionSection.value?.focus();
+}
 
 function showMfaDialog(def: TenantActionDef, ctx: { row: TenantDto }): Promise<string | null> {
     return mfa.prompt(

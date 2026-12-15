@@ -9,6 +9,7 @@ import {
     type SubscriptionContractRecord,
     type SubscriptionContractRepository,
     type SubscriptionEnd,
+    type TransactionContext,
 } from '@saasicat/core';
 
 /** Whether `contract` is in force at `at` or begins after it. */
@@ -25,13 +26,15 @@ export function contractRunsFrom(
 /**
  * A contract of `end`'s tenant in force at the end or beginning after it, or
  * null where none is, or the installation keeps no contracts: the contract the
- * end closed stops at it. One read of the tenant's contracts.
+ * end closed stops at it. One read of the tenant's contracts, on `tx` where it
+ * is given.
  */
 export async function contractRunningPast(
     contracts: Pick<SubscriptionContractRepository, 'list'> | null,
     end: Pick<SubscriptionEnd, 'tenantId' | 'endsAt'>,
+    tx?: TransactionContext,
 ): Promise<SubscriptionContractRecord | null> {
     if (!contracts) return null;
-    const ofTheTenant = await contracts.list({ tenantId: end.tenantId });
+    const ofTheTenant = await contracts.list({ tenantId: end.tenantId }, tx);
     return ofTheTenant.find((contract) => contractRunsFrom(contract, end.endsAt)) ?? null;
 }

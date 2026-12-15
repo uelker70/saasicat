@@ -58,6 +58,18 @@ async function fragment(name) {
     return readFile(join(dir, name), 'utf8');
 }
 
+/**
+ * `schema` with the line of `field` replaced by `lines`. The field is found by
+ * its name, since a fragment's columns move with its longest field; one that is
+ * not there fails here rather than leaving the schema as it was.
+ */
+function withField(schema, field, ...lines) {
+    const source = schema.split('\n');
+    const at = source.findIndex((line) => line.trim().split(/\s+/)[0] === field);
+    assert.notEqual(at, -1, `the fragment has no field ${field}`);
+    return source.toSpliced(at, 1, ...lines).join('\n');
+}
+
 describe('the check never prints two answers to one question', () => {
     test('an enum a reported field names is not also listed as not adopted', async () => {
         // A consumer who took `PendingRegistration` and left its enum behind has
@@ -114,10 +126,11 @@ describe('the check never prints two answers to one question', () => {
         });
 
         test('a relation that deletes with the tenant is not asked for fields', async () => {
-            const cascading = (await fragment('29-subscription-end.prisma')).replace(
-                '    tenantId       String\n',
-                '    tenantId       String\n' +
-                    '    tenant         Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)\n',
+            const cascading = withField(
+                await fragment('29-subscription-end.prisma'),
+                'tenantId',
+                '    tenantId String',
+                '    tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)',
             );
 
             const { stdout, code } = await check(cascading, '--fragments=29');
@@ -129,10 +142,7 @@ describe('the check never prints two answers to one question', () => {
         });
 
         test('a missing field is', async () => {
-            const missing = (await fragment('29-subscription-end.prisma')).replace(
-                '    recordedBy     String\n',
-                '',
-            );
+            const missing = withField(await fragment('29-subscription-end.prisma'), 'recordedBy');
 
             const { stdout, code } = await check(missing, '--fragments=29');
 
@@ -143,9 +153,10 @@ describe('the check never prints two answers to one question', () => {
         });
 
         test('a diverging field is asked to be reviewed, and nothing to be added', async () => {
-            const diverging = (await fragment('29-subscription-end.prisma')).replace(
-                '    recordedBy     String\n',
-                '    recordedBy     Int\n',
+            const diverging = withField(
+                await fragment('29-subscription-end.prisma'),
+                'recordedBy',
+                '    recordedBy Int',
             );
 
             const { stdout, code } = await check(diverging, '--fragments=29');

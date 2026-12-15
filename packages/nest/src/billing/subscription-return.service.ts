@@ -1,10 +1,11 @@
-// A tenant whose subscription ended comes back before its deletion day
-// (`SC-CANC-034`): its administrator takes out a new subscription on the same
-// row, at the catalogue's current terms — the version on sale, which its
-// preview showed, from the moment of the return, without a trial, an add-on
-// or a code — and the new subscription lifts the end, its deletion day and the
-// read-only state that end put the tenant in. Another reason that holds the
-// tenant stays: an invoice still unpaid keeps it read-only until it is paid.
+// A tenant whose subscription ended comes back before its deletion day, and a
+// pilot whose deletion the platform holds on it as well (`SC-CANC-039`): its
+// administrator takes out a new subscription on the same row, at the
+// catalogue's current terms — the version on sale, which its preview showed,
+// from the moment of the return, without a trial, an add-on or a code — and the
+// new subscription lifts the end, its deletion day and the read-only state that
+// end put the tenant in. Another reason that holds the tenant stays: an invoice
+// still unpaid keeps it read-only until it is paid.
 //
 // Whether the tenant can come back is decided by `subscriptionReturnRefusal`,
 // asked twice: before anything is written, and again in the transaction that
@@ -16,6 +17,19 @@
 // that concludes the new subscription itself, a checkout offer among them,
 // takes the tenant back in its own transaction (`takeBackWithin`), under the
 // same lock and the same rule.
+//
+// Whether the subscription is a pilot is the application's to say, and the
+// platform holds no lock on it. It is read before the end and again, on the
+// transaction, under the lock: a deletion begins there too, so a pilot that
+// came to be none by then has the day that applies to everybody. Where the
+// application does not answer, or not for the subscription that ended, it is
+// not known, which opens no way back from the day on and takes none away
+// before it.
+//
+// While the platform holds the deletion no day is named, since none will come,
+// and what a page confirms is compared with what it showed, that it showed no
+// day included (`TENANT_RETURN_DELETION_DAY_CHANGED`): a page that named no
+// day is not taken at its word once one applies again.
 //
 // A contract of the tenant that still runs refuses the return in one of two
 // ways, told apart by the order of the reads. A conclusion beside this one
@@ -62,6 +76,7 @@ import {
     TENANT_ACCESS_ERROR_CODES,
     installationZoneOf,
     openEndedHoldOf,
+    platformHoldsDeletionOf,
     subscriptionReturnRefusal,
     withDays,
     type AdminActor,
@@ -113,6 +128,8 @@ import { recordChargesAfter } from './charges/record-charges-after.js';
 import { recordChargesBefore } from './charges/record-charges-before.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
+import { failureCodeOf } from './deletion/failure-code.js';
+import { ownSubscriptionIsPilot } from './deletion/pilots-among-ends.js';
 import {
     PlanChangePreviewService,
     type PlanChangePreviewIssue,
@@ -121,7 +138,6 @@ import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-c
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { findPlan } from './plan-helpers.js';
 import { SELF_SERVICE_BLOCKED_PLANS_TOKEN } from './self-service-policy.js';
-import { deletionDayDiffersFromShown } from './subscription-end.service.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import {
     SUBSCRIPTION_END_PORT_TOKEN,
@@ -153,10 +169,12 @@ export interface SubscriptionReturnChoice {
      */
     readonly planVersionId?: string | null;
     /**
-     * The deletion day the page showed, where it sent one: the tenant is taken
-     * back only from the end that names it (`TENANT_RETURN_DELETION_DAY_CHANGED`).
+     * What the page showed of the deletion day, the preview's `deletesOn`: the
+     * day, or null where it showed none because the platform holds the
+     * deletion. The tenant is taken back only while the same is told
+     * (`TENANT_RETURN_DELETION_DAY_CHANGED`). Left out, nothing is compared.
      */
-    readonly expectedDeletesOn?: CalendarDay;
+    readonly expectedDeletesOn?: CalendarDay | null;
 }
 
 /** The subscription a tenant comes back on. */
@@ -173,8 +191,8 @@ export interface SubscriptionReturned {
 /** What a tenant that can come back is shown before it does. */
 export interface SubscriptionReturnTerms extends SubscriptionReturned {
     readonly refusal: null;
-    /** The deletion day the return lifts. */
-    readonly deletesOn: CalendarDay;
+    /** The deletion day the return lifts; null while the platform holds the deletion, and none will come. */
+    readonly deletesOn: CalendarDay | null;
     /**
      * What stands in the way of the plan chosen, as a plan change to it would
      * be told (`PLAN_CHANGE_BLOCKED`); the return is refused until it is empty.
@@ -218,7 +236,10 @@ type ReturnAudited = {
     | (ReturnThroughOffer & { readonly via: 'checkout-offer' })
 );
 
-/** Why a tenant cannot come back, and the deletion day of the end that stands, where one does. */
+/**
+ * Why a tenant cannot come back, and the deletion day of the end that stands:
+ * null where none does, and while the platform holds the deletion.
+ */
 export interface SubscriptionReturnRefused {
     readonly refusal: SubscriptionReturnRefusal;
     readonly deletesOn: CalendarDay | null;
@@ -248,11 +269,13 @@ export function previewWithDays(
         : preview;
 }
 
-/** The tenant's open reasons, the one its end put it in, and that end. */
+/** The tenant's open reasons, the one its end put it in, that end, and whether it was a pilot's. */
 interface Standing {
     readonly holds: readonly TenantAccessHold[];
     readonly ended: TenantAccessHold | null;
     readonly end: SubscriptionEnd | null;
+    /** Whether the subscription that ended is a pilot; null where that is not known, or none ended. */
+    readonly isPilot: boolean | null;
     /**
      * A contract of the tenant that still runs, where a return asks for it:
      * null where none does, and for a path that concludes the new contract
@@ -281,8 +304,30 @@ const REFUSED: Readonly<Record<SubscriptionReturnRefusal, (standing: Standing) =
                     end?.deletesOn ?? null,
                 ),
             ),
+        // As a tenant that has nothing to come back with is answered: why the
+        // platform does not know is said to the operator, and the day is not
+        // said to have come.
+        'pilot-unknown': ({ holds }) => heldBackRefusal('read-only', holds),
         'contract-still-running': ({ running }) => contractStillRunning(running?.id ?? null),
     };
+
+/** The deletion day a tenant in `standing` is told; null while the platform holds its deletion. */
+function toldDayOf({ holds, end, isPilot }: Standing): CalendarDay | null {
+    return end === null || platformHoldsDeletionOf(holds, isPilot) ? null : end.deletesOn;
+}
+
+/**
+ * Refuses, naming what applies, where the tenant in `standing` is told another
+ * deletion day than its page `shown`, a day where the page showed none, or none
+ * where it showed one. A page that sent nothing is not checked.
+ */
+function assertStillTold(shown: CalendarDay | null | undefined, standing: Standing): void {
+    const told = toldDayOf(standing);
+    if (shown === undefined || shown === told) return;
+    throw new ConflictException(
+        namingTheDeletionDay(TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DELETION_DAY_CHANGED, told),
+    );
+}
 
 /**
  * Said to the operator in `message`, who reads which contract to end; the
@@ -427,7 +472,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         const standing = await this.standingToReturn(tenantId, now);
         const returnable = this.decide(standing, now);
         if ('refusal' in returnable) {
-            return { refusal: returnable.refusal, deletesOn: standing.end?.deletesOn ?? null };
+            return { refusal: returnable.refusal, deletesOn: toldDayOf(standing) };
         }
         const returned = await this.subscriptionChosen(choice, now);
         // The refusal of the subscriber the contract would meet stands beside
@@ -445,7 +490,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         const contract = blockers.length > 0 ? null : await this.contractOf(tenantId, returned);
         return {
             refusal: null,
-            deletesOn: returnable.end.deletesOn,
+            deletesOn: toldDayOf(standing),
             ...returned,
             ...(tax && { tax }),
             blockers,
@@ -459,17 +504,17 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     /**
      * Takes out a new subscription for `tenantId` at `now` with `choice`, as
      * `actor`, its administrator: started again on the version on sale, its
-     * contract written, and the end and the reason it put the tenant in
-     * lifted, in one transaction. Refused, with nothing written, where the
-     * tenant cannot come back (`subscriptionReturnRefusal`), where its page
-     * showed another deletion day than its end names, where something
-     * stands in the way of the plan as a plan change to it would be refused
-     * (`PLAN_CHANGE_BLOCKED`), where `choice` does not name the version on
-     * sale its preview showed, as a plan change is refused
-     * (`assertNamesTheVersionShown`), where a gateway takes payment methods
-     * and the subscriber has none in use, where a contract of the tenant
-     * still runs or came to run meanwhile, and where the plan or its contract
-     * is refused.
+     * contract written, and the end and the reason it put the tenant in lifted,
+     * in one transaction. Refused, with nothing written, where the tenant
+     * cannot come back (`subscriptionReturnRefusal`), where its page showed
+     * another deletion day than it is told now, one or none
+     * (`assertStillTold`), where something stands in the way of the plan as a
+     * plan change to it would be refused (`PLAN_CHANGE_BLOCKED`), where
+     * `choice` does not name the version on sale its preview showed, as a plan
+     * change is refused (`assertNamesTheVersionShown`), where a gateway takes
+     * payment methods and the subscriber has none in use, where a contract of
+     * the tenant still runs or came to run meanwhile, and where the plan or its
+     * contract is refused.
      */
     async takeOut(
         tenantId: string,
@@ -480,14 +525,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         const standing = await this.standingToReturn(tenantId, now);
         const returnable = this.decide(standing, now);
         if ('refusal' in returnable) throw refused(returnable.refusal, standing);
-        if (deletionDayDiffersFromShown(choice.expectedDeletesOn, returnable.end)) {
-            throw new ConflictException(
-                namingTheDeletionDay(
-                    TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DELETION_DAY_CHANGED,
-                    returnable.end.deletesOn,
-                ),
-            );
-        }
+        assertStillTold(choice.expectedDeletesOn, standing);
         const holds = this.holds;
         if (!holds) throw refused('not-ended', standing);
         const subscription = await this.subscriptions.findForTenant(tenantId);
@@ -526,6 +564,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         const endedSpecialTerms = await this.transactions.run(async (tx) => {
             const locked = await this.lockedStanding(holds, tenantId, returnable, now, tx);
             if (locked.refusal) throw refused(locked.refusal, locked);
+            assertStillTold(choice.expectedDeletesOn, locked);
             const started = await this.writes.startAgain(
                 tenantId,
                 {
@@ -626,18 +665,47 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     /** The tenant's open reasons, the one its end put it in, and that end as it stands. */
     private async standingOf(tenantId: string, tx?: TransactionContext): Promise<Standing> {
         const { holds, ended } = await this.heldBackBy(tenantId, tx);
-        return { holds, ended, end: await this.endNamedBy(ended, tx), running: null };
+        const isPilot = await this.isPilot(tenantId, ended, tx);
+        return { holds, ended, end: await this.endNamedBy(ended, tx), isPilot, running: null };
     }
 
     /**
-     * The same for a return, with the contract that still runs at `now`: read
-     * before the end, which a conclusion beside this one lifts together with
-     * writing its own, and only where an end holds the tenant.
+     * The same for a return, with the contract that still runs at `now`: it and
+     * the pilot are read before the end, which a conclusion beside this one
+     * lifts together with writing its own contract and ending the pilot, and
+     * only where an end holds the tenant.
      */
     private async standingToReturn(tenantId: string, now: Date): Promise<Standing> {
         const { holds, ended } = await this.heldBackBy(tenantId);
         const running = ended ? await this.runningContract(tenantId, now) : null;
-        return { holds, ended, end: await this.endNamedBy(ended), running };
+        const isPilot = await this.isPilot(tenantId, ended);
+        return { holds, ended, end: await this.endNamedBy(ended), isPilot, running };
+    }
+
+    /**
+     * Whether the subscription the reason `ended` names is a pilot; null where
+     * none is named or that is not known. Where no transaction is open, a read
+     * that fails leaves it not known, and the server log says so: before the
+     * deletion day nothing turns on it. On `tx` the failure goes on to the
+     * caller, since a statement that failed has ended the transaction with it.
+     */
+    private async isPilot(
+        tenantId: string,
+        ended: TenantAccessHold | null,
+        tx?: TransactionContext,
+    ): Promise<boolean | null> {
+        if (!ended?.reference) return null;
+        try {
+            return await ownSubscriptionIsPilot(this.subscriptions, tenantId, ended.reference, tx);
+        } catch (error) {
+            if (tx) throw error;
+            this.logger.error(
+                `Whether the subscription of tenant ${tenantId} is a pilot cannot be read ` +
+                    `(${failureCodeOf(error)}; SC-CANC-039). From its deletion day on the tenant ` +
+                    'cannot subscribe again until it can.',
+            );
+            return null;
+        }
     }
 
     private async heldBackBy(
@@ -691,6 +759,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         const refusal = subscriptionReturnRefusal({
             holds: standing.holds,
             end: standing.end,
+            isPilot: standing.isPilot,
             contractRuns: standing.running !== null,
             now,
             timeZone: installationZoneOf(this.settings),
@@ -702,9 +771,10 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
 
     /**
      * Locks the reason `returnable`'s end put the tenant in, for the rest of
-     * `tx`, and decides again from every reason as it stands once locked: a
-     * deletion that began first has written its own by then. `not-ended` where
-     * the reason was lifted first.
+     * `tx`, and decides again from every reason as it stands once locked, and
+     * from whether the subscription is a pilot then: a deletion that began
+     * first has written its own reason by then. `not-ended` where the reason
+     * was lifted first.
      */
     private async lockedStanding(
         holds: TenantAccessHoldPort,
@@ -714,16 +784,25 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         tx: TransactionContext,
     ): Promise<Standing & { readonly refusal: SubscriptionReturnRefusal | null }> {
         if (!(await holds.lockOpen(ended.id, tx))) {
-            return { holds: [], ended: null, end, running: null, refusal: 'not-ended' };
+            return {
+                holds: [],
+                ended: null,
+                end,
+                isPilot: null,
+                running: null,
+                refusal: 'not-ended',
+            };
         }
         const locked = await holds.lockAllOf(tenantId, tx);
+        const isPilot = await this.isPilot(tenantId, ended, tx);
         const refusal = subscriptionReturnRefusal({
             holds: locked,
             end,
+            isPilot,
             now,
             timeZone: installationZoneOf(this.settings),
         });
-        return { holds: locked, ended, end, running: null, refusal };
+        return { holds: locked, ended, end, isPilot, running: null, refusal };
     }
 
     /** Lifts the end and the reason it put the tenant in, as of `at`, by `by`, in `tx`. */
@@ -736,7 +815,13 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
     ): Promise<void> {
         await holds.lift(ended.id, at, by, tx);
         if (!(await this.ends.lift(end.subscriptionId, at, tx))) {
-            throw refused('not-ended', { holds: [], ended, end, running: null });
+            throw refused('not-ended', {
+                holds: [],
+                ended,
+                end,
+                isPilot: null,
+                running: null,
+            });
         }
     }
 

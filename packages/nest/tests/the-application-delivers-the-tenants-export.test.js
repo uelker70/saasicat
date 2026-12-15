@@ -36,6 +36,7 @@ import {
     FakeTenantAccessHoldRepository,
 } from '../dist/testing/index.js';
 import { BYPASS, FRAMES, codeOf, visibleTo } from './helpers/row-level-policy.js';
+import { SubscriptionsOfTheEnds } from './helpers/tenant-deletion.js';
 
 const ENDED = new Date('2026-11-30T23:00:00.000Z');
 const NOW = new Date('2026-12-05T10:00:00.000Z');
@@ -87,6 +88,7 @@ async function delivering({
     const access = new TenantAccessService(holds, new Reflector(), bypass);
     const delivery = new TenantExportDeliveryService(
         ends,
+        new SubscriptionsOfTheEnds(ends),
         access,
         bypass,
         audit ?? { log: async (entry) => audited.push(entry) },
@@ -301,7 +303,7 @@ describe('a delivery is recorded only once an end is recorded', () => {
     });
 });
 
-// @requirement SC-PRIV-023 — A tenant's deletion leaves a record with the subscriber that names no person
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 describe('a delivery reported once the deletion has begun is not recorded', () => {
     // A closed deletion lifted the `ended` reason, so its end is no longer
     // offered and the refusal comes before this one.
@@ -482,7 +484,12 @@ describe('the state a user reads says who delivers the export', () => {
         await holdFor(holds, 't1', 'ended');
         await endOf(ends, 't1');
         const access = new TenantAccessService(holds, new Reflector());
-        new TenantDataExportService(ends, { export: async () => null }, access).onModuleInit();
+        new TenantDataExportService(
+            ends,
+            { export: async () => null },
+            new SubscriptionsOfTheEnds(ends),
+            access,
+        ).onModuleInit();
         for (const [read, view] of Object.entries(readsOf(access))) {
             assert.deepEqual(offerOf(await view(servedTo())), [true, 'platform'], read);
         }
@@ -613,7 +620,7 @@ describe('the record is read and written past the tenant policy, wherever the ap
     });
 });
 
-// @requirement SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe("the operator's page lists a delivered download as it lists one the platform served", () => {
     test('with its moment, who took it and its size, the oldest first', async () => {
         const FIRST = new Date('2026-12-02T08:00:00.000Z');
@@ -626,7 +633,12 @@ describe("the operator's page lists a delivered download as it lists one the pla
             mediaType: 'application/json',
             fileName: 'export.json',
         };
-        const served = new TenantDataExportService(ends, { export: async () => file }, access);
+        const served = new TenantDataExportService(
+            ends,
+            { export: async () => file },
+            new SubscriptionsOfTheEnds(ends),
+            access,
+        );
         await served.take(
             't1',
             { userId: 'u-1', email: 'admin@t1.example', source: 'web', context: 's-1' },

@@ -249,7 +249,7 @@ export interface AdminTenantSummary {
  * What a tenant's state is to the administration: the row the application
  * gives, with `isActive` narrowed to whether the tenant may act at all — false
  * where the application deactivated it, and false where the platform suspended
- * it or is deleting it — and the platform's state beside it (`SC-ADM-060`).
+ * it or is deleting it — and the platform's state beside it (`SC-ADM-062`).
  */
 export interface TenantAccessOverlay {
     access: TenantAccessState;
@@ -284,7 +284,7 @@ export interface AdminTenantAccessReason {
     subscriptionId: string | null;
     /**
      * The installation's day the tenant's data is deleted on, for an ended
-     * subscription whose end is recorded (`SC-CANC-033`); `null` for every
+     * subscription whose end is recorded (`SC-CANC-037`); `null` for every
      * other kind, and while the end is not recorded yet.
      */
     deletesOn: CalendarDay | null;

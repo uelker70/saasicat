@@ -1,5 +1,5 @@
 // Where a tenant's deletion stands, as the operator reads it on the tenant's
-// page (`SC-ADM-058`).
+// page (`SC-ADM-063`).
 //
 // Asked for only where the manifest announces it: an installation that does
 // not serve the view has no such route, and a request for it would answer 404

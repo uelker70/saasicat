@@ -39,6 +39,7 @@ describe('schema table map', () => {
             subscriberTenantDeletions: 'subscriber_tenant_deletions',
             subscriberTenantDeletionStores: 'subscriber_tenant_deletion_stores',
             subscriberTenantDeletionCounts: 'subscriber_tenant_deletion_counts',
+            subscriberTenantDeletionResumptions: 'subscriber_tenant_deletion_resumptions',
         };
         for (const [exportName, tableName] of Object.entries(expected)) {
             assert.equal(getTableName(saasicatSchema[exportName]), tableName, exportName);

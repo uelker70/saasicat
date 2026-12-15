@@ -405,12 +405,22 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
             },
             {
                 key: 'SUBSCRIPTION_RETURNED',
-                label: 'Tenant came back before its deletion day: a new subscription, and its end, deletion day and read-only state lifted',
+                label: 'Tenant came back after its subscription ended: a new subscription, and its end, deletion day and read-only state lifted',
                 severity: 'high',
             },
             {
                 key: 'TENANT_DELETION_BEGUN',
                 label: "Tenant's deletion begun on its day: recorded with its subscriber, and the tenant held back for good",
+                severity: 'high',
+            },
+            {
+                key: 'TENANT_DELETION_BROUGHT_FORWARD',
+                label: "Tenant's deletion begun by the operator before its day, for a legal reason",
+                severity: 'high',
+            },
+            {
+                key: 'TENANT_DELETION_RELEASED',
+                label: "Tenant's deletion begun by the operator on its day or later, until then held by the platform",
                 severity: 'high',
             },
             {
@@ -421,6 +431,11 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
             {
                 key: 'TENANT_DELETION_HALTED',
                 label: "Tenant's deletion halted until the operator acts",
+                severity: 'high',
+            },
+            {
+                key: 'TENANT_DELETION_RESUMED',
+                label: "Tenant's halted deletion resumed by the operator",
                 severity: 'high',
             },
             {

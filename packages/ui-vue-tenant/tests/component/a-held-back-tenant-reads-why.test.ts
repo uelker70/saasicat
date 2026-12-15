@@ -47,7 +47,12 @@ function httpRouting(routes: Record<string, Answer[]>) {
 }
 
 /** What a reason other than an ended subscription carries of the days an end leaves. */
-const NO_DAYS = { readOnlyUntil: null, deletesOn: null, deletionDue: null } as const;
+const NO_DAYS = {
+    readOnlyUntil: null,
+    deletesOn: null,
+    deletionDue: null,
+    deletionHeld: null,
+} as const;
 const OVERDUE = {
     kind: 'overdue',
     since: '2026-11-16',
@@ -341,6 +346,7 @@ const ENDED = {
     readOnlyUntil: '2026-12-09',
     deletesOn: '2026-12-10',
     deletionDue: false,
+    deletionHeld: false,
 } as const;
 const ENDED_LINE =
     'Since 10.11.2026: the subscription has ended. After that you can still read your data until the end of 9.12.2026, but no longer change it. On 10.12.2026 it is deleted.';
@@ -350,7 +356,10 @@ const ENDED_DUE = { ...ENDED, deletionDue: true } as const;
 const ENDED_DUE_LINE =
     'Since 10.11.2026: the subscription has ended. Read-only period until the end of 9.12.2026; deletion has been due since 10.12.2026. Until it happens, you can still read your data.';
 
-/** The same two days where the tenant is suspended or being deleted and can read nothing now. */
+/**
+ * The same two days where the tenant is being deleted and can read nothing now.
+ * A suspended tenant is told no day: its suspension holds the deletion.
+ */
 const ENDED_DAYS_LINE =
     'Since 10.11.2026: the subscription has ended. Read-only period until the end of 9.12.2026, deletion on 10.12.2026.';
 
@@ -403,7 +412,7 @@ afterEach(() => {
     handedToSave.splice(0);
 });
 
-// @requirement SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe('the banner of a tenant whose subscription ended', () => {
     test('tells a user who is not its administrator the last day it can read and the day its data is deleted on, and offers no export', async () => {
         const { http, calls } = httpRouting({
@@ -466,17 +475,17 @@ describe('the banner of a tenant whose subscription ended', () => {
         ]);
     });
 
-    test('suspended past the deletion day, names the two days as days and says nothing of reading now', async () => {
+    test('being deleted past the deletion day, names the two days as days and says nothing of reading now', async () => {
         const { http } = httpRouting({
             'GET /billing/access': [
                 [
                     200,
                     endedToAnyone({
-                        state: 'suspended',
+                        state: 'deleting',
                         reasons: [
                             ENDED_DUE,
                             {
-                                kind: 'suspended',
+                                kind: 'deleting',
                                 since: '2026-12-11',
                                 invoiceNumber: null,
                                 ...NO_DAYS,
@@ -490,7 +499,7 @@ describe('the banner of a tenant whose subscription ended', () => {
 
         expect(lines(wrapper)).toEqual([
             ENDED_DAYS_LINE,
-            'Since 11.12.2026: suspended by your provider.',
+            'Since 11.12.2026: the account is being deleted.',
         ]);
         expect(wrapper.text()).not.toContain('you can still read');
     });
@@ -504,7 +513,7 @@ describe('the banner of a tenant whose subscription ended', () => {
         expect(lines(wrapper)).toEqual(['Since 10.11.2026: the subscription has ended.']);
     });
 
-    test('while suspended, names the two days as days and says nothing of reading now, and offers no export', async () => {
+    test('while suspended, names no day and says nothing of reading now, and offers no export', async () => {
         const { http } = httpRouting({
             'GET /billing/access': [
                 [
@@ -512,7 +521,7 @@ describe('the banner of a tenant whose subscription ended', () => {
                     endedToAnyone({
                         state: 'suspended',
                         reasons: [
-                            ENDED,
+                            ENDED_HELD,
                             {
                                 kind: 'suspended',
                                 since: '2026-11-17',
@@ -528,7 +537,7 @@ describe('the banner of a tenant whose subscription ended', () => {
         const wrapper = await mountBanner(http);
 
         expect(lines(wrapper)).toEqual([
-            ENDED_DAYS_LINE,
+            ENDED_HELD_LINE,
             'Since 17.11.2026: suspended by your provider.',
         ]);
         expect(wrapper.text()).not.toContain('you can still read');
@@ -564,15 +573,141 @@ describe('the banner of a tenant whose subscription ended', () => {
         expect(wrapper.text()).not.toContain('you can still read');
     });
 
-    test('while suspended, names the two days as days in German to a German reader', async () => {
+    test('while being deleted, names the two days as days in German to a German reader', async () => {
         const { http } = httpRouting({
-            'GET /billing/access': [[200, endedToAnyone({ state: 'suspended' })]],
+            'GET /billing/access': [
+                [
+                    200,
+                    endedToAnyone({
+                        state: 'deleting',
+                        reasons: [
+                            ENDED,
+                            {
+                                kind: 'deleting',
+                                since: '2026-12-10',
+                                invoiceNumber: null,
+                                ...NO_DAYS,
+                            },
+                        ],
+                    }),
+                ],
+            ],
         });
         const wrapper = await mountBanner(http, { german: true });
 
         expect(lines(wrapper)).toEqual([
             'Seit 10.11.2026: Das Abonnement ist beendet. Lesefrist bis einschließlich 9.12.2026, Löschung am 10.12.2026.',
+            'Seit 10.12.2026: Das Konto wird gelöscht.',
         ]);
+    });
+});
+
+/**
+ * An ended subscription whose deletion only the platform holds — a pilot, a
+ * suspension, or a subscription nobody can tell is a pilot — before or after
+ * its day alike: the view names neither day, since none of them comes.
+ */
+const ENDED_HELD = {
+    ...ENDED,
+    readOnlyUntil: null,
+    deletesOn: null,
+    deletionDue: null,
+    deletionHeld: true,
+} as const;
+const ENDED_HELD_LINE = 'Since 10.11.2026: the subscription has ended.';
+
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
+describe('the banner of a tenant whose deletion only the platform holds', () => {
+    const heldToAdministrator = (overrides: Partial<TenantAccessView> = {}) =>
+        endedToAnyone({
+            reasons: [ENDED_HELD],
+            holdsBillingPermission: true,
+            mayExport: true,
+            exportDeliveredBy: 'platform',
+            ...overrides,
+        });
+
+    test("tells a held pilot's administrator that it can read, with no day of reading or deleting, and offers its export and its return", async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [[200, heldToAdministrator({ mayReturn: true })]],
+        });
+        const wrapper = await mountBanner(http);
+
+        expect(wrapper.find('.sp-access-banner__state').text()).toBe(
+            'This account can be read but not changed at the moment. You can still view and export its data.',
+        );
+        expect(lines(wrapper)).toEqual([ENDED_HELD_LINE]);
+        expect(wrapper.text()).not.toMatch(/deleted|deletion|read your data until/);
+        expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
+            EXPORT_LABEL,
+            'Subscribe again',
+        ]);
+    });
+
+    test('in German, the same: no day, the export and the return offered', async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [[200, heldToAdministrator({ mayReturn: true })]],
+        });
+        const wrapper = await mountBanner(http, { german: true });
+
+        expect(lines(wrapper)).toEqual(['Seit 10.11.2026: Das Abonnement ist beendet.']);
+        expect(wrapper.text()).not.toMatch(/gelöscht|Löschung|einschließlich/);
+        expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
+            'Daten des Kontos exportieren',
+            'Wieder abonnieren',
+        ]);
+    });
+
+    test('where nobody can tell whether it was a pilot, offers the export and no return, and says nothing in its place', async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [[200, heldToAdministrator()]],
+        });
+        const wrapper = await mountBanner(http);
+
+        expect(lines(wrapper)).toEqual([ENDED_HELD_LINE]);
+        expect(wrapper.findAll('button').map((button) => button.text())).toEqual([EXPORT_LABEL]);
+        expect(wrapper.find('.sp-access-banner__hint').exists()).toBe(false);
+    });
+
+    test('tells a user who is not its administrator the same, and offers no export', async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [[200, endedToAnyone({ reasons: [ENDED_HELD] })]],
+        });
+        const wrapper = await mountBanner(http);
+
+        expect(lines(wrapper)).toEqual([ENDED_HELD_LINE]);
+        expect(exportButton(wrapper)).toBeUndefined();
+    });
+
+    test('held by a suspension: suspended, no day, and no export', async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [
+                [
+                    200,
+                    heldToAdministrator({
+                        state: 'suspended',
+                        mayExport: false,
+                        reasons: [
+                            ENDED_HELD,
+                            {
+                                kind: 'suspended',
+                                since: '2026-11-17',
+                                invoiceNumber: null,
+                                ...NO_DAYS,
+                            },
+                        ],
+                    }),
+                ],
+            ],
+        });
+        const wrapper = await mountBanner(http);
+
+        expect(lines(wrapper)).toEqual([
+            ENDED_HELD_LINE,
+            'Since 17.11.2026: suspended by your provider.',
+        ]);
+        expect(wrapper.text()).not.toMatch(/deleted|deletion/);
+        expect(exportButton(wrapper)).toBeUndefined();
     });
 });
 
@@ -1035,12 +1170,31 @@ describe('the banner of a tenant whose subscription ended, on what it keeps itse
 
     test('while suspended, neither asks nor shows what it keeps', async () => {
         const { http, calls } = httpRouting({
-            'GET /billing/access': [[200, endedToAnyone({ state: 'suspended' })]],
+            'GET /billing/access': [
+                [
+                    200,
+                    endedToAnyone({
+                        state: 'suspended',
+                        reasons: [
+                            ENDED_HELD,
+                            {
+                                kind: 'suspended',
+                                since: '2026-11-17',
+                                invoiceNumber: null,
+                                ...NO_DAYS,
+                            },
+                        ],
+                    }),
+                ],
+            ],
             'GET /billing/access/keep': [[200, KEEP]],
         });
         const wrapper = await mountBanner(http);
 
-        expect(lines(wrapper)).toEqual([ENDED_DAYS_LINE]);
+        expect(lines(wrapper)).toEqual([
+            ENDED_HELD_LINE,
+            'Since 17.11.2026: suspended by your provider.',
+        ]);
         expect(wrapper.find('.sp-access-banner__keep').exists()).toBe(false);
         expect(calls).not.toContain('GET /billing/access/keep');
     });

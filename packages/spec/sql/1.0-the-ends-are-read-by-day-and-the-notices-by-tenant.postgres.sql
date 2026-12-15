@@ -3,7 +3,7 @@
 -- =============================================================================
 --
 -- What a tenant's deletion reads, and what it keeps of a notice once the tenant
--- is gone (`SC-PRIV-023`). Run it the same way as the other files in this
+-- is gone (`SC-PRIV-029`). Run it the same way as the other files in this
 -- directory, before `db push` where you use one, and after
 -- `1.0-a-subscriber-is-told-once.postgres.sql` and
 -- `1.0-subscription-ends-are-kept.postgres.sql`, whose tables it extends:

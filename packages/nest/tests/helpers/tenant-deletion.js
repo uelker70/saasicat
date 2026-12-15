@@ -7,6 +7,7 @@ import {
     InstallationMarkService,
     TenantDeletionReadingService,
     TenantDeletionService,
+    TenantOperatorDeletionService,
 } from '../../dist/billing/index.js';
 import {
     FakeInstallationMarkRepository,
@@ -57,7 +58,7 @@ function keepFieldsForUndo(tx, rows, touches, fields) {
  * each write its own rows and columns: a reason written beside the
  * transaction stays written.
  */
-export class TransactionalHolds extends FakeTenantAccessHoldRepository {
+class TransactionalHolds extends FakeTenantAccessHoldRepository {
     async record(hold, tx) {
         const recorded = await super.record(hold);
         if (tx && recorded) {
@@ -86,13 +87,54 @@ export class TransactionalHolds extends FakeTenantAccessHoldRepository {
     }
 }
 
-/** Ends that a failed transaction takes back where they were lifted, or their actors replaced, in it. */
+/**
+ * Reasons whose `lockOpen` holds the reason until the transaction that took it
+ * ends, as `FOR UPDATE` does: a second transaction asking for it waits, and
+ * `waiting` counts the ones that do.
+ */
+export class LockingHolds extends TransactionalHolds {
+    locks = new Map();
+    waiting = 0;
+
+    // What was read stays as it was read, as a database's answer does: a reason
+    // lifted after it is still open in it.
+    async listOpen(tenantId, tx) {
+        return (await super.listOpen(tenantId, tx)).map((hold) => ({ ...hold }));
+    }
+
+    async lockOpen(id, tx) {
+        const before = this.locks.get(id) ?? Promise.resolve();
+        let release;
+        const mine = new Promise((resolve) => {
+            release = resolve;
+        });
+        this.locks.set(
+            id,
+            before.then(() => mine),
+        );
+        tx.release.push(release);
+        this.waiting += 1;
+        await before;
+        this.waiting -= 1;
+        return super.lockOpen(id, tx);
+    }
+}
+
+/**
+ * Ends that a failed transaction takes back where they were lifted, what held
+ * them was recorded, or their actors were replaced, in it.
+ */
 class TransactionalEnds extends FakeSubscriptionEndRepository {
     async lift(subscriptionId, liftedAt, tx) {
         const ofIt = (row) => row.subscriptionId === subscriptionId;
         keepFieldsForUndo(tx, this.ends, ofIt, ['liftedAt']);
         keepFieldsForUndo(tx, this.announcements, ofIt, ['liftedAt']);
         return super.lift(subscriptionId, liftedAt);
+    }
+
+    async recordDeletionHeld(endId, held, tx) {
+        keepFieldsForUndo(tx, this.ends, (row) => row.id === endId, ['deletionHeld']);
+        return super.recordDeletionHeld(endId, held);
     }
 
     async replaceActors(replacements, tx) {
@@ -103,11 +145,21 @@ class TransactionalEnds extends FakeSubscriptionEndRepository {
     }
 }
 
-/** Deletions that a failed transaction takes back where they were begun or closed in it. */
+/** Deletions that a failed transaction takes back where they were begun, resumed or closed in it. */
 class TransactionalDeletions extends FakeTenantDeletionRepository {
     async begin(record, tx) {
         keepForUndo(tx, this.deletions);
         return super.begin(record);
+    }
+
+    async resume(id, haltedAt, at, accepted, tx) {
+        keepFieldsForUndo(tx, this.deletions, (row) => row.id === id, [
+            'halt',
+            'lastFailure',
+            'claimedAt',
+            'resumptions',
+        ]);
+        return super.resume(id, haltedAt, at, accepted);
     }
 
     async close(id, at, tx) {
@@ -239,11 +291,41 @@ export function aSubscriberForEveryTenant() {
     };
 }
 
+/**
+ * The application's subscriptions as the platform reads them by id: one for
+ * every end `ends` keeps, of the tenant the end names, and a pilot where
+ * `pilots` names it. `reads` keeps the ids of each read.
+ */
+export class SubscriptionsOfTheEnds {
+    pilots = new Set();
+    reads = [];
+
+    constructor(ends) {
+        this.ends = ends;
+    }
+
+    async listByIds(subscriptionIds) {
+        this.reads.push([...subscriptionIds]);
+        const asked = new Set(subscriptionIds);
+        const owners = new Map(
+            this.ends.ends
+                .filter((end) => asked.has(end.subscriptionId))
+                .map((end) => [end.subscriptionId, end.tenantId]),
+        );
+        return [...owners].map(([id, tenantId]) => ({
+            tenantId,
+            subscription: { id, isPilot: this.pilots.has(id) },
+        }));
+    }
+}
+
 /** In-memory ports for one database, marked as no installation yet. */
 export function aDatabase() {
+    const ends = new TransactionalEnds();
     return {
         holds: new TransactionalHolds(),
-        ends: new TransactionalEnds(),
+        ends,
+        subscriptions: new SubscriptionsOfTheEnds(ends),
         records: new TransactionalDeletions(),
         notices: transactionalNotices(),
         marks: new FakeInstallationMarkRepository(),
@@ -288,6 +370,7 @@ export async function setUp({
         ports.notices,
         new InstallationMarkService(ports.marks, THIS_INSTALLATION, null),
         ZONE,
+        ports.subscriptions,
         ports.holds,
         null,
         audit,
@@ -301,19 +384,49 @@ export async function setUp({
 
 /**
  * What the operator reads of the deletions over `run`'s ports, the database
- * marked as the run finds it; `subscribers` replaces the run's.
+ * marked as the run finds it; `subscribers` replaces the run's, and `zone` the
+ * installation's.
  */
-export function aReaderOf(run, subscribers = run.subscribers) {
+export function aReaderOf(run, subscribers = run.subscribers, zone = ZONE) {
     return new TenantDeletionReadingService(
         run.records,
         subscribers,
         run.ends,
         run.notices,
         new InstallationMarkService(run.marks, THIS_INSTALLATION, null),
-        ZONE,
+        zone,
+        run.subscriptions,
         run.holds,
         run.contracts,
     );
+}
+
+/**
+ * The operator's own deletion over `run`'s ports: the application answers `keep`
+ * for what a tenant keeps, and what is begun is written to `audit`, none unless
+ * given. `ports` replaces some of the run's, and what it says in the log is in
+ * `said`.
+ */
+export function anOperatorOver(run, { keep = aKeepReport(), audit = null, ports = {} } = {}) {
+    const { subscribers, ...stores } = { ...run, ...ports };
+    const service = new TenantOperatorDeletionService(
+        storesNoting(run.calls, ['files', 'data']),
+        keep,
+        stores.records,
+        subscribers,
+        stores.transactions,
+        stores.ends,
+        new InstallationMarkService(stores.marks, THIS_INSTALLATION, null),
+        ZONE,
+        stores.subscriptions,
+        stores.holds,
+        null,
+        audit,
+        stores.contracts,
+    );
+    const logger = aQuietLogger();
+    service.logger = logger;
+    return { service, said: logger.said };
 }
 
 /** Ends the subscription of `tenantId` with its deletion day, holding the tenant to reading. */

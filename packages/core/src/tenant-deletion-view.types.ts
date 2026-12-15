@@ -1,16 +1,27 @@
-// What the operator reads of a tenant's deletion (`SC-ADM-058`): where it
-// stands, and the record kept of it with the subscriber (`SC-PRIV-023`), as
+// What the operator reads of a tenant's deletion (`SC-ADM-063`): where it
+// stands, and the record kept of it with the subscriber (`SC-PRIV-029`), as
 // JSON carries them. The record names a role for whoever took the export and a
 // number for whoever a reminder reached, never a person: it is read after the
 // tenant is gone, and also while the rows it is read from still name people.
 
+import type { WithDays } from './days-beside-moments.js';
 import type { CalendarDay } from './zoned-day.js';
-import type { TenantDeletionStatus } from './tenant-deletion-status.js';
+import type { PlatformErrorBody } from './error-codes.js';
+import type { AdminTenantDetail } from './ports/admin-ports.types.js';
+import type {
+    TenantDeletionHeldBeforeBeginning,
+    TenantDeletionStatus,
+} from './tenant-deletion-status.js';
 import type {
     CommercialRecordCounts,
     DeletionActorRole,
+    OperatorDeletionCategory,
     TenantCount,
+    TenantDeletionByOperator,
     TenantDeletionFailure,
+    TenantDeletionHeldPastDay,
+    TenantDeletionRecordHalt,
+    TenantDeletionResumption,
     TenantKeepLine,
 } from './tenant-deletion.types.js';
 
@@ -29,6 +40,31 @@ export type AdminTenantDeletionStatus = MomentsAsText<TenantDeletionStatus>;
 /** The last failure a deletion met (`TenantDeletionFailure`), its moment as ISO 8601 text. */
 export type AdminTenantDeletionFailure = MomentsAsText<TenantDeletionFailure>;
 
+/**
+ * What held a deletion past its day (`TenantDeletionHeldPastDay`), its moment
+ * as ISO 8601 text with its days in the installation's zone beside it.
+ */
+export type AdminTenantDeletionHeldPastDay = WithDays<
+    MomentsAsText<TenantDeletionHeldPastDay>,
+    'from'
+>;
+
+/**
+ * The operator's own deletion (`TenantDeletionByOperator`), the moment they
+ * confirmed it as ISO 8601 text with its days beside it. Who confirmed it is in
+ * the audit log alone.
+ */
+export type AdminTenantDeletionByOperator = WithDays<
+    MomentsAsText<TenantDeletionByOperator>,
+    'confirmedAt'
+>;
+
+/**
+ * A halted deletion resumed (`TenantDeletionResumption`), its moment as ISO
+ * 8601 text with its days beside it.
+ */
+export type AdminTenantDeletionResumption = WithDays<MomentsAsText<TenantDeletionResumption>, 'at'>;
+
 /** One store's part in a deletion. */
 export interface AdminTenantDeletionStore {
     store: string;
@@ -41,7 +77,7 @@ export interface AdminTenantDeletionStore {
     erasedAt: string | null;
 }
 
-/** A reminder of the deletion sent to the tenant's administrators (`SC-CANC-022`). */
+/** A reminder of the deletion sent to the tenant's administrators (`SC-CANC-038`). */
 export interface AdminTenantDeletionReminder {
     /** The lead time it answers, in days before the deletion day. */
     daysBefore: number;
@@ -65,7 +101,7 @@ export interface AdminTenantDeletionDownload {
     by: DeletionActorRole;
 }
 
-/** The record of a begun deletion, as the subscriber keeps it (`SC-PRIV-023`). */
+/** The record of a begun deletion, as the subscriber keeps it (`SC-PRIV-029`). */
 export interface AdminTenantDeletionRecord {
     /** ISO 8601: when the export was first offered — when the end was recorded (`SC-PRIV-024`). */
     exportOfferedFrom: string;
@@ -88,6 +124,12 @@ export interface AdminTenantDeletionRecord {
     /** How many times a run failed at it. */
     attempts: number;
     lastFailure: AdminTenantDeletionFailure | null;
+    /** Why and when the operator deleted the tenant with their own hand; `null` where the day did. */
+    byOperator: AdminTenantDeletionByOperator | null;
+    /** What held it on its day or after it, as first found; `null` where nothing did. */
+    heldPastDay: AdminTenantDeletionHeldPastDay | null;
+    /** Each time it was resumed after it had halted, the oldest first. */
+    resumptions: AdminTenantDeletionResumption[];
     /** The reminders of this end, the first recorded first. */
     reminders: AdminTenantDeletionReminder[];
     /** The downloads of the export offered for this end, the oldest first. */
@@ -106,4 +148,117 @@ export interface AdminTenantDeletion {
 export interface AdminSubscriberDeletions {
     /** Those still to begin first, then the begun ones, the most recently begun first. */
     deletions: AdminTenantDeletion[];
+}
+
+/** What the operator is shown of a tenant before deleting it with their own hand. */
+interface TenantDeletionPreviewed {
+    /** The tenant as the application names it; its name is what the operator types. */
+    tenant: Pick<AdminTenantDetail, 'id' | 'slug' | 'name'>;
+    /** The installation's day the end announced for the deletion; `null` where no end decides one. */
+    deletesOn: CalendarDay | null;
+    /** Whether that day has come, so that only what the platform holds is still the operator's to delete. */
+    dayHasCome: boolean;
+    /**
+     * What holds the deletion, or would on its day, in the order the run asks;
+     * a pilot or a suspension among them refuses the operator nothing.
+     */
+    heldBy: readonly TenantDeletionHeldBeforeBeginning[];
+    /**
+     * What a run first found to hold the deletion on its day or after it, and
+     * since when, as the record will carry it; `null` before the day and where
+     * no run has found a hold. It need not be what holds it now (`heldBy`).
+     */
+    heldPastDay: AdminTenantDeletionHeldPastDay | null;
+    /** ISO 8601: since when the tenant is offered its export; `null` where no end decides a deletion. */
+    exportOfferedFrom: string | null;
+    /** Whether a suspension kept the export from being taken at some moment since the end. */
+    exportBlockedBySuspension: boolean;
+    /** The downloads of the export offered for this end, the oldest first. */
+    downloads: AdminTenantDeletionDownload[];
+}
+
+/** A preview of a deletion the operator can confirm. */
+export interface AdminTenantDeletionPreviewAllowed extends TenantDeletionPreviewed {
+    refusal: null;
+    /** What the tenant has to keep for obligations of its own, as the record will carry it. */
+    keep: readonly TenantKeepLine[];
+    /** The kinds of reason that can be given now. */
+    categories: readonly OperatorDeletionCategory[];
+    /**
+     * The fingerprint of what is shown, which the confirmation names: what is
+     * begun is then what the operator confirmed (`SC-UI-017`).
+     */
+    digest: string;
+}
+
+/** A preview of a deletion the operator cannot begin, with why. */
+export interface AdminTenantDeletionPreviewRefused extends TenantDeletionPreviewed {
+    /** As the confirmation is refused with it: the code, its sentence and its values. */
+    refusal: PlatformErrorBody;
+}
+
+/** What the operator's own deletion of a tenant would do, or why it cannot be begun (`SC-ADM-020`). */
+export type AdminTenantDeletionPreview =
+    AdminTenantDeletionPreviewAllowed | AdminTenantDeletionPreviewRefused;
+
+/**
+ * A deletion the operator began: the tenant is closed from `startedAt` on, and
+ * the next run erases its data.
+ */
+export interface AdminTenantDeletionBegun {
+    tenantId: string;
+    /** The day the end had announced. */
+    deletesOn: CalendarDay;
+    /** ISO 8601. */
+    startedAt: string;
+}
+
+/** What the operator is shown of a halted deletion before resuming it, its halt as a run left it. */
+interface TenantDeletionHalted {
+    tenantId: string;
+    /** The day the end had announced. */
+    deletesOn: CalendarDay;
+    halt: TenantDeletionRecordHalt;
+    /** The store after whose erasing the record was found short. */
+    store: string | null;
+    /** ISO 8601: when a run halted it. */
+    haltedAt: string | null;
+}
+
+/** A halted deletion as it stands now. */
+interface TenantDeletionResumptionPreviewed extends WithDays<TenantDeletionHalted, 'haltedAt'> {
+    /**
+     * What the subscriber's commercial record is counted against: as it was
+     * before the first store erased, or as the operator accepted it last.
+     */
+    before: CommercialRecordCounts;
+    /** The commercial record as it is now, counted for this preview. */
+    now: CommercialRecordCounts;
+    /** The parts with fewer now than before; empty where it is whole again. */
+    lost: readonly (keyof CommercialRecordCounts)[];
+}
+
+/** A preview of a halted deletion the operator can resume. */
+export interface AdminTenantDeletionResumptionPreviewAllowed extends TenantDeletionResumptionPreviewed {
+    refusal: null;
+    /**
+     * The fingerprint of what is shown, which the confirmation names: a loss is
+     * then accepted only as the operator saw it.
+     */
+    digest: string;
+}
+
+/** A preview of a halted deletion the operator cannot resume, with why. */
+export interface AdminTenantDeletionResumptionPreviewRefused extends TenantDeletionResumptionPreviewed {
+    /** As the resumption is refused with it: the code, its sentence and its values. */
+    refusal: PlatformErrorBody;
+}
+
+/** What is missing of a halted deletion's commercial record, or why it cannot be resumed (`SC-PRIV-031`). */
+export type AdminTenantDeletionResumptionPreview =
+    AdminTenantDeletionResumptionPreviewAllowed | AdminTenantDeletionResumptionPreviewRefused;
+
+/** A halted deletion the operator resumed: the next run goes on with it. */
+export interface AdminTenantDeletionResumed extends AdminTenantDeletionResumption {
+    tenantId: string;
 }

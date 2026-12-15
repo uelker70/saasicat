@@ -71,6 +71,12 @@ Optional but strongly recommended integration for ops workflows.
         InstallationCommands,
         InstallationStatusCommand,
         InstallationMarkCommand,
+        // Where tenant billing keeps the ends and `adminResources` is on (see below):
+        TenantDeleteNowCliFlow,
+        TenantResumeDeletionCliFlow,
+        TenantsCommands,
+        TenantsDeleteNowCommand,
+        TenantsResumeDeletionCommand,
     ],
 })
 export class CliModule {}
@@ -111,6 +117,13 @@ its operation. Once a document exists the operation is fixed. See
 [mark the installation before the first deletion](wire-the-backend.md#mark-the-installation-before-the-first-deletion)
 and [a test installation](wire-the-backend.md#a-test-installation-marks-every-document-it-issues).
 
+The tenants commands take their services from the same tenant billing module:
+`TenantDeleteNowCliFlow` injects `TenantOperatorDeletionService` and, to find the tenant by its
+slug, `AdminResourcesService`; `TenantResumeDeletionCliFlow` injects `TenantDeletionResumeService`.
+Register them wherever tenants are deleted: a deletion that a run halted over the subscriber's
+commercial record goes on only through `tenants resume-deletion`, which no page offers. Both read
+across tenants inside the `RlsBypassPort` the admin module provides, as the invoice commands do.
+
 The admin module binds the same `secretSealer` as the application, under the same key:
 `admin mfa-setup` seals a SuperAdmin's secret here, and the application opens it when the code is
 checked. A CLI with a key of its own enrols secrets the application turns away. See
@@ -138,6 +151,8 @@ myapp subscribers join --from 10234 --into 10045 \
 myapp installation status                                    # whose database this is
 myapp installation mark prod                                 # once per environment
 myapp installation mark int --operation test                 # before its first document
+myapp tenants delete-now weber                               # what deleting it would do
+myapp tenants resume-deletion 3f2a9c1e-…                     # what a halted deletion misses
 ```
 
 The `maintenance` commands ask for no second factor: a deploy script has nobody to type one. They
@@ -180,6 +195,26 @@ records the operator and the reason. A join is not undone. Exit code 6 is a pair
 made on — the earlier subscriber still has a live tenant, either was joined already, a deletion of
 either's tenant is under way —, 1 every other refusal. See
 [Joining a returning customer's subscriber](wire-the-backend.md#joining-a-returning-customers-subscriber).
+
+`tenants delete-now` deletes a tenant whose subscription ended with the operator's own hand: before
+its deletion day for a legal reason, or after it where only the platform holds the deletion — a
+pilot, a suspension, or not knowing whether it is a pilot. Named by its slug, it shows what the
+deletion would do and the call that makes it: `--apply --preview <digest>` with the tenant's name as
+`--name`, the kind of reason as `--category` and the reason, naming nobody, as `--reason`. That call
+asks for the second factor and, against production, `--yes`, and is refused where anything the
+preview showed has changed since. `tenants resume-deletion` lets a deletion go on that a run halted
+because a store took part of the subscriber's commercial record. It is named by the tenant's id,
+which the run's log line gives, since the tenant's row may be gone by then; it shows each part
+before the first store erased and now, and `--apply --preview <digest>` resumes it, with
+`--accept-loss --reason "…"` where a part stays missing. Neither command writes without `--apply`,
+`-o json` prints the answer as it is, and a maintenance lock stops neither; it stops the run, which
+erases the stores once the lock ends. Exit code 6 is a deletion that cannot be begun or resumed now,
+or a preview that stands no longer, 4 the application not saying in time what the tenant keeps, 1
+every other refusal. See
+[Deleting a tenant with the operator's own hand](wire-the-backend.md#deleting-a-tenant-with-the-operators-own-hand).
+
+A refusal with a code and the status `503` — something the platform asked did not answer — ends
+every one of these commands with exit code 4.
 
 **Exit codes** are standardized (see `@saasicat/spec/cli-conventions.md`):
 `0=ok`, `1=user-error`, `2=identity`, `3=mfa`, `4=connectivity`, `5=permission`,

@@ -149,7 +149,7 @@ export interface ContractTarget {
     /** The version bound; `null` names the version the subscription is bound to now. */
     readonly planVersionId: string | null;
     /**
-     * The subscription ended, and the contract starts it again (`SC-CANC-034`):
+     * The subscription ended, and the contract starts it again (`SC-CANC-039`):
      * it records what the subscription grants once running on the version —
      * a pilot no more, without limits of the operator's own, and none of the
      * add-ons or the code of the subscription that ended, which a return does

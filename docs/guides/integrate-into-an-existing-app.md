@@ -43,7 +43,7 @@ due** through a `SubscriptionNoticePort` of its own, passed as `tenantBilling.no
 start is refused without it (`subscription-notices.requires-port`). Once a tenant's subscription has
 ended its users no longer sign in, so the reminders before its data is deleted, at the lead times
 `config/saas.yaml` names as `tenantBilling.endOfSubscription.reminderDaysBefore`, are how its
-administrators learn the day (`SC-CANC-022`). An application that already mails its tenants'
+administrators learn the day (`SC-CANC-038`). An application that already mails its tenants'
 administrators wraps that mailer: the port finds them, words the message, sends it and answers to
 whom and how; the platform keeps the record
 ([notices to a tenant's administrators](wire-the-backend.md#notices-to-a-tenants-administrators)).
@@ -217,7 +217,7 @@ None of `GET admin/tenants`, `GET admin/tenants/:slug`, the `suspend` and
 `reactivate` routes, `GET admin/users`, `GET admin/audit` and
 `GET admin/subscriptions` is mounted then, so yours start beside the platform's.
 The routes are yours, but the platform's access state is not: a `suspended` hold is
-what `TenantAccessService.enforce` refuses a tenant on (`SC-ADM-060`), and the reasons a
+what `TenantAccessService.enforce` refuses a tenant on (`SC-ADM-062`), and the reasons a
 tenant is held back — a suspension, an overdue invoice, an ended subscription
 (`SC-ADM-053`) — come with the tenant's detail. So let your own suspend, reactivate and
 tenant detail routes delegate to `AdminResourcesService.suspendTenant`,
@@ -235,7 +235,7 @@ hard cap 200) and MFA on the write routes. A suspension is kept by the platform
 answers `accessReasons` beside `access`: every reason the tenant is held back
 for, the oldest first, with an unpaid invoice named by its number where invoices
 are wired (`SC-ADM-053`), and an ended subscription with the day the tenant's data is deleted and
-every download of its export (`SC-CANC-033`); `TenantDetailPage` lists them under "Access".
+every download of its export (`SC-CANC-037`); `TenantDetailPage` lists them under "Access".
 Where the tenant's deletion stands is not part of the detail: the platform serves it at a route of
 its own, `GET admin/tenants/:slug/deletion`, mounted with the billing pages, so a detail page of
 your own reads it from there

@@ -308,7 +308,7 @@ test('a self-service list nobody named is refused too', () => {
     );
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 test('lead times nobody named are refused, and the field is named', () => {
     const yaml = VALID_YAML.replace(
         'endOfSubscription: { readOnlyDays: 30, reminderDaysBefore: [29, 10, 3] }',
@@ -327,7 +327,7 @@ test('lead times nobody named are refused, and the field is named', () => {
     );
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 test('a list of lead times that promises no reminder, or one twice, is refused', () => {
     for (const [list, said] of [
         ['[]', /reminderDaysBefore: must NOT have fewer than 1 items/],
@@ -351,7 +351,7 @@ test('a list of lead times that promises no reminder, or one twice, is refused',
     }
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 test('lead times in any order, the period shorter than some, are read as written', () => {
     const yaml = VALID_YAML.replace(
         'endOfSubscription: { readOnlyDays: 30, reminderDaysBefore: [29, 10, 3] }',

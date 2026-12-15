@@ -530,8 +530,7 @@ export interface EndNowInput {
 
 /**
  * What starting a subscription again after its end landed takes: the tenant
- * came back before its deletion day with a new subscription on the same row
- * (`SC-CANC-034`).
+ * came back with a new subscription on the same row (`SC-CANC-039`).
  */
 export interface StartAgainInput {
     readonly planId: string;
@@ -1908,10 +1907,12 @@ export interface SubscriptionUsagePort {
      * The subscriptions `subscriptionIds`, in whichever tenant, each with the
      * tenant it belongs to; an id that names none is left out. The platform
      * reads it inside the RLS bypass to find the subscription of each booking
-     * an add-on retirement reaches.
+     * an add-on retirement reaches, and whether a tenant due for deletion is a
+     * pilot, which it does not delete (`SC-PRIV-030`).
      *
-     * Optional, so a port written before it keeps working; retiring an add-on
-     * version over a port without it is refused at start-up.
+     * Optional, so a port written before it keeps working; over a port without
+     * it, an installation that serves tenants is refused at start-up, and so is
+     * one that retires add-on versions.
      */
     listByIds?(subscriptionIds: readonly string[]): Promise<TenantSubscriptionUsage[]>;
     /**

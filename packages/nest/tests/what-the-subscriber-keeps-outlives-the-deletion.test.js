@@ -162,6 +162,10 @@ describe("the subscriber's commercial record", () => {
         assert.equal(run.said.error.length, 1, run.said.error.join('\n'));
         assert.match(run.said.error[0], /\bdata\b/);
         assert.match(run.said.error[0], /\binvoices\b/);
+        assert.ok(
+            run.said.error[0].includes('`<app> tenants resume-deletion t1`'),
+            run.said.error[0],
+        );
         assert.deepEqual(
             (await run.holds.listOpen('t1')).map((hold) => hold.kind).sort(),
             ['deleting', 'ended'],

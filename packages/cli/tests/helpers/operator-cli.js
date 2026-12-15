@@ -34,6 +34,14 @@ export function recordingContext() {
     };
 }
 
+/** A step of the context that refuses, as a wrong code or a declined confirmation does. */
+export function refusing(ctx, step) {
+    return async () => {
+        ctx.asked.push(`${step} refused`);
+        throw new CliError('REFUSED', `${step} refused`, 1);
+    };
+}
+
 /** The CliError `fn` threw. */
 export async function cliErrorOf(fn) {
     try {
@@ -47,16 +55,26 @@ export async function cliErrorOf(fn) {
 
 /** What `command.run` wrote to stdout, given `flags` and the positional `args`. */
 export async function printed(command, flags = {}, args = []) {
+    const { stdout, error } = await outcomeOf(command, flags, args);
+    if (error) throw error;
+    return stdout;
+}
+
+/** What `command.run` wrote to stdout and what it threw, null where it threw nothing. */
+export async function outcomeOf(command, flags = {}, args = []) {
     const chunks = [];
     const write = process.stdout.write;
     process.stdout.write = (chunk) => {
         chunks.push(String(chunk));
         return true;
     };
+    let error = null;
     try {
         await command.run(args, flags);
+    } catch (thrown) {
+        error = thrown;
     } finally {
         process.stdout.write = write;
     }
-    return chunks.join('');
+    return { stdout: chunks.join(''), error };
 }

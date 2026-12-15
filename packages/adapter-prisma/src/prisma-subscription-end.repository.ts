@@ -11,6 +11,7 @@ import {
     type SubscriptionEnd,
     type SubscriptionEndAnnouncement,
     type SubscriptionEndPort,
+    type TenantDeletionHeldPastDay,
     type TenantExportDownload,
     type TransactionContext,
     toSubscriptionEnd,
@@ -50,6 +51,8 @@ const COLUMNS = {
     recordedAt: true,
     recordedBy: true,
     liftedAt: true,
+    deletionHeldFrom: true,
+    deletionHeldBy: true,
 } as const;
 
 /** The columns an announcement read asks for, named for the same reason. */
@@ -192,6 +195,19 @@ export class PrismaSubscriptionEndRepository implements SubscriptionEndPort {
         };
         if (tx) return liftIn(this.dbOf(tx));
         return this.prisma.$transaction((own) => liftIn(this.dbOf(own)));
+    }
+
+    /** One conditional `UPDATE`: of two that found a hold at once, the second finds one recorded. */
+    async recordDeletionHeld(
+        endId: string,
+        held: TenantDeletionHeldPastDay,
+        tx?: TransactionContext,
+    ): Promise<boolean> {
+        const { count } = await this.dbOf(tx).subscriptionEnd.updateMany({
+            where: { id: endId, deletionHeldFrom: null, liftedAt: null },
+            data: { deletionHeldFrom: held.from, deletionHeldBy: [...held.by] },
+        });
+        return count === 1;
     }
 
     /** A plain insert: no key refuses a second download of one subscription. */

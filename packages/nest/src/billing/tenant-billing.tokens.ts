@@ -218,7 +218,7 @@ export const TENANT_DELETION_TRANSACTION_RUNNER_TOKEN = Symbol.for(
 /**
  * Starts a tenant's subscription again, writes its contract and lifts its end
  * in one transaction, which locks the end's reason first
- * (`TransactionRunner`, `SC-CANC-034`). The deletion's runner: a deletion
+ * (`TransactionRunner`, `SC-CANC-039`). The deletion's runner: a deletion
  * locks the same reason.
  */
 export const SUBSCRIPTION_RETURN_TRANSACTION_RUNNER_TOKEN = Symbol.for(

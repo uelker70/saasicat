@@ -1207,6 +1207,111 @@ paths:
                 '404':
                     description: No tenant with this slug (`TENANT_NOT_FOUND`)
 
+        post:
+            tags: [tenants]
+            summary: Delete the tenant now, by the operator's own hand
+            description: >-
+                Begins the deletion the preview showed: before its day for a
+                legal reason, and on its day or later where only the platform
+                holds it, as a pilot or a suspended tenant. From then on nobody
+                acts in the tenant, and the next run erases its data; it cannot
+                be taken back. While the application is locked for maintenance
+                the deletion begins as well, and its data is erased once the
+                lock is gone. The record keeps the kind of reason, its text and
+                the moment, never who it was; the audit log records the operator
+                (`TENANT_DELETION_BROUGHT_FORWARD` before the day,
+                `TENANT_DELETION_RELEASED` on it or later). The manifest
+                announces it as `deletions.deleteNow`.
+            x-mfa-required: true
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/AdminTenantDeletionConfirmation' }
+            responses:
+                '200':
+                    description: The deletion began
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/AdminTenantDeletionBegun' }
+                '400':
+                    description: >-
+                        A body that is not JSON, or is no object where the
+                        server takes none. What the object holds is judged by
+                        the deletion, with `409` and `422`.
+                '401':
+                    description: >-
+                        The second factor is missing (`MFA_REQUIRED`), does not
+                        hold (`MFA_FAILED`) or was never set up
+                        (`MFA_NOT_SET_UP`)
+                '404':
+                    description: No tenant with this slug (`TENANT_NOT_FOUND`)
+                '409':
+                    description: >-
+                        The tenant cannot be deleted by hand, as the preview's
+                        `refusal` says: its deletion has begun
+                        (`TENANT_DELETION_BEGUN`), no end of its subscription
+                        is recorded (`TENANT_DELETION_NO_END`), the database
+                        carries no mark or another installation's
+                        (`TENANT_DELETION_INSTALLATION_UNMARKED`,
+                        `TENANT_DELETION_INSTALLATION_DIFFERS`), it has no
+                        subscriber to keep the record with
+                        (`TENANT_DELETION_NO_SUBSCRIBER`), a contract of it runs
+                        past the end (`TENANT_DELETION_CONTRACT_STILL_RUNNING`),
+                        or its day has come and nothing holds it, so the next
+                        run takes it (`TENANT_DELETION_LEFT_TO_THE_RUN`). And
+                        where `previewDigest` is not the digest of what stands
+                        now, the refusal carries the preview that does as
+                        `preview` (`TENANT_DELETION_PREVIEW_CHANGED`). Nothing
+                        is written.
+                '422':
+                    description: >-
+                        The name typed is not the tenant's
+                        (`TENANT_DELETION_NAME_NOT_MATCHING`), the kind of
+                        reason is none of the preview's `categories`
+                        (`TENANT_DELETION_CATEGORY_NOT_KNOWN`) or is that the
+                        deletion was due before its day
+                        (`TENANT_DELETION_CATEGORY_NOT_DUE_YET`), or the reason
+                        is missing (`TENANT_DELETION_REASON_REQUIRED`), too long
+                        (`TENANT_DELETION_REASON_TOO_LONG`) or holds a character
+                        the database does not keep
+                        (`TENANT_DELETION_REASON_INVALID_CHARACTER`). Nothing is
+                        written.
+                '503':
+                    description: >-
+                        The application did not say what the tenant has to keep
+                        for obligations of its own
+                        (`TENANT_DELETION_KEEP_NOT_ANSWERED`), which the record
+                        carries. Nothing is written; try again.
+
+    /tenants/{slug}/deletion/preview:
+        parameters:
+            - $ref: '#/components/parameters/TenantSlug'
+        post:
+            tags: [tenants]
+            summary: What deleting the tenant now would do, or why the operator cannot
+            description: >-
+                What the confirmation is made against: the tenant and the name
+                to type, its day, what holds it, its export and what it has to
+                keep, with the kinds of reason that can be given and the digest
+                the confirmation names. Where the operator cannot delete it, the
+                answer says why as `refusal`, worded and coded as the
+                confirmation would be refused. Takes no body and writes nothing.
+                Served beside the deletion (`deletions.deleteNow`).
+            responses:
+                '200':
+                    description: The preview, or why there is nothing to confirm
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/AdminTenantDeletionPreview' }
+                '404':
+                    description: No tenant with this slug (`TENANT_NOT_FOUND`)
+                '503':
+                    description: >-
+                        The application did not say what the tenant has to keep
+                        for obligations of its own
+                        (`TENANT_DELETION_KEEP_NOT_ANSWERED`); try again.
+
     /subscribers/{id}/history:
         parameters:
             - $ref: '#/components/parameters/SubscriberId'
@@ -4005,7 +4110,7 @@ components:
         TenantAccessState:
             type: string
             enum: [open, read-only, suspended, deleting]
-            description: "What the tenant's users may do (SC-ADM-060): the strictest of the open reasons the platform keeps"
+            description: "What the tenant's users may do (SC-ADM-062): the strictest of the open reasons the platform keeps"
 
         AdminTenantStateResult:
             type: object
@@ -4195,7 +4300,20 @@ components:
                 - type: object
                   required: [reason]
                   properties:
-                      reason: { type: string, enum: [no-subscriber, contract-runs-past-end] }
+                      reason:
+                          type: string
+                          enum:
+                              [
+                                  no-subscriber,
+                                  contract-runs-past-end,
+                                  pilot,
+                                  suspended,
+                                  pilot-unknown,
+                              ]
+                          description: >-
+                              `pilot` and `suspended` are the platform's own
+                              holds, as is `pilot-unknown`: whether the
+                              subscription is a pilot cannot be told.
                 - type: object
                   required: [reason, store, lost]
                   properties:
@@ -4267,6 +4385,87 @@ components:
                       deletesOn: { type: string, format: date }
                       closedAt: { type: string, format: date-time }
 
+        DaysAround:
+            type: object
+            description: >-
+                The days of a moment in the installation's zone. They differ
+                only where the moment is the midnight between them.
+            required: [until, from]
+            properties:
+                until:
+                    type: string
+                    format: date
+                    description: The last day of what ends at the moment.
+                from:
+                    type: string
+                    format: date
+                    description: The first day of what begins at the moment.
+
+        OperatorDeletionCategory:
+            type: string
+            description: >-
+                The kind of reason an operator deletes a tenant for. `due`, that
+                the deletion was due and only the platform held it, can be given
+                from the day on.
+            enum: [abuse, authority-order, tenant-request, other-legal, due]
+
+        AdminTenantDeletionDownload:
+            type: object
+            description: A download of the tenant's full export, taken in the read-only period.
+            required: [at, size, by]
+            properties:
+                at: { type: string, format: date-time }
+                size: { type: integer, minimum: 0, description: In bytes. }
+                by:
+                    type: string
+                    enum: [tenant-admin, operator, run]
+                    description: The role of whoever took it.
+
+        AdminTenantDeletionByOperator:
+            type: object
+            description: >-
+                Why and when the operator deleted the tenant. Who it was is in
+                the audit log alone.
+            required: [category, reason, confirmedAt, confirmedDays]
+            properties:
+                category: { $ref: '#/components/schemas/OperatorDeletionCategory' }
+                reason: { type: string, description: As the operator wrote it. }
+                confirmedAt: { type: string, format: date-time }
+                confirmedDays: { $ref: '#/components/schemas/DaysAround' }
+
+        AdminTenantDeletionHeldPastDay:
+            type: object
+            description: >-
+                What the platform held a deletion for on its day or after it, as
+                a run first found it, or the operator where no run had.
+            required: [from, fromDays, by]
+            properties:
+                from: { type: string, format: date-time }
+                fromDays: { $ref: '#/components/schemas/DaysAround' }
+                by:
+                    type: array
+                    minItems: 1
+                    items: { type: string, enum: [pilot, suspended] }
+
+        AdminTenantDeletionResumption:
+            type: object
+            description: The operator's word after a halt, on which the deletion went on.
+            required: [at, atDays, lossAccepted]
+            properties:
+                at: { type: string, format: date-time }
+                atDays: { $ref: '#/components/schemas/DaysAround' }
+                lossAccepted:
+                    description: >-
+                        The loss they accepted with it; null where the
+                        commercial record was whole again.
+                    oneOf:
+                        - type: object
+                          required: [reason, counts]
+                          properties:
+                              reason: { type: string, description: As the operator wrote it. }
+                              counts: { $ref: '#/components/schemas/CommercialRecordCounts' }
+                        - type: 'null'
+
         AdminTenantDeletionRecord:
             type: object
             description: >-
@@ -4285,6 +4484,9 @@ components:
                     closedAt,
                     attempts,
                     lastFailure,
+                    byOperator,
+                    heldPastDay,
+                    resumptions,
                     reminders,
                     downloads,
                 ]
@@ -4344,6 +4546,24 @@ components:
                     oneOf:
                         - $ref: '#/components/schemas/AdminTenantDeletionFailure'
                         - type: 'null'
+                byOperator:
+                    description: >-
+                        The operator's own deletion, where they began it; null
+                        where a run did on its day.
+                    oneOf:
+                        - $ref: '#/components/schemas/AdminTenantDeletionByOperator'
+                        - type: 'null'
+                heldPastDay:
+                    description: >-
+                        What held it on its day or after it, as first found;
+                        null where nothing did.
+                    oneOf:
+                        - $ref: '#/components/schemas/AdminTenantDeletionHeldPastDay'
+                        - type: 'null'
+                resumptions:
+                    type: array
+                    description: Each time it was resumed after it had halted, the oldest first.
+                    items: { $ref: '#/components/schemas/AdminTenantDeletionResumption' }
                 reminders:
                     type: array
                     description: The reminders of the deletion sent to the tenant's administrators, the first recorded first.
@@ -4366,16 +4586,7 @@ components:
                 downloads:
                     type: array
                     description: The downloads of the export offered for this end, the oldest first.
-                    items:
-                        type: object
-                        required: [at, size, by]
-                        properties:
-                            at: { type: string, format: date-time }
-                            size: { type: integer, minimum: 0, description: In bytes. }
-                            by:
-                                type: string
-                                enum: [tenant-admin, operator, run]
-                                description: The role of whoever took it.
+                    items: { $ref: '#/components/schemas/AdminTenantDeletionDownload' }
 
         AdminTenantDeletion:
             type: object
@@ -4389,6 +4600,141 @@ components:
                     oneOf:
                         - $ref: '#/components/schemas/AdminTenantDeletionRecord'
                         - type: 'null'
+
+        AdminTenantDeletionPreview:
+            type: object
+            description: >-
+                What deleting the tenant now would do. `keep`, `categories` and
+                `digest` are there exactly where it can be confirmed, so where
+                `refusal` is null.
+            required:
+                [
+                    tenant,
+                    deletesOn,
+                    dayHasCome,
+                    heldBy,
+                    heldPastDay,
+                    exportOfferedFrom,
+                    exportBlockedBySuspension,
+                    downloads,
+                    refusal,
+                ]
+            properties:
+                tenant:
+                    type: object
+                    required: [id, slug, name]
+                    properties:
+                        id: { type: string }
+                        slug: { type: string }
+                        name: { type: string, description: What the operator types to confirm. }
+                deletesOn:
+                    type: string
+                    format: date
+                    nullable: true
+                    description: >-
+                        The installation's day the end announced for the
+                        deletion; null where no end decides one.
+                dayHasCome:
+                    type: boolean
+                    description: >-
+                        Whether that day has come, so that only what the
+                        platform holds is still the operator's to delete.
+                heldBy:
+                    type: array
+                    description: >-
+                        What holds the deletion, or would on its day. A pilot or
+                        a suspension among them refuses the operator nothing.
+                    items: { $ref: '#/components/schemas/AdminTenantDeletionHaltReason' }
+                heldPastDay:
+                    description: >-
+                        What a run first found to hold it on its day or after
+                        it, as the record will carry it; null where none has. It
+                        need not be what holds it now.
+                    oneOf:
+                        - $ref: '#/components/schemas/AdminTenantDeletionHeldPastDay'
+                        - type: 'null'
+                exportOfferedFrom:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    description: Since when the tenant is offered its export; null where no end decides a deletion.
+                exportBlockedBySuspension:
+                    type: boolean
+                    description: Whether a suspension kept the export from being taken at some moment since the end.
+                downloads:
+                    type: array
+                    description: The downloads of the export offered for this end, the oldest first.
+                    items: { $ref: '#/components/schemas/AdminTenantDeletionDownload' }
+                refusal:
+                    description: Why the operator cannot delete it, as the confirmation would be refused; null where they can.
+                    oneOf:
+                        - type: object
+                          required: [code, message]
+                          properties:
+                              code: { type: string }
+                              message: { type: string }
+                              params: { type: object, additionalProperties: true }
+                              dayParams:
+                                  type: array
+                                  description: The names in `params` whose values are days of the installation.
+                                  items: { type: string }
+                        - type: 'null'
+                keep:
+                    type: array
+                    description: What the tenant has to keep for obligations of its own, as the record will carry it.
+                    items: { $ref: '#/components/schemas/TenantKeepLine' }
+                categories:
+                    type: array
+                    description: The kinds of reason that can be given now.
+                    items: { $ref: '#/components/schemas/OperatorDeletionCategory' }
+                digest:
+                    type: string
+                    pattern: '^[0-9a-f]{64}$'
+                    description: The fingerprint of what is shown, which the confirmation names as `previewDigest`.
+            oneOf:
+                - required: [keep, categories, digest]
+                  properties:
+                      refusal: { type: 'null' }
+                - properties:
+                      refusal: { type: object }
+                      keep: false
+                      categories: false
+                      digest: false
+
+        AdminTenantDeletionConfirmation:
+            type: object
+            description: What the operator confirms the deletion of a tenant with.
+            required: [previewDigest, typedName, category, reason]
+            properties:
+                previewDigest:
+                    type: string
+                    description: The `digest` of the preview the operator looked at.
+                typedName:
+                    type: string
+                    description: The tenant's name as the operator typed it.
+                category: { $ref: '#/components/schemas/OperatorDeletionCategory' }
+                reason:
+                    type: string
+                    minLength: 1
+                    maxLength: 500
+                    description: >-
+                        The reason in the operator's words, kept in the record
+                        as written. The record outlives the tenant and names no
+                        person, so whoever asks for it asks to name none.
+
+        AdminTenantDeletionBegun:
+            type: object
+            description: >-
+                A deletion the operator began: the tenant is closed from
+                `startedAt` on, and the next run erases its data.
+            required: [tenantId, deletesOn, startedAt]
+            properties:
+                tenantId: { type: string }
+                deletesOn:
+                    type: string
+                    format: date
+                    description: The day the end had announced.
+                startedAt: { type: string, format: date-time }
 
         AdminSubscriberDeletions:
             type: object

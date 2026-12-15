@@ -11,6 +11,12 @@ import type { TenantKeepLine, TenantKeepReportPort } from '@saasicat/core';
  * count: 42, labels: { en: 'Receipts', de: 'Belege' } }` — and the platform
  * shows them in the banner of the read-only period, hands them to every
  * reminder and keeps them in the deletion record.
+ *
+ * The operator's own deletion of a tenant asks it as well, in the preview and
+ * again as it is confirmed, and waits ten seconds for the answer
+ * (`KEEP_REPORT_READ_TIMEOUT_MS`): the record of the deletion carries the
+ * lines, so where none come in time the operator cannot delete the tenant by
+ * hand. Count, rather than read the records themselves.
  */
 @Injectable()
 export class NotesKeepReport implements TenantKeepReportPort {

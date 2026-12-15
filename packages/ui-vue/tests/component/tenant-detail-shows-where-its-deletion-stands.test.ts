@@ -72,6 +72,9 @@ const RECORD: AdminTenantDeletionRecord = {
     closedAt: null,
     attempts: 0,
     lastFailure: null,
+    byOperator: null,
+    heldPastDay: null,
+    resumptions: [],
     reminders: [],
     downloads: [],
 };
@@ -190,7 +193,7 @@ async function mountPage({
     return { wrapper, asked, section };
 }
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 // @requirement SC-PRIV-021 — A tenant is deleted only in the database its installation marked as its own
 describe("the tenant detail shows where the tenant's deletion stands", () => {
     test.each([

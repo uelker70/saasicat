@@ -63,6 +63,7 @@ describe("a tenant's users read why it is held back", () => {
                     readOnlyUntil: null,
                     deletesOn: null,
                     deletionDue: null,
+                    deletionHeld: null,
                 },
                 {
                     kind: 'suspended',
@@ -71,6 +72,7 @@ describe("a tenant's users read why it is held back", () => {
                     readOnlyUntil: null,
                     deletesOn: null,
                     deletionDue: null,
+                    deletionHeld: null,
                 },
             ],
             holdsBillingPermission: false,

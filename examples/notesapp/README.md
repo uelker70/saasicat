@@ -26,7 +26,7 @@ What it demonstrates:
 | 402 quota responses                          | `LimitExceededFilter` as `APP_FILTER` in `app.module.ts`                                                                                                                    |
 | Auth ordering (global guard!)                | [`src/auth/demo-auth.guard.ts`](src/auth/demo-auth.guard.ts) + `DemoAuthModule`                                                                                             |
 | Contracts and invoices                       | `tenantBilling.contractFreeze` and `chargeJournal` in [`src/saasicat.config.ts`](src/saasicat.config.ts), `invoicing` and `terms` in [`config/saas.yaml`](config/saas.yaml) |
-| Operator command line                        | [`src/cli`](src/cli) — `installation status`, `installation mark`, `doctor`                                                                                                 |
+| Operator command line                        | [`src/cli`](src/cli) — `installation status`, `installation mark`, `tenants delete-now`, `tenants resume-deletion`, `doctor`                                                |
 | DB-free platform test                        | [`tests/notesapp-smoke.test.mjs`](tests/notesapp-smoke.test.mjs)                                                                                                            |
 
 > **Demo auth:** the app identifies callers from an `x-demo-tenant` header —
@@ -170,7 +170,7 @@ the platform keeps. What a real application replaces:
 A tenant's data is deleted only from a database marked as the installation of
 the environment the process runs in (`SAASICAT_INSTALLATION`), and nothing
 marks it on its own. The notes app's command line, [`src/cli`](src/cli), does
-that and nothing else: it registers the platform's `installation` and `doctor`
+that: it registers the platform's `installation`, `tenants` and `doctor`
 commands, and starts the platform from the application's own options
 ([`src/saasicat.config.ts`](src/saasicat.config.ts)) and environment, so it
 marks the database the application serves. The `bin` entry in `package.json`
@@ -208,6 +208,13 @@ pnpm run cli doctor --as admin@notesapp.example
   [a test installation](../../docs/guides/wire-the-backend.md#a-test-installation-marks-every-document-it-issues).
 - `doctor` runs the platform's checks as a SuperAdmin, the installation's mark
   among them.
+- `tenants delete-now <slug>` deletes a tenant whose subscription has ended
+  before its deletion day, or after it where only the platform holds the
+  deletion — a pilot or a suspended tenant —, and
+  `tenants resume-deletion <tenant-id>` lets a deletion go on that a run halted
+  because a store took part of the commercial record. Both only show what they
+  would do, and print the call that does it; that one asks for the one-time
+  code.
 
 `NOTESAPP_SKIP_MFA=1` skips the one-time code unless `NOTESAPP_ENV=production`,
 for a scripted demo; an installation that holds real data does not set it.

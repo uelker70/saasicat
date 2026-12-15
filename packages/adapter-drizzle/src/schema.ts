@@ -704,6 +704,8 @@ export const subscriptionEnds = pgTable('subscription_ends', {
     recordedAt: ts('recordedAt').notNull(),
     recordedBy: text('recordedBy').notNull(),
     liftedAt: ts('liftedAt'),
+    deletionHeldFrom: ts('deletionHeldFrom'),
+    deletionHeldBy: text('deletionHeldBy').array().default([]),
     createdAt: writtenAt('createdAt'),
 });
 
@@ -738,9 +740,10 @@ export const tenantExportDownloads = pgTable('tenant_export_downloads', {
 });
 
 // The record of each tenant's deletion, kept with its subscriber: one per
-// tenant, a row per store of the application's, and a row per category counted
-// or kept. The DDL authority, the unique keys a second deletion of one tenant
-// and a second count of one category collide with, are
+// tenant, a row per store of the application's, a row per category counted or
+// kept, and a row per time the operator resumed it. The DDL authority, the
+// unique keys a second deletion of one tenant and a second count of one
+// category collide with, are
 // `subscriber_tenant_deletions_tenantId_key` and
 // `subscriber_tenant_deletion_counts_deletionId_kind_store_cat_key`.
 export const subscriberTenantDeletions = pgTable('subscriber_tenant_deletions', {
@@ -752,6 +755,11 @@ export const subscriberTenantDeletions = pgTable('subscriber_tenant_deletions', 
     deletesOn: day('deletesOn').notNull(),
     exportOfferedFrom: ts('exportOfferedFrom').notNull(),
     exportBlockedBySuspension: boolean('exportBlockedBySuspension').notNull(),
+    heldFrom: ts('heldFrom'),
+    heldBy: text('heldBy').array().default([]),
+    operatorCategory: text('operatorCategory'),
+    operatorReason: text('operatorReason'),
+    operatorConfirmedAt: ts('operatorConfirmedAt'),
     commercialBefore: jsonb('commercialBefore'),
     commercialAfter: jsonb('commercialAfter'),
     startedAt: ts('startedAt').notNull(),
@@ -800,6 +808,18 @@ export const subscriberTenantDeletionCounts = pgTable('subscriber_tenant_deletio
     count: integer('count').notNull(),
     labels: jsonb('labels'),
 });
+
+export const subscriberTenantDeletionResumptions = pgTable(
+    'subscriber_tenant_deletion_resumptions',
+    {
+        id: text('id').primaryKey(),
+        deletionId: text('deletionId').notNull(),
+        position: integer('position').notNull(),
+        resumedAt: ts('resumedAt').notNull(),
+        lossAcceptedReason: text('lossAcceptedReason'),
+        commercialAccepted: jsonb('commercialAccepted'),
+    },
+);
 
 // The invoices issued from the charge journal. The DDL authority, the unique
 // keys a second issue of the same charges and a second draw of one number

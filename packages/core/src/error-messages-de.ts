@@ -617,11 +617,50 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
     TENANT_RETURN_PAYMENT_METHOD_REQUIRED:
         'Bitte hinterlegen Sie zuerst ein Zahlungsmittel; danach können Sie wieder abonnieren.',
     TENANT_RETURN_DELETION_DAY_CHANGED:
-        'Diese Seite zeigte einen anderen Löschtag als den, der jetzt gilt, den {deletesOn}. Bitte laden Sie sie neu und sehen Sie noch einmal nach, bevor Sie abonnieren.',
+        'Was diese Seite zur Löschung dieses Kontos zeigte, gilt nicht mehr. Bitte laden Sie sie neu und sehen Sie noch einmal nach, bevor Sie abonnieren.',
     TENANT_RETURN_CONTRACT_STILL_RUNNING:
         'Für dieses Konto läuft trotz des beendeten Abonnements noch ein Vertrag; deshalb lässt sich hier noch kein neues Abonnement abschließen. Bitte wenden Sie sich an Ihren Anbieter, der diesen Vertrag beenden kann.',
     TENANT_RETURN_NOT_FOR_OPERATOR:
         'Ein neues Abonnement für dieses Konto kann nur ein Administrator des Kontos abschließen, nicht der Anbieter, der als das Konto handelt.',
+    // ── the operator's deletion of a tenant ──
+    TENANT_DELETION_NO_END:
+        'Für diesen Mandanten ist kein Ende seines Abonnements erfasst, also ist auch kein Löschtag angekündigt. Zuerst muss sein Abonnement enden; ein eingetretenes Ende wird innerhalb einer Viertelstunde erfasst.',
+    TENANT_DELETION_INSTALLATION_UNMARKED:
+        'Diese Datenbank ist nicht als eigene Installation markiert, und bis dahin wird in ihr kein Mandant gelöscht. Bitte markieren Sie sie zuerst auf der Kommandozeile als {expected}.',
+    TENANT_DELETION_INSTALLATION_DIFFERS:
+        'Diese Datenbank ist als Installation {marked} markiert, nicht als {expected}, und in ihr wird kein Mandant gelöscht. Bitte klären Sie zuerst, welche der beiden Angaben stimmt.',
+    TENANT_DELETION_NO_SUBSCRIBER:
+        'Dieser Mandant hat keinen Vertragspartner, bei dem das Protokoll der Löschung bleiben könnte. Bitte ordnen Sie ihn zuerst einem zu.',
+    TENANT_DELETION_CONTRACT_STILL_RUNNING:
+        'Der Vertrag {contractId} dieses Mandanten läuft über das Ende seines Abonnements hinaus. Bitte beenden Sie zuerst diesen Vertrag.',
+    TENANT_DELETION_LEFT_TO_THE_RUN:
+        'Der Löschtag, der {deletesOn}, ist gekommen, und nichts hält die Löschung auf: Der nächste Lauf löscht diesen Mandanten, hier ist nichts mehr zu tun.',
+    TENANT_DELETION_PREVIEW_CHANGED:
+        'Was zu dieser Löschung angezeigt wurde, hat sich seitdem geändert. Bitte sehen Sie es noch einmal an, bevor Sie bestätigen.',
+    TENANT_DELETION_KEEP_NOT_ANSWERED:
+        'Die Anwendung hat nicht mitgeteilt, was dieser Mandant selbst aufbewahren muss; das Protokoll einer Löschung hält es fest. Es wurde nichts begonnen. Bitte versuchen Sie es später erneut.',
+    TENANT_DELETION_NAME_NOT_MATCHING:
+        'Die Eingabe ist nicht der Name dieses Mandanten, {name}. Bitte geben Sie ihn genau so ein, auch mit seiner Groß- und Kleinschreibung.',
+    TENANT_DELETION_CATEGORY_NOT_KNOWN: 'Bitte wählen Sie die Art des Grundes: {categories}.',
+    TENANT_DELETION_CATEGORY_NOT_DUE_YET:
+        'Diese Löschung ist nicht vor dem {deletesOn} fällig. Bitte wählen Sie bis dahin den rechtlichen Grund, aus dem gelöscht wird.',
+    TENANT_DELETION_REASON_REQUIRED:
+        'Einen Mandanten von Hand zu löschen braucht einen schriftlichen Grund.',
+    TENANT_DELETION_REASON_TOO_LONG: 'Der Grund darf höchstens {max} Zeichen lang sein.',
+    TENANT_DELETION_REASON_INVALID_CHARACTER:
+        'Der Grund enthält ein Zeichen, das sich nicht speichern lässt (NUL). Bitte entfernen Sie es oder geben Sie den Grund neu ein.',
+    TENANT_DELETION_NOT_FOUND:
+        'Für einen Mandanten mit der Id {tenantId} hat keine Löschung begonnen. Erwartet wird die Id des Mandanten, nicht sein Slug; das Server-Log und das Protokoll der Löschung beim Vertragspartner nennen sie.',
+    TENANT_DELETION_CLOSED:
+        'Die Löschung dieses Mandanten wurde am {closedOn} abgeschlossen. Es gibt nichts mehr wieder aufzunehmen.',
+    TENANT_DELETION_NOT_HALTED:
+        'Die Löschung dieses Mandanten ist nicht wegen eines unvollständigen kaufmännischen Datensatzes angehalten, es gibt also nichts wieder aufzunehmen: Ein Lauf setzt sie von selbst fort, sobald nichts anderes sie aufhält.',
+    TENANT_DELETION_RECORD_STILL_SHORT:
+        'Im kaufmännischen Datensatz des Vertragspartners fehlen noch Teile: {lost}. Bitte spielen Sie sie zuerst zurück, oder nehmen Sie den Verlust mit einem schriftlichen Grund an.',
+    TENANT_DELETION_NO_LOSS_TO_ACCEPT:
+        'Im kaufmännischen Datensatz des Vertragspartners fehlt nichts mehr; es gibt also keinen Verlust anzunehmen und keinen Grund festzuhalten. Bitte nehmen Sie die Löschung ohne beides wieder auf.',
+    TENANT_DELETION_LOSS_REASON_REQUIRED:
+        'Einen Verlust anzunehmen braucht einen schriftlichen Grund; das Protokoll der Löschung hält ihn fest.',
     // ── installation ──
     INSTALLATION_IDENTIFIER_NOT_THIS_ENVIRONMENTS:
         'Die Kennung {given} ist nicht die dieser Umgebung ({environment}); eine Datenbank wird nur als Installation der Umgebung markiert, die sie markiert.',

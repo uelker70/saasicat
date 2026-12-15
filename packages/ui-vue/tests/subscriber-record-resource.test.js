@@ -186,7 +186,7 @@ describe('subscribersResource.contract', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('subscribersResource.deletions', () => {
     test("asks for the deletions of the subscriber's tenants by its id, escaped", async () => {
         const deletions = [

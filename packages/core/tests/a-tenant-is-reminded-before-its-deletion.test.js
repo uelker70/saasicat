@@ -26,7 +26,7 @@ const dueOn = (today, { told = [], leads = LEAD_TIMES, deletesOn = DELETES_ON } 
         today,
     });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('the reminder due before a deletion', () => {
     test('is none the day before the largest lead time is due', () => {
         assert.equal(dueOn('2026-11-30'), null);
@@ -123,7 +123,7 @@ describe('the reminder due before a deletion', () => {
     });
 });
 
-// @requirement SC-CANC-022 — A tenant is reminded before its data is deleted
+// @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
 describe('the day a reminder is decided on', () => {
     // The 10-day lead time is due on 20 December, in the installation's days.
     const tenDayLeadAt = (at, timeZone) => dueOn(dayInZone(new Date(at), timeZone), { told: [29] });

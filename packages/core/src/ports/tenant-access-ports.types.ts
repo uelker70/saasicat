@@ -1,4 +1,4 @@
-// Where the reasons a tenant is held back are kept (`SC-ADM-060`).
+// Where the reasons a tenant is held back are kept (`SC-ADM-062`).
 
 import type {
     NewTenantAccessHold,
@@ -71,7 +71,7 @@ export interface TenantAccessHoldPort {
      * Writes `recordedBy` and `liftedBy` of each reason named, as given, in the
      * caller's transaction where one is given; changes nothing else. What a
      * deletion leaves of a tenant's reasons names roles, not persons
-     * (`SC-PRIV-023`).
+     * (`SC-PRIV-029`).
      */
     replaceActors(
         replacements: readonly {
@@ -85,7 +85,7 @@ export interface TenantAccessHoldPort {
      * Empties the `note` of every reason of `tenantId`, lifted ones included,
      * in the caller's transaction where one is given; changes nothing else.
      * A note is free text and may name anybody, so what a deletion leaves of
-     * a tenant's reasons keeps none (`SC-PRIV-023`).
+     * a tenant's reasons keeps none (`SC-PRIV-029`).
      */
     forgetNotes(tenantId: string, tx?: TransactionContext): Promise<void>;
 }

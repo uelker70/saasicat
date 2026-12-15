@@ -930,7 +930,7 @@ describe('a version that takes something away', () => {
     }
 });
 
-// @requirement SC-CANC-034 — A tenant whose subscription ended can come back until its deletion day
+// @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
 describe('starting again after the end', () => {
     test('is measured by the plan alone: the add-ons ended with the subscription', async (t) => {
         const tenant = await aTenant(t, {

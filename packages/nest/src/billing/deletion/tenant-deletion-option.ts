@@ -115,7 +115,7 @@ export function deletionRecordsNotWired(option: string): string {
     return (
         `${option} is missing: wherever the end of a subscription is kept, the deletion of a ` +
         'tenant is recorded with its subscriber, and a deletion that is not recorded cannot be ' +
-        'proved (SC-PRIV-023) — pass a TenantDeletionRecordPort, which both shipped persistence ' +
+        'proved (SC-PRIV-029) — pass a TenantDeletionRecordPort, which both shipped persistence ' +
         'adapters provide from the `SubscriberTenantDeletion` models of `@saasicat/spec`.'
     );
 }
@@ -142,7 +142,7 @@ export function shrinkRecordsNotWired(option: string): string {
 export function deletionSubscribersNotWired(option: string): string {
     return (
         `${option} is missing: wherever the end of a subscription is kept, the record of a ` +
-        "tenant's deletion is kept with its subscriber (SC-PRIV-023) — pass the " +
+        "tenant's deletion is kept with its subscriber (SC-PRIV-029) — pass the " +
         'SubscriberRepository, which both shipped persistence adapters provide.'
     );
 }

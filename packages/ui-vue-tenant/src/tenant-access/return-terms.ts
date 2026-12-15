@@ -1,4 +1,4 @@
-// What the dialog that brings a tenant back says (`SC-CANC-034`), as sentences
+// What the dialog that brings a tenant back says (`SC-CANC-039`), as sentences
 // built from the server's preview: what one period costs, from which day, how
 // it can be cancelled, which deletion it lifts and whether the tenant is open
 // again at once — or, where it cannot come back, why, in the words the route
@@ -39,7 +39,6 @@ type ReturnTexts = Pick<
     | 'returnNotice'
     | 'returnNoNotice'
     | 'returnDeletionLifted'
-    | 'returnDeletionLiftedUndated'
     | 'returnOpensAtOnce'
     | 'returnUnpaidStays'
     | 'wizardPriceUnitMonthly'
@@ -67,7 +66,12 @@ export interface ReturnTermsLines {
     gross: string | null;
     period: string;
     notice: string;
-    deletion: string;
+    /**
+     * The deletion the return lifts, on the day the tenant was told; `null`
+     * where the platform holds the deletion, which told it no day, so that
+     * nothing is lifted it was ever told of (`SC-CANC-037`).
+     */
+    deletion: string | null;
     /** Whether the tenant is open again at once, or still held by an unpaid invoice. */
     afterwards: string;
 }
@@ -78,6 +82,7 @@ const CODE_OF_REFUSAL: Readonly<Record<SubscriptionReturnRefusal, string>> = {
     suspended: TENANT_ACCESS_ERROR_CODES.TENANT_SUSPENDED,
     'not-ended': TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_NOT_ENDED,
     'deletion-day-reached': TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DELETION_DAY_REACHED,
+    'pilot-unknown': TENANT_ACCESS_ERROR_CODES.TENANT_READ_ONLY,
     'contract-still-running': TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_CONTRACT_STILL_RUNNING,
 };
 
@@ -155,7 +160,7 @@ export function returnTermsLines(
             ? messageText(texts.returnDeletionLifted, {
                   deletesOn: writeDay(formats.formatDate, terms.deletesOn),
               })
-            : texts.returnDeletionLiftedUndated,
+            : null,
         afterwards: unpaidStays ? texts.returnUnpaidStays : texts.returnOpensAtOnce,
     };
 }

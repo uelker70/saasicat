@@ -12,20 +12,15 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { TenantKeepReportPort, TenantKeepView } from '@saasicat/core';
 
-import { TimeoutError } from '../../core/with-timeout.js';
 import { TenantAccessService } from '../../tenant-access/tenant-access.service.js';
 import { TENANT_KEEP_REPORT_PORT_TOKEN } from '../tenant-billing.tokens.js';
-import { KeepLinesRefused, whatATenantKeeps } from './keep-report.js';
+import { keepFailureCodeOf, whatATenantKeeps } from './keep-report.js';
 
-/** How long a page's read waits for the application's report before showing no lines. */
+/**
+ * How long somebody who looks waits for the application's report: a page that
+ * shows no lines then, and the operator who deletes a tenant, who cannot.
+ */
 export const KEEP_REPORT_READ_TIMEOUT_MS = 10_000;
-
-/** Why the application's report gave nothing to show, as the log names it. */
-function failureCodeOf(error: unknown): string {
-    if (error instanceof TimeoutError) return 'timeout';
-    if (error instanceof KeepLinesRefused) return error.problem;
-    return 'failed';
-}
 
 @Injectable()
 export class TenantKeepReadingService {
@@ -50,7 +45,7 @@ export class TenantKeepReadingService {
         } catch (error) {
             this.logger.warn(
                 `The TenantKeepReportPort gave nothing to show the users of tenant ${tenantId} ` +
-                    `(${failureCodeOf(error)}); the banner shows no lines.`,
+                    `(${keepFailureCodeOf(error)}); the banner shows no lines.`,
             );
             return { keep: null };
         }

@@ -3,7 +3,7 @@
 // On the day its end names, the platform has the application erase the
 // tenant's data and files, store by store, through the erasers it lists
 // (`TenantEraser`), and keeps a record of the deletion with the subscriber
-// (`SC-PRIV-023`): what each store counted before it erased, when each
+// (`SC-PRIV-029`): what each store counted before it erased, when each
 // confirmed, what the tenant was told to keep itself, and the subscriber's own
 // commercial record counted before the first store and after each — which no
 // store may take with it (`SC-PRIV-011`). The record names no person; the rows
@@ -189,7 +189,7 @@ export function keepLinesProblem(value: unknown): TenantCountProblem | 'labels' 
 
 const DELETION_ACTOR_ROLES = ['tenant-admin', 'operator', 'run'] as const;
 
-/** The role a person acted in, which a row keeps once its tenant is deleted (`SC-PRIV-023`). */
+/** The role a person acted in, which a row keeps once its tenant is deleted (`SC-PRIV-029`). */
 export type DeletionActorRole = (typeof DELETION_ACTOR_ROLES)[number];
 
 function isDeletionActorRole(value: string): value is DeletionActorRole {
@@ -214,7 +214,7 @@ export type ActorColumn =
  * The role a `web:` tag in each column acted in. Only the operator suspends a
  * tenant or lifts a reason from the web, but for an ended subscription's
  * reason, which the tenant lifts by coming back with a new subscription
- * (`SC-CANC-034`); the other reasons are recorded by runs; ending a
+ * (`SC-CANC-039`); the other reasons are recorded by runs; ending a
  * subscription, being told its day, taking the export and coming back happen
  * on the tenant's routes, where an operator acting as the tenant acts in the
  * tenant administrator's role.
@@ -277,21 +277,111 @@ export function commercialRecordLost(
 }
 
 /**
- * Why a due deletion does not go on. Every run decides the first five anew and
- * keeps none of them: the installation's two from its mark (`SC-PRIV-021`),
- * which stop a deletion under way as well, and before the deletion has a
- * record to be kept with `tenant-id-invalid`, `no-subscriber`, and
- * `contract-runs-past-end` — a contract of the tenant in force at its end or
- * beginning after it (`SC-PRIV-026`). Only `commercial-record-lost` is kept:
- * its record holds it until the operator acts.
+ * The holds the platform keeps itself, without the application writing
+ * anything for them: the tenant's subscription is a pilot, or a suspension
+ * holds the tenant (`SC-PRIV-030`). In the order they are asked and named in.
  */
-export type TenantDeletionHalt =
-    | 'installation-unmarked'
-    | 'installation-differs'
-    | 'tenant-id-invalid'
-    | 'no-subscriber'
-    | 'contract-runs-past-end'
-    | 'commercial-record-lost';
+export const PLATFORM_DELETION_HOLDS = ['pilot', 'suspended'] as const;
+
+/** A hold the platform keeps itself. */
+export type PlatformDeletionHold = (typeof PLATFORM_DELETION_HOLDS)[number];
+
+/**
+ * Why the platform holds a deletion: one of its holds, or `pilot-unknown`,
+ * that whether the subscription is a pilot cannot be told. A deletion cannot
+ * be taken back, so that holds it as a pilot does; but it finds no hold, so it
+ * is never kept as what held a deletion (`TenantDeletionHeldPastDay`).
+ */
+export type PlatformDeletionHoldReason = PlatformDeletionHold | 'pilot-unknown';
+
+/**
+ * Why a due deletion does not go on. Every run decides all but the last anew:
+ * the installation's two from its mark (`SC-PRIV-021`), which stop a deletion
+ * under way as well, and the others only before the deletion begins —
+ * `tenant-id-invalid`, `no-subscriber`, `contract-runs-past-end`, a contract of
+ * the tenant in force at its end or beginning after it (`SC-PRIV-026`), and
+ * what the platform holds itself (`SC-PRIV-030`): `pilot`, `pilot-unknown` and
+ * `suspended`. Only `commercial-record-lost` is the begun deletion's own: its
+ * record keeps it halted until the operator acts.
+ */
+export const TENANT_DELETION_HALTS = [
+    'installation-unmarked',
+    'installation-differs',
+    'tenant-id-invalid',
+    'no-subscriber',
+    'contract-runs-past-end',
+    ...PLATFORM_DELETION_HOLDS,
+    'pilot-unknown',
+    'commercial-record-lost',
+] as const;
+
+/** Why a due deletion does not go on (`TENANT_DELETION_HALTS`). */
+export type TenantDeletionHalt = (typeof TENANT_DELETION_HALTS)[number];
+
+/**
+ * What held a deletion past its day, as it was first found on that day or
+ * after it (`SC-PRIV-029`): by a run, or by the operator's own deletion where
+ * no run had found it yet.
+ */
+export interface TenantDeletionHeldPastDay {
+    readonly from: Date;
+    /** Never empty. */
+    readonly by: readonly PlatformDeletionHold[];
+}
+
+/**
+ * The kinds of reason an operator deletes a tenant for: abuse, an order from
+ * an authority, the tenant's own request, another legal reason, or that the
+ * deletion was due and only the platform held it — which is a reason from the
+ * day on and not before (`operatorDeletionCategoryRefusal`).
+ */
+export const OPERATOR_DELETION_CATEGORIES = [
+    'abuse',
+    'authority-order',
+    'tenant-request',
+    'other-legal',
+    'due',
+] as const;
+
+/** A kind of reason an operator deletes a tenant for. */
+export type OperatorDeletionCategory = (typeof OPERATOR_DELETION_CATEGORIES)[number];
+
+/**
+ * The longest reason an operator writes for deleting a tenant, or for accepting
+ * a loss: a sentence or two, not a file. Counted in characters of Unicode
+ * (`operatorReasonRefusal`).
+ */
+export const OPERATOR_DELETION_REASON_MAX_LENGTH = 500;
+
+/** The operator's own deletion of a tenant, as its record keeps it (`SC-PRIV-029`). */
+export interface TenantDeletionByOperator {
+    readonly category: OperatorDeletionCategory;
+    /**
+     * As the operator wrote it. The platform cannot tell whether it names a
+     * person, so whoever asks for it asks to name none.
+     */
+    readonly reason: string;
+    /** When the operator confirmed the deletion against the day its end announced. */
+    readonly confirmedAt: Date;
+}
+
+/**
+ * The loss of part of the subscriber's commercial record that the operator
+ * accepted, so that the deletion goes on (`SC-PRIV-031`).
+ */
+export interface TenantDeletionLossAccepted {
+    /** As the operator wrote it, under the same bound as the reason of a deletion. */
+    readonly reason: string;
+    /** The commercial record as it stood when they accepted it. */
+    readonly counts: CommercialRecordCounts;
+}
+
+/** The operator's word after a halt, on which the deletion went on (`SC-PRIV-031`). */
+export interface TenantDeletionResumption {
+    readonly at: Date;
+    /** The loss they accepted with it; null where the commercial record was whole again. */
+    readonly lossAccepted: TenantDeletionLossAccepted | null;
+}
 
 /** A halt a deletion record keeps. */
 export type TenantDeletionRecordHalt = Extract<TenantDeletionHalt, 'commercial-record-lost'>;
@@ -350,7 +440,7 @@ export interface TenantDeletionStore {
     readonly erasedAt: Date | null;
 }
 
-/** The deletion of one tenant, kept with its subscriber (`SC-PRIV-023`). It names no person. */
+/** The deletion of one tenant, kept with its subscriber (`SC-PRIV-029`). It names no person. */
 export interface TenantDeletionRecord {
     readonly id: string;
     readonly tenantId: string;
@@ -367,6 +457,14 @@ export interface TenantDeletionRecord {
      * (`SC-PRIV-024`).
      */
     readonly exportBlockedBySuspension: boolean;
+    /**
+     * What held the deletion past its day before it began, as a run first
+     * found it on or after that day, or as the operator confirmed it where no
+     * run had; null where nothing was found to.
+     */
+    readonly heldPastDay: TenantDeletionHeldPastDay | null;
+    /** The operator's own deletion, before its day or held past it; null where a run began it. */
+    readonly byOperator: TenantDeletionByOperator | null;
     /**
      * What the tenant was told to keep itself, as the deletion began, by
      * category, the keys compared character by character rather than by a
@@ -388,10 +486,31 @@ export interface TenantDeletionRecord {
     readonly lastFailure: TenantDeletionFailure | null;
     /** Why it does not go on until somebody acts; null while it may. */
     readonly halt: TenantDeletionRecordHalt | null;
+    /**
+     * Each time the operator resumed it after a halt, the oldest first. None
+     * replaces another: every loss accepted stays with the reason written for
+     * it, for whoever has to show why part of the commercial record is gone.
+     */
+    readonly resumptions: readonly TenantDeletionResumption[];
     /** When every store had confirmed and the record was closed; null until then. */
     readonly closedAt: Date | null;
     /** The stores in the order they are erased in. */
     readonly stores: readonly TenantDeletionStore[];
+}
+
+/**
+ * What the subscriber's commercial record is counted against while a deletion
+ * goes on (`SC-PRIV-031`): the counts the operator accepted last, so that a
+ * further loss halts it again, or those before the first store erased where
+ * they accepted none. A resumption without a loss accepted changes neither.
+ * Null where no store has been asked to erase yet.
+ */
+export function commercialBaselineOf(deletion: {
+    readonly commercialBefore: CommercialRecordCounts | null;
+    readonly resumptions: readonly Pick<TenantDeletionResumption, 'lossAccepted'>[];
+}): CommercialRecordCounts | null {
+    const accepted = deletion.resumptions.flatMap(({ lossAccepted }) => lossAccepted ?? []);
+    return accepted[accepted.length - 1]?.counts ?? deletion.commercialBefore;
 }
 
 /** A deletion to begin: the id is the store's to assign. */
@@ -407,5 +526,9 @@ export type NewTenantDeletionRecord = Pick<
     | 'keep'
     | 'startedAt'
 > & {
+    /** What held the deletion past its day; left out where nothing was found to. */
+    readonly heldPastDay?: TenantDeletionHeldPastDay | null;
+    /** The operator's own deletion; left out where a run begins it. */
+    readonly byOperator?: TenantDeletionByOperator | null;
     readonly stores: readonly { readonly store: string; readonly position: number }[];
 };

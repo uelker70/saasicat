@@ -786,8 +786,16 @@ const COVERED_BY_THE_OLDER_COMPARISONS = {
     // The tenant's subscriber, the tenants a list holds back and where the
     // tenant's deletion stands are platform-served with no admin-client twin,
     // like the settings: their requests are pinned in
-    // `tests/tenant-subscriber-resource.test.js`.
-    tenants: [LIST_OP, 'subscriber', 'subscriberAttention', 'deletion'],
+    // `tests/tenant-subscriber-resource.test.js`, and the operator's own
+    // deletion of the tenant in `tests/an-operator-deletes-a-tenant.test.js`.
+    tenants: [
+        LIST_OP,
+        'subscriber',
+        'subscriberAttention',
+        'deletion',
+        'previewDeletion',
+        'deleteNow',
+    ],
     // Everything in a subscriber's record, the same: the list, the record, the
     // corrections and the deletions in `tests/subscriber-record-resource.test.js`, the
     // charges and the credits in `tests/subscriber-charges-resource.test.js`

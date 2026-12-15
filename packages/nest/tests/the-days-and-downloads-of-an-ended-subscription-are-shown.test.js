@@ -1,7 +1,7 @@
 // What is shown of a subscription that ended: to every user of its tenant the
 // last day it can still read and the day its data is deleted on, and to the
 // operator on the tenant's page that day and every download of the tenant's
-// export, each with its moment and who took it (`SC-CANC-033`, `SC-PRIV-020`).
+// export, each with its moment and who took it (`SC-CANC-037`, `SC-PRIV-020`).
 //
 // The ends and the downloads are read once per request, whatever the number of
 // reasons, and only where an ended subscription is among them; the operator
@@ -11,6 +11,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 import { AdminResourcesService } from '../dist/admin/index.js';
@@ -24,6 +25,7 @@ import {
     FakeSubscriptionEndRepository,
     FakeTenantAccessHoldRepository,
 } from '../dist/testing/index.js';
+import { SubscriptionsOfTheEnds } from './helpers/tenant-deletion.js';
 
 const ENDED = new Date('2026-11-30T23:00:00.000Z');
 const FIRST = new Date('2026-12-02T08:00:00.000Z');
@@ -86,9 +88,11 @@ async function installation({
         },
     };
     const access = new TenantAccessService(holds, new Reflector());
+    const subscriptions = new SubscriptionsOfTheEnds(ends);
     const exports = new TenantDataExportService(
         ends,
         { export: async () => ({ content: new Uint8Array(1), mediaType: 'x/y', fileName: 'f' }) },
+        subscriptions,
         access,
         bypass,
         null,
@@ -102,7 +106,7 @@ async function installation({
         { log: async () => {} },
         access,
     );
-    return { ends, reads, lifted, access, admin };
+    return { holds, ends, subscriptions, reads, lifted, access, admin };
 }
 
 /** A download of `tenantId`'s export for `subscriptionId` at `at`. */
@@ -122,7 +126,7 @@ const asUser = (role) => ({
     headers: {},
 });
 
-// @requirement SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe('every user of the tenant reads the days its ended subscription leaves', () => {
     test('a user without any role reads the last readable day and the deletion day', async () => {
         const { access } = await installation();
@@ -211,7 +215,112 @@ describe('every user of the tenant reads the days its ended subscription leaves'
     });
 });
 
-// @requirement SC-CANC-033 — An ended subscription's deletion day is shown to the tenant and to the operator
+/** What the application answers where its database is away. */
+const unreadable = async () => {
+    throw Object.assign(new Error('for Anna Weber'), { code: 'ECONNRESET' });
+};
+
+/** What the platform holds a deletion for, and how each comes about. */
+const PLATFORM_HOLDS = [
+    { what: 'a pilot', hold: ({ subscriptions }) => subscriptions.pilots.add('sub-t1') },
+    {
+        what: 'suspended',
+        hold: ({ holds }) =>
+            holds.record({
+                tenantId: ACME.id,
+                kind: 'suspended',
+                reference: null,
+                note: 'chargeback under review',
+                since: ENDED,
+                recordedBy: 'web:ops@example.com:s1',
+            }),
+    },
+    {
+        what: 'one whose subscription cannot be read',
+        hold: ({ subscriptions }) => {
+            subscriptions.listByIds = unreadable;
+        },
+    },
+    {
+        what: 'one whose subscription is not found',
+        hold: ({ subscriptions }) => {
+            subscriptions.listByIds = async () => [];
+        },
+    },
+    {
+        what: 'one whose subscription is answered as another tenant’s',
+        hold: ({ subscriptions }) => {
+            subscriptions.listByIds = async (ids) =>
+                ids.map((id) => ({ tenantId: 't2', subscription: { id, isPilot: false } }));
+        },
+    },
+];
+
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
+// @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+describe('while the platform holds the deletion', () => {
+    /** The two reads a user of the tenant has of its state. */
+    const readsOf = (access) => [
+        () => new TenantAccessStateController(null, null, access).state(asUser('USER')),
+        () =>
+            new TenantInvoicesController(null, null, null, null, access).accessState(
+                asUser('TENANT_ADMIN'),
+            ),
+    ];
+    const toldOf = (view) => {
+        const ended = view.reasons.find((reason) => reason.kind === 'ended');
+        return [ended.readOnlyUntil, ended.deletesOn, ended.deletionDue, ended.deletionHeld];
+    };
+
+    for (const { what, hold } of PLATFORM_HOLDS) {
+        test(`of ${what}: no user is told a day, on either read, and the operator still reads it`, async (t) => {
+            // The log says what cannot be read; what it says is asked below.
+            t.mock.method(Logger.prototype, 'error', () => {});
+            const setup = await installation();
+            await hold(setup);
+
+            for (const read of readsOf(setup.access)) {
+                assert.deepEqual(toldOf(await read()), [null, null, null, true]);
+            }
+            const reasons = (await setup.admin.getTenantDetail('acme')).accessReasons;
+            assert.equal(reasons.find(({ kind }) => kind === 'ended').deletesOn, '2026-12-31');
+        });
+    }
+
+    test('of none of them: the days, and that nothing holds it', async () => {
+        const { access } = await installation({ deletesOn: '2999-12-31' });
+        for (const read of readsOf(access)) {
+            assert.deepEqual(toldOf(await read()), ['2999-12-30', '2999-12-31', false, false]);
+        }
+    });
+
+    test('that its subscription cannot be read is said once a day, with the code and not the message', async (t) => {
+        const said = [];
+        t.mock.method(Logger.prototype, 'error', (message) => said.push(message));
+        const { access, subscriptions } = await installation();
+        subscriptions.listByIds = unreadable;
+        const [read] = readsOf(access);
+
+        await read();
+        await read();
+
+        assert.equal(said.length, 1, said.join('\n'));
+        assert.match(said[0], /tenant t1 .*cannot be read \(ECONNRESET/);
+        assert.doesNotMatch(said[0], /Weber/);
+    });
+
+    test('the subscription is read once, and not at all where none ended', async () => {
+        const endedOnce = await installation({ kinds: ['ended', 'overdue'] });
+        await readsOf(endedOnce.access)[0]();
+        assert.deepEqual(endedOnce.subscriptions.reads, [['sub-t1']]);
+
+        const none = await installation({ kinds: ['overdue'], endRecorded: false });
+        await readsOf(none.access)[0]();
+        assert.deepEqual(none.subscriptions.reads, []);
+    });
+});
+
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
 describe("the operator's page names the day and every download of the export", () => {
     // @requirement SC-PRIV-020 — A tenant's administrator takes its full export, from the platform or the application
     test('the deletion day, and every download with its moment and who took it, the oldest first', async () => {

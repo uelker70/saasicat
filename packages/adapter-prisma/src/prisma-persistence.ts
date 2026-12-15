@@ -91,6 +91,7 @@ interface CanonicalPersistencePrisma extends PrismaLike {
     subscriberTenantDeletion: unknown;
     subscriberTenantDeletionStore: unknown;
     subscriberTenantDeletionCount: unknown;
+    subscriberTenantDeletionResumption: unknown;
     subscriberShrink: unknown;
     termsVersion: unknown;
     subscriber: unknown;

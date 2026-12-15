@@ -1,10 +1,12 @@
 // A tenant whose subscription ended, and the service it comes back through
-// before its deletion day (`SC-CANC-034`), over the in-memory ports of a
+// before its deletion day (`SC-CANC-039`), over the in-memory ports of a
 // deletion (`./tenant-deletion.js`): one database, so a return and a deletion
 // run lock and write the same rows. The contract is composed, checked and
 // written by the platform's own services over the in-memory contract store;
 // only what the application owns is stood in for — its subscription row, its
 // subscriber and its payment method.
+
+import assert from 'node:assert/strict';
 
 import { Reflector } from '@nestjs/core';
 import { columnsOfPeriodOpened, specialTermsOf } from '@saasicat/core';
@@ -27,14 +29,7 @@ import {
 import { partiesNamed } from './contract-parties.js';
 import { THIS_INSTALLATION } from './installation-mark.js';
 import { boundPlanVersion } from './subscription-fixtures.js';
-import {
-    ENDED_AT,
-    TransactionalHolds,
-    ZONE,
-    aDatabase,
-    endedAt,
-    setUp,
-} from './tenant-deletion.js';
+import { ENDED_AT, LockingHolds, ZONE, aDatabase, endedAt, setUp } from './tenant-deletion.js';
 
 export const TENANT = 'tenant-1';
 export const SUBSCRIPTION = `subscription-${TENANT}`;
@@ -47,6 +42,15 @@ export const RETURN_AT = new Date('2026-10-20T08:00:00.000Z');
 export const LAST_MOMENT = new Date('2026-10-29T22:59:59.999Z');
 /** Midnight into 30 October in Berlin: the deletion day has come. */
 export const DELETION_DAY = new Date('2026-10-29T23:00:00.000Z');
+/** The morning of 15 December, six weeks after the deletion day. */
+export const WEEKS_AFTER_THE_DAY = new Date('2026-12-15T09:00:00.000Z');
+
+/** STANDARD, monthly, at the version its preview showed. */
+export const STANDARD_MONTHLY = Object.freeze({
+    plan: 'STANDARD',
+    billingCycle: 'MONTHLY',
+    planVersionId: 'pv-standard-3',
+});
 
 /** The tenant's administrator, as the tenant's billing area names who acts. */
 export const ADMIN = {
@@ -112,7 +116,7 @@ export const V2 = boundPlanVersion(
     'pv-standard-2',
 );
 /** The version on sale now, which a return buys. */
-export const V3 = boundPlanVersion(STANDARD, 'pv-standard-3');
+export const V3 = boundPlanVersion(STANDARD, STANDARD_MONTHLY.planVersionId);
 /** The version that succeeds V3, on sale from the moment a test names (`successorFrom`). */
 export const V4 = boundPlanVersion(
     { ...STANDARD, monthlyNet: 69, yearlyNet: 690 },
@@ -200,6 +204,11 @@ export class SubscriptionRow {
         return [{ subscriptionId: id, tenantId, canceledAt, canceledEffectiveAt }];
     }
 
+    async listByIds(subscriptionIds) {
+        const { id, tenantId, isPilot } = this.row;
+        return subscriptionIds.includes(id) ? [{ tenantId, subscription: { id, isPilot } }] : [];
+    }
+
     // ── as the write starts it again ──
 
     async startAgain(tenantId, input, tx) {
@@ -278,39 +287,6 @@ class TransactionalContracts extends FakeSubscriptionContractRepository {
     }
 }
 
-/**
- * Reasons whose `lockOpen` holds the reason until the transaction that took it
- * ends, as `FOR UPDATE` does: a second transaction asking for it waits, and
- * `waiting` counts the ones that do.
- */
-class LockingHolds extends TransactionalHolds {
-    locks = new Map();
-    waiting = 0;
-
-    // What was read stays as it was read, as a database's answer does: a reason
-    // lifted after it is still open in it.
-    async listOpen(tenantId) {
-        return (await super.listOpen(tenantId)).map((hold) => ({ ...hold }));
-    }
-
-    async lockOpen(id, tx) {
-        const before = this.locks.get(id) ?? Promise.resolve();
-        let release;
-        const mine = new Promise((resolve) => {
-            release = resolve;
-        });
-        this.locks.set(
-            id,
-            before.then(() => mine),
-        );
-        tx.release.push(release);
-        this.waiting += 1;
-        await before;
-        this.waiting -= 1;
-        return super.lockOpen(id, tx);
-    }
-}
-
 /** The subscriber every contract is concluded with; `missing` makes it a tenant without one. */
 function aSubscriber(state) {
     const requireForTenant = async (tenantId) => {
@@ -358,13 +334,14 @@ export async function aTenantThatEnded({
     const ports = aDatabase();
     ports.holds = new LockingHolds();
     ports.contracts = new TransactionalContracts();
+    const subscription = new SubscriptionRow(row);
+    ports.subscriptions = subscription;
     await ports.marks.markIfUnmarked({
         identifier: THIS_INSTALLATION,
         markedAt: ENDED_AT,
         markedBy: 'cli:ops',
     });
     const run = await setUp({ shared: ports });
-    const subscription = new SubscriptionRow(row);
     const bookings = new FakeSubscriptionBundleRepository();
     const state = { subscriberMissing: false };
     const calls = { invalidated: [], audited: [], charged: [] };
@@ -555,6 +532,33 @@ export const endsOf = (tenant) => tenant.ends.ends.filter((end) => end.tenantId 
 
 /** The tenant's contracts, as kept. */
 export const contractsOf = (tenant) => tenant.contracts.list({ tenantId: TENANT });
+
+/** What the stores hold of the tenant, to show a refused return wrote nothing. */
+export async function whatIsKept(tenant) {
+    return {
+        subscription: { ...tenant.subscription.row },
+        reasons: structuredClone(reasonsOf(tenant)),
+        ends: structuredClone(endsOf(tenant)),
+        contracts: (await contractsOf(tenant)).length,
+        bookings: structuredClone(await tenant.bookings.listBySubscription(SUBSCRIPTION)),
+    };
+}
+
+/**
+ * Asserts that `attempt` is refused with `code`, and that the stores hold what
+ * they held before; answers the body it was refused with.
+ */
+export async function refusedWritingNothing(tenant, attempt, code) {
+    const before = await whatIsKept(tenant);
+    const error = await attempt.then(
+        () => assert.fail(`not refused, expected ${code}`),
+        (refusal) => refusal,
+    );
+    assert.equal(error.response?.code, code, String(error));
+    assert.deepEqual(await whatIsKept(tenant), before);
+    assert.deepEqual(tenant.calls.audited, []);
+    return error.response;
+}
 
 /** The reason the end at `ENDED` put the tenant in, as kept. */
 export const firstEndedReasonOf = (tenant) =>

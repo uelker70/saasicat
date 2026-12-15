@@ -14,7 +14,7 @@ its audit entries — and the subscriber's commercial record, which must outlive
 
 A deletion is irreversible, may take hours for a large file store, and runs while other instances of
 the same application run beside it. It has to be provable afterwards, to the subscriber and to an
-authority, without naming anybody (`SC-PRIV-023`), and it must not take the commercial record with
+authority, without naming anybody (`SC-PRIV-029`), and it must not take the commercial record with
 it. Both consumers had begun to write deletion runs of their own, each deciding the day, the order
 and the proof differently.
 

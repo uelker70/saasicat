@@ -15,11 +15,12 @@ import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AUTH_ERROR_CODES, TENANT_DELETION_CAPABILITY } from '@saasicat/core';
 
-import { AdminResourcesService } from '../dist/admin/index.js';
+import { AdminResourcesService, MfaService } from '../dist/admin/index.js';
 import {
     SubscriberShrinkReadingService,
     TenantDeletionAdminModule,
     TenantDeletionReadingService,
+    TenantOperatorDeletionService,
 } from '../dist/billing/index.js';
 import { AdminManifestService, SaaSiCatModule } from '../dist/platform/index.js';
 import { storeSecretsInPlainText } from '../dist/index.js';
@@ -38,6 +39,9 @@ import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 const TENANT_ROUTE = 'GET admin/tenants/:slug/deletion';
 const SUBSCRIBER_ROUTE = 'GET admin/subscribers/:id/deletions';
 const SHRINK_ROUTE = 'GET admin/subscribers/:id/shrink';
+const PREVIEW_ROUTE = 'POST admin/tenants/:slug/deletion/preview';
+const DELETE_ROUTE = 'POST admin/tenants/:slug/deletion';
+const ROUTES = [TENANT_ROUTE, SUBSCRIBER_ROUTE, SHRINK_ROUTE, PREVIEW_ROUTE, DELETE_ROUTE];
 
 const HOLDER = {
     id: 'subscriber-1',
@@ -201,7 +205,7 @@ const NORTHWINDS_STATUS = {
     heldBy: [{ reason: 'installation-unmarked', expected: THIS_INSTALLATION }],
 };
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe("a tenant's deletion is served on its page and in its subscriber's record", () => {
     test('with the tenants and their billing, both routes answer and the manifest announces them', async () => {
         const platform = await aPlatform();
@@ -282,9 +286,7 @@ describe("a tenant's deletion is served on its page and in its subscriber's reco
         test(`without ${without}, neither route nor the capability exists`, async () => {
             const platform = await aPlatform(options);
 
-            assert.equal(platform.served(TENANT_ROUTE), undefined);
-            assert.equal(platform.served(SUBSCRIBER_ROUTE), undefined);
-            assert.equal(platform.served(SHRINK_ROUTE), undefined);
+            for (const route of ROUTES) assert.equal(platform.served(route), undefined, route);
             assert.equal(platform.manifest.capabilities[TENANT_DELETION_CAPABILITY], undefined);
             await platform.moduleRef.close();
         });
@@ -328,18 +330,14 @@ describe('what a subscriber still keeps is served beside its deletions', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
-describe("who reads a tenant's deletion", () => {
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
+describe("who reads a tenant's deletion and deletes one", () => {
     const deletionRoutes = controllersIn(everythingOn())
         .flatMap(handlersOf)
-        .filter(({ route }) => [TENANT_ROUTE, SUBSCRIBER_ROUTE, SHRINK_ROUTE].includes(route));
+        .filter(({ route }) => ROUTES.includes(route));
 
     test('the routes are mounted where everything is on', () => {
-        assert.deepEqual(deletionRoutes.map(({ route }) => route).sort(), [
-            SUBSCRIBER_ROUTE,
-            SHRINK_ROUTE,
-            TENANT_ROUTE,
-        ]);
+        assert.deepEqual(deletionRoutes.map(({ route }) => route).sort(), [...ROUTES].sort());
     });
 
     test("a signed-in tenant user is refused by name, the platform's administrator passes", async () => {
@@ -360,21 +358,20 @@ describe("who reads a tenant's deletion", () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('mounted by hand', () => {
+    const SERVICES = [
+        AdminResourcesService,
+        TenantDeletionReadingService,
+        TenantOperatorDeletionService,
+        SubscriberShrinkReadingService,
+        MfaService,
+    ];
     /** The services the routes need, from a module standing in for the platform's. */
     const services = {
         module: class PlatformServices {},
-        providers: [
-            { provide: AdminResourcesService, useValue: {} },
-            { provide: TenantDeletionReadingService, useValue: {} },
-            { provide: SubscriberShrinkReadingService, useValue: {} },
-        ],
-        exports: [
-            AdminResourcesService,
-            TenantDeletionReadingService,
-            SubscriberShrinkReadingService,
-        ],
+        providers: SERVICES.map((provide) => ({ provide, useValue: {} })),
+        exports: SERVICES,
     };
 
     test('without the bypass port, it refuses to start rather than read in a tenant scope', async () => {

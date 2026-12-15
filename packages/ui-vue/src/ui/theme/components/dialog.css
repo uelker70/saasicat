@@ -96,6 +96,6 @@
     font-size: var(--sa-text-md);
     line-height: 1.5;
 }
-.sa-dialog__message + .sa-dialog__typed {
+.sa-dialog__body > * + .sa-dialog__typed {
     margin-top: 16px;
 }

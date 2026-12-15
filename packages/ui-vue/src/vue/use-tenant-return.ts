@@ -1,9 +1,9 @@
 // useTenantReturn — a tenant whose subscription ended comes back before its
-// deletion day (`SC-CANC-034`): `POST /billing/subscription/return/preview`
-// says what it would come back on and pay, or why it cannot, and
-// `POST /billing/subscription/return` takes the new subscription out. Whether
-// the return is offered to this user is the access state's to say
-// (`TenantAccessView.mayReturn`).
+// deletion day, a held pilot after it as well (`SC-CANC-039`):
+// `POST /billing/subscription/return/preview` says what it would come back on
+// and pay, or why it cannot, and `POST /billing/subscription/return` takes the
+// new subscription out. Whether the return is offered to this user is the
+// access state's to say (`TenantAccessView.mayReturn`).
 //
 // The shapes mirror what the platform's `TenantSubscriptionReturnController`
 // answers; they are declared here rather than imported, so that the frontend
@@ -35,8 +35,11 @@ export interface TenantReturnChoice {
 export interface TenantReturnTakeOut extends TenantReturnChoice {
     /** The preview's `planVersionId`; `null` where the installation binds no version. */
     planVersionId: string | null;
-    /** The deletion day the preview named, which the server checks is still the one that applies. */
-    expectedDeletesOn: CalendarDay;
+    /**
+     * What the preview named of the deletion day, its `deletesOn`, which the
+     * server checks is still what applies: `null` says that it named none.
+     */
+    expectedDeletesOn: CalendarDay | null;
 }
 
 /** The subscription a tenant comes back on, with the days of its first period. */
@@ -56,8 +59,8 @@ export type SubscriptionReturnedShape = WithDays<
 /** What a tenant that can come back is shown before it does. */
 export type SubscriptionReturnTermsShape = SubscriptionReturnedShape & {
     refusal: null;
-    /** The deletion day the return lifts. */
-    deletesOn: CalendarDay;
+    /** The deletion day the return lifts; `null` while the platform holds the deletion. */
+    deletesOn: CalendarDay | null;
     /** What stands in the way of the plan chosen, as a plan change to it is told; none to confirm. */
     blockers: PlanChangePreviewIssueShape[];
     /**
@@ -76,7 +79,10 @@ export type SubscriptionReturnTermsShape = SubscriptionReturnedShape & {
     paymentMethodRequired: boolean;
 };
 
-/** Why the tenant cannot come back, and the deletion day of the end that stands, where one does. */
+/**
+ * Why the tenant cannot come back, and the deletion day of the end that stands:
+ * `null` where none does, and while the platform holds the deletion.
+ */
 export interface SubscriptionReturnRefusedShape {
     refusal: SubscriptionReturnRefusal;
     deletesOn: CalendarDay | null;
@@ -150,7 +156,7 @@ export function useTenantReturn(options: UseTenantReturnOptions = {}): UseTenant
 
     async function takeOut(choice: TenantReturnTakeOut): Promise<SubscriptionReturnedShape> {
         const body: TenantReturnChoice & {
-            expectedDeletesOn: CalendarDay;
+            expectedDeletesOn: CalendarDay | null;
             planVersionId?: string;
         } = {
             plan: choice.plan,

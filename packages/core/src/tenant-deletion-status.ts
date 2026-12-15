@@ -1,4 +1,4 @@
-// Where a tenant's deletion stands (`SC-ADM-058`), decided in one place for
+// Where a tenant's deletion stands (`SC-ADM-063`), decided in one place for
 // the run that deletes it and for the pages that show it: a page that phrased
 // the decision a second time would one day call a tenant due that the run
 // keeps.
@@ -12,9 +12,13 @@
 
 import type { InstallationMarkVerdict } from './installation-mark.types.js';
 import type { SubscriptionEnd } from './subscription-end.types.js';
+import type { TenantAccessHold } from './tenant-access.types.js';
 import {
+    commercialBaselineOf,
     commercialRecordLost,
     type CommercialRecordCounts,
+    type PlatformDeletionHold,
+    type PlatformDeletionHoldReason,
     type TenantDeletionFailure,
     type TenantDeletionHalt,
     type TenantDeletionRecord,
@@ -27,6 +31,13 @@ import { dayInZone, type CalendarDay } from './zoned-day.js';
  * shows the view only where it is set.
  */
 export const TENANT_DELETION_CAPABILITY = 'deletions.read';
+
+/**
+ * The manifest capability that announces that the operator can delete a tenant
+ * with their own hand (`SC-ADM-020`). The platform sets it where it serves the
+ * routes for it, and the admin UI offers it only where it is set.
+ */
+export const TENANT_DELETE_NOW_CAPABILITY = 'deletions.deleteNow';
 
 /** Whether the day `end` names for its tenant's deletion has come by `today`. */
 export function deletionDayHasCome(
@@ -46,10 +57,18 @@ export function deletionGoesOn(record: Pick<TenantDeletionRecord, 'closedAt' | '
 export interface DeletionHoldInputs {
     /** Whether the database is the installation's own (`SC-PRIV-021`). */
     readonly verdict: InstallationMarkVerdict;
-    /** Whether a subscriber keeps the record of the deletion (`SC-PRIV-023`). */
+    /** Whether a subscriber keeps the record of the deletion (`SC-PRIV-029`). */
     readonly hasSubscriber: boolean;
     /** Whether a contract of the tenant runs past the end (`SC-PRIV-026`). */
     readonly contractRunsPastEnd: boolean;
+    /**
+     * Whether the subscription that ended is a pilot (`SC-PRIV-030`); null
+     * where that cannot be told, because the application does not answer for
+     * the subscription or no longer has it.
+     */
+    readonly isPilot: boolean | null;
+    /** Whether a suspension of the tenant is open (`SC-PRIV-030`). */
+    readonly suspended: boolean;
 }
 
 /** A reason a deletion does not go on, with what it names. */
@@ -67,11 +86,14 @@ export type TenantDeletionHaltReason =
       }
     | { readonly reason: Extract<TenantDeletionHalt, 'no-subscriber'> }
     | { readonly reason: Extract<TenantDeletionHalt, 'contract-runs-past-end'> }
+    | { readonly reason: Extract<TenantDeletionHalt, 'pilot'> }
+    | { readonly reason: Extract<TenantDeletionHalt, 'pilot-unknown'> }
+    | { readonly reason: Extract<TenantDeletionHalt, 'suspended'> }
     | {
           readonly reason: Extract<TenantDeletionHalt, 'commercial-record-lost'>;
           /** The store after whose erasing the record was found short. */
           readonly store: string | null;
-          /** The parts of the record that fell. */
+          /** The parts missing beyond a loss the operator accepted (`commercialBaselineOf`). */
           readonly lost: readonly (keyof CommercialRecordCounts)[];
       };
 
@@ -109,6 +131,48 @@ export function deletionHeldByTheMark(
 }
 
 /**
+ * What the platform itself holds a deletion for that has not begun
+ * (`SC-PRIV-030`); empty where nothing does. The run, the reminders, the
+ * operator's page and the tenant's own view ask here, so that no tenant is told
+ * a deletion day the run does not keep to.
+ */
+export function deletionHeldByThePlatform(
+    inputs: Pick<DeletionHoldInputs, 'isPilot' | 'suspended'>,
+): PlatformDeletionHoldReason[] {
+    const reasons: PlatformDeletionHoldReason[] = [];
+    if (inputs.isPilot === null) reasons.push('pilot-unknown');
+    else if (inputs.isPilot) reasons.push('pilot');
+    if (inputs.suspended) reasons.push('suspended');
+    return reasons;
+}
+
+/**
+ * Whether the platform holds the deletion of a tenant with the reasons `holds`,
+ * whose subscription that ended is a pilot as `isPilot` says. One that has begun
+ * goes on whatever else holds the tenant. While it is held no deletion day is
+ * told: it would be a day that does not come.
+ */
+export function platformHoldsDeletionOf(
+    holds: readonly Pick<TenantAccessHold, 'kind' | 'liftedAt'>[],
+    isPilot: boolean | null,
+): boolean {
+    const open = holds.filter((hold) => hold.liftedAt === null);
+    if (open.some((hold) => hold.kind === 'deleting')) return false;
+    const suspended = open.some((hold) => hold.kind === 'suspended');
+    return deletionHeldByThePlatform({ isPilot, suspended }).length > 0;
+}
+
+/**
+ * Whether `reason` is a hold the platform found, which is kept with the end and
+ * in the record of the deletion, rather than that it could not tell.
+ */
+export function isPlatformDeletionHold(
+    reason: PlatformDeletionHoldReason,
+): reason is PlatformDeletionHold {
+    return reason !== 'pilot-unknown';
+}
+
+/**
  * Every reason that holds a due deletion before it begins, in the order the
  * run asks them; empty where nothing does. A tenant identifier that names no
  * single tenant holds it too, and is not among them: whoever asks here reads
@@ -120,6 +184,7 @@ export function deletionHeldBy(inputs: DeletionHoldInputs): TenantDeletionHeldBe
     if (mark) reasons.push(mark);
     if (!inputs.hasSubscriber) reasons.push({ reason: 'no-subscriber' });
     if (inputs.contractRunsPastEnd) reasons.push({ reason: 'contract-runs-past-end' });
+    for (const reason of deletionHeldByThePlatform(inputs)) reasons.push({ reason });
     return reasons;
 }
 
@@ -171,7 +236,8 @@ export interface TenantDeletionStatusInput {
 
 /** The reason a deletion's record keeps it halted for. */
 function keptHalt(record: TenantDeletionRecord): TenantDeletionHaltReason {
-    const { commercialBefore: before, commercialAfter: after } = record;
+    const before = commercialBaselineOf(record);
+    const after = record.commercialAfter;
     return {
         reason: 'commercial-record-lost',
         store: record.lastFailure?.store ?? null,

@@ -791,6 +791,25 @@ describe('the day its data is deleted on, where a subscription ends at once', ()
         );
     });
 
+    // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
+    test('is the same for a pilot: shown, recorded and named in its notice', async () => {
+        const ends = new FakeSubscriptionEndRepository();
+        const { service, notices } = await ending({ ends, subscription: { isPilot: true } });
+
+        const { deletion } = await service.preview('t1', 'fw-1', null, NOW);
+        assert.ok(deletion?.deletesOn);
+        const ended = await service.end('t1', 'fw-1', null, NOW, CONFIRMED);
+        assert.deepEqual(ended.deletion, deletion);
+        assert.deepEqual(
+            ends.announcements.map(({ deletesOn }) => deletesOn),
+            [deletion.deletesOn],
+        );
+        assert.deepEqual(
+            endedAtOnceNotices(notices).map((row) => row.content.deletion),
+            [deletion],
+        );
+    });
+
     /** Ends at once after a page that showed `shownDay`, which no longer applies. */
     const askedAgainWhereThePageShowed = async (shownDay) => {
         const ends = new FakeSubscriptionEndRepository();
