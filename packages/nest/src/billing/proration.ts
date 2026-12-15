@@ -61,9 +61,12 @@ export interface ProrationDto {
      */
     isFree: boolean;
     /**
-     * What is left of the replaced period at its own price, net — the amount a
-     * `newPeriod` charge is reduced by. Zero on a `difference`, where the
-     * remainder is what the difference is taken over.
+     * The unused rest of the replaced period, net — the amount a `newPeriod`
+     * charge is reduced by. Where the account sets it off, it is taken at what
+     * the period still costs, net of its discounts, of what a cancellation
+     * took back and of what was credited of it (`SC-PRIC-116`), so it need not
+     * be `currentPriceNet` prorated over the days left. Zero on a
+     * `difference`, where the remainder is what the difference is taken over.
      */
     remainderNet: number;
 }

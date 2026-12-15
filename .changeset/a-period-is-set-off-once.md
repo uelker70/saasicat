@@ -16,11 +16,12 @@ runs — is charged its price less the unused rest of that period
   its own, and every period after the first is charged in full.
 - It was taken at the list price. A month at 49 that a code took 9.80 off,
   charged at 39.20, set off 24.50 for its last 15 of 30 days rather than
-  19.60. Upgrades into a longer rhythm
-  from a discounted period now cost the new period less the rest of what that
-  period was charged: 990 − 19.60 = 970.40, where it was 965.50. The preview of
-  the change asks the journal for the rest, so it quotes the same figure
-  (`SC-PRIC-117`).
+  19.60. Upgrades into a longer rhythm from a discounted period now cost the
+  new period less the rest of what that period was charged: 990 − 19.60 =
+  970.40, where it was 965.50. The preview of the change asks the journal for
+  the rest, so it quotes the same figure (`SC-PRIC-117`). Its
+  `proration.remainderNet` is that rest, so it is no longer `currentPriceNet`
+  prorated over `daysRemainingInPeriod`.
 - It was set off even where nothing of it was owed: a month whose invoice was
   cancelled, in whole or in part, or whose rest an end at once while a feature
   was withdrawn had credited already. A cancellation now reduces the rest, and
