@@ -38,20 +38,34 @@ export function formatShortDay(day: string, intlLocale: string): string {
     });
 }
 
+/** How a moment is written: weekday, day, month and time, in the reader's zone, the zone named. */
+const MOMENT_FIELDS: Intl.DateTimeFormatOptions = {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+};
+
 /**
  * A moment in the reader's own zone and language, with the zone named — what
  * a person typed into a time field and reads back. A dash for none.
  */
 export function formatMoment(iso: string | null, intlLocale: string): string {
     if (!iso) return '—';
-    return new Date(iso).toLocaleString(intlLocale, {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZoneName: 'short',
-    });
+    return new Date(iso).toLocaleString(intlLocale, MOMENT_FIELDS);
+}
+
+/**
+ * A moment as {@link formatMoment} writes it, with its year: one kept on
+ * record and read long after it happened, such as the course of a tenant's
+ * deletion read years later without the system, where the weekday and the
+ * month alone no longer say when. The year is the one in the reader's zone.
+ */
+export function formatMomentOnRecord(iso: string | null, intlLocale: string): string {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleString(intlLocale, { ...MOMENT_FIELDS, year: 'numeric' });
 }
 
 /** The units a file's size is written in, each a thousand of the one before. */

@@ -205,7 +205,8 @@ describe("the subscriber's record shows its tenants' deletions", () => {
         expect(entry.find('.sa-pill').text()).toBe('Deleted');
 
         const text = entry.text();
-        expect(text).toContain('Export offered since ');
+        // Read years later, without the system: a moment names its year.
+        expect(text).toMatch(/Export offered since [^.]*\b2026\b/);
         expect(text).toContain('No suspension kept the export from being taken.');
         expect(text).toContain('Deletion day announced on 10/31/2026.');
 
@@ -476,7 +477,7 @@ describe('the record says who moved a deletion, when and why', () => {
         const entry = section().find('.sa-subscriber-deletions__entry');
         const course = courseOf(entry);
         expect(course).toHaveLength(1);
-        expect(course[0]).toMatch(/^A run began the deletion on .+\.$/);
+        expect(course[0]).toMatch(/^A run began the deletion on .+\b2026\b.+\.$/);
         const part = entry
             .findAll('.sa-deletion-record__part')
             .find((each) => each.find('h4').text() === 'Commercial record');
