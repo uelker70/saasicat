@@ -129,13 +129,24 @@ export interface ContractFreezePort {
     ): Promise<void>;
 
     /**
-     * Ends the active contract at `effectiveAt`, with no successor.
+     * Ends the active contract where the subscription ends, with no successor.
      *
      * A frozen contract is the agreed service, and it cannot outlive the
      * subscription that agreed to it. Without this the tenant's entitlements
      * end on the date while the invoice side goes on reading an active
      * agreement — two answers to "is this customer under contract", and the
      * one that bills says yes.
+     *
+     * `effectiveAt` is the end the caller has just written. The platform's
+     * freeze ends the contract at the end the subscription has when the
+     * contract is written, read under the lock on it, which is `effectiveAt`
+     * unless another end was written since — an end at once bringing it
+     * forward — and then that one: the contract ends where the subscription
+     * does, whichever end was written last.
+     *
+     * It only ever brings a contract's end forward. A contract that already
+     * ends on or before the end read is left as it is, so an end moved later
+     * is written into the contract with `terminate`, by whoever moves it.
      *
      * Same mechanic as the supersession above and deliberately not the same
      * call: there is nothing to succeed it with.

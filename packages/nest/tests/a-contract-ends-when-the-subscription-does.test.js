@@ -2,6 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    BookingLock,
     SubscriptionContractFreezeService,
     givenPlanCatalogSource,
 } from '../dist/billing/index.js';
@@ -38,23 +39,27 @@ function contractStore() {
         entitlementSnapshot: null,
     };
     const created = [];
+    const onTransactions = [];
     return {
         row,
         created,
+        onTransactions,
         async assertPartyFor() {},
         async create(data) {
             created.push(data);
             return { ...data, id: `c${created.length + 1}`, lineItems: [] };
         },
-        async findActiveByTenantId(tenantId, asOf) {
+        async findActiveByTenantId(tenantId, asOf, tx) {
+            onTransactions.push(['findActiveByTenantId', tx]);
             if (row.tenantId !== tenantId) return null;
             if (!ACTIVE_STATUSES.has(row.status)) return null;
             if (row.effectiveFrom > asOf) return null;
             if (row.effectiveUntil !== null && row.effectiveUntil <= asOf) return null;
             return row;
         },
-        async terminate(contractId, data) {
-            assert.equal(contractId, row.id);
+        async terminateAsRead(contract, data, tx) {
+            onTransactions.push(['terminate', tx]);
+            assert.equal(contract.id, row.id);
             row.effectiveUntil = data.effectiveUntil;
             if (data.status !== null) row.status = data.status;
             return row;
@@ -70,7 +75,35 @@ function contractStore() {
     };
 }
 
-function service(contracts) {
+/** The transaction the lock on t1's subscription hands out. */
+const THE_LOCKS_TX = { holds: 'the lock on the subscription of t1' };
+
+/**
+ * The lock on t1's subscription, which ends at `endsAt` — or runs on, where
+ * null — noting in `lockedReads` the transaction of each read under it. The
+ * freeze ends the contract where the subscription ends as read there.
+ */
+function lockOn(endsAt, lockedReads = []) {
+    const subscription = {
+        id: 's1',
+        tenantId: 't1',
+        canceledAt: endsAt && new Date(endsAt.getTime() - DAY),
+        canceledEffectiveAt: endsAt,
+    };
+    const rows = {
+        findByTenantId: async () => subscription,
+        async findByTenantIdLocked(_tenantId, tx) {
+            lockedReads.push(tx);
+            return subscription;
+        },
+    };
+    return new BookingLock({ run: (work) => work(THE_LOCKS_TX) }, rows, null, {
+        invalidateTenant() {},
+    });
+}
+
+/** The freeze over `contracts`, for a subscription that ends at `endsAt`, or runs on. */
+function service(contracts, endsAt = null, lockedReads = []) {
     return new SubscriptionContractFreezeService(
         givenPlanCatalogSource({
             schemaVersion: 1,
@@ -98,6 +131,14 @@ function service(contracts) {
                     quotas: {},
                 }),
         },
+        undefined,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        lockOn(endsAt, lockedReads),
     );
 }
 
@@ -109,7 +150,7 @@ describe('a cancellation that lands at the end of the term', () => {
         // The customer is still under it, and still paying for it.
         const contracts = contractStore();
 
-        await service(contracts).endOnCancellation('t1', landsIn20Days);
+        await service(contracts, landsIn20Days).endOnCancellation('t1', landsIn20Days);
 
         const today = await contracts.findActiveByTenantId('t1', new Date());
         assert.ok(today, 'the agreement vanished the moment it was declared');
@@ -118,7 +159,7 @@ describe('a cancellation that lands at the end of the term', () => {
     test('and not one moment past it', async () => {
         const contracts = contractStore();
 
-        await service(contracts).endOnCancellation('t1', landsIn20Days);
+        await service(contracts, landsIn20Days).endOnCancellation('t1', landsIn20Days);
 
         const after = await contracts.findActiveByTenantId(
             't1',
@@ -137,7 +178,9 @@ describe('a cancellation that lands at once', () => {
         // is a state nobody should have to reason about.
         const contracts = contractStore();
 
-        await service(contracts).endOnCancellation('t1', new Date());
+        const now = new Date();
+
+        await service(contracts, now).endOnCancellation('t1', now);
 
         assert.equal(contracts.row.status, 'terminated');
         assert.equal(await contracts.findActiveByTenantId('t1', new Date()), null);
@@ -152,7 +195,9 @@ describe('a tenant with no contract at all', () => {
         const contracts = contractStore();
         contracts.row.tenantId = 'somebody-else';
 
-        await service(contracts).endOnCancellation('t1', new Date());
+        const now = new Date();
+
+        await service(contracts, now).endOnCancellation('t1', now);
 
         assert.equal(contracts.row.effectiveUntil, null);
     });
@@ -168,7 +213,7 @@ describe('a contract frozen after the cancellation', () => {
 
     test('inherits the ending rather than starting open', async () => {
         const contracts = contractStore();
-        const svc = service(contracts);
+        const svc = service(contracts, landsIn20Days);
 
         await svc.endOnCancellation('t1', landsIn20Days);
         await svc.freezeOnPlanChange('t1', 'PRO', 'MONTHLY', new Date(), landsIn20Days);
@@ -199,8 +244,38 @@ describe('a cancellation that was already recorded', () => {
         // Nobody capped it: the contract is open, the cancellation is stored.
         assert.equal(contracts.row.effectiveUntil, null);
 
-        await service(contracts).endOnCancellation('t1', new Date(Date.now() + 20 * DAY));
+        const landsIn20Days = new Date(Date.now() + 20 * DAY);
+
+        await service(contracts, landsIn20Days).endOnCancellation('t1', landsIn20Days);
 
         assert.notEqual(contracts.row.effectiveUntil, null);
+    });
+});
+
+// @requirement SC-CANC-018 — The agreed contract ends when the subscription does, not when the customer declares
+describe('the end a contract is given', () => {
+    const landsIn20Days = new Date(Date.now() + 20 * DAY);
+
+    test('is read from the subscription under the lock, and the contract read and ended on its transaction', async () => {
+        const contracts = contractStore();
+        const lockedReads = [];
+
+        await service(contracts, landsIn20Days, lockedReads).endOnCancellation('t1', landsIn20Days);
+
+        assert.deepEqual(lockedReads, [THE_LOCKS_TX]);
+        assert.deepEqual(contracts.onTransactions, [
+            ['findActiveByTenantId', THE_LOCKS_TX],
+            ['terminate', THE_LOCKS_TX],
+        ]);
+    });
+
+    test('is none where the subscription records no end any more, and the contract runs on', async () => {
+        // Started again between the call's write and its contract: what the
+        // subscription says when the contract is written is what counts.
+        const contracts = contractStore();
+
+        await service(contracts, null).endOnCancellation('t1', landsIn20Days);
+
+        assert.deepEqual([contracts.row.effectiveUntil, contracts.row.status], [null, 'active']);
     });
 });

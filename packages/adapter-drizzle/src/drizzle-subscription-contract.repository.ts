@@ -296,8 +296,10 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
     async terminate(
         contractId: string,
         data: TerminateSubscriptionContractData,
+        tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord> {
-        const rows = await this.db
+        const db = resolveDb(this.db, tx);
+        const rows = await db
             .update(subscriptionContracts)
             .set({
                 effectiveUntil: data.effectiveUntil,
@@ -316,7 +318,7 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
             )
             .returning();
         if (!rows[0]) throw subscriptionContractGone(contractId);
-        return (await this.withLineItems(this.db, rows))[0];
+        return (await this.withLineItems(db, rows))[0];
     }
 
     async supersede(

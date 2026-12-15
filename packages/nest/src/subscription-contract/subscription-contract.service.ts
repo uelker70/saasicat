@@ -229,11 +229,13 @@ export class SubscriptionContractService implements OnModuleInit {
         return row;
     }
 
+    /** The contract of the tenant in force at `asOf`; on `tx` where the caller holds one. */
     async findActiveByTenantId(
         tenantId: string,
         asOf = new Date(),
+        tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null> {
-        return this.repo.findActiveByTenantId(tenantId, asOf);
+        return this.repo.findActiveByTenantId(tenantId, asOf, tx);
     }
 
     findById(contractId: string): Promise<SubscriptionContractRecord | null> {
@@ -454,10 +456,24 @@ export class SubscriptionContractService implements OnModuleInit {
         contractId: string,
         data: TerminateSubscriptionContractData,
     ): Promise<SubscriptionContractRecord> {
-        const existing = await this.getById(contractId);
-        if (existing.tenantId !== data.tenantId) throw contractNotFound(contractId);
-        this.assertTerminable(existing, data);
-        return answeringRefusals(() => this.repo.terminate(contractId, data));
+        return this.terminateAsRead(await this.getById(contractId), data);
+    }
+
+    /**
+     * Ends `contract` as the caller read it — on `tx`, where it read it there —
+     * under the same refusals as `terminate`. Nothing is read again: a caller
+     * that holds a transaction has read the contract on it, and a store that
+     * answers a read by id beside the transaction would be asked a query the
+     * database may refuse while the transaction is open.
+     */
+    async terminateAsRead(
+        contract: SubscriptionContractRecord,
+        data: TerminateSubscriptionContractData,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord> {
+        if (contract.tenantId !== data.tenantId) throw contractNotFound(contract.id);
+        this.assertTerminable(contract, data);
+        return answeringRefusals(() => this.repo.terminate(contract.id, data, tx));
     }
 
     /**

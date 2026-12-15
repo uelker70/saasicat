@@ -1576,6 +1576,14 @@ _Source:_ uelker70/autohauspro#980
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a contract ends where its subscription does, whichever end is written last, against PostgreSQL
+        - the contract is read and ended on the transaction that holds the lock, and beside it
+          nowhere
+- `packages/adapter-prisma/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a contract ends where its subscription does, whichever end is written last, against PostgreSQL
+        - the contract is read and ended on the transaction that holds the lock, and beside it
+          nowhere
 - `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
     - an offer concluded where a query beside its transaction is refused
         - the premise: a store refuses a query beside the open transaction, and takes one on it
@@ -1592,6 +1600,10 @@ _Tested by:_
         - ends the add-on running that the offer includes, once it has committed
         - names the add-on of a subscription begun on the caller’s transaction just before it
         - concluded ${when} on the caller’s transaction, answers the conclusion that stands
+- `packages/nest/tests/a-contract-ends-with-its-subscription.test.js`
+    - a contract ends where its subscription does, whichever end is written last
+        - the contract is read and ended on the transaction that holds the lock, and beside it
+          nowhere
 - `packages/nest/tests/a-platform-transaction-reads-on-itself.test.js`
     - a platform transaction reads on itself
         - no query of the platform runs beside a transaction at hand

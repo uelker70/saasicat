@@ -1,6 +1,6 @@
 // One installation in PostgreSQL as this adapter keeps it: a pilot with its
-// subscriber and its subscription that ended, and the repositories the
-// platform's own services are run over.
+// subscriber and its subscription that ended — or the subscription a test
+// hands in — and the repositories the platform's own services are run over.
 
 import assert from 'node:assert/strict';
 
@@ -10,6 +10,7 @@ import {
     PrismaSubscriptionContractRepository,
     PrismaSubscriptionEndRepository,
     PrismaSubscriptionNoticeRepository,
+    PrismaSubscriptionRepository,
     PrismaSubscriptionUsageAdapter,
     PrismaTenantAccessHoldRepository,
     PrismaTenantDeletionRepository,
@@ -21,18 +22,23 @@ import {
     THE_VERSION_ON_SALE,
 } from '../../../nest/tests/helpers/a-return-beside-a-deletion.js';
 
-/** The pilot with its subscriber and its subscription that ended, written to the empty database `prisma` reaches. */
-export async function anInstallation(prisma) {
-    const { tenantId } = THE_PILOTS_SUBSCRIPTION;
+/**
+ * The pilot with its subscriber and its subscription that ended — or with
+ * `subscription` — written to the empty database `prisma` reaches.
+ */
+export async function anInstallation(prisma, subscription = THE_PILOTS_SUBSCRIPTION) {
+    const { tenantId } = subscription;
     const subscribers = new PrismaSubscriberRepository(prisma);
     assert.ok(await subscribers.createForTenant({ tenantId, legalName: 'Fahrschule Weber' }));
     await prisma.planVersion.create({ data: THE_VERSION_ON_SALE });
-    await prisma.subscription.create({ data: THE_PILOTS_SUBSCRIPTION });
+    await prisma.subscription.create({ data: subscription });
     return {
         subscribers,
         writes: new PrismaTenantSubscriptionWriteAdapter(prisma),
         takeTheMarkOff: () =>
             prisma.subscription.update({ where: { tenantId }, data: { isPilot: false } }),
+        movesTheEnd: (to) =>
+            prisma.subscription.update({ where: { tenantId }, data: { canceledEffectiveAt: to } }),
         ports: {
             holds: new PrismaTenantAccessHoldRepository(prisma),
             ends: new PrismaSubscriptionEndRepository(prisma),
@@ -42,6 +48,7 @@ export async function anInstallation(prisma) {
             contracts: new PrismaSubscriptionContractRepository(prisma),
             transactions: new PrismaTransactionRunner(prisma),
             subscriptions: new PrismaSubscriptionUsageAdapter(prisma),
+            lockedSubscriptions: new PrismaSubscriptionRepository(prisma),
         },
     };
 }
