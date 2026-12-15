@@ -39,7 +39,6 @@ type ReturnTexts = Pick<
     | 'returnNotice'
     | 'returnNoNotice'
     | 'returnDeletionLifted'
-    | 'returnDeletionLiftedUndated'
     | 'returnOpensAtOnce'
     | 'returnUnpaidStays'
     | 'wizardPriceUnitMonthly'
@@ -67,7 +66,12 @@ export interface ReturnTermsLines {
     gross: string | null;
     period: string;
     notice: string;
-    deletion: string;
+    /**
+     * The deletion the return lifts, on the day the tenant was told; `null`
+     * where the platform holds the deletion, which told it no day, so that
+     * nothing is lifted it was ever told of (`SC-CANC-037`).
+     */
+    deletion: string | null;
     /** Whether the tenant is open again at once, or still held by an unpaid invoice. */
     afterwards: string;
 }
@@ -156,7 +160,7 @@ export function returnTermsLines(
             ? messageText(texts.returnDeletionLifted, {
                   deletesOn: writeDay(formats.formatDate, terms.deletesOn),
               })
-            : texts.returnDeletionLiftedUndated,
+            : null,
         afterwards: unpaidStays ? texts.returnUnpaidStays : texts.returnOpensAtOnce,
     };
 }

@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import { TENANT_DELETION_CAPABILITY } from '@saasicat/core';
+import { TENANT_DELETE_NOW_CAPABILITY, TENANT_DELETION_CAPABILITY } from '@saasicat/core';
 
 import type { HttpClient } from '../../../src/client/types.js';
 import type {
@@ -38,6 +38,9 @@ export interface CaseContext {
     adminBase: string;
 }
 
+/** A click on what a selector matches, or what is typed into the field it matches. */
+export type RevealStep = string | { readonly fill: string; readonly with: string };
+
 export interface VisualCase {
     /** URL key — `?page=<id>`. Also the snapshot file name. */
     id: string;
@@ -58,15 +61,6 @@ export interface VisualCase {
      */
     props?: (ctx: CaseContext) => Record<string, unknown>;
     /**
-     * CSS selectors to click before the styles are collected, in order.
-     *
-     * Some surfaces only exist once something is opened — a bundle's version
-     * controls and inline editor sit behind its row. Without a click the
-     * baseline covers the collapsed card and nothing else, so a regression in
-     * exactly the surfaces the case was added for leaves the snapshot
-     * untouched.
-     */
-    /**
      * What this case puts on the screen: a page, or a single overlay.
      *
      * The contrast sweep refuses a case that rendered nothing to judge, and
@@ -82,7 +76,18 @@ export interface VisualCase {
      * floor, and that assertion is what stops it.
      */
     kind?: 'page' | 'overlay';
-    revealBy?: readonly string[];
+    /**
+     * CSS selectors to click before the styles are collected, in order, and
+     * fields to type into on the way.
+     *
+     * Some surfaces only exist once something is opened — a bundle's version
+     * controls and inline editor sit behind its row. Without a click the
+     * baseline covers the collapsed card and nothing else, so a regression in
+     * exactly the surfaces the case was added for leaves the snapshot
+     * untouched. Some only once a form is sent: a refusal stands beside what
+     * was confirmed, and its fields have to be filled for it to be sent.
+     */
+    revealBy?: readonly RevealStep[];
     /**
      * Selectors to hover, one at a time, each read on its own.
      *
@@ -159,6 +164,12 @@ interface TypedVisualCase<T> extends Omit<VisualCase, 'load' | 'props'> {
 function visualCase<T extends Component>(entry: TypedVisualCase<T>): VisualCase {
     return entry;
 }
+
+/** What a page needs announced to show a tenant's deletion and to delete it by hand. */
+const DELETE_NOW = {
+    [TENANT_DELETION_CAPABILITY]: true,
+    [TENANT_DELETE_NOW_CAPABILITY]: true,
+};
 
 /**
  * What `DiscoveryPage` gets handed on both of its cases.
@@ -364,6 +375,50 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         props: () => ({ slug: 'northwind' }),
         capabilities: { [TENANT_DELETION_CAPABILITY]: true },
     }),
+    // The operator deletes a tenant by hand. Before its deletion day: every
+    // fact the dialog states, with an export taken, and every kind of reason
+    // but the day's own to choose from.
+    visualCase({
+        id: 'tenant-delete-early',
+        load: () => import('../../../src/pages/TenantDetailPage.vue'),
+        props: () => ({ slug: 'contoso' }),
+        capabilities: DELETE_NOW,
+        revealBy: ['.sa-tenant-deletion button:has-text("Delete early")'],
+    }),
+    // Past its day, where only the platform holds it: since when and by what,
+    // and the day's own reason, the only one there is.
+    visualCase({
+        id: 'tenant-delete-held',
+        load: () => import('../../../src/pages/TenantDetailPage.vue'),
+        props: () => ({ slug: 'fabrikam' }),
+        capabilities: DELETE_NOW,
+        revealBy: ['.sa-tenant-deletion button:has-text("Delete now")'],
+    }),
+    // A tenant the operator cannot delete by hand after all: why, and no form.
+    visualCase({
+        id: 'tenant-delete-refused',
+        load: () => import('../../../src/pages/TenantDetailPage.vue'),
+        props: () => ({ slug: 'tailspin' }),
+        capabilities: DELETE_NOW,
+        revealBy: ['.sa-tenant-deletion button:has-text("Delete now")'],
+    }),
+    // The same deletion confirmed with the second factor and refused, since
+    // what was shown has changed: the preview that stands now, with the
+    // refusal beneath it. Every field has to be filled for it to be sent.
+    visualCase({
+        id: 'tenant-delete-changed',
+        load: () => import('../../../src/pages/TenantDetailPage.vue'),
+        props: () => ({ slug: 'fabrikam' }),
+        capabilities: DELETE_NOW,
+        revealBy: [
+            '.sa-tenant-deletion button:has-text("Delete now")',
+            { fill: '.sa-tenant-delete textarea', with: 'The pilot ended without a contract.' },
+            { fill: '.sa-dialog__typed input', with: 'Fabrikam Inc' },
+            '.sa-dialog__actions button:has-text("Delete the tenant")',
+            { fill: '.mfa-card input', with: '123456' },
+            '.mfa-card button:has-text("Confirm")',
+        ],
+    }),
     visualCase({
         id: 'subscribers',
         load: () => import('../../../src/pages/SubscribersPage.vue'),
@@ -383,6 +438,16 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         id: 'subscriber-record-deletions',
         load: () => import('../../../src/pages/SubscriberRecordPage.vue'),
         props: () => ({ subscriberId: 's-0001' }),
+        capabilities: { [TENANT_DELETION_CAPABILITY]: true },
+    }),
+    // The record of a subscriber whose tenants' deletions were moved by hand:
+    // who began each and when, what held one past its day, each resumption
+    // with the loss it accepted as a column of its own, and the command that
+    // resumes the deletion halted since.
+    visualCase({
+        id: 'subscriber-record-deletion-course',
+        load: () => import('../../../src/pages/SubscriberRecordPage.vue'),
+        props: () => ({ subscriberId: 's-0004' }),
         capabilities: { [TENANT_DELETION_CAPABILITY]: true },
     }),
     // What a former customer still keeps, and why: kept by an invoice that
@@ -574,6 +639,19 @@ export const VISUAL_CASES: readonly VisualCase[] = [
         props: ({ http }) => ({
             http,
             apiPrefix: '/api/return-billing',
+            formatDate: (iso: string) => String(iso).slice(0, 10),
+            formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
+        }),
+    }),
+    // The same banner where only the platform holds the deletion: the end
+    // with no day to read until or to be deleted on, and the export and
+    // subscribing again still offered.
+    visualCase({
+        id: 'tenant-access-banner-held',
+        load: () => import('@saasicat/ui-vue-tenant/TenantAccessBanner.vue'),
+        props: ({ http }) => ({
+            http,
+            apiPrefix: '/api/held-billing',
             formatDate: (iso: string) => String(iso).slice(0, 10),
             formatCurrency: (n: number) => `€ ${n.toFixed(2)}`,
         }),

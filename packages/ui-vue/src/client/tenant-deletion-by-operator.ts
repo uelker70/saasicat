@@ -203,7 +203,7 @@ function exportWordingOf(
 
 /** What holds the deletion, or before its day would, and since when it has been held. */
 function holdFactsOf(
-    { dayHasCome, heldBy, heldPastDay }: AdminTenantDeletionPreviewAllowed,
+    { tenant, dayHasCome, heldBy, heldPastDay }: AdminTenantDeletionPreviewAllowed,
     messages: TenantDeletionRecordMessages['deletion'],
     write: TenantDeletionPageWriters,
 ): TenantDeletionFact[] {
@@ -212,7 +212,9 @@ function holdFactsOf(
     if (heldBy.length > 0) {
         facts.push({
             label: dayHasCome ? words.holds : words.wouldHold,
-            lines: heldBy.map((held) => deletionReasonText(held, null, messages)),
+            lines: heldBy.map((held) =>
+                deletionReasonText(held, { tenantId: tenant.id, record: null }, messages),
+            ),
         });
     }
     if (heldPastDay) {

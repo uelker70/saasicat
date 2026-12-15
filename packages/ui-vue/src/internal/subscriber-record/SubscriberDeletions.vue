@@ -27,6 +27,7 @@
                     <SubscriberDeletionRecord
                         v-if="entry.deletion.record"
                         :record="entry.deletion.record"
+                        :deletes-on="entry.deletion.status.deletesOn"
                     />
                 </li>
             </ul>

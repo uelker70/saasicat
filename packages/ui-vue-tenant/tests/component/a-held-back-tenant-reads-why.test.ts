@@ -582,6 +582,115 @@ describe('the banner of a tenant whose subscription ended', () => {
     });
 });
 
+/**
+ * An ended subscription whose deletion only the platform holds — a pilot, a
+ * suspension, or a subscription nobody can tell is a pilot — before or after
+ * its day alike: the view names neither day, since none of them comes.
+ */
+const ENDED_HELD = {
+    ...ENDED,
+    readOnlyUntil: null,
+    deletesOn: null,
+    deletionDue: null,
+    deletionHeld: true,
+} as const;
+const ENDED_HELD_LINE = 'Since 10.11.2026: the subscription has ended.';
+
+// @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
+describe('the banner of a tenant whose deletion only the platform holds', () => {
+    const heldToAdministrator = (overrides: Partial<TenantAccessView> = {}) =>
+        endedToAnyone({
+            reasons: [ENDED_HELD],
+            holdsBillingPermission: true,
+            mayExport: true,
+            exportDeliveredBy: 'platform',
+            ...overrides,
+        });
+
+    test("tells a held pilot's administrator that it can read, with no day of reading or deleting, and offers its export and its return", async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [[200, heldToAdministrator({ mayReturn: true })]],
+        });
+        const wrapper = await mountBanner(http);
+
+        expect(wrapper.find('.sp-access-banner__state').text()).toBe(
+            'This account can be read but not changed at the moment. You can still view and export its data.',
+        );
+        expect(lines(wrapper)).toEqual([ENDED_HELD_LINE]);
+        expect(wrapper.text()).not.toMatch(/deleted|deletion|read your data until/);
+        expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
+            EXPORT_LABEL,
+            'Subscribe again',
+        ]);
+    });
+
+    test('in German, the same: no day, the export and the return offered', async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [[200, heldToAdministrator({ mayReturn: true })]],
+        });
+        const wrapper = await mountBanner(http, { german: true });
+
+        expect(lines(wrapper)).toEqual(['Seit 10.11.2026: Das Abonnement ist beendet.']);
+        expect(wrapper.text()).not.toMatch(/gelöscht|Löschung|einschließlich/);
+        expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
+            'Daten des Kontos exportieren',
+            'Wieder abonnieren',
+        ]);
+    });
+
+    test('where nobody can tell whether it was a pilot, offers the export and no return, and says nothing in its place', async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [[200, heldToAdministrator()]],
+        });
+        const wrapper = await mountBanner(http);
+
+        expect(lines(wrapper)).toEqual([ENDED_HELD_LINE]);
+        expect(wrapper.findAll('button').map((button) => button.text())).toEqual([EXPORT_LABEL]);
+        expect(wrapper.find('.sp-access-banner__hint').exists()).toBe(false);
+    });
+
+    test('tells a user who is not its administrator the same, and offers no export', async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [[200, endedToAnyone({ reasons: [ENDED_HELD] })]],
+        });
+        const wrapper = await mountBanner(http);
+
+        expect(lines(wrapper)).toEqual([ENDED_HELD_LINE]);
+        expect(exportButton(wrapper)).toBeUndefined();
+    });
+
+    test('held by a suspension: suspended, no day, and no export', async () => {
+        const { http } = httpRouting({
+            'GET /billing/access': [
+                [
+                    200,
+                    heldToAdministrator({
+                        state: 'suspended',
+                        mayExport: false,
+                        reasons: [
+                            ENDED_HELD,
+                            {
+                                kind: 'suspended',
+                                since: '2026-11-17',
+                                invoiceNumber: null,
+                                ...NO_DAYS,
+                            },
+                        ],
+                    }),
+                ],
+            ],
+        });
+        const wrapper = await mountBanner(http);
+
+        expect(lines(wrapper)).toEqual([
+            ENDED_HELD_LINE,
+            'Since 17.11.2026: suspended by your provider.',
+        ]);
+        expect(wrapper.text()).not.toMatch(/deleted|deletion/);
+        expect(exportButton(wrapper)).toBeUndefined();
+    });
+});
+
 // @requirement SC-PRIV-020 — A tenant's administrator takes its full export, from the platform or the application
 describe("the tenant's export, taken from the banner", () => {
     test('is offered to its administrator as a button named for what it downloads, reached from the keyboard', async () => {

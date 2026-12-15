@@ -85,7 +85,7 @@ export const tenantsMessages = defineMessages(
                         'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund.',
                     suspended: 'Der Mandant ist gesperrt.',
                     'commercial-record-lost':
-                        'Speicher „{store}“ hat Teile des kaufmännischen Datensatzes mitgenommen ({lost}). Kein weiterer Speicher löscht, bis ein Mensch entscheidet.',
+                        'Speicher „{store}“ hat Teile des kaufmännischen Datensatzes mitgenommen ({lost}). Kein weiterer Speicher löscht, bis der Betreiber die Löschung fortsetzt: „tenants resume-deletion {tenantId}“ in der Kommandozeile der Anwendung zeigt, was fehlt.',
                 },
                 // Follows the reason from the deletion day on.
                 onceGone: {
@@ -96,7 +96,7 @@ export const tenantsMessages = defineMessages(
                         'Sobald die Sperre aufgehoben ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
                 },
                 commercialRecordLostNoStore:
-                    'Teile des kaufmännischen Datensatzes fehlen ({lost}). Kein weiterer Speicher löscht, bis ein Mensch entscheidet.',
+                    'Teile des kaufmännischen Datensatzes fehlen ({lost}). Kein weiterer Speicher löscht, bis der Betreiber die Löschung fortsetzt: „tenants resume-deletion {tenantId}“ in der Kommandozeile der Anwendung zeigt, was fehlt.',
                 lostPart: '{part} {before} → {after}',
                 steps: {
                     count: 'Zählen',
@@ -270,7 +270,7 @@ export const tenantsMessages = defineMessages(
                         "Whether the tenant's subscription is a pilot is not known; the server log says why.",
                     suspended: 'The tenant is suspended.',
                     'commercial-record-lost':
-                        'Store “{store}” took parts of the commercial record with it ({lost}). No further store erases until a person decides.',
+                        "Store “{store}” took parts of the commercial record with it ({lost}). No further store erases until the operator resumes the deletion: “tenants resume-deletion {tenantId}” on the application's command line shows what is missing.",
                 },
                 onceGone: {
                     pilot: 'Once it is one no longer, the next run deletes the tenant without another reminder, unless something else holds the deletion.',
@@ -280,7 +280,7 @@ export const tenantsMessages = defineMessages(
                         'Once the suspension is lifted, the next run deletes the tenant without another reminder, unless something else holds the deletion.',
                 },
                 commercialRecordLostNoStore:
-                    'Parts of the commercial record are missing ({lost}). No further store erases until a person decides.',
+                    "Parts of the commercial record are missing ({lost}). No further store erases until the operator resumes the deletion: “tenants resume-deletion {tenantId}” on the application's command line shows what is missing.",
                 lostPart: '{part} {before} → {after}',
                 steps: {
                     count: 'Counting',

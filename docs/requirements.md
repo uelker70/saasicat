@@ -11565,6 +11565,14 @@ _Tested by:_
           export
         - while being deleted, names the two days as days and says nothing of reading now
         - while suspended, names the two days as days in German to a German reader
+    - the banner of a tenant whose deletion only the platform holds
+        - tells a held pilot's administrator that it can read, with no day of reading or deleting,
+          and offers its export and its return
+        - in German, the same: no day, the export and the return offered
+        - where nobody can tell whether it was a pilot, offers the export and no return, and says
+          nothing in its place
+        - tells a user who is not its administrator the same, and offers no export
+        - held by a suspension: suspended, no day, and no export
 
 <!-- END proof -->
 
@@ -12129,12 +12137,17 @@ _Tested by:_
         - by whoever looks after billing, which a user without the permission is told
     - confirming
         - sends the version and the deletion day shown, closes the dialog, and the banner goes
-        - where the preview names no deletion day, shows none and says so when it confirms
+        - where the preview names no deletion day, since only the platform holds it, says nothing of
+          a deletion it was never told and says so when it confirms
+        - in German, the deletion it lifts on the day told, and nothing of one where no day was told
         - with an invoice still unpaid, the banner stays for it alone
         - refused because the deletion day came after it was opened: says why with the day, and the
           state is read again
         - refused because the plan changed since: shows it as it stands, and the next confirmation
           sends its version
+        - where the preview names no deletion day, since only the platform holds it, says nothing of
+          a deletion it was never told and says so when it confirms
+        - in German, the deletion it lifts on the day told, and nothing of one where no day was told
     - the dialog, by keyboard
         - is named by its title, takes the focus, and Escape closes it and gives the focus back
     - the plan section of an ended subscription
@@ -22839,6 +22852,14 @@ _Tested by:_
           export
         - while being deleted, names the two days as days and says nothing of reading now
         - while suspended, names the two days as days in German to a German reader
+    - the banner of a tenant whose deletion only the platform holds
+        - tells a held pilot's administrator that it can read, with no day of reading or deleting,
+          and offers its export and its return
+        - in German, the same: no day, the export and the return offered
+        - where nobody can tell whether it was a pilot, offers the export and no return, and says
+          nothing in its place
+        - tells a user who is not its administrator the same, and offers no export
+        - held by a suspension: suspended, no day, and no export
     - the tenant's export, taken from the banner
         - is offered to its administrator as a button named for what it downloads, reached from the
           keyboard
@@ -31847,6 +31868,36 @@ _Tested by:_
         - confirmed at ${at} is of the installation’s day
         - holds what held it past its day, from the first finding on
         - holds each time they resumed it, the oldest first, with the loss they accepted and why
+- `packages/ui-vue/tests/a-deletion-record-says-who-moved-it.test.js`
+    - who moved a deletion, in the record
+        - begun by a run, with nothing held and nothing resumed: who began it and when, and nothing
+          else
+        - begun early by the operator: the day they confirmed, the day announced, the kind of reason
+          and the reason as written
+        - confirmed on ${confirmed} against the deletion day ${DELETES_ON} reads as ${early ?
+          'early' : 'once the day had come'}
+        - held past its day by a pilot and a suspension, then deleted by the operator: what held it
+          and since when, then their deletion
+        - held only because nobody could tell whether it was a pilot: no hold is kept, and the
+          operator still deleted it after the day
+        - held past its day and begun by a run once nothing held it any more
+        - resumed once the commercial record was whole again: the day, and that nothing was accepted
+        - resumed accepting a loss: the day, each part that fell from before to what was accepted,
+          and the reason as written
+        - two losses accepted one after the other: the second counted from the first, each with its
+          own reason
+        - in the order it happened: the hold, the beginning, then each resumption
+        - every kind of reason and every hold is worded, in English and in German
+        - in German, the same course in German, naming roles alone
+- `packages/ui-vue/tests/component/subscriber-record-shows-its-deletions.test.ts`
+    - the record says who moved a deletion, when and why
+        - begun early by the operator, halted and resumed twice: each step in a sentence, and each
+          loss accepted as a column
+        - halted for a loss, names the command that resumes it with the id of a tenant the
+          application no longer has
+        - held past its day and deleted by the operator: what held it and since when, and their
+          deletion after the day
+        - begun by a run and nothing else: that a run began it, and no column of anything accepted
 
 <!-- END proof -->
 
@@ -32308,6 +32359,33 @@ _Tested by:_
     - the application's stores a tenant is erased from, which the ends cannot start without
         - a halted deletion is resumed over the application’s stores, counted inside its bypass, and
           audited
+- `packages/ui-vue/tests/a-deletion-record-says-who-moved-it.test.js`
+    - who moved a deletion, in the record
+        - resumed once the commercial record was whole again: the day, and that nothing was accepted
+        - resumed accepting a loss: the day, each part that fell from before to what was accepted,
+          and the reason as written
+        - two losses accepted one after the other: the second counted from the first, each with its
+          own reason
+    - the commercial record before, as accepted, and after
+        - with no loss accepted, there is no column of what was accepted
+        - each loss accepted is a column of its own, in the order accepted, between before and after
+        - in German, the column of what was accepted in German
+    - a deletion halted for a lost commercial record names what resumes it
+        - the command on the application’s command line, with the tenant’s id, after the store and
+          what fell
+        - found short with no store to lay it at, the same command
+        - in German, the same command
+        - beside the installation’s mark, both are named, and only the lost record names the command
+        - no other reason names it, in either language
+- `packages/ui-vue/tests/component/subscriber-record-shows-its-deletions.test.ts`
+    - the record says who moved a deletion, when and why
+        - begun early by the operator, halted and resumed twice: each step in a sentence, and each
+          loss accepted as a column
+        - halted for a loss, names the command that resumes it with the id of a tenant the
+          application no longer has
+        - held past its day and deleted by the operator: what held it and since when, and their
+          deletion after the day
+        - begun by a run and nothing else: that a run began it, and no column of anything accepted
 - `packages/ui-vue/tests/where-a-deletion-stands-is-worded.test.js`
     - every reason that holds a deletion, with what it names
         - a loss the operator accepted is not named as missing again, only what fell after it

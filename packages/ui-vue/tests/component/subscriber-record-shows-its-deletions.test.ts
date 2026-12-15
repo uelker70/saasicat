@@ -264,7 +264,7 @@ describe("the subscriber's record shows its tenants' deletions", () => {
         const entry = section().find('.sa-subscriber-deletions__entry');
         expect(entry.find('.sa-pill').text()).toBe('Halted');
         expect(entry.find('li').text()).toBe(
-            'Store “notes-data” took parts of the commercial record with it (Invoices 3 → 2). No further store erases until a person decides.',
+            "Store “notes-data” took parts of the commercial record with it (Invoices 3 → 2). No further store erases until the operator resumes the deletion: “tenants resume-deletion t-1” on the application's command line shows what is missing.",
         );
         const rows = rowsUnder(entry, 'Commercial record');
         expect(rows.find((row) => row[0] === 'Invoices')).toEqual([
@@ -351,5 +351,139 @@ describe("the subscriber's record shows its tenants' deletions", () => {
 
         expect(asked).toEqual([]);
         expect(section().exists()).toBe(false);
+    });
+});
+
+/**
+ * The record of a deletion the operator began early, halted twice and resumed:
+ * once accepting a loss, once whole.
+ */
+const BY_THE_OPERATOR: AdminTenantDeletion = {
+    tenantId: 't-gone',
+    status: {
+        kind: 'halted',
+        deletesOn: '2026-12-01',
+        heldBy: [{ reason: 'commercial-record-lost', store: 'notes-data', lost: ['payments'] }],
+    },
+    record: {
+        ...CLOSED,
+        closedAt: null,
+        commercialAfter: { ...COUNTS, invoices: 2, payments: 2 },
+        byOperator: {
+            category: 'authority-order',
+            reason: 'Order of the regulator, file 4711.',
+            confirmedAt: '2026-11-20T13:04:00.000Z',
+            confirmedDays: { until: '2026-11-20', from: '2026-11-20' },
+        },
+        resumptions: [
+            {
+                at: '2026-11-21T09:30:00.000Z',
+                atDays: { until: '2026-11-21', from: '2026-11-21' },
+                lossAccepted: {
+                    reason: 'Invoice moved to the archive by hand.',
+                    counts: { ...COUNTS, invoices: 2 },
+                },
+            },
+            {
+                at: '2026-11-22T09:30:00.000Z',
+                atDays: { until: '2026-11-22', from: '2026-11-22' },
+                lossAccepted: null,
+            },
+        ],
+    },
+};
+
+/** A pilot held past its day, which the operator then deleted. */
+const HELD_THEN_DELETED: AdminTenantDeletion = {
+    tenantId: 't-1',
+    status: { kind: 'deleted', deletesOn: '2026-12-01', closedAt: '2026-12-14T13:41:00.000Z' },
+    record: {
+        ...CLOSED,
+        closedAt: '2026-12-14T13:41:00.000Z',
+        heldPastDay: {
+            from: '2026-12-01T00:15:00.000Z',
+            fromDays: { until: '2026-12-01', from: '2026-12-01' },
+            by: ['pilot'],
+        },
+        byOperator: {
+            category: 'due',
+            reason: 'Pilot ended without a contract.',
+            confirmedAt: '2026-12-14T13:04:00.000Z',
+            confirmedDays: { until: '2026-12-14', from: '2026-12-14' },
+        },
+    },
+};
+
+/** The sentences of the course of the record in `entry`. */
+const courseOf = (entry: DOMWrapper<Element>) =>
+    entry.findAll('.sa-deletion-record__course li').map((line) => line.text());
+
+// @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
+// @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+describe('the record says who moved a deletion, when and why', () => {
+    test('begun early by the operator, halted and resumed twice: each step in a sentence, and each loss accepted as a column', async () => {
+        const { section } = await mountDeletions({ deletions: async () => [BY_THE_OPERATOR] });
+
+        const entry = section().find('.sa-subscriber-deletions__entry');
+        expect(courseOf(entry)).toEqual([
+            'The operator confirmed the deletion on 11/20/2026, beginning it before the announced deletion day 12/01/2026. Kind of reason: Order of an authority. Reason as written: “Order of the regulator, file 4711.”',
+            'On 11/21/2026 the operator resumed the halted deletion and accepted the loss (Invoices 3 → 2). Reason as written: “Invoice moved to the archive by hand.”',
+            'On 11/22/2026 the operator resumed the halted deletion; the commercial record was whole again.',
+        ]);
+
+        const part = entry
+            .findAll('.sa-deletion-record__part')
+            .find((each) => each.find('h4').text() === 'Commercial record');
+        expect(part?.findAll('thead th').map((cell) => cell.text())).toEqual([
+            'Part',
+            'Before',
+            'Accepted on 11/21/2026',
+            'After',
+        ]);
+        const rows = rowsUnder(entry, 'Commercial record');
+        expect(rows.find((row) => row[0] === 'Invoices')).toEqual(['Invoices', '3', '2', '2']);
+        expect(rows.find((row) => row[0] === 'Payments')).toEqual([
+            'Payments',
+            '3',
+            '3',
+            '2 Fewer than before',
+        ]);
+    });
+
+    test('halted for a loss, names the command that resumes it with the id of a tenant the application no longer has', async () => {
+        const { section } = await mountDeletions({ deletions: async () => [BY_THE_OPERATOR] });
+
+        const entry = section().find('.sa-subscriber-deletions__entry');
+        expect(entry.find('h3').text()).toBe('t-gone');
+        expect(entry.find('.sa-tenant-deletion-status li').text()).toContain(
+            "“tenants resume-deletion t-gone” on the application's command line shows what is missing.",
+        );
+    });
+
+    test('held past its day and deleted by the operator: what held it and since when, and their deletion after the day', async () => {
+        const { section } = await mountDeletions({ deletions: async () => [HELD_THEN_DELETED] });
+
+        const entry = section().find('.sa-subscriber-deletions__entry');
+        expect(courseOf(entry)).toEqual([
+            'On its deletion day or after it, the platform held the deletion, first found on 12/01/2026, by: Pilot.',
+            'The operator confirmed the deletion on 12/14/2026, beginning it once the announced deletion day 12/01/2026 had come. Kind of reason: Deletion day has come. Reason as written: “Pilot ended without a contract.”',
+        ]);
+    });
+
+    test('begun by a run and nothing else: that a run began it, and no column of anything accepted', async () => {
+        const { section } = await mountDeletions();
+
+        const entry = section().find('.sa-subscriber-deletions__entry');
+        const course = courseOf(entry);
+        expect(course).toHaveLength(1);
+        expect(course[0]).toMatch(/^A run began the deletion on .+\.$/);
+        const part = entry
+            .findAll('.sa-deletion-record__part')
+            .find((each) => each.find('h4').text() === 'Commercial record');
+        expect(part?.findAll('thead th').map((cell) => cell.text())).toEqual([
+            'Part',
+            'Before',
+            'After',
+        ]);
     });
 });

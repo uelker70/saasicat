@@ -7,12 +7,19 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import type { TenantAccessView } from '@saasicat/core';
-import { SUPER_ADMIN_I18N_KEY, createSuperAdminI18n, type HttpClient } from '@saasicat/ui-vue';
+import {
+    SUPER_ADMIN_I18N_KEY,
+    createSuperAdminI18n,
+    type HttpClient,
+    type SubscriptionReturnTermsShape,
+} from '@saasicat/ui-vue';
 
 import MySubscriptionBundlesPage from '../../src/MySubscriptionBundlesPage.vue';
 import TenantAccessBanner from '../../src/TenantAccessBanner.vue';
 import TenantPlanSection from '../../src/TenantPlanSection.vue';
 import TenantPlanCardHeader from '../../src/tenant-plan-section/TenantPlanCardHeader.vue';
+import { DEFAULT_I18N_DE } from '../../src/default-i18n.js';
+import { returnTermsLines } from '../../src/tenant-access/return-terms.js';
 import { aRunningSubscription } from './support/running-subscription.js';
 
 type Answer = [number, unknown];
@@ -122,7 +129,7 @@ const TERMS = {
     tax: { basis: 'decided', kind: 'standard', rate: 19 },
     cancellationNoticeDays: 0,
     paymentMethodRequired: false,
-};
+} satisfies SubscriptionReturnTermsShape;
 const RETURNED = {
     plan: 'STANDARD',
     billingCycle: 'MONTHLY',
@@ -488,19 +495,37 @@ describe('confirming', () => {
         expect(wrapper.find('.sp-access-banner').exists()).toBe(false);
     });
 
-    test('where the preview names no deletion day, shows none and says so when it confirms', async () => {
+    // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+    test('where the preview names no deletion day, since only the platform holds it, says nothing of a deletion it was never told and says so when it confirms', async () => {
         const { http, calls } = aTenantThatCanComeBack({
             [PREVIEW]: [[200, { ...TERMS, deletesOn: null }]],
             [TAKE_OUT]: [[201, RETURNED]],
         });
         await openAndChoose(await mountBanner(http));
 
-        expect(dialog()?.textContent).toContain('Your data is then no longer deleted.');
+        const lines = [...(dialog()?.querySelectorAll('.sp-return__line') ?? [])].map((line) =>
+            line.textContent?.trim(),
+        );
+        expect(lines.at(-1)).toBe('The account can be changed again at once.');
+        expect(dialog()?.textContent).not.toMatch(/deleted|deletion/);
         await click(buttonIn(dialog(), CONFIRM));
 
         expect(calls.find((call) => call.key === TAKE_OUT)?.body).toMatchObject({
             expectedDeletesOn: null,
         });
+    });
+
+    // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too
+    test('in German, the deletion it lifts on the day told, and nothing of one where no day was told', () => {
+        const formats = { formatDate, formatCurrency };
+        const linesOf = (deletesOn: string | null) =>
+            returnTermsLines({ ...TERMS, deletesOn }, null, false, DEFAULT_I18N_DE, formats);
+
+        expect(linesOf('2026-10-30').deletion).toBe(
+            'Ihre Daten werden dann nicht mehr am 30.10.2026 gelöscht.',
+        );
+        expect(linesOf(null).deletion).toBeNull();
+        expect(linesOf(null).afterwards).toBe('Das Konto lässt sich sofort wieder ändern.');
     });
 
     test('with an invoice still unpaid, the banner stays for it alone', async () => {

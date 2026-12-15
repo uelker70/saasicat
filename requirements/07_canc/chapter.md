@@ -1231,6 +1231,14 @@ _Tested by:_
           export
         - while being deleted, names the two days as days and says nothing of reading now
         - while suspended, names the two days as days in German to a German reader
+    - the banner of a tenant whose deletion only the platform holds
+        - tells a held pilot's administrator that it can read, with no day of reading or deleting,
+          and offers its export and its return
+        - in German, the same: no day, the export and the return offered
+        - where nobody can tell whether it was a pilot, offers the export and no return, and says
+          nothing in its place
+        - tells a user who is not its administrator the same, and offers no export
+        - held by a suspension: suspended, no day, and no export
 
 <!-- END proof -->
 
@@ -1795,12 +1803,17 @@ _Tested by:_
         - by whoever looks after billing, which a user without the permission is told
     - confirming
         - sends the version and the deletion day shown, closes the dialog, and the banner goes
-        - where the preview names no deletion day, shows none and says so when it confirms
+        - where the preview names no deletion day, since only the platform holds it, says nothing of
+          a deletion it was never told and says so when it confirms
+        - in German, the deletion it lifts on the day told, and nothing of one where no day was told
         - with an invoice still unpaid, the banner stays for it alone
         - refused because the deletion day came after it was opened: says why with the day, and the
           state is read again
         - refused because the plan changed since: shows it as it stands, and the next confirmation
           sends its version
+        - where the preview names no deletion day, since only the platform holds it, says nothing of
+          a deletion it was never told and says so when it confirms
+        - in German, the deletion it lifts on the day told, and nothing of one where no day was told
     - the dialog, by keyboard
         - is named by its title, takes the focus, and Escape closes it and gives the focus back
     - the plan section of an ended subscription

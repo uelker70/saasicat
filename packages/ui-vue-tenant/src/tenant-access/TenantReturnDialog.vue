@@ -75,7 +75,13 @@
                     />
                     <p class="sp-return__line">{{ lines.period }}</p>
                     <p class="sp-return__line">{{ lines.notice }}</p>
-                    <p class="sp-return__line">{{ lines.deletion }} {{ lines.afterwards }}</p>
+                    <p class="sp-return__line">
+                        {{
+                            lines.deletion === null
+                                ? lines.afterwards
+                                : `${lines.deletion} ${lines.afterwards}`
+                        }}
+                    </p>
 
                     <div v-if="terms.blockers.length > 0" class="sp-return__blockers">
                         <p class="sp-return__heading">{{ i18n.wizardBlockersTitle }}</p>

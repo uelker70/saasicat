@@ -4,6 +4,13 @@
             {{ line }}
         </p>
 
+        <div class="sa-deletion-record__part">
+            <h4 class="sa-deletion-record__heading">{{ m.course }}</h4>
+            <ol class="sa-deletion-record__course">
+                <li v-for="(line, index) in course" :key="index">{{ line }}</li>
+            </ol>
+        </div>
+
         <div class="sa-deletion-record__part sa-deletion-record__keep">
             <h4 class="sa-deletion-record__heading">{{ m.keep }}</h4>
             <dl v-if="keep.length > 0" class="sa-deletion-record__counts">
@@ -78,10 +85,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { QTableColumn } from 'quasar';
-import type { AdminTenantDeletionRecord } from '@saasicat/core';
+import type { AdminTenantDeletionRecord, CalendarDay } from '@saasicat/core';
 
 import { keepLineLabel } from '../../client/keep-line-label.js';
-import { tenantDeletionRecordWording } from '../../client/tenant-deletion-lines.js';
+import {
+    tenantDeletionCourse,
+    tenantDeletionRecordWording,
+} from '../../client/tenant-deletion-lines.js';
 import AdminStatusPill from '../../ui/data/AdminStatusPill.vue';
 import AdminTable from '../../ui/data/AdminTable.vue';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
@@ -89,13 +99,18 @@ import { useTenantDeletionWriters } from '../../vue/use-tenant-deletion-writers.
 
 // What the subscriber's record keeps of a begun deletion (`SC-PRIV-029`,
 // `SC-PRIV-024`): since when the export was offered, whether a suspension kept
-// it, whether the day was told, what the tenant was told to keep in the
-// operator's language, what each store counted under the application's own
-// category keys and when it confirmed, the commercial record before and after
-// with every part that fell marked, the reminders and the downloads — roles
-// and numbers, never a person. Pure presentation: the words come from
-// `client/tenant-deletion-lines`.
-const props = defineProps<{ record: AdminTenantDeletionRecord }>();
+// it, whether the day was told, who moved the deletion when and why
+// (`SC-PRIV-031`), what the tenant was told to keep in the operator's
+// language, what each store counted under the application's own category keys
+// and when it confirmed, the commercial record before, as each loss accepted
+// held it, and after, with every part that fell marked, the reminders and the
+// downloads — roles and numbers, never a person. Pure presentation: the words
+// come from `client/tenant-deletion-lines`.
+const props = defineProps<{
+    record: AdminTenantDeletionRecord;
+    /** The day the end announced for the deletion, as its status carries it. */
+    deletesOn: CalendarDay;
+}>();
 
 const subscribersMsg = useSaMessages('subscribers');
 const tenantsMsg = useSaMessages('tenants');
@@ -112,6 +127,15 @@ const wording = computed(() =>
     ),
 );
 
+const course = computed(() =>
+    tenantDeletionCourse(
+        props.record,
+        props.deletesOn,
+        { deletion: tenantsMsg.value.detail.deletion, record: m.value },
+        writers.value,
+    ),
+);
+
 const keep = computed(() =>
     props.record.keep.map((line) => ({
         category: line.category,
@@ -123,10 +147,16 @@ const keep = computed(() =>
 /** A count not taken yet. */
 const NONE = '—';
 
+/** The field of the column of the loss accepted `index`-th. */
+const acceptedField = (index: number) => `accepted${index}`;
+
 const commercial = computed(() =>
     wording.value.commercial.map((row) => ({
         part: row.part,
         before: row.before === null ? NONE : writers.value.count(row.before),
+        ...Object.fromEntries(
+            row.accepted.map((count, index) => [acceptedField(index), writers.value.count(count)]),
+        ),
         after: row.after === null ? NONE : writers.value.count(row.after),
         lost: row.lost,
     })),
@@ -150,6 +180,12 @@ const downloads = computed(() =>
 const commercialColumns = computed<QTableColumn[]>(() => [
     { name: 'part', label: m.value.columnPart, field: 'part', align: 'left' },
     { name: 'before', label: m.value.columnBefore, field: 'before', align: 'right' },
+    ...wording.value.acceptedColumns.map((label, index): QTableColumn => ({
+        name: acceptedField(index),
+        label,
+        field: acceptedField(index),
+        align: 'right',
+    })),
     { name: 'after', label: m.value.columnAfter, field: 'after', align: 'right' },
 ]);
 
@@ -184,6 +220,12 @@ const downloadColumns = computed<QTableColumn[]>(() => [
     font-size: var(--sa-text-sm);
     font-weight: var(--sa-weight-semibold);
     margin: 0 0 var(--sa-space-2);
+}
+.sa-deletion-record__course {
+    margin: 0;
+    padding-inline-start: var(--sa-space-5);
+    display: grid;
+    gap: var(--sa-space-1);
 }
 .sa-deletion-record__counts {
     display: grid;

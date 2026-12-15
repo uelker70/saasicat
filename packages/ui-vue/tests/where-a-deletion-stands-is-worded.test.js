@@ -30,6 +30,8 @@ const WRITE = {
 const DAY = '2026-12-01';
 const STARTED = '2026-11-30T23:15:00.000Z';
 const FAILED = '2026-11-30T23:38:00.000Z';
+/** The installation's days around `FAILED`, as the server hands them out beside it. */
+const FAILED_DAYS = { until: '2026-12-01', from: '2026-12-01' };
 
 const COMMERCIAL = {
     subscriber: 1,
@@ -438,7 +440,7 @@ describe('every reason that holds a deletion, with what it names', () => {
             label: 'Halted',
             lines: [`Begun on <${STARTED}>, halted:`],
             reasons: [
-                'Store “notes-data” took parts of the commercial record with it (Invoices 3 → 2, Payments 3 → 1). No further store erases until a person decides.',
+                "Store “notes-data” took parts of the commercial record with it (Invoices 3 → 2, Payments 3 → 1). No further store erases until the operator resumes the deletion: “tenants resume-deletion t-1” on the application's command line shows what is missing.",
             ],
         });
     });
@@ -455,15 +457,19 @@ describe('every reason that holds a deletion, with what it names', () => {
             commercialBefore: COMMERCIAL,
             commercialAfter: { ...accepted, invoices: 1 },
             resumptions: [
-                { at: FAILED, lossAccepted: { reason: 'Known.', counts: accepted } },
-                { at: FAILED, lossAccepted: null },
+                {
+                    at: FAILED,
+                    atDays: FAILED_DAYS,
+                    lossAccepted: { reason: 'Known.', counts: accepted },
+                },
+                { at: FAILED, atDays: FAILED_DAYS, lossAccepted: null },
             ],
         });
 
         const wording = tenantDeletionWording(deletionOf(status, record), EN, WRITE);
 
         assert.deepEqual(wording.reasons, [
-            'Store “notes-data” took parts of the commercial record with it (Invoices 2 → 1). No further store erases until a person decides.',
+            "Store “notes-data” took parts of the commercial record with it (Invoices 2 → 1). No further store erases until the operator resumes the deletion: “tenants resume-deletion t-1” on the application's command line shows what is missing.",
         ]);
     });
 
@@ -481,7 +487,7 @@ describe('every reason that holds a deletion, with what it names', () => {
         const wording = tenantDeletionWording(deletionOf(status, record), EN, WRITE);
 
         assert.deepEqual(wording.reasons, [
-            'Parts of the commercial record are missing (Invoices 3 → 2). No further store erases until a person decides.',
+            "Parts of the commercial record are missing (Invoices 3 → 2). No further store erases until the operator resumes the deletion: “tenants resume-deletion t-1” on the application's command line shows what is missing.",
         ]);
     });
 
@@ -621,8 +627,20 @@ describe("what the subscriber's record keeps of a deletion", () => {
             ['Subscriber', 'Contracts', 'Charges', 'Invoices', 'Payments', 'Credits'],
         );
         assert.equal(commercial.length, COMMERCIAL_RECORD_FIELDS.length);
-        assert.deepEqual(commercial[2], { part: 'Charges', before: 9, after: 10, lost: false });
-        assert.deepEqual(commercial[3], { part: 'Invoices', before: 3, after: 2, lost: true });
+        assert.deepEqual(commercial[2], {
+            part: 'Charges',
+            before: 9,
+            accepted: [],
+            after: 10,
+            lost: false,
+        });
+        assert.deepEqual(commercial[3], {
+            part: 'Invoices',
+            before: 3,
+            accepted: [],
+            after: 2,
+            lost: true,
+        });
     });
 
     // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
@@ -634,13 +652,17 @@ describe("what the subscriber's record keeps of a deletion", () => {
                     commercialBefore: COMMERCIAL,
                     commercialAfter,
                     resumptions: [
-                        { at: FAILED, lossAccepted: { reason: 'Known.', counts: accepted } },
+                        {
+                            at: FAILED,
+                            atDays: FAILED_DAYS,
+                            lossAccepted: { reason: 'Known.', counts: accepted },
+                        },
                     ],
                 }),
                 RECORD_EN,
                 WRITE,
             ).commercial;
-        const invoices = { part: 'Invoices', before: 3 };
+        const invoices = { part: 'Invoices', before: 3, accepted: [2] };
 
         assert.deepEqual(commercialOf(accepted)[3], { ...invoices, after: 2, lost: false });
         assert.deepEqual(commercialOf({ ...accepted, invoices: 1 })[3], {
@@ -656,6 +678,7 @@ describe("what the subscriber's record keeps of a deletion", () => {
         assert.deepEqual(commercial[0], {
             part: 'Subscriber',
             before: null,
+            accepted: [],
             after: null,
             lost: false,
         });

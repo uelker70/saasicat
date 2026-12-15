@@ -2014,6 +2014,14 @@ _Tested by:_
           export
         - while being deleted, names the two days as days and says nothing of reading now
         - while suspended, names the two days as days in German to a German reader
+    - the banner of a tenant whose deletion only the platform holds
+        - tells a held pilot's administrator that it can read, with no day of reading or deleting,
+          and offers its export and its return
+        - in German, the same: no day, the export and the return offered
+        - where nobody can tell whether it was a pilot, offers the export and no return, and says
+          nothing in its place
+        - tells a user who is not its administrator the same, and offers no export
+        - held by a suspension: suspended, no day, and no export
     - the tenant's export, taken from the banner
         - is offered to its administrator as a button named for what it downloads, reached from the
           keyboard

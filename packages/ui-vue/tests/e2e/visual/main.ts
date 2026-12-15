@@ -75,9 +75,9 @@ sessionStorage.clear();
 
 // 3. No network. One deterministic responder for every request the pages make.
 const http = async (url: string, init?: { method?: string }) => {
-    const body = respondTo(url, init?.method ?? 'GET');
+    const { status, body } = respondTo(url, init?.method ?? 'GET');
     return {
-        status: body === null ? 404 : 200,
+        status: body === null ? 404 : status,
         headers: { get: () => null },
         json: async () => body,
         text: async () => JSON.stringify(body),
