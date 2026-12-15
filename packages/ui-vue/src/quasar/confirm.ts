@@ -1,26 +1,19 @@
 // Quasar implementation of the UI confirm port.
 //
-// The port is wired but not yet consumed by this package's own pages.
-// `createSuperAdminApp()` provides it under `SUPER_ADMIN_CONFIRM_KEY` and
-// `useSuperAdminConfirm()` below resolves it — but nothing under `src/` calls
-// that hook. Its only call site in the repository is
-// `tests/component/ui-confirm-port.test.ts`.
+// `createSuperAdminApp()` provides it under `SUPER_ADMIN_CONFIRM_KEY`, and
+// `useSuperAdminConfirm()` below resolves it. The standard pages raise their
+// plain questions through that hook — a yes, or a yes with one value such as
+// an audit reason — so `createSuperAdminApp({ confirm })` replaces the dialog
+// each of those questions shows, and an app's own page reaches the same
+// implementation by calling the hook or injecting the key. Which pages call it
+// moves as pages are reworked, so they are not listed here; grepping
+// `useSuperAdminConfirm` under `src/` finds every one.
 //
-// The pages that do ask a yes/no question ask it in one of three other ways:
-// Quasar's `q.dialog()`, `window.confirm()`, or a dialog the page mounts
-// itself. Which page uses which shape moves as pages are reworked, so the
-// pages are not listed here — grepping those three shapes under
-// `src/pages-standard/` and `src/pages-tenant/` finds every one of them.
-//
-// Passing `createSuperAdminApp({ confirm })` therefore registers an
-// implementation and nothing more. It reaches exactly those pages that ask
-// through the port — an app's own, once they call `useSuperAdminConfirm()` or
-// inject `SUPER_ADMIN_CONFIRM_KEY` themselves — and none of this package's. By
-// the call-site note above, no page in this repository does either, the example
-// app included, so an integrator who passes the option and changes nothing else
-// replaces no confirmation at all. Moving the pages onto the hook is the page
-// migration; the "Confirm port" section of this package's README carries the
-// same caveat for integrators.
+// A question asked any other way does not reach the port: a dialog a page
+// mounts itself — `AdminConfirmDialog`, for a question that carries markup or
+// a typed confirmation (design guide, "Which overlay?") — or a
+// `window.confirm()` still left in a page, which grepping it under `src/`
+// finds.
 //
 // The injection default keeps a page working that is mounted without
 // `createSuperAdminApp()` — and it is only safe as a default because it still
@@ -32,6 +25,7 @@ import { Dialog, type QDialogOptions } from 'quasar';
 
 import {
     SUPER_ADMIN_CONFIRM_KEY,
+    isWrittenAnswer,
     type UiConfirm,
     type UiConfirmRequest,
     type UiConfirmResult,
@@ -44,20 +38,21 @@ import {
  * file that can be checked without driving a real dialog.
  */
 export function quasarConfirmOptions(request: UiConfirmRequest): QDialogOptions {
-    return {
+    const options: QDialogOptions = {
         title: request.title,
         message: request.message,
         cancel: request.cancelLabel,
         ok: { label: request.confirmLabel, color: request.tone ?? 'primary' },
-        ...(request.prompt
-            ? {
-                  prompt: {
-                      model: request.prompt.initial ?? '',
-                      type: request.prompt.type ?? 'text',
-                  },
-              }
-            : {}),
     };
+    if (!request.prompt) return options;
+    const prompt: NonNullable<QDialogOptions['prompt']> = {
+        model: request.prompt.initial ?? '',
+        type: request.prompt.type ?? 'text',
+    };
+    // While it returns false, Quasar keeps the confirming button disabled and ignores Enter.
+    if (request.prompt.required) prompt.isValid = isWrittenAnswer;
+    options.prompt = prompt;
+    return options;
 }
 
 /**

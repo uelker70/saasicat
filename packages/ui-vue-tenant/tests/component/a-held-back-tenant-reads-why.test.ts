@@ -356,7 +356,10 @@ const ENDED_DUE = { ...ENDED, deletionDue: true } as const;
 const ENDED_DUE_LINE =
     'Since 10.11.2026: the subscription has ended. Read-only period until the end of 9.12.2026; deletion has been due since 10.12.2026. Until it happens, you can still read your data.';
 
-/** The same two days where the tenant is suspended or being deleted and can read nothing now. */
+/**
+ * The same two days where the tenant is being deleted and can read nothing now.
+ * A suspended tenant is told no day: its suspension holds the deletion.
+ */
 const ENDED_DAYS_LINE =
     'Since 10.11.2026: the subscription has ended. Read-only period until the end of 9.12.2026, deletion on 10.12.2026.';
 
@@ -472,17 +475,17 @@ describe('the banner of a tenant whose subscription ended', () => {
         ]);
     });
 
-    test('suspended past the deletion day, names the two days as days and says nothing of reading now', async () => {
+    test('being deleted past the deletion day, names the two days as days and says nothing of reading now', async () => {
         const { http } = httpRouting({
             'GET /billing/access': [
                 [
                     200,
                     endedToAnyone({
-                        state: 'suspended',
+                        state: 'deleting',
                         reasons: [
                             ENDED_DUE,
                             {
-                                kind: 'suspended',
+                                kind: 'deleting',
                                 since: '2026-12-11',
                                 invoiceNumber: null,
                                 ...NO_DAYS,
@@ -496,7 +499,7 @@ describe('the banner of a tenant whose subscription ended', () => {
 
         expect(lines(wrapper)).toEqual([
             ENDED_DAYS_LINE,
-            'Since 11.12.2026: suspended by your provider.',
+            'Since 11.12.2026: the account is being deleted.',
         ]);
         expect(wrapper.text()).not.toContain('you can still read');
     });
@@ -510,7 +513,7 @@ describe('the banner of a tenant whose subscription ended', () => {
         expect(lines(wrapper)).toEqual(['Since 10.11.2026: the subscription has ended.']);
     });
 
-    test('while suspended, names the two days as days and says nothing of reading now, and offers no export', async () => {
+    test('while suspended, names no day and says nothing of reading now, and offers no export', async () => {
         const { http } = httpRouting({
             'GET /billing/access': [
                 [
@@ -518,7 +521,7 @@ describe('the banner of a tenant whose subscription ended', () => {
                     endedToAnyone({
                         state: 'suspended',
                         reasons: [
-                            ENDED,
+                            ENDED_HELD,
                             {
                                 kind: 'suspended',
                                 since: '2026-11-17',
@@ -534,7 +537,7 @@ describe('the banner of a tenant whose subscription ended', () => {
         const wrapper = await mountBanner(http);
 
         expect(lines(wrapper)).toEqual([
-            ENDED_DAYS_LINE,
+            ENDED_HELD_LINE,
             'Since 17.11.2026: suspended by your provider.',
         ]);
         expect(wrapper.text()).not.toContain('you can still read');
@@ -570,14 +573,31 @@ describe('the banner of a tenant whose subscription ended', () => {
         expect(wrapper.text()).not.toContain('you can still read');
     });
 
-    test('while suspended, names the two days as days in German to a German reader', async () => {
+    test('while being deleted, names the two days as days in German to a German reader', async () => {
         const { http } = httpRouting({
-            'GET /billing/access': [[200, endedToAnyone({ state: 'suspended' })]],
+            'GET /billing/access': [
+                [
+                    200,
+                    endedToAnyone({
+                        state: 'deleting',
+                        reasons: [
+                            ENDED,
+                            {
+                                kind: 'deleting',
+                                since: '2026-12-10',
+                                invoiceNumber: null,
+                                ...NO_DAYS,
+                            },
+                        ],
+                    }),
+                ],
+            ],
         });
         const wrapper = await mountBanner(http, { german: true });
 
         expect(lines(wrapper)).toEqual([
             'Seit 10.11.2026: Das Abonnement ist beendet. Lesefrist bis einschließlich 9.12.2026, Löschung am 10.12.2026.',
+            'Seit 10.12.2026: Das Konto wird gelöscht.',
         ]);
     });
 });
@@ -1150,12 +1170,31 @@ describe('the banner of a tenant whose subscription ended, on what it keeps itse
 
     test('while suspended, neither asks nor shows what it keeps', async () => {
         const { http, calls } = httpRouting({
-            'GET /billing/access': [[200, endedToAnyone({ state: 'suspended' })]],
+            'GET /billing/access': [
+                [
+                    200,
+                    endedToAnyone({
+                        state: 'suspended',
+                        reasons: [
+                            ENDED_HELD,
+                            {
+                                kind: 'suspended',
+                                since: '2026-11-17',
+                                invoiceNumber: null,
+                                ...NO_DAYS,
+                            },
+                        ],
+                    }),
+                ],
+            ],
             'GET /billing/access/keep': [[200, KEEP]],
         });
         const wrapper = await mountBanner(http);
 
-        expect(lines(wrapper)).toEqual([ENDED_DAYS_LINE]);
+        expect(lines(wrapper)).toEqual([
+            ENDED_HELD_LINE,
+            'Since 17.11.2026: suspended by your provider.',
+        ]);
         expect(wrapper.find('.sp-access-banner__keep').exists()).toBe(false);
         expect(calls).not.toContain('GET /billing/access/keep');
     });

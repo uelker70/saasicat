@@ -11558,13 +11558,12 @@ _Tested by:_
         - once the deletion day has come and nothing has deleted the data, says the deletion is due
           and that it can still read
         - says the deletion is due in German to a German reader
-        - suspended past the deletion day, names the two days as days and says nothing of reading
-          now
+        - being deleted past the deletion day, names the two days as days and says nothing of
+          reading now
         - names no days while the end is not recorded yet
-        - while suspended, names the two days as days and says nothing of reading now, and offers no
-          export
+        - while suspended, names no day and says nothing of reading now, and offers no export
         - while being deleted, names the two days as days and says nothing of reading now
-        - while suspended, names the two days as days in German to a German reader
+        - while being deleted, names the two days as days in German to a German reader
     - the banner of a tenant whose deletion only the platform holds
         - tells a held pilot's administrator that it can read, with no day of reading or deleting,
           and offers its export and its return
@@ -22005,8 +22004,13 @@ _Tested by:_
 - `packages/ui-vue/tests/component/an-operator-gives-a-reason-to-reset-or-deactivate.test.ts`
     - a password reset and a deactivation from the users page
         - ${label}: the reason is asked for with the confirmation
-        - ${label}: confirmed with ${what} as the reason, nothing is sent
+        - ${label}: confirmed with ${what} as the reason, nothing is sent, and the operator is told
+          why
         - ${label}: confirmed with a reason, it goes to the application with the request
+    - the platform's own dialog asks for the reason
+        - ${label}: cannot be confirmed with nothing or only blanks, by button or by Enter
+        - ${label}: once a reason is written, confirming sends it
+        - a reason counts as written with anything but blanks in it
 
 <!-- END proof -->
 
@@ -22705,6 +22709,10 @@ _Tested by:_
         - a read that fails says so, and asks again on retry
         - a subscriber the platform does not have shows nothing to delete
         - without the capability, nothing is asked and no section is shown
+    - the record shows a deletion and offers none
+        - ${when}, which the tenant's page offers to delete, with the manifest serving the deletion
+        - begun and halted for a lost commercial record: its record names the command that resumes
+          it, and offers nothing to press
 - `packages/ui-vue/tests/component/tenant-detail-shows-where-its-deletion-stands.test.ts`
     - the tenant detail shows where the tenant's deletion stands
         - $label: its pill and what it says
@@ -22862,13 +22870,12 @@ _Tested by:_
         - once the deletion day has come and nothing has deleted the data, says the deletion is due
           and that it can still read
         - says the deletion is due in German to a German reader
-        - suspended past the deletion day, names the two days as days and says nothing of reading
-          now
+        - being deleted past the deletion day, names the two days as days and says nothing of
+          reading now
         - names no days while the end is not recorded yet
-        - while suspended, names the two days as days and says nothing of reading now, and offers no
-          export
+        - while suspended, names no day and says nothing of reading now, and offers no export
         - while being deleted, names the two days as days and says nothing of reading now
-        - while suspended, names the two days as days in German to a German reader
+        - while being deleted, names the two days as days in German to a German reader
     - the banner of a tenant whose deletion only the platform holds
         - tells a held pilot's administrator that it can read, with no day of reading or deleting,
           and offers its export and its return

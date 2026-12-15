@@ -124,6 +124,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import { useSuperAdminNotify } from '../quasar/notify.js';
 import { useSuperAdminConfirm } from '../quasar/confirm.js';
+import { isWrittenAnswer, type UiConfirmTone } from '../vue/ui-confirm.js';
 import AdminDialog from '../ui/overlay/AdminDialog.vue';
 import AdminBody from '../ui/page/AdminBody.vue';
 import AdminFilters from '../ui/page/AdminFilters.vue';
@@ -409,67 +410,80 @@ async function runAction<R>(
     }
 }
 
-async function onResetPasswordClick(row: UserRow): Promise<void> {
+/**
+ * Asks for the reason with the confirmation (`SC-ADM-020`): the reason as
+ * written, or `null` where the operator cancelled, or where a confirm port of
+ * the app's own let a blank answer through — which they are told.
+ */
+async function askForReason(
+    title: string,
+    confirmLabel: string,
+    tone?: UiConfirmTone,
+): Promise<string | null> {
     const { ok: confirmed, value: reason } = await askConfirm({
-        title: formatMessage(msg.value.resetPassword.dialogTitle, { email: row.email }),
+        title,
         message: msg.value.reasonPrompt,
-        confirmLabel: common.value.reset,
+        confirmLabel,
         cancelLabel: common.value.cancel,
-        prompt: { type: 'text' },
+        tone,
+        prompt: { type: 'text', required: true },
     });
-    if (confirmed) {
-        if (!reason || reason.trim().length === 0) return;
-        await runAction(
-            formatMessage(msg.value.resetPassword.mfaDescription, {
-                email: row.email,
-                reason: reason.trim(),
-            }),
-            !!props.options?.requireMfaForResetPassword,
-            (code) => users.resetPassword(row.id, reason, code),
-            (data) => {
-                // The server can optionally return `oneTimePassword` — then
-                // show the OTP dialog. Backends without OTP return
-                // void → Notify only.
-                if (data && typeof data === 'object' && 'oneTimePassword' in data) {
-                    otpMessage.value = formatMessage(msg.value.resetPassword.otpMessage, {
-                        password: String(data.oneTimePassword),
-                    });
-                } else {
-                    notify('positive', msg.value.resetPassword.success);
-                }
-                void reload();
-            },
-        );
+    if (!confirmed) return null;
+    if (!isWrittenAnswer(reason)) {
+        notify('warning', msg.value.reasonMissing);
+        return null;
     }
+    return reason;
+}
+
+async function onResetPasswordClick(row: UserRow): Promise<void> {
+    const reason = await askForReason(
+        formatMessage(msg.value.resetPassword.dialogTitle, { email: row.email }),
+        common.value.reset,
+    );
+    if (reason === null) return;
+    await runAction(
+        formatMessage(msg.value.resetPassword.mfaDescription, {
+            email: row.email,
+            reason: reason.trim(),
+        }),
+        !!props.options?.requireMfaForResetPassword,
+        (code) => users.resetPassword(row.id, reason, code),
+        (data) => {
+            // The server can optionally return `oneTimePassword` — then
+            // show the OTP dialog. Backends without OTP return
+            // void → Notify only.
+            if (data && typeof data === 'object' && 'oneTimePassword' in data) {
+                otpMessage.value = formatMessage(msg.value.resetPassword.otpMessage, {
+                    password: String(data.oneTimePassword),
+                });
+            } else {
+                notify('positive', msg.value.resetPassword.success);
+            }
+            void reload();
+        },
+    );
 }
 
 async function onDeactivateClick(row: UserRow): Promise<void> {
-    const { ok: confirmed, value: reason } = await askConfirm({
-        title: formatMessage(msg.value.deactivate.dialogTitle, { email: row.email }),
-        message: msg.value.reasonPrompt,
-        confirmLabel: msg.value.deactivate.action,
-        cancelLabel: common.value.cancel,
-        tone: 'negative',
-        prompt: { type: 'text' },
-    });
-    if (confirmed) {
-        if (!reason || reason.trim().length === 0) return;
-        await runAction(
-            formatMessage(msg.value.deactivate.mfaDescription, {
-                email: row.email,
-                reason: reason.trim(),
-            }),
-            !!props.options?.requireMfaForDeactivate,
-            (code) => users.deactivate(row.id, reason, code),
-            () => {
-                notify(
-                    'positive',
-                    formatMessage(msg.value.deactivate.success, { email: row.email }),
-                );
-                void reload();
-            },
-        );
-    }
+    const reason = await askForReason(
+        formatMessage(msg.value.deactivate.dialogTitle, { email: row.email }),
+        msg.value.deactivate.action,
+        'negative',
+    );
+    if (reason === null) return;
+    await runAction(
+        formatMessage(msg.value.deactivate.mfaDescription, {
+            email: row.email,
+            reason: reason.trim(),
+        }),
+        !!props.options?.requireMfaForDeactivate,
+        (code) => users.deactivate(row.id, reason, code),
+        () => {
+            notify('positive', formatMessage(msg.value.deactivate.success, { email: row.email }));
+            void reload();
+        },
+    );
 }
 </script>
 

@@ -1224,13 +1224,12 @@ _Tested by:_
         - once the deletion day has come and nothing has deleted the data, says the deletion is due
           and that it can still read
         - says the deletion is due in German to a German reader
-        - suspended past the deletion day, names the two days as days and says nothing of reading
-          now
+        - being deleted past the deletion day, names the two days as days and says nothing of
+          reading now
         - names no days while the end is not recorded yet
-        - while suspended, names the two days as days and says nothing of reading now, and offers no
-          export
+        - while suspended, names no day and says nothing of reading now, and offers no export
         - while being deleted, names the two days as days and says nothing of reading now
-        - while suspended, names the two days as days in German to a German reader
+        - while being deleted, names the two days as days in German to a German reader
     - the banner of a tenant whose deletion only the platform holds
         - tells a held pilot's administrator that it can read, with no day of reading or deleting,
           and offers its export and its return

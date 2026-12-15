@@ -32,7 +32,11 @@ reason, the second factor (`SC-ADM-019`, `SC-ADM-061`). With
 `tenants resume-deletion` a deletion goes on that a run halted over a lost
 commercial record, any loss accepted in writing (`SC-PRIV-031`). The
 subscriber's record names who moved a deletion off its day and why
-(`SC-PRIV-029`, `SC-ADM-063`).
+(`SC-PRIV-029`, `SC-ADM-063`). The users page keeps the confirming button of a
+password reset or a deactivation disabled until a reason is written; a confirm
+port of your own reads that from `UiConfirmPrompt.required`, `isWrittenAnswer()`
+is the rule, and a blank reason it lets through is refused with a notice
+(`SC-ADM-020`).
 
 **What you do** (each step, with its file and reason, in the upgrade guide's
 section "A pilot and a suspended tenant are not deleted on their day"): run

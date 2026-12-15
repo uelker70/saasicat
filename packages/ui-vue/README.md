@@ -130,10 +130,11 @@ A second seam, `UiConfirm` (`SUPER_ADMIN_CONFIRM_KEY`), works the same way:
 `createSuperAdminApp()` provides a Quasar `Dialog` default, and an app with its
 own modal system replaces it.
 
-It is available to your own pages today. The standard pages do **not** use it
-yet — `UsersPage`, `PilotsPage`, `PromoCodesPage` and `PlatformEmailPage` still
-call `q.dialog()` directly, so replacing the port does not change what they show.
-Moving them onto it belongs to the page migration.
+The standard pages raise their plain questions through it, so replacing the
+port changes what they show, and your own pages reach it through
+`useSuperAdminConfirm()`. It does not reach a question that carries markup or a
+typed confirmation, which is an `AdminConfirmDialog` the page mounts itself, nor
+a `window.confirm()` still left in a page.
 
 ```ts
 createSuperAdminApp({
@@ -147,6 +148,11 @@ password reset, the date a pilot is extended to — so the port resolves
 `{ ok, value? }` rather than a bare boolean. An implementation must actually
 ask: one that resolves `{ ok: true }` outright turns every guarded action into
 an unguarded one.
+
+A prompt marked `required` — the audit reason is — wants an answer that is not
+only blanks; `isWrittenAnswer()` is that rule. Keep the confirming button
+disabled until one is written, as the Quasar default does: a page that receives
+a blank answer anyway sends nothing and tells the operator a reason is needed.
 
 Dialogs that collect a form, and the one that displays a generated one-time
 password, are not confirmations and stay as they are.

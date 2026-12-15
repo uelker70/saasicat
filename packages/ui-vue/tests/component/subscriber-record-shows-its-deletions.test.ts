@@ -8,15 +8,17 @@
 // Mounted through a router against a stubbed registry, as an app mounts it.
 // The days are written for the catalog's English, `en-US`.
 
-import type {
-    AdminSubscriberRecord,
-    AdminTenantDeletion,
-    AdminTenantDeletionRecord,
+import {
+    TENANT_DELETE_NOW_CAPABILITY,
+    type AdminSubscriberRecord,
+    type AdminTenantDeletion,
+    type AdminTenantDeletionRecord,
 } from '@saasicat/core';
 import type { DOMWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { AdminError } from '../../src/client/admin-error.js';
+import { operatorDeletionOffer } from '../../src/client/tenant-deletion-by-operator.js';
 import { RECORD, mountRecord } from './support/subscriber-record.js';
 
 const SERVING = { 'deletions.read': true };
@@ -352,6 +354,53 @@ describe("the subscriber's record shows its tenants' deletions", () => {
 
         expect(asked).toEqual([]);
         expect(section().exists()).toBe(false);
+    });
+});
+
+/** The buttons in `within`, beside the ones that page through a table. */
+function actionsIn(within: DOMWrapper<Element>): string[] {
+    return within
+        .findAll('button')
+        .filter((button) => !button.element.closest('.sa-paginator'))
+        .map((button) => button.text());
+}
+
+/** A deletion past its day that only the platform holds, for a pilot. */
+const HELD_PAST_ITS_DAY: AdminTenantDeletion = {
+    tenantId: 't-1',
+    status: { kind: 'halted', deletesOn: '2026-12-01', heldBy: [{ reason: 'pilot' }] },
+    record: null,
+};
+
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
+describe('the record shows a deletion and offers none', () => {
+    for (const [when, deletion, offered] of [
+        ['before its day', SCHEDULED, 'early'],
+        ['past its day, held by the platform alone', HELD_PAST_ITS_DAY, 'held'],
+    ] as const) {
+        test(`${when}, which the tenant's page offers to delete, with the manifest serving the deletion`, async () => {
+            // The state is one the operator can delete from the tenant's page.
+            expect(operatorDeletionOffer(deletion)).toBe(offered);
+            const { wrapper, section } = await mountDeletions({
+                deletions: async () => [deletion],
+                capabilities: { ...SERVING, [TENANT_DELETE_NOW_CAPABILITY]: true },
+            });
+
+            expect(section().find('.sa-subscriber-deletions__entry').exists()).toBe(true);
+            expect(actionsIn(section())).toEqual([]);
+            expect(wrapper.text()).not.toMatch(/Delete early|Delete now/);
+        });
+    }
+
+    test('begun and halted for a lost commercial record: its record names the command that resumes it, and offers nothing to press', async () => {
+        const { section } = await mountDeletions({
+            deletions: async () => [LOST],
+            capabilities: { ...SERVING, [TENANT_DELETE_NOW_CAPABILITY]: true },
+        });
+
+        expect(section().find('.sa-deletion-record').exists()).toBe(true);
+        expect(section().text()).toContain('“tenants resume-deletion t-1”');
+        expect(actionsIn(section())).toEqual([]);
     });
 });
 
