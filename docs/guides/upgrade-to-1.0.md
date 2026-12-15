@@ -4952,8 +4952,9 @@ To adopt it:
   told to nobody and not tried again: a read-only tenant cannot add an administrator. The next lead
   time still goes on its day. One your port throws for is tried again by the next run. Each reminder
   is recorded under the end and the lead time, so of several instances one sends it. A suspended
-  tenant is reminded all the same: a suspension does not stop the deletion. A tenant whose deletion
-  has begun, or whose `ended` reason was lifted, is not reminded.
+  tenant is not reminded, and neither is a pilot, since the platform holds both deletions
+  ([A pilot and a suspended tenant are not deleted on their day](#a-pilot-and-a-suspended-tenant-are-not-deleted-on-their-day-and-the-operator-deletes-by-hand)).
+  A tenant whose deletion has begun, or whose `ended` reason was lifted, is not reminded.
 - **`TenantBillingModule` wired by hand** takes `notices: { port, record }`, both required, and
   refuses `subscriptionEnds`, `versionNotices` or collected invoices without it.
 - **Code that names the option types** follows them: `VersionNoticesOptions` lost `port` and
@@ -5900,6 +5901,9 @@ tenant is shown and what it is refused with:
   `SC-ADM-055` by `SC-ADM-060`.
 - **No codemod step**: the currency your pages write in, your own conclusion and your stores are
   your application's, and none of them is a rename.
+- **A pilot whose deletion the platform holds** comes back after its deletion day too, and while
+  the platform holds a deletion, neither the preview nor a refusal names a day:
+  [A pilot and a suspended tenant are not deleted on their day](#a-pilot-and-a-suspended-tenant-are-not-deleted-on-their-day-and-the-operator-deletes-by-hand).
 
 ### A trial, a pilot or a wait on sales is granted over the contract in force
 
@@ -7410,6 +7414,136 @@ Mounted as shipped, the tenant's pages need nothing.
   status where the tenant should read your sentence, or the server's `code` in its `body`.
 - **Requirement identifiers** you wrote down: `SC-UI-030`, `SC-UI-031` and `SC-CANC-036` are new.
 - **No codemod step**: the texts and the store are yours to write.
+
+### A pilot and a suspended tenant are not deleted on their day, and the operator deletes by hand
+
+**This changes what happens to your tenants.** A tenant whose subscription was a pilot, and one the
+operator had suspended, was deleted on its deletion day like any other. Now the platform holds both
+deletions itself, on the day and after it for as long as the pilot or the suspension lasts, and the
+deletion of a tenant of which it cannot tell whether its subscription is a pilot (`SC-PRIV-030`).
+Your application writes nothing for it. While the platform holds a deletion, the tenant is reminded
+of nothing and told no deletion day (`SC-CANC-037`, `SC-CANC-038`), and a held pilot can still come
+back after the day (`SC-CANC-039`). Once the hold falls away after the day — the pilot's mark taken
+off, the suspension lifted — the next run deletes the tenant without another reminder. A suspension
+your application keeps itself, a flag of its own or a sign-in it blocks, holds nothing: only the
+operator's suspension through the platform does.
+
+New beside it: the operator deletes a tenant with their own hand — before its day for a legal
+reason, or after it where only the platform holds it — from the tenant's page or the command line
+(`SC-ADM-019`, `SC-ADM-061`); resumes on the command line a deletion halted over a lost commercial
+record (`SC-PRIV-031`); and reads in the subscriber's record who moved a deletion off its day and why
+(`SC-PRIV-029`, `SC-ADM-063`). How each works:
+[What happens on the day](wire-the-backend.md#what-happens-on-the-day) and
+[Deleting a tenant with the operator's own hand](wire-the-backend.md#deleting-a-tenant-with-the-operators-own-hand).
+
+| before                                                                                                                                              | after                                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the deletion day of a pilot, of a suspended tenant, of one whose subscription cannot be read                                                        | the run holds it, begins nothing, says so in the server log once a day, and keeps a pilot or a suspension it found with the end (`SubscriptionEnd.deletionHeld`); no reminder, no day told     |
+| a held pilot from its deletion day on                                                                                                               | can come back; `409 TENANT_RETURN_DELETION_DAY_REACHED` is for everybody else                                                                                                                  |
+| `GET billing/access`, a reason `ended`                                                                                                              | `+ deletionHeld`; `readOnlyUntil`, `deletesOn` and `deletionDue` are `null` while it is `true`                                                                                                 |
+| the return's preview and its refusal                                                                                                                | `deletesOn` is `null`, and `params.deletesOn` left out, while the platform holds the deletion                                                                                                  |
+| `expectedDeletesOn: null` on `POST billing/subscription/return`                                                                                     | "the page showed no day", compared; leaving the field out still compares nothing                                                                                                               |
+| `TENANT_RETURN_DELETION_DAY_CHANGED`                                                                                                                | its sentence names no day                                                                                                                                                                      |
+| a return after the day where the pilot cannot be read                                                                                               | `403 TENANT_READ_ONLY`                                                                                                                                                                         |
+| a deletion halted over the commercial record                                                                                                        | goes on with `<app> tenants resume-deletion <tenant-id>`, where it stayed halted                                                                                                               |
+| `SubscriptionEndPort`                                                                                                                               | `+ recordDeletionHeld(endId, held, tx?)`; `SubscriptionEnd` `+ deletionHeld`                                                                                                                   |
+| `TenantDeletionRecordPort`                                                                                                                          | `+ resume(id, at, accepted, tx?)`; `claim` answers `null` for a halted record; `TenantDeletionRecord` `+ heldPastDay`, `byOperator`, `resumptions`                                             |
+| `SubscriptionUsagePort.listByIds`                                                                                                                   | required at start wherever tenants are served                                                                                                                                                  |
+| `DeletionHoldInputs` (`@saasicat/core`)                                                                                                             | `+ isPilot: boolean \| null`, `suspended: boolean`, both required                                                                                                                              |
+| `TenantDeletionHalt`, and the `reason` of `TenantDeletionHaltReason` and `TenantDeletionHeldBeforeBeginning` (`@saasicat/core`)                     | `+ 'pilot'`, `'suspended'`, `'pilot-unknown'`; `TENANT_DELETION_HALTS` lists them all                                                                                                          |
+| `TenantAccessReasonView` (`@saasicat/core`)                                                                                                         | `+ deletionHeld: boolean \| null`, required                                                                                                                                                    |
+| `SubscriptionReturnInput` (`@saasicat/core`)                                                                                                        | `+ isPilot: boolean \| null`, required                                                                                                                                                         |
+| `SubscriptionReturnRefusal` (`@saasicat/core`)                                                                                                      | `+ 'pilot-unknown'`                                                                                                                                                                            |
+| `AdminTenantDeletionRecord` (`@saasicat/core`)                                                                                                      | `+ byOperator`, `heldPastDay` with `fromDays`, `resumptions`, all required                                                                                                                     |
+| `TENANT_DELETION_ERROR_CODES` (`@saasicat/core`)                                                                                                    | twenty codes, from `TENANT_DELETION_NO_END` to `TENANT_DELETION_LOSS_REASON_REQUIRED`, with their sentences in German and English                                                              |
+| the manifest                                                                                                                                        | `+ deletions.deleteNow` beside `deletions.read`                                                                                                                                                |
+| the audit log                                                                                                                                       | `+ TENANT_DELETION_BROUGHT_FORWARD`, `TENANT_DELETION_RELEASED`, `TENANT_DELETION_RESUMED`                                                                                                     |
+| `new TenantDeletionService(…)`, `DeletionReminderService`, `TenantDeletionReadingService`, `TenantDataExportService`, `TenantExportDeliveryService` | the `SubscriptionUsagePort` as one more argument, injected as `SUBSCRIPTION_USAGE_PORT_TOKEN`                                                                                                  |
+| `TenantAccessModule.forRoot(…)`                                                                                                                     | `+ transactionRunner?`                                                                                                                                                                         |
+| a platform command refused with a coded `503`                                                                                                       | exit code 4; it was thrown on                                                                                                                                                                  |
+| `AdminConfirmDialog` (`@saasicat/ui-vue`)                                                                                                           | the name typed is compared as the server compares it (`typedNameMatches`); `confirm(typed)`; `confirm: null` disables confirming; resolving `null` keeps the dialog open and announces nothing |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                                                                 | `- returnDeletionLiftedUndated`                                                                                                                                                                |
+| `ReturnTermsLines.deletion` (`@saasicat/ui-vue-tenant`)                                                                                             | `string \| null`                                                                                                                                                                               |
+
+1. **Adopt the changed `prisma-fragments/29-subscription-end.prisma` and
+   `33-subscriber-tenant-deletion.prisma`** — two columns on the end, five on the record, and the
+   model `SubscriberTenantDeletionResumption` with the record's `resumptions` — and run the
+   migration once, after `1.0-subscription-ends-are-kept` and `1.0-a-tenant-deletion-is-recorded`
+   and before `db push` where you use one:
+
+    ```bash
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-the-deletion-record-says-what-moved-its-day.postgres.sql
+    ```
+
+    It adds the columns, empty on every row there is, the table and their checks, in one
+    transaction, and is safe to run twice. `saasicat schema check --serves-tenants` refuses a schema
+    without the new model.
+
+2. **Where you implement `SubscriptionEndPort` yourself**, answer `deletionHeld` on every end, `null`
+   where nothing is kept, and add `recordDeletionHeld(endId, held, tx?)`: it keeps `held` only where
+   nothing is kept yet and the end is not lifted, and answers whether it wrote. The first hold found
+   is the one the record carries.
+3. **Where you implement `TenantDeletionRecordPort` yourself**, keep `heldPastDay` and `byOperator`
+   as `begin` hands them over and answer them, `null` where none was given, with `resumptions`, and
+   add `resume(id, at, accepted, tx?)`: it takes the halt away, appends the resumption with the loss
+   accepted where one is, and answers `false`, changing nothing, where the record is not halted, is
+   closed or is not there. `claim` answers `null` for a halted record, so no run that read it before
+   the halt works on it; `recordFailure(id, failure, null)` leaves a halt kept as it is.
+4. **Where you implement `SubscriptionUsagePort` yourself**, give it `listByIds`. The start refuses
+   a port without it where tenants are served: "The SubscriptionUsagePort has no `listByIds`: the
+   platform cannot tell whether a tenant due for deletion is a pilot, which it must not delete." It
+   answers `isPilot` as stored, as `findForTenant` does, and keeps answering the subscription of an
+   ended tenant until the tenant is deleted: one it no longer has holds the deletion as not known.
+5. **Where your application ends a pilot**, take the mark off there, in `within` of a checkout offer
+   that takes a pilot back too. A mark left standing keeps the pilot's entitlements and holds its
+   next deletion. **Where it suspends a tenant in a way of its own**, record the suspension through
+   the platform instead, or that tenant is deleted on its day.
+6. **Where you wire `TenantDeletionAdminModule` by hand**, its `imports` bring
+   `TenantOperatorDeletionService` into scope as well — the `TenantBillingModule` you built with
+   `subscriptionEnds` provides it —, and the second factor has to be visible, as `SaaSiCatModule`
+   provides it; otherwise it does not start. **Where you wire `TenantAccessModule` by hand** in an
+   installation that deletes tenants, pass `transactionRunner`, the runner of the same database: a
+   suspension and the beginning of a deletion then exclude each other.
+7. **Where your CLI module lists the platform's commands**, register `TenantDeleteNowCliFlow`,
+   `TenantResumeDeletionCliFlow`, `TenantsCommands`, `TenantsDeleteNowCommand` and
+   `TenantsResumeDeletionCommand` from `@saasicat/cli`
+   ([Extend your CLI](extend-your-cli.md)). A deletion halted over the commercial record goes on
+   only through `tenants resume-deletion`. **Where a script branches on their exit codes**, read 4
+   as a refusal with a code and a `503`: something the platform asked did not answer.
+8. **Where you `switch` exhaustively** over `TenantDeletionHalt`, the `reason` of
+   `TenantDeletionHaltReason` or `TenantDeletionHeldBeforeBeginning`, or `SubscriptionReturnRefusal`,
+   add the new cases;
+   **where you build** `DeletionHoldInputs`, `TenantAccessReasonView`, `SubscriptionReturnInput` or
+   `AdminTenantDeletionRecord` yourself, fill the new fields. The compiler names each.
+9. **Where you write the platform's error messages whole**, add the twenty codes, and drop
+   `{deletesOn}` from your sentence for `TENANT_RETURN_DELETION_DAY_CHANGED`.
+10. **Where a return page of your own** sends `expectedDeletesOn`, send the preview's `deletesOn` as
+    it came, `null` included.
+11. **Where you mount `AdminConfirmDialog`**, take the typed text as the argument of `confirm` where
+    you need it, pass `confirm: null` while there is nothing to confirm, and resolve `null` where the
+    operator stepped back from a further step. A name that matched trimmed and character for
+    character still matches.
+12. **Where you set `returnDeletionLiftedUndated`** in `TenantPlanSectionI18n`, delete the line: a
+    held pilot that comes back reads nothing of a deletion it was never told of. Where you override
+    `tenants.detail.deletion.reasons['commercial-record-lost']` or `commercialRecordLostNoStore` in
+    the administration's messages, name the command and its `{tenantId}` as they do now.
+
+- **Deploy knowing** that from the first run on every pilot and every suspended tenant whose
+  deletion day has come stays, named in the server log once a day with the command that deletes it
+  all the same. Decide for each whether it goes: take the pilot's mark off, lift the suspension, or
+  delete it with your own hand.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 2 in "what held a deletion
+  past its day is kept with the end", and 3 in "a deletion halted for a lost commercial record".
+- **A tenant page of your own** finds `deletions.deleteNow` in the manifest and may offer the
+  operator's deletion through the two routes; one that offers none leaves the command line.
+- **The published section [A tenant comes back before its deletion day](#a-tenant-comes-back-before-its-deletion-day)**
+  holds with this one: a held pilot comes back after the day too.
+- **Requirement identifiers** you wrote down: `SC-PRIV-029` supersedes `SC-PRIV-023`, `SC-CANC-037`
+  supersedes `SC-CANC-033`, `SC-CANC-038` supersedes `SC-CANC-022`, `SC-CANC-039` supersedes
+  `SC-CANC-034`, `SC-ADM-062` supersedes `SC-ADM-060`, and `SC-ADM-063` supersedes `SC-ADM-058`;
+  `SC-PRIV-030`, `SC-PRIV-031` and `SC-ADM-061` are new.
+- **No codemod step**: your stores, where your application ends a pilot and the commands it
+  registers are yours to write.
 
 ## What the codemod leaves to you
 

@@ -4,7 +4,9 @@
 // command starts the platform from the application's own options, finds the
 // tenant in the application's table, checks the one-time code against the
 // operator's sealed secret, and leaves what the next command, and the next run,
-// finds.
+// finds. The next run is the platform's own, started as the notes app's seed
+// starts it, and erases the tenant through the notes app's eraser well before
+// the day its end names.
 //
 // The database is the notes app's own, built and seeded as its entrypoint does
 // (`helpers/the-notes-apps-database.mjs`).
@@ -68,6 +70,38 @@ async function notesapp(args, { reply = 'never asked', ...environment } = {}) {
 
 /** The digest in the call that `stdout` names to run next. */
 const digestIn = (stdout) => stdout.split(' --preview ')[1].split(' ')[0];
+
+/**
+ * What the platform's deletion run comes to at `now`, as the notes app's
+ * quarter-hourly job calls it: in a platform started from the application's own
+ * options and environment, as its seed starts one.
+ */
+async function theDeletionRunAt(now) {
+    const outside = Object.fromEntries(
+        Object.keys(ENVIRONMENT).map((key) => [key, process.env[key]]),
+    );
+    Object.assign(process.env, ENVIRONMENT);
+    const { NestFactory } = require('@nestjs/core');
+    const startedIn = process.cwd();
+    // The options read `config/saas.yaml` relative to the directory the
+    // application starts in.
+    process.chdir(NOTESAPP_ROOT);
+    const platform = await NestFactory.createApplicationContext(
+        require('../../dist/seed.module.js').SeedModule,
+        { logger: ['error'] },
+    ).finally(() => process.chdir(startedIn));
+    try {
+        // The app is compiled to CommonJS: the run is the class its `require` loads.
+        const { TenantDeletionService } = require('@saasicat/nest/billing');
+        return await platform.get(TenantDeletionService, { strict: false }).deleteDue(now);
+    } finally {
+        await platform.close();
+        for (const [key, value] of Object.entries(outside)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    }
+}
 
 describe('the operator of the notes app at its command line, on PostgreSQL', () => {
     const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
@@ -233,5 +267,25 @@ describe('the operator of the notes app at its command line, on PostgreSQL', () 
         assert.equal(resumed.halt, null);
         assert.equal(resumed.resumptions.length, 1);
         assert.equal(resumed.resumptions[0].lossAcceptedReason, REASON);
+    });
+
+    test('the next run erases the tenant the operator deleted, though its day is two weeks off', async () => {
+        const now = new Date();
+        const { deletesOn } = await prisma.subscriptionEnd.findFirstOrThrow({
+            where: { tenantId: TENANT },
+        });
+        assert.ok(deletesOn.getTime() > now.getTime() + 13 * DAY_MS, String(deletesOn));
+        const users = () => prisma.user.count({ where: { tenantId: TENANT } });
+        assert.ok((await users()) > 0);
+
+        const run = await theDeletionRunAt(now);
+
+        assert.deepEqual([run.deleted, run.halted, run.failed], [1, 0, 0]);
+        const [closed] = await deletions();
+        assert.notEqual(closed.closedAt, null);
+        assert.equal(closed.operatorCategory, 'authority-order');
+        assert.equal(await prisma.tenant.findUnique({ where: { id: TENANT } }), null);
+        assert.equal(await users(), 0);
+        assert.notEqual(await prisma.tenant.findUnique({ where: { id: 'tenant-a' } }), null);
     });
 });

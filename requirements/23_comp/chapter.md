@@ -1643,6 +1643,7 @@ _Tested by:_
         - deletes a tenant before its day: shown first, then with the code, and never without it
         - resumes it where a run halted it over a lost invoice: shown first, then with the loss
           accepted
+        - the next run erases the tenant the operator deleted, though its day is two weeks off
 - `examples/notesapp/tests/notesapp-smoke.test.mjs`
     - notesapp platform wiring (smoke)
         - static entitlement resolves the STARTER plan for every tenant

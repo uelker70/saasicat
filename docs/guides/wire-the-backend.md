@@ -2603,7 +2603,10 @@ makes the tenant read-only in that run.
   permission, answers a holder the same. Under an ended subscription both name the last day the
   tenant can read and the day its data is deleted on, `readOnlyUntil` and `deletesOn`
   (`SC-CANC-037`), and whether that day has come, `deletionDue` — until the deletion runs the data
-  is still there — and both answer `mayExport`, whether this reader can take the tenant's export
+  is still there —, and whether the platform holds the deletion, `deletionHeld`: the subscription is
+  a pilot or may be one, or the tenant is suspended (`SC-PRIV-030`). While it holds,
+  `readOnlyUntil`, `deletesOn` and `deletionDue` are `null`: a day named would be one that does not
+  come. Both answer `mayExport`, whether this reader can take the tenant's export
   now, and `exportDeliveredBy`, `'platform'` or `'application'` where they can and `null` where not,
   and `mayReturn`, whether this reader can take out a new subscription now, with `returnRefusal`
   naming why not, for a reader who could take one out were nothing in the way
@@ -2699,9 +2702,13 @@ unrecorded, and the run names the booking.
   since it decided; where each sees the other, neither sends, and the next run decides again. Two
   instances that keep running with different lead times — a canary, or a second slot kept warm —
   reach an end at the same moment every run, so they can keep letting go of the lead times they
-  disagree on until one both name is due. A suspended tenant is reminded all the same, since a
-  suspension does not stop the deletion; while it lasts, the suspension refuses the export as it
-  refuses every request.
+  disagree on until one both name is due. No reminder goes to a tenant whose deletion is held
+  either, since it would name a day that does not come (`SC-CANC-038`): one with a contract running
+  past the end (`SC-PRIV-026`), one whose subscription is a pilot, or may be one because your
+  `SubscriptionUsagePort` does not answer for it, and one the operator has suspended
+  (`SC-PRIV-030`). Nothing is recorded for it, so where the hold is lifted before the deletion day,
+  the next run sends the reminder due then, as for a lead time that passed while no run ran; where
+  it is lifted on the day or after it, none goes, and the next run deletes the tenant.
 - **Told before it is confirmed.** `GET billing/usage` answers what cancelling now would tell as
   `cancellation.deletion` — `readOnlyDays`, `readOnlyUntil` and `deletesOn` — and what was told as
   `announcedDeletion`. Once a cancellation is declared, `cancellation.deletion` is the day
@@ -2716,7 +2723,11 @@ unrecorded, and the run names the booking.
   or by a repeat that finds none. Where that write fails the cancellation stands, and declaring it
   again records the day; an end at once stands too, is answered and audited without a day, and is
   given its day when the run records its end (`SC-CANC-032`). `TenantPlanSection` states the days in
-  both dialogs and on the plan card of a cancelled subscription.
+  both dialogs and on the plan card of a cancelled subscription. A pilot is told the day as well
+  when it cancels, since its mark may be gone by then and nothing else would have named it one
+  (`SC-PRIV-030`). That errs towards a day the pilot reads once: while the platform holds its
+  deletion, neither its state nor a reminder names the day again, and only the operator's page
+  does.
 - **Recorded by a run.** Nothing marks the moment a cancellation lands, so every quarter of an hour
   `SubscriptionEndCron` reads the subscriptions a cancellation was declared for, across tenants, and
   for each one that has landed and has no end yet records the `ended` reason and one row in
@@ -2741,7 +2752,9 @@ unrecorded, and the run names the booking.
   tenant. The platform decides which have landed; the start refuses a port without it. It adds
   `listByIds(subscriptionIds)` too, the subscriptions of those ids in whichever tenant: the deletion
   run reads `isPilot` from it, since a pilot is not deleted on its day (`SC-PRIV-030`), and holds a
-  tenant whose subscription it cannot read. The start refuses a port without that as well.
+  tenant whose subscription it cannot read — a row your application deleted before the deletion
+  day included, which the server log then names on `error`, once a day. Keep the row of an ended
+  subscription until its tenant is deleted. The start refuses a port without `listByIds` as well.
 - **A trial that ran out unbought** is yours to end: whether one converts is your application's
   rule, and SaaSiCat does not end a trial by itself. Once your run has decided that one ends, call
   `TrialEndService.endRanOut(tenantId, actor)`. It lands the trial's cancellation at the moment the
@@ -2905,24 +2918,28 @@ unrecorded, and the run names the booking.
 On that day the tenant is deleted, through your application's erasers and only in a database
 marked as this installation's:
 [Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)
-and [Erase a tenant's stores](#erase-a-tenants-stores). Until then it can come back.
+and [Erase a tenant's stores](#erase-a-tenants-stores). A pilot and a suspended tenant are not
+deleted on that day: the platform holds them ([What happens on the day](#what-happens-on-the-day)).
+Until the day it can come back, and a pilot whose deletion the platform holds after it too.
 
 #### A tenant comes back
 
 Until the deletion day of its end, and while its deletion has not begun, the administrator of a
 tenant whose subscription ended can take out a new subscription at the catalogue's current terms
-(`SC-CANC-039`). It lifts the end, its deletion day and the read-only state that end put the tenant
-in, in the moment it is concluded: no reminder follows, the export is no longer offered, and a later
-end of the new subscription gets a deletion day of its own. `TenantAccessBanner` offers it — "Subscribe
-again", in a dialog that states the price, the first period, the notice and the deletion it lifts —
-to whoever the server says may (`mayReturn` in `GET billing/access`), and `TenantPlanSection` offers
-the same dialog on the plan card of the ended subscription, so where either is mounted there is
-nothing to wire. Everything of `@saasicat/ui-vue` on the page that shows what a return changes reads
-again by itself (`SC-UI-030`), `useEntitlement` and `useTenantManifest` included. The same holds for
-every change made through `useTenantBilling` and `useTenantSubscriptionBundles`: the plan, its
-version, its cancellation, an add-on. A store of your own that holds the tenant's entitlements hears
-all of them through `onTenantAccessChanged`, and a page of your own that changes the subscription says
-so with `announceTenantAccessChanged`:
+(`SC-CANC-039`). A pilot, whose deletion the platform holds, can from that day on as well, until its
+deletion begins; nothing else that holds a deletion opens that way, and a suspended tenant cannot
+come back before the day or after it. It lifts the end, its deletion day and the read-only state
+that end put the tenant in, in the moment it is concluded: no reminder follows, the export is no
+longer offered, and a later end of the new subscription gets a deletion day of its own.
+`TenantAccessBanner` offers it — "Subscribe again", in a dialog that states the price, the first
+period, the notice and the deletion it lifts — to whoever the server says may (`mayReturn` in
+`GET billing/access`), and `TenantPlanSection` offers the same dialog on the plan card of the ended
+subscription, so where either is mounted there is nothing to wire. Everything of `@saasicat/ui-vue`
+on the page that shows what a return changes reads again by itself (`SC-UI-030`), `useEntitlement`
+and `useTenantManifest` included. The same holds for every change made through `useTenantBilling`
+and `useTenantSubscriptionBundles`: the plan, its version, its cancellation, an add-on. A store of
+your own that holds the tenant's entitlements hears all of them through `onTenantAccessChanged`, and
+a page of your own that changes the subscription says so with `announceTenantAccessChanged`:
 
 ```ts
 import { onTenantAccessChanged } from '@saasicat/ui-vue';
@@ -2931,20 +2948,30 @@ import { onTenantAccessChanged } from '@saasicat/ui-vue';
 onTenantAccessChanged(() => entitlements.reload());
 ```
 
+`useEntitlement` and `useTenantManifest` read again only while the Vue effect scope they were
+created in lives: created in a component, they stop hearing once it unmounts. One your application
+creates on first use and keeps for every page belongs to no component, so create it at module
+level, as the notes app's `examples/notesapp/web/src/services/entitlement.ts` does, or in a
+detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
+
 - **The preview**, `POST billing/subscription/return/preview` with `plan` and `billingCycle`, answers
   what the tenant would come back on: the version on sale, `planVersionId`, its `price`, its first
   period from now, `periodStart` and `periodEnd` with their days, the days of notice
-  (`cancellationNoticeDays`), the deletion day it lifts (`deletesOn`), what stands in the way of the
+  (`cancellationNoticeDays`), the deletion day it lifts (`deletesOn`; `null` while the platform
+  holds the deletion, which names no day then), what stands in the way of the
   plan (`blockers`, as a plan change's preview lists them) and whether a payment method has to be
   entered first (`paymentMethodRequired`). It states the tax of the new contract, `tax`, and where
   the adapter would refuse that contract, the refusal among the `blockers`, with `price: null`
   ([what a tenant is told](#what-a-tenant-is-told-before-it-confirms-an-amount)). The dialog shows
   the contract's gross per period only where `tax` adds a rate above 0. Where the tenant cannot
   come back it answers why,
-  `refusal`, and the deletion day. It writes nothing, and every user of the tenant may ask it.
+  `refusal`, and the deletion day, again none while the platform holds the deletion. It writes
+  nothing, and every user of the tenant may ask it.
 - **Coming back**, `POST billing/subscription/return`, takes the same two fields, the
   `planVersionId` the preview showed — as the plan route takes it, and required wherever your
-  installation binds versions — and the `deletesOn` it showed, as `expectedDeletesOn`. It starts
+  installation binds versions — and the `deletesOn` it showed, as `expectedDeletesOn`: `null`
+  where it showed none, which is compared as the day is, while a request that leaves the field out
+  is not compared at all. It starts
   the subscription again on that version from the moment it is confirmed, without a trial, an
   add-on or a code, writes its contract, and lifts the end and its reason, in one transaction; the
   next invoice run charges the first period. It is audited as `SUBSCRIPTION_RETURNED`. A pilot,
@@ -2957,17 +2984,23 @@ onTenantAccessChanged(() => entitlements.reload());
   `403 TENANT_RETURN_NOT_FOR_OPERATOR`: the subscription is the subscriber's to take out.
 - **What it is refused with**, writing nothing: `409 TENANT_RETURN_NOT_ENDED` where no end stands;
   `409 TENANT_RETURN_DELETION_DAY_REACHED`, naming the day, from midnight of the deletion day in the
-  installation's zone — even where the deletion is halted that day; the way back is then a new
-  tenant [joined to the old subscriber](#joining-a-returning-customers-subscriber) —;
-  `409 TENANT_RETURN_DELETION_DAY_CHANGED`, with the day that applies, where the page showed
-  another; `403 TENANT_SUSPENDED` and `403 TENANT_BEING_DELETED`, as the check answers them
-  everywhere. The plan is refused as a plan change to it would be: `400 PLAN_CHANGE_BLOCKED` with
-  the `blockers` — a rhythm it is not sold in, a use over its limits —, `403 PLAN_NOT_SELF_SERVICE`,
-  `404 PLAN_NOT_IN_CATALOG`, `400 PLAN_CHANGE_VERSION_NOT_NAMED`, and
-  `409 PLAN_CHANGE_QUOTE_CHANGED` with the preview as it stands where the version shown is no longer
-  on sale. Where `payments.newPaymentMethods` names an account and the subscriber has no payment
-  method in use, `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter one while
-  it can come back, though no invoice is open ([Starting a payment is
+  installation's zone — even where something other than the platform holds the deletion that day,
+  and never for a pilot whose deletion the platform holds; the way back is then a new tenant [joined
+  to the old subscriber](#joining-a-returning-customers-subscriber) —;
+  `409 TENANT_RETURN_DELETION_DAY_CHANGED`, with the day that applies in `params.deletesOn`, or
+  without one where none applies, where the page showed another day or none; `403 TENANT_SUSPENDED`
+  and `403 TENANT_BEING_DELETED`, as the check answers them everywhere; and from the deletion day
+  on, where your `SubscriptionUsagePort` cannot say whether the subscription that ended is a pilot,
+  `403 TENANT_READ_ONLY`, as a tenant held back is answered, without saying that the day has come. A
+  read that fails is named in the server log on `error`, the operator's page names the deletion as
+  held because it is not known whether the tenant is a pilot, and the tenant can come back once the
+  port answers for it. The plan is refused as a plan change to it would be:
+  `400 PLAN_CHANGE_BLOCKED` with the `blockers` — a rhythm it is not sold in, a use over its limits
+  —, `403 PLAN_NOT_SELF_SERVICE`, `404 PLAN_NOT_IN_CATALOG`, `400 PLAN_CHANGE_VERSION_NOT_NAMED`,
+  and `409 PLAN_CHANGE_QUOTE_CHANGED` with the preview as it stands where the version shown is no
+  longer on sale. Where `payments.newPaymentMethods` names an account and the subscriber has no
+  payment method in use, `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter
+  one while it can come back, though no invoice is open ([Starting a payment is
   left](#an-invoice-unpaid-on-its-due-date)). Where a contract of the tenant is concluded while it
   confirms, `409 SUBSCRIPTION_CONTRACT_CHANGED`: looking again is enough.
 - **Where the old contract still runs**, the tenant cannot come back (`SC-CANC-036`):
@@ -2985,7 +3018,10 @@ onTenantAccessChanged(() => entitlements.reload());
   starts the subscription again and empties its cancellation dates, `canceledAt` and
   `canceledEffectiveAt`, as `TenantSubscriptionWritePort.startAgain` does for the route: read again
   on the transaction once `within` ran, a subscription whose cancellation has still landed is
-  refused with an error for you, and nothing is written.
+  refused with an error for you, and nothing is written. Where the tenant taken back was a pilot,
+  `within` sets `isPilot` to `false` there too, as `startAgain` does; nothing checks that, since the
+  operator may make an offer that keeps the tenant a pilot. A mark left standing keeps the pilot's
+  entitlements, and the tenant's next deletion is held as a pilot's (`SC-PRIV-030`).
 - **A way of your own to conclude** a subscription — a route that writes the subscription and its
   contract itself, without an offer — calls
   `SubscriptionReturnService.takeBackWithin(tenantId, at, by, tx)` from `@saasicat/nest/billing`
@@ -2995,7 +3031,7 @@ onTenantAccessChanged(() => entitlements.reload());
   back from. `assertMayBeTakenBack(tenantId, at)` asks the same before your transaction opens. `by`
   is the actor as your audit log tags it, `web:<email>:<context>` for a person; the lifted reason
   keeps it, and reads as the tenant's administrator once the tenant is deleted. Write the
-  subscription as running again, its cancellation dates emptied, as
+  subscription as running again, its cancellation dates emptied and a pilot's mark taken off, as
   `TenantSubscriptionWritePort.startAgain` does for the route: a subscription whose cancellation
   has landed stays ended for the platform, which grants and charges nothing of it. The run that
   records the ends finds such an end lifted, records none and holds the tenant no second time, and
@@ -3328,15 +3364,21 @@ one, whole; the notes app keeps no files.
   of its deletion. Read your schema's foreign keys towards the tenant before you mark the
   installation: one that cascades into a contract or an invoice takes it along with the first
   deletion.
-- **The guard** (`SC-PRIV-011`). Before the first store erases, the platform counts the
-  subscriber's commercial record — the subscriber, its contracts, charges, invoices, payments and
-  credits — and again after every store. Where a count is lower afterwards, the deletion halts at
-  that store with `commercial-record-lost`: the record keeps the store and both counts, the server
-  log names the store and what it took on `error`, `TENANT_DELETION_HALTED` is audited, and no
-  further store is called. The guard finds a loss; it does not undo one. Restore what the store took
-  from a backup and repair the eraser: no run takes a halted deletion up again, and the tenant stays
-  held back meanwhile. A count that grew lost nothing — an invoice may be issued while a deletion
-  runs, and a charge not yet invoiced is invoiced after the tenant is gone.
+- **The guard** (`SC-PRIV-011`). Before the first store erases, the platform counts the subscriber's
+  commercial record — the subscriber, its contracts, charges, invoices, payments and credits — and
+  again after every store. Where a count is lower afterwards, the deletion halts at that store with
+  `commercial-record-lost`: the record keeps the store and both counts, the server log names the
+  store and what it took on `error`, `TENANT_DELETION_HALTED` is audited, and no further store is
+  called. The guard finds a loss; it does not undo one. Restore what the store took from a backup
+  and repair the eraser, then resume the deletion on the command line, by the tenant's id, which the
+  log line names (`SC-PRIV-031`): `<app> tenants resume-deletion <tenant-id>` shows each part as it
+  was before the first store erased and as it is now, and `--apply` with the digest it shows resumes
+  it, with the second factor. Where a part cannot be put back, `--accept-loss --reason "…"` accepts
+  the loss as shown; the record keeps the reason beside the counts before, accepted and after, and
+  from then on counts against what was accepted, so a further loss halts the deletion again. No run
+  takes a halted deletion up again by itself, and the tenant stays held back meanwhile. A count that
+  grew lost nothing — an invoice may be issued while a deletion runs, and a charge not yet invoiced
+  is invoiced after the tenant is gone.
 - **Inside the bypass.** The erasers are called inside `RlsBypassPort`, as the platform's other work
   across tenants is. Under row-level security that honours the bypass, an eraser's statements reach
   every tenant's rows, and the `tenantId` in its `where` is all that bounds them.
@@ -3383,6 +3425,15 @@ app's `NotesKeepReport` answers none for every tenant. A report that throws, ans
 not or does not answer in time fails that reminder, or the beginning of that deletion, and the next
 run asks again.
 
+The operator's own deletion of a tenant
+([What the operator sees](#what-the-operator-sees)) asks your report too, in its preview and again
+as it is confirmed, and waits ten seconds for it (`KEEP_REPORT_READ_TIMEOUT_MS`), since an operator
+is waiting. A report that fails or answers later refuses the deletion with
+`503 TENANT_DELETION_KEEP_NOT_ANSWERED`, and the server log says why by a code: the record carries
+the lines, so no deletion by hand begins without them. Answer within that time for your largest
+tenant, or the operator cannot delete it by hand; the run waits up to five hours for it
+(`DELETION_STEP_TIMEOUT_MS`).
+
 The tenant's users read the lines too, in the banner of the read-only period (`SC-PRIV-022`):
 `TenantAccessBanner` lists them under "Keep for your own records", each as its words and its count,
 for every user of the tenant, since whoever needs the receipts is often not its administrator. The
@@ -3418,6 +3469,29 @@ the region (`de` for `de-AT`), and otherwise `en`.
   what the tenant keeps, and asks again on its next run. It reads the contracts once more just before
   the deletion begins, so one concluded while your report answered holds it too. A contract that
   ended before the end, or with it, holds nothing.
+- **What the platform holds itself** (`SC-PRIV-030`). A tenant whose subscription is a pilot, or
+  that the operator has suspended through the platform, is not deleted on its day, nor after it
+  while that holds, and your application writes nothing for it. The run reads `isPilot` through your
+  `SubscriptionUsagePort`'s `listByIds`, again just before the transaction that would begin the
+  deletion, and the suspension from the tenant's reasons, again in that transaction. Where it cannot
+  tell whether the subscription is a pilot — your port fails, or no longer has the subscription —,
+  that holds the deletion too, since a deletion cannot be taken back. A suspension that only your
+  application keeps — a flag of your own, a blocked sign-in — holds nothing. The run begins nothing
+  and does not ask your report what the tenant keeps. The first time a run finds the platform
+  holding a deletion on its day or after it, it keeps that moment and the holds it found with the
+  end (`deletionHeldFrom`, `deletionHeldBy`), once; a subscription that may be a pilot is no hold it
+  found, and nothing is kept of it. While the platform holds the deletion, the tenant's users are
+  told no deletion day and no reminder goes out ([A subscription that
+  ended](#a-subscription-that-ended)), but a pilot that cancels is still told its day. The
+  operator's page names the deletion as due and held, and by what.
+- **Once that hold falls away.** Where your application takes the pilot mark off, or the operator
+  lifts the suspension, before the deletion day, the reminder then due goes out with the next run
+  and the tenant is deleted on its day. Where it falls away on the day or after it, the next run
+  deletes the tenant without another reminder, unless something else holds it. A hold counts only
+  before the deletion begins: the operator's suspension and the beginning of a deletion lock the
+  same reason, so of the two the one that comes second gives way — a suspension confirmed to the
+  operator holds the deletion, and one that comes after the beginning is refused
+  (`409 TENANT_DELETION_BEGUN`).
 - **The brake first.** The run asks the installation's mark once
   ([Mark the installation before the first deletion](#mark-the-installation-before-the-first-deletion)).
   Where the database is not marked, or is marked as another installation, nothing begins — no
@@ -3434,6 +3508,14 @@ the region (`de` for `de-AT`), and otherwise `en`.
   it; and its subscriber is joined to no other until the deletion closes
   (`409 SUBSCRIBER_JOIN_DELETION_UNDER_WAY`), since the deletion keeps its record with that
   subscriber and counts its commercial record after every store. `TENANT_DELETION_BEGUN` is audited.
+- **Begun by the operator.** A deletion the operator confirms
+  ([What the operator sees](#what-the-operator-sees)) begins in the same transaction, with the
+  record naming the operator's role, the kind of reason, the reason as written and when it was
+  confirmed, and erases nothing yet: the next run goes on with it as with one it began itself. It
+  is audited as `TENANT_DELETION_BROUGHT_FORWARD` before the deletion day and as
+  `TENANT_DELETION_RELEASED`, with what held it, after it. While the application is locked for
+  maintenance the quarter-hourly run rests, so a deletion confirmed during the lock holds the tenant
+  back at once and its stores are erased once the lock ends.
 - **Every store counts, then each erases in turn**, the guard after each. A step that fails is
   recorded with the step, the store and a code — the error's own `code`, or its name, and never its
   message, which may name anybody; the stack goes to the server log alone. The next run goes on
@@ -3449,8 +3531,11 @@ the region (`de` for `de-AT`), and otherwise `en`.
   (`SC-PRIV-027`). `TENANT_DELETION_CLOSED` is audited.
 - **Held instead of begun.** A tenant whose end names no single tenant (`tenant-id-invalid`) or
   which has no subscriber to keep the record with (`no-subscriber`) is not begun either. The server
-  log names every reason that holds a tenant in one line — on `error` where it has no subscriber or
-  its end names no single tenant, on `warn` otherwise.
+  log names every reason that holds a tenant in one line — on `error` where it has no subscriber,
+  its end names no single tenant or it cannot be told whether its subscription is a pilot, on `warn`
+  otherwise. Where only the platform holds it and the day has come, the line ends with the command
+  that deletes it all the same, `<app> tenants delete-now <slug>`
+  ([What the operator sees](#what-the-operator-sees)).
 - **Said once a day.** The run comes every quarter of an hour, and on a database not yet marked
   every due tenant would be said 96 times a day while everything is as it should be. So a line about
   a held deletion — the brake's for the run, and each tenant's — is said when it first holds, again
@@ -3489,10 +3574,14 @@ as `deletions.read` (`TENANT_DELETION_CAPABILITY`):
   `404 SUBSCRIBER_NOT_FOUND`. `SubscriberRecordPage` shows them as the section "Deletions", after
   the subscriber's tenants. A tenant without a subscriber has no record and is seen on its page
   alone.
+- `POST admin/tenants/:slug/deletion/preview` and `POST admin/tenants/:slug/deletion` are the
+  operator's own deletion of the tenant
+  ([Deleting a tenant with the operator's own hand](#deleting-a-tenant-with-the-operators-own-hand)),
+  announced beside the two as `deletions.deleteNow` (`TENANT_DELETE_NOW_CAPABILITY`).
 
-With `adminResources: { includeController: false }` both are mounted all the same, and find the
-tenant through your `getTenantDetail(slug)`: a tenant page of your own reads the first route, and a
-record of your own the second.
+With `adminResources: { includeController: false }` all of them are mounted all the same, and find
+the tenant through your `getTenantDetail(slug)`: a tenant page of your own reads the first route and
+deletes through the last two, and a record of your own reads the second.
 
 Where a deletion stands is one of six states, decided by the functions the run decides by
 (`tenantDeletionStatusOf` in `@saasicat/core`), so the page cannot say otherwise than the run does:
@@ -3507,7 +3596,8 @@ Where a deletion stands is one of six states, decided by the functions the run d
 | Deleted       | Every store confirmed                                                                                                       | When                                                                                                           |
 
 A claim counts as held while it is no older than `DELETION_CLAIM_LEASE_MS`. The reasons, and what the
-operator does about each — the page shows them and acts on none:
+operator does about each; the page offers the operator's own deletion where it can begin, and says
+what is in the way where it cannot:
 
 - **Not marked, or marked as another installation** (`installation-unmarked`,
   `installation-differs`): both identifiers and the command — `installation mark prod`, or with
@@ -3519,8 +3609,21 @@ operator does about each — the page shows them and acts on none:
 - **No subscriber** (`no-subscriber`): the tenant has none to keep the record with.
 - **A contract runs past the end** (`contract-runs-past-end`, `SC-PRIV-026`): marking the database
   does not delete this tenant.
+- **A pilot** (`pilot`, `SC-PRIV-030`): your application takes the mark off where the pilot is to
+  end, or the operator deletes the tenant with their own hand.
+- **Not known whether it is a pilot** (`pilot-unknown`): your `SubscriptionUsagePort` failed or no
+  longer has the subscription, and the server log says which. Once it answers, the run decides
+  again; the operator can delete the tenant with their own hand either way.
+- **Suspended** (`suspended`): the operator lifts the suspension, or deletes the tenant with their
+  own hand.
 - **A store took part of the commercial record** (`commercial-record-lost`): the store and each part
-  that fell, before → after. No further store erases; restore what it took and repair the eraser.
+  that fell, before → after. No further store erases; restore what it took, repair the eraser, and
+  resume the deletion with `tenants resume-deletion <tenant-id>` on the application's command line
+  (the guard in [Erase a tenant's stores](#erase-a-tenants-stores)).
+
+From the deletion day on, each of the three holds of the platform says beside it that the next run
+deletes the tenant without another reminder once it falls away, unless something else holds the
+deletion: taking a pilot's mark off then, or lifting a suspension, is the go-ahead to delete.
 
 A failure is shown by its code. The platform's own are explained — `timeout`, `invalid-counts`,
 `stores-changed`, `tenant-id-invalid`, `unknown` (`TENANT_DELETION_PLATFORM_FAILURE_CODES`) — and
@@ -3533,8 +3636,70 @@ The record shows when the export was first offered and whether a suspension kept
 store with what it counted per category, when it counted and when it confirmed, the commercial record
 before and after with a part that fell marked, the reminders with their lead time, when each was
 recorded and delivered, its channel and how many it reached (`SC-CANC-038`), and each download of the
-export with its day, its size and the role of whoever took it. It names no person, also while the
-deletion is under way and the rows it is read from still do (`SC-PRIV-029`).
+export with its day, its size and the role of whoever took it. It also says who moved the deletion
+off its day and why: `heldPastDay`, from when a run first found the platform holding it on its day
+or after it, and by what — or from when the operator confirmed it, where no run had found it held —;
+`byOperator`, the kind of reason, the reason as written and when the operator confirmed it, where
+the operator deleted the tenant with their own hand; and `resumptions`, each time the operator
+resumed it after a halt, with the reason and the counts of a loss they accepted. It names no person,
+also while the deletion is under way and the rows it is read from still do (`SC-PRIV-029`).
+
+#### Deleting a tenant with the operator's own hand
+
+The operator can delete a tenant whose subscription ended in two cases, with the second factor, its
+name typed, and the kind and text of a reason (`SC-ADM-019`, `SC-ADM-061`):
+
+- **Before its deletion day**, for a legal reason — abuse, an order from an authority, the tenant's
+  own request, another legal reason —, once its end is recorded and the export was offered with it.
+- **On the day or after it, where only the platform holds the deletion** — a pilot, a suspension,
+  or not knowing whether it is a pilot. That the deletion was due is then a kind of reason of its
+  own, `due`, which is refused before the day.
+
+Everything else refuses it, nothing written: a tenant whose end is not recorded
+(`409 TENANT_DELETION_NO_END`), whose deletion has begun (`409 TENANT_DELETION_BEGUN`), or that
+nothing holds on or after its day, since the next run deletes it
+(`409 TENANT_DELETION_LEFT_TO_THE_RUN`); and whatever holds the run as well, since its cause is the
+operator's to put right first — the installation's mark (`409 TENANT_DELETION_INSTALLATION_UNMARKED`,
+`409 TENANT_DELETION_INSTALLATION_DIFFERS`), no subscriber (`409 TENANT_DELETION_NO_SUBSCRIBER`), a
+contract running past the end (`409 TENANT_DELETION_CONTRACT_STILL_RUNNING`).
+
+- **The preview**, `POST admin/tenants/:slug/deletion/preview`, writes nothing. It answers the
+  tenant and its name, the announced day and whether it has come, what holds the deletion or would
+  on its day, what a run first found holding it past the day (`heldPastDay`), when the export was
+  offered and each download of it, what the tenant keeps, the kinds of reason that can be given now
+  and a `digest` of all of it; or, where the operator cannot delete the tenant, the `refusal` the
+  confirmation would be refused with.
+- **The confirmation**, `POST admin/tenants/:slug/deletion` with
+  `{ previewDigest, typedName, category, reason }` and the one-time code in `X-Mfa-Code`, begins the
+  deletion ([Begun by the operator](#what-happens-on-the-day)) and answers `tenantId`, `deletesOn`
+  and `startedAt`. It weighs everything again: where anything the preview showed has changed since —
+  the day, what holds it, what the tenant keeps, the export, the name — it is refused with
+  `409 TENANT_DELETION_PREVIEW_CHANGED` and the preview as it stands under `preview`. A preview holds
+  until something it shows changes, not for a set time. Then, each with `422`: the name typed is
+  not the tenant's (`TENANT_DELETION_NAME_NOT_MATCHING`) — compared after trimming, with runs of
+  white space as one space and in Unicode NFC, capitals counted —; the kind of reason is unknown
+  (`TENANT_DELETION_CATEGORY_NOT_KNOWN`) or `due` before the day
+  (`TENANT_DELETION_CATEGORY_NOT_DUE_YET`); the reason is missing, longer than
+  `OPERATOR_DELETION_REASON_MAX_LENGTH` characters or holds a NUL character
+  (`TENANT_DELETION_REASON_REQUIRED`, `…_TOO_LONG`, `…_INVALID_CHARACTER`).
+- **Write the reason without names.** The record keeps it with the subscriber after the tenant is
+  gone (`SC-PRIV-029`), and it is the one text there the platform cannot check for a person: the
+  file number of an order, not who signed it.
+- **Your report of what the tenant keeps** answers within ten seconds, or the deletion is refused
+  with `503 TENANT_DELETION_KEEP_NOT_ANSWERED`
+  ([What a tenant keeps itself](#what-a-tenant-keeps-itself)).
+- **A maintenance lock** stops neither route; it stops the run, so the stores are erased once the
+  lock ends.
+
+`TenantDetailPage` offers it in the section "Deletion" where `deletions.deleteNow` is announced and
+the deletion can begin — "Delete early …" before the day, "Delete now …" after it — and says what is
+in the way where it cannot. Its dialog shows the preview, asks for the kind of reason, the reason
+and the name, and then for the one-time code. On the command line, `<app> tenants delete-now <slug>`
+shows the preview and the call that deletes; the call, with `--apply` and the digest, asks for the
+second factor and, against production, `--yes` ([Extend your CLI](extend-your-cli.md)). A deletion
+halted over the commercial record is resumed on the command line alone,
+`<app> tenants resume-deletion <tenant-id>` (the guard in
+[Erase a tenant's stores](#erase-a-tenants-stores)).
 
 #### What the subscriber keeps afterwards
 

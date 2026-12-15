@@ -209,9 +209,12 @@ pnpm run cli doctor --as admin@notesapp.example
 - `doctor` runs the platform's checks as a SuperAdmin, the installation's mark
   among them.
 - `tenants delete-now <slug>` deletes a tenant whose subscription has ended
-  before its deletion day, and `tenants resume-deletion <tenant-id>` lets a
-  deletion go on that the platform halted. Both only show what they would do,
-  and print the call that does it; that one asks for the one-time code.
+  before its deletion day, or after it where only the platform holds the
+  deletion — a pilot or a suspended tenant —, and
+  `tenants resume-deletion <tenant-id>` lets a deletion go on that a run halted
+  because a store took part of the commercial record. Both only show what they
+  would do, and print the call that does it; that one asks for the one-time
+  code.
 
 `NOTESAPP_SKIP_MFA=1` skips the one-time code unless `NOTESAPP_ENV=production`,
 for a scripted demo; an installation that holds real data does not set it.

@@ -41,6 +41,8 @@ The following operations **MUST** prompt for a TOTP code
 - `… plan-version publish` (PlanVersion publication)
 - `… user reassign-admin` (last-admin escalation)
 - `… admin mfa-reset` (MFA reset of another SUPER_ADMIN)
+- `… tenants delete-now|resume-deletion --apply` (deleting a tenant with the
+  operator's own hand, resuming a deletion halted over the commercial record)
 
 Setup via `… admin mfa-setup` (generates a secret, shows a QR code, persists
 `MfaPort.setSecret`). Without MFA setup → the first critical invocation forces

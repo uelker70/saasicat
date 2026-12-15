@@ -209,6 +209,12 @@ export interface ConcludeCheckoutOfferOptions extends CreateContractFromOfferOpt
  * `TenantSubscriptionWritePort.startAgain` does for a return through the
  * platform. Read again once they ran, a subscription whose cancellation has
  * still landed is refused with an error, and nothing is written.
+ *
+ * Where the tenant taken back was a pilot, they take the mark off too
+ * (`isPilot` false), as `startAgain` does. Nothing checks it, since an offer
+ * may keep a tenant a pilot on purpose; but a mark left standing keeps the
+ * pilot's entitlements, and holds the tenant's next deletion as a pilot's
+ * (`SC-PRIV-030`).
  */
 export type ConcludeCheckoutOfferWithin = (
     tx: TransactionContext,
