@@ -226,6 +226,7 @@ describe('a correction of the legal identity', () => {
         ...overrides,
     });
 
+    // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
     test('writes the corrected values and records the ones it replaced, why, and by whom', async () => {
         const { service, record } = await subscriber();
 
@@ -286,6 +287,7 @@ describe('a correction of the legal identity', () => {
         ],
         ['that names nothing', { legalName: undefined }, 'SUBSCRIBER_CORRECTION_CHANGES_NOTHING'],
     ]) {
+        // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
         test(`${what} is refused, and nothing is recorded`, async () => {
             const { service, record } = await subscriber();
 

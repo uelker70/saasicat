@@ -208,8 +208,9 @@ _Tested by:_
     - the second factor travels as a header, and only when there is one
         - ${name} sends the header with a code
         - ${name} sends no header for an empty code
-    - the two operations the platform ships but does not serve
+    - the operations the platform ships but does not serve
         - users.resetPassword posts the audit reason
+        - users.deactivate posts the audit reason
         - promoCodes.detail reads one code by id
     - dashboardResource — the endpoint comes from the card, not from us
         - reads exactly the endpoint the card declares

@@ -48,4 +48,6 @@ pass `transactionRunner` to a hand-wired `TenantAccessModule`.
 the typed name as the server does, passes it to `confirm`, stays open where
 `confirm` resolves `null` and disables confirming for `confirm: null`. A
 platform command refused with a code and the status `503` exits with 4 instead
-of being thrown on.
+of being thrown on. `user reset-password`, `user deactivate` and
+`user reassign-admin` refuse a `--reason` of nothing but blanks as they refuse
+none (`SC-ADM-020`).

@@ -152,24 +152,11 @@ _Tested by:_
 
 ### SC-ADM-006 — Two actions require a written reason before they run
 
-🟢 Resetting somebody's password and deactivating a user. The reason is part of the record, which is
+🔴 _(Withdrawn on 2026-12-15.)_ `SC-ADM-020` covers this ground, four more actions with it.
+Resetting somebody's password and deactivating a user. The reason is part of the record, which is
 why a confirmation can carry a value rather than only a yes.
 
 _Source:_ release 0.26.0
-
-<!-- BEGIN proof -->
-
-_Tested by:_
-
-- `packages/nest/tests/admin-guards.test.js`
-    - AdminAuditService
-        - actorTag formats source:email:context
-        - log() writes through and appends the actor tag to changes
-        - fromWebRequest builds AdminActor with source=web
-        - fromWebRequest falls back to "unknown" when there is no session
-        - fromCli builds AdminActor with source=cli + hostname
-
-<!-- END proof -->
 
 ### SC-ADM-007 — There is no default confirmation that answers yes
 
@@ -441,8 +428,9 @@ _Tested by:_
     - the second factor travels as a header, and only when there is one
         - ${name} sends the header with a code
         - ${name} sends no header for an empty code
-    - the two operations the platform ships but does not serve
+    - the operations the platform ships but does not serve
         - users.resetPassword posts the audit reason
+        - users.deactivate posts the audit reason
         - promoCodes.detail reads one code by id
     - dashboardResource — the endpoint comes from the card, not from us
         - reads exactly the endpoint the card declares
@@ -926,16 +914,15 @@ _Tested by:_
 
 ### SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
 
-🟡 _(Decided, not yet delivered.)_ Resetting somebody's password, deactivating a user, cancelling an
-invoice, correcting a subscriber's legal identity (`SC-SUB-017`), joining a tenant to the subscriber
-a returning customer had (`SC-ADM-027`), and deleting a tenant before the
-deletion date recorded when its subscription ended (`SC-CANC-027`, `SC-CANC-021`). The reason is
-part of the record. An early deletion is for a legal reason, such as abuse or an order from an
-authority, and only once the export was offered (`SC-PRIV-024`): the operator is shown the announced
-date, and nothing is deleted until the operator confirms the deletion against it. Cancelling an
-invoice records, beside the reason, any party detail the replacement has to carry corrected
-(`SC-PRIC-095`), and an address to deliver to where the subscriber's record no longer holds an
-invoice email (`SC-PRIC-094`). This entry supersedes `SC-ADM-006` in the change that delivers it.
+🟢 Resetting somebody's password, deactivating a user, cancelling an invoice, correcting a
+subscriber's legal identity (`SC-SUB-017`), joining a tenant to the subscriber a returning customer
+had (`SC-ADM-027`), and deleting a tenant before the deletion date recorded when its subscription
+ended (`SC-CANC-027`, `SC-CANC-021`). The reason is part of the record. An early deletion is for a
+legal reason, such as abuse or an order from an authority, and only once the export was offered
+(`SC-PRIV-024`): the operator is shown the announced date, and nothing is deleted until the operator
+confirms the deletion against it. Cancelling an invoice records, beside the reason, any party detail
+the replacement has to carry corrected (`SC-PRIC-095`), and an address to deliver to where the
+subscriber's record no longer holds an invoice email (`SC-PRIC-094`).
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -961,10 +948,20 @@ _Tested by:_
         - two operators: the second waits, and one deletion has begun, with the first’s reason
         - a suspension first: the operator waits, and is shown the preview that names it
         - the operator first: the suspension waits, and is refused as the deletion has begun
+- `packages/cli/tests/invoice-cancel-cli-flow.test.js`
+    - what the command refuses
+        - without ${flag}, cancelling nothing
 - `packages/cli/tests/subscriber-join-cli-flow.test.js`
     - the preview is the command, and the join the second one
         - with --apply it asks for the second factor and the confirmation, joins as the operator and
           records it
+    - the command is refused
+        - with --apply and no reason, before it asks for anything
+- `packages/cli/tests/the-user-command-asks-for-a-written-reason.test.js`
+    - a password reset and a deactivation are given a written reason
+        - user ${sub} ${what} is refused before the application or the second factor is asked
+        - user reset-password keeps the reason as written in its audit entry
+        - user deactivate hands the reason to the application and keeps it in its audit entry
 - `packages/core/tests/an-operator-deletes-a-tenant.test.js`
     - before its day, the operator deletes a tenant early
         - up to the last moment before the day in the installation
@@ -973,6 +970,17 @@ _Tested by:_
         - ${refusal} refuses it
         - without a recorded end there is no day to be earlier than
         - a deletion that has begun is not begun again
+- `packages/nest/tests/a-subscriber-identity-is-corrected-not-replaced.test.js`
+    - a correction of the legal identity
+        - writes the corrected values and records the ones it replaced, why, and by whom
+        - ${what} is refused, and nothing is recorded
+- `packages/nest/tests/an-invoice-is-cancelled.test.js`
+    - an invoice cancelled by the operator
+        - is written as its preview showed it, and the preview writes nothing
+        - names the subscriber as the operator corrected it, and as its legal identity was corrected
+          since, not its contact details
+    - a cancellation refused
+        - where the subscriber can be reached at no address, until one is given
 - `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
     - a deletion the operator confirmed
         - is recorded with the operator by role, their reason as written and what the tenant keeps
@@ -1125,6 +1133,10 @@ _Tested by:_
           waits
         - ${what}: the failure is said, and everything stays as it was
         - a notice that cannot be shown does not turn a deletion begun into a failed one
+- `packages/ui-vue/tests/app-served-resources.test.js`
+    - the operations the platform ships but does not serve
+        - users.resetPassword posts the audit reason
+        - users.deactivate posts the audit reason
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - previews what the reason and the corrections would write, the record’s values offered
@@ -1152,6 +1164,11 @@ _Tested by:_
         - a tenant renamed meanwhile has its new name typed, and nothing else again
         - a tenant that cannot be deleted any more: the sentence in place of the form
         - %s: the sentence is there, and so is the form as it was
+- `packages/ui-vue/tests/component/an-operator-gives-a-reason-to-reset-or-deactivate.test.ts`
+    - a password reset and a deactivation from the users page
+        - ${label}: the reason is asked for with the confirmation
+        - ${label}: confirmed with ${what} as the reason, nothing is sent
+        - ${label}: confirmed with a reason, it goes to the application with the request
 
 <!-- END proof -->
 

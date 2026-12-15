@@ -218,7 +218,6 @@ describe('MfaGuard — RequireMfa decorator + header check', () => {
 });
 
 // @requirement SC-AUD-001 — Every administrative action records who did it, from where, and when
-// @requirement SC-ADM-006 — Two actions require a written reason before they run
 describe('AdminAuditService', () => {
     function buildPort() {
         const calls = [];

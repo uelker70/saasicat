@@ -7541,7 +7541,8 @@ record (`SC-PRIV-031`); and reads in the subscriber's record who moved a deletio
 - **Requirement identifiers** you wrote down: `SC-PRIV-029` supersedes `SC-PRIV-023`, `SC-CANC-037`
   supersedes `SC-CANC-033`, `SC-CANC-038` supersedes `SC-CANC-022`, `SC-CANC-039` supersedes
   `SC-CANC-034`, `SC-ADM-062` supersedes `SC-ADM-060`, and `SC-ADM-063` supersedes `SC-ADM-058`;
-  `SC-PRIV-030`, `SC-PRIV-031` and `SC-ADM-061` are new.
+  `SC-PRIV-030`, `SC-PRIV-031` and `SC-ADM-061` are new; `SC-ADM-006` is withdrawn, since
+  `SC-ADM-020` covers it.
 - **No codemod step**: your stores, where your application ends a pilot and the commands it
   registers are yours to write.
 

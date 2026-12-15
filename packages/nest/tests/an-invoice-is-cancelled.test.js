@@ -64,6 +64,7 @@ async function runAt(installation, at) {
 describe('an invoice cancelled by the operator', () => {
     clockFrom(FIRST_RUN);
 
+    // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
     test('is written as its preview showed it, and the preview writes nothing', async () => {
         const installation = await anInvoiceToCollect();
         const { cancellation, invoice } = installation;
@@ -159,6 +160,7 @@ describe('an invoice cancelled by the operator', () => {
         );
     });
 
+    // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
     test('names the subscriber as the operator corrected it, and as its legal identity was corrected since, not its contact details', async () => {
         const { cancellation, invoice, subscribers, subscriber } = await anInvoiceToCollect();
         await subscribers.correctIdentity(subscriber.id, {
@@ -351,6 +353,7 @@ describe('a cancellation refused', () => {
         ]);
     });
 
+    // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
     test('where the subscriber can be reached at no address, until one is given', async () => {
         const installation = await anInvoiceToCollect();
         await installation.subscribers.changeContact(

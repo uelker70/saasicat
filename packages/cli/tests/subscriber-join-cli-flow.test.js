@@ -196,6 +196,7 @@ describe('the command is refused', () => {
         assert.ok(!calls.some(([call]) => call === 'preview'), 'it previewed anyway');
     });
 
+    // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
     test('with --apply and no reason, before it asks for anything', async () => {
         const { flow, ctx, calls } = setUp();
 

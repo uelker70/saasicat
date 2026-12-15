@@ -283,6 +283,7 @@ describe('what the command refuses', () => {
         ['--invoice', { ...OPTIONS, invoice: undefined }],
         ['--reason', { ...OPTIONS, reason: '  ' }],
     ]) {
+        // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
         test(`without ${flag}, cancelling nothing`, async () => {
             const { flow, calls } = setUp();
 

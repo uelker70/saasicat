@@ -131,7 +131,9 @@ export class UserCommands extends CommandRunner {
             );
         }
         if (!flags.to) throw new CliError('MISSING_FLAG', '--to=<email> is required.', 1);
-        if (!flags.reason) throw new CliError('MISSING_FLAG', '--reason="…" is required.', 1);
+        if (!flags.reason?.trim()) {
+            throw new CliError('MISSING_FLAG', '--reason="…" is required.', 1);
+        }
         await this.ctx.requireMfa(meId);
 
         const result = await this.users.reassignTenantAdmin(slug, flags.to.toLowerCase());
@@ -191,7 +193,9 @@ export class UserCommands extends CommandRunner {
                 1,
             );
         }
-        if (!flags.reason) throw new CliError('MISSING_FLAG', '--reason="…" is required.', 1);
+        if (!flags.reason?.trim()) {
+            throw new CliError('MISSING_FLAG', '--reason="…" is required.', 1);
+        }
 
         const result = await this.users.triggerPasswordReset(email.toLowerCase());
 
@@ -226,7 +230,9 @@ export class UserCommands extends CommandRunner {
                 1,
             );
         }
-        if (!flags.reason) throw new CliError('MISSING_FLAG', '--reason="…" is required.', 1);
+        if (!flags.reason?.trim()) {
+            throw new CliError('MISSING_FLAG', '--reason="…" is required.', 1);
+        }
         await this.ctx.requireMfa(meId);
         await this.ctx.ensureProductionConfirmation({ yes: flags.yes });
 

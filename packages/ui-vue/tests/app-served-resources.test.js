@@ -241,13 +241,23 @@ describe('the second factor travels as a header, and only when there is one', ()
     }
 });
 
-describe('the two operations the platform ships but does not serve', () => {
+describe('the operations the platform ships but does not serve', () => {
+    // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
     test('users.resetPassword posts the audit reason', async () => {
         const { ops, calls } = bind(usersResource, {});
         await ops.resetPassword('u1', 'locked out');
         assert.equal(calls[0].url, '/api/v1/admin/users/u1/reset-password');
         assert.equal(calls[0].method, 'POST');
         assert.deepEqual(JSON.parse(calls[0].body), { reason: 'locked out' });
+    });
+
+    // @requirement SC-ADM-020 — Six actions require a written reason, cancelling an invoice among them
+    test('users.deactivate posts the audit reason', async () => {
+        const { ops, calls } = bind(usersResource, {});
+        await ops.deactivate('u1', 'left the company');
+        assert.equal(calls[0].url, '/api/v1/admin/users/u1/deactivate');
+        assert.equal(calls[0].method, 'POST');
+        assert.deepEqual(JSON.parse(calls[0].body), { reason: 'left the company' });
     });
 
     test('promoCodes.detail reads one code by id', async () => {
