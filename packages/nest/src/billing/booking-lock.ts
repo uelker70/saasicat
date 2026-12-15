@@ -31,6 +31,13 @@
 // an add-on it ends that a run moved meanwhile — throws, rolling back with the
 // transaction, and is not decided again: what moved is what was decided on.
 //
+// The end of a contract when its subscription ends is written under the same
+// lock, and from the subscription as it stands there rather than from a
+// decision (`writeAsItStands`): the end at once, the cancellation and the
+// application's own routes each write the end into the subscription row, which
+// waits for the lock, so the contract ends where the subscription ends as the
+// last of them wrote it.
+//
 // What is written under the lock changes what the tenant holds, so the
 // tenant's cached entitlements are dropped once it commits, never before: a
 // read in between would cache what is about to change.
@@ -213,6 +220,25 @@ export class BookingLock {
     ): Promise<BookingWrittenUnderTheLock<D, R>> {
         const written = await this.attempt(tenantId, at, decide, write);
         if (written === MOVED) throw new ConflictException(SUBSCRIPTION_CHANGED);
+        return written;
+    }
+
+    /**
+     * Writes under the lock on the subscription of `tenantId`, from the
+     * subscription as it stands there — handed to `write` as read under the
+     * lock, null where the tenant has none — rather than from a decision taken
+     * before: nothing is compared and nothing decided again. A write that
+     * throws rolls back with the transaction. Once it commits, the tenant's
+     * cached entitlements are dropped.
+     */
+    async writeAsItStands<R>(
+        tenantId: string,
+        write: (subscription: SubscriptionRecord | null, tx: TransactionContext) => Promise<R>,
+    ): Promise<R> {
+        const written = await this.transactions.run(async (tx) =>
+            write(await this.subscriptions.findByTenantIdLocked(tenantId, tx), tx),
+        );
+        this.entitlements.invalidateTenant(tenantId);
         return written;
     }
 

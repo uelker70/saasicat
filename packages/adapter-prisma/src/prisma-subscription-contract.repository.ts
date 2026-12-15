@@ -337,12 +337,13 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
     async terminate(
         contractId: string,
         data: TerminateSubscriptionContractData,
+        tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord> {
         let row: SubscriptionContractDbRow;
         try {
             // One statement that writes and hands back what it wrote, so a
             // second writer cannot land between the two.
-            row = await this.db().subscriptionContract.update({
+            row = await this.db(tx).subscriptionContract.update({
                 where: { id: contractId, tenantId: data.tenantId },
                 // A null status leaves the column alone: the contract keeps
                 // whatever it had — `active`, usually — and its new

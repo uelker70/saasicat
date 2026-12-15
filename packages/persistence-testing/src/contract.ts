@@ -5339,6 +5339,65 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(read?.lineItems.length, 1, 'with its lines');
         });
 
+        test('a contract ended on a transaction is undone with it, and seen ended on it', async (t) => {
+            // The platform ends a contract on the transaction that holds the
+            // lock on its subscription, where it read the end the subscription
+            // has. An adapter that wrote past the transaction would end it
+            // although the transaction rolled back, and one whose read on the
+            // transaction missed the write would answer the contract as it ran.
+            const { adapter, seed } = harness;
+            const contracts = adapter.subscriptionContractRepository;
+            if (!contracts || !seed.createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            if (!adapter.capabilities.transactions) {
+                t.skip('adapter declares no transaction capability');
+                return;
+            }
+            const { subscriberId } = await seed.createSubscriber({ legalName: 'Kündigung GmbH' });
+            const running = await contracts.create(
+                contractFromOffer(
+                    'offer-ended-on-its-transaction',
+                    partiesWith(subscriberId, 'Kündigung GmbH'),
+                ),
+            );
+            const ending = {
+                tenantId: running.tenantId,
+                effectiveUntil: new Date('2026-07-01T00:00:00.000Z'),
+                status: null,
+            };
+
+            await assert.rejects(
+                adapter.transactionRunner.run(async (tx) => {
+                    await contracts.terminate(running.id, ending, tx);
+                    throw new Error('the end fails after the contract is ended');
+                }),
+            );
+            assert.equal(
+                (await contracts.findById(running.id))?.effectiveUntil,
+                null,
+                'the end outlived its transaction',
+            );
+
+            const { ended, onIt } = await adapter.transactionRunner.run(async (tx) => ({
+                ended: await contracts.terminate(running.id, ending, tx),
+                onIt: await contracts.findActiveByTenantId(
+                    running.tenantId,
+                    ending.effectiveUntil,
+                    tx,
+                ),
+            }));
+            assert.equal(ended.effectiveUntil?.getTime(), ending.effectiveUntil.getTime());
+            assert.equal(ended.lineItems.length, 1, 'with its lines');
+            assert.equal(onIt, null, 'the transaction did not see the end it wrote');
+            assert.equal(
+                (await contracts.findById(running.id))?.effectiveUntil?.getTime(),
+                ending.effectiveUntil.getTime(),
+                'committed, the end stands',
+            );
+        });
+
         test("a tenant's contracts are listed on the transaction that wrote one, and not beside it", async (t) => {
             // The lock a booking or a change of plan is written under reads
             // the tenant's contracts again on its transaction, to see whether

@@ -17,6 +17,8 @@ import { assertBillingCycle } from '@saasicat/core';
 import { PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
+import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { BookingLock } from './booking-lock.js';
 import {
     contractChanged,
     SUCCESSOR_ATTEMPTS,
@@ -165,6 +167,10 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         @Optional()
         @Inject(SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN)
         private readonly bookings: SubscriptionBundleRepository | null = null,
+        // The lock on the subscription a contract is ended under, which
+        // `TenantBillingModule` provides wherever it provides this service.
+        @Inject(BookingLock)
+        private readonly lock: BookingLock,
     ) {
         // Said once, at start. A write that does not bind is wrong for every
         // tenant at once, and each freeze would refuse on its own — every plan
@@ -235,24 +241,44 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
         return (await this.contracts.findActiveByTenantId(tenantId, at)) !== null;
     }
 
-    async endOnCancellation(tenantId: string, effectiveAt: Date): Promise<void> {
-        // The contract ends when the subscription does, and nothing replaces
-        // it. `findActiveByTenantId` is asked as of the effective date rather
-        // than now, so a cancellation recorded ahead of time ends the contract
-        // that is running at that moment rather than whichever one is running
-        // when the write happens.
-        const active = await this.contracts.findActiveByTenantId(tenantId, effectiveAt);
-        if (!active) return;
-        await this.contracts.terminate(active.id, {
-            tenantId,
-            effectiveUntil: effectiveAt,
-            // Only when it is already over. An ordinary cancellation lands at
-            // the term end, months out, and the customer is under this contract
-            // until then — the invoice side has to keep finding it, and the
-            // window in `findActiveByTenantId` is what stops it afterwards.
-            status: effectiveAt <= new Date() ? 'terminated' : null,
+    /**
+     * Ends the contract where the subscription ends as it stands under the lock
+     * on it, read on the transaction the contract is ended on — not where the
+     * caller ended it. Each way that ends a subscription writes the end into
+     * its row first, and that write waits for the lock; so the end read here is
+     * the last one written, whichever way wrote it: an end at once that brought
+     * a cancellation forward while the cancellation's call was on its way, or
+     * an application's route that moved the end later and ended the contract
+     * there itself. A subscription that records no end, or none any more,
+     * ends no contract.
+     */
+    async endOnCancellation(tenantId: string): Promise<void> {
+        await this.lock.writeAsItStands(tenantId, async (subscription, tx) => {
+            const endsAt = subscription && cancellationLandsAt(subscription);
+            if (!endsAt) return;
+            // The contract ends when the subscription does, and nothing
+            // replaces it. `findActiveByTenantId` is asked as of the end rather
+            // than now, so a cancellation recorded ahead of time ends the
+            // contract that is running at that moment rather than whichever one
+            // is running when the write happens; one already ended there is
+            // not found, and stays as it is.
+            const active = await this.contracts.findActiveByTenantId(tenantId, endsAt, tx);
+            if (!active) return;
+            await this.contracts.terminateAsRead(
+                active,
+                {
+                    tenantId,
+                    effectiveUntil: endsAt,
+                    // Only when it is already over. An ordinary cancellation
+                    // lands at the term end, months out, and the customer is
+                    // under this contract until then — the invoice side has to
+                    // keep finding it, and the window in `findActiveByTenantId`
+                    // is what stops it afterwards.
+                    status: endsAt <= new Date() ? 'terminated' : null,
+                },
+                tx,
+            );
         });
-        this.entitlements.invalidateTenant(tenantId);
     }
 
     async freezeOnPlanChange(

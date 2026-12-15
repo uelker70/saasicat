@@ -10977,12 +10977,49 @@ _Source:_ #218 · release 1.0.0-rc.6
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a contract ends where its subscription does, whichever end is written last, against PostgreSQL
+        - a cancellation ends its contract on the day it lands, and not before
+        - an end at once while the cancellation ends the contract waits for the lock, and the
+          contract follows it
+        - the cancellation while an end at once ends the contract waits for the lock, and leaves the
+          contract there
+        - an end an operator moved later through terminate stands when the cancellation ends the
+          contract after it
+        - the contract is read and ended on the transaction that holds the lock, and beside it
+          nowhere
+- `packages/adapter-prisma/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a contract ends where its subscription does, whichever end is written last, against PostgreSQL
+        - a cancellation ends its contract on the day it lands, and not before
+        - an end at once while the cancellation ends the contract waits for the lock, and the
+          contract follows it
+        - the cancellation while an end at once ends the contract waits for the lock, and leaves the
+          contract there
+        - an end an operator moved later through terminate stands when the cancellation ends the
+          contract after it
+        - the contract is read and ended on the transaction that holds the lock, and beside it
+          nowhere
 - `packages/nest/tests/a-contract-ends-when-the-subscription-does.test.js`
     - a cancellation that lands at the end of the term
         - leaves the contract findable until that date
         - and not one moment past it
     - a cancellation that lands at once
         - ends the contract now, status and all
+    - the end a contract is given
+        - is read from the subscription under the lock, and the contract read and ended on its
+          transaction
+        - is none where the subscription records no end any more, and the contract runs on
+- `packages/nest/tests/a-contract-ends-with-its-subscription.test.js`
+    - a contract ends where its subscription does, whichever end is written last
+        - a cancellation ends its contract on the day it lands, and not before
+        - an end at once while the cancellation ends the contract waits for it, and the contract
+          follows the end at once
+        - the cancellation while an end at once ends the contract waits for it, and leaves the
+          contract where the end at once put it
+        - an end an operator moved later through terminate stands when the cancellation ends the
+          contract after it
+        - the contract is read and ended on the transaction that holds the lock, and beside it
+          nowhere
 - `packages/nest/tests/every-way-a-tenant-meets-the-end.test.js`
     - what else ends when the subscription does
         - the frozen contract is ended on the same date
@@ -35899,6 +35936,14 @@ _Source:_ uelker70/autohauspro#980
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a contract ends where its subscription does, whichever end is written last, against PostgreSQL
+        - the contract is read and ended on the transaction that holds the lock, and beside it
+          nowhere
+- `packages/adapter-prisma/tests/integration/a-contract-ends-with-its-subscription.integration.test.js`
+    - a contract ends where its subscription does, whichever end is written last, against PostgreSQL
+        - the contract is read and ended on the transaction that holds the lock, and beside it
+          nowhere
 - `packages/nest/tests/a-conclusion-reads-on-its-own-transaction.test.js`
     - an offer concluded where a query beside its transaction is refused
         - the premise: a store refuses a query beside the open transaction, and takes one on it
@@ -35915,6 +35960,10 @@ _Tested by:_
         - ends the add-on running that the offer includes, once it has committed
         - names the add-on of a subscription begun on the caller’s transaction just before it
         - concluded ${when} on the caller’s transaction, answers the conclusion that stands
+- `packages/nest/tests/a-contract-ends-with-its-subscription.test.js`
+    - a contract ends where its subscription does, whichever end is written last
+        - the contract is read and ended on the transaction that holds the lock, and beside it
+          nowhere
 - `packages/nest/tests/a-platform-transaction-reads-on-itself.test.js`
     - a platform transaction reads on itself
         - no query of the platform runs beside a transaction at hand

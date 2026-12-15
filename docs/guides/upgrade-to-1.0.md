@@ -7548,6 +7548,47 @@ record (`SC-PRIV-031`); and reads in the subscriber's record who moved a deletio
 - **No codemod step**: your stores, where your application ends a pilot and the commands it
   registers are yours to write.
 
+### A contract ends where its subscription ends, whichever end is written last
+
+A tenant cancelled for 31 October while the operator ended the same subscription at once on
+15 October. Where the cancellation ended the contract after the end at once had, it put it back to
+31 October: the subscription ended on the 15th, its contract on the 31st, and the file no longer
+said when the agreement ended. Now the platform ends a contract where the subscription ends as it
+stands when the contract is written (`SC-CANC-018`): it reads the end under the lock on the
+subscription that a booking and a change of plan take, and ends the contract in force then on the
+same transaction. A cancellation, an end at once and the end of a trial write the end into the
+subscription row, which waits for that lock, so whichever end is written last is the one the
+contract takes. An end your application writes into the subscription itself, and the contract it
+ends there with `terminate`, stand as written: a later call of the platform ends the contract where
+the subscription now ends.
+
+| before                                                        | after                                                                                                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `ContractFreezePort.endOnCancellation(tenantId, effectiveAt)` | the platform ends the contract where the subscription ends under the lock; `effectiveAt` is that end unless another was written since |
+| a subscription that records no end when the contract is ended | its contract runs on (before: it ended at `effectiveAt`)                                                                              |
+| `SubscriptionContractRepository.terminate(contractId, data)`  | `terminate(contractId, data, tx?)`                                                                                                    |
+| `SubscriptionContractService`                                 | `+ terminateAsRead(contract, data, tx?)`; `findActiveByTenantId(tenantId, asOf?, tx?)`                                                |
+| `BookingLock`                                                 | `+ writeAsItStands(tenantId, write)`: writes from the subscription as read under the lock, decides nothing again                      |
+| `new SubscriptionContractFreezeService(…)`                    | a last argument, `BookingLock`, required                                                                                              |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `SubscriptionContractRepository` yourself**, take `tx` in `terminate` and
+   run the write, and the read of the lines it answers, on it when it is given. The compiler does
+   not name a store that leaves it off, since a method with fewer parameters fits; the persistence
+   contract does.
+2. **Where you call `endOnCancellation` yourself**, write the end into the subscription first. Called
+   before, it reads the end as it stood, and ends the contract there or not at all.
+3. **Where you construct `SubscriptionContractFreezeService` by hand**, pass a `BookingLock` as the
+   last argument. Nest injects it; `TenantBillingModule` provides it.
+
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 in "a contract ended on a
+  transaction is undone with it, and seen ended on it".
+- **What does not change**: `terminate` moves an end earlier or later, as before, and your own
+  route that moves the end later — to the end of a quarter — keeps doing so.
+- **No codemod step**: on which transaction a store of yours writes, and where your code ends a
+  subscription, are yours to write.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

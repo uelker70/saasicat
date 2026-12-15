@@ -642,9 +642,16 @@ export interface SubscriptionContractRepository {
         offerId: string,
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null>;
+    /**
+     * Ends the contract at `data.effectiveUntil`, earlier or later than it
+     * ended before. With `tx`, written on that transaction and undone with it:
+     * the platform ends a contract on the transaction that holds the lock on
+     * its subscription, where it reads the end the subscription has.
+     */
     terminate(
         contractId: string,
         data: TerminateSubscriptionContractData,
+        tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord>;
     /**
      * Ends a contract at `data.at` with the status `superseded`, where it is

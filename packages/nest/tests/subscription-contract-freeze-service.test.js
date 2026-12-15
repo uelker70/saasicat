@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import {
+    BookingLock,
     CONTRACT_FREEZE_SOURCE_PORT_TOKEN,
     PlanCatalogModule,
     SUBSCRIPTION_WRITE_PORT_TOKEN,
@@ -216,6 +217,7 @@ describe('a freeze beside a write that does not bind the plan version', () => {
                 { provide: SubscriptionContractService, useValue: {} },
                 { provide: CONTRACT_FREEZE_SOURCE_PORT_TOKEN, useValue: {} },
                 { provide: SUBSCRIPTION_WRITE_PORT_TOKEN, useValue: writes },
+                { provide: BookingLock, useValue: {} },
                 SubscriptionContractFreezeService,
             ],
         }).compile();

@@ -1,6 +1,6 @@
 // One installation in PostgreSQL as this adapter keeps it: a pilot with its
-// subscriber and its subscription that ended, and the repositories the
-// platform's own services are run over.
+// subscriber and its subscription that ended — or the subscription a test
+// hands in — and the repositories the platform's own services are run over.
 
 import assert from 'node:assert/strict';
 
@@ -12,6 +12,7 @@ import {
     DrizzleSubscriptionContractRepository,
     DrizzleSubscriptionEndRepository,
     DrizzleSubscriptionNoticeRepository,
+    DrizzleSubscriptionRepository,
     DrizzleSubscriptionUsageAdapter,
     DrizzleTenantAccessHoldRepository,
     DrizzleTenantDeletionRepository,
@@ -37,22 +38,24 @@ export const emptied = (pool) =>
             'plan_versions CASCADE',
     );
 
-/** The pilot with its subscriber and its subscription that ended, written to the empty database `db` reaches. */
-export async function anInstallation(db) {
-    const { tenantId } = THE_PILOTS_SUBSCRIPTION;
+/**
+ * The pilot with its subscriber and its subscription that ended — or with
+ * `subscription` — written to the empty database `db` reaches.
+ */
+export async function anInstallation(db, subscription = THE_PILOTS_SUBSCRIPTION) {
+    const { tenantId } = subscription;
     const updatedAt = new Date();
     const subscribers = new DrizzleSubscriberRepository(db);
     assert.ok(await subscribers.createForTenant({ tenantId, legalName: 'Fahrschule Weber' }));
     await db.insert(planVersions).values({ ...THE_VERSION_ON_SALE, updatedAt });
-    await db.insert(subscriptions).values({ ...THE_PILOTS_SUBSCRIPTION, updatedAt });
+    await db.insert(subscriptions).values({ ...subscription, updatedAt });
+    const ofTheTenant = eq(subscriptions.tenantId, tenantId);
     return {
         subscribers,
         writes: new DrizzleTenantSubscriptionWrite(db),
-        takeTheMarkOff: () =>
-            db
-                .update(subscriptions)
-                .set({ isPilot: false })
-                .where(eq(subscriptions.tenantId, tenantId)),
+        takeTheMarkOff: () => db.update(subscriptions).set({ isPilot: false }).where(ofTheTenant),
+        movesTheEnd: (to) =>
+            db.update(subscriptions).set({ canceledEffectiveAt: to }).where(ofTheTenant),
         ports: {
             holds: new DrizzleTenantAccessHoldRepository(db),
             ends: new DrizzleSubscriptionEndRepository(db),
@@ -62,6 +65,7 @@ export async function anInstallation(db) {
             contracts: new DrizzleSubscriptionContractRepository(db),
             transactions: new DrizzleTransactionRunner(db),
             subscriptions: new DrizzleSubscriptionUsageAdapter(db),
+            lockedSubscriptions: new DrizzleSubscriptionRepository(db),
         },
     };
 }
