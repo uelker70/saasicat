@@ -87,9 +87,9 @@ async function resumingUncommitted(installation, reason) {
     const { records, transactions } = installation.ports;
     const written = Promise.withResolvers();
     const released = Promise.withResolvers();
-    const resume = (id, at, accepted) =>
+    const resume = (id, haltedAt, at, accepted) =>
         transactions.run(async (tx) => {
-            const resumed = await records.resume(id, at, accepted, tx);
+            const resumed = await records.resume(id, haltedAt, at, accepted, tx);
             written.resolve();
             await released.promise;
             return resumed;

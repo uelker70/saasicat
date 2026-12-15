@@ -289,15 +289,18 @@ export class PrismaTenantDeletionRepository implements TenantDeletionRecordPort 
 
     /**
      * One guarded `UPDATE` and the resumption it let through, in one
-     * transaction: of two calls, the second finds no halt and keeps nothing.
-     * The `UPDATE` locks the record until the transaction ends, so the
-     * resumptions counted after it are all there are and the next place is
-     * free. It is raw because `lastFailure` is emptied: Prisma takes no plain
-     * null for a JSON column, and this package has no generated client to name
-     * its marker for one.
+     * transaction: of two calls, the second finds no halt and keeps nothing,
+     * and a call that names an earlier halt finds a later failure. The moment
+     * is compared as the ISO text `lastFailure` keeps it in. The `UPDATE`
+     * locks the record until the transaction ends, so the resumptions counted
+     * after it are all there are and the next place is free. It is raw
+     * because `lastFailure` is emptied: Prisma takes no plain null for a JSON
+     * column, and this package has no generated client to name its marker for
+     * one.
      */
     resume(
         id: string,
+        haltedAt: Date,
         at: Date,
         accepted: TenantDeletionLossAccepted | null,
         tx?: TransactionContext,
@@ -306,7 +309,8 @@ export class PrismaTenantDeletionRepository implements TenantDeletionRecordPort 
             const resumed = await db.$executeRaw`
                 UPDATE subscriber_tenant_deletions
                 SET "halt" = NULL, "lastFailure" = NULL, "claimedAt" = NULL
-                WHERE "id" = ${id} AND "closedAt" IS NULL AND "halt" IS NOT NULL`;
+                WHERE "id" = ${id} AND "closedAt" IS NULL AND "halt" IS NOT NULL
+                    AND "lastFailure" ->> 'at' = ${haltedAt.toISOString()}`;
             if (resumed !== 1) return false;
             const position = await db.subscriberTenantDeletionResumption.count({
                 where: { deletionId: id },

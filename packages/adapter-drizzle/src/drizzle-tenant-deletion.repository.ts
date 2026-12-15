@@ -238,13 +238,15 @@ export class DrizzleTenantDeletionRepository implements TenantDeletionRecordPort
 
     /**
      * One guarded `UPDATE` and the resumption it let through, in one
-     * transaction: of two calls, the second finds no halt and keeps nothing.
-     * The `UPDATE` locks the record until the transaction ends, so the
-     * resumptions counted after it are all there are and the next place is
-     * free.
+     * transaction: of two calls, the second finds no halt and keeps nothing,
+     * and a call that names an earlier halt finds a later failure. The moment
+     * is compared as the ISO text `lastFailure` keeps it in. The `UPDATE`
+     * locks the record until the transaction ends, so the resumptions counted
+     * after it are all there are and the next place is free.
      */
     resume(
         id: string,
+        haltedAt: Date,
         at: Date,
         accepted: TenantDeletionLossAccepted | null,
         tx?: TransactionContext,
@@ -258,6 +260,7 @@ export class DrizzleTenantDeletionRepository implements TenantDeletionRecordPort
                         eq(subscriberTenantDeletions.id, id),
                         isNull(subscriberTenantDeletions.closedAt),
                         isNotNull(subscriberTenantDeletions.halt),
+                        sql`${subscriberTenantDeletions.lastFailure} ->> 'at' = ${haltedAt.toISOString()}`,
                     ),
                 )
                 .returning({ id: subscriberTenantDeletions.id });

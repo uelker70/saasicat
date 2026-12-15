@@ -1660,6 +1660,7 @@ _Tested by:_
         - a halted deletion is claimed by no run until they resume it, once
         - a deletion halted twice keeps both resumptions, the oldest first
         - a deletion closed, not halted or not there is not resumed
+        - a deletion resumed and halted again is resumed only from the halt it stands in
         - a loss accepted with a reason ${how} is refused, and the deletion stays halted
 - `packages/nest/tests/an-operator-resumes-a-halted-deletion.test.js`
     - what the operator is shown of a halted deletion
@@ -1701,6 +1702,8 @@ _Tested by:_
         - a record shown as whole and short again since is not resumed
         - is refused where the database is ${what} since, whatever else is wrong with it
         - is refused where there is nothing to resume any more: ${what}
+        - a halt kept without the failure it was halted at is neither shown nor resumed, and nothing
+          is written
         - the preview is asked for before whether the loss is accepted, and that before the reason
     - a deletion the operator resumed
         - two at once: one resumption is kept and audited, and the other is told nothing is halted

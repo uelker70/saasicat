@@ -141,15 +141,23 @@ export interface TenantDeletionRecordPort {
      * loss accepted earlier stays, and the record is still counted against it.
      * Both are written in one transaction, the caller's where one is given.
      *
+     * `haltedAt` names the halt the operator was shown, by the moment of its
+     * last failure (`lastFailure.at`), and only that halt is taken away: a
+     * deletion resumed and halted again since carries a later failure. The
+     * halt itself names no more, since `recordFailure` keeps every halt with
+     * its failure in one write.
+     *
      * With the halt go the failure that led to it and the claim of the run
      * that halted it, which does nothing more to the record. The attempts stay
      * counted: they bound nothing, and say how often a run failed at it.
      *
-     * Returns false, and changes nothing, where the record is not halted, is
-     * closed, or is not there — of two concurrent calls exactly one resumes it.
+     * Returns false, and changes nothing, where the record is not halted, its
+     * last failure is not the one at `haltedAt`, it is closed, or it is not
+     * there — of two concurrent calls exactly one resumes it.
      */
     resume(
         id: string,
+        haltedAt: Date,
         at: Date,
         accepted: TenantDeletionLossAccepted | null,
         tx?: TransactionContext,

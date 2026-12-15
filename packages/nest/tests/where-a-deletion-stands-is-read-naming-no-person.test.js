@@ -584,12 +584,14 @@ describe('what the operator did to a deletion, on its record', () => {
         const halted = { deleted: 0, halted: 1, failed: 0 };
         assert.deepEqual(await run.service.deleteDue(DAY), halted);
         const { id } = run.records.deletions[0];
+        /** The moment of the failure the deletion is halted with as it stands. */
+        const haltedAt = () => run.records.deletions[0].lastFailure.at;
         const whole = new Date('2026-12-02T08:00:00.000Z');
-        assert.equal(await run.records.resume(id, whole, null), true);
+        assert.equal(await run.records.resume(id, haltedAt(), whole, null), true);
         assert.deepEqual(await run.service.deleteDue(whole), halted);
         const accepted = new Date('2026-12-03T23:30:00.000Z');
         const reason = 'Two drafts, never sent, deleted by the accountant';
-        assert.equal(await run.records.resume(id, accepted, { reason, counts }), true);
+        assert.equal(await run.records.resume(id, haltedAt(), accepted, { reason, counts }), true);
 
         const view = await aReaderOf(run).ofTenant('t1', accepted);
 

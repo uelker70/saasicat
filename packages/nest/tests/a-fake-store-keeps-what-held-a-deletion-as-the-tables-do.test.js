@@ -162,8 +162,8 @@ describe('the fake store of deletions keeps what the operator did', () => {
         assert.equal((await read()).halt, 'commercial-record-lost');
 
         const accepted = { reason: 'Agreed with the auditor', counts: COUNTS };
-        assert.equal(await records.resume(id, at, accepted), true);
-        assert.equal(await records.resume(id, at, null), false);
+        assert.equal(await records.resume(id, LOST.at, at, accepted), true);
+        assert.equal(await records.resume(id, LOST.at, at, null), false);
 
         const { halt, lastFailure, claimedAt, resumptions, attempts } = await read();
         assert.deepEqual([halt, lastFailure, claimedAt, attempts], [null, null, null, 2]);
@@ -175,9 +175,9 @@ describe('the fake store of deletions keeps what the operator did', () => {
     test('a deletion halted twice keeps both resumptions, the oldest first', async () => {
         const { records, id, read } = await aHaltedDeletion();
         const first = { reason: 'Agreed with the auditor', counts: COUNTS };
-        await records.resume(id, LATER.from, first);
+        await records.resume(id, LOST.at, LATER.from, first);
         await records.recordFailure(id, LOST, 'commercial-record-lost');
-        await records.resume(id, at, null);
+        await records.resume(id, LOST.at, at, null);
         assert.deepEqual((await read()).resumptions, [
             { at: LATER.from, lossAccepted: first },
             { at, lossAccepted: null },
@@ -188,11 +188,24 @@ describe('the fake store of deletions keeps what the operator did', () => {
     test('a deletion closed, not halted or not there is not resumed', async () => {
         const running = new FakeTenantDeletionRepository();
         const { id } = await running.begin(beginning(null));
-        assert.equal(await running.resume(id, at, null), false);
-        assert.equal(await running.resume('no-such-deletion', at, null), false);
+        assert.equal(await running.resume(id, LOST.at, at, null), false);
+        assert.equal(await running.resume('no-such-deletion', LOST.at, at, null), false);
         const halted = await aHaltedDeletion();
         await halted.records.close(halted.id, at);
-        assert.equal(await halted.records.resume(halted.id, at, null), false);
+        assert.equal(await halted.records.resume(halted.id, LOST.at, at, null), false);
+    });
+
+    // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+    test('a deletion resumed and halted again is resumed only from the halt it stands in', async () => {
+        const { records, id, read } = await aHaltedDeletion();
+        await records.resume(id, LOST.at, LATER.from, null);
+        const again = { ...LOST, at };
+        await records.recordFailure(id, again, 'commercial-record-lost');
+        const standing = await read();
+
+        assert.equal(await records.resume(id, LOST.at, at, null), false);
+        assert.deepEqual(await read(), standing);
+        assert.equal(await records.resume(id, again.at, at, null), true);
     });
 
     for (const [how, reason] of REASONS) {
@@ -200,7 +213,7 @@ describe('the fake store of deletions keeps what the operator did', () => {
         test(`a loss accepted with a reason ${how} is refused, and the deletion stays halted`, async () => {
             const { records, id, read } = await aHaltedDeletion();
             await assert.rejects(
-                records.resume(id, at, { reason, counts: COUNTS }),
+                records.resume(id, LOST.at, at, { reason, counts: COUNTS }),
                 /subscriber_tenant_deletions/,
             );
             assert.equal((await read()).halt, 'commercial-record-lost');

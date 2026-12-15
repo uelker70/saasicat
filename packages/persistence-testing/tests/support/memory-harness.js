@@ -2864,9 +2864,10 @@ export function createMemoryHarness() {
                 halt: halt ?? row.halt,
             });
         },
-        async resume(id, at, accepted, tx) {
+        async resume(id, haltedAt, at, accepted, tx) {
             const [seen] = rowsSeenOn(state.tenantDeletions, tx).filter((row) => row.id === id);
             if (!seen || seen.closedAt !== null || seen.halt === null) return false;
+            if (seen.lastFailure?.at.getTime() !== haltedAt.getTime()) return false;
             if (accepted) refuseAReasonTheDatabaseWould(accepted.reason);
             const row = state.tenantDeletions.find((candidate) => candidate.id === id);
             const resumption = { at, lossAccepted: structuredClone(accepted) };

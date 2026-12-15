@@ -132,9 +132,11 @@ export class TenantDeletionResumeService {
                 confirmation.previewDigest,
             );
             const lossAccepted = acceptedLoss(confirmed, confirmation);
-            if (!(await this.records.resume(deletion.id, now, lossAccepted))) {
-                // Somebody else resumed it first. Whoever did has committed, so
-                // what stands now says it, or a run has halted it again since.
+            const { at: haltedAt } = deletion.lastFailure;
+            if (!(await this.records.resume(deletion.id, haltedAt, now, lossAccepted))) {
+                // Somebody else resumed it first, and a run may have halted it
+                // again since. Whoever did has committed, so what stands now
+                // says which.
                 const { preview: since } = await this.weigh(tenantId);
                 if (since.refusal !== null) throw new ConflictException(since.refusal);
                 throw previewChanged(since);
@@ -171,7 +173,7 @@ export class TenantDeletionResumeService {
                 codedError(TENANT_DELETION_ERROR_CODES.TENANT_DELETION_NOT_FOUND, { tenantId }),
             );
         }
-        const { halt, closedAt } = deletion;
+        const { halt, lastFailure, closedAt } = deletion;
         if (closedAt) {
             const closedOn = dayInZone(closedAt, this.timeZone);
             throw new ConflictException({
@@ -187,7 +189,14 @@ export class TenantDeletionResumeService {
                 codedError(TENANT_DELETION_ERROR_CODES.TENANT_DELETION_NOT_HALTED, { tenantId }),
             );
         }
-        return { ...deletion, halt };
+        // `recordFailure` keeps a halt only with its failure, and the failure
+        // is what a resumption names the halt by.
+        if (lastFailure === null) {
+            throw new Error(
+                `The halted deletion of tenant ${tenantId} has no failure that halted it.`,
+            );
+        }
+        return { ...deletion, halt, lastFailure };
     }
 
     /**

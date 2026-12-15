@@ -152,14 +152,14 @@ class TransactionalDeletions extends FakeTenantDeletionRepository {
         return super.begin(record);
     }
 
-    async resume(id, at, accepted, tx) {
+    async resume(id, haltedAt, at, accepted, tx) {
         keepFieldsForUndo(tx, this.deletions, (row) => row.id === id, [
             'halt',
             'lastFailure',
             'claimedAt',
             'resumptions',
         ]);
-        return super.resume(id, at, accepted);
+        return super.resume(id, haltedAt, at, accepted);
     }
 
     async close(id, at, tx) {

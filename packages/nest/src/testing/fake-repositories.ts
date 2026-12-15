@@ -1804,12 +1804,14 @@ export class FakeTenantDeletionRepository implements TenantDeletionRecordPort {
 
     async resume(
         id: string,
+        haltedAt: Date,
         at: Date,
         accepted: TenantDeletionLossAccepted | null,
         _tx?: TransactionContext,
     ): Promise<boolean> {
         const row = this.open(id);
         if (!row || row.halt === null) return false;
+        if (row.lastFailure?.at.getTime() !== haltedAt.getTime()) return false;
         if (accepted) refuseAReasonTheDatabaseWould(accepted.reason);
         const resumption = { at, lossAccepted: structuredClone(accepted) };
         Object.assign(row, {

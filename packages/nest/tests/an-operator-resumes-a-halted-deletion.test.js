@@ -589,6 +589,18 @@ describe('what the operator resumes is what they were shown', () => {
         });
     }
 
+    test('a halt kept without the failure it was halted at is neither shown nor resumed, and nothing is written', async () => {
+        const world = await aHaltedDeletion();
+        const given = accepting(await world.operator.preview(T1));
+        recordOf(world, T1).lastFailure = null;
+        const before = await stateOf(world);
+
+        const noFailure = /The halted deletion of tenant t1 has no failure that halted it/;
+        await assert.rejects(world.operator.preview(T1), noFailure);
+        await assert.rejects(world.operator.resume(T1, given, OPERATOR, RESUMED_AT), noFailure);
+        assert.deepEqual(await stateOf(world), before);
+    });
+
     test('the preview is asked for before whether the loss is accepted, and that before the reason', async () => {
         const world = await aHaltedDeletion();
         const { digest } = await world.operator.preview(T1);
@@ -635,20 +647,26 @@ describe('a deletion the operator resumed', () => {
 
     /**
      * A deletion the operator of `service` was shown, which another operator and
-     * the run after them reach first: resumed, and halted again at a further
-     * loss. `meanwhile` is called once it is.
+     * the run after them reach first, after `service` has looked at it once more
+     * and before it writes: resumed, and halted again at a further loss.
+     * `meanwhile` is called once it is; then the record decides what `service`
+     * asks of it. Both operators write to the same audit log.
      */
     async function resumedAndHaltedAgain(meanwhile = async () => {}) {
         const world = await aHaltedDeletion({ [DATA]: { invoices: 1 }, [FILES]: { payments: 1 } });
+        // A run halts at the clock's moment; the first halt gets one of its
+        // own, so that no clock makes the second fall on it.
+        recordOf(world, T1).lastFailure.at = DAY;
         const preview = await world.operator.preview(T1);
         const { service } = anOperatorResumingOver(world, {
+            audit: world.audit,
             ports: {
                 records: Object.assign(Object.create(world.records), {
-                    async resume() {
+                    async resume(...asked) {
                         await resumeByHand(world, { acceptLoss: true, reason: REASON });
                         assert.deepEqual(await world.run.deleteDue(DAY), HALTS);
                         await meanwhile(world);
-                        return false;
+                        return world.records.resume(...asked);
                     },
                 }),
             },
@@ -669,12 +687,31 @@ describe('a deletion the operator resumed', () => {
 
     test('that another resumed first and a run halted again is refused with what is missing now', async () => {
         const { world, preview, service } = await resumedAndHaltedAgain();
+        const shownTheFirstHalt = 'Accepted over the first halt';
         const refused = await refusalOf(
-            service.resume(T1, accepting(preview), OPERATOR, RESUMED_AT),
+            service.resume(
+                T1,
+                accepting(preview, { reason: shownTheFirstHalt }),
+                OPERATOR,
+                RESUMED_AT,
+            ),
         );
         assert.equal(refused.body.code, NEW_PREVIEW);
+        assert.deepEqual(refused.body.preview, await world.operator.preview(T1));
+        assert.notEqual(refused.body.preview.haltedAt, preview.haltedAt);
         assert.deepEqual(refused.body.preview.lost, ['payments']);
-        assert.equal(theRecord(world).resumptions.length, 1);
+        const { halt, resumptions } = theRecord(world);
+        assert.equal(halt, 'commercial-record-lost');
+        assert.deepEqual(
+            resumptions.map(({ lossAccepted }) => lossAccepted.reason),
+            [REASON],
+            'only the resumption that took the first halt away is kept',
+        );
+        assert.deepEqual(
+            world.audit.entries.map(({ action }) => action),
+            ['TENANT_DELETION_RESUMED', 'TENANT_DELETION_HALTED'],
+            'only that resumption is audited, beside the halt after it',
+        );
         // With the preview handed back it goes through.
         await world.operator.resume(T1, accepting(refused.body.preview), OPERATOR, RESUMED_AT);
         assert.equal(theRecord(world).resumptions.length, 2);

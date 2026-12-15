@@ -7447,7 +7447,7 @@ record (`SC-PRIV-031`); and reads in the subscriber's record who moved a deletio
 | a return after the day where the pilot cannot be read                                                                                               | `403 TENANT_READ_ONLY`                                                                                                                                                                         |
 | a deletion halted over the commercial record                                                                                                        | goes on with `<app> tenants resume-deletion <tenant-id>`, where it stayed halted                                                                                                               |
 | `SubscriptionEndPort`                                                                                                                               | `+ recordDeletionHeld(endId, held, tx?)`; `SubscriptionEnd` `+ deletionHeld`                                                                                                                   |
-| `TenantDeletionRecordPort`                                                                                                                          | `+ resume(id, at, accepted, tx?)`; `claim` answers `null` for a halted record; `TenantDeletionRecord` `+ heldPastDay`, `byOperator`, `resumptions`                                             |
+| `TenantDeletionRecordPort`                                                                                                                          | `+ resume(id, haltedAt, at, accepted, tx?)`; `claim` answers `null` for a halted record; `TenantDeletionRecord` `+ heldPastDay`, `byOperator`, `resumptions`                                   |
 | `SubscriptionUsagePort.listByIds`                                                                                                                   | required at start wherever tenants are served                                                                                                                                                  |
 | `DeletionHoldInputs` (`@saasicat/core`)                                                                                                             | `+ isPilot: boolean \| null`, `suspended: boolean`, both required                                                                                                                              |
 | `TenantDeletionHalt`, and the `reason` of `TenantDeletionHaltReason` and `TenantDeletionHeldBeforeBeginning` (`@saasicat/core`)                     | `+ 'pilot'`, `'suspended'`, `'pilot-unknown'`; `TENANT_DELETION_HALTS` lists them all                                                                                                          |
@@ -7485,10 +7485,12 @@ record (`SC-PRIV-031`); and reads in the subscriber's record who moved a deletio
    is the one the record carries.
 3. **Where you implement `TenantDeletionRecordPort` yourself**, keep `heldPastDay` and `byOperator`
    as `begin` hands them over and answer them, `null` where none was given, with `resumptions`, and
-   add `resume(id, at, accepted, tx?)`: it takes the halt away, appends the resumption with the loss
-   accepted where one is, and answers `false`, changing nothing, where the record is not halted, is
-   closed or is not there. `claim` answers `null` for a halted record, so no run that read it before
-   the halt works on it; `recordFailure(id, failure, null)` leaves a halt kept as it is.
+   add `resume(id, haltedAt, at, accepted, tx?)`: it takes the halt away, appends the resumption
+   with the loss accepted where one is, and answers `false`, changing nothing, where the record is
+   not halted, is closed or is not there, and where its `lastFailure.at` is not `haltedAt` to the
+   millisecond: a run halted it again since the operator looked. `claim` answers `null` for a
+   halted record, so no run that read it before the halt works on it;
+   `recordFailure(id, failure, null)` leaves a halt kept as it is.
 4. **Where you implement `SubscriptionUsagePort` yourself**, give it `listByIds`. The start refuses
    a port without it where tenants are served: "The SubscriptionUsagePort has no `listByIds`: the
    platform cannot tell whether a tenant due for deletion is a pilot, which it must not delete." It

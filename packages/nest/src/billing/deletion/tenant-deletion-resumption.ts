@@ -15,6 +15,7 @@ import {
     type AdminTenantDeletionResumptionPreviewAllowed,
     type CommercialRecordCounts,
     type InstallationMarkVerdict,
+    type TenantDeletionFailure,
     type TenantDeletionLossAccepted,
     type TenantDeletionRecord,
     type TenantDeletionRecordHalt,
@@ -23,8 +24,14 @@ import {
 import { codedError } from '../../errors/coded-error.js';
 import { refusedByTheMark, textOf, writtenReason } from './operator-confirmation.js';
 
-/** The record of a deletion a run halted, which nothing but a resumption takes up again. */
-export type HaltedDeletion = TenantDeletionRecord & { readonly halt: TenantDeletionRecordHalt };
+/**
+ * The record of a deletion a run halted, which nothing but a resumption takes
+ * up again, with the failure the halt was kept with.
+ */
+export type HaltedDeletion = TenantDeletionRecord & {
+    readonly halt: TenantDeletionRecordHalt;
+    readonly lastFailure: TenantDeletionFailure;
+};
 
 /**
  * What the operator resumes a deletion with. Judged here alone, so that whoever
@@ -54,8 +61,8 @@ export function resumptionPreviewOf(
         tenantId: deletion.tenantId,
         deletesOn: deletion.deletesOn,
         halt: deletion.halt,
-        store: deletion.lastFailure?.store ?? null,
-        haltedAt: deletion.lastFailure?.at.toISOString() ?? null,
+        store: deletion.lastFailure.store,
+        haltedAt: deletion.lastFailure.at.toISOString(),
     };
     const shown = {
         ...withDays(halted, ['haltedAt'], timeZone),
