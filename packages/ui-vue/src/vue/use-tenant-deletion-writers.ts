@@ -5,13 +5,10 @@
 import { computed, type ComputedRef } from 'vue';
 
 import { formatDay, formatFileSize, formatMoment } from '../client/i18n/format.js';
-import type { TenantDeletionRecordWriters } from '../client/tenant-deletion-lines.js';
+import type { TenantDeletionPageWriters } from '../client/tenant-deletion-lines.js';
 import { useSuperAdminI18n } from './use-super-admin-i18n.js';
 
-export interface TenantDeletionPageWriters extends TenantDeletionRecordWriters {
-    /** A number of things, such as what a store counted. */
-    count: (value: number) => string;
-}
+export type { TenantDeletionPageWriters } from '../client/tenant-deletion-lines.js';
 
 export function useTenantDeletionWriters(): ComputedRef<TenantDeletionPageWriters> {
     const { intlLocale } = useSuperAdminI18n();

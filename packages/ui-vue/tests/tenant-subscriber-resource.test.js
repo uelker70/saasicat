@@ -121,7 +121,7 @@ describe('tenantsResource.subscriberAttention', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('tenantsResource.deletion', () => {
     const DELETION = {
         tenantId: 't-1',

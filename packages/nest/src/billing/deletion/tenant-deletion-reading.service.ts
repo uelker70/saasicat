@@ -1,4 +1,4 @@
-// What the operator reads of a tenant's deletion (`SC-ADM-058`): where it
+// What the operator reads of a tenant's deletion (`SC-ADM-063`): where it
 // stands, on the tenant's page, and every deletion of a subscriber's tenants,
 // on the subscriber's record — there also once the application keeps no row
 // of the tenant any more, since the record of a deletion is kept with the

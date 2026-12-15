@@ -930,10 +930,13 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
-        - a pilot, a suspension, and that a pilot cannot be told are each one sentence, in both
-          languages
+        - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
+          run does once they are gone
+        - before the day they are the forecast alone: no run deletes the tenant next
+        - a contract beside the pilot says nothing of the next run, and each stays its own sentence
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
+        - a loss the operator accepted is not named as missing again, only what fell after it
         - a commercial record found short with no store to lay it at says so without one
         - in German, the same reason in German, with the same identifier
 
@@ -1289,6 +1292,7 @@ _Tested by:_
         - the export: offered since when, whether a suspension kept it, and whether the day was told
         - each store in the order it erases in, with its counts as kept and what it has done
         - the commercial record, every part before and after, the ones that fell marked
+        - a loss the operator accepted is not marked as one, and the count before stays what it was
         - a commercial record not counted yet has every part, and no number
         - each reminder with its lead time, how many it reached, or that it reached nobody or was
           not delivered
@@ -1383,7 +1387,7 @@ writes nothing for it. The run begins nothing, says so in the server log once a 
 the end from when it first found the hold on or after the day and by what (`SC-PRIV-029`). Where
 whether the subscription is a pilot is not known, because the application does not answer for it or
 no longer has it, that holds the deletion too, and nothing is kept of it, since no hold was found.
-The operator's page names the deletion as due and held by it (`SC-ADM-058`). Once the subscription
+The operator's page names the deletion as due and held by it (`SC-ADM-063`). Once the subscription
 has ended and while such a hold stands, neither the tenant's users (`SC-CANC-037`) nor a reminder
 (`SC-CANC-038`) are told a deletion day: it would be a day that does not come. A pilot that ends its
 subscription is told the day all the same (`SC-CANC-021`), because the mark may be gone by then and
@@ -1687,6 +1691,11 @@ _Tested by:_
     - the application's stores a tenant is erased from, which the ends cannot start without
         - a halted deletion is resumed over the application’s stores, counted inside its bypass, and
           audited
+- `packages/ui-vue/tests/where-a-deletion-stands-is-worded.test.js`
+    - every reason that holds a deletion, with what it names
+        - a loss the operator accepted is not named as missing again, only what fell after it
+    - what the subscriber's record keeps of a deletion
+        - a loss the operator accepted is not marked as one, and the count before stays what it was
 - `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
     - the operator of the notes app at its command line, on PostgreSQL
         - resumes it where a run halted it over a lost invoice: shown first, then with the loss

@@ -54,6 +54,9 @@ function recordOf(overrides = {}) {
         closedAt: null,
         attempts: 0,
         lastFailure: null,
+        byOperator: null,
+        heldPastDay: null,
+        resumptions: [],
         reminders: [],
         downloads: [],
         ...overrides,
@@ -77,7 +80,7 @@ const UNMARKED_EN =
 const NO_SUBSCRIBER_EN = 'The tenant has no subscriber to keep the record of its deletion with.';
 const CONTRACT_EN = 'A contract of the tenant runs past the end of its subscription.';
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('where a deletion stands, by state', () => {
     test('scheduled, with nothing that would hold it, names its day', () => {
         const wording = tenantDeletionWording(
@@ -128,6 +131,65 @@ describe('where a deletion stands, by state', () => {
             label: 'Under way',
             lines: [`Under way since <${STARTED}>; 1 of 2 stores erased.`],
             reasons: [],
+        });
+    });
+
+    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    describe('begun by the operator', () => {
+        const BY_OPERATOR = { category: 'abuse', reason: 'Spam', confirmedAt: STARTED };
+        const storeOf = (countedAt) => ({
+            store: 'files',
+            position: 0,
+            countedAt,
+            counts: [],
+            erasedAt: null,
+        });
+        const linesOf = (messages, record, lastFailure = null) =>
+            tenantDeletionWording(
+                deletionOf(
+                    {
+                        kind: 'running',
+                        deletesOn: DAY,
+                        startedAt: STARTED,
+                        storesErased: 0,
+                        storesTotal: 1,
+                        lastFailure,
+                    },
+                    recordOf({ lastFailure, ...record }),
+                ),
+                messages,
+                WRITE,
+            ).lines;
+        const UNDER_WAY = `Under way since <${STARTED}>; 0 of 1 stores erased.`;
+
+        test('and reached by no run yet: that the next run erases the data', () => {
+            const record = { byOperator: BY_OPERATOR, stores: [storeOf(null)] };
+
+            assert.deepEqual(linesOf(EN, record), [
+                `Begun by the operator on <${STARTED}>. The next run erases the tenant's data.`,
+            ]);
+            assert.deepEqual(linesOf(DE, record), [
+                `Vom Betreiber begonnen am <${STARTED}>. Der nächste Lauf löscht die Daten des Mandanten.`,
+            ]);
+        });
+
+        test('and reached by a run: how far it got, as any other', () => {
+            assert.deepEqual(linesOf(EN, { byOperator: BY_OPERATOR, stores: [storeOf(STARTED)] }), [
+                UNDER_WAY,
+            ]);
+        });
+
+        test('and failed before any store was counted: how far it got, and the failure', () => {
+            const failure = { step: 'count', store: 'files', code: 'timeout', at: FAILED };
+
+            assert.equal(
+                linesOf(EN, { byOperator: BY_OPERATOR, stores: [storeOf(null)] }, failure)[0],
+                UNDER_WAY,
+            );
+        });
+
+        test('begun by its day and not counted yet: how far it got, not the operator', () => {
+            assert.deepEqual(linesOf(EN, { stores: [storeOf(null)] }), [UNDER_WAY]);
         });
     });
 
@@ -243,7 +305,7 @@ describe('where a deletion stands, by state', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 // @requirement SC-PRIV-021 — A tenant is deleted only in the database its installation marked as its own
 describe('every reason that holds a deletion, with what it names', () => {
     test('a deletion due on an unmarked database says how to mark it, with its identifier', () => {
@@ -286,7 +348,8 @@ describe('every reason that holds a deletion, with what it names', () => {
         assert.deepEqual(wording.reasons, [UNMARKED_EN, NO_SUBSCRIBER_EN, CONTRACT_EN]);
     });
 
-    test('a pilot, a suspension, and that a pilot cannot be told are each one sentence, in both languages', () => {
+    // @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+    test('a pilot, a suspension, and that a pilot cannot be told say from the day on what the next run does once they are gone', () => {
         const held = {
             kind: 'halted',
             deletesOn: DAY,
@@ -294,15 +357,45 @@ describe('every reason that holds a deletion, with what it names', () => {
         };
 
         assert.deepEqual(tenantDeletionWording(deletionOf(held), EN, WRITE).reasons, [
+            "The tenant's subscription is a pilot. Once it is one no longer, the next run deletes the tenant without another reminder, unless something else holds the deletion.",
+            "Whether the tenant's subscription is a pilot is not known; the server log says why. Once it is known to be none, the next run deletes the tenant without another reminder, unless something else holds the deletion.",
+            'The tenant is suspended. Once the suspension is lifted, the next run deletes the tenant without another reminder, unless something else holds the deletion.',
+        ]);
+        assert.deepEqual(tenantDeletionWording(deletionOf(held), DE, WRITE).reasons, [
+            'Das Abonnement des Mandanten ist ein Pilot. Sobald es keiner mehr ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
+            'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund. Sobald feststeht, dass es keiner ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
+            'Der Mandant ist gesperrt. Sobald die Sperre aufgehoben ist, löscht der nächste Lauf den Mandanten ohne weitere Erinnerung, sofern nichts anderes die Löschung anhält.',
+        ]);
+    });
+
+    test('before the day they are the forecast alone: no run deletes the tenant next', () => {
+        const status = {
+            kind: 'scheduled',
+            deletesOn: DAY,
+            wouldBeHeldBy: [PILOT, PILOT_UNKNOWN, SUSPENDED],
+        };
+
+        assert.deepEqual(tenantDeletionWording(deletionOf(status), EN, WRITE).reasons, [
             "The tenant's subscription is a pilot.",
             "Whether the tenant's subscription is a pilot is not known; the server log says why.",
             'The tenant is suspended.',
         ]);
-        assert.deepEqual(tenantDeletionWording(deletionOf(held), DE, WRITE).reasons, [
+        assert.deepEqual(tenantDeletionWording(deletionOf(status), DE, WRITE).reasons, [
             'Das Abonnement des Mandanten ist ein Pilot.',
             'Ob das Abonnement des Mandanten ein Pilot ist, ist nicht bekannt; das Server-Log nennt den Grund.',
             'Der Mandant ist gesperrt.',
         ]);
+    });
+
+    test('a contract beside the pilot says nothing of the next run, and each stays its own sentence', () => {
+        const { reasons } = tenantDeletionWording(
+            deletionOf({ kind: 'halted', deletesOn: DAY, heldBy: [CONTRACT, PILOT] }),
+            EN,
+            WRITE,
+        );
+
+        assert.equal(reasons[0], CONTRACT_EN);
+        assert.match(reasons[1], /unless something else holds the deletion\.$/);
     });
 
     test('before its day, what would hold it is the forecast, said as one', () => {
@@ -350,6 +443,30 @@ describe('every reason that holds a deletion, with what it names', () => {
         });
     });
 
+    // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+    test('a loss the operator accepted is not named as missing again, only what fell after it', () => {
+        const accepted = { ...COMMERCIAL, invoices: 2 };
+        const status = {
+            kind: 'halted',
+            deletesOn: DAY,
+            heldBy: [{ reason: 'commercial-record-lost', store: 'notes-data', lost: ['invoices'] }],
+        };
+        const record = recordOf({
+            commercialBefore: COMMERCIAL,
+            commercialAfter: { ...accepted, invoices: 1 },
+            resumptions: [
+                { at: FAILED, lossAccepted: { reason: 'Known.', counts: accepted } },
+                { at: FAILED, lossAccepted: null },
+            ],
+        });
+
+        const wording = tenantDeletionWording(deletionOf(status, record), EN, WRITE);
+
+        assert.deepEqual(wording.reasons, [
+            'Store “notes-data” took parts of the commercial record with it (Invoices 2 → 1). No further store erases until a person decides.',
+        ]);
+    });
+
     test('a commercial record found short with no store to lay it at says so without one', () => {
         const status = {
             kind: 'halted',
@@ -385,7 +502,7 @@ describe('every reason that holds a deletion, with what it names', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('a failure the platform found itself', () => {
     for (const code of TENANT_DELETION_PLATFORM_FAILURE_CODES) {
         test(`${code} is explained in both languages, after the code`, () => {
@@ -506,6 +623,31 @@ describe("what the subscriber's record keeps of a deletion", () => {
         assert.equal(commercial.length, COMMERCIAL_RECORD_FIELDS.length);
         assert.deepEqual(commercial[2], { part: 'Charges', before: 9, after: 10, lost: false });
         assert.deepEqual(commercial[3], { part: 'Invoices', before: 3, after: 2, lost: true });
+    });
+
+    // @requirement SC-PRIV-031 — A deletion halted for a lost commercial record goes on only on the operator's word
+    test('a loss the operator accepted is not marked as one, and the count before stays what it was', () => {
+        const accepted = { ...COMMERCIAL, invoices: 2 };
+        const commercialOf = (commercialAfter) =>
+            tenantDeletionRecordWording(
+                recordOf({
+                    commercialBefore: COMMERCIAL,
+                    commercialAfter,
+                    resumptions: [
+                        { at: FAILED, lossAccepted: { reason: 'Known.', counts: accepted } },
+                    ],
+                }),
+                RECORD_EN,
+                WRITE,
+            ).commercial;
+        const invoices = { part: 'Invoices', before: 3 };
+
+        assert.deepEqual(commercialOf(accepted)[3], { ...invoices, after: 2, lost: false });
+        assert.deepEqual(commercialOf({ ...accepted, invoices: 1 })[3], {
+            ...invoices,
+            after: 1,
+            lost: true,
+        });
     });
 
     test('a commercial record not counted yet has every part, and no number', () => {

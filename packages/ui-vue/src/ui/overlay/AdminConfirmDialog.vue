@@ -8,16 +8,28 @@
     >
         <p v-if="message" class="sa-dialog__message">{{ message }}</p>
         <slot />
-        <q-input
+        <AdminField
             v-if="requireTyped"
-            v-model="typed"
-            outlined
-            dense
-            autofocus
             class="sa-dialog__typed"
             :label="requireTyped.label"
-            :disable="action.pending.value"
-        />
+            :hint="common.typedHint"
+            :for="typedId"
+            required
+        >
+            <template #default="{ describedBy }">
+                <q-input
+                    v-model="typed"
+                    outlined
+                    dense
+                    autocomplete="off"
+                    :for="typedId"
+                    :autofocus="!$slots.default"
+                    :aria-describedby="describedBy"
+                    aria-required="true"
+                    :disable="action.pending.value"
+                />
+            </template>
+        </AdminField>
         <template #footer>
             <AdminErrorBanner :error="action.error.value" />
             <div class="sa-dialog__actions">
@@ -43,9 +55,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
+import { typedNameMatches } from '@saasicat/core';
+
 import AdminDialog from './AdminDialog.vue';
 import AdminErrorBanner from '../feedback/AdminErrorBanner.vue';
+import AdminField from '../page/AdminField.vue';
 import { useAsyncAction } from '../../vue/use-async-action.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 
@@ -59,6 +74,9 @@ import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
 // destructive dialog names what will happen instead of asking "are you sure";
 // asking for the subject's name in writing is that rule taken one step further,
 // for the cases where a mis-click costs a tenant.
+//
+// What the slot holds comes before the typed field and is there to be read
+// first: focus then stays at the dialog instead of jumping past it.
 const props = withDefaults(
     defineProps<{
         modelValue: boolean;
@@ -68,11 +86,23 @@ const props = withDefaults(
         tone?: 'neutral' | 'warning' | 'danger';
         confirmLabel?: string;
         cancelLabel?: string;
-        /** Demands the operator types `expected` before confirming is possible. */
+        /**
+         * Demands the operator types `expected` before confirming is possible,
+         * compared as the server compares a name (`typedNameMatches`). Where
+         * `expected` becomes another, it has to be typed anew.
+         */
         requireTyped?: { label: string; expected: string };
-        /** The action. Rejecting keeps the dialog open and shows the reason. */
-        confirm: () => Promise<unknown>;
-        /** Announced as a toast when `confirm` resolves. */
+        /**
+         * The action, given what was typed. Rejecting keeps the dialog open
+         * and shows the reason. Resolving `null` says nothing was done — the
+         * operator stepped back from a further step, such as the second factor
+         * — and the dialog stays as it was, with no error and nothing
+         * announced. `null` in place of the action says nothing can be
+         * confirmed now — the body is still loading, refuses, or lacks an
+         * answer — and the confirming button waits, disabled.
+         */
+        confirm: ((typed: string) => Promise<unknown>) | null;
+        /** Announced as a toast when `confirm` resolves to anything but `null`. */
         successMessage?: string;
     }>(),
     {
@@ -93,17 +123,21 @@ const emit = defineEmits<{
 
 const common = useSaMessages('common');
 const typed = ref('');
+const typedId = useId();
 
-const action = useAsyncAction(() => props.confirm(), {
-    notifyOn: props.successMessage ? 'both' : 'error',
-    successMessage: () => props.successMessage ?? '',
-});
-
-// Compared trimmed but case-sensitively: a tenant named `Acme` and one named
-// `ACME` are two tenants, and the point of typing it is to prove which one.
-const mayConfirm = computed(
-    () => !props.requireTyped || typed.value.trim() === props.requireTyped.expected,
+// A `null` result did nothing, so it announces nothing either.
+const action = useAsyncAction(
+    async (): Promise<unknown> => (props.confirm ? props.confirm(typed.value) : null),
+    {
+        notifyOn: props.successMessage ? 'both' : 'error',
+        successMessage: (result) => (result === null ? '' : (props.successMessage ?? '')),
+    },
 );
+
+const typedMatches = computed(
+    () => !props.requireTyped || typedNameMatches(typed.value, props.requireTyped.expected),
+);
+const mayConfirm = computed(() => props.confirm !== null && typedMatches.value);
 
 // Reopening must not inherit the previous answer — otherwise the second delete
 // is confirmable before the operator has typed anything.
@@ -111,6 +145,14 @@ watch(
     () => props.modelValue,
     (open) => {
         if (open) typed.value = '';
+    },
+);
+
+// What was typed proves the name it was typed for.
+watch(
+    () => props.requireTyped?.expected,
+    (expected) => {
+        if (expected !== undefined && !typedMatches.value) typed.value = '';
     },
 );
 
@@ -126,7 +168,7 @@ function onDialogModel(open: boolean): void {
 async function onConfirm(): Promise<void> {
     if (!mayConfirm.value) return;
     const result = await action.run();
-    if (!result.ok) return;
+    if (!result.ok || result.value === null) return;
     emit('confirmed');
     close();
 }

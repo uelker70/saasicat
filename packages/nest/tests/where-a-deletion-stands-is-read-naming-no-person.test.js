@@ -1,4 +1,4 @@
-// What the operator reads of a tenant's deletion (`SC-ADM-058`): where it
+// What the operator reads of a tenant's deletion (`SC-ADM-063`): where it
 // stands, decided as the run decides it, and the record kept of it with the
 // subscriber — read on the tenant's page and on the subscriber's record, the
 // latter also once the application has no tenant any more. The record names
@@ -151,7 +151,7 @@ const keepingReceipts = () => ({
     ],
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 // @requirement SC-PRIV-021 — A tenant is deleted only in the database its installation marked as its own
 describe('a deletion not begun, on the tenant page', () => {
     test('over an unmarked database on its day is halted, naming the identifier to mark it with; marked, it is due', async () => {
@@ -278,7 +278,7 @@ describe('a deletion not begun, on the tenant page', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 // @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 // @requirement SC-PRIV-024 — A tenant is deleted only after its full export was offered in the read-only period
 // @requirement SC-CANC-038 — A tenant is reminded before its data is deleted
@@ -445,7 +445,7 @@ describe('a deletion done, on the record of its subscriber', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('a deletion begun and stopped', () => {
     test('by a store that took the commercial record along is halted, naming the store and what fell', async () => {
         const run = await setUp();
@@ -609,7 +609,7 @@ describe('what the operator did to a deletion, on its record', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('the record of a subscriber', () => {
     test("shows its own tenants' deletions and not another subscriber's", async () => {
         const run = await setUp();

@@ -24,7 +24,7 @@ import { TENANT_DELETION_STATE_TONE } from '../../vue/use-tenant-deletion.js';
 import { useTenantDeletionWriters } from '../../vue/use-tenant-deletion-writers.js';
 
 // Where a tenant's deletion stands, in words, the same on the tenant's page
-// and in its subscriber's record (`SC-ADM-058`): its state, what that state
+// and in its subscriber's record (`SC-ADM-063`): its state, what that state
 // says, and every reason that holds it — or, before its day, would. Pure
 // presentation: the state is decided on the server and worded in
 // `client/tenant-deletion-lines`.

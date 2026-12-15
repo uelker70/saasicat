@@ -100,7 +100,7 @@ test('the operator view of a deletion is announced as one capability', () => {
     assert.equal(TENANT_DELETION_CAPABILITY, 'deletions.read');
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('a deletion not begun waits for its day in the installation', () => {
     for (const { now, kind } of [
         { now: new Date('2026-11-30T22:59:59.999Z'), kind: 'scheduled' },
@@ -290,7 +290,7 @@ describe('the platform holds the deletion of a pilot and of a suspended tenant i
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('a begun deletion stands where its record says', () => {
     test('a run holding a fresh claim is erasing, counting the stores done', () => {
         const claimedAt = shifted(NOW, -60_000);

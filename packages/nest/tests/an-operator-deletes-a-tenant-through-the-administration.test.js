@@ -465,7 +465,7 @@ function assertNamesNoOperator(answers) {
     }
 }
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 // @requirement SC-PRIV-029 — A tenant's deletion leaves a record with the subscriber that names no person
 describe('what is read of a deletion the operator began', () => {
     test('before its day: under way on the tenant’s page and in its subscriber’s record, with why and when, and by nobody’s name', async (t) => {

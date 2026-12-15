@@ -1,4 +1,4 @@
-// What the operator reads of a tenant's deletion (`SC-ADM-058`): where it
+// What the operator reads of a tenant's deletion (`SC-ADM-063`): where it
 // stands, and the record kept of it with the subscriber (`SC-PRIV-029`), as
 // JSON carries them. The record names a role for whoever took the export and a
 // number for whoever a reminder reached, never a person: it is read after the

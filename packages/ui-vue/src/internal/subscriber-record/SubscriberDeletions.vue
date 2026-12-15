@@ -48,7 +48,7 @@ import TenantDeletionStatus from '../tenant-detail/TenantDeletionStatus.vue';
 import SubscriberDeletionRecord from './SubscriberDeletionRecord.vue';
 
 // The deletion of each of the subscriber's tenants, in the order the server
-// gives them (`SC-ADM-058`), with what is recorded of a begun one — also of a
+// gives them (`SC-ADM-063`), with what is recorded of a begun one — also of a
 // tenant the application no longer has, which is named by its id as the
 // record's list of tenants names it (`SC-ADM-021`).
 const props = defineProps<{

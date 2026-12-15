@@ -193,18 +193,18 @@ Emits: `refresh`.
 
 ### `<AdminConfirmDialog>`
 
-| Prop             | Type                                  |              |
-| ---------------- | ------------------------------------- | ------------ |
-| `modelValue`     | `boolean`                             | **required** |
-| `title`          | `string`                              | **required** |
-| `message`        | `string`                              | optional     |
-| `size`           | `'sm' \| 'md' \| 'lg'`                | optional     |
-| `tone`           | `'neutral' \| 'warning' \| 'danger'`  | optional     |
-| `confirmLabel`   | `string`                              | optional     |
-| `cancelLabel`    | `string`                              | optional     |
-| `requireTyped`   | `{ label: string; expected: string }` | optional     |
-| `confirm`        | `() => Promise<unknown>`              | **required** |
-| `successMessage` | `string`                              | optional     |
+| Prop             | Type                                            |              |
+| ---------------- | ----------------------------------------------- | ------------ |
+| `modelValue`     | `boolean`                                       | **required** |
+| `title`          | `string`                                        | **required** |
+| `message`        | `string`                                        | optional     |
+| `size`           | `'sm' \| 'md' \| 'lg'`                          | optional     |
+| `tone`           | `'neutral' \| 'warning' \| 'danger'`            | optional     |
+| `confirmLabel`   | `string`                                        | optional     |
+| `cancelLabel`    | `string`                                        | optional     |
+| `requireTyped`   | `{ label: string; expected: string }`           | optional     |
+| `confirm`        | `((typed: string) => Promise<unknown>) \| null` | **required** |
+| `successMessage` | `string`                                        | optional     |
 
 Emits: `update:modelValue`, `confirmed`.
 

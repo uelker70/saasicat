@@ -50,7 +50,7 @@ const reasonsOf = (schema) =>
             : shape.properties.reason.enum,
     );
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 // @requirement SC-COMP-008 — An implementation offers only what it can actually answer
 describe('the admin API schema for a deletion', () => {
     test('names every reason a deletion does not go on that a page is told, and no other', () => {

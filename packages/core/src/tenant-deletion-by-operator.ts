@@ -18,8 +18,10 @@ import {
     deletionDayHasCome,
     deletionHeldBy,
     type DeletionHoldInputs,
+    type TenantDeletionHaltReason,
     type TenantDeletionHeldBeforeBeginning,
 } from './tenant-deletion-status.js';
+import type { AdminTenantDeletion } from './tenant-deletion-view.types.js';
 import {
     OPERATOR_DELETION_REASON_MAX_LENGTH,
     PLATFORM_DELETION_HOLDS,
@@ -58,6 +60,24 @@ function holdsForThePlatform(
 }
 
 /**
+ * The refusal of a deletion not begun that `heldBy` holds, on its day or after it where that
+ * has come.
+ */
+function refusalBeforeBeginning(
+    heldBy: readonly Pick<TenantDeletionHaltReason, 'reason'>[],
+    dayHasCome: boolean,
+): OperatorDeletionRefusal | null {
+    for (const { reason } of heldBy) {
+        // Only the record of a begun deletion holds one for this.
+        if (reason === 'commercial-record-lost') return 'deletion-begun';
+        if (!holdsForThePlatform(reason)) return reason;
+    }
+    // Only the platform's own holds are left here.
+    const heldByThePlatform = heldBy.length > 0;
+    return dayHasCome && !heldByThePlatform ? 'not-early' : null;
+}
+
+/**
  * Why the operator cannot delete the tenant at `now`, or null where they can.
  * Asked in a fixed order, and the first that fails is the answer.
  */
@@ -66,14 +86,36 @@ export function operatorDeletionRefusal(
 ): OperatorDeletionRefusal | null {
     if (input.begun) return 'deletion-begun';
     if (!input.end) return 'no-end';
-    const heldBy = deletionHeldBy(input.holds);
-    for (const { reason } of heldBy) {
-        if (!holdsForThePlatform(reason)) return reason;
+    return refusalBeforeBeginning(
+        deletionHeldBy(input.holds),
+        deletionDayHasCome(input.end, dayInZone(input.now, input.timeZone)),
+    );
+}
+
+/**
+ * Why the operator cannot delete the tenant whose deletion stands as `deletion`
+ * says, or null where they can: `operatorDeletionRefusal`, asked of what a page
+ * was answered, so that it offers what the server would begin and decides
+ * nothing itself. A null `deletion` is one no end decides.
+ */
+export function operatorDeletionRefusalOf(
+    deletion: Pick<AdminTenantDeletion, 'status' | 'record'> | null,
+): OperatorDeletionRefusal | null {
+    if (!deletion) return 'no-end';
+    if (deletion.record) return 'deletion-begun';
+    const { status } = deletion;
+    switch (status.kind) {
+        case 'scheduled':
+            return refusalBeforeBeginning(status.wouldBeHeldBy, false);
+        case 'due':
+            return refusalBeforeBeginning([], true);
+        case 'halted':
+            return refusalBeforeBeginning(status.heldBy, true);
+        case 'running':
+        case 'retrying':
+        case 'deleted':
+            return 'deletion-begun';
     }
-    // Only the platform's own holds are left here.
-    const heldByThePlatform = heldBy.length > 0;
-    const dayHasCome = deletionDayHasCome(input.end, dayInZone(input.now, input.timeZone));
-    return dayHasCome && !heldByThePlatform ? 'not-early' : null;
 }
 
 /** Why a kind of reason cannot be given: the deletion was not due before its day. */
@@ -104,17 +146,25 @@ export function operatorDeletionCategoryRefusal(
 export type OperatorReasonRefusal = 'empty' | 'too-long' | 'invalid-character';
 
 /**
+ * How long a `reason` the operator writes is, against
+ * `OPERATOR_DELETION_REASON_MAX_LENGTH`: in characters of Unicode as the
+ * database counts it, so an emoji is as long in one as in the other; `.length`,
+ * and a validator that skips some characters, would let through what the
+ * database then refuses, or refuse what it takes.
+ */
+export function operatorReasonLength(reason: string): number {
+    return Array.from(reason).length;
+}
+
+/**
  * Why `reason`, written by the operator for a deletion or for a loss they
- * accept, cannot be kept, or null where it can. Its length is counted in
- * characters of Unicode as the database counts it, so an emoji is as long in
- * one as in the other; `.length`, and a validator that skips some characters,
- * would let through what the database then refuses, or refuse what it takes.
- * PostgreSQL keeps no NUL character in a text, and would answer one with an
- * error of its own rather than with a reason the operator can act on.
+ * accept, cannot be kept, or null where it can. PostgreSQL keeps no NUL
+ * character in a text, and would answer one with an error of its own rather
+ * than with a reason the operator can act on.
  */
 export function operatorReasonRefusal(reason: string): OperatorReasonRefusal | null {
     if (reason.trim() === '') return 'empty';
-    if (Array.from(reason).length > OPERATOR_DELETION_REASON_MAX_LENGTH) return 'too-long';
+    if (operatorReasonLength(reason) > OPERATOR_DELETION_REASON_MAX_LENGTH) return 'too-long';
     return reason.includes('\u0000') ? 'invalid-character' : null;
 }
 

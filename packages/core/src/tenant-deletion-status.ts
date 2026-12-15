@@ -1,4 +1,4 @@
-// Where a tenant's deletion stands (`SC-ADM-058`), decided in one place for
+// Where a tenant's deletion stands (`SC-ADM-063`), decided in one place for
 // the run that deletes it and for the pages that show it: a page that phrased
 // the decision a second time would one day call a tenant due that the run
 // keeps.

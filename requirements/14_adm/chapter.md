@@ -426,6 +426,11 @@ _Tested by:_
     - where cancelling is offered
         - ${what}: ${offered ? 'at an invoice that stands' : 'nowhere'}
         - never at a cancellation invoice, wherever it is served
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - whether the flow offers the deletion
+        - ${what}: ${offer ?? 'not offered'}
+        - it follows where the deletion stands
+        - where it is not offered it does not open either
 - `packages/ui-vue/tests/app-served-resources.test.js`
     - pilotsResource — the paths a consumer already serves
         - ${c.op} calls ${c.method} ${c.url}
@@ -881,10 +886,20 @@ _Tested by:_
     - cancelling an invoice
         - is confirmed behind the second factor with the request previewed and its digest,
           announced, and read again
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - the tenants descriptor
+        - deletes with the second factor and what the operator confirmed
+    - deleting the tenant
+        - asks for the second factor, sends what was shown and given, says so and reads the page
+          again
+        - a wrong code is asked for again, and the same request goes with the next one
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - is confirmed behind the second factor with the preview’s digest, announced, and the
           invoices read again
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - confirming
+        - asks for the second factor, sends what was shown and given, and the page says it has begun
 - `packages/ui-vue/tests/component/an-operator-reads-the-invoice-register.test.ts`
     - an invoice cancelled from the register
         - reads the subscriber’s record each time the dialog opens, for the same subscriber too
@@ -1071,15 +1086,78 @@ _Tested by:_
     - the request what the operator entered makes
         - with nothing but a reason: the reason trimmed, no corrections, no address
         - each text trimmed, a detail typed as nothing left as it was, one taken over as none kept
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - what the operator reads before confirming
+        - before its day: what happens, the announced day, the export taken, nothing to keep
+        - before its day, with what would hold it then: each reason, and no word of a next run
+        - past its day: that it has come, what holds it now, and since when and by what it was first
+          held
+        - past its day, where only whether it is a pilot is not known: no hold was found
+        - an export never taken is a warning, with the suspension that kept it
+        - an export taken all the same names the suspension among the facts, and warns of nothing
+        - an export never offered is said, and not as one the tenant did not take
+        - what the tenant has to keep, line by line, in the language of the reader or in English
+        - in German, all of it in German
+        - every kind of reason has a label of its own in both languages
+    - what the operator gives
+        - begins with no kind chosen and no reason
+        - where several kinds are possible none is chosen, and where one is it is that
+        - the kind chosen stays chosen as long as it is offered, and is none once it is not
+        - nothing is chosen without a preview, nor of one that is refused
+        - the request carries the preview, the name, the kind and the reason, each as it was given
+        - ${what}: ${made ? 'a request' : 'none'}
+        - a reason that cannot be kept is refused at its field with the sentence of the server’s
+          code
+        - a reason not written yet is no mistake to point at
+    - the tenants descriptor
+        - asks for the preview of the tenant, its slug escaped, without the second factor
+    - deleting the tenant
+        - asks for the second factor, sends what was shown and given, says so and reads the page
+          again
+        - a held tenant the same way, for the reason that its day has come
+        - asks for nothing with ${what}
+        - without the second factor nothing is sent, and everything typed is still there
+        - a wrong code is asked for again, and the same request goes with the next one
+        - an operator without a second factor reads why, and the question stays
+        - what changed since is shown in place of it, and the kind and the reason stay
+        - a kind of reason that is gone from what stands now is not confirmed
+        - a tenant that cannot be deleted any more says why in place of the form, and what was typed
+          waits
+        - ${what}: the failure is said, and everything stays as it was
+        - a notice that cannot be shown does not turn a deletion begun into a failed one
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - previews what the reason and the corrections would write, the record’s values offered
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - what the dialog shows before it asks
+        - while the preview is read it says so, and offers nothing to confirm
+        - first what happens and what the tenant has not fetched, then the questions
+        - of a held tenant: what holds it, and that the day has come
+        - a preview that cannot be read is said, and read again on request
+        - a tenant that cannot be deleted by hand now: the sentence, and no form
+        - in German, all of it in German
+    - what the operator gives
+        - the kinds the preview offers and no others, none of them chosen
+        - the only kind there is stands chosen
+        - each of the three is needed: the kind, the reason and the name
+        - the reason is counted as it is kept, and a longer one is not cut but said
+        - every field says what it is and what to mind to whoever cannot see it
+        - the first thing focused is the dialog, not the field at its end
+    - confirming
+        - asks for the second factor, sends what was shown and given, and the page says it has begun
+        - afterwards focus is at the deletion, whose button is gone
+        - a button that goes while it has focus hands it to the deletion
+        - stepping back from the second factor leaves everything typed as it was
+        - what changed since is shown in its place and said so; kind, reason and name stay
+        - a tenant renamed meanwhile has its new name typed, and nothing else again
+        - a tenant that cannot be deleted any more: the sentence in place of the form
+        - %s: the sentence is there, and so is the form as it was
 
 <!-- END proof -->
 
 ### SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
 
-🟡 _(Decided, not yet delivered.)_ 🔒 A tenant whose deletion day has come and that only the platform
+🟢 🔒 A tenant whose deletion day has come and that only the platform
 holds (`SC-PRIV-030`) — it is a pilot or suspended, or whether it is a pilot is not known — is
 deleted by the operator from its page or the command line, with the second factor, its name typed
 and the kind and text of a reason, confirmed against the announced day (`SC-ADM-019`, `SC-ADM-020`).
@@ -1111,6 +1189,8 @@ _Tested by:_
         - ${refusal} alone refuses it by its own name, not as one the run takes
     - where several conditions fail, the first the rule asks is the answer
         - ${refusal}, before the day and after it
+    - a page asks the rule of where the deletion stands, and is answered as the server is
+        - ${what}, ${end ? 'with' : 'without'} a recorded end: in every state and at every moment
     - that the deletion was due is a reason only from its day on
         - it is one of five kinds of reason
         - refused up to the last moment before the day, taken from its first
@@ -1157,6 +1237,49 @@ _Tested by:_
     - what is read of a deletion the operator began
         - held past its day: the same routes, which say since when and on which day it was found
           held
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - where the deletion of a tenant is offered
+        - ${what}: ${offer ?? 'not offered'}
+    - deleting the tenant
+        - asks for the second factor, sends what was shown and given, says so and reads the page
+          again
+        - a held tenant the same way, for the reason that its day has come
+        - asks for nothing with ${what}
+        - without the second factor nothing is sent, and everything typed is still there
+        - a wrong code is asked for again, and the same request goes with the next one
+        - an operator without a second factor reads why, and the question stays
+        - what changed since is shown in place of it, and the kind and the reason stay
+        - a kind of reason that is gone from what stands now is not confirmed
+        - a tenant that cannot be deleted any more says why in place of the form, and what was typed
+          waits
+        - ${what}: the failure is said, and everything stays as it was
+        - a notice that cannot be shown does not turn a deletion begun into a failed one
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - the button at the tenant’s deletion
+        - %s it is there
+        - %s there is none
+        - a pilot with a contract ahead: no button, and each reason says what to do
+        - a tenant no end decides a deletion for has no such section
+    - confirming
+        - asks for the second factor, sends what was shown and given, and the page says it has begun
+        - afterwards focus is at the deletion, whose button is gone
+        - a button that goes while it has focus hands it to the deletion
+        - stepping back from the second factor leaves everything typed as it was
+        - what changed since is shown in its place and said so; kind, reason and name stay
+        - a tenant renamed meanwhile has its new name typed, and nothing else again
+        - a tenant that cannot be deleted any more: the sentence in place of the form
+        - %s: the sentence is there, and so is the form as it was
+- `packages/ui-vue/tests/where-a-deletion-stands-is-worded.test.js`
+    - where a deletion stands, by state
+        - begun by the operator › and reached by no run yet: that the next run erases the data
+        - begun by the operator › and reached by a run: how far it got, as any other
+        - begun by the operator › and failed before any store was counted: how far it got, and the
+          failure
+        - begun by the operator › begun by its day and not counted yet: how far it got, not the
+          operator
+    - every reason that holds a deletion, with what it names
+        - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
+          run does once they are gone
 - `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
     - the operator of the notes app at its command line, on PostgreSQL
         - deletes a tenant before its day: shown first, then with the code, and never without it
@@ -1607,14 +1730,27 @@ _Tested by:_
 
 ### SC-ADM-058 — The operator sees where a tenant's deletion stands
 
-🟢 🔒 The operator's page for a tenant and the record of its
-subscriber say whether its deletion is scheduled, due, halted — with every reason that holds it and
-what each one names — under way, retried after a failure, or done; the record also once the
-application no longer has the tenant (`SC-ADM-021`). A deletion halted by the installation's mark is
-the operator's preview (`SC-PRIV-021`). The pages only show: what lets a halted deletion go on is the
-operator's act elsewhere.
+🔵 _(Superseded on 2026-12-15 by `SC-ADM-063`.)_ 🔒 The operator's page for a tenant and the
+record of its subscriber say whether its deletion is scheduled, due, halted — with every reason that
+holds it and what each one names — under way, retried after a failure, or done; the record also once
+the application no longer has the tenant (`SC-ADM-021`). A deletion halted by the installation's
+mark is the operator's preview (`SC-PRIV-021`). The pages only show: what lets a halted deletion go
+on is the operator's act elsewhere.
 
 _Source:_ #338 (decided 2026-11-17)
+
+### SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
+
+🟢 🔒 The operator's page for a tenant and the record of its subscriber say whether its deletion is
+scheduled, due, halted — with every reason that holds it and what each one names — under way,
+retried after a failure, or done; the record also once the application no longer has the tenant
+(`SC-ADM-021`). A deletion halted by the installation's mark is the operator's preview
+(`SC-PRIV-021`). The record only shows. The tenant's page offers the operator's own deletion where
+they may make it (`SC-ADM-020`, `SC-ADM-061`), and says what is in the way where they may not; a
+deletion halted over a lost commercial record goes on only on the operator's word at the command
+line (`SC-PRIV-031`).
+
+_Source:_ #338 (decided 2026-11-17), #339 (decided 2026-11-24)
 
 <!-- BEGIN proof -->
 
@@ -1696,6 +1832,12 @@ _Tested by:_
           alone
         - shows the deletion still to come first, then the begun ones, each with its own reminders
           and downloads
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - the button at the tenant’s deletion
+        - %s it is there
+        - %s there is none
+        - a pilot with a contract ahead: no button, and each reason says what to do
+        - a tenant no end decides a deletion for has no such section
 - `packages/ui-vue/tests/component/subscriber-record-shows-its-deletions.test.ts`
     - the subscriber's record shows its tenants' deletions
         - a tenant the application no longer has, named by its id, with all that is recorded of its
@@ -1748,6 +1890,12 @@ _Tested by:_
         - scheduled, with nothing that would hold it, names its day
         - due names the day it has been due since
         - under way names when it began and how many stores have erased
+        - begun by the operator › and reached by no run yet: that the next run erases the data
+        - begun by the operator › and reached by a run: how far it got, as any other
+        - begun by the operator › and failed before any store was counted: how far it got, and the
+          failure
+        - begun by the operator › begun by its day and not counted yet: how far it got, not the
+          operator
         - under way past a store that did not answer names the failure and explains it
         - retried after an application's failure names the attempts and the code as it was kept
         - retried because the stores changed says that it does not pass by itself, and what to do
@@ -1757,10 +1905,13 @@ _Tested by:_
         - a deletion due on an unmarked database says how to mark it, with its identifier
         - a database marked as another installation names both identifiers
         - three reasons at once are three sentences, in the order the run asks them
-        - a pilot, a suspension, and that a pilot cannot be told are each one sentence, in both
-          languages
+        - a pilot, a suspension, and that a pilot cannot be told say from the day on what the next
+          run does once they are gone
+        - before the day they are the forecast alone: no run deletes the tenant next
+        - a contract beside the pilot says nothing of the next run, and each stays its own sentence
         - before its day, what would hold it is the forecast, said as one
         - a store that took part of the commercial record is named, with each part before and after
+        - a loss the operator accepted is not named as missing again, only what fell after it
         - a commercial record found short with no store to lay it at says so without one
         - in German, the same reason in German, with the same identifier
     - a failure the platform found itself

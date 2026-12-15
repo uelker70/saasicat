@@ -3475,7 +3475,7 @@ environment its own identifier, and keep it out of what you copy between them.
 
 The operator sees where a tenant's deletion stands on the tenant's page and in its subscriber's
 record, and the record of a begun deletion in the subscriber's record — also once the application no
-longer has the tenant, when there is no tenant's page left (`SC-ADM-058`, `SC-ADM-021`). The
+longer has the tenant, when there is no tenant's page left (`SC-ADM-063`, `SC-ADM-021`). The
 platform serves both, wherever `adminResources` and `tenantBilling` are on, behind the guards of the
 other routes of the administration, read inside `RlsBypassPort`, and announces them in the manifest
 as `deletions.read` (`TENANT_DELETION_CAPABILITY`):

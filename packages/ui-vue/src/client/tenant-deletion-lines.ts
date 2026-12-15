@@ -1,9 +1,12 @@
 // Where a tenant's deletion stands, worded once for the tenant's page and its
-// subscriber's record (`SC-ADM-058`), and what the record keeps of it
+// subscriber's record (`SC-ADM-063`), and what the record keeps of it
 // (`SC-PRIV-024`). The platform decides the state (`tenantDeletionStatusOf` in
 // core); this only words it, in the order it was decided in: every reason that
 // holds the deletion in the order the run asks them, and before the day the
 // same reasons as the forecast of what the day would bring (`SC-PRIV-021`).
+// From the day on, a reason that only the platform holds it for says as well
+// what the next run does once that reason is gone: it deletes the tenant, and
+// nobody is reminded again.
 //
 // A reason names what the operator needs to act on it elsewhere — the
 // installation's identifiers and the command that marks the database, the
@@ -15,6 +18,7 @@
 
 import {
     COMMERCIAL_RECORD_FIELDS,
+    commercialBaselineOf,
     commercialRecordLost,
     isTenantDeletionPlatformFailureCode,
     type AdminTenantDeletion,
@@ -52,6 +56,11 @@ export interface TenantDeletionRecordWriters extends TenantDeletionWriters {
     size: (bytes: number) => string;
 }
 
+/** How the page writes a day, a moment, the size of a file and a number of things. */
+export interface TenantDeletionPageWriters extends TenantDeletionRecordWriters {
+    count: (value: number) => string;
+}
+
 /** Where a deletion stands, in words. */
 export interface TenantDeletionWording {
     /** The state, for its pill. */
@@ -74,10 +83,13 @@ export interface TenantDeletionStoreRow {
 /** One part of the subscriber's commercial record, before and after the stores erased. */
 export interface TenantDeletionCommercialRow {
     part: string;
-    /** `null` until it was counted. */
+    /** As it was counted before the first store erased; `null` until then. */
     before: number | null;
     after: number | null;
-    /** Whether it fell. */
+    /**
+     * Whether it fell below what it is held to: that count, or a loss the operator accepted
+     * since.
+     */
     lost: boolean;
 }
 
@@ -111,13 +123,17 @@ export interface TenantDeletionRecordWording {
     downloads: TenantDeletionDownloadRow[];
 }
 
-/** The parts that fell, each with its count before and after, joined. */
+/**
+ * The parts that fell, each with its count before and after, joined. Before is
+ * what the record is held to, so a loss the operator accepted (`SC-PRIV-031`)
+ * is not named as missing again.
+ */
 function lostPartsOf(
     lost: readonly (keyof CommercialRecordCounts)[],
     record: AdminTenantDeletionRecord | null,
     messages: TenantDeletionMessages,
 ): string {
-    const before = record?.commercialBefore ?? null;
+    const before = record && commercialBaselineOf(record);
     const after = record?.commercialAfter ?? null;
     return lost
         .map((field) =>
@@ -133,7 +149,7 @@ function lostPartsOf(
 }
 
 /** One reason that holds a deletion, with what it names. */
-function reasonOf(
+export function deletionReasonText(
     held: TenantDeletionHaltReason,
     record: AdminTenantDeletionRecord | null,
     messages: TenantDeletionMessages,
@@ -161,6 +177,28 @@ function reasonOf(
     }
 }
 
+/**
+ * One reason that holds a deletion whose day has come. Once a reason only the
+ * platform holds it for is gone, the next run deletes the tenant without
+ * another reminder — unless something else holds it, since each reason is a
+ * line of its own.
+ */
+function reasonPastDayText(
+    held: TenantDeletionHaltReason,
+    record: AdminTenantDeletionRecord | null,
+    messages: TenantDeletionMessages,
+): string {
+    const reason = deletionReasonText(held, record, messages);
+    switch (held.reason) {
+        case 'pilot':
+        case 'pilot-unknown':
+        case 'suspended':
+            return `${reason} ${messages.onceGone[held.reason]}`;
+        default:
+            return reason;
+    }
+}
+
 /** The last failure, by its code, and what it means where the platform found it itself. */
 function failureLinesOf(
     failure: AdminTenantDeletionFailure,
@@ -179,6 +217,15 @@ function failureLinesOf(
     return isTenantDeletionPlatformFailureCode(failure.code)
         ? [line, messages.failures[failure.code]]
         : [line];
+}
+
+/** Whether the operator began the deletion and no run has reached it yet. */
+function awaitsItsFirstRun(record: AdminTenantDeletionRecord | null): boolean {
+    return (
+        record?.byOperator != null &&
+        record.lastFailure === null &&
+        record.stores.every((store) => store.countedAt === null)
+    );
 }
 
 /** What the state says, apart from its reasons. */
@@ -207,6 +254,13 @@ function linesOf(
                     : formatMessage(messages.haltedDue, { day }),
             ];
         case 'running':
+            if (awaitsItsFirstRun(record)) {
+                return [
+                    formatMessage(messages.begunByOperator, {
+                        moment: write.moment(status.startedAt),
+                    }),
+                ];
+            }
             return [
                 formatMessage(messages.running, {
                     moment: write.moment(status.startedAt),
@@ -229,9 +283,16 @@ function linesOf(
 }
 
 /** The reasons a state names: those that hold it, or before its day those that would. */
-function reasonsNamedBy(status: AdminTenantDeletionStatus): readonly TenantDeletionHaltReason[] {
-    if (status.kind === 'halted') return status.heldBy;
-    if (status.kind === 'scheduled') return status.wouldBeHeldBy;
+function reasonsNamedBy(
+    { status, record }: AdminTenantDeletion,
+    messages: TenantDeletionMessages,
+): string[] {
+    if (status.kind === 'halted') {
+        return status.heldBy.map((held) => reasonPastDayText(held, record, messages));
+    }
+    if (status.kind === 'scheduled') {
+        return status.wouldBeHeldBy.map((held) => deletionReasonText(held, record, messages));
+    }
     return [];
 }
 
@@ -245,7 +306,7 @@ export function tenantDeletionWording(
     return {
         label: messages.states[status.kind],
         lines: linesOf(status, record, messages, write),
-        reasons: reasonsNamedBy(status).map((held) => reasonOf(held, record, messages)),
+        reasons: reasonsNamedBy(deletion, messages),
     };
 }
 
@@ -254,7 +315,8 @@ function commercialRowsOf(
     messages: TenantDeletionMessages,
 ): TenantDeletionCommercialRow[] {
     const { commercialBefore: before, commercialAfter: after } = record;
-    const lost = before && after ? commercialRecordLost(before, after) : [];
+    const baseline = commercialBaselineOf(record);
+    const lost = baseline && after ? commercialRecordLost(baseline, after) : [];
     return COMMERCIAL_RECORD_FIELDS.map((field) => ({
         part: messages.parts[field],
         before: before?.[field] ?? null,

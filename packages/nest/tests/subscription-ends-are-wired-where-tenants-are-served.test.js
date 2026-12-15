@@ -498,7 +498,7 @@ describe("the application's stores a tenant is erased from, which the ends canno
 
     // @requirement SC-PRIV-030 — The platform holds the deletion of a pilot and of a suspended tenant itself
     // @requirement SC-CANC-037 — An ended subscription's deletion day is shown to the tenant and to the operator
-    // @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+    // @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
     for (const deliversItself of [false, true]) {
         const who = deliversItself ? 'the application' : 'the platform';
         test(`the state a tenant reads and the operator’s page read pilots from them too, where ${who} delivers the export`, async () => {

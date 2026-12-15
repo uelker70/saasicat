@@ -17,7 +17,10 @@ import {
     commercialRecordLost,
     operatorDeletionCategoryRefusal,
     operatorDeletionRefusal,
+    operatorDeletionRefusalOf,
+    operatorReasonLength,
     operatorReasonRefusal,
+    tenantDeletionStatusOf,
     typedNameMatches,
 } from '../dist/index.js';
 
@@ -150,6 +153,102 @@ describe('where several conditions fail, the first the rule asks is the answer',
             assert.equal(refusalOf({ ...state, now: LONG_BEFORE }), refusal);
             assert.equal(refusalOf({ ...state, now: LONG_AFTER }), refusal);
         });
+    }
+});
+
+// @requirement SC-ADM-061 — The operator deletes a tenant held past its day with the safeguards of an early deletion
+describe('a page asks the rule of where the deletion stands, and is answered as the server is', () => {
+    const LEASE_MS = 60_000;
+    const VERDICTS = [NOTHING_HOLDS.verdict, UNMARKED, DIFFERS];
+    const MOMENTS = [LONG_BEFORE, LAST_MOMENT_BEFORE, FIRST_MOMENT_OF_THE_DAY, LONG_AFTER];
+
+    /** Every combination of what may hold a deletion. */
+    const EVERY_HOLDING = VERDICTS.flatMap((verdict) =>
+        [true, false].flatMap((hasSubscriber) =>
+            [true, false].flatMap((contractRunsPastEnd) =>
+                [true, false, null].flatMap((isPilot) =>
+                    [true, false].map((suspended) => ({
+                        verdict,
+                        hasSubscriber,
+                        contractRunsPastEnd,
+                        isPilot,
+                        suspended,
+                    })),
+                ),
+            ),
+        ),
+    );
+
+    const COUNTS = {
+        subscriber: 1,
+        contracts: 2,
+        charges: 5,
+        invoices: 3,
+        payments: 3,
+        credits: 0,
+    };
+    const BEGUN = {
+        deletesOn: END.deletesOn,
+        startedAt: LONG_BEFORE,
+        closedAt: null,
+        halt: null,
+        claimedAt: null,
+        attempts: 0,
+        lastFailure: null,
+        commercialBefore: COUNTS,
+        commercialAfter: COUNTS,
+        resumptions: [],
+        stores: [],
+    };
+    const FAILURE = { step: 'erase', store: 'files', code: 'timeout', at: LONG_BEFORE };
+    const RECORDS = [
+        ['not begun', null],
+        ['under way', BEGUN],
+        ['being retried', { ...BEGUN, attempts: 1, lastFailure: FAILURE }],
+        [
+            'halted over a lost commercial record',
+            {
+                ...BEGUN,
+                halt: 'commercial-record-lost',
+                commercialAfter: { ...COUNTS, invoices: 2 },
+            },
+        ],
+        ['closed', { ...BEGUN, closedAt: LONG_BEFORE }],
+    ];
+
+    for (const [what, record] of RECORDS) {
+        for (const end of [END, null]) {
+            test(`${what}, ${end ? 'with' : 'without'} a recorded end: in every state and at every moment`, () => {
+                let asked = 0;
+                for (const holds of EVERY_HOLDING) {
+                    for (const now of MOMENTS) {
+                        const status = tenantDeletionStatusOf({
+                            end,
+                            record,
+                            holds,
+                            now,
+                            timeZone: ZONE,
+                            leaseMs: LEASE_MS,
+                        });
+                        const shown = status && { status, record };
+                        const asTheServer = operatorDeletionRefusal({
+                            begun: record !== null,
+                            end,
+                            holds,
+                            now,
+                            timeZone: ZONE,
+                        });
+                        assert.equal(
+                            operatorDeletionRefusalOf(shown),
+                            asTheServer,
+                            JSON.stringify({ holds, now }),
+                        );
+                        asked += 1;
+                    }
+                }
+                assert.equal(asked, 3 * 2 * 2 * 3 * 2 * MOMENTS.length);
+            });
+        }
     }
 });
 
@@ -302,6 +401,19 @@ describe('what a commercial record is counted against', () => {
 });
 
 describe('the reason an operator writes', () => {
+    test('is as long as its characters of Unicode, whatever the browser counts', () => {
+        for (const [reason, length] of [
+            ['', 0],
+            ['Abuse', 5],
+            ['\u{1F5D1}', 1],
+            ['\u2764\uFE0F', 2],
+            ['ü', 1],
+            ['a\nb ', 4],
+        ]) {
+            assert.equal(operatorReasonLength(reason), length, JSON.stringify(reason));
+        }
+    });
+
     test('is bounded as every other written reason is', () => {
         assert.equal(OPERATOR_DELETION_REASON_MAX_LENGTH, 500);
     });

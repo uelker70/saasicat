@@ -211,6 +211,9 @@ describe('AdminConfirmDialog escalates the irreversible ones', () => {
         return wrapper;
     }
 
+    const typedField = (wrapper: Awaited<ReturnType<typeof mount>>) =>
+        wrapper.findComponent({ name: 'QInput' });
+
     test('typing the wrong name leaves the confirming button unusable', async () => {
         const wrapper = await mount({ requireTyped: { label: 'Name', expected: 'Acme' } });
         expect(primaryButton().disabled).toBe(true);
@@ -228,6 +231,113 @@ describe('AdminConfirmDialog escalates the irreversible ones', () => {
         await wrapper.setProps({ modelValue: true });
         await nextTick();
         expect(primaryButton().disabled).toBe(true);
+    });
+
+    test.each([
+        ['with spaces around it', ' Zoë GmbH '],
+        ['with its letters composed the other way', 'Zoe\u0308 GmbH'],
+    ])('the name typed %s is the name', async (_what, typed) => {
+        const wrapper = await mount({ requireTyped: { label: 'Name', expected: 'Zo\u00EB GmbH' } });
+        await typedField(wrapper).setValue(typed);
+        await nextTick();
+        expect(primaryButton().disabled).toBe(false);
+    });
+
+    test('the action is given what was typed, as it was typed', async () => {
+        const given: unknown[] = [];
+        const wrapper = await mount({
+            requireTyped: { label: 'Name', expected: 'Acme' },
+            confirm: async (typed: string) => given.push(typed),
+        });
+        await typedField(wrapper).setValue(' Acme ');
+        await nextTick();
+        primaryButton().click();
+        await flushPromises();
+        expect(given).toEqual([' Acme ']);
+        expect(wrapper.emitted('confirmed')).toHaveLength(1);
+    });
+
+    test('the typed field has a label of its own and says that capitals count', async () => {
+        await mount({ requireTyped: { label: 'Type the name: Acme', expected: 'Acme' } });
+        const input = document.querySelector('.sa-dialog input');
+        const label = document.querySelector(`.sa-dialog label[for="${input?.id}"]`);
+        const hint = document.getElementById(input?.getAttribute('aria-describedby') ?? '');
+        expect(label?.textContent?.trim()).toMatch(/^Type the name: Acme/);
+        expect(hint?.textContent).toBe('Capitals count.');
+    });
+
+    test('resolving `null` says nothing was done: it stays open, with the name still typed', async () => {
+        const wrapper = await mount({
+            requireTyped: { label: 'Name', expected: 'Acme' },
+            confirm: () => Promise.resolve(null),
+        });
+        await typedField(wrapper).setValue('Acme');
+        await nextTick();
+        primaryButton().click();
+        await flushPromises();
+        expect(wrapper.emitted('confirmed')).toBeUndefined();
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+        expect(primaryButton().disabled).toBe(false);
+    });
+
+    test('a failure keeps it open, says why, and keeps the name typed', async () => {
+        const wrapper = await mount({
+            requireTyped: { label: 'Name', expected: 'Acme' },
+            confirm: () => Promise.reject(new AdminError({ status: 409, detail: 'In use.' })),
+        });
+        await typedField(wrapper).setValue('Acme');
+        await nextTick();
+        primaryButton().click();
+        await flushPromises();
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+        expect(document.querySelector('.sa-dialog__footer')?.textContent).toContain('In use.');
+        expect(primaryButton().disabled).toBe(false);
+    });
+
+    test('with nothing to confirm now the confirming button waits, and the way out stays', async () => {
+        const wrapper = await mount({ confirm: null });
+        const buttons = document.querySelectorAll<HTMLElement>('.sa-dialog__actions button');
+        expect([...buttons].map((button) => button.textContent)).toEqual(['Cancel', 'Confirm']);
+        expect(primaryButton().disabled).toBe(true);
+        await wrapper.setProps({ confirm: () => Promise.resolve() });
+        expect(primaryButton().disabled).toBe(false);
+        buttons[0]?.click();
+        expect(wrapper.emitted('update:modelValue')).toEqual([[false]]);
+    });
+
+    test('another name to type has to be typed; the same one stays typed', async () => {
+        const wrapper = await mount({ requireTyped: { label: 'Name', expected: 'Acme' } });
+        await typedField(wrapper).setValue('Acme');
+        await wrapper.setProps({ requireTyped: { label: 'Name', expected: 'Acme' } });
+        await nextTick();
+        expect(primaryButton().disabled).toBe(false);
+        await wrapper.setProps({ requireTyped: { label: 'Name', expected: 'Acme Ltd' } });
+        await nextTick();
+        expect(primaryButton().disabled).toBe(true);
+        expect(document.querySelector<HTMLInputElement>('.sa-dialog input')?.value).toBe('');
+    });
+
+    test('focus starts in the typed field only where nothing stands above it to be read first', async () => {
+        const focusOf = async (slots: Record<string, () => string>) => {
+            const wrapper = mountWithQuasar(AdminConfirmDialog, {
+                props: {
+                    modelValue: true,
+                    title: 'Delete tenant',
+                    confirm: () => Promise.resolve(),
+                    requireTyped: { label: 'Name', expected: 'Acme' },
+                },
+                slots,
+                attachTo: document.body,
+            });
+            mounted.push(wrapper);
+            await new Promise((resolve) => setTimeout(resolve, 350));
+            const inField = document.activeElement?.tagName === 'INPUT';
+            wrapper.unmount();
+            mounted.pop();
+            return inField;
+        };
+        expect(await focusOf({})).toBe(true);
+        expect(await focusOf({ default: () => 'What happens.' })).toBe(false);
     });
 });
 

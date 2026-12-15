@@ -752,7 +752,7 @@ describe('a deletion the operator resumed', () => {
         assert.equal(theRecord(world).halt, null);
     });
 
-    // @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+    // @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
     test('is read as under way and not as retried, and once it closed with the resumption on its record', async () => {
         const world = await aHaltedDeletion();
         const reader = aReaderOf(world);

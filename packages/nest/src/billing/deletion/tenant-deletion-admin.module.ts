@@ -171,7 +171,7 @@ function buildTenantDeletionAdminController(guards: Array<Type<CanActivate>>): T
 
 /**
  * The operator's view of a tenant's deletion, on the tenant's page and in its
- * subscriber's record (`SC-ADM-058`), and of what the subscriber keeps after
+ * subscriber's record (`SC-ADM-063`), and of what the subscriber keeps after
  * it, with the deletion the operator begins with their own hand (`SC-ADM-020`).
  * Mounted where the platform shows the administration's tenants and records the
  * ends of their subscriptions.

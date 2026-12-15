@@ -205,7 +205,7 @@ const NORTHWINDS_STATUS = {
     heldBy: [{ reason: 'installation-unmarked', expected: THIS_INSTALLATION }],
 };
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe("a tenant's deletion is served on its page and in its subscriber's record", () => {
     test('with the tenants and their billing, both routes answer and the manifest announces them', async () => {
         const platform = await aPlatform();
@@ -330,7 +330,7 @@ describe('what a subscriber still keeps is served beside its deletions', () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe("who reads a tenant's deletion and deletes one", () => {
     const deletionRoutes = controllersIn(everythingOn())
         .flatMap(handlersOf)
@@ -358,7 +358,7 @@ describe("who reads a tenant's deletion and deletes one", () => {
     });
 });
 
-// @requirement SC-ADM-058 — The operator sees where a tenant's deletion stands
+// @requirement SC-ADM-063 — The operator sees where a tenant's deletion stands and what they may do about it
 describe('mounted by hand', () => {
     const SERVICES = [
         AdminResourcesService,

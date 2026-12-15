@@ -1,5 +1,5 @@
 // The deletions of a subscriber's tenants, as the operator reads them in the
-// subscriber's record (`SC-ADM-058`) — also of a tenant the application no
+// subscriber's record (`SC-ADM-063`) — also of a tenant the application no
 // longer has (`SC-ADM-021`).
 //
 // Asked for only where the manifest announces it, as on the tenant's page. A

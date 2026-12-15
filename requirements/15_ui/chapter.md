@@ -1571,6 +1571,22 @@ _Tested by:_
         - opened on another invoice starts afresh
         - asks nothing while a line owed in part says no amount
         - sends the lines the operator named with the request it previews
+- `packages/ui-vue/tests/an-operator-deletes-a-tenant.test.js`
+    - what stands after the server refused a confirmation
+        - the preview it computed anew, where what was shown changed
+        - the refusal in place of what could be confirmed, where the tenant cannot be deleted any
+          more
+        - ${what} changes nothing of what is shown
+    - reading what the deletion would do
+        - opening asks for the preview of the tenant, and shows nothing until it is there
+        - says how it is meant: as offered until the preview answers, then as the preview says
+        - a preview that fails is an error, and asking again shows it
+        - a refused preview is shown as that, and where the deletion stands is read again
+        - asking again leaves no earlier answer on screen meanwhile
+        - opened a second time it is empty, and a late answer to the first opening does not count
+        - what the first opening showed is not there while the second asks
+    - deleting the tenant
+        - what changed since is shown in place of it, and the kind and the reason stay
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - names the invoice, and previews nothing before a reason is given
@@ -1582,6 +1598,12 @@ _Tested by:_
           invoices read again
         - goes back to what was entered, the preview discarded
         - refused because what it writes changed, shows the new preview to confirm again
+- `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
+    - confirming
+        - what changed since is shown in its place and said so; kind, reason and name stay
+    - opened again
+        - it is empty, and asks the server anew
+        - another tenant under the same page has the dialog of neither
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"
