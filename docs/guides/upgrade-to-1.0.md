@@ -7558,9 +7558,10 @@ stands when the contract is written (`SC-CANC-018`): it reads the end under the 
 subscription that a booking and a change of plan take, and ends the contract in force then on the
 same transaction. A cancellation, an end at once and the end of a trial write the end into the
 subscription row, which waits for that lock, so whichever end is written last is the one the
-contract takes. An end your application writes into the subscription itself, and the contract it
-ends there with `terminate`, stand as written: a later call of the platform ends the contract where
-the subscription now ends.
+contract takes. The platform only ever brings a contract's end forward: a contract that already ends
+on or before the end it reads is left as it is. An end your application moves later is written into
+the contract with `terminate`, as a route that moves the subscription's end later does; a later call
+of the platform reads that end and leaves the contract there.
 
 | before                                                        | after                                                                                                                                 |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |

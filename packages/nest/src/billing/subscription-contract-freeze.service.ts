@@ -250,7 +250,9 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * a cancellation forward while the cancellation's call was on its way, or
      * an application's route that moved the end later and ended the contract
      * there itself. A subscription that records no end, or none any more,
-     * ends no contract.
+     * ends no contract. It never moves a contract's end later: one that
+     * already ends on or before the end read is not in force then, and is
+     * left as it is.
      */
     async endOnCancellation(tenantId: string): Promise<void> {
         await this.lock.writeAsItStands(tenantId, async (subscription, tx) => {

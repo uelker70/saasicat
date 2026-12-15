@@ -141,9 +141,12 @@ export interface ContractFreezePort {
      * freeze ends the contract at the end the subscription has when the
      * contract is written, read under the lock on it, which is `effectiveAt`
      * unless another end was written since — an end at once bringing it
-     * forward, or the application's own route moving it — and then that one:
-     * the contract ends where the subscription does, whichever end was
-     * written last.
+     * forward — and then that one: the contract ends where the subscription
+     * does, whichever end was written last.
+     *
+     * It only ever brings a contract's end forward. A contract that already
+     * ends on or before the end read is left as it is, so an end moved later
+     * is written into the contract with `terminate`, by whoever moves it.
      *
      * Same mechanic as the supersession above and deliberately not the same
      * call: there is nothing to succeed it with.
