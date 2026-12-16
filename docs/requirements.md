@@ -14163,6 +14163,8 @@ _Tested by:_
           return: both in one run
         - cancelled only after the return, to 29 and then to nothing: the days went back on the
           25th, each cancellation takes back what it leaves uncovered
+        - credited ${when}, owed at 29: what goes back at once is ${atOnce}, and the 25th takes back
+          what only a credit made before that record held
 - `packages/nest/tests/an-invoice-is-cancelled.test.js`
     - an invoice cancelled by the operator
         - is written as its preview showed it, and the preview writes nothing
@@ -17891,6 +17893,8 @@ _Tested by:_
           return: both in one run
         - cancelled only after the return, to 29 and then to nothing: the days went back on the
           25th, each cancellation takes back what it leaves uncovered
+        - credited ${when}, owed at 29: what goes back at once is ${atOnce}, and the 25th takes back
+          what only a credit made before that record held
     - a reduction lifted from its own first day, April’s invoice cancelled before
         - charged with April for 21 days, owed at 29, lifted from the 10th: what 29 no longer covers
           and the days it kept both go back on the 10th, each an entry of its own

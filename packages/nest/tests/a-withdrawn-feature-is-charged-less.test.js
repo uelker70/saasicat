@@ -1121,28 +1121,34 @@ describe('a reduction whose feature returns on 25 April, April’s invoice cance
             entry.amountNet,
         ]);
 
-    /** Credited on the 10th for the 15 days, the return recorded on 5 April. */
-    async function creditedKnowingTheReturn() {
+    /**
+     * Credited from the 10th for the 15 days by the run at `creditedAt`, the
+     * return recorded on `recordedOn` before it.
+     */
+    async function creditedKnowingTheReturn({
+        recordedOn = '2026-04-05',
+        creditedAt = utc('2026-04-10'),
+    } = {}) {
         const { account, tell } = await anApril({
             by: 49,
             from: utc('2026-04-10'),
             toldLater: true,
-            returns: [RETURN, '2026-04-05'],
+            returns: [RETURN, recordedOn],
         });
         tell();
-        await account.charge(utc('2026-04-10'));
+        await account.charge(creditedAt);
         return account;
     }
 
-    /** Credited on the 10th for the 21 days, the return recorded on the 11th. */
-    async function creditedBeforeTheReturn() {
+    /** Credited from the 10th for the 21 days by the run at `creditedAt`, the return recorded on the 11th. */
+    async function creditedBeforeTheReturn(creditedAt = utc('2026-04-10')) {
         const { account, tell, withdrawn } = await anApril({
             by: 49,
             from: utc('2026-04-10'),
             toldLater: true,
         });
         tell();
-        await account.charge(utc('2026-04-10'));
+        await account.charge(creditedAt);
         lift(withdrawn, RETURN, '2026-04-11');
         return account;
     }
@@ -1237,6 +1243,48 @@ describe('a reduction whose feature returns on 25 April, April’s invoice cance
         ]);
         assert.equal(aprilAsks(account), 0);
     });
+
+    // Every credit here is booked from the 10th; what tells them apart is
+    // whether the run that wrote it already knew of the return.
+    for (const [when, credited, atOnce, onTheReturn] of [
+        [
+            'a moment before the return was recorded',
+            () => creditedBeforeTheReturn(at('2026-04-10T23:59:59.999Z')),
+            14,
+            [[RETURN, 'reductionTakenBack', 5.8]],
+        ],
+        [
+            'in the run at the moment the return was recorded',
+            () =>
+                creditedKnowingTheReturn({
+                    recordedOn: '2026-04-11',
+                    creditedAt: utc('2026-04-11'),
+                }),
+            10,
+            [],
+        ],
+        [
+            'only the day after the return was recorded',
+            () =>
+                creditedKnowingTheReturn({
+                    recordedOn: '2026-04-11',
+                    creditedAt: utc('2026-04-12'),
+                }),
+            10,
+            [],
+        ],
+    ]) {
+        test(`credited ${when}, owed at 29: what goes back at once is ${atOnce}, and the 25th takes back what only a credit made before that record held`, async () => {
+            const account = await credited();
+            await aprilCancelledTo(account, 29);
+
+            assert.deepEqual(await movesOn(account, '2026-04-14'), [
+                ['2026-04-10', 'reductionTakenBack', atOnce],
+            ]);
+            assert.deepEqual(await movesOn(account, RETURN), onTheReturn);
+            assert.equal(aprilAsks(account), 14.5);
+        });
+    }
 });
 
 // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it

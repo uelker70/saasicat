@@ -20,12 +20,12 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { invoiceGroupsOf } from '@saasicat/core';
-import { SubscriberChargeService } from '../dist/billing/index.js';
 import { aTenant, CHANGE, NOVEMBER } from './helpers/a-tenant-changing-its-plan.js';
 import {
     aJournal,
     anAccount,
     cancelledOwing,
+    ChargesWrittenAtTheirRun,
     discountLine,
     invoiceAt,
     line,
@@ -93,7 +93,7 @@ async function aChargedTenant({
     // What the subscription was told, and the feature withdrawals on record.
     const told = [];
     const withdrawals = [];
-    const journal = new SubscriberChargeService(
+    const journal = new ChargesWrittenAtTheirRun(
         ledger,
         tenant.contracts,
         { findByTenantId: async () => ({ id: 'subscriber-t1' }) },
