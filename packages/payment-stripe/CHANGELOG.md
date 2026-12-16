@@ -1,5 +1,15 @@
 # @saasicat/payment-stripe
 
+## 1.0.0-rc.37
+
+### Patch Changes
+
+- Updated dependencies [5b8cdf3]
+- Updated dependencies [b763467]
+- Updated dependencies [fd66f77]
+- Updated dependencies [24116ef]
+    - @saasicat/core@1.0.0-rc.37
+
 ## 1.0.0-rc.36
 
 ### Patch Changes
