@@ -10,7 +10,13 @@ import { bundleFirstPeriodStart } from '../bundle-period.js';
 import { coveredAddOnOf } from '../covered-add-on-lines.js';
 import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
 import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js';
-import { addOnHoldOf, isWholePlanPeriod, lineById, type AccountEntry } from './charge-entries.js';
+import {
+    addOnHoldOf,
+    isMoveOf,
+    isWholePlanPeriod,
+    lineById,
+    type AccountEntry,
+} from './charge-entries.js';
 
 const DAY_MS = 86_400_000;
 
@@ -203,7 +209,7 @@ function discountLineOf(entry: Entry, input: ChargeDerivationInput): ContractLin
     const line = lineById(input.contracts, entry.contractLineItemId);
     if (!line || !coveredAddOnOf(line)) return line;
     for (const contract of input.contracts) {
-        const named = contract.lineItems.find((item) => item.sourceKey === entry.sourceRef);
+        const named = contract.lineItems.find((item) => isMoveOf(entry.sourceRef, item.sourceKey));
         if (named) return named;
     }
     return null;

@@ -4314,9 +4314,12 @@ feature; where the date falls inside a period already charged, the rest of that 
 A reduction stays with the line it reached — across a move to another version of the same plan or
 add-on that still grants the feature, not past a change of plan or rhythm the subscriber makes.
 Where the days without it turn out fewer, the journal takes the difference back under the origin
-`reductionTakenBack` (`SC-PRIC-074`). Ending at once credits the unused rest of what was charged
-(`SC-PRIC-075`); the credit is written to the subscriber's account, and paying it out is yours —
-SaaSiCat starts no refund.
+`reductionTakenBack` (`SC-PRIC-074`); where a cancellation leaves the period costing less than the
+reduction holds, the next run takes back the rest (`SC-PRIC-118`). A reduction that moves more than
+once from the same day writes each further move under its key followed by `#` and a number
+(`<key>#1` and on), so a reader of the journal's `sourceRef` matches that prefix. Ending at once
+credits the unused rest of what was charged (`SC-PRIC-075`); the credit is written to the
+subscriber's account, and paying it out is yours — SaaSiCat starts no refund.
 
 **What the tenant sees.** `TenantPlanSection` shows each withdrawal beside the plan: why, from when,
 what each line is reduced by, and — for the tenant's administrators — "End subscription now" and,

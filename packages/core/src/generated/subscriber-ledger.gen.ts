@@ -53,7 +53,7 @@ export interface SubscriberCharge {
     origin: SubscriberChargeOrigin;
     source: SubscriberChargeSource;
     /**
-     * Which thing of its source the charge is for, stable across contracts: the subscription id for the plan, the booking id for an add-on, the discount's key for a discount — and for a correction, the invoice it was corrected on and the charge it corrects, `<invoiceId>/<chargeId>`, so that each correction is an entry of its own. Part of the natural key (subscriptionId, source, sourceRef, periodStart, origin), which is unique — a charge derived twice is written once.
+     * Which thing of its source the charge is for, stable across contracts: the subscription id for the plan, the booking id for an add-on, the discount's key for a discount, and `<key>#<n>` for the n-th further move of a withdrawal's reduction from the same moment and of the same origin, where what its period costs changed more than once — and for a correction, the invoice it was corrected on and the charge it corrects, `<invoiceId>/<chargeId>`, so that each correction is an entry of its own. Part of the natural key (subscriptionId, source, sourceRef, periodStart, origin), which is unique — a charge derived twice is written once.
      */
     sourceRef: string;
     /**

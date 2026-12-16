@@ -61,9 +61,26 @@ left it, and holds it to what the period still costs:
 - A reduction credited on an invoice of its own is not on the invoice the
   cancellation corrects, so it stayed standing: April at 49, reduced by 10 from
   the 16th and credited 5, then cancelled in full, kept a credit of 5. The next
-  run now takes it back.
+  run now takes it back, and does so each time the period comes to cost less:
+  the same April cancelled to 8 and its replacement cancelled to nothing gave
+  back 1 of the 5 and kept a credit of 4; it now gives back the 4 as well.
+- The same holds where the feature's return was already announced: April at
+  49, reduced in full from the 10th with the return set for the 25th, credited
+  24.50 and then cancelled in full, kept the credit until the 25th and took it
+  back then as though the feature had returned. The next run now takes it back
+  at once. Credited 34.30 for all 21 days before the return was announced, it
+  keeps the days from the 25th until that day, as far as the period still
+  covers them: cancelled to 29, it gives back 14 at once and 5.80 on the 25th.
 - A reduction no longer grows after a cancellation that took back another
-  discount on the same invoice, and no period is taken below nothing.
+  discount on the same invoice, and no period is taken below nothing. It grows
+  again each time the period comes to cost more: a reduction of 60 on April at
+  49, upgraded on the 11th to 59 and on the 21st to 69, grew with the first
+  upgrade only and asked 3.33; it now asks nothing.
+
+A reduction that moves more than once from the same day writes each further
+move under its key followed by `#` and a number, `<key>#1` and on, so that each
+move is an entry of its own. Code of your own that reads the journal's discount
+entries by `sourceRef` reads these with the reduction.
 
 A return after an end at once no longer gives the reduction back the days whose
 rest the end credited: October at 49 reduced in full, ended at once on 12

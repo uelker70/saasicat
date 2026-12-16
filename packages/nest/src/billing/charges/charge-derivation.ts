@@ -122,6 +122,11 @@ export interface WithdrawalDays {
     featureKey: string;
     effectiveFrom: Date;
     liftedFrom: Date | null;
+    /**
+     * When the lift was recorded: what the account granted before then was
+     * granted not knowing the feature would return.
+     */
+    liftedAt: Date | null;
 }
 
 /** A plan version a retirement moves the subscription off, from the date it was told. */

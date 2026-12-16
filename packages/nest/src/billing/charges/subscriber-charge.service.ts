@@ -299,11 +299,12 @@ export class SubscriberChargeService {
         if (reachedBy.size === 0 || !this.featureWithdrawals) return {};
         const withdrawals = (await this.featureWithdrawals.list())
             .filter((withdrawal) => reachedBy.has(withdrawal.id))
-            .map(({ id, featureKey, effectiveFrom, liftedFrom }) => ({
+            .map(({ id, featureKey, effectiveFrom, liftedFrom, liftedAt }) => ({
                 id,
                 featureKey,
                 effectiveFrom,
                 liftedFrom,
+                liftedAt,
             }));
         const endedAtOnce = told
             .filter((record) => record.kind === 'ended-at-once')

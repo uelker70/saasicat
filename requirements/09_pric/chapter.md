@@ -732,6 +732,9 @@ _Tested by:_
     - a charge is written once
         - a second call writes nothing, and says so
         - calls at the same moment write it once between them
+- `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
+    - a reduction credited on an invoice of its own, the period’s invoice cancelled more than once
+        - two runs at once after the second cancellation write its move once
 
 <!-- END proof -->
 
@@ -1555,6 +1558,25 @@ _Tested by:_
         - owed at 8: the days cost 4 of it, and the next run takes back 1
         - ended at once on the 20th, then owed at nothing: what is left of the reduction goes back
           too
+    - a reduction credited on an invoice of its own, the period’s invoice cancelled more than once
+        - owed at 8, then its replacement owed at nothing: 1 goes back, then the 4 left, each an
+          entry of its own
+        - owed at 29, at 8, at 3 and at nothing in turn: each run takes back what the cancellation
+          before it left uncovered
+        - two runs at once after the second cancellation write its move once
+    - a reduction whose feature returns on 25 April, April’s invoice cancelled before that day
+        - credited knowing the return, owed at nothing: the 24.50 go back at once, and nothing on
+          the 25th
+        - credited knowing the return, owed at 29: the 10 its 15 days no longer cost go back at once
+        - charged with April knowing the return on the 21st, owed at 29: what its 20 days no longer
+          cost goes back at once
+        - credited before the return was recorded, owed at 29: what even its 21 days no longer cost
+          goes back at once, the rest on the 25th
+        - credited before the return was recorded, owed at nothing: all of it goes back at once
+        - credited before the return was recorded, owed at 29, and brought up to date only after the
+          return: both in one run
+        - cancelled only after the return, to 29 and then to nothing: the days went back on the
+          25th, each cancellation takes back what it leaves uncovered
 - `packages/nest/tests/an-invoice-is-cancelled.test.js`
     - an invoice cancelled by the operator
         - is written as its preview showed it, and the preview writes nothing
@@ -5241,6 +5263,11 @@ _Tested by:_
         - owed at 29 first, then reduced from the 10th and credited by no run: the six days at 29,
           8.70 asked
         - owed at nothing first, then reduced from the 10th: nothing is credited
+    - a reduction held to what its period costs grows each time the period comes to cost more
+        - 60 a month named on April at 49, upgraded on the 11th to 59 and on the 21st to 69: it
+          grows to each, and April asks nothing
+        - credited 24.50 from the 16th, cut to 4 by a cancellation to 8, then upgraded to 99 on the
+          20th: it grows back with what April costs
 
 <!-- END proof -->
 
@@ -5265,6 +5292,22 @@ _Tested by:_
     - a reduction on an invoice cancelled in part, the feature back on the 16th
         - reduced by 10, owed at 29: half of the 10 is taken back, 24 in all
         - reduced by 49, owed at 29: the 15 days without it keep 14.50, at what they cost
+    - a reduction whose feature returns on 25 April, April’s invoice cancelled before that day
+        - credited knowing the return, owed at nothing: the 24.50 go back at once, and nothing on
+          the 25th
+        - credited knowing the return, owed at 29: the 10 its 15 days no longer cost go back at once
+        - charged with April knowing the return on the 21st, owed at 29: what its 20 days no longer
+          cost goes back at once
+        - credited before the return was recorded, owed at 29: what even its 21 days no longer cost
+          goes back at once, the rest on the 25th
+        - credited before the return was recorded, owed at nothing: all of it goes back at once
+        - credited before the return was recorded, owed at 29, and brought up to date only after the
+          return: both in one run
+        - cancelled only after the return, to 29 and then to nothing: the days went back on the
+          25th, each cancellation takes back what it leaves uncovered
+    - a reduction lifted from its own first day, April’s invoice cancelled before
+        - charged with April for 21 days, owed at 29, lifted from the 10th: what 29 no longer covers
+          and the days it kept both go back on the 10th, each an entry of its own
 
 <!-- END proof -->
 

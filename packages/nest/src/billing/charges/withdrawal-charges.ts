@@ -10,14 +10,19 @@
 // withdrawal takes effect is credited from its date (`credit`). Where the days
 // shrink — the feature came back, or the line ended at once, or a change
 // opened a plan period of its own inside the period — what was reduced for the
-// days after is taken back (`reductionTakenBack`). A reduction never takes a
-// period below nothing: it is held to what the period still costs after its
-// other discounts and after what cancellations took back of them, and what it
-// holds is read as owed too. A cancellation leaves a reduction on its invoice
-// at its amount and lowers it only to what is left there (`lineCorrectionsOf`);
-// one that leaves the period costing less than a reduction holds — on another
-// invoice, or for fewer days than the period — has the rest taken back by the
-// next run.
+// days after is taken back from the moment they end (`reductionTakenBack`). A
+// reduction never takes a period below nothing: it is held to what the period
+// still costs after its other discounts and after what cancellations took back
+// of them, and what it holds is read as owed too. A cancellation leaves a
+// reduction on its invoice at its amount and lowers it only to what is left
+// there (`lineCorrectionsOf`); where the period comes to cost less than a
+// reduction holds — on another invoice, or for fewer days than the period —
+// the next run takes the rest back from the reduction's first day, and where
+// it comes to cost more, the reduction grows from that day. Those two move as
+// often as the period's cost does, each move an entry of its own
+// (`moveRefOf`). Until its days end, a reduction keeps what it was granted for
+// the days after their end where it was granted them before that end was
+// known; what it holds beyond even that goes back at once.
 //
 // What ends with its unused rest credited — at once, or because something now
 // holds a booking whole — is credited by `unused-rest-credits.ts`, and the
@@ -54,7 +59,9 @@ import type { ChargeDerivationInput } from './charge-derivation.js';
 import {
     chargeOf,
     entryKeyOf,
+    isMoveOf,
     lineById,
+    moveRefOf,
     sameInstant,
     type AccountEntry,
 } from './charge-entries.js';
@@ -142,46 +149,84 @@ function reductionMoves(
     const reducedSoFar = new Map<string, number>();
     const held = new Map<string, number>();
     const moves = slices.map((slice) => {
-        const { reduction, period, days, periodKey } = slice;
+        const { period, periodKey } = slice;
         const netCents = netOfOthers(period, entries, input);
-        const targetCents = -Math.min(
-            cents(prorate(reduction.mark.amountNet, days, period.cycleDays)),
-            // No more than the days without the feature cost …
-            cents(prorate(netCents / CENTS, days, Math.max(1, periodDays(period)))),
-            // … and, with the other withdrawals of the line, no more than the period.
-            Math.max(0, netCents - (reducedSoFar.get(periodKey) ?? 0)),
-        );
+        // With the other withdrawals of the line, no more than the period.
+        const room = Math.max(0, netCents - (reducedSoFar.get(periodKey) ?? 0));
+        const targetCents = reductionFor(slice, slice.days, netCents, room);
+        const keptCents = keepsTheDaysPastItsEnd(slice, entries)
+            ? reductionFor(slice, remainingDays(slice.from, period), netCents, room)
+            : targetCents;
         reducedSoFar.set(periodKey, (reducedSoFar.get(periodKey) ?? 0) - targetCents);
-        const writtenCents = asOwed(writtenFor(slice, entries), entries);
-        held.set(periodKey, (held.get(periodKey) ?? 0) - writtenCents);
-        return { slice, netCents, difference: targetCents - writtenCents };
+        const heldCents = asOwed(writtenFor(slice, entries), entries);
+        held.set(periodKey, (held.get(periodKey) ?? 0) - heldCents);
+        return { slice, netCents, heldCents, targetCents, keptCents };
     });
-    const move = (slice: ReductionSlice, difference: number) => {
-        const entry = reductionEntry(
+    const move = (slice: ReductionSlice, difference: number, entryFor: MoveOf) => {
+        const entry = entryFor({
             input,
             slice,
             difference,
-            entries,
-            endsOf.get(slice.periodKey) ?? [],
-        );
+            // A reduction lifted from its own first day gives back both parts
+            // from that moment, in one run.
+            entries: [...entries, ...charges],
+            endsInPeriod: endsOf.get(slice.periodKey) ?? [],
+        });
         if (!entry) return;
         charges.push(entry);
         held.set(slice.periodKey, (held.get(slice.periodKey) ?? 0) - difference);
     };
-    // What a reduction gives back is written first. A reduction grows only
-    // into what the period still has room for once it is: one lifted from a
-    // date ahead keeps its days until that date, and another reduction of the
-    // period takes them when they are free, not before.
-    for (const { slice, difference } of moves) {
-        if (difference > 0) move(slice, difference);
+    // What a reduction gives back is written first: what even the days it
+    // keeps until their end no longer cover at once, the rest once those days
+    // have ended. A reduction grows only into what the period still has room
+    // for once it is: one lifted from a date ahead keeps its days until that
+    // date, and another reduction of the period takes them when they are free,
+    // not before.
+    for (const { slice, heldCents, targetCents, keptCents } of moves) {
+        if (heldCents < keptCents) move(slice, keptCents - heldCents, takenBackAsCostLess);
+        const daysEnded = targetCents - Math.max(heldCents, keptCents);
+        if (daysEnded > 0) move(slice, daysEnded, takenBackAsDaysEnd);
     }
-    for (const { slice, netCents, difference } of moves) {
+    for (const { slice, netCents, heldCents, targetCents } of moves) {
+        const difference = targetCents - heldCents;
         if (difference >= 0) continue;
         const room = Math.max(0, netCents - (held.get(slice.periodKey) ?? 0));
         const growth = Math.max(difference, -room);
-        if (growth < 0) move(slice, growth);
+        if (growth < 0) move(slice, growth, credited);
     }
     return charges;
+}
+
+/**
+ * What a reduction takes off `days` of its period, in cents and negative: the
+ * amount named for them, no more than they cost, and no more than `room`.
+ */
+function reductionFor(slice: ReductionSlice, days: number, netCents: number, room: number): number {
+    const { reduction, period } = slice;
+    return -Math.min(
+        cents(prorate(reduction.mark.amountNet, days, period.cycleDays)),
+        cents(prorate(netCents / CENTS, days, Math.max(1, periodDays(period)))),
+        room,
+    );
+}
+
+/**
+ * Whether a reduction keeps, until its days end, what it was granted for the
+ * days after their end: it was charged or credited for a moment before that
+ * end was known, and nothing has taken those days back yet. An entry is
+ * derived no earlier than the moment it is booked for, so one booked once the
+ * end was known was granted knowing it and holds none of those days: what the
+ * reduction holds beyond its days is then what the period no longer covers.
+ */
+function keepsTheDaysPastItsEnd(slice: ReductionSlice, entries: readonly Entry[]): boolean {
+    const { to, period, endKnownAt } = slice;
+    if (to >= period.end) return false;
+    const written = writtenFor(slice, entries);
+    const takenBack = (entry: Entry) => entry.origin === 'reductionTakenBack';
+    if (written.some((entry) => takenBack(entry) && sameInstant(entry.periodStart, to))) {
+        return false;
+    }
+    return written.some((entry) => !takenBack(entry) && entry.bookedAt < endKnownAt);
 }
 
 /** One reduction over one period of its line: from when to when the feature is missing. */
@@ -194,6 +239,8 @@ interface ReductionSlice {
     readonly periodKey: string;
     /** How the line ended where it did, cutting the days short; null where it runs on. */
     readonly ending: EndedAt | null;
+    /** Since when the end of the days at `to` is known. */
+    readonly endKnownAt: Date;
 }
 
 /** Each reduction over each period of the line it reduces, in the order they are capped. */
@@ -228,7 +275,12 @@ function reductionSlices(
             const to = until && until < period.end ? until : period.end;
             const days = to > from ? remainingDays(from, period) - remainingDays(to, period) : 0;
             const periodKey = `${reduction.mark.subscriptionBundleId ?? 'plan'}@${period.start.getTime()}`;
-            slices.push({ reduction, period, from, to, days, periodKey, ending });
+            // A return is known from when its lift was recorded, any other end
+            // from when it came.
+            const endKnownAt = sameInstant(to, withdrawal.liftedFrom)
+                ? (withdrawal.liftedAt ?? to)
+                : to;
+            slices.push({ reduction, period, from, to, days, periodKey, ending, endKnownAt });
         }
     }
     return slices;
@@ -239,73 +291,106 @@ function writtenFor(slice: ReductionSlice, entries: readonly Entry[]): Entry[] {
     return entries.filter(
         (entry) =>
             entry.source === 'discount' &&
-            entry.sourceRef === slice.reduction.line.sourceKey &&
+            isMoveOf(entry.sourceRef, slice.reduction.line.sourceKey) &&
             belongsTo(entry, slice.period),
     );
 }
 
+/** What an entry that moves a period's reduction by `difference` cents is made of. */
+interface Move {
+    readonly input: ChargeDerivationInput;
+    readonly slice: ReductionSlice;
+    readonly difference: number;
+    /** What the account holds, what is due in this derivation, and the moves before this one. */
+    readonly entries: readonly Entry[];
+    /** The moments another reduction of the period stops. */
+    readonly endsInPeriod: readonly Date[];
+}
+
+/** The entry for a move, or null where it is not due yet. */
+type MoveOf = (move: Move) => NewSubscriberCharge | null;
+
 /**
- * The entry that moves a period's reduction by `difference` cents, or null
- * where it is not due yet: charged with the period where the period is charged
- * now, credited from the withdrawal's date where the period was charged
- * before, taken back from the moment the days without the feature end. A
- * credit that grows after its first is booked from the latest moment another
- * reduction of the period stopped by now: the account keeps one entry per
- * moment, and the first credit already holds the withdrawal's date. Taken
- * back where the line ended, it is written under the line that end is credited
- * under, so that it stands beside the credit it belongs with; taken back
- * because the period came to cost less, from the reduction's first day.
+ * A reduction that grows: charged with the period where the period is charged
+ * now, else credited from the withdrawal's date. A credit after its first is
+ * booked from the latest moment another reduction of the period stopped by
+ * now, whose days it takes, or else from the withdrawal's date again.
  */
-function reductionEntry(
-    input: ChargeDerivationInput,
-    slice: ReductionSlice,
-    difference: number,
-    entries: readonly Entry[],
-    endsInPeriod: readonly Date[],
-): NewSubscriberCharge | null {
-    const { reduction, period, from, to, ending } = slice;
+function credited(move: Move): NewSubscriberCharge | null {
+    const { input, slice, entries, endsInPeriod } = move;
+    const { period, from } = slice;
+    if (period.due) return entryOf(move, period.charge.origin, period.start);
+    if (from > input.now) return null;
+    const creditedAt = (at: Date) =>
+        writtenFor(slice, entries).some(
+            (entry) => entry.origin === 'credit' && sameInstant(entry.periodStart, at),
+        );
+    if (!creditedAt(from)) return entryOf(move, 'credit', from);
+    const freed = endsInPeriod
+        .filter((end) => end > from && end <= input.now && !creditedAt(end))
+        .sort((a, b) => b.getTime() - a.getTime())[0];
+    return entryOf(move, 'credit', freed ?? from);
+}
+
+/**
+ * What the period no longer covers of a reduction, taken back from its first
+ * day as soon as that is known.
+ */
+function takenBackAsCostLess(move: Move): NewSubscriberCharge | null {
+    const { input, slice } = move;
+    return slice.from <= input.now ? entryOf(move, 'reductionTakenBack', slice.from) : null;
+}
+
+/**
+ * What a reduction kept for the days after its days end, taken back from that
+ * moment once it has come. Where the line ended, it is written under the line
+ * that end is credited under, so that it stands beside the credit it belongs
+ * with.
+ */
+function takenBackAsDaysEnd(move: Move): NewSubscriberCharge | null {
+    const { input, slice } = move;
+    const { reduction, to, ending } = slice;
+    if (to > input.now) return null;
     const endedHere =
         ending && sameInstant(to, ending.at)
             ? creditedUnderOf(input, ending, reduction.line.currency)
             : null;
-    const charge = (
-        origin: NewSubscriberCharge['origin'],
-        start: Date,
-        under: CreditedUnder = reduction,
-    ) =>
-        chargeOf(input, under.contract, under.line, {
-            origin,
-            source: 'discount',
-            sourceRef: reduction.line.sourceKey,
-            period: { start, end: period.end },
-            amountNet: difference / CENTS,
-            bookedAt: start,
-        });
-    if (difference < 0) {
-        if (period.due) return charge(period.charge.origin, period.start);
-        if (from > input.now) return null;
-        const creditedAt = (at: Date) =>
-            writtenFor(slice, entries).some(
-                (entry) => entry.origin === 'credit' && sameInstant(entry.periodStart, at),
-            );
-        if (!creditedAt(from)) return charge('credit', from);
-        const freed = endsInPeriod
-            .filter((end) => end > from && end <= input.now && !creditedAt(end))
-            .sort((a, b) => b.getTime() - a.getTime())[0];
-        return charge('credit', freed ?? from);
-    }
-    const takenBackAt = (at: Date) =>
-        writtenFor(slice, entries).some(
-            (entry) => entry.origin === 'reductionTakenBack' && sameInstant(entry.periodStart, at),
-        );
-    if (to < period.end && !takenBackAt(to)) {
-        return to <= input.now ? charge('reductionTakenBack', to, endedHere ?? reduction) : null;
-    }
-    // Its days did not shrink, or what they gave back is written: the period
-    // came to cost less than the reduction holds, and the rest is taken back as
-    // soon as that is known, from its first day. The account keeps one entry
-    // per moment, so a further time is one this period has no moment left for.
-    return from <= input.now && !takenBackAt(from) ? charge('reductionTakenBack', from) : null;
+    return entryOf(move, 'reductionTakenBack', to, endedHere ?? reduction);
+}
+
+/**
+ * The entry that moves a reduction from `start`, under the next number its
+ * moves of `origin` from there leave free (`moveRefOf`).
+ */
+function entryOf(
+    move: Move,
+    origin: NewSubscriberCharge['origin'],
+    start: Date,
+    under: CreditedUnder = move.slice.reduction,
+): NewSubscriberCharge {
+    const { input, slice, difference, entries } = move;
+    const key = slice.reduction.line.sourceKey;
+    const taken = new Set(
+        entries
+            .filter(
+                (entry) =>
+                    entry.source === 'discount' &&
+                    entry.origin === origin &&
+                    sameInstant(entry.periodStart, start) &&
+                    isMoveOf(entry.sourceRef, key),
+            )
+            .map((entry) => entry.sourceRef),
+    );
+    let n = 0;
+    while (taken.has(moveRefOf(key, n))) n += 1;
+    return chargeOf(input, under.contract, under.line, {
+        origin,
+        source: 'discount',
+        sourceRef: moveRefOf(key, n),
+        period: { start, end: slice.period.end },
+        amountNet: difference / CENTS,
+        bookedAt: start,
+    });
 }
 
 /** Where the account credited the unused rest of `period`, or null where it credited none. */
