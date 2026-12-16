@@ -1,5 +1,214 @@
 # @saasicat/types
 
+## 1.0.0-rc.37
+
+### Minor Changes
+
+- b763467: A contract ends where its subscription ends, whichever end is written last
+
+    A tenant cancelled for the end of the month while the operator ended the same
+    subscription at once. Where the cancellation ended the contract after the end
+    at once had, it put the contract's end back: the subscription ended today, its
+    contract at the end of the month. An end the application moved later
+    was pulled back the same way.
+
+    The platform now ends a contract where the subscription ends as it stands when
+    the contract is written (`SC-CANC-018`). It reads the end under the lock on the
+    subscription that a booking and a change of plan take, and ends the contract
+    in force then on the same transaction. A cancellation, an end at once and the
+    end of a trial each write their end into the subscription first, and that
+    write waits for the lock, so the contract takes whichever end is written last.
+
+    - `SubscriptionContractRepository.terminate` takes an optional `tx` as its last
+      argument. A store of your own runs the write on it; both shipped adapters do,
+      and the persistence contract checks it.
+    - `ContractFreezePort.endOnCancellation` reads the end from the subscription.
+      Where you call it yourself, write the end into the subscription first.
+    - `new SubscriptionContractFreezeService(…)` takes a `BookingLock` as its last
+      argument, which Nest injects.
+    - `terminate` still moves an end earlier or later, so a route of your own that
+      moves the end later keeps doing so.
+
+    The upgrade guide says what to do, in "A contract ends where its subscription
+    ends, whichever end is written last".
+
+- 24116ef: A pilot and a suspended tenant are no longer deleted on their deletion day, and
+  the operator deletes a tenant by hand
+
+    **Your tenants:** the platform now holds the deletion of a tenant whose
+    subscription is a pilot, or may be one because the `SubscriptionUsagePort` does
+    not answer for it, and of one the operator suspended, on the day and after it,
+    for as long as that lasts (`SC-PRIV-030`). It begins nothing, says so in the
+    server log once a day, reminds the tenant of nothing and tells it no day
+    (`SC-CANC-037`, `SC-CANC-038`); a held pilot can still come back after the day
+    (`SC-CANC-039`). Once the hold falls away after the day, the next run deletes
+    the tenant without another reminder. A suspension your application keeps
+    itself holds nothing: only the platform's suspension does. On the first run
+    after the upgrade, every pilot and suspended tenant past its day stays; decide
+    for each whether it goes.
+
+    **New:** the operator deletes a tenant whose subscription ended before its day
+    for a legal reason, or after it where only the platform holds it, from the
+    tenant's page or with `tenants delete-now` — the name typed, a kind and a
+    reason, the second factor (`SC-ADM-019`, `SC-ADM-061`). With
+    `tenants resume-deletion` a deletion goes on that a run halted over a lost
+    commercial record, any loss accepted in writing (`SC-PRIV-031`). The
+    subscriber's record names who moved a deletion off its day and why
+    (`SC-PRIV-029`, `SC-ADM-063`). The users page keeps the confirming button of a
+    password reset or a deactivation disabled until a reason is written; a confirm
+    port of your own reads that from `UiConfirmPrompt.required`, `isWrittenAnswer()`
+    is the rule, and a blank reason it lets through is refused with a notice
+    (`SC-ADM-020`).
+
+    **What you do** (each step, with its file and reason, in the upgrade guide's
+    section "A pilot and a suspended tenant are not deleted on their day"): run
+    `1.0-the-deletion-record-says-what-moved-its-day.postgres.sql` and adopt
+    fragments 29 and 33; give ports of your own
+    `SubscriptionEndPort.recordDeletionHeld`, `TenantDeletionRecordPort.resume` and
+    `SubscriptionUsagePort.listByIds`, which the start now requires; register the
+    two commands; complete exhaustive `switch`es over the new halts and refusal;
+    pass `transactionRunner` to a hand-wired `TenantAccessModule`.
+
+    **Breaking:** `returnDeletionLiftedUndated` is gone from `TenantPlanSectionI18n`
+    (`@saasicat/ui-vue-tenant`). `AdminConfirmDialog` (`@saasicat/ui-vue`) compares
+    the typed name as the server does, passes it to `confirm`, stays open where
+    `confirm` resolves `null` and disables confirming for `confirm: null`. A
+    platform command refused with a code and the status `503` exits with 4 instead
+    of being thrown on. `user reset-password`, `user deactivate` and
+    `user reassign-admin` refuse a `--reason` of nothing but blanks as they refuse
+    none (`SC-ADM-020`).
+
+### Patch Changes
+
+- 5b8cdf3: A tenant whose add-on holds its usage can move to another plan
+
+    The preview of a plan change held today's usage against the limits of the target
+    plan alone and forgot the add-ons that run on beside it. A tenant on a plan with
+    25 GB who had booked 250 GB more and used 100 GB was told to delete files before
+    it could take a larger plan with 25 GB, and the change was refused with
+    `400 PLAN_CHANGE_BLOCKED` (`QUOTA_OVER_TARGET`); the page also listed the
+    features of that add-on as lost. Taking a newer plan version that lowers a
+    quota was refused the same way.
+
+    Usage is now held against what the tenant has once the change has taken effect
+    (`SC-CHG-035`): the plan version it binds, the add-ons still running that day,
+    each in the version it runs on then, and special limits. The preview, the plan
+    change, the activation at onboarding and the version switch ask the same
+    calculation the contract of the change is written from.
+
+    - `limitsCheck.<quota>.targetMax` of the preview is that number, and
+      `featuresLost` names what neither the plan nor such an add-on grants. The
+      plan's own quotas stay in `target.plan.quotas`. A page that shows
+      `limitsCheck` needs no change.
+    - Special limits are counted as well. A tenant whose special limit is higher
+      than the target plan's is no longer refused; one whose special limit is lower
+      is held to it.
+    - An add-on cancelled for the day of a scheduled change or before does not
+      count.
+    - Two more refusals are gone. A change of rhythm, or an activation on the plan
+      already booked, is no longer refused for usage above the limits of today; the
+      preview still shows it as `exceeded`. A newer version that takes a feature
+      away is no longer refused for usage above a quota it leaves as it is or
+      raises.
+    - A change of rhythm no longer carries the warning `FEATURE_LOST` or
+      `FEATURES_LOST`. Where an add-on ends by the day it takes effect,
+      `featuresLost` and `targetMax` show what is left then.
+    - `QUOTA_OVER_TARGET` reads "exceeds the limit of … you would have on the …
+      plan", because the limit is no longer the plan's alone. Its code and its
+      values are the same; a translation of your own keeps working.
+    - The calculation is `EntitlementService.computeLimitsAfter`, which is public
+      with its parameter type `ChangeOfThePlan`. A stand-in for the entitlement
+      service in your own tests has to answer it as well once it serves
+      `GET billing/plan-change-preview`, a plan change or a version switch.
+
+- fd66f77: The unused rest of a period is set off once, at what the period still costs
+
+    A plan period of its own that opens inside one already charged — an upgrade
+    into a longer rhythm, or a return while the period already charged still
+    runs — is charged its price less the unused rest of that period
+    (`SC-PRIC-116`). Three things went wrong with that rest, and are fixed:
+
+    - It was set off more than once. Where a month at 59 opened on 15 November
+      inside a year charged at 490, the year's rest was set off against every
+      month after the first as well, until it ran out: eleven months cost 96.52
+      instead of 649. The period a change replaces now ends where the change opens
+      its own, and every period after the first is charged in full.
+    - It was taken at the list price. A month at 49 that a code took 9.80 off,
+      charged at 39.20, set off 24.50 for its last 15 of 30 days rather than
+      19.60. Upgrades into a longer rhythm from a discounted period now cost the
+      new period less the rest of what that period was charged: 990 − 19.60 =
+      970.40, where it was 965.50. The preview of the change asks the journal for
+      the rest, so it quotes the same figure (`SC-PRIC-117`). Its
+      `proration.remainderNet` is that rest, so it is no longer `currentPriceNet`
+      prorated over `daysRemainingInPeriod`. A reduction for a withdrawn feature
+      ends where the new period opens and gives back what it took off the days
+      after, so those days are set off at what they cost without it: a month at
+      49 reduced in full and upgraded on its 16th day into a year at 490 sets off
+      24.50 and costs 465.50, 490 with the month.
+    - It was set off even where nothing of it was owed: a month whose invoice was
+      cancelled, in whole or in part, or whose rest an end at once while a feature
+      was withdrawn had credited already. A cancellation now reduces the rest, and
+      a rest credited once is not set off again. The credit of an end at once
+      takes its rest the same way, so it no longer credits what a cancelled
+      invoice took back. Where the cancelled invoice carried a discount, its
+      correction is counted once: a return to a month at 49 with 9.80 off,
+      cancelled in full, set off 9.80 of it and now sets off nothing.
+
+    A reduction while a feature is withdrawn is the amount named for the days
+    without the feature (`SC-PRIC-073`), and a cancellation now leaves it at that
+    amount (`SC-PRIC-118`, which supersedes `SC-PRIC-095`). A month at 49 reduced
+    by 10 and cancelled to 29 shrank the reduction with the 49 to 5.92 and asked
+    23.08 on the replacement; it now keeps the 10 and asks 19. The reduction falls
+    only as far as the period, after its other discounts, no longer covers it:
+    reduced by 49 and cancelled to 29 it falls to 29, cancelled in full to
+    nothing. `DiscountReduces` in `@saasicat/core` takes `keepsItsAmount` for such
+    a reduction, and the platform's cancellation sets it from the contract line.
+
+    Every path that reads the reduction afterwards reads it as the cancellation
+    left it, and holds it to what the period still costs:
+
+    - An upgrade into a year at 990 from a November reduced in full and cancelled
+      in full gave the reduction back again: 1,014.50 in all, now 990. Its preview
+      quotes the same.
+    - An end at once on 16 April after the same cancellation asked 24.50 for a
+      month owed nothing, and now asks nothing.
+    - A withdrawal lifted on 16 April from a month reduced in full and cancelled
+      to 29 asked 24.50 and now asks the 14.50 its last fifteen days cost at 29.
+    - A month cancelled in full before the withdrawal took effect was credited 10
+      for its days without the feature; it is now credited nothing.
+    - A reduction credited on an invoice of its own is not on the invoice the
+      cancellation corrects, so it stayed standing: April at 49, reduced by 10 from
+      the 16th and credited 5, then cancelled in full, kept a credit of 5. The next
+      run now takes it back, and does so each time the period comes to cost less:
+      the same April cancelled to 8 and its replacement cancelled to nothing gave
+      back 1 of the 5 and kept a credit of 4; it now gives back the 4 as well.
+    - The same holds where the feature's return was already announced: April at
+      49, reduced in full from the 10th with the return set for the 25th, credited
+      24.50 and then cancelled in full, kept the credit until the 25th and took it
+      back then as though the feature had returned. The next run now takes it back
+      at once. Credited 34.30 for all 21 days before the return was announced, it
+      keeps the days from the 25th until that day, as far as the period still
+      covers them: cancelled to 29, it gives back 14 at once and 5.80 on the 25th.
+    - A reduction no longer grows after a cancellation that took back another
+      discount on the same invoice, and no period is taken below nothing. It grows
+      again each time the period comes to cost more: a reduction of 60 on April at
+      49, upgraded on the 11th to 59 and on the 21st to 69, grew with the first
+      upgrade only and asked 3.33; it now asks nothing.
+
+    A reduction that moves more than once from the same day writes each further
+    move under its key followed by `#` and a number, `<key>#1` and on, so that each
+    move is an entry of its own. Code of your own that reads the journal's discount
+    entries by `sourceRef` reads these with the reduction.
+
+    A return after an end at once no longer gives the reduction back the days whose
+    rest the end credited: October at 49 reduced in full, ended at once on 12
+    October and back on the 15th at 59, cost 54.26 in all, a credit of 4.74 too
+    much; it now costs 59.
+
+    Charges already written stay as they are; the journal is append-only, and the
+    periods after them are charged by the rule above. `computeNewPeriodCharge`
+    takes an optional `remainderNet`, the rest as the account sets it off.
+
 ## 1.0.0-rc.36
 
 ### Minor Changes
