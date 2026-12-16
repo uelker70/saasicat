@@ -10,7 +10,13 @@ import { bundleFirstPeriodStart } from '../bundle-period.js';
 import { coveredAddOnOf } from '../covered-add-on-lines.js';
 import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
 import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js';
-import { addOnHoldOf, isWholePlanPeriod, lineById, type AccountEntry } from './charge-entries.js';
+import {
+    addOnHoldOf,
+    isMoveOf,
+    isWholePlanPeriod,
+    lineById,
+    type AccountEntry,
+} from './charge-entries.js';
 
 const DAY_MS = 86_400_000;
 
@@ -37,6 +43,27 @@ export function belongsTo(entry: Entry, period: ChargePeriod): boolean {
         entry.periodStart >= period.start &&
         entry.periodStart < period.end &&
         entry.periodEnd.getTime() === period.end.getTime()
+    );
+}
+
+/**
+ * Where a whole plan period ends as the subscription's own: at the start of
+ * the first period of its own that a change opened inside it — an upgrade into
+ * a longer rhythm, or a return while it still ran — which replaced the rest of
+ * it, or else at its own end. Nothing opened after that replaces it again, and
+ * the periods after the change run on from the one the change opened.
+ * `opensAt` is the start of a period about to open that `periods` does not
+ * hold yet, counted as one of them.
+ */
+export function endOfPlanPeriod(
+    period: ChargePeriod,
+    periods: readonly ChargePeriod[],
+    opensAt: Date | null = null,
+): Date {
+    const starts = periods.map((other) => other.start);
+    return [...starts, ...(opensAt ? [opensAt] : [])].reduce(
+        (end, start) => (start > period.start && start < end ? start : end),
+        period.end,
     );
 }
 
@@ -93,9 +120,20 @@ export function bookingPeriods(
 }
 
 /**
+ * Whether `entry` is one `period` was charged, changed or discounted by. A
+ * correction is not: it moves the entry it names, and `correctionsOf` counts it
+ * with that entry. A discount's correction carries the discount's contract
+ * line, so read by its line it would pass for the discount itself.
+ */
+function chargedIn(entry: Entry, period: ChargePeriod): boolean {
+    return entry.correction === null && belongsTo(entry, period);
+}
+
+/**
  * The entries of a period other than a withdrawal's: its charge, what a change
  * inside it added up to its end, and the discounts it carried — a held add-on
- * price on its booking, every other discount on the plan.
+ * price on its booking, every other discount on the plan. As charged: what a
+ * cancellation took back of any of them is `correctionsOf` them.
  */
 export function othersOf(
     period: LinePeriod,
@@ -104,7 +142,7 @@ export function othersOf(
 ): Entry[] {
     const { source, sourceRef } = period.charge;
     return entries.filter((entry) => {
-        if (!belongsTo(entry, period)) return false;
+        if (!chargedIn(entry, period)) return false;
         if (entry.source === source && entry.sourceRef === sourceRef) {
             // The period's own charge, and what a change inside it added up to
             // its end; never a period of its own, nor a credit.
@@ -122,7 +160,28 @@ export function othersOf(
     });
 }
 
-/** The reductions of withdrawals in a period of its line: written, or derived in this run. */
+/**
+ * The corrections that moved one of `moved`: the cancellation of an invoice a
+ * charge was not owed on, or not in full, takes that much back. A correction
+ * carries the period of the charge it corrects, so it counts over the same
+ * days.
+ */
+export function correctionsOf(moved: readonly Entry[], entries: readonly Entry[]): Entry[] {
+    const ids = new Set(moved.flatMap((entry) => idOf(entry) ?? []));
+    return entries.filter(
+        (entry) => entry.correction !== null && ids.has(entry.correction.chargeId),
+    );
+}
+
+/** The id of an entry the journal holds; one due in this derivation has none yet. */
+function idOf(entry: Entry): string | null {
+    return 'id' in entry && typeof entry.id === 'string' ? entry.id : null;
+}
+
+/**
+ * The reductions of withdrawals in a period of its line: written, or derived in
+ * this run. As charged, like `othersOf`.
+ */
 export function withdrawalReductionsIn(
     period: LinePeriod,
     entries: readonly Entry[],
@@ -130,7 +189,7 @@ export function withdrawalReductionsIn(
 ): Entry[] {
     const { source, sourceRef } = period.charge;
     return entries.filter((entry) => {
-        if (entry.source !== 'discount' || !belongsTo(entry, period)) return false;
+        if (entry.source !== 'discount' || !chargedIn(entry, period)) return false;
         const line = discountLineOf(entry, input);
         const reduction = line ? withdrawalReductionOf(line) : null;
         if (!reduction) return false;
@@ -150,19 +209,45 @@ function discountLineOf(entry: Entry, input: ChargeDerivationInput): ContractLin
     const line = lineById(input.contracts, entry.contractLineItemId);
     if (!line || !coveredAddOnOf(line)) return line;
     for (const contract of input.contracts) {
-        const named = contract.lineItems.find((item) => item.sourceKey === entry.sourceRef);
+        const named = contract.lineItems.find((item) => isMoveOf(entry.sourceRef, item.sourceKey));
         if (named) return named;
     }
     return null;
 }
 
-/** What a period costs after its other discounts, in cents. */
+/**
+ * What a period still costs after its other discounts, in cents: as owed, what
+ * a cancellation took back of any of them counted.
+ */
 export function netOfOthers(
     period: LinePeriod,
     entries: readonly Entry[],
     input: ChargeDerivationInput,
 ): number {
-    return othersOf(period, entries, input).reduce((sum, entry) => sum + cents(entry.amountNet), 0);
+    return asOwed(othersOf(period, entries, input), entries);
+}
+
+/** What `moved` stands at in cents, each with every correction of it. */
+export function asOwed(moved: readonly Entry[], entries: readonly Entry[]): number {
+    return [...moved, ...correctionsOf(moved, entries)].reduce(
+        (sum, entry) => sum + cents(entry.amountNet),
+        0,
+    );
+}
+
+/**
+ * The credits of the unused rest of `period` the account holds — an end at
+ * once, or an end because something now holds a booking whole.
+ */
+export function restCreditsOf(period: LinePeriod, entries: readonly Entry[]): Entry[] {
+    const { source, sourceRef } = period.charge;
+    return entries.filter(
+        (entry) =>
+            entry.origin === 'credit' &&
+            entry.source === source &&
+            entry.sourceRef === sourceRef &&
+            belongsTo(entry, period),
+    );
 }
 
 /** Whole days from `at` to the period's end, as the platform's proration counts them. */

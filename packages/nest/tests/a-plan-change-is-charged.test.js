@@ -71,7 +71,7 @@ const code = (durationType, durationValue) => ({
     durationValue,
 });
 
-// @requirement SC-PRIC-059 — An immediate upgrade is charged as it was quoted
+// @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
 describe('an immediate upgrade in the same rhythm is charged the difference for the rest of the period', () => {
     test('Standard 49 to Pro 99 on day 15 of 30 costs 25.00 now, and the next renewal 99', async () => {
         const account = await onStandardInApril();
@@ -157,7 +157,7 @@ describe('an immediate upgrade in the same rhythm is charged the difference for 
     });
 });
 
-// @requirement SC-PRIC-059 — An immediate upgrade is charged as it was quoted
+// @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
 describe('an immediate upgrade into a longer rhythm is charged the new period less the unused rest', () => {
     test('Standard 49 a month to Pro 990 a year on day 15 of 30 costs 965.50, and the year after 990', async () => {
         const account = await onStandardInApril();
@@ -297,6 +297,53 @@ describe('a discount and a plan change', () => {
         ]);
     });
 
+    // @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+    // @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
+    test('into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost', async () => {
+        const account = await discountedFromApril(code('MONTHS', 3));
+        yearlyFrom(account, '2026-04-16');
+        await changedOn(account, '2026-04-16', [PRO_YEARLY()]);
+
+        await account.charge(utc('2026-04-16'));
+
+        // 990 − (49 − 9.80) × 15/30, where the list price set off 24.50.
+        assert.deepEqual(planEntries(account)[1], ['2026-04-16', 'planChange', 970.4]);
+    });
+
+    // @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
+    test('a new period an earlier derivation set the list price off against stays, and the year after it is charged in full', async () => {
+        const account = await discountedFromApril(code('MONTHS', 3));
+        const end = yearlyFrom(account, '2026-04-16');
+        const pro = await changedOn(account, '2026-04-16', [PRO_YEARLY()]);
+        const [activation] = account.ledger.rows;
+        await account.ledger.recordCharges([
+            {
+                ...activation,
+                id: undefined,
+                createdAt: undefined,
+                contractId: pro.id,
+                contractLineItemId: pro.lineItems[0].id,
+                origin: 'planChange',
+                periodStart: utc('2026-04-16'),
+                periodEnd: end,
+                amountNet: 965.5,
+                bookedAt: utc('2026-04-16'),
+            },
+        ]);
+
+        await account.charge(utc('2026-04-16'));
+        await account.charge(utc('2026-05-20'));
+        account.roll(end, utc('2028-04-16'));
+        await account.charge(end);
+
+        assert.deepEqual(planEntries(account), [
+            ['2026-04-01', 'activation', 49],
+            ['2026-04-16', 'planChange', 965.5],
+            ['2027-04-16', 'renewal', 990],
+        ]);
+        assert.equal(account.ledger.rows.filter((row) => row.origin === 'correction').length, 0);
+    });
+
     test('the billing periods left are carried, and a one-off code that was used carries nothing', async () => {
         const cycles = await discountedFromApril(code('BILLING_CYCLES', 2));
         yearlyFrom(cycles, '2026-04-16');
@@ -321,9 +368,10 @@ describe('a discount and a plan change', () => {
 
         await account.charge(utc('2026-04-16'));
 
-        // 60 − 49 × 15/30 = 35.50 for the year; eleven months left would be 107.80.
-        assert.deepEqual(planEntries(account)[1], ['2026-04-16', 'planChange', 35.5]);
-        assert.deepEqual(discountEntries(account)[1], ['2026-04-16', 'planChange', -35.5]);
+        // 60 − (49 − 9.80) × 15/30 = 40.40 for the year: the rest of April at
+        // what it cost (`SC-PRIC-116`). Eleven months left would be 107.80.
+        assert.deepEqual(planEntries(account)[1], ['2026-04-16', 'planChange', 40.4]);
+        assert.deepEqual(discountEntries(account)[1], ['2026-04-16', 'planChange', -40.4]);
     });
 
     test('a code concluded with the change takes the new period as its first', async () => {

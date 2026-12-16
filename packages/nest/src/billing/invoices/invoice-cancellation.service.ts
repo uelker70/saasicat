@@ -663,7 +663,8 @@ export class InvoiceCancellationService implements OnModuleInit {
      * What each discount of `invoice` reduces, read off the contract line it
      * came from the way the charge derivation reads it (`othersOf`): a held
      * add-on price, and a feature withdrawal's reduction of a booking, that
-     * booking; every other discount the plan.
+     * booking; every other discount the plan. A feature withdrawal's reduction
+     * keeps its amount (`SC-PRIC-073`).
      */
     private async discountReductions(
         invoice: SubscriptionInvoiceRecord,
@@ -695,13 +696,14 @@ export class InvoiceCancellationService implements OnModuleInit {
                         'line that is not there.',
                 );
             }
+            const reduction = withdrawalReductionOf(line);
             const booking =
-                addOnHoldOf(line)?.subscriptionBundleId ??
-                withdrawalReductionOf(line)?.subscriptionBundleId ??
-                null;
-            return booking === null
-                ? { source: 'plan' }
-                : { source: 'bundle', subscriptionBundleId: booking };
+                addOnHoldOf(line)?.subscriptionBundleId ?? reduction?.subscriptionBundleId ?? null;
+            const reduces: DiscountReduces =
+                booking === null
+                    ? { source: 'plan' }
+                    : { source: 'bundle', subscriptionBundleId: booking };
+            return reduction ? { ...reduces, keepsItsAmount: true } : reduces;
         };
     }
 

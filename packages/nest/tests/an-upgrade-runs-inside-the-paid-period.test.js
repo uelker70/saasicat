@@ -351,7 +351,7 @@ describe('half of a price that ends on an odd cent', () => {
     });
 });
 
-// @requirement SC-PRIC-059 — An immediate upgrade is charged as it was quoted
+// @requirement SC-PRIC-117 — An immediate upgrade is charged as it was quoted, less the rest of what it replaces
 describe('an immediate upgrade brings the account up to date', () => {
     function recorded(events, { fails = false } = {}) {
         return {

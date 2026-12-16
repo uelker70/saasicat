@@ -17,6 +17,9 @@ import type { ChargeDerivationInput, ChargePeriod } from './charge-derivation.js
 
 const CENTS = 100;
 
+/** Between a reduction's key and the number of a further move (`moveRefOf`). */
+const MOVE_NUMBER = '#';
+
 /** A charge as the account holds it, or as it is about to be written. */
 export type AccountEntry = Omit<SubscriberChargeRecord, 'id' | 'createdAt'>;
 
@@ -143,6 +146,26 @@ export function entryKeyOf(entry: AccountEntry): string {
         entry.periodStart.getTime(),
         entry.origin,
     ].join('|');
+}
+
+/**
+ * What a reduction's move from one moment and of one origin is written under,
+ * `n` counting the moves the account already keeps there: the reduction's key
+ * for the first, `<key>#<n>` for each further one. A withdrawal's reduction
+ * moves more than once from its first day where what its period costs changes
+ * more than once — an invoice cancelled, then its replacement — and the
+ * account keeps one entry per key (`entryKeyOf`). The number is read off the
+ * journal, so two derivations from one state number a move alike and the key
+ * writes it once. The keys of withdrawal reductions hold no `#`
+ * (`reductionSourceKeyOf`).
+ */
+export function moveRefOf(key: string, n: number): string {
+    return n === 0 ? key : `${key}${MOVE_NUMBER}${n}`;
+}
+
+/** Whether `sourceRef` is one of the moves of the discount `key` (`moveRefOf`). */
+export function isMoveOf(sourceRef: string, key: string): boolean {
+    return sourceRef === key || sourceRef.startsWith(`${key}${MOVE_NUMBER}`);
 }
 
 export function sameInstant(a: Date, b: Date | null): boolean {

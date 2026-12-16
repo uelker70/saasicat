@@ -1,13 +1,19 @@
-// What the account credits where a line ends before the period it was charged
-// for: the unused rest of that period. Pure, beside `charge-derivation.ts`.
+// What the account gives back of a period a line does not use to its end: the
+// unused rest of that period. Pure, beside `charge-derivation.ts`.
 //
 // One rule for every end that credits — the subscription or a booking ended at
 // once while a feature was withdrawn, and a booking ended because something
 // now holds every feature of it: the unused rest of each period charged is
-// credited, net of the discounts it carried, rounded to the cent per entry and
-// never more than the period still costs. A period that was charged and starts
-// at the end or later is credited whole. Where the end is credited decides
-// only the contract and the line the credit is written under, never how much.
+// credited, net of the discounts it carried and of what a cancelled invoice
+// took back, rounded to the cent per entry and never more than the period
+// still costs. A period that was charged and starts at the end or later is
+// credited whole. Where the end is credited decides only the contract and the
+// line the credit is written under, never how much.
+//
+// The same rest is what a plan period opened inside one already charged sets
+// off — an upgrade into a longer rhythm, or a return while the period ran —
+// once, and less whatever of it was credited already (`period-set-off.ts`,
+// `SC-PRIC-116`).
 
 import type {
     ContractLineItemRecord,
@@ -17,10 +23,11 @@ import type {
 import { prorate } from '@saasicat/core';
 
 import {
+    asOwed,
     bookingPeriods,
     cents,
+    correctionsOf,
     laterOf,
-    netOfOthers,
     othersOf,
     planPeriods,
     remainingDays,
@@ -121,7 +128,7 @@ export function unusedRestCredits(
     for (const { periods, ending } of lines) {
         if (!ending) continue;
         for (const period of periodsCutShort(periods, ending.at)) {
-            const credit = restOf(period, ending.at, entries, input);
+            const credit = unusedRestOf(period, ending.at, entries, input);
             if (credit > 0) credits.push(...creditEntry(input, period, ending, credit));
         }
     }
@@ -142,13 +149,14 @@ function periodsCutShort(periods: readonly LinePeriod[], at: Date): LinePeriod[]
 }
 
 /** The unused rest of `period` from `at`, in cents, never more than the period still costs. */
-function restOf(
+export function unusedRestOf(
     period: LinePeriod,
     at: Date,
     entries: readonly AccountEntry[],
     input: ChargeDerivationInput,
 ): number {
-    const rest = othersOf(period, entries, input).reduce(
+    const others = othersOf(period, entries, input);
+    const rest = [...others, ...correctionsOf(others, entries)].reduce(
         (sum, entry) =>
             sum +
             cents(
@@ -161,15 +169,14 @@ function restOf(
         0,
     );
     // Never more than the period still costs once its reductions — those
-    // written and those this derivation takes back — are counted: the rest
-    // and the reduction are each rounded to the cent, and the two halves of
-    // one cent must not credit a cent nobody paid.
-    const stillCosts =
-        netOfOthers(period, entries, input) +
-        withdrawalReductionsIn(period, entries, input).reduce(
-            (sum, entry) => sum + cents(entry.amountNet),
-            0,
-        );
+    // written and those this derivation takes back — and what cancelled
+    // invoices took back are counted: the rest and the reduction are each
+    // rounded to the cent, and the two halves of one cent must not credit a
+    // cent nobody paid.
+    const stillCosts = asOwed(
+        [...others, ...withdrawalReductionsIn(period, entries, input)],
+        entries,
+    );
     return Math.min(rest, stillCosts);
 }
 

@@ -300,7 +300,9 @@ export interface PlanChangePreviewShape extends AddOnsOfAChangeShape, QuotedTaxV
          * `difference`: the new plan runs inside the period already paid, and
          * `prorataDeltaNet` is the difference for what is left of it.
          * `newPeriod`: a longer rhythm starts today, and `prorataDeltaNet` is
-         * its full price less `remainderNet`, the unused rest of the period.
+         * its full price less `remainderNet`, the unused rest of the period
+         * at what it still costs — net of its discounts and of what a
+         * cancellation took back, so not `currentPriceNet` over the days left.
          */
         basis: 'difference' | 'newPeriod';
         remainderNet: number;

@@ -2262,13 +2262,14 @@ before invoices can be cancelled.
 
 ### An invoice is cancelled by a cancellation invoice and its replacement
 
-An issued invoice is corrected by cancelling it (`SC-PRIC-095`): a cancellation invoice that states
+An issued invoice is corrected by cancelling it (`SC-PRIC-118`): a cancellation invoice that states
 it reversed and asks for nothing, a replacement for what of its charges is still owed under a new
 number, and what was paid for it moved onto the replacement — each payment's share, the oldest
 first — or, where the replacement does not take it, a credit for the operator to refund. The
 operator may name lines as not owed, or owed at a lower amount (`InvoiceCancellationRequest.lines`):
-each moves by a counter-entry, each discount that reduced it in the share it fell, and where nothing
-is owed any more there is no replacement. An invoice and the invoices that
+each moves by a counter-entry, each discount that reduced it in the share it fell — a feature
+withdrawal's reduction keeps its amount as far as what is left covers it —, and where nothing is
+owed any more there is no replacement. An invoice and the invoices that
 correct it are one chain, and whatever changes what an invoice of a chain owes or how it is
 collected takes the chain's turn (`SC-PRIC-036`). The operator reads the invoice's lines at
 `GET admin/tenants/:slug/invoices/:invoiceId` — each saying what its charge stands at and whether

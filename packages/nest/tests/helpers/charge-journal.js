@@ -4,10 +4,13 @@
 // The journal fake holds the natural key the way the unique index does, so a
 // test that derives a charge twice sees what an adapter would do with it.
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import {
     assertCorrectionsFitTheirCharges,
     correctedChargeIdsOf,
     invoiceGroupsOf,
+    lineCorrectionsOf,
     subscriberChargeColumns,
     toCents,
 } from '@saasicat/core';
@@ -31,6 +34,26 @@ export const PARTIES = {
 };
 
 export const utc = (iso) => new Date(`${iso}T00:00:00.000Z`);
+
+const HOUR = 3_600_000;
+
+/**
+ * The moment of the run that is writing, where one is. A store stamps a row's
+ * `createdAt` on the application's clock as the row is written; a test's clock
+ * is the moment it brings the account up to date at, so the journal takes that.
+ */
+const writingAt = new AsyncLocalStorage();
+
+/**
+ * `SubscriberChargeService` whose runs hand their moment to the journal
+ * (`aJournal`), so what a run writes carries it as `createdAt` — whoever calls
+ * the run: a test, or a change or an end that brings the account up to date.
+ */
+export class ChargesWrittenAtTheirRun extends SubscriberChargeService {
+    recordDueCharges(tenantId, now = new Date()) {
+        return writingAt.run(now, () => super.recordDueCharges(tenantId, now));
+    }
+}
 
 /** The add-on the account books: 10 a month. */
 export const ARCHIVE = () => line('bundle', 'ARCHIVE', 10, { sourceVersionId: 'bv-archive' });
@@ -75,6 +98,27 @@ export function invoiceAt(account, contract, at) {
     };
 }
 
+/**
+ * The reduction line the announcement of withdrawal `fw-1` adds for the plan
+ * `STANDARD`: `amountNet` off a month for the days without the feature.
+ */
+export function planReductionLine(amountNet, overrides = {}) {
+    return line('discount', 'feature-withdrawal:fw-1', -amountNet, {
+        metadata: {
+            generated: true,
+            source: 'feature-withdrawal',
+            reduction: {
+                withdrawalId: 'fw-1',
+                line: 'plan',
+                key: 'STANDARD',
+                subscriptionBundleId: null,
+                amountNet,
+            },
+        },
+        ...overrides,
+    });
+}
+
 /** The discount line an offer concludes with, carrying what it was built from. */
 export function discountLine(discountNet, { promoCode = null, promotions = [] } = {}) {
     return line(
@@ -112,7 +156,56 @@ export function heldToTheStoresRules(charges, rows) {
     );
 }
 
-function journal() {
+/**
+ * Cancels the invoice that holds the charges of `ledger` from `start`, the
+ * plan's charge owed at `owed`, as the operator's cancellation writes it
+ * (`lineCorrectionsOf`): a discount on the invoice shrinks with what it
+ * reduced, and a feature withdrawal's reduction of the plan — read off its line
+ * in `contracts`, as the cancellation reads it — keeps its amount as far as
+ * what is left covers it. The counter-entries are booked, and written, eight
+ * hours after `start`.
+ */
+export async function cancelledOwing(ledger, start, owed, { contracts } = {}) {
+    const charged = ledger.rows.filter(
+        (row) => row.periodStart.getTime() === start.getTime() && row.origin !== 'correction',
+    );
+    const invoice = {
+        id: `cancelled-invoice-${ledger.rows.length}`,
+        number: 'RE-CANCELLED',
+        lines: charged.map((row, index) => ({
+            position: index + 1,
+            chargeId: row.id,
+            origin: row.origin,
+            source: row.source,
+        })),
+    };
+    const reductions = new Set();
+    for (const row of charged) {
+        const contract = await contracts?.findById(row.contractId);
+        const line = contract?.lineItems.find((item) => item.id === row.contractLineItemId);
+        if (line?.metadata?.source === 'feature-withdrawal') reductions.add(row.id);
+    }
+    const plan = invoice.lines.find((one) => one.source === 'plan');
+    const bookedAt = new Date(start.getTime() + 8 * HOUR);
+    const { counterEntries } = lineCorrectionsOf(invoice, [{ position: plan.position, owed }], {
+        journal: ledger.rows,
+        reduces: (discount) =>
+            reductions.has(discount.id)
+                ? { source: 'plan', keepsItsAmount: true }
+                : { source: 'plan' },
+        reason: 'Not owed in full',
+        bookedAt,
+    });
+    await writingAt.run(bookedAt, () => ledger.recordCharges(counterEntries));
+}
+
+/**
+ * The journal in memory, keeping the natural key the way the unique index does
+ * and refusing what a store refuses. A row is written at the moment of the run
+ * that writes it (`ChargesWrittenAtTheirRun`); one a test writes itself, on the
+ * machine's clock.
+ */
+export function aJournal() {
     const rows = [];
     // Everything a run asked to write, including what the key turned away.
     const offered = [];
@@ -127,7 +220,11 @@ function journal() {
             const written = [];
             for (const charge of charges) {
                 if (rows.some((row) => keyOf(row) === keyOf(charge))) continue;
-                const row = { ...charge, id: `charge-${rows.length + 1}`, createdAt: new Date() };
+                const row = {
+                    ...charge,
+                    id: `charge-${rows.length + 1}`,
+                    createdAt: writingAt.getStore() ?? new Date(),
+                };
                 rows.push(row);
                 written.push(row);
             }
@@ -179,7 +276,7 @@ export function anAccount({
     };
     const contracts = new FakeSubscriptionContractRepository();
     const bookings = [];
-    const ledger = journal();
+    const ledger = aJournal();
     // The retirement notices the subscription was told, as the record keeps them.
     const told = [];
     // The feature withdrawals on record.
@@ -197,7 +294,7 @@ export function anAccount({
             return records.length;
         },
     };
-    const service = new SubscriberChargeService(
+    const service = new ChargesWrittenAtTheirRun(
         ledger,
         contracts,
         subscribers,
