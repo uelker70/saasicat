@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 
 import {
     PrismaInstallationMarkRepository,
+    PrismaSubscriberLedgerRepository,
     PrismaSubscriberRepository,
     PrismaSubscriptionContractRepository,
     PrismaSubscriptionEndRepository,
@@ -37,8 +38,7 @@ export async function anInstallation(prisma, subscription = THE_PILOTS_SUBSCRIPT
         writes: new PrismaTenantSubscriptionWriteAdapter(prisma),
         takeTheMarkOff: () =>
             prisma.subscription.update({ where: { tenantId }, data: { isPilot: false } }),
-        movesTheEnd: (to) =>
-            prisma.subscription.update({ where: { tenantId }, data: { canceledEffectiveAt: to } }),
+        updates: (columns) => prisma.subscription.update({ where: { tenantId }, data: columns }),
         ports: {
             holds: new PrismaTenantAccessHoldRepository(prisma),
             ends: new PrismaSubscriptionEndRepository(prisma),
@@ -48,6 +48,7 @@ export async function anInstallation(prisma, subscription = THE_PILOTS_SUBSCRIPT
             contracts: new PrismaSubscriptionContractRepository(prisma),
             transactions: new PrismaTransactionRunner(prisma),
             subscriptions: new PrismaSubscriptionUsageAdapter(prisma),
+            ledger: new PrismaSubscriberLedgerRepository(prisma),
             lockedSubscriptions: new PrismaSubscriptionRepository(prisma),
         },
     };

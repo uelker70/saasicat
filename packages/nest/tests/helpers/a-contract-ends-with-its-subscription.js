@@ -11,8 +11,8 @@
 // `installation` is what each of them hands in: the platform's `ports` —
 // `transactions`, `contracts`, and `lockedSubscriptions`, the subscriptions the
 // lock reads — the application's subscription write `writes`, its
-// `subscribers`, and `movesTheEnd`, by which the application's own operator
-// route moves the day the subscription ends on a connection of its own.
+// `subscribers`, and `updates`, by which a route or a job of the application's
+// own writes columns of the subscription on a connection of its own.
 
 import assert from 'node:assert/strict';
 
@@ -23,6 +23,7 @@ import {
 } from '../../dist/billing/index.js';
 import { SubscriptionContractService } from '../../dist/subscription-contract/index.js';
 import { FakeSubscriptionContractRepository } from '../../dist/testing/index.js';
+import { aJournal } from './charge-journal.js';
 import { ISSUER_PARTY } from './contract-parties.js';
 import { line } from './invoice-run.js';
 import { rowLocks, rowsUnder, runnerOf } from './row-locks.js';
@@ -66,13 +67,21 @@ function momentsFromNow() {
     };
 }
 
-/** One installation in memory: the subscription row, its lock, and the contracts. */
-export function anInstallationInMemory() {
+/**
+ * One installation in memory, its one subscription `subscription`: the row, its
+ * lock, the contracts and the account.
+ */
+export function anInstallationInMemory(subscription = A_RUNNING_SUBSCRIPTION) {
     const locks = rowLocks();
-    const row = { ...A_RUNNING_SUBSCRIPTION };
+    const row = { ...subscription };
     // A write of the row waits for its lock, as an `UPDATE` waits for
-    // `FOR NO KEY UPDATE`, and holds it for its one statement.
-    const statement = async (write) => {
+    // `FOR NO KEY UPDATE`, and holds it for its one statement — or goes on the
+    // transaction it is handed, which keeps it.
+    const statement = async (write, onTx) => {
+        if (onTx) {
+            await locks.take(row.tenantId, onTx);
+            return write();
+        }
         const tx = { who: 'statement' };
         await locks.take(row.tenantId, tx);
         try {
@@ -93,6 +102,11 @@ export function anInstallationInMemory() {
             lockedSubscriptions: rowsUnder(locks, async (tenantId) =>
                 tenantId === row.tenantId ? { ...row } : null,
             ),
+            subscriptions: {
+                findForTenant: async (tenantId) =>
+                    tenantId === row.tenantId ? { ...row, planVersion: V3 } : null,
+            },
+            ledger: aJournal(),
         },
         subscribers: {
             findByTenantId: async () => ({
@@ -102,7 +116,7 @@ export function anInstallationInMemory() {
             }),
         },
         writes: {
-            cancelSubscription: (tenantId, input) =>
+            cancelSubscription: (tenantId, input, tx) =>
                 statement(() => {
                     const claimed = row.canceledAt === null && row.canceledEffectiveAt === null;
                     if (claimed) {
@@ -111,7 +125,7 @@ export function anInstallationInMemory() {
                         if (input.terminateNow) row.status = 'CANCELED';
                     }
                     return { ...cancellation(), alreadyCanceled: !claimed };
-                }),
+                }, tx),
             endNow: (tenantId, input) =>
                 statement(() => {
                     const ended =
@@ -127,9 +141,9 @@ export function anInstallationInMemory() {
                     return { ...cancellation(), ended };
                 }),
         },
-        movesTheEnd: (to) =>
+        updates: (columns) =>
             statement(() => {
-                row.canceledEffectiveAt = to;
+                Object.assign(row, columns);
             }),
     };
 }
@@ -139,7 +153,7 @@ export function anInstallationInMemory() {
  * `contracts` under the lock on the subscription. Nothing it composes is read
  * here: ending a contract writes no successor.
  */
-function freezeOver({ ports }, contracts = ports.contracts) {
+export function freezeOver({ ports }, contracts = ports.contracts) {
     const lock = new BookingLock(
         ports.transactions,
         ports.lockedSubscriptions,
@@ -168,8 +182,11 @@ function freezeOver({ ports }, contracts = ports.contracts) {
     );
 }
 
-/** The contract in force since `from`, open-ended, concluded with the tenant's subscriber. */
-async function aContractInForce({ ports, subscribers }, from) {
+/**
+ * The contract in force since `from`, open-ended, concluded with the tenant's
+ * subscriber at fourteen days of notice — or as `overrides` says.
+ */
+export async function aContractInForce({ ports, subscribers }, from, overrides = {}) {
     const subscriber = await subscribers.findByTenantId(TENANT);
     return ports.contracts.create({
         tenantId: TENANT,
@@ -204,6 +221,7 @@ async function aContractInForce({ ports, subscribers }, from) {
             totalGross: 49,
         },
         lineItems: [line('plan', 'STANDARD', 49)],
+        ...overrides,
     });
 }
 
@@ -383,7 +401,7 @@ export async function assertAnEndAnOperatorMovedLaterStands(installation) {
     const contract = await aContractInForce(installation, moments.inForceFrom);
     await cancelled(installation, moments);
 
-    await installation.movesTheEnd(moments.movedTo);
+    await installation.updates({ canceledEffectiveAt: moments.movedTo });
     const moved = await installation.ports.contracts.terminate(contract.id, {
         tenantId: TENANT,
         effectiveUntil: moments.movedTo,

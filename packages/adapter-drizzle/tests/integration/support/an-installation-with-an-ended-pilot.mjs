@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 
 import {
     DrizzleInstallationMarkRepository,
+    DrizzleSubscriberLedgerRepository,
     DrizzleSubscriberRepository,
     DrizzleSubscriptionContractRepository,
     DrizzleSubscriptionEndRepository,
@@ -54,8 +55,7 @@ export async function anInstallation(db, subscription = THE_PILOTS_SUBSCRIPTION)
         subscribers,
         writes: new DrizzleTenantSubscriptionWrite(db),
         takeTheMarkOff: () => db.update(subscriptions).set({ isPilot: false }).where(ofTheTenant),
-        movesTheEnd: (to) =>
-            db.update(subscriptions).set({ canceledEffectiveAt: to }).where(ofTheTenant),
+        updates: (columns) => db.update(subscriptions).set(columns).where(ofTheTenant),
         ports: {
             holds: new DrizzleTenantAccessHoldRepository(db),
             ends: new DrizzleSubscriptionEndRepository(db),
@@ -65,6 +65,7 @@ export async function anInstallation(db, subscription = THE_PILOTS_SUBSCRIPTION)
             contracts: new DrizzleSubscriptionContractRepository(db),
             transactions: new DrizzleTransactionRunner(db),
             subscriptions: new DrizzleSubscriptionUsageAdapter(db),
+            ledger: new DrizzleSubscriberLedgerRepository(db),
             lockedSubscriptions: new DrizzleSubscriptionRepository(db),
         },
     };

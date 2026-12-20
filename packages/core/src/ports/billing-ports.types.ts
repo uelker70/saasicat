@@ -148,9 +148,10 @@ export interface SubscriptionRecord {
     /**
      * The window the subscription is billed in, where the store reads it. An
      * add-on booking is priced from it before the lock on the subscription and
-     * decided again where the record moved (`BookingLock`): a store that
-     * leaves it out lets a booking priced from a window that rolled meanwhile
-     * be written as decided.
+     * decided again where the record moved (`BookingLock`), and so is the day
+     * a cancellation lands on: a store that leaves it out lets a booking
+     * priced from a window that rolled meanwhile be written as decided, and a
+     * cancellation land before a period the subscriber has been charged for.
      */
     billingWindow?: SubscriptionBillingWindow;
     /**
@@ -165,6 +166,16 @@ export interface SubscriptionRecord {
      */
     pendingBillingCycle?: string | null;
     pendingChangeVersionId?: string | null;
+    /**
+     * The end of the trial, and the end of what the subscriber committed to;
+     * null where there is none. With `billingWindow` they say where a
+     * cancellation lands, which is decided before the lock on the
+     * subscription and again where the record moved (`BookingLock`): a store
+     * that leaves them out lets a cancellation land on the end of a trial or
+     * a commitment that was moved meanwhile.
+     */
+    trialEndsAt?: Date | null;
+    minimumTermUntil?: Date | null;
 }
 
 /** The rhythm a subscription is billed in and the period it is in; no period on a trial. */
@@ -2309,10 +2320,18 @@ export interface TenantSubscriptionWritePort {
      * the cancellation itself extends it: a declaration made after the notice
      * deadline buys the following period. Left unset the stored term end is
      * unchanged, which is the ordinary case.
+     *
+     * Where `tx` is given, the write and the read it answers from go on it, as
+     * `changePlanImmediate`'s do: the caller holds the subscription's row
+     * locked there, so the cancellation lands by the subscription its date was
+     * decided from. `alreadyCanceled: true` leaves the transaction usable. A
+     * store that writes beside `tx` waits for its caller's own lock until the
+     * transaction times out, and no tenant's cancellation is recorded.
      */
     cancelSubscription(
         tenantId: string,
         input: CancelSubscriptionInput,
+        tx?: TransactionContext,
     ): Promise<CancelSubscriptionResult>;
 
     /**

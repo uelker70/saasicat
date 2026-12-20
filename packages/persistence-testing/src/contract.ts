@@ -3647,6 +3647,61 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual((await readLocked())?.billingWindow, opened);
         });
 
+        // @requirement SC-CANC-040
+        test('the record of a subscription carries the end of its trial and of its commitment, read locked or not', async (t) => {
+            const { seed, adapter } = harness;
+            const writer = adapter.tenantSubscriptionWrite;
+            if (!writer) {
+                missing(t, 'atomicPlanBinding');
+                return;
+            }
+            const tenantId = 'tenant-terms-on-the-record';
+            const { planVersionId } = await seed.createPlanVersion({
+                planKey: 'STARTER',
+                version: 1,
+                quotas: {},
+                features: [],
+                published: true,
+            });
+            const trialEndsAt = new Date('2026-03-20T00:00:00.000Z');
+            await seed.createSubscription({
+                tenantId,
+                plan: 'STARTER',
+                planVersionId,
+                trialEndsAt,
+            });
+            const termsOf = (record: SubscriptionRecord | null) => ({
+                trialEndsAt: record?.trialEndsAt,
+                minimumTermUntil: record?.minimumTermUntil,
+            });
+            const read = async () =>
+                termsOf(await adapter.subscriptionRepository.findByTenantId(tenantId));
+            // A store that cannot lock answers the locked read as the plain one.
+            const readLocked = async () =>
+                adapter.capabilities.transactions
+                    ? termsOf(
+                          await adapter.transactionRunner.run((tx) =>
+                              adapter.subscriptionRepository.findByTenantIdLocked(tenantId, tx),
+                          ),
+                      )
+                    : read();
+            assert.deepEqual(await read(), { trialEndsAt, minimumTermUntil: null });
+            assert.deepEqual(await readLocked(), { trialEndsAt, minimumTermUntil: null });
+
+            // The one write of the port that moves a commitment without an
+            // onboarding: a cancellation declared after its deadline.
+            const minimumTermUntil = new Date('2026-05-01T00:00:00.000Z');
+            await writer.cancelSubscription(tenantId, {
+                canceledAt: new Date('2026-03-10T00:00:00.000Z'),
+                effectiveAt: minimumTermUntil,
+                terminateNow: false,
+                minimumTermUntil,
+            });
+
+            assert.deepEqual(await read(), { trialEndsAt, minimumTermUntil });
+            assert.deepEqual(await readLocked(), { trialEndsAt, minimumTermUntil });
+        });
+
         // @requirement SC-BUN-089
         test('the record of a subscription carries the whole change it schedules, read locked or not', async (t) => {
             const { seed, adapter } = harness;
@@ -20771,7 +20826,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         });
 
         // @requirement SC-BUN-089
-        describe("a change of plan written on the caller's transaction", () => {
+        describe("a change of the subscription written on the caller's transaction", () => {
             /**
              * How long a write on the transaction that holds the subscription's
              * lock may take before it counts as waiting for that lock. A write
@@ -20788,6 +20843,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             /** A cancellation the subscription does not have: a write expecting it is refused. */
             const CANCELLED_ELSEWHERE = new Date('2026-02-20T00:00:00.000Z');
             const BOOKING_ENDED_AT = new Date('2026-03-01T00:00:00.000Z');
+            const DECLARED_AT = new Date('2026-03-10T09:00:00.000Z');
 
             /**
              * A tenant on STARTER, the plan TARGET it changes to, and how its
@@ -21072,10 +21128,12 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 nextStatus: 'ACTIVE',
             };
 
-            /** The three writes that change a plan, each claiming the cancellation it is handed. */
+            /** The writes that change a plan, each claiming the cancellation it is handed, and the one that records a cancellation. */
             const CHANGES: ReadonlyArray<{
                 what: string;
                 onboarding?: boolean;
+                /** Whether it is refused for a cancellation other than the one it is handed. */
+                refused: boolean;
                 write: (
                     given: Changeable,
                     tx: TransactionContext,
@@ -21090,6 +21148,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             }> = [
                 {
                     what: 'an immediate change',
+                    refused: true,
                     write: (given, tx, expectedCanceledAt) =>
                         given.writer.changePlanImmediate(
                             given.tenantId,
@@ -21107,6 +21166,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 },
                 {
                     what: 'a scheduled change',
+                    refused: true,
                     write: (given, tx, expectedCanceledAt) =>
                         given.writer.schedulePlanChange(
                             given.tenantId,
@@ -21136,6 +21196,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 {
                     what: 'an onboarding selection',
                     onboarding: true,
+                    refused: true,
                     write: async (given, tx, expectedCanceledAt) => {
                         const answered = await given.writer.applyOnboardingSelection?.(
                             given.tenantId,
@@ -21150,6 +21211,45 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     standing: planStanding,
                     written: planWritten,
                     redeems: true,
+                },
+                {
+                    what: 'a cancellation',
+                    refused: false,
+                    write: async (given, tx) => {
+                        const { alreadyCanceled, ...answered } =
+                            await given.writer.cancelSubscription(
+                                given.tenantId,
+                                {
+                                    canceledAt: DECLARED_AT,
+                                    effectiveAt: PERIOD_END,
+                                    terminateNow: false,
+                                    minimumTermUntil: PERIOD_END,
+                                },
+                                tx,
+                            );
+                        assert.deepEqual(
+                            answered,
+                            {
+                                canceledAt: DECLARED_AT,
+                                canceledEffectiveAt: PERIOD_END,
+                                status: 'ACTIVE',
+                            },
+                            'answered as its transaction sees it',
+                        );
+                        return { claimed: !alreadyCanceled };
+                    },
+                    standing: (usage) => [
+                        usage?.canceledAt?.toISOString(),
+                        usage?.canceledEffectiveAt?.toISOString(),
+                        usage?.minimumTermUntil?.toISOString(),
+                        usage?.status,
+                    ],
+                    written: () => [
+                        DECLARED_AT.toISOString(),
+                        PERIOD_END.toISOString(),
+                        PERIOD_END.toISOString(),
+                        'ACTIVE',
+                    ],
                 },
             ];
 
@@ -21260,28 +21360,6 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     assert.deepEqual(await booking.read(), booking.before, 'the booking runs on');
                 });
 
-                test(`${change.what}, refused on a transaction, leaves it to write on and commit`, async (t) => {
-                    const given = await changeable(
-                        t,
-                        'tenant-change-refused-on-its-transaction',
-                        needs,
-                    );
-                    if (!given) return;
-
-                    const { refused, retried } = await given.run(async (tx) => ({
-                        refused: await change.write(given, tx, CANCELLED_ELSEWHERE),
-                        retried: await change.write(given, tx, null),
-                    }));
-
-                    assert.equal(refused.claimed, false, 'premise: refused for the cancellation');
-                    assert.equal(retried.claimed, true, 'the write after the refusal claims');
-                    assert.deepEqual(change.standing(await given.read()), change.written(given));
-                    assert.equal(
-                        await given.redeemed(),
-                        change.redeems ? given.promoCodeId : null,
-                        'redeemed once, by the write that claimed',
-                    );
-                });
                 // @requirement SC-COMP-022
                 test(`${change.what} written under the subscription's lock keeps no booking that only names the subscription waiting`, async (t) => {
                     const given = await changeable(t, 'tenant-change-beside-a-booking', {
@@ -21308,6 +21386,31 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     assert.ok(
                         landed < exit,
                         `the booking landed at step ${landed}, only once the change let go at step ${exit}`,
+                    );
+                });
+
+                if (!change.refused) continue;
+
+                test(`${change.what}, refused on a transaction, leaves it to write on and commit`, async (t) => {
+                    const given = await changeable(
+                        t,
+                        'tenant-change-refused-on-its-transaction',
+                        needs,
+                    );
+                    if (!given) return;
+
+                    const { refused, retried } = await given.run(async (tx) => ({
+                        refused: await change.write(given, tx, CANCELLED_ELSEWHERE),
+                        retried: await change.write(given, tx, null),
+                    }));
+
+                    assert.equal(refused.claimed, false, 'premise: refused for the cancellation');
+                    assert.equal(retried.claimed, true, 'the write after the refusal claims');
+                    assert.deepEqual(change.standing(await given.read()), change.written(given));
+                    assert.equal(
+                        await given.redeemed(),
+                        change.redeems ? given.promoCodeId : null,
+                        'redeemed once, by the write that claimed',
                     );
                 });
             }
@@ -21359,6 +21462,38 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 assert.ok(
                     landed < exit,
                     `the booking landed at step ${landed}, only once the return let go at step ${exit}`,
+                );
+            });
+
+            test('a second cancellation on one transaction answers the one the first wrote there, and leaves the transaction to commit', async (t) => {
+                const given = await changeable(t, 'tenant-cancelled-twice-on-one-transaction', {});
+                if (!given) return;
+                const cancel = (tx: TransactionContext, canceledAt: Date, effectiveAt: Date) =>
+                    given.writer.cancelSubscription(
+                        given.tenantId,
+                        { canceledAt, effectiveAt, terminateNow: false },
+                        tx,
+                    );
+
+                const second = await underItsOwnLock(given, async (tx) => {
+                    await cancel(tx, DECLARED_AT, PERIOD_END);
+                    return cancel(
+                        tx,
+                        new Date('2026-03-11T09:00:00.000Z'),
+                        new Date('2026-05-01T00:00:00.000Z'),
+                    );
+                });
+
+                assert.deepEqual(second, {
+                    canceledAt: DECLARED_AT,
+                    canceledEffectiveAt: PERIOD_END,
+                    status: 'ACTIVE',
+                    alreadyCanceled: true,
+                });
+                const after = await given.read();
+                assert.deepEqual(
+                    [after?.canceledAt, after?.canceledEffectiveAt],
+                    [DECLARED_AT, PERIOD_END],
                 );
             });
 

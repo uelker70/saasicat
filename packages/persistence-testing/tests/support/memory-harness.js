@@ -423,6 +423,8 @@ export function createMemoryHarness() {
             pendingBillingCycle: row.pendingBillingCycle ?? null,
             pendingEffectiveAt: row.pendingEffectiveAt ?? null,
             pendingChangeVersionId: row.pendingChangeVersionId ?? null,
+            trialEndsAt: row.trialEndsAt ?? null,
+            minimumTermUntil: row.minimumTermUntil ?? null,
             customLimits: readCustomLimits(row.customLimits).limits,
             planVersionId: row.planVersionId,
             planVersion: { planId: pv.planId, quotas: pv.quotas, features: pv.features },
@@ -597,21 +599,25 @@ export function createMemoryHarness() {
         // A conditional claim, as the adapters make it: written only while
         // both cancellation fields are empty, and the loser reads back what
         // the winner wrote.
-        async cancelSubscription(tenantId, input) {
-            const row = state.subscriptions.find((s) => s.tenantId === tenantId);
+        async cancelSubscription(tenantId, input, tx) {
+            const row = subscriptionSeenOn(tenantId, tx);
             if (!row) throw subscriptionGone(tenantId);
             const free =
                 (row.canceledAt ?? null) === null && (row.canceledEffectiveAt ?? null) === null;
             if (free) {
-                row.canceledAt = input.canceledAt;
-                row.canceledEffectiveAt = input.effectiveAt;
-                if (input.minimumTermUntil) row.minimumTermUntil = input.minimumTermUntil;
-                if (input.terminateNow) row.status = 'CANCELED';
+                const claimed = {
+                    canceledAt: input.canceledAt,
+                    canceledEffectiveAt: input.effectiveAt,
+                };
+                if (input.minimumTermUntil) claimed.minimumTermUntil = input.minimumTermUntil;
+                if (input.terminateNow) claimed.status = 'CANCELED';
+                writeSubscription(row, claimed, tx);
             }
+            const current = subscriptionSeenOn(tenantId, tx);
             return {
-                canceledAt: row.canceledAt ?? null,
-                canceledEffectiveAt: row.canceledEffectiveAt ?? null,
-                status: row.status,
+                canceledAt: current.canceledAt ?? null,
+                canceledEffectiveAt: current.canceledEffectiveAt ?? null,
+                status: current.status,
                 alreadyCanceled: !free,
             };
         },

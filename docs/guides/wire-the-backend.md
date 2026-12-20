@@ -1433,6 +1433,13 @@ export class RenewalJob {
 }
 ```
 
+Roll the window in the subscription's own row, in a statement or a short transaction of its own. A
+tenant that cancels in the same second then cancels what it is charged for: its cancellation is
+written under the lock on that row, and decided again where the window moved — the page that showed
+the old end is asked again with the new one, `409 CANCELLATION_TERMS_CHANGED`, and a cancellation
+that showed none lands at the end of the period just opened (`SC-CANC-040`). Where the cancellation
+comes first, your update waits for it, and the second call charges nothing from the day it lands.
+
 `recordDueCharges` is safe to call as often as you like, from as many places at once as you like: a
 charge is written once for its contract line, period and origin. It writes in a transaction of its
 own, in which it takes turns with the [cancellation of an invoice](#cancelling-an-invoice) over the
@@ -1806,7 +1813,8 @@ its contract names what runs then. It also asks once more whether a contract run
 second of two offers concluded at the same moment is refused with
 `409 CHECKOUT_OFFER_CONTRACT_IN_FORCE`. It reads both under the lock on the tenant's subscription, which
 an add-on booking, the withdrawal of a cancellation, the add-ons chosen at onboarding, a change of
-plan or plan version the tenant asks for, the activation at onboarding, and the runs that make a
+plan or plan version the tenant asks for, its cancellation of the subscription, the activation at
+onboarding, and the runs that make a
 scheduled change or a retirement's move on its date are written under too, each with the ends of the
 add-ons it holds whole: one that holds the lock is committed, with those ends, before the conclusion
 reads, and one that asks for it waits for the conclusion's commit, reads what it wrote, and is

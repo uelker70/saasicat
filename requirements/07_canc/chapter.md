@@ -49,6 +49,73 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-CANC-040 — A cancellation lands by the subscription it finds when it is written
+
+🟢 💰 A tenant cancels in the second its period is renewed. It had been shown 10 June, and the
+renewal opens and charges 10 June to 10 July: recorded for 10 June, the cancellation would end the
+subscription before a month the tenant has paid for. So the tenant's cancellation is decided on the
+subscription, its running add-ons and its contracts in force or beginning later, and written under
+the lock on the subscription while they still stand as it was decided on. Where one of them moved —
+a renewal, a checkout offer concluded, a change of plan, a commitment or a trial an operator gave
+another end —, it is decided again: the tenant is asked again with the date that now applies where
+its page showed another one, and the cancellation lands on that date where the page showed none. A
+renewal that comes second waits for it, and nothing from the day it lands on is charged. Where the
+subscription moves before each of three decisions, nothing is recorded and the tenant is told that
+it changed. Where it stops: a retirement announced while the cancellation is decided is not waited
+for, and a subscription store that leaves the period, the trial or the commitment out of the record
+the lock compares lets a move of it go unseen.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-cancellation-lands-in-the-period-it-finds.integration.test.js`
+    - a cancellation lands by what it finds when it is written, against PostgreSQL
+        - a renewal in between, the old end on the page: the tenant is asked again with the end of
+          the period it was charged for
+        - a renewal in between, no date shown: the cancellation lands at the end of the last period
+          charged
+        - declared at the very moment the period ends, a renewal in between: nothing ends on the
+          spot
+        - the cancellation first: the renewal waits, and charges nothing from the day it lands
+        - an offer concluded in between: the notice of its contract is the one owed
+        - ${moved.what} in between decides where it lands
+        - a subscription that moves at every decision is not cancelled, and the tenant is told that
+          it changed
+        - two cancellations at once: the second waits, and answers what the first recorded
+- `packages/adapter-prisma/tests/integration/a-cancellation-lands-in-the-period-it-finds.integration.test.js`
+    - a cancellation lands by what it finds when it is written, against PostgreSQL
+        - a renewal in between, the old end on the page: the tenant is asked again with the end of
+          the period it was charged for
+        - a renewal in between, no date shown: the cancellation lands at the end of the last period
+          charged
+        - declared at the very moment the period ends, a renewal in between: nothing ends on the
+          spot
+        - the cancellation first: the renewal waits, and charges nothing from the day it lands
+        - an offer concluded in between: the notice of its contract is the one owed
+        - ${moved.what} in between decides where it lands
+        - a subscription that moves at every decision is not cancelled, and the tenant is told that
+          it changed
+        - two cancellations at once: the second waits, and answers what the first recorded
+- `packages/nest/tests/a-cancellation-lands-in-the-period-it-finds.test.js`
+    - a cancellation lands by what it finds when it is written
+        - a renewal in between, the old end on the page: the tenant is asked again with the end of
+          the period it was charged for
+        - a renewal in between, no date shown: the cancellation lands at the end of the last period
+          charged
+        - declared at the very moment the period ends, a renewal in between: nothing ends on the
+          spot
+        - the cancellation first: the renewal waits, and charges nothing from the day it lands
+        - an offer concluded in between: the notice of its contract is the one owed
+        - ${moved.what} in between decides where it lands
+        - a subscription that moves at every decision is not cancelled, and the tenant is told that
+          it changed
+        - two cancellations at once: the second waits, and answers what the first recorded
+
+<!-- END proof -->
+
 ### SC-CANC-003 — A tenant cannot end a subscription on the spot
 
 🟢 The tenant-facing route offers no immediate termination. Ending a contract on the spot is an
@@ -495,9 +562,18 @@ _Source:_ release 1.0.0-rc.6
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-cancellation-lands-in-the-period-it-finds.integration.test.js`
+    - a cancellation lands by what it finds when it is written, against PostgreSQL
+        - two cancellations at once: the second waits, and answers what the first recorded
+- `packages/adapter-prisma/tests/integration/a-cancellation-lands-in-the-period-it-finds.integration.test.js`
+    - a cancellation lands by what it finds when it is written, against PostgreSQL
+        - two cancellations at once: the second waits, and answers what the first recorded
 - `packages/nest/tests/a-cancellation-is-a-boundary.test.js`
     - two declarations arriving at once
         - the second one reports the first one rather than replacing it
+- `packages/nest/tests/a-cancellation-lands-in-the-period-it-finds.test.js`
+    - a cancellation lands by what it finds when it is written
+        - two cancellations at once: the second waits, and answers what the first recorded
 
 <!-- END proof -->
 

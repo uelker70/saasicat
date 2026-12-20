@@ -229,6 +229,8 @@ export class PrismaSubscriptionRepository implements SubscriptionRepository {
             },
             pendingBillingCycle: row.pendingBillingCycle ?? null,
             pendingChangeVersionId: row.pendingChangeVersionId ?? null,
+            trialEndsAt: row.trialEndsAt ?? null,
+            minimumTermUntil: row.minimumTermUntil ?? null,
             planVersionId: row.planVersionId,
             planVersion: {
                 planId: planKey,

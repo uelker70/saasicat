@@ -7186,9 +7186,9 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
    the plan is changed on the plan page.
 
 - **The persistence contract** (`@saasicat/persistence-testing`) checks 1 and 2 against a store that
-  declares `transactions` and `pessimisticLocking`, in "a change of plan written on the caller's
-  transaction", and the contract list in "a tenant's contracts are listed on the transaction that
-  wrote one, and not beside it".
+  declares `transactions` and `pessimisticLocking`, in "a change of the subscription written on the
+  caller's transaction", and the contract list in "a tenant's contracts are listed on the
+  transaction that wrote one, and not beside it".
 - **What does not take the lock**: the cancellation or version switch of an add-on takes no lock.
   The contract of a change, its charges and the take-back where the contract cannot be written
   follow once the lock is let go, as before. The runs that make a scheduled change or a retirement's
@@ -7699,6 +7699,54 @@ do, unless your application concludes checkout offers for tenants that come back
 - **No codemod step**: how your pages say an amount and what your stores read on are yours to write.
 - **Requirement identifiers** you wrote down: `SC-PRIC-120`, `SC-PRIC-121`, `SC-PRIC-123` and
   `SC-PRIC-124` are new, and `SC-PRIC-122` supersedes `SC-PRIC-111`.
+
+### A cancellation lands in the period it finds
+
+A tenant cancelled on 10 June, the last day of its period, in the second your job renewed the period
+and charged 10 June to 10 July. The cancellation was still recorded for 10 June: the tenant had paid
+for a month it did not have. Now a tenant's cancellation is decided, and then written under the lock
+on the subscription that a booking and a change of plan take, while the subscription, its running
+add-ons and its contracts are still as it was decided on (`SC-CANC-040`). Where one of them moved,
+it is decided again: a page that showed 10 June is asked again with 10 July, and nothing is
+recorded until the tenant confirms that.
+
+| before                                                                             | after                                                                                                                                                                |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST billing/cancel` while the period, the plan or the contract is moved          | decided again on what it is now: `409 CANCELLATION_TERMS_CHANGED` with the date that applies where the page showed another one, recorded for it where it showed none |
+| the same, where the subscription moves before each of `BOOKING_ATTEMPTS` decisions | `409 SUBSCRIPTION_CHANGED`, nothing recorded                                                                                                                         |
+| `TenantSubscriptionWritePort.cancelSubscription(tenantId, input)`                  | `cancelSubscription(tenantId, input, tx?)`: the write and the read it answers from on `tx`                                                                           |
+| `SubscriptionRecord`                                                               | `+ trialEndsAt?`, `+ minimumTermUntil?`                                                                                                                              |
+| `new SubscriptionCancellationService(…)`                                           | no `EntitlementService` any more, and a `BookingLock`, required, as its last argument                                                                                |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `TenantSubscriptionWritePort` yourself, or override `cancelSubscription` of
+   a shipped adapter**, take `tx` as its last argument, and where it is given write and read on it,
+   opening no transaction of your own. The caller holds the subscription's row locked on `tx`: a
+   store that writes beside it waits for its own caller until the transaction times out, and no
+   tenant can cancel. The compiler does not name a method that leaves `tx` off; the persistence
+   contract does.
+2. **Where you implement `SubscriptionRepository` yourself**, answer `trialEndsAt` and
+   `minimumTermUntil` on the record of `findByTenantId` and `findByTenantIdLocked`, beside
+   `billingWindow`: together they say where a cancellation lands. A store that leaves one out lets a
+   cancellation land on an end that moved while it was decided.
+3. **Where a page of your own cancels the subscription**, read `409 SUBSCRIPTION_CHANGED` as it does
+   `409 CANCELLATION_TERMS_CHANGED`: nothing was recorded, and the page reads the account again
+   before asking. `TenantPlanSection` does.
+4. **Where you construct `SubscriptionCancellationService` by hand**, leave the entitlement service
+   out and pass a `BookingLock` last; Nest injects it.
+
+- **Your renewal job** changes nothing, as long as it moves the window in the subscription's own
+  row: its `UPDATE` waits for a cancellation that holds the lock, and a cancellation that waited for
+  it is decided again.
+- **An end at once**, which a withdrawn feature opens to the tenant, takes no part in this: it ends
+  the subscription at the moment it is made, whatever the period, and the rest of a period charged
+  meanwhile is credited.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 in "a change of the
+  subscription written on the caller's transaction" and 2 in "the record of a subscription carries
+  the end of its trial and of its commitment, read locked or not".
+- **Requirement identifiers** you wrote down: `SC-CANC-040` is new.
+- **No codemod step**: on which transaction a store of yours writes is yours to write.
 
 ## What the codemod leaves to you
 
