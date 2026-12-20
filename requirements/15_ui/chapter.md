@@ -1605,6 +1605,9 @@ _Tested by:_
           invoices read again
         - goes back to what was entered, the preview discarded
         - refused because what it writes changed, shows the new preview to confirm again
+    - what else of the account an invoice cancelled from the subscriber’s record moves
+        - is shown before the second factor, each with its amount, why and its days
+        - is not mentioned where nothing else moves
 - `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
     - confirming
         - what changed since is shown in its place and said so; kind, reason and name stay

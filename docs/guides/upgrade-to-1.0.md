@@ -7591,6 +7591,54 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
 - **No codemod step**: on which transaction a store of yours writes, and where your code ends a
   subscription, are yours to write.
 
+### A cancelled invoice takes back what was credited or set off of its period
+
+A customer paid 49 for April, ended at once on 20 April and was credited 17.97 for the days left.
+The operator then cancelled the April invoice in full, because nothing of it had been owed: the 49
+went back to the customer, and the 17.97 stayed with them as well. Now the cancellation takes back
+what it leaves a rest too high by, in its own transaction, whether the rest was credited or set off
+against the year an upgrade opened, and whether the invoice is cancelled in full, in part or again
+(`SC-PRIC-119`). The operator sees each amount before confirming, and the next invoice run issues it.
+How it works: [What else a cancellation moves](wire-the-backend.md#what-else-a-cancellation-moves).
+
+| before                                                  | after                                                                                                                     |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `SubscriberLedgerRepository`                            | `+ holdAccount(subscriberId, tx): Promise<void>`, required                                                                |
+| `SubscriberChargeOrigin`                                | `+ 'restTakenBack'`                                                                                                       |
+| the preview and the answer of an invoice's cancellation | `+ accountMoves`, each with `title`, `origin`, `source`, `periodFrom`, `periodUntil`, `amountNet`; `+ accountEntries`     |
+| the audit entry `SUBSCRIPTION_INVOICE_CANCELLED`        | `+ accountMoves`, each with `id`, `origin`, `source`, `amountNet`                                                         |
+| a reduction too high after a cancellation               | taken back by the cancellation (before: by the next run of the account, which after an end need not come)                 |
+| `SubscriberChargeService.recordDueCharges`              | writes in a transaction of its own, in which it locks the subscriber's row, wherever a transaction runner is bound        |
+| `new SubscriberChargeService(…)`                        | a last argument, the transaction runner, optional; without it a run takes no turn with a cancellation                     |
+| `new InvoiceCancellationService(…)`                     | a last argument, `SubscriberChargeService`, optional; without it a cancellation moves the rests and leaves the reductions |
+
+With the shipped adapters, composed through `SaaSiCatModule.forRoot`, there is nothing to run: the
+new origin is text in a column that holds text.
+
+1. **Where you implement `SubscriberLedgerRepository` yourself**, add `holdAccount`: lock the
+   subscriber's row on `tx` until it ends, as `SELECT id FROM subscribers WHERE id = … FOR NO KEY
+UPDATE` does. A second caller waits; an entry, an invoice or a payment that refers to the
+   subscriber does not; a subscriber that is not there is no error. A class that extends a shipped
+   adapter has it.
+2. **Where you call `recordDueCharges` inside a transaction of your own** that has written or locked
+   the subscriber's row, call it after that transaction: it would wait for a row you hold, and you
+   for it.
+3. **Where code of yours reads the journal's origins**, add `restTakenBack`: an amount charged again
+   because the rest it belongs to was credited or set off too high. Its `sourceRef` is the cancelled
+   invoice and the entry it moves. A `credit` may now name the same two.
+4. **Where an invoice renderer or an export of yours words a line by its origin**, word
+   `restTakenBack` as well. The shipped renderer prints the line's title and days.
+
+- **What is not corrected by itself**: a cancellation made before this version took nothing back, and
+  a later one of the same period moves only what it changes itself. Where a credit of such a period
+  is still to be paid out, pay what the period's invoices leave of it.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1, beginning with "the turn
+  of one account is held until its transaction ends", against a store that declares `transactions`
+  and `pessimisticLocking`.
+- **Requirement identifiers** you wrote down: `SC-PRIC-119` is new; none is superseded.
+- **No codemod step**: how a store of yours locks a row, and where your code calls the account, are
+  yours to write.
+
 ## What the codemod leaves to you
 
 1. **`FEATURE_UI_REGISTRY_TOKEN` imported from `@saasicat/nest`** — pick the entry you mean.

@@ -190,6 +190,7 @@ async function mountRegister({
                             cancellation: { totalGross: 119 },
                             replacement: null,
                             lines: [],
+                            accountMoves: [],
                             movedIn: 0,
                             credited: 0,
                             reason: 'Wrong address.',

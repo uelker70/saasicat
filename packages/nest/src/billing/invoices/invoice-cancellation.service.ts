@@ -108,7 +108,7 @@ import {
 } from '../../subscription-contract/subscription-contract.tokens.js';
 import { TAX_TREATMENTS_TOKEN } from '../../tax/tax.tokens.js';
 import type { TaxTreatments } from '../../tax/tax-treatments.js';
-import { movesOfCancellation } from '../charges/cancellation-moves.js';
+import { movesAsInvoiced, movesOfCancellation } from '../charges/cancellation-moves.js';
 import type { ChargeDerivationInput } from '../charges/charge-derivation.js';
 import { addOnHoldOf, entryKeyOf, lineById } from '../charges/charge-entries.js';
 import { SubscriberChargeService } from '../charges/subscriber-charge.service.js';
@@ -130,8 +130,8 @@ export interface InvoiceCancellationPlan extends AdminInvoiceCancellationPlan {
     replacement: PlannedReplacementInvoice | null;
     /** The counter-entries the cancellation writes, in the order of the lines they move. */
     counterEntries: NewSubscriberCharge[];
-    /** What it moves in the account besides, for the next invoice run to issue. */
-    accountMoves: NewSubscriberCharge[];
+    /** The entries behind `accountMoves`, in the same order. */
+    accountEntries: NewSubscriberCharge[];
     /** The operator's corrections, each with the value it replaced; `null` where none. */
     correctedSubscriber: CorrectedInvoiceSubscriber | null;
     /** How each payment's share of the cancelled invoice moves, the oldest first. */
@@ -184,7 +184,7 @@ export function invoiceCancellationAudit(cancelled: CancelledInvoice): {
             paidOnIssue: replacement?.paidOnIssue ?? 0,
             credited: cancelled.credits.reduce((sum, credit) => sumToCents(sum, credit.amount), 0),
             withdrawnCollections: cancelled.withdrawnCollections,
-            accountMoves: cancelled.accountMoves.map(({ id, origin, source, amountNet }) => ({
+            accountMoves: cancelled.accountEntries.map(({ id, origin, source, amountNet }) => ({
                 id,
                 origin,
                 source,
@@ -202,8 +202,8 @@ export interface CancelledInvoice extends AdminCancelledInvoice {
     replacement: SubscriptionInvoiceRecord | null;
     /** The counter-entries it wrote. */
     counterEntries: SubscriberChargeRecord[];
-    /** What it moved in the account besides. */
-    accountMoves: SubscriberChargeRecord[];
+    /** The entries behind `accountMoves`, in the same order. */
+    accountEntries: SubscriberChargeRecord[];
     credits: SubscriberCreditRecord[];
     /** The collections of the cancelled invoice that were planned and are not made. */
     withdrawnCollections: number;
@@ -403,7 +403,7 @@ export class InvoiceCancellationService implements OnModuleInit {
             const plan = await this.planIn(invoiceId, request, now, beside, tx);
             refuseChangedSincePreview(plan, request.previewDigest);
             const counterEntries = await this.written(plan.counterEntries, plan, tx);
-            const accountMoves = await this.written(plan.accountMoves, plan, tx);
+            const accountEntries = await this.written(plan.accountEntries, plan, tx);
             const issued = await answeringRefusals(
                 () =>
                     this.invoices.issueCancellation(
@@ -457,7 +457,8 @@ export class InvoiceCancellationService implements OnModuleInit {
                 replacement,
                 lines: plan.lines,
                 counterEntries,
-                accountMoves,
+                accountMoves: plan.accountMoves,
+                accountEntries,
                 credits,
                 withdrawnCollections: await this.withdrawPlanned(invoiceId, now, tx),
             };
@@ -550,7 +551,7 @@ export class InvoiceCancellationService implements OnModuleInit {
                 bookedAt: now,
             },
         );
-        const accountMoves = movesOfCancellation({
+        const accountEntries = movesOfCancellation({
             invoiceId,
             subscriptionId: cancelled.subscriptionId,
             journal,
@@ -616,7 +617,8 @@ export class InvoiceCancellationService implements OnModuleInit {
             replacement,
             lines: corrections.lines.map(inCurrencyUnits),
             counterEntries: corrections.counterEntries,
-            accountMoves,
+            accountMoves: movesAsInvoiced(accountEntries, contracts, issue.timeZone),
+            accountEntries,
             correctedSubscriber: subscriber.corrected,
             moves,
             movedIn: moves.reduce((sum, part) => sumToCents(sum, part.movedIn), 0),
@@ -817,7 +819,7 @@ function previewDigestOf(plan: Omit<InvoiceCancellationPlan, 'digest'>): string 
         cancellation: timeless(plan.cancellation),
         replacement: plan.replacement && timeless(plan.replacement),
         counterEntries: unbooked(plan.counterEntries),
-        accountMoves: unbooked(plan.accountMoves),
+        accountEntries: unbooked(plan.accountEntries),
     };
     return createHash('sha256').update(canonicalJson(held)).digest('hex');
 }

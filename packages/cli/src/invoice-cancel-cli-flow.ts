@@ -22,6 +22,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
     INVOICE_SUBSCRIBER_DETAILS,
     sumToCents,
+    type AdminAccountMove,
     type InvoiceCancellationRequest,
     type InvoiceLineOwed,
     type InvoiceSubscriberDetail,
@@ -136,6 +137,7 @@ export class InvoiceCancelCliFlow {
                       ),
                   ]
                 : ['Replacement: none — nothing of the invoice is owed any more.']),
+            ...accountMovesOf(plan.accountMoves, 'Moves'),
             `Taken over as paid: ${plan.movedIn.toFixed(2)} ${cancelled.currency}` +
                 (plan.credited > 0
                     ? `; credited for the operator to refund: ${plan.credited.toFixed(2)}`
@@ -160,6 +162,7 @@ export class InvoiceCancelCliFlow {
                 `Cancelled by ${cancellationInvoice.number}; nothing of the invoice is owed any ` +
                     'more, so there is no replacement.',
                 `Taken over as paid: 0.00 ${cancellationInvoice.currency}${refund}`,
+                ...accountMovesOf(cancelled.accountMoves, 'Moved'),
                 'The next run archives the cancellation invoice and sends it.',
             ].join('\n');
         }
@@ -168,6 +171,7 @@ export class InvoiceCancelCliFlow {
             // What was written, which a payment arriving after the preview may
             // have moved: the command line is not held to its preview.
             `Taken over as paid: ${replacement.paidOnIssue.toFixed(2)} ${replacement.currency}${refund}`,
+            ...accountMovesOf(cancelled.accountMoves, 'Moved'),
             'The next run archives both and sends them.',
         ].join('\n');
     }
@@ -263,6 +267,19 @@ function movedLinesOf(plan: InvoiceCancellationPlan): string[] {
                 line.becomes.toFixed(2)
             );
         }),
+    ];
+}
+
+/** What else of the account moves, or moved, with the invoice, for the terminal. */
+function accountMovesOf(moves: readonly AdminAccountMove[], tense: 'Moves' | 'Moved'): string[] {
+    if (moves.length === 0) return [];
+    return [
+        `${tense} in the account as well, net, for the next invoice run to issue:`,
+        ...moves.map(
+            (move) =>
+                `  ${move.title}, ${move.periodFrom} to ${move.periodUntil}: ` +
+                `${move.amountNet.toFixed(2)} (${move.origin})`,
+        ),
     ];
 }
 

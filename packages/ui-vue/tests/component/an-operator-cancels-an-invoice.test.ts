@@ -135,7 +135,9 @@ const READ: AdminInvoice = {
 };
 
 const planOf = (
-    overrides: Partial<Pick<AdminInvoiceCancellationPlan, 'movedIn' | 'credited'>> = {},
+    overrides: Partial<
+        Pick<AdminInvoiceCancellationPlan, 'movedIn' | 'credited' | 'accountMoves'>
+    > = {},
 ) => ({
     cancelled: { number: 'AHP-2026-000124', currency: 'EUR', subscriber: PARTY },
     cancellation: { totalGross: 119 },
@@ -153,6 +155,7 @@ const planOf = (
         { position: 1, standsAt: 110, becomes: 110 },
         { position: 2, standsAt: -10, becomes: -10 },
     ],
+    accountMoves: [],
     movedIn: 100,
     credited: 19,
     reason: 'The billing address was wrong.',
@@ -516,6 +519,56 @@ describe('an invoice cancelled from the subscriber’s record', () => {
         expect(shown).not.toContain('Becomes a credit');
         expect(dialogButton('Cancel invoice').disabled).toBe(false);
         expect(notices.map(([kind]) => kind)).toEqual(['negative']);
+    });
+});
+
+// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+// @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
+describe('what else of the account an invoice cancelled from the subscriber’s record moves', () => {
+    async function previewed(accountMoves: AdminInvoiceCancellationPlan['accountMoves']) {
+        const page = await mountPage({ plan: planOf({ accountMoves }) });
+        await cancelAt(page.wrapper, 'AHP-2026-000124').trigger('click');
+        await settle();
+        await typeInto('Reason', REASON);
+        dialogButton('Show preview').click();
+        await settle();
+        return dialog().node?.querySelector('section[aria-label="Moves in the account as well"]');
+    }
+
+    test('is shown before the second factor, each with its amount, why and its days', async () => {
+        const moves = await previewed([
+            {
+                title: 'Standard',
+                origin: 'restTakenBack',
+                source: 'plan',
+                periodFrom: '2026-02-20',
+                periodUntil: '2026-02-28',
+                amountNet: 17.97,
+            },
+            {
+                title: 'Export withdrawn',
+                origin: 'credit',
+                source: 'discount',
+                periodFrom: '2026-02-16',
+                periodUntil: '2026-02-28',
+                amountNet: -3.67,
+            },
+        ]);
+
+        expect(moves?.textContent).toContain('The next invoice run issues it');
+        expect(
+            [...(moves?.querySelectorAll('dt, dd') ?? [])].map((each) => each.textContent),
+        ).toEqual([
+            'Standard',
+            '€17.97 · Rest taken back · 02/20/2026 – 02/28/2026',
+            'Export withdrawn',
+            '-€3.67 · Credit · 02/16/2026 – 02/28/2026',
+        ]);
+        expect(dialogButton('Cancel invoice').disabled).toBe(false);
+    });
+
+    test('is not mentioned where nothing else moves', async () => {
+        expect(await previewed([])).toBeNull();
     });
 });
 

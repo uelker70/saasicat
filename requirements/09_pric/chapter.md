@@ -1699,6 +1699,12 @@ _Tested by:_
         - the end’s run first: the cancellation waits, and takes back what it credited
         - the cancellation first: the end’s run waits, and credits what the month still costs
         - without the turn the two pass each other, and the credit stays
+- `packages/cli/tests/invoice-cancel-cli-flow.test.js`
+    - the commands
+        - what else of the account moves › is printed by the preview, each with its days, its amount
+          and why
+        - what else of the account moves › is printed after --apply, with a replacement and without
+        - what else of the account moves › is not mentioned where nothing else moves
 - `packages/nest/tests/a-cancellation-and-a-run-take-turns.test.js`
     - a cancellation and a run of the account take turns
         - the end’s run first: the cancellation waits, and takes back what it credited
@@ -1757,6 +1763,10 @@ _Tested by:_
         - a minute later it is the same preview; ended in between, it is refused with the new one
         - a minute later the digest of a preview that moves the account holds
         - the audit log names each entry
+- `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
+    - what else of the account an invoice cancelled from the subscriber’s record moves
+        - is shown before the second factor, each with its amount, why and its days
+        - is not mentioned where nothing else moves
 
 <!-- END proof -->
 

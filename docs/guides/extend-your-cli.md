@@ -172,8 +172,9 @@ city=Bremen` corrects a detail the replacement names, `--deliver-to` gives the a
 go to. `--line 2=not-owed` says that line 2 is not owed and `--line 2=24.50` that 24.50 of it is
 still owed, net; repeat it for several lines. The amount takes a dot and at most two decimals — a
 comma is refused rather than read as a locale would read it —, and the preview prints each line
-that moves, from what to what, and the replacement's lines. After `--apply` it says what the
-replacement took over as paid and what was credited — a payment that arrived since the preview
+that moves, from what to what, the replacement's lines, and what else of the account moves with them
+— the credit of a rest, say, that stood on this invoice. After `--apply` it says what the replacement
+took over as paid, what was credited and what else moved — a payment that arrived since the preview
 counts there. Exit code 6 is an invoice cancelled already, 1 every other refusal. See
 [Cancelling an invoice](wire-the-backend.md#cancelling-an-invoice).
 

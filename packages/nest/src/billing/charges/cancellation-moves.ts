@@ -28,6 +28,10 @@
 
 import {
     correctionSourceRefOf,
+    dayInZone,
+    lastDayInZone,
+    type AdminAccountMove,
+    type ContractLineItemRecord,
     type NewSubscriberCharge,
     type SubscriberChargeRecord,
     type SubscriptionContractRecord,
@@ -107,6 +111,40 @@ export function movesOfCancellation(cancellation: CancellationInTheAccount): New
     return moves;
 }
 
+/**
+ * `moves` as the operator reads them: named and dated as the invoice names and
+ * dates the line of each.
+ */
+export function movesAsInvoiced(
+    moves: readonly NewSubscriberCharge[],
+    contracts: readonly SubscriptionContractRecord[],
+    timeZone: string,
+): AdminAccountMove[] {
+    return moves.map((move) => ({
+        title: chargedLineOf(move, contracts).titleSnapshot,
+        origin: move.origin,
+        source: move.source,
+        periodFrom: dayInZone(move.periodStart, timeZone),
+        periodUntil: lastDayInZone({ from: move.periodStart, until: move.periodEnd }, timeZone),
+        amountNet: move.amountNet,
+    }));
+}
+
+/** The contract line `entry` stands on, which its subscriber's contracts hold for good. */
+function chargedLineOf(
+    entry: NewSubscriberCharge,
+    contracts: readonly SubscriptionContractRecord[],
+): ContractLineItemRecord {
+    const line = lineById(contracts, entry.contractLineItemId);
+    if (!line) {
+        throw new Error(
+            `The ${entry.origin} entry from ${entry.periodStart.toISOString()} of subscription ` +
+                `${entry.subscriptionId} names a contract line that is not there.`,
+        );
+    }
+    return line;
+}
+
 /** A period the journal charged. */
 type JournalPeriod = ChargedPeriod<SubscriberChargeRecord>;
 
@@ -183,14 +221,7 @@ function moveOfTheRestSetOff(
 ): NewSubscriberCharge[] {
     const { charge } = opened;
     if (charge.amountNet > 0 && asOwed([charge], before) === 0) return [];
-    const line = lineById(cancellation.contracts, charge.contractLineItemId);
-    if (!line) {
-        throw new Error(
-            `The plan period from ${opened.start.toISOString()} of subscription ` +
-                `${cancellation.subscriptionId} names a contract line that is not there.`,
-        );
-    }
-    const price = cents(line.priceNet);
+    const price = cents(chargedLineOf(charge, cancellation.contracts).priceNet);
     const costs = (entries: readonly AccountEntry[]) =>
         Math.max(0, price - restToSetOff(period, opened.start, entries, cancellation));
     const moved = restMovesOf([charge], before);

@@ -457,14 +457,27 @@ describe('what the operator is shown is what is written', () => {
             previewDigest: shown.digest,
         });
 
-        const told = ({ origin, source, amountNet }) => [origin, source, amountNet];
-        assert.deepEqual(shown.accountMoves.map(told), [
-            ['reductionTakenBack', 'discount', 1.33],
-            ['restTakenBack', 'plan', 17.97],
+        assert.deepEqual(shown.accountMoves, [
+            {
+                title: 'feature-withdrawal:fw-1',
+                origin: 'reductionTakenBack',
+                source: 'discount',
+                periodFrom: '2026-04-16',
+                periodUntil: '2026-04-30',
+                amountNet: 1.33,
+            },
+            {
+                title: 'STANDARD',
+                origin: 'restTakenBack',
+                source: 'plan',
+                periodFrom: '2026-04-20',
+                periodUntil: '2026-04-30',
+                amountNet: 17.97,
+            },
         ]);
-        assert.deepEqual(written.accountMoves.map(told), shown.accountMoves.map(told));
+        assert.deepEqual(written.accountMoves, shown.accountMoves);
         assert.deepEqual(
-            written.accountMoves.map((entry) => entry.id),
+            written.accountEntries.map((entry) => entry.id),
             journal.slice(-2).map((entry) => entry.id),
         );
     });

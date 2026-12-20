@@ -4,7 +4,6 @@
 // hold to these, so what the page reads cannot drift from what is served.
 
 import type { InvoiceLineOwed } from './invoice-line-correction.js';
-import type { NewSubscriberCharge } from './subscriber-ledger.types.js';
 import type { SubscriberCreditRecord } from './subscriber-payment.types.js';
 import type {
     InvoiceSubscriberDetail,
@@ -71,13 +70,16 @@ export interface AdminCorrectedInvoiceLine {
 /**
  * What a cancellation moves in the account besides the charges it corrects
  * (`SC-PRIC-119`): a reduction, a credit or a set-off that stood on what the
- * cancelled invoice asked. The next invoice run issues it on an invoice of its
- * own. Net; above nothing it is charged, below it is credited.
+ * cancelled invoice asked, named as the next invoice run states it on an
+ * invoice of its own — the line's title and the days it covers.
  */
-export type AdminAccountMove = Pick<
-    NewSubscriberCharge,
-    'origin' | 'source' | 'periodStart' | 'periodEnd' | 'currency' | 'amountNet'
->;
+export interface AdminAccountMove extends Pick<
+    SubscriptionInvoiceLineRecord,
+    'title' | 'origin' | 'source' | 'periodFrom' | 'periodUntil'
+> {
+    /** Net, in the cancelled invoice's currency: charged above nothing, credited below. */
+    amountNet: number;
+}
 
 /** A line of the replacement as the preview shows it. */
 export type AdminReplacementLine = Pick<
