@@ -1,4 +1,4 @@
-import type { PlanRepository, PlanVersionRow } from '@saasicat/core';
+import type { PlanRepository, PlanVersionRow, TransactionContext } from '@saasicat/core';
 
 /**
  * The version of a plan on sale at `asOf`: the one a booking made then binds,
@@ -11,12 +11,14 @@ import type { PlanRepository, PlanVersionRow } from '@saasicat/core';
  * `null` where nothing is on sale, and where the repository reads no versions
  * at all (a catalogue given as a file). A repository that reads versions but
  * not by window is refused at start-up rather than answered with its newest
- * one, which would sell a version before the day it applies from.
+ * one, which would sell a version before the day it applies from. Read on `tx`
+ * where the caller holds one.
  */
 export async function versionOnSale(
     plans: Pick<PlanRepository, 'findActivePlanVersion'>,
     planKey: string,
     asOf: Date,
+    tx?: TransactionContext,
 ): Promise<PlanVersionRow | null> {
-    return (await plans.findActivePlanVersion?.(planKey, asOf)) ?? null;
+    return (await plans.findActivePlanVersion?.(planKey, asOf, tx)) ?? null;
 }

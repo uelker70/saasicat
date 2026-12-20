@@ -1819,6 +1819,8 @@ _Tested by:_
           reads it again
         - names no version where the installation binds none
         - says that the preview named no deletion day, rather than leaving it out
+        - sends the amount the preview named as due, or that it named none, and nothing where it
+          states none
         - refused, reaches the caller with its code and the preview as it now stands, and the state
           is read again
         - a reader whose page is gone is not told

@@ -72,8 +72,8 @@ export class PrismaFeatureWithdrawalRepository implements FeatureWithdrawalRepos
         return row ? toFeatureWithdrawalRecord(row) : null;
     }
 
-    async list(): Promise<FeatureWithdrawalRecord[]> {
-        const rows = await this.client().featureWithdrawal.findMany({
+    async list(tx?: TransactionContext): Promise<FeatureWithdrawalRecord[]> {
+        const rows = await this.client(tx).featureWithdrawal.findMany({
             select: COLUMNS,
             orderBy: [{ announcedAt: 'desc' }, { id: 'desc' }],
         });

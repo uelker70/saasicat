@@ -48,8 +48,11 @@ export class PrismaSubscriptionBundleRepository implements SubscriptionBundleRep
         return (tx ?? this.prisma) as unknown as SubscriptionBundlePrisma;
     }
 
-    async listBySubscription(subscriptionId: string): Promise<SubscriptionBundleRecord[]> {
-        const rows = await this.db().subscriptionBundle.findMany({
+    async listBySubscription(
+        subscriptionId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord[]> {
+        const rows = await this.db(tx).subscriptionBundle.findMany({
             where: { subscriptionId },
             orderBy: { startedAt: 'desc' },
         });

@@ -16,6 +16,7 @@ import {
     SubscriptionContractFreezeService,
     SubscriptionEndService,
     SubscriptionReturnService,
+    TenantSubscriptionReturnController,
     givenPlanCatalogSource,
 } from '../../dist/billing/index.js';
 import { EntitlementService } from '../../dist/entitlement/index.js';
@@ -304,6 +305,9 @@ function aSubscriber(state) {
             return { parties: partiesNamed('Fahrschule Weber'), origin: null };
         },
         issuerNamed() {},
+        // The file's rate, which no gross is stated at.
+        quotedTaxFor: async () => ({ basis: 'file', rate: CATALOG.vatRate }),
+        grossOfOneInvoice: () => null,
     };
 }
 
@@ -316,6 +320,10 @@ function aSubscriber(state) {
  * `paymentMethod` is the subscriber's one in use there, `usage` what the
  * tenant uses today, `successorFrom` the moment V4 succeeds V3 on sale, and
  * `bindsPlanVersion: false` makes the subscription write bind no version.
+ * `sale` is what is sold, as a test leaves it and may change it meanwhile:
+ * the plans taken off sale (`gone`), those sold by the month alone
+ * (`monthlyOnly`), and those sold only by a contract of their own
+ * (`byContract`).
  * `subscribers` is the subscriber service the preview states the tax from and
  * the contract names, with `taxes` the rates it is concluded at; without, a
  * subscriber the contract names and the file's rate.
@@ -330,7 +338,16 @@ export async function aTenantThatEnded({
     bindsPlanVersion = true,
     subscribers = null,
     taxes = null,
+    sale: taken = {},
 } = {}) {
+    // `asked` is which plan's version on sale was read, and whether on a transaction.
+    const sale = { gone: [], monthlyOnly: [], byContract: BLOCKED.asTarget, asked: [], ...taken };
+    const blocked = {
+        ...BLOCKED,
+        get asTarget() {
+            return sale.byContract;
+        },
+    };
     const ports = aDatabase();
     ports.holds = new LockingHolds();
     ports.contracts = new TransactionalContracts();
@@ -346,13 +363,27 @@ export async function aTenantThatEnded({
     const state = { subscriberMissing: false };
     const calls = { invalidated: [], audited: [], charged: [] };
 
-    const catalogs = givenPlanCatalogSource(CATALOG);
+    const asSold = (key, plan) =>
+        sale.monthlyOnly.includes(key) ? { ...plan, yearlyNet: null } : plan;
+    const catalogs = {
+        ...givenPlanCatalogSource(CATALOG),
+        current: async () => ({
+            ...CATALOG,
+            plans: CATALOG.plans
+                .filter((plan) => !sale.gone.includes(plan.id))
+                .map((plan) => asSold(plan.id, plan)),
+        }),
+    };
+    const onSaleAt = (planKey, asOf) =>
+        planKey === 'STANDARD' && successorFrom !== null && asOf >= successorFrom
+            ? V4
+            : versionById(ON_SALE[planKey]);
     const plans = {
         findVersionById: async (id) => versionById(id),
-        findActivePlanVersion: async (planKey, asOf) =>
-            planKey === 'STANDARD' && successorFrom !== null && asOf >= successorFrom
-                ? V4
-                : versionById(ON_SALE[planKey]),
+        findActivePlanVersion: async (planKey, asOf, tx) => {
+            sale.asked.push([planKey, tx !== undefined]);
+            return sale.gone.includes(planKey) ? null : asSold(planKey, onSaleAt(planKey, asOf));
+        },
     };
     const entitlements = new EntitlementService(
         catalogs,
@@ -427,13 +458,20 @@ export async function aTenantThatEnded({
         methods: { current: async () => paymentMethod },
         gateways: { forNewPaymentMethods: () => (gateway ? { name: 'stripe' } : null) },
     };
-    const charges = { recordDueCharges: async (tenantId) => calls.charged.push(tenantId) };
+    // No account: nothing was charged before, and nothing is quoted of it.
+    const charges = {
+        recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
+        holdAccountOf: async () => {},
+        recordDueChargesOn: async () => {},
+        chargesOfOpening: async () => null,
+        chargedPeriodAt: async () => null,
+    };
     const planChanges = new PlanChangePreviewService(
         catalogs,
         entitlements,
         subscription,
         { snapshot: async () => usage },
-        BLOCKED,
+        blocked,
         null,
         bookings,
         ports.contracts,
@@ -456,7 +494,7 @@ export async function aTenantThatEnded({
         planChanges,
         ports.holds,
         plans,
-        BLOCKED,
+        blocked,
         keepsContracts ? freeze : null,
         keepsContracts ? contracts : null,
         payments.methods,
@@ -496,6 +534,7 @@ export async function aTenantThatEnded({
         state,
         calls,
         charges,
+        sale,
         service,
         access,
         subscriptionEnds,
@@ -676,3 +715,22 @@ export async function untilItWaitsOrEnds(holds, call) {
     }
     throw new Error('The call neither waited for the lock nor came to an end.');
 }
+
+/** A request of the tenant's user in `role`, as the session names them. */
+export const requestOf = (role = 'TENANT_ADMIN', method = 'POST') => ({
+    method,
+    headers: {},
+    user: { id: 'user-weber', email: 'anna@fahrschule-weber.example', tenantId: TENANT, role },
+});
+
+/** The route, over the tenant's stores, with the installation's zone. */
+export const routeOf = (tenant) =>
+    new TenantSubscriptionReturnController(
+        tenant.service,
+        ZONE,
+        null,
+        null,
+        null,
+        null,
+        tenant.access,
+    );

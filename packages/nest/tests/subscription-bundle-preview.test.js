@@ -705,7 +705,7 @@ const ENDS_DMS = {
 
 describe('a booking states the tax it is charged at', () => {
     // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('the rate decided for the subscriber, and the gross of the one invoice of its first charge', async () => {
         const bv = await createPublishedBundle({ key: 'B1', monthlyNet: '31.00' });
         const preview = await previewStatingTax();
@@ -720,7 +720,7 @@ describe('a booking states the tax it is charged at', () => {
         assert.deepEqual([dto.dueNet, dto.dueGross], [15, 17.85]);
     });
 
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('the gross it states is the gross of the invoice its first charge is on: 15.00 at 19 % is 17.85', async () => {
         const bv = await createPublishedBundle({ key: 'B1', monthlyNet: '31.00' });
         const installation = anInvoicingInstallation({ adapter: invoicingAdapter() });
@@ -780,7 +780,7 @@ describe('a booking states the tax it is charged at', () => {
         assert.deepEqual([invoice.totalNet, invoice.totalGross], [dto.dueNet, dto.dueGross]);
     });
 
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('where it credits an add-on it ends, the rate and no gross', async () => {
         const bv = await createPublishedBundle({ key: 'B1', monthlyNet: '31.00' });
         const preview = await previewStatingTax({ addOns: ENDS_DMS });

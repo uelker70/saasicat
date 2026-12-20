@@ -1,5 +1,6 @@
 // What the dialog that brings a tenant back says (`SC-CANC-039`), as sentences
-// built from the server's preview: what one period costs, from which day, how
+// built from the server's preview: what one period costs, what of an earlier
+// period is set off against it and what is due today, from which day, how
 // it can be cancelled, which deletion it lifts and whether the tenant is open
 // again at once — or, where it cannot come back, why, in the words the route
 // refuses with. Every day in it is a day the server named, written as the
@@ -23,6 +24,7 @@ import type {
 import { writeDay } from '../day-as-instant.js';
 import type { TenantPlanSectionI18n } from '../default-i18n.js';
 import { messageText } from '../message-parts.js';
+import { earlierContractSentence } from '../plan/earlier-contract.js';
 import { chargesARate } from '../plan/tax-note.js';
 import {
     refusalBlockersOf,
@@ -35,6 +37,11 @@ type ReturnTexts = Pick<
     TenantPlanSectionI18n,
     | 'returnPriceNet'
     | 'returnPriceWithTax'
+    | 'returnSetOff'
+    | 'returnSetOffCoversAll'
+    | 'returnSetOffExcessLapses'
+    | 'returnEarlierContractCharged'
+    | 'returnEarlierContractCredited'
     | 'returnPeriod'
     | 'returnNotice'
     | 'returnNoNotice'
@@ -45,6 +52,7 @@ type ReturnTexts = Pick<
     | 'wizardPriceUnitYearly'
     | 'wizardConfirmPerCycleMonthly'
     | 'wizardConfirmPerCycleYearly'
+    | 'wizardConfirmDueNow'
     | 'issueMessages'
 >;
 
@@ -64,6 +72,17 @@ export interface ReturnTermsLines {
      * composed. Which tax it is, is the tax note's to say.
      */
     gross: string | null;
+    /** The rest of an earlier period set off against that price; `null` where none is. */
+    setOff: string | null;
+    /**
+     * What the first invoice asks, net, or that the rest covers it; `null`
+     * where the server names no amount, as beside a blocker.
+     */
+    due: string | null;
+    /** What the rest is more than the price, which lapses; `null` where nothing does. */
+    lapses: string | null;
+    /** What is settled on the contract that ended, on its own invoice; `null` where nothing is. */
+    earlierContract: string | null;
     period: string;
     notice: string;
     /**
@@ -148,6 +167,7 @@ export function returnTermsLines(
                               : texts.wizardConfirmPerCycleMonthly,
                   })
                 : null,
+        ...dueLines(terms, texts, formats),
         period: messageText(texts.returnPeriod, {
             start: writeDay(formats.formatDate, terms.periodStartDays.from),
             end: writeDay(formats.formatDate, terms.periodEndDays.until),
@@ -162,6 +182,48 @@ export function returnTermsLines(
               })
             : null,
         afterwards: unpaidStays ? texts.returnUnpaidStays : texts.returnOpensAtOnce,
+    };
+}
+
+/**
+ * What is due today and why it is less than the price, from the amounts the
+ * server named; each `null` where it names none. The comparisons with 0 only
+ * choose the sentence.
+ */
+function dueLines(
+    terms: SubscriptionReturnTermsShape,
+    texts: ReturnTexts,
+    { formatDate, formatCurrency }: ReturnFormats,
+): Pick<ReturnTermsLines, 'setOff' | 'due' | 'lapses' | 'earlierContract'> {
+    const { dueNet, proration } = terms;
+    const coversAll = Boolean(proration) && dueNet === 0;
+    const due =
+        typeof dueNet === 'number'
+            ? `${texts.wizardConfirmDueNow}: ${formatCurrency(dueNet)}`
+            : null;
+    return {
+        setOff: proration
+            ? messageText(texts.returnSetOff, {
+                  end: writeDay(formatDate, proration.periodEndDays.until),
+                  days: String(proration.daysRemainingInPeriod),
+                  total: String(proration.daysInPeriod),
+                  amount: formatCurrency(proration.remainderNet),
+              })
+            : null,
+        due: coversAll ? texts.returnSetOffCoversAll : due,
+        lapses: proration?.isFree
+            ? messageText(texts.returnSetOffExcessLapses, {
+                  amount: formatCurrency(-proration.rawDeltaNet),
+              })
+            : null,
+        earlierContract: earlierContractSentence(
+            terms.earlierContractNet,
+            {
+                charged: texts.returnEarlierContractCharged,
+                credited: texts.returnEarlierContractCredited,
+            },
+            formatCurrency,
+        ),
     };
 }
 
@@ -204,7 +266,11 @@ export function quotaKeysOf(plans: readonly CatalogPlan[]): string[] {
 export interface ReturnRefused {
     sentence: string;
     blockers: PlanChangePreviewIssueShape[];
-    /** The preview as it stands now, where the refusal carried it (`PLAN_CHANGE_QUOTE_CHANGED`). */
+    /**
+     * The preview as it stands now, where the refusal carried it: the plan
+     * changed (`PLAN_CHANGE_QUOTE_CHANGED`), or the amount due
+     * (`TENANT_RETURN_DUE_CHANGED`).
+     */
     standing: SubscriptionReturnTermsShape | null;
 }
 

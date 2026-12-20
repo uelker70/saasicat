@@ -622,6 +622,10 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Für dieses Konto läuft trotz des beendeten Abonnements noch ein Vertrag; deshalb lässt sich hier noch kein neues Abonnement abschließen. Bitte wenden Sie sich an Ihren Anbieter, der diesen Vertrag beenden kann.',
     TENANT_RETURN_NOT_FOR_OPERATOR:
         'Ein neues Abonnement für dieses Konto kann nur ein Administrator des Kontos abschließen, nicht der Anbieter, der als das Konto handelt.',
+    TENANT_RETURN_CHARGED_PERIOD_RUNS:
+        'Der zuletzt berechnete Zeitraum dieses Kontos läuft noch. Bis zu seinem Ende können Sie dasselbe oder ein höheres Paket abschließen, im gleichen oder einem längeren Abrechnungszeitraum. Ab dem {availableFrom} steht Ihnen wieder jedes Paket offen.',
+    TENANT_RETURN_DUE_CHANGED:
+        'Der fällige Betrag hat sich geändert, seit diese Seite ihn gezeigt hat. Bitte sehen Sie ihn sich noch einmal an, bevor Sie abonnieren.',
     // ── the operator's deletion of a tenant ──
     TENANT_DELETION_NO_END:
         'Für diesen Mandanten ist kein Ende seines Abonnements erfasst, also ist auch kein Löschtag angekündigt. Zuerst muss sein Abonnement enden; ein eingetretenes Ende wird innerhalb einer Viertelstunde erfasst.',

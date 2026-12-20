@@ -42,10 +42,10 @@
 // contract found only after that check came to run meanwhile, and looking
 // again helps (`SUBSCRIPTION_CONTRACT_CHANGED`).
 //
-// The subscription, its contract and the lift of the end and its reason are
-// one transaction: where any of them fails, none of them is written. What can
-// refuse the plan is asked first, as a plan change to it is refused — a
-// rhythm it is not sold in, usage today it would not hold
+// The subscription, its contract, the lift of the end and its reason and the
+// charge of the first period are one transaction: where any of them fails, none
+// of them is written. What can refuse the plan is asked first, as a plan change
+// to it is refused — a rhythm it is not sold in, usage today it would not hold
 // (`PlanChangePreviewService.blockersOfStartingAgain`); what can refuse the
 // contract — the subscriber, the tax — while it is composed. Both before the
 // transaction.
@@ -86,7 +86,7 @@ import {
     type CreateSubscriptionContractData,
     type PlanCatalogSettings,
     type PlanRepository,
-    type QuotedTax,
+    type QuotedTaxView,
     type SelfServiceBlockedPlans,
     type SubscriptionContractPriceSnapshot,
     type SubscriptionContractRecord,
@@ -126,7 +126,11 @@ import { TENANT_ACCESS_HOLDS_TOKEN } from '../tenant-access/tenant-access.tokens
 import { initialPeriodWindow } from './billing-period.js';
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { recordChargesBefore } from './charges/record-charges-before.js';
-import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import {
+    SubscriberChargeService,
+    type ChargesOfAnOpening,
+    type SubscriptionOpening,
+} from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { failureCodeOf } from './deletion/failure-code.js';
 import { ownSubscriptionIsPilot } from './deletion/pilots-among-ends.js';
@@ -137,6 +141,13 @@ import {
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { findPlan } from './plan-helpers.js';
+import type { ProrationDto } from './proration.js';
+import {
+    refusalBesideAChargedPeriod,
+    refusedBesideAChargedPeriod,
+    type ChargedPeriodRefusal,
+    type PlanInARhythm,
+} from './return-beside-a-charged-period.js';
 import { SELF_SERVICE_BLOCKED_PLANS_TOKEN } from './self-service-policy.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
 import {
@@ -175,6 +186,13 @@ export interface SubscriptionReturnChoice {
      * (`TENANT_RETURN_DELETION_DAY_CHANGED`). Left out, nothing is compared.
      */
     readonly expectedDeletesOn?: CalendarDay | null;
+    /**
+     * What the page showed is due, the preview's `dueNet`, or null where it
+     * showed none. The subscription is taken out only while its first invoice
+     * asks the same (`TENANT_RETURN_DUE_CHANGED`). Left out, nothing is
+     * compared.
+     */
+    readonly expectedDueNet?: number | null;
 }
 
 /** The subscription a tenant comes back on. */
@@ -189,12 +207,15 @@ export interface SubscriptionReturned {
 }
 
 /** What a tenant that can come back is shown before it does. */
-export interface SubscriptionReturnTerms extends SubscriptionReturned {
+export interface SubscriptionReturnTerms
+    extends SubscriptionReturned, Pick<QuotedTaxView, 'dueGross'> {
     readonly refusal: null;
     /** The deletion day the return lifts; null while the platform holds the deletion, and none will come. */
     readonly deletesOn: CalendarDay | null;
     /**
-     * What stands in the way of the plan chosen, as a plan change to it would
+     * What stands in the way of the plan chosen: a lower plan or a shorter
+     * rhythm while a period charged still runs
+     * (`TENANT_RETURN_CHARGED_PERIOD_RUNS`), and what a plan change to it would
      * be told (`PLAN_CHANGE_BLOCKED`); the return is refused until it is empty.
      */
     readonly blockers: readonly PlanChangePreviewIssue[];
@@ -203,6 +224,27 @@ export interface SubscriptionReturnTerms extends SubscriptionReturned {
      * installation keeps no contracts, and where a blocker stands in the way.
      */
     readonly price: SubscriptionContractPriceSnapshot | null;
+    /**
+     * What the first invoice asks, net: the price, less the unused rest of a
+     * period charged before that the new one opens inside (`proration`). Null
+     * where the installation keeps no contracts or no account, and where a
+     * blocker stands in the way. `dueGross` is the same with its tax.
+     */
+    readonly dueNet: number | null;
+    /**
+     * The rest set off, and the period it is of, whose days `periodStart` and
+     * `periodEnd` name; null where nothing is set off.
+     */
+    readonly proration: ProrationDto | null;
+    /**
+     * What the return moves at the same moment on the contract that ended, net
+     * and signed: what a feature withdrawal took off the days it no longer
+     * reduces is owed again. It is on that contract's own invoice, beside the
+     * first one of the return, and not part of `dueNet`; the two together are
+     * everything the return asks. Null where nothing is moved there.
+     * `expectedDueNet` does not compare it.
+     */
+    readonly earlierContractNet: number | null;
     /** The days of notice a cancellation of the new subscription is owed. */
     readonly cancellationNoticeDays: number;
     /** Whether a payment method has to be entered first (`TENANT_RETURN_PAYMENT_METHOD_REQUIRED`). */
@@ -212,7 +254,7 @@ export interface SubscriptionReturnTerms extends SubscriptionReturned {
      * beside the rate, which a rate of 0 does not tell. Left out where no
      * subscriber service is wired, as without contracts.
      */
-    readonly tax?: QuotedTax;
+    readonly tax?: QuotedTaxView['tax'];
 }
 
 /** The checkout offer whose conclusion took a tenant back, as the audit names it. */
@@ -255,19 +297,53 @@ type SubscriptionReturnMoment = (typeof SUBSCRIPTION_RETURN_MOMENTS)[number];
 /** The subscription a tenant came back on, with the days of its first period. */
 export type SubscriptionReturnedWithDays = WithDays<SubscriptionReturned, SubscriptionReturnMoment>;
 
-/** What a tenant is shown before it comes back, with the days of the first period; or why it cannot. */
-export type SubscriptionReturnPreviewWithDays =
-    WithDays<SubscriptionReturnTerms, SubscriptionReturnMoment> | SubscriptionReturnRefused;
+/** The rest set off, and the period it is of with its days. */
+export type ProrationWithDays = WithDays<ProrationDto, SubscriptionReturnMoment>;
 
-/** `preview` as the tenant is handed it, the days of its first period in `timeZone`. */
+/** What a tenant is shown before it comes back, with the days of each period named. */
+export type SubscriptionReturnTermsWithDays = Omit<
+    WithDays<SubscriptionReturnTerms, SubscriptionReturnMoment>,
+    'proration'
+> & {
+    readonly proration: ProrationWithDays | null;
+};
+
+/** What a tenant is shown before it comes back, with its days; or why it cannot. */
+export type SubscriptionReturnPreviewWithDays =
+    SubscriptionReturnTermsWithDays | SubscriptionReturnRefused;
+
+/** `preview` as the tenant is handed it, the days of its periods in `timeZone`. */
 export function previewWithDays(
     preview: SubscriptionReturnPreview,
     timeZone: string,
 ): SubscriptionReturnPreviewWithDays {
-    return preview.refusal === null
-        ? withDays(preview, SUBSCRIPTION_RETURN_MOMENTS, timeZone)
-        : preview;
+    if (preview.refusal !== null) return preview;
+    const { proration } = preview;
+    return {
+        ...withDays(preview, SUBSCRIPTION_RETURN_MOMENTS, timeZone),
+        proration: proration && withDays(proration, SUBSCRIPTION_RETURN_MOMENTS, timeZone),
+    };
 }
+
+/** The plan a checkout offer concludes, as its tenant's account reads it. */
+export interface PlanConcluded extends PlanInARhythm {
+    readonly planVersionId: string | null;
+}
+
+/** What a conclusion's plan costs beside a period charged, and the rest set off against it. */
+export interface PlanChargeOfAConclusion {
+    readonly planNet: number;
+    /** What it moves on the contract that ended, as a return's terms name it. */
+    readonly earlierContractNet: number | null;
+    readonly proration: ProrationWithDays | null;
+}
+
+/**
+ * The first invoice would ask something else than the page showed, found once
+ * the standing was locked: thrown to undo the transaction, and answered with
+ * the preview as it stands once that is done (`dueChanged`).
+ */
+class DueChangedUnderTheLock extends Error {}
 
 /** The tenant's open reasons, the one its end put it in, that end, and whether it was a pilot's. */
 interface Standing {
@@ -376,7 +452,10 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         @Inject(ENTITLEMENT_SERVICE_TOKEN)
         private readonly entitlements: { invalidateTenant(tenantId: string): void },
         @Inject(PlanChangePreviewService)
-        private readonly planChanges: Pick<PlanChangePreviewService, 'blockersOfStartingAgain'>,
+        private readonly planChanges: Pick<
+            PlanChangePreviewService,
+            'blockersOfStartingAgain' | 'startsAgainInRhythm'
+        >,
         // Absent only where tenant billing is wired by hand without
         // `SaaSiCatModule`: nothing records the reason an end puts a tenant
         // in then, so no tenant has an end to come back from.
@@ -435,7 +514,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         @Inject(SubscriberService)
         private readonly subscribers: Pick<
             SubscriberService,
-            'quotedTaxFor' | 'refusalOfQuoted'
+            'quotedTaxFor' | 'grossOfOneInvoice' | 'refusalOfQuoted'
         > | null = null,
     ) {}
 
@@ -483,11 +562,14 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             { from: returned.periodStart, until: returned.periodEnd },
         );
         const refusal = tax ? this.subscribers?.refusalOfQuoted(tax) : null;
+        const waits = await this.chargedPeriodRefusalOf(tenantId, returned, now);
         const blockers = [
+            ...(waits ? [waits] : []),
             ...(await this.blockersOf(tenantId, returned, now)),
             ...(refusal ? [refusal] : []),
         ];
         const contract = blockers.length > 0 ? null : await this.contractOf(tenantId, returned);
+        const due = await this.chargesOf(tenantId, returned, contract);
         return {
             refusal: null,
             deletesOn: toldDayOf(standing),
@@ -495,6 +577,15 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
             ...(tax && { tax }),
             blockers,
             price: contract?.priceSnapshot ?? null,
+            dueNet: due?.dueNet ?? null,
+            proration: due?.proration ?? null,
+            earlierContractNet: due?.earlierContractNet ?? null,
+            // One invoice: an amount moved on an earlier contract is on that
+            // contract's own.
+            ...(tax &&
+                this.subscribers && {
+                    dueGross: due ? this.subscribers.grossOfOneInvoice(tax, due.dueNet) : null,
+                }),
             cancellationNoticeDays: agreementNamed(this.settings, choice.billingCycle, now)
                 .cancellationNoticeDays,
             paymentMethodRequired: await this.paymentMethodMissing(tenantId),
@@ -508,7 +599,11 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      * in one transaction. Refused, with nothing written, where the tenant
      * cannot come back (`subscriptionReturnRefusal`), where its page showed
      * another deletion day than it is told now, one or none
-     * (`assertStillTold`), where something stands in the way of the plan as a
+     * (`assertStillTold`), where a period charged still runs and the plan or
+     * the rhythm is a lower or a shorter one
+     * (`TENANT_RETURN_CHARGED_PERIOD_RUNS`), where the first invoice would ask
+     * something else than the page showed (`TENANT_RETURN_DUE_CHANGED`), where
+     * something stands in the way of the plan as a
      * plan change to it would be refused (`PLAN_CHANGE_BLOCKED`), where
      * `choice` does not name the version on sale its preview showed, as a plan
      * change is refused (`assertNamesTheVersionShown`), where a gateway takes
@@ -533,6 +628,8 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         const endsAt = cancellationLandsAt(subscription);
         if (endsAt === null) throw refused('not-ended', standing);
         const returned = await this.subscriptionChosen(choice, now);
+        const waits = await this.chargedPeriodRefusalOf(tenantId, returned, now);
+        if (waits) throw refusedBesideAChargedPeriod(waits);
         const blockers = await this.blockersOf(tenantId, returned, now);
         if (blockers.length > 0) {
             throw new BadRequestException({
@@ -558,38 +655,58 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         const contract = await this.contractOf(tenantId, returned);
         // None ran when the return was decided: this one was written meanwhile.
         if (await this.runningContract(tenantId, now)) throw contractChanged(tenantId);
+        const stillDue = (tx?: TransactionContext) =>
+            this.isDueAsShown(choice.expectedDueNet, tenantId, returned, contract, tx);
+        if (!(await stillDue())) throw await this.dueChanged(tenantId, choice, now);
         // What the subscription that ended still owes: the return opens a
         // window of its own.
         await recordChargesBefore(this.charges, tenantId, now);
-        const endedSpecialTerms = await this.transactions.run(async (tx) => {
-            const locked = await this.lockedStanding(holds, tenantId, returnable, now, tx);
-            if (locked.refusal) throw refused(locked.refusal, locked);
-            assertStillTold(choice.expectedDeletesOn, locked);
-            const started = await this.writes.startAgain(
-                tenantId,
-                {
-                    planId: returned.plan,
-                    cycle: returned.billingCycle,
-                    periodStart: returned.periodStart,
-                    periodEnd: returned.periodEnd,
-                    timeZone: installationZoneOf(this.settings),
-                    expectedCanceledEffectiveAt: endsAt,
-                    planVersionId: returned.planVersionId,
-                    // The version checked above, and no other: one that stops
-                    // taking bookings between the check and the write leaves
-                    // the row unclaimed rather than bound to what is not sold.
-                    quotedVersionOnly: returned.planVersionId !== null,
-                },
-                tx,
-            );
-            if (!started.claimed) {
-                throw new ConflictException(codedError(BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED));
-            }
-            if (contract && this.contracts) await this.contracts.create(contract, tx);
-            await this.liftEnd(holds, returnable, now, actorTagOf(actor), tx);
-            return started.endedSpecialTerms;
-        });
+        const endedSpecialTerms = await this.transactions
+            .run(async (tx) => {
+                const locked = await this.lockedStanding(holds, tenantId, returnable, now, tx);
+                if (locked.refusal) throw refused(locked.refusal, locked);
+                assertStillTold(choice.expectedDeletesOn, locked);
+                // An invoice may have been cancelled since: what is left of the
+                // period it charged moves with it. From here on one waits until
+                // the return is charged at what is compared below.
+                await this.charges?.holdAccountOf(tenantId, tx);
+                const waitsNow = await this.chargedPeriodRefusalOf(tenantId, returned, now, tx);
+                if (waitsNow) throw refusedBesideAChargedPeriod(waitsNow);
+                if (!(await stillDue(tx))) throw new DueChangedUnderTheLock();
+                const started = await this.writes.startAgain(
+                    tenantId,
+                    {
+                        planId: returned.plan,
+                        cycle: returned.billingCycle,
+                        periodStart: returned.periodStart,
+                        periodEnd: returned.periodEnd,
+                        timeZone: installationZoneOf(this.settings),
+                        expectedCanceledEffectiveAt: endsAt,
+                        planVersionId: returned.planVersionId,
+                        // The version checked above, and no other: one that stops
+                        // taking bookings between the check and the write leaves
+                        // the row unclaimed rather than bound to what is not sold.
+                        quotedVersionOnly: returned.planVersionId !== null,
+                    },
+                    tx,
+                );
+                if (!started.claimed) {
+                    throw new ConflictException(
+                        codedError(BILLING_ERROR_CODES.SUBSCRIPTION_CHANGED),
+                    );
+                }
+                if (contract && this.contracts) await this.contracts.create(contract, tx);
+                await this.liftEnd(holds, returnable, now, actorTagOf(actor), tx);
+                await this.charges?.recordDueChargesOn(tenantId, now, tx);
+                return started.endedSpecialTerms;
+            })
+            .catch(async (error: unknown) => {
+                if (!(error instanceof DueChangedUnderTheLock)) throw error;
+                throw await this.dueChanged(tenantId, choice, now);
+            });
         this.entitlements.invalidateTenant(tenantId);
+        // The first invoice is charged; what a contract misses is written by a
+        // run alone, and is charged there.
         await recordChargesAfter(this.charges, tenantId, 'a return', this.logger);
         await this.audited(actor, tenantId, {
             plan: returned.plan,
@@ -643,6 +760,55 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
      */
     async assertMayBeTakenBack(tenantId: string, at: Date, tx?: TransactionContext): Promise<void> {
         await this.endToTakeBack(tenantId, at, tx);
+    }
+
+    /**
+     * Refuses a conclusion that starts the tenant's subscription on `chosen`
+     * at `at` as a return to it is refused while a period charged still runs
+     * (`SC-PRIC-121`), whether or not an end stands. Reads on `tx` where the
+     * caller has one open.
+     */
+    async assertNotBesideAChargedPeriod(
+        tenantId: string,
+        chosen: PlanInARhythm,
+        at: Date,
+        tx?: TransactionContext,
+    ): Promise<void> {
+        const waits = await this.chargedPeriodRefusalOf(tenantId, chosen, at, tx);
+        if (waits) throw refusedBesideAChargedPeriod(waits);
+    }
+
+    /**
+     * What the plan of a contract concluded at `at` costs a tenant that a
+     * period charged still runs for, in the window that conclusion opens:
+     * refused as the conclusion would be, or the plan's part of its first
+     * invoice with the rest it sets off. Null where no such period runs, and
+     * the plan costs what the offer says; `contractOf` is not asked there.
+     */
+    async planChargeOfAConclusion(
+        tenantId: string,
+        concluded: PlanConcluded,
+        at: Date,
+        contractOf: () => CreateSubscriptionContractData,
+    ): Promise<PlanChargeOfAConclusion | null> {
+        const charged = await this.charges?.chargedPeriodAt(tenantId, at);
+        if (!charged) return null;
+        await this.assertNotBesideAChargedPeriod(tenantId, concluded, at);
+        const zone = installationZoneOf(this.settings);
+        const window = initialPeriodWindow(at, concluded.billingCycle, zone);
+        const due = await this.chargesOf(
+            tenantId,
+            { ...concluded, periodStart: window.start, periodEnd: window.end },
+            contractOf(),
+        );
+        return (
+            due && {
+                planNet: due.planNet,
+                earlierContractNet: due.earlierContractNet,
+                proration:
+                    due.proration && withDays(due.proration, SUBSCRIPTION_RETURN_MOMENTS, zone),
+            }
+        );
     }
 
     /**
@@ -834,32 +1000,132 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
         { plan, billingCycle }: SubscriptionReturnChoice,
         now: Date,
     ): Promise<SubscriptionReturned> {
-        if (this.blockedPlans?.asTarget?.includes(plan)) {
-            throw new ForbiddenException(
-                codedError(BILLING_ERROR_CODES.PLAN_NOT_SELF_SERVICE, {
-                    planName: plan,
-                    planKey: plan,
-                }),
-            );
-        }
-        if (!findPlan(await this.catalogs.current(), plan)) throw planNotInCatalog(plan);
+        const sold = await this.versionSold(plan, now);
+        if ('refusal' in sold) throw sold.refusal;
         // Opened in the installation's zone, which the row records with it.
         const period = initialPeriodWindow(now, billingCycle, installationZoneOf(this.settings));
         return {
             plan,
             billingCycle,
-            planVersionId: await this.versionToBind(plan, now),
+            planVersionId: sold.planVersionId,
             periodStart: period.start,
             periodEnd: period.end,
         };
     }
 
-    /** The id of the version of `plan` on sale at `now`; null where the write binds none. */
-    private async versionToBind(plan: string, now: Date): Promise<string | null> {
-        if (this.writes.bindsPlanVersion === false) return null;
-        const onSale = this.plans ? await versionOnSale(this.plans, plan, now) : null;
-        if (!onSale) throw planNotInCatalog(plan);
-        return onSale.id;
+    /**
+     * The id of the version of `plan` a subscription started again at `now`
+     * binds, null where the write binds none; or why `plan` cannot be taken
+     * out: sold only by a contract of its own, or not sold. Read on `tx` where
+     * one is open.
+     */
+    private async versionSold(
+        plan: string,
+        now: Date,
+        tx?: TransactionContext,
+    ): Promise<{ readonly planVersionId: string | null } | { readonly refusal: HttpException }> {
+        if (this.blockedPlans?.asTarget?.includes(plan)) {
+            return {
+                refusal: new ForbiddenException(
+                    codedError(BILLING_ERROR_CODES.PLAN_NOT_SELF_SERVICE, {
+                        planName: plan,
+                        planKey: plan,
+                    }),
+                ),
+            };
+        }
+        if (!findPlan(await this.catalogs.current(), plan)) {
+            return { refusal: planNotInCatalog(plan) };
+        }
+        if (this.writes.bindsPlanVersion === false) return { planVersionId: null };
+        const onSale = this.plans ? await versionOnSale(this.plans, plan, now, tx) : null;
+        return onSale ? { planVersionId: onSale.id } : { refusal: planNotInCatalog(plan) };
+    }
+
+    /**
+     * Whether a tenant could take the plan of `charged` out again at `at`, in
+     * its rhythm, whichever version of it is on sale: what a return to it
+     * would be refused for, asked of the plan it left.
+     */
+    private async couldBeTakenAgain(
+        { plan, billingCycle }: PlanInARhythm,
+        at: Date,
+        tx?: TransactionContext,
+    ): Promise<boolean> {
+        if ('refusal' in (await this.versionSold(plan, at, tx))) return false;
+        return this.planChanges.startsAgainInRhythm(plan, billingCycle, at, tx);
+    }
+
+    /**
+     * Why `chosen` waits at `at` for the period the tenant was last charged
+     * for to end; null where it does not. Where the plan of that period cannot
+     * be taken out again in its rhythm, nothing waits: the tenant would have no
+     * way back before the period ends. Read on `tx` where one is open; the
+     * catalogue, which is no tenant's, only where such a period runs.
+     */
+    private async chargedPeriodRefusalOf(
+        tenantId: string,
+        chosen: PlanInARhythm,
+        at: Date,
+        tx?: TransactionContext,
+    ): Promise<ChargedPeriodRefusal | null> {
+        const charged = await this.charges?.chargedPeriodAt(tenantId, at, tx);
+        if (!charged) return null;
+        const refusal = refusalBesideAChargedPeriod(
+            charged,
+            chosen,
+            await this.catalogs.current(),
+            installationZoneOf(this.settings),
+        );
+        return refusal && (await this.couldBeTakenAgain(charged, at, tx)) ? refusal : null;
+    }
+
+    /**
+     * What the first invoice of `returned` under `contract` asks, and what it
+     * sets off; null where the installation keeps no contracts or no account.
+     */
+    private async chargesOf(
+        tenantId: string,
+        returned: SubscriptionReturned,
+        contract: CreateSubscriptionContractData | null,
+        tx?: TransactionContext,
+    ): Promise<ChargesOfAnOpening | null> {
+        if (!contract || !this.charges) return null;
+        const opening: SubscriptionOpening = {
+            billingCycle: returned.billingCycle,
+            planVersionId: returned.planVersionId,
+            periodStart: returned.periodStart,
+            periodEnd: returned.periodEnd,
+            timeZone: installationZoneOf(this.settings),
+            contract,
+        };
+        return this.charges.chargesOfOpening(tenantId, opening, tx);
+    }
+
+    /** Whether the first invoice asks what the page `shown`; a page that sent nothing is not compared. */
+    private async isDueAsShown(
+        shown: number | null | undefined,
+        tenantId: string,
+        returned: SubscriptionReturned,
+        contract: CreateSubscriptionContractData | null,
+        tx?: TransactionContext,
+    ): Promise<boolean> {
+        if (shown === undefined) return true;
+        const due = await this.chargesOf(tenantId, returned, contract, tx);
+        return (due?.dueNet ?? null) === shown;
+    }
+
+    /** The refusal of a return whose first invoice asks something else now, with its preview as it stands. */
+    private async dueChanged(
+        tenantId: string,
+        choice: SubscriptionReturnChoice,
+        now: Date,
+    ): Promise<ConflictException> {
+        const preview = await this.preview(tenantId, choice, now);
+        return new ConflictException({
+            ...codedError(TENANT_ACCESS_ERROR_CODES.TENANT_RETURN_DUE_CHANGED),
+            preview: previewWithDays(preview, installationZoneOf(this.settings)),
+        });
     }
 
     /** What stands in the way of `returned`'s plan, as a plan change to it would be told. */

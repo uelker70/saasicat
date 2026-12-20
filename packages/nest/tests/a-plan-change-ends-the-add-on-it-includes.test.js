@@ -1069,7 +1069,7 @@ async function invoiceOfTheChange(account, { invoicing, subscriber }, planKey, p
 }
 
 describe('a plan change made now states the tax it is charged at', () => {
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('the gross it states is the gross of the invoice the change is charged on: 0.50 at 19 % is 0.60', async (t) => {
         const tenant = await anInvoicedSubscriber();
         const { preview, change, account } = await aTenant(t, {
@@ -1091,7 +1091,7 @@ describe('a plan change made now states the tax it is charged at', () => {
     });
 
     // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('its rate is decided over the period the invoice covers, not a month from today', async (t) => {
         const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-01'));
         const { preview, change, account } = await aTenant(t, {
@@ -1108,7 +1108,7 @@ describe('a plan change made now states the tax it is charged at', () => {
         assert.deepEqual([invoice.totalNet, invoice.totalGross], [quoted.dueNet, quoted.dueGross]);
     });
 
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('with an add-on credited it states the rate and no gross: the credit is on another invoice', async (t) => {
         const tenant = await anInvoicedSubscriber();
         const { preview } = await aTenant(t, { subscribers: tenant.invoicing.subscribers });
@@ -1120,7 +1120,7 @@ describe('a plan change made now states the tax it is charged at', () => {
         assert.equal(quoted.dueGross, null);
     });
 
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('a credit on its own is an invoice of its own, negative, with its own rounding and nothing to collect: why a change with a credit states no gross', async () => {
         const tenant = await anInvoicedSubscriber();
         const contract = await tenant.invoicing.aContract(tenant.subscriber, {
@@ -1151,7 +1151,7 @@ describe('a plan change made now states the tax it is charged at', () => {
     });
 
     // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('a downgrade, which waits for the end of the term, states the rate of its first period and no gross', async (t) => {
         const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-01'));
         const { preview } = await aTenant(t, {
@@ -1293,7 +1293,7 @@ describe('a plan change made now states the tax it is charged at', () => {
     });
 
     // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('an activation onto a plan that goes up is taxed over the window it opens today too, and quotes no gross of the difference', async (t) => {
         const tenant = await anInvoicedSubscriber(aRateCutAfter('2026-12-10'));
         const { preview, previewOfAnActivation } = await aTenant(t, {

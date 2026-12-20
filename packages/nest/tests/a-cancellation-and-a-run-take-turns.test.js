@@ -7,7 +7,9 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    assertACancellationWaitsForAReturn,
     assertACancellationWaitsForTheRun,
+    assertAReturnWaitsForTheCancellation,
     assertARunWaitsForTheCancellation,
     assertWithoutTheTurnTheyPassEachOther,
     portsInMemory,
@@ -25,6 +27,15 @@ describe('a cancellation and a run of the account take turns', () => {
 
     test('without the turn the two pass each other, and the credit stays', () =>
         assertWithoutTheTurnTheyPassEachOther(portsInMemory()));
+});
+
+// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+describe('a cancellation and a return take turns', () => {
+    test('the return first: the cancellation waits, and takes back what the return set off', () =>
+        assertACancellationWaitsForAReturn(portsInMemory()));
+
+    test('the cancellation first: the return waits, and compares and charges what is due then', () =>
+        assertAReturnWaitsForTheCancellation(portsInMemory()));
 });
 
 // @requirement SC-PRIC-053 — A charge is written once for its contract line and period, however often it is derived

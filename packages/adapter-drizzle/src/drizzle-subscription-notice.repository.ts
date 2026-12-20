@@ -141,8 +141,11 @@ export class DrizzleSubscriptionNoticeRepository implements SubscriptionNoticeRe
         return rows.map((row) => row.subscriptionId);
     }
 
-    async listForSubscription(subscriptionId: string): Promise<SubscriptionNoticeRecord[]> {
-        const rows = await this.db
+    async listForSubscription(
+        subscriptionId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionNoticeRecord[]> {
+        const rows = await resolveDb(this.db, tx)
             .select()
             .from(subscriptionNotices)
             .where(eq(subscriptionNotices.subscriptionId, subscriptionId))

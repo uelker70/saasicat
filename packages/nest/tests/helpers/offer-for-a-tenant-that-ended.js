@@ -11,14 +11,21 @@ export const concludedFor = (at) => ({ tenantId: TENANT, effectiveFrom: at });
 /**
  * An offer service over `tenant`'s database, concluding with its subscriber
  * and its contract store, taking it back through its return service and
- * reading its subscription row, and an open offer of STANDARD, monthly,
- * naming the add-on versions `bundleVersionIds` and `promoCode`; `services` replaces others
- * the offer service is built with. The offer store takes a consume back with
+ * reading its subscription row, and an open offer of `planKey` in
+ * `billingCycle`, naming the add-on versions `bundleVersionIds` and
+ * `promoCode`; `services` replaces others the offer service is built with. The offer store takes a consume back with
  * the transaction it ran on, and `keptAs` is how the service reaches it.
  */
 export async function anOfferFor(
     tenant,
-    { bundleVersionIds = [], promoCode, keptAs = (repo) => repo, ...services } = {},
+    {
+        planKey = 'STANDARD',
+        billingCycle = 'monthly',
+        bundleVersionIds = [],
+        promoCode,
+        keptAs = (repo) => repo,
+        ...services
+    } = {},
 ) {
     const repo = fakeOfferRepo();
     const consume = repo.consume.bind(repo);
@@ -37,8 +44,8 @@ export async function anOfferFor(
         ...services,
     });
     const offer = await service.create({
-        planKey: 'STANDARD',
-        billingCycle: 'monthly',
+        planKey,
+        billingCycle,
         bundleVersionIds,
         promoCode,
     });

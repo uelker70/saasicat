@@ -1,4 +1,4 @@
-import { IsISO8601, IsOptional, IsString, Matches } from 'class-validator';
+import { IsISO8601, IsNumber, IsOptional, IsString, Matches } from 'class-validator';
 import { CALENDAR_DAY_PATTERN, type CalendarDay } from '@saasicat/core';
 
 import { ChangePlanDto } from './tenant-billing.dto.js';
@@ -24,4 +24,14 @@ export class SubscriptionReturnDto extends ChangePlanDto {
     @Matches(CALENDAR_DAY_PATTERN, { message: 'expectedDeletesOn must be a day, YYYY-MM-DD' })
     @IsISO8601({ strict: true })
     expectedDeletesOn?: CalendarDay | null;
+
+    /**
+     * What the page showed is due, the preview's `dueNet`, or `null` where it
+     * showed none. Where the first invoice would ask anything else now, the
+     * return is refused with the preview as it stands, and nothing is written.
+     * Left out, nothing is compared.
+     */
+    @IsOptional()
+    @IsNumber({ maxDecimalPlaces: 2 })
+    expectedDueNet?: number | null;
 }

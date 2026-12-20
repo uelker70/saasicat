@@ -15,9 +15,10 @@ invoice will cover: the treatment and the rate the tax adapter decides, the
 file's rate where no adapter is bound, or that it is not decided yet and why
 (`SC-PRIC-110`). The tenant's pages say it once beneath the amounts, one
 sentence per kind of treatment: a reverse charge or a small business no longer
-reads as "0 % VAT". Where confirming charges one invoice at once, nothing is set
-off against it and the adapter decided a rate above 0, the answer carries the
-gross due, which the invoice then totals to the cent (`SC-PRIC-111`).
+reads as "0 % VAT". Where confirming charges one invoice at once, nothing it is
+reduced by stands on another invoice and the adapter decided a rate above 0, the
+answer carries the gross due, which the invoice then totals to the cent
+(`SC-PRIC-122`).
 
 Where confirming would write a contract, a billing address with gaps or a
 subscriber the tax adapter cannot treat is named as a blocker before the tenant

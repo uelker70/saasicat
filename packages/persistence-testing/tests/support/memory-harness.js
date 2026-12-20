@@ -1008,8 +1008,8 @@ export function createMemoryHarness() {
             }
             return toSubscriptionBundleRecord(row);
         },
-        async listBySubscription(subscriptionId) {
-            return state.subscriptionBundles
+        async listBySubscription(subscriptionId, tx) {
+            return bookingsSeenOn(tx)
                 .filter((row) => row.subscriptionId === subscriptionId)
                 .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())
                 .map(toSubscriptionBundleRecord);

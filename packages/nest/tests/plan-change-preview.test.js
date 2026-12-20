@@ -259,6 +259,34 @@ test('the self-service refusal names the plan and says what to do about it', asy
     assert.equal(blocker.params.planName, 'Enterprise');
 });
 
+// Plans not marketed stand above the marketed ones, in the catalogue's order
+// among themselves, so one of them can be reached from another at once.
+for (const [from, to, changeType] of [
+    ['LEGACY_S', 'LEGACY_L', 'UPGRADE'],
+    ['LEGACY_L', 'LEGACY_S', 'DOWNGRADE'],
+    ['STANDARD', 'LEGACY_S', 'UPGRADE'],
+    ['LEGACY_S', 'STANDARD', 'DOWNGRADE'],
+]) {
+    test(`from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}`, async () => {
+        const [, standard] = CATALOG.plans;
+        const unmarketed = (id) => ({ ...standard, id, name: id, marketed: false });
+        const svc = new PlanChangePreviewService(
+            givenPlanCatalogSource({
+                ...CATALOG,
+                plans: [unmarketed('LEGACY_S'), ...CATALOG.plans, unmarketed('LEGACY_L')],
+            }),
+            buildEntitlement({ users: 3, members: 250, storageGb: 2 }, ['CORE_IDENTITY']),
+            buildSubPort({ plan: from }),
+            { snapshot: async () => ({ users: 1, members: 50, storageGb: 0.1 }) },
+            null,
+        );
+
+        const dto = await svc.preview('t1', to, 'MONTHLY', new Date('2026-05-15'));
+
+        assert.deepEqual([dto.changeType, dto.isImmediate], [changeType, changeType === 'UPGRADE']);
+    });
+}
+
 test('preview NOOP when plan and cycle are identical', async () => {
     const svc = new PlanChangePreviewService(
         givenPlanCatalogSource(CATALOG),

@@ -10,7 +10,8 @@
 // STANDARD at V2, 49 a month (490 a year), charged for October; the operator
 // ends it at once, and it comes back on STANDARD at V3, 59 a month, 590 a year.
 //
-// A return goes only where it costs at least as much. What the derivation
+// A return goes to no lower plan and no shorter rhythm while such a rest
+// stands (`a-return-waits-for-a-charged-period.test.js`). What the derivation
 // makes of a cheaper month, or of a month after a year, is shown on a journal
 // the application feeds itself, as one that concludes an offer and opens its
 // window may: the derivation answers for every journal, not only for the
@@ -22,239 +23,36 @@ import assert from 'node:assert/strict';
 import { invoiceGroupsOf } from '@saasicat/core';
 import { aTenant, CHANGE, NOVEMBER } from './helpers/a-tenant-changing-its-plan.js';
 import {
-    aJournal,
+    HOUR,
+    NOV_1,
+    OCT_1,
+    STANDARD_AT_49,
+    STANDARD_YEARLY,
+    WELCOME,
+    aChargedTenant,
+    cancelledInPart,
+    comesBack,
+    endedAtOnce,
+    endedAtOnceUnderAWithdrawal,
+    firstInvoiceOf,
+    renewedForAYear,
+    withdrawnAndTold,
+} from './helpers/a-return-over-its-account.js';
+import {
     anAccount,
     cancelledOwing,
-    ChargesWrittenAtTheirRun,
-    discountLine,
-    invoiceAt,
     line,
     planReductionLine,
     utc,
 } from './helpers/charge-journal.js';
-import { partiesNamed } from './helpers/contract-parties.js';
-import {
-    ADMIN,
-    STANDARD_MONTHLY,
-    SUBSCRIPTION,
-    TENANT,
-    V2,
-    aTenantThatEnded,
-} from './helpers/subscription-return.js';
-import { endedAt } from './helpers/tenant-deletion.js';
-
-/** 1 October 2026, midnight in Berlin: the period the tenant was charged for begins. */
-const OCT_1 = new Date('2026-09-30T22:00:00.000Z');
-/** 1 November 2026, midnight in Berlin, after the clocks went back on 25 October. */
-const NOV_1 = new Date('2026-10-31T23:00:00.000Z');
-const HOUR = 3_600_000;
-
-const STANDARD_YEARLY = { ...STANDARD_MONTHLY, billingCycle: 'YEARLY' };
-
-/** STANDARD at V2 for 49 a month: what the tenant paid until it ended. */
-const STANDARD_AT_49 = () => line('plan', 'STANDARD', 49, { sourceVersionId: V2.id });
-
-/** A code that took 9.80 off each of twelve months. */
-const WELCOME = () =>
-    discountLine(9.8, {
-        promoCode: {
-            code: 'WELCOME20',
-            durationType: 'MONTHS',
-            durationValue: 12,
-            resolvedAmountNet: 9.8,
-        },
-    });
-
-/**
- * The tenant in `period` on `row`, under a contract of `lines` with the add-on
- * booked where `addOn` says so, charged for the period by the real journal
- * unless `charged` is false. The return service is wired to that journal.
- */
-async function aChargedTenant({
-    cycle = 'MONTHLY',
-    period = { start: OCT_1, end: NOV_1 },
-    row = {},
-    lines = [STANDARD_AT_49()],
-    addOn = false,
-    charged = true,
-} = {}) {
-    const tenant = await aTenantThatEnded({
-        ended: false,
-        row: {
-            billingCycle: cycle,
-            currentPeriodStart: period.start,
-            currentPeriodEnd: period.end,
-            canceledAt: null,
-            canceledEffectiveAt: null,
-            ...row,
-        },
-    });
-    const ledger = aJournal();
-    // What the subscription was told, and the feature withdrawals on record.
-    const told = [];
-    const withdrawals = [];
-    const journal = new ChargesWrittenAtTheirRun(
-        ledger,
-        tenant.contracts,
-        { findByTenantId: async () => ({ id: 'subscriber-t1' }) },
-        tenant.subscription,
-        tenant.bookings,
-        null,
-        { listForSubscription: async () => told },
-        { list: async () => withdrawals },
-    );
-    tenant.charges.recordDueCharges = (tenantId, now) => journal.recordDueCharges(tenantId, now);
-    const rhythm = cycle === 'YEARLY' ? 'yearly' : 'monthly';
-    const booking = addOn
-        ? await tenant.bookings.add({
-              subscriptionId: SUBSCRIPTION,
-              bundleVersionId: 'bv-archive-1',
-              startedAt: period.start,
-              billingCycle: cycle,
-              currentPeriodStart: period.start,
-              currentPeriodEnd: period.end,
-          })
-        : null;
-    const old = await tenant.contracts.create({
-        tenantId: TENANT,
-        status: 'active',
-        effectiveFrom: new Date('2025-10-01T08:00:00.000Z'),
-        effectiveUntil: null,
-        agreedAt: new Date('2025-10-01T08:00:00.000Z'),
-        priceSnapshot: {
-            currency: 'EUR',
-            billingCycle: rhythm,
-            subtotalNet: 49,
-            discountNet: 0,
-            totalNet: 49,
-            vatRate: 19,
-            totalGross: 58.31,
-        },
-        entitlementSnapshot: { plan: 'STANDARD', quotas: {}, features: [] },
-        lineItems: [
-            ...lines,
-            ...(addOn
-                ? [
-                      line('bundle', 'ARCHIVE', 10, {
-                          sourceVersionId: 'bv-archive-1',
-                          billingCycle: rhythm,
-                      }),
-                  ]
-                : []),
-        ],
-        parties: partiesNamed('Fahrschule Weber'),
-    });
-    if (charged) await journal.recordDueCharges(TENANT, new Date(period.start.getTime() + HOUR));
-    return { tenant, ledger, journal, old, booking, told, withdrawals };
-}
-
-/** The operator ends the subscription at once at `at`, and the run records the end. */
-async function endedAtOnce({ tenant, old, booking }, at) {
-    Object.assign(tenant.subscription.row, {
-        canceledAt: at,
-        canceledEffectiveAt: at,
-        status: 'CANCELED',
-    });
-    if (booking) {
-        Object.assign(await tenant.bookings.findById(booking.id), {
-            canceledAt: at,
-            canceledEffectiveAt: at,
-        });
-    }
-    await tenant.contracts.terminate(old.id, {
-        tenantId: TENANT,
-        effectiveUntil: at,
-        status: 'terminated',
-    });
-    await endedAt(tenant.run, TENANT, {
-        subscriptionId: SUBSCRIPTION,
-        endsAt: at,
-        deletesOn: '2026-12-31',
-    });
-}
-
-/**
- * The tenant ends at once at `at` while a feature is withdrawn, as its page
- * lets it (`SC-CANC-024`), and the end brings the account up to date at its
- * moment: the unused rest of what was charged is credited (`SC-PRIC-075`).
- * Answers the plan's credits, as amounts.
- */
-async function endedAtOnceUnderAWithdrawal(world, at) {
-    world.withdrawals.push({
-        id: 'fw-1',
-        featureKey: 'REPORTS',
-        effectiveFrom: new Date(at.getTime() - HOUR),
-        liftedFrom: null,
-    });
-    world.told.push(
-        {
-            kind: 'feature-withdrawn',
-            subject: 'fw-1',
-            subscriptionId: SUBSCRIPTION,
-            delivery: null,
-            content: { withdrawalId: 'fw-1' },
-        },
-        {
-            kind: 'ended-at-once',
-            subject: SUBSCRIPTION,
-            subscriptionId: SUBSCRIPTION,
-            delivery: null,
-            content: {
-                withdrawalId: 'fw-1',
-                subscriptionBundleId: null,
-                endedAt: at.toISOString(),
-            },
-        },
-    );
-    await endedAtOnce(world, at);
-    await world.journal.recordDueCharges(TENANT, at);
-    return world.ledger.rows
-        .filter((row) => row.source === 'plan' && row.origin === 'credit')
-        .map((row) => row.amountNet);
-}
-
-/**
- * Takes the return out at `at`, and answers the first invoice of it — the
- * charges the return booked under its contract, or null where they make
- * none — with the contract and every entry of the account.
- */
-async function comesBack(t, world, at, choice = STANDARD_MONTHLY) {
-    t.mock.timers.enable({ apis: ['Date'], now: at.getTime() });
-    await world.tenant.service.takeOut(TENANT, choice, ADMIN, at);
-    const contracts = await world.tenant.contracts.list({ tenantId: TENANT });
-    const returned = contracts.find((one) => one.effectiveFrom.getTime() === at.getTime());
-    return { invoice: invoiceAt(world, returned, at), returned };
-}
-
-/** The net of the first invoice of a return at `at` after an end at once at `endedAt`. */
-async function firstInvoiceOf(t, world, { endedAt: end, back, choice }) {
-    await endedAtOnce(world, end);
-    const { invoice } = await comesBack(t, world, back, choice);
-    return invoice?.totalNet ?? null;
-}
-
-/**
- * Rolls the subscription's window on by a year from `start`, as the renewal
- * job does, and brings the account up to date a minute in; answers what was
- * written, as `[origin, amount]`.
- */
-async function renewedForAYear({ tenant, journal }, start) {
-    const end = new Date(start);
-    end.setUTCFullYear(end.getUTCFullYear() + 1);
-    Object.assign(tenant.subscription.row, { currentPeriodStart: start, currentPeriodEnd: end });
-    const written = await journal.recordDueCharges(TENANT, new Date(start.getTime() + 60_000));
-    return written.map((charge) => [charge.origin, charge.amountNet]);
-}
-
-/** Cancels `by` of the charge for October, as the cancellation of its invoice writes it. */
-const cancelledInPart = ({ ledger }, by) => cancelledOwing(ledger, OCT_1, 49 - by);
+import { SUBSCRIPTION, TENANT } from './helpers/subscription-return.js';
 
 // @requirement SC-PRIC-116 — The unused rest of a period is set off once, at what the period still costs
 describe('a return while the period it paid for still runs sets off its rest', () => {
     test('back the same day on a dearer plan: the month less the whole of the one paid, as AHP met it', async (t) => {
         const world = await aChargedTenant({
-            row: { plan: 'FLEX', planVersionId: 'pv-flex-1' },
-            lines: [line('plan', 'FLEX', 29, { sourceVersionId: 'pv-flex-1' })],
+            row: { plan: 'STARTER', planVersionId: 'pv-starter-1' },
+            lines: [line('plan', 'STARTER', 29, { sourceVersionId: 'pv-starter-1' })],
         });
 
         const invoice = await firstInvoiceOf(t, world, {
@@ -1003,16 +801,7 @@ describe('a return sets off a month a withdrawal reduced as the return leaves it
             lines: [{ ...STANDARD_AT_49(), featuresSnapshot: ['EXPORT'] }, planReductionLine(49)],
             charged: false,
         });
-        const told = () => {
-            world.withdrawals.push(exportWithdrawnFrom(from));
-            world.told.push({
-                kind: 'feature-withdrawn',
-                subject: 'fw-1',
-                subscriptionId: SUBSCRIPTION,
-                delivery: null,
-                content: { withdrawalId: 'fw-1' },
-            });
-        };
+        const told = () => withdrawnAndTold(world, from);
         if (!toldLater) told();
         await world.journal.recordDueCharges(TENANT, new Date(OCT_1.getTime() + HOUR));
         if (toldLater) told();

@@ -16880,6 +16880,31 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 });
             }
 
+            // @requirement SC-COMP-025
+            test('a notice recorded on a transaction is read on it', async (t) => {
+                const { adapter } = harness;
+                const notices = adapter.subscriptionNotices;
+                if (!notices) {
+                    missing(t, 'subscriptionNotices');
+                    return;
+                }
+                if (!adapter.capabilities.transactions) {
+                    t.skip('adapter declares no transaction capability');
+                    return;
+                }
+
+                const onIt = await adapter.transactionRunner.run(async (tx) => {
+                    await notices.record([{ ...NOTICE, content: CONTENT }], RUN_AT, tx);
+                    return notices.listForSubscription(NOTICE.subscriptionId, tx);
+                });
+
+                assert.deepEqual(
+                    onIt.map(({ subject }) => subject),
+                    [NOTICE.subject],
+                    'the read did not see what its transaction wrote',
+                );
+            });
+
             scenario('the first run records the notice and holds it', async (notices) => {
                 const claimed = await notices.claim(NOTICE, CONTENT, RUN_AT, LEASE_START);
                 assert.ok(claimed?.id, 'the adapter assigns the id');
@@ -18663,6 +18688,31 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 return withdrawal;
             }
 
+            // @requirement SC-COMP-025
+            test('announced on a transaction, is read on it', async (t) => {
+                const { adapter } = harness;
+                const withdrawals = adapter.featureWithdrawals;
+                if (!withdrawals) {
+                    missing(t, 'featureWithdrawals');
+                    return;
+                }
+                if (!adapter.capabilities.transactions) {
+                    t.skip('adapter declares no transaction capability');
+                    return;
+                }
+
+                const onIt = await adapter.transactionRunner.run(async (tx) => {
+                    await created(withdrawals, WITHDRAWAL, tx);
+                    return withdrawals.list(tx);
+                });
+
+                assert.deepEqual(
+                    onIt.map(({ featureKey }) => featureKey),
+                    [WITHDRAWAL.featureKey],
+                    'the read did not see what its transaction wrote',
+                );
+            });
+
             scenario('is kept with its reductions, when and by whom', async (withdrawals) => {
                 const withdrawal = await created(withdrawals);
                 assert.ok(withdrawal.id, 'the adapter assigns the id');
@@ -20068,7 +20118,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 const { repository, subscribe, bookingOn, run } = scenario;
                 const subscriptionId = await subscribe('tenant-booking-on-its-transaction');
 
-                const { booked, onIt, elsewhere } = await run(async (tx) => {
+                const { booked, onIt, allOnIt, elsewhere } = await run(async (tx) => {
                     const written = await repository.add(bookingOn(subscriptionId), tx);
                     return {
                         booked: written,
@@ -20077,6 +20127,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                             undefined,
                             tx,
                         ),
+                        allOnIt: await repository.listBySubscription(subscriptionId, tx),
                         elsewhere: await repository.listActiveBySubscription(subscriptionId),
                     };
                 });
@@ -20084,6 +20135,11 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 assert.deepEqual(
                     onIt.map(({ id }) => id),
                     [booked.id],
+                );
+                assert.deepEqual(
+                    allOnIt.map(({ id }) => id),
+                    [booked.id],
+                    'the list of every booking did not see it on its transaction',
                 );
                 assert.deepEqual(elsewhere, [], 'another connection saw it before the commit');
                 assert.deepEqual(

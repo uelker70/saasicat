@@ -277,8 +277,14 @@ export interface SubscriptionRepository {
  * constraints (plan compatibility, minimum-term default) here.
  */
 export interface SubscriptionBundleRepository {
-    /** All bundle bookings of a subscription, newest first. */
-    listBySubscription(subscriptionId: string): Promise<SubscriptionBundleRecord[]>;
+    /**
+     * All bundle bookings of a subscription, newest first; read on `tx` where
+     * it is given, as `findById` is.
+     */
+    listBySubscription(
+        subscriptionId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord[]>;
     /**
      * A single booking (for the cancel/detail flow). Where `tx` is given, read
      * on it: the caller holds the subscription's row locked there and decides

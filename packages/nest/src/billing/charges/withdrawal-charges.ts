@@ -29,11 +29,7 @@
 // reduction of the line that ended is taken back from that moment, under the
 // line the end is credited under.
 
-import type {
-    ContractLineItemRecord,
-    NewSubscriberCharge,
-    SubscriptionContractRecord,
-} from '@saasicat/core';
+import type { ContractLineItemRecord, NewSubscriberCharge } from '@saasicat/core';
 import { prorate } from '@saasicat/core';
 
 import {
@@ -64,6 +60,7 @@ import {
     moveRefOf,
     sameInstant,
     type AccountEntry,
+    type ContractCharged,
 } from './charge-entries.js';
 import {
     creditedUnderOf,
@@ -80,7 +77,7 @@ type Entry = AccountEntry;
 
 /** A reduction line, read from the earliest contract that records it. */
 interface ReductionLine {
-    readonly contract: SubscriptionContractRecord;
+    readonly contract: ContractCharged;
     readonly line: ContractLineItemRecord;
     readonly mark: WithdrawalReductionMark;
 }
@@ -434,7 +431,7 @@ function restCreditedFrom(period: LinePeriod, entries: readonly Entry[]): Date |
 }
 
 /** Each reduction line, with the earliest contract that records it. */
-function reductionLines(contracts: readonly SubscriptionContractRecord[]): ReductionLine[] {
+function reductionLines(contracts: readonly ContractCharged[]): ReductionLine[] {
     const found = new Map<string, ReductionLine>();
     for (const contract of [...contracts].sort(
         (a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime(),

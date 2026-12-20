@@ -1600,6 +1600,8 @@ _Tested by:_
         - ends the add-on running that the offer includes, once it has committed
         - names the add-on of a subscription begun on the caller’s transaction just before it
         - concluded ${when} on the caller’s transaction, answers the conclusion that stands
+    - the account read while a conclusion or a return holds its lock
+        - ${what} is read on it, and reads the same as outside
 - `packages/nest/tests/a-contract-ends-with-its-subscription.test.js`
     - a contract ends where its subscription does, whichever end is written last
         - the contract is read and ended on the transaction that holds the lock, and beside it

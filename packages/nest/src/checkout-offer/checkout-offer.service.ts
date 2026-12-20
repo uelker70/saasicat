@@ -26,17 +26,18 @@ import type {
     BookingVersionRead,
     BundleRepository,
     BundleVersionRow,
-    SubscriptionBundleRepository,
-    SubscriptionUsagePort,
     CheckoutOfferFilter,
     CheckoutOfferRepository,
     CheckoutOfferRow,
     CheckoutOfferSelection,
     CheckoutOfferSelectionUpdate,
     NewSubscriberDetails,
+    QuotedTaxView,
+    SubscriptionBundleRepository,
     SubscriptionContractRecord,
     SubscriptionEnd,
     SubscriptionRepository,
+    SubscriptionUsagePort,
     TransactionContext,
     TransactionRunner,
 } from '@saasicat/core';
@@ -57,7 +58,11 @@ import {
 } from '../billing/add-ons-beside-a-change.service.js';
 import { endsTheAddOnsShown } from '../billing/add-ons-a-plan-change-ends.js';
 import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from '../billing/subscription-bundles.tokens.js';
-import { SubscriptionReturnService } from '../billing/subscription-return.service.js';
+import {
+    SubscriptionReturnService,
+    type PlanConcluded,
+    type ProrationWithDays,
+} from '../billing/subscription-return.service.js';
 import { SUBSCRIPTION_USAGE_PORT_TOKEN } from '../billing/tenant-billing.tokens.js';
 import { bundleVersionNotBookableReason, isValidUntilExpired } from './bundle-version-bookable.js';
 import {
@@ -164,8 +169,21 @@ export interface CheckoutOfferConclusion extends ConcludedCheckoutOffer {
  * that run on, each as the line the contract will name it with. Nothing is
  * credited, since nothing was charged for them without a contract.
  */
-export interface AddOnsBesideAnOfferView extends AddOnsOfAChangeView {
+export interface AddOnsBesideAnOfferView extends AddOnsOfAChangeView, QuotedTaxView {
     readonly addOnsRunningOn: readonly PricedContractLineItem[];
+    /**
+     * Where the tenant comes back while a period charged before still runs:
+     * the unused rest of it `dueNet` is reduced by, with the period's days;
+     * null where nothing is set off. While such a period runs, `tax` and
+     * `dueGross` are stated too: the offer's own gross is of its whole price.
+     */
+    readonly proration: ProrationWithDays | null;
+    /**
+     * What the conclusion moves at the same moment on the contract that ended,
+     * net and signed, on that contract's own invoice and not part of `dueNet`
+     * (`SubscriptionReturnTerms.earlierContractNet`); null where nothing.
+     */
+    readonly earlierContractNet: number | null;
 }
 
 /** How an offer is concluded, and for whom. */
@@ -273,7 +291,11 @@ export class CheckoutOfferService {
         @Inject(SubscriptionReturnService)
         private readonly returns: Pick<
             SubscriptionReturnService,
-            'assertMayBeTakenBack' | 'takeBackWithin' | 'auditReturnThroughOffer'
+            | 'assertMayBeTakenBack'
+            | 'assertNotBesideAChargedPeriod'
+            | 'planChargeOfAConclusion'
+            | 'takeBackWithin'
+            | 'auditReturnThroughOffer'
         > | null = null,
         // Wherever tenant billing is: it registers the entitlements, and this
         // repository with them, for every module. The conclusion locks the
@@ -561,6 +583,14 @@ export class CheckoutOfferService {
             callersTransaction,
         );
         await this.assertFirstContract(contracts, existing.id, contractOptions, callersTransaction);
+        const concludedPlan = planConcludedBy(existing);
+        const { effectiveFrom } = contractOptions;
+        await this.returns?.assertNotBesideAChargedPeriod(
+            tenantId,
+            concludedPlan,
+            effectiveFrom,
+            callersTransaction,
+        );
         await this.assertBookedVersionsAgree(existing, running, callersTransaction);
         const holds = await this.pricing.heldByTheOffer(existing, callersTransaction);
         const weighed = this.weighBeside(existing, holds, running, now, contractOptions);
@@ -630,6 +660,14 @@ export class CheckoutOfferService {
             // A contract written since the check above, by the conclusion of
             // another offer, would otherwise run beside this one.
             await this.assertFirstContract(contracts, id, contractOptions, tx);
+            // An invoice cancelled, or a period charged, since the check above
+            // moves what is left of it.
+            await this.returns?.assertNotBesideAChargedPeriod(
+                tenantId,
+                concludedPlan,
+                effectiveFrom,
+                tx,
+            );
             // A booking made, ended or moved since the checks, from another
             // tab or another request, would otherwise run beside a contract
             // that does not say what it costs, or end an add-on the customer
@@ -812,7 +850,12 @@ export class CheckoutOfferService {
      * or the later one its contract takes effect at (`effectiveFrom`, now
      * where left out), which run to a day of their own, and which run on as
      * lines of its contract — refused as the conclusion would refuse one that
-     * cannot run beside its plan. `dueNet` is the offer with those lines.
+     * cannot run beside its plan. `dueNet` is the offer with those lines,
+     * less the unused rest of a period charged before its end that the
+     * contract would open inside (`proration`), and refused as the conclusion
+     * would be where that period has to end first (`SC-PRIC-121`). It counts
+     * the plan's first period from the moment the contract takes effect, so
+     * the application opens that window as it concludes.
      *
      * An offer carries no tenant: an open one is anyone's who holds its link.
      * One concluded — for this tenant or another — or expired is refused
@@ -832,6 +875,26 @@ export class CheckoutOfferService {
         const { ending, overlapping } = this.endingsOf(beside.held, holds.plan.name, now, {
             effectiveFrom: at,
         });
+        const besideAPeriod = await this.returns?.planChargeOfAConclusion(
+            tenantId,
+            planConcludedBy(offer),
+            at,
+            () =>
+                this.conclusionPorts().contracts.prepareFromOffer(
+                    offer,
+                    { tenantId, effectiveFrom: at },
+                    undefined,
+                    beside.lines,
+                ),
+        );
+        const linesNet = beside.lines.map((line) => line.priceNet);
+        const dueNet = besideAPeriod
+            ? sumToCents(besideAPeriod.planNet, ...addOnsNetOf(offer), ...linesNet)
+            : sumToCents(offer.priceBreakdown.effectiveNet, ...linesNet);
+        // One invoice, issued now: an add-on running beside it is charged for
+        // periods of its own, and a contract that begins later is taxed as the
+        // subscriber and the rate stand then.
+        const isOneInvoiceNow = linesNet.length === 0 && at <= now;
         return {
             addOnsEnding: ending.map((addOn) => ({
                 ...addOn,
@@ -841,13 +904,41 @@ export class CheckoutOfferService {
             addOnsOverlapping: overlapping,
             addOnsKeptForTheirQuota: [],
             creditCurrency: null,
-            dueNet: sumToCents(
-                offer.priceBreakdown.effectiveNet,
-                ...beside.lines.map((line) => line.priceNet),
-            ),
+            dueNet,
             creditToAccountNet: 0,
             addOnsRunningOn: beside.lines,
+            proration: besideAPeriod?.proration ?? null,
+            earlierContractNet: besideAPeriod?.earlierContractNet ?? null,
+            ...(besideAPeriod &&
+                (await this.taxOfTheFirstInvoice(
+                    offer,
+                    tenantId,
+                    at,
+                    isOneInvoiceNow ? dueNet : null,
+                ))),
         };
+    }
+
+    /**
+     * The tax the first invoice of `offer`, concluded for `tenantId` at `at`,
+     * is charged at, and the gross of `net` where that is the whole of it;
+     * none for `net` null.
+     */
+    private async taxOfTheFirstInvoice(
+        offer: CheckoutOfferRow,
+        tenantId: string,
+        at: Date,
+        net: number | null,
+    ): Promise<QuotedTaxView> {
+        const { contracts, subscribers } = this.conclusionPorts();
+        const tax = await subscribers.quotedTaxFor(
+            { tenantId },
+            contractTaxPeriod(
+                { effectiveFrom: at, billingCycle: offer.billingCycle },
+                contracts.installationZone,
+            ),
+        );
+        return { tax, dueGross: net === null ? null : subscribers.grossOfOneInvoice(tax, net) };
     }
 
     /**
@@ -1190,6 +1281,22 @@ function asWeighed({ running, ending, overlapping }: WeighedBeside): unknown {
         ending: ordered(ending, (addOn) => addOn.subscriptionBundleId),
         overlapping: ordered(overlapping, (addOn) => addOn.subscriptionBundleId),
     };
+}
+
+/** The plan `offer` concludes, as the tenant's account reads it. */
+function planConcludedBy(offer: CheckoutOfferRow): PlanConcluded {
+    return {
+        plan: offer.planKey,
+        billingCycle: wireCycle(offer.billingCycle),
+        planVersionId: offer.planVersionId,
+    };
+}
+
+/** The prices of the add-ons `offer` names itself, net, each for its first period. */
+function addOnsNetOf(offer: CheckoutOfferRow): number[] {
+    return (offer.lineItems ?? [])
+        .filter((line) => line.kind === 'bundle')
+        .map((line) => line.priceNet);
 }
 
 /**

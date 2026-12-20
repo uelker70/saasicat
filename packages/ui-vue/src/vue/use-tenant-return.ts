@@ -23,7 +23,11 @@ import type {
 import { postJson, trimTrailingSlashes } from '../client/http-json.js';
 import { announceTenantAccessChanged } from '../client/tenant-access-changed.js';
 import { defaultHttpClient, type HttpClient } from '../client/types.js';
-import type { BillingCycleStr, PlanChangePreviewIssueShape } from './use-tenant-billing.js';
+import type {
+    BillingCycleStr,
+    PlanChangePreviewIssueShape,
+    PlanChangePreviewShape,
+} from './use-tenant-billing.js';
 
 /** The plan and the rhythm a tenant would come back on. */
 export interface TenantReturnChoice {
@@ -31,7 +35,7 @@ export interface TenantReturnChoice {
     billingCycle: BillingCycleStr;
 }
 
-/** What taking the return out sends: the choice, and the version and day its preview showed. */
+/** What taking the return out sends: the choice, and the version, the day and the amount its preview showed. */
 export interface TenantReturnTakeOut extends TenantReturnChoice {
     /** The preview's `planVersionId`; `null` where the installation binds no version. */
     planVersionId: string | null;
@@ -40,6 +44,12 @@ export interface TenantReturnTakeOut extends TenantReturnChoice {
      * server checks is still what applies: `null` says that it named none.
      */
     expectedDeletesOn: CalendarDay | null;
+    /**
+     * What the preview named as due, its `dueNet`, which the server checks is
+     * still what the first invoice asks: `null` says that it named no amount.
+     * Left out where the preview states none, as one of an older server.
+     */
+    expectedDueNet?: number | null;
 }
 
 /** The subscription a tenant comes back on, with the days of its first period. */
@@ -55,6 +65,20 @@ export type SubscriptionReturnedShape = WithDays<
     },
     'periodStart' | 'periodEnd'
 >;
+
+/**
+ * The unused rest of a period charged before that a return sets off
+ * (`remainderNet`), and that period with its days. Where the rest is more than
+ * the new period costs, `isFree` is set and `rawDeltaNet` is the difference,
+ * below 0: it lapses.
+ */
+export type ReturnSetOffShape = WithDays<
+    NonNullable<PlanChangePreviewShape['proration']>,
+    'periodStart' | 'periodEnd'
+> & {
+    rawDeltaNet: number;
+    isFree: boolean;
+};
 
 /** What a tenant that can come back is shown before it does. */
 export type SubscriptionReturnTermsShape = SubscriptionReturnedShape & {
@@ -73,6 +97,22 @@ export type SubscriptionReturnTermsShape = SubscriptionReturnedShape & {
      * by a server that does not state it.
      */
     tax?: QuotedTax;
+    /**
+     * What the first invoice asks, net: the price, less what `proration` sets
+     * off. `null` where the installation keeps no account, and while a blocker
+     * stands in the way; left out by a server that does not state it.
+     */
+    dueNet?: number | null;
+    /** The same with its tax, as `QuotedTaxView.dueGross` says where one is stated. */
+    dueGross?: number | null;
+    /** The rest of an earlier period set off; `null` where none is. */
+    proration?: ReturnSetOffShape | null;
+    /**
+     * What the return moves on the contract that ended, net and signed,
+     * positive where the tenant owes it: on that contract's own invoice, and
+     * not part of `dueNet`. `null` where nothing is moved there.
+     */
+    earlierContractNet?: number | null;
     /** The days of notice a cancellation of the new subscription is owed. */
     cancellationNoticeDays: number;
     /** Whether a payment method has to be entered before the return is taken out. */
@@ -104,7 +144,7 @@ export interface UseTenantReturnResult {
      * Takes the new subscription out. Whatever the server answers, every
      * reader of the tenant's state on the page is told to read it again. A
      * refusal reaches the caller with its code — `PLAN_CHANGE_QUOTE_CHANGED`
-     * carrying the preview as it now stands.
+     * and `TENANT_RETURN_DUE_CHANGED` carrying the preview as it now stands.
      */
     takeOut(choice: TenantReturnTakeOut): Promise<SubscriptionReturnedShape>;
 }
@@ -158,6 +198,7 @@ export function useTenantReturn(options: UseTenantReturnOptions = {}): UseTenant
         const body: TenantReturnChoice & {
             expectedDeletesOn: CalendarDay | null;
             planVersionId?: string;
+            expectedDueNet?: number | null;
         } = {
             plan: choice.plan,
             billingCycle: choice.billingCycle,
@@ -165,6 +206,10 @@ export function useTenantReturn(options: UseTenantReturnOptions = {}): UseTenant
         };
         // Left out where the installation binds no version, as a plan change does.
         if (choice.planVersionId !== null) body.planVersionId = choice.planVersionId;
+        // Left out where the preview stated no amount at all: `null` would say
+        // that it showed none, and a server that does not know the field may
+        // refuse it.
+        if (choice.expectedDueNet !== undefined) body.expectedDueNet = choice.expectedDueNet;
         let answered: unknown;
         try {
             answered = await postJson<unknown>(http, route, body);

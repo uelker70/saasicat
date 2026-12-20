@@ -18,6 +18,7 @@ import type {
     SubscriptionContractRepository,
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
+    TransactionContext,
     UsageSnapshotPort,
 } from '@saasicat/core';
 import { BILLING_ERROR_CODES, assertBillingCycle, installationZoneOf } from '@saasicat/core';
@@ -37,7 +38,7 @@ import {
     listPriceNet,
     planNotSoldInCycle,
 } from './plan-helpers.js';
-import { termEndOf } from './billing-period.js';
+import { initialPeriodWindow, termEndOf } from './billing-period.js';
 import {
     continuationMisfitRefusal,
     heldAddOnMisfits,
@@ -61,6 +62,12 @@ import {
     SELF_SERVICE_BLOCKED_PLANS_TOKEN,
     type SelfServiceBlockedPlans,
 } from './self-service-policy.js';
+import {
+    cycleDirectionOf,
+    planDirectionOf,
+    type CycleDirection,
+    type PlanDirection,
+} from './plan-change-direction.js';
 import { planPricePaid } from './plan-price-paid.js';
 import { computeNewPeriodCharge, computeProration, type ProrationDto } from './proration.js';
 import { subscriptionNotFound } from './subscription-not-found.js';
@@ -71,6 +78,7 @@ import {
 } from './quota-over-target.js';
 import { versionOnSale } from './version-on-sale.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import { planLineNotYetWritten, type PlanLineNotYetWritten } from './charges/unwritten-records.js';
 import {
     addOnsOfAPlanChange,
     addOnsOfAScheduledChange,
@@ -95,21 +103,6 @@ import { grantedBy, runningAt } from './add-ons-running-at.js';
 //     (ENTERPRISE) get rank `Number.POSITIVE_INFINITY`.
 
 export type PlanChangeType = 'UPGRADE' | 'DOWNGRADE' | 'CYCLE_CHANGE' | 'NOOP';
-
-/** Where the target plan sits against the running one in the catalog order. */
-export type PlanDirection = 'UP' | 'DOWN' | 'SAME';
-
-/**
- * Whether the target billing period is longer, shorter or the same.
- *
- * Its own answer, deliberately. `changeType` collapses "a better plan" and "a
- * shorter commitment" into one word, and the two have opposite consequences: a
- * higher plan may start today, a shorter period may not — it would end a term
- * the customer is still inside. Asked as one question, moving from a yearly
- * STARTER to a monthly PRO reads as `UPGRADE`, applies immediately, and ends
- * the yearly commitment early. That is the case this split exists for.
- */
-export type CycleDirection = 'LONGER' | 'SHORTER' | 'SAME';
 
 export interface PlanSnapshotDto {
     id: string;
@@ -226,6 +219,17 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
     dueNet: number;
     /** What the credits leave over once the change is paid, net: credited to the account. */
     creditToAccountNet: number;
+    /**
+     * What the change moves at the same moment on the contract it leaves, net
+     * and signed, positive where the subscriber owes it: what is left of a
+     * discount is taken off the new period there, and what a feature
+     * withdrawal took off the days it no longer reduces is owed again. It is
+     * on that contract's own invoice and in neither `dueNet` nor
+     * `creditToAccountNet`, which hold what the add-ons that end give back;
+     * the three together are everything the change asks. Null where nothing is
+     * moved there, for a change not made now, and where one stands refused.
+     */
+    earlierContractNet: number | null;
 }
 
 export interface PlanChangeContext {
@@ -489,8 +493,8 @@ export class PlanChangePreviewService {
         // asked to try. `status` is what separates the two cases — no
         // arrangement of the dates does, because a trial has a period end like
         // any other subscription.
-        const planDirection = this.planDirection(catalog, sub.plan, targetPlan);
-        const cycleDirection = this.cycleDirection(sub.billingCycle, targetCycle);
+        const planDirection = planDirectionOf(catalog, sub.plan, targetPlan);
+        const cycleDirection = cycleDirectionOf(sub.billingCycle, targetCycle);
         const commits = ctx.status !== 'TRIAL';
         const isImmediate = planDirection === 'UP' && (!commits || cycleDirection !== 'SHORTER');
         const effectiveAt = isImmediate ? null : termEndOf(ctx, now);
@@ -760,6 +764,23 @@ export class PlanChangePreviewService {
                 : noAddOnsOf(chargeNet);
         warnings.push(...addOns.warnings);
 
+        // Only a period of its own moves anything there: in the same rhythm
+        // the period charged, its discounts and its reductions run on.
+        const earlierContractNet =
+            proration?.basis === 'newPeriod' && blockers.length === 0
+                ? await this.movedOnTheContractLeft(
+                      tenantId,
+                      {
+                          plan: targetSnap,
+                          planVersionId: targetVersionId,
+                          currency: catalog.currency,
+                          billingCycle: targetCycle,
+                          priceNet: proration.targetPriceNet,
+                      },
+                      now,
+                  )
+                : null;
+
         // Trial projection (app-specific) — only relevant during an active trial.
         const projectedTrialEndsAt =
             this.trialProjection && sub.status === 'TRIAL'
@@ -792,6 +813,7 @@ export class PlanChangePreviewService {
             creditCurrency: addOns.creditCurrency,
             dueNet: addOns.dueNet,
             creditToAccountNet: addOns.creditToAccountNet,
+            earlierContractNet,
             ...(tax && {
                 tax,
                 // One invoice: the change's own charge, with no credit beside
@@ -845,6 +867,25 @@ export class PlanChangePreviewService {
     }
 
     /**
+     * Whether `planKey` is sold in `cycle` to a subscription that starts again
+     * on it at `now`: the rhythm `blockersOfStartingAgain` would refuse, on
+     * its own. False for a plan the catalogue does not hold. Its version is
+     * read on `tx` where the caller holds one.
+     */
+    async startsAgainInRhythm(
+        planKey: string,
+        cycle: BillingCycle,
+        now: Date,
+        tx?: TransactionContext,
+    ): Promise<boolean> {
+        const catalog = await this.catalogs.current();
+        const planDef = findPlan(catalog, planKey);
+        if (!planDef) return false;
+        const onSale = await this.readVersionOnSale(catalog, planKey, now, tx);
+        return !isPlanNotSoldInCycle(onSale?.plan ?? planDef, cycle);
+    }
+
+    /**
      * What a plan change meets of the target itself, sold as `soldAs`: a
      * rhythm it is not sold in, a plan sold only by a contract of its own, and
      * usage today it would not hold. One answer for a change and for a
@@ -868,32 +909,6 @@ export class PlanChangePreviewService {
         }
         blockers.push(...quotaOverTargetBlockers(quotas, target.name));
         return blockers;
-    }
-
-    /** Catalog order decides which plan is higher; equal keys are `SAME`. */
-    private planDirection(
-        catalog: PlanCatalog,
-        currentPlan: string,
-        targetPlan: string,
-    ): PlanDirection {
-        if (currentPlan === targetPlan) return 'SAME';
-        return this.planRank(catalog, targetPlan) > this.planRank(catalog, currentPlan)
-            ? 'UP'
-            : 'DOWN';
-    }
-
-    /**
-     * YEARLY is the longer commitment; anything else is compared against it.
-     *
-     * Written as a comparison rather than a pair of equality checks so a third
-     * cycle — quarterly is the one that keeps being asked for — orders itself
-     * instead of falling into `SAME` and quietly becoming immediate.
-     */
-    private cycleDirection(currentCycle: string, targetCycle: string): CycleDirection {
-        const rank = (cycle: string): number => (cycle === 'YEARLY' ? 1 : 0);
-        const [from, to] = [rank(currentCycle), rank(targetCycle)];
-        if (to === from) return 'SAME';
-        return to > from ? 'LONGER' : 'SHORTER';
     }
 
     /**
@@ -993,9 +1008,10 @@ export class PlanChangePreviewService {
         catalog: PlanCatalog,
         planKey: string,
         asOf: Date,
+        tx?: TransactionContext,
     ): Promise<{ versionId: string; plan: PlanDef } | null> {
         if (!this.plans) return null;
-        const onSale = await versionOnSale(this.plans, planKey, asOf);
+        const onSale = await versionOnSale(this.plans, planKey, asOf, tx);
         return onSale
             ? { versionId: onSale.id, plan: planDefOfVersion(catalog, planKey, onSale) }
             : null;
@@ -1010,19 +1026,7 @@ export class PlanChangePreviewService {
     ): PlanChangeType {
         if (currentPlan === targetPlan && currentCycle === targetCycle) return 'NOOP';
         if (currentPlan === targetPlan) return 'CYCLE_CHANGE';
-        const currentRank = this.planRank(catalog, currentPlan);
-        const targetRank = this.planRank(catalog, targetPlan);
-        return targetRank > currentRank ? 'UPGRADE' : 'DOWNGRADE';
-    }
-
-    /** Catalog order = rank. Non-marketed plans go to the end. */
-    private planRank(catalog: PlanCatalog, planId: string): number {
-        const plans = catalog.plans ?? [];
-        const idx = plans.findIndex((p) => p.id === planId);
-        if (idx === -1) return Number.POSITIVE_INFINITY;
-        const plan = plans[idx]!;
-        if (plan.marketed === false) return Number.POSITIVE_INFINITY - plans.length + idx;
-        return idx;
+        return planDirectionOf(catalog, currentPlan, targetPlan) === 'UP' ? 'UPGRADE' : 'DOWNGRADE';
     }
 
     /**
@@ -1033,6 +1037,36 @@ export class PlanChangePreviewService {
      */
     private async restSetOffBy(tenantId: string, now: Date): Promise<number | null> {
         return (await this.charges?.restSetOffAt(tenantId, now)) ?? null;
+    }
+
+    /**
+     * What the account books at `now` on the contracts before it once `target`
+     * opens a period of its own then, worked out by the derivation that writes
+     * it (`SubscriberChargeService.chargesOfOpening`). The contract is not
+     * composed for it: of the one to come, nothing but its plan's price turns
+     * the entries on the others, and what the add-ons move is named with them.
+     * Null where no journal keeps the account.
+     */
+    private async movedOnTheContractLeft(
+        tenantId: string,
+        target: PlanLineNotYetWritten,
+        now: Date,
+    ): Promise<number | null> {
+        const { planVersionId, billingCycle } = target;
+        const timeZone = installationZoneOf(this.settings);
+        const period = initialPeriodWindow(now, billingCycle, timeZone);
+        const opened = await this.charges?.chargesOfOpening(tenantId, {
+            billingCycle,
+            planVersionId,
+            periodStart: period.start,
+            periodEnd: period.end,
+            timeZone,
+            contract: {
+                effectiveFrom: now,
+                lineItems: [planLineNotYetWritten(target)],
+            },
+        });
+        return opened?.earlierContractNet ?? null;
     }
 
     /**

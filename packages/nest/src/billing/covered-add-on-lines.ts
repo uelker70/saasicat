@@ -10,15 +10,11 @@
 // from the earliest contract that records it — and worth nothing in the
 // contract's totals. What it credits is in the account.
 
-import type {
-    ContractLineItemRecord,
-    SubscriptionBundleRecord,
-    SubscriptionContractRecord,
-} from '@saasicat/core';
+import type { ContractLineItemRecord, SubscriptionBundleRecord } from '@saasicat/core';
 
 import type { PricedContractLineItem } from '../subscription-contract/contract-line-item-money.js';
 import { coveredAddOnTitle } from '../subscription-contract/generated-line-titles.js';
-import { isRecord } from './charges/charge-entries.js';
+import { isRecord, type ContractCharged } from './charges/charge-entries.js';
 
 /** What `metadata.source` says of a line a booking's end by a change generated. */
 export const COVERED_ADD_ON_LINE_SOURCE = 'covered-add-on';
@@ -142,10 +138,10 @@ export function coveredAddOnOf(line: {
  * where no contract records it yet.
  */
 export function coveredAddOnLineOf(
-    contracts: readonly SubscriptionContractRecord[],
+    contracts: readonly ContractCharged[],
     subscriptionBundleId: string,
     endedAt: Date,
-): { contract: SubscriptionContractRecord; line: ContractLineItemRecord } | null {
+): { contract: ContractCharged; line: ContractLineItemRecord } | null {
     for (const contract of [...contracts].sort(
         (a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime(),
     )) {

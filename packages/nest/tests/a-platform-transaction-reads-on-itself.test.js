@@ -31,6 +31,9 @@ const ON_PURPOSE = [
         calls: [
             ['SubscriptionBundlesService.surroundingsOf', 'planNamed'],
             ['SubscriptionBundlesService.surroundingsOf', 'plansAheadNamed'],
+            ['SubscriptionReturnService.chargedPeriodRefusalOf', 'PlanCatalogSource.current'],
+            ['SubscriptionReturnService.versionSold', 'PlanCatalogSource.current'],
+            ['PlanChangePreviewService.startsAgainInRhythm', 'PlanCatalogSource.current'],
             ['CheckoutOfferPricing.assertPricedByCatalogue', 'PlanRepository.findVersionById'],
             ['CheckoutOfferPricing.assertPricedByCatalogue', 'CheckoutOfferPricing.planNamed'],
             ['CheckoutOfferPricing.heldByTheOffer', 'PlanRepository.findVersionById'],

@@ -20,6 +20,12 @@ const CENTS = 100;
 /** Between a reduction's key and the number of a further move (`moveRefOf`). */
 const MOVE_NUMBER = '#';
 
+/** What a charge turns on of a contract: its window and its lines, not who it is between. */
+export type ContractCharged = Pick<
+    SubscriptionContractRecord,
+    'id' | 'status' | 'effectiveFrom' | 'effectiveUntil' | 'lineItems'
+>;
+
 /** A charge as the account holds it, or as it is about to be written. */
 export type AccountEntry = Omit<SubscriberChargeRecord, 'id' | 'createdAt'>;
 
@@ -101,7 +107,7 @@ export function addOnHoldOf(line: ContractLineItemRecord): AddOnHold | null {
 
 export function chargeOf(
     input: ChargeDerivationInput,
-    contract: SubscriptionContractRecord,
+    contract: ContractCharged,
     line: ContractLineItemRecord,
     charge: {
         origin: SubscriberChargeOrigin;
@@ -173,7 +179,7 @@ export function sameInstant(a: Date, b: Date | null): boolean {
 }
 
 export function lineById(
-    contracts: readonly SubscriptionContractRecord[],
+    contracts: readonly ContractCharged[],
     id: string,
 ): ContractLineItemRecord | null {
     for (const contract of contracts) {

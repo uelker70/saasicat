@@ -59,13 +59,15 @@
                     {{ refusedSentence }}
                 </p>
                 <template v-else-if="terms && lines">
-                    <p class="sp-return__line">
-                        <strong>{{ chosenPlanName }}</strong> ({{
+                    <p class="sp-return__price">
+                        {{ chosenPlanName }} ({{
                             terms.billingCycle === 'YEARLY' ? i18n.cycleYearly : i18n.cycleMonthly
-                        }})
+                        }})<template v-if="lines.price">: {{ lines.price }}</template>
                     </p>
-                    <p v-if="lines.price" class="sp-return__price">{{ lines.price }}</p>
                     <p v-if="lines.gross" class="sp-return__line">{{ lines.gross }}</p>
+                    <p v-if="lines.setOff" class="sp-return__line">{{ lines.setOff }}</p>
+                    <p v-if="lines.due" class="sp-return__due">{{ lines.due }}</p>
+                    <p v-if="lines.lapses" class="sp-return__line">{{ lines.lapses }}</p>
                     <TaxNote
                         v-if="lines.price"
                         class="sp-return__line"
@@ -73,6 +75,9 @@
                         :i18n="i18n"
                         :format-currency="formatCurrency"
                     />
+                    <p v-if="lines.earlierContract" class="sp-return__line">
+                        {{ lines.earlierContract }}
+                    </p>
                     <p class="sp-return__line">{{ lines.period }}</p>
                     <p class="sp-return__line">{{ lines.notice }}</p>
                     <p class="sp-return__line">
@@ -170,14 +175,16 @@ import {
 
 // The dialog a tenant whose subscription ended comes back through
 // (`SC-CANC-039`): a plan and a rhythm from today's catalogue, and before the
-// confirmation, directly above its button, what the server says it would come back on — the plan, one period's
-// price, from which day, how it can be cancelled, the deletion it lifts, and
-// whether the tenant is open again at once —, or why it cannot. Whatever
+// confirmation, directly above its button, what the server says it would come
+// back on — the plan, one period's price, what is due today and what of the
+// period charged before is set off against it, from which day, how it can be
+// cancelled, the deletion it lifts, and whether the tenant is open again at
+// once —, or why it cannot. Whatever
 // stands in the way is listed and keeps the confirmation locked: a plan the
 // tenant's use does not fit, a payment method still to be entered, which a
 // user holding the billing permission enters here and anybody else is told
-// who can. The confirmation sends the version and the deletion day the
-// preview showed; refused, the dialog says why and shows the return as it
+// who can. The confirmation sends the version, the deletion day and the amount
+// due the preview showed; refused, the dialog says why and shows the return as it
 // stands now — the preview the refusal carries, or the server's answer when
 // asked again.
 //
@@ -354,6 +361,7 @@ async function confirm(): Promise<void> {
             billingCycle: shown.billingCycle,
             planVersionId: shown.planVersionId,
             expectedDeletesOn: shown.deletesOn,
+            expectedDueNet: shown.dueNet,
         });
         emit('returned', returned);
         emit('update:modelValue', false);
@@ -389,14 +397,26 @@ function close(): void {
 .sp-return__method {
     margin-top: var(--sa-space-4);
 }
-.sp-return__terms > :last-child {
-    margin-bottom: 0;
+/* Read as one block of facts and kept low: whatever the button agrees to is in
+ * view with it, on a small phone too. */
+.sp-return__terms {
+    font-size: var(--sa-text-md);
 }
-.sp-return__price {
-    margin: 0 0 var(--sa-space-3);
-    font-size: var(--sa-text-lg);
+.sp-return__terms .sp-return__line,
+.sp-return__price,
+.sp-return__due {
+    margin: 0 0 var(--sa-space-2);
+}
+.sp-return__price,
+.sp-return__due {
     font-weight: var(--sa-weight-semibold);
     color: var(--sa-color-fg-heading);
+}
+.sp-return__price {
+    font-size: var(--sa-text-lg);
+}
+.sp-return__terms > :last-child {
+    margin-bottom: 0;
 }
 .sp-return__heading {
     margin: 0 0 var(--sa-space-2);

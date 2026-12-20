@@ -800,3 +800,73 @@ describe('the day an add-on ends on, as the lines write it', () => {
         expect(total).toBeNull();
     });
 });
+
+// @requirement SC-PRIC-124 — A plan change names what it moves on the contract it leaves
+describe('what a change settles on the contract it leaves is said beside what it costs', () => {
+    const INTO_A_YEAR: PlanChangePreviewShape = {
+        ...IMMEDIATE_UPGRADE,
+        cycleDirection: 'LONGER',
+        proration: IMMEDIATE_UPGRADE.proration && {
+            ...IMMEDIATE_UPGRADE.proration,
+            basis: 'newPeriod',
+            remainderNet: 24.5,
+            targetPriceNet: 990,
+            prorataDeltaNet: 965.5,
+        },
+        dueNet: 965.5,
+    };
+    const SETTLED: Array<[string, number, 'de' | undefined, string]> = [
+        [
+            'what is left of a code, in its favour',
+            -107.8,
+            undefined,
+            'With the change we settle the discounts and price reductions of your current contract: we credit you € 107.80 net, on an invoice of its own.',
+        ],
+        [
+            'the same in German',
+            -107.8,
+            'de',
+            'Rabatte und Preisminderungen aus Ihrem bisherigen Vertrag rechnen wir mit dem Wechsel ab: Wir schreiben Ihnen 107,80 € netto gut, auf einer eigenen Rechnung.',
+        ],
+        [
+            'a reduction owed again',
+            14.5,
+            undefined,
+            'With the change we settle the discounts and price reductions of your current contract: we charge € 14.50 net more, on an invoice of its own.',
+        ],
+        [
+            'the same in German, owed again',
+            14.5,
+            'de',
+            'Rabatte und Preisminderungen aus Ihrem bisherigen Vertrag rechnen wir mit dem Wechsel ab: Wir berechnen 14,50 € netto nach, auf einer eigenen Rechnung.',
+        ],
+    ];
+
+    for (const [name, earlierContractNet, locale, sentence] of SETTLED) {
+        test(`${name}: in the preview and above the confirmation, once each`, async () => {
+            const { panel, toConfirmation } = await atThePreview(
+                { ...INTO_A_YEAR, earlierContractNet },
+                { locale },
+            );
+            expect(timesSaid(panel.textContent ?? '', sentence)).toBe(1);
+
+            const summary = await toConfirmation();
+            expect(timesSaid(summary.textContent ?? '', sentence)).toBe(1);
+            expect(summary.textContent).toContain(locale === 'de' ? '965,50 €' : '€ 965.50');
+        });
+    }
+
+    const NOTHING: Array<[string, Partial<PlanChangePreviewShape>]> = [
+        ['a change that moves nothing there', { earlierContractNet: null }],
+        ['a server that does not state it', {}],
+    ];
+    for (const [name, stated] of NOTHING) {
+        test(`${name}: nothing is said of it`, async () => {
+            const { panel, toConfirmation } = await atThePreview({ ...INTO_A_YEAR, ...stated });
+            expect(panel.textContent).not.toContain('discounts and price reductions');
+
+            const summary = await toConfirmation();
+            expect(summary.textContent).not.toContain('discounts and price reductions');
+        });
+    }
+});
