@@ -38,7 +38,7 @@ import {
     listPriceNet,
     planNotSoldInCycle,
 } from './plan-helpers.js';
-import { termEndOf } from './billing-period.js';
+import { initialPeriodWindow, termEndOf } from './billing-period.js';
 import {
     continuationMisfitRefusal,
     heldAddOnMisfits,
@@ -78,6 +78,7 @@ import {
 } from './quota-over-target.js';
 import { versionOnSale } from './version-on-sale.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
+import { planLineNotYetWritten, type PlanLineNotYetWritten } from './charges/unwritten-records.js';
 import {
     addOnsOfAPlanChange,
     addOnsOfAScheduledChange,
@@ -218,6 +219,17 @@ export interface PlanChangePreviewDto extends QuotedTaxView {
     dueNet: number;
     /** What the credits leave over once the change is paid, net: credited to the account. */
     creditToAccountNet: number;
+    /**
+     * What the change moves at the same moment on the contract it leaves, net
+     * and signed, positive where the subscriber owes it: what is left of a
+     * discount is taken off the new period there, and what a feature
+     * withdrawal took off the days it no longer reduces is owed again. It is
+     * on that contract's own invoice and in neither `dueNet` nor
+     * `creditToAccountNet`, which hold what the add-ons that end give back;
+     * the three together are everything the change asks. Null where nothing is
+     * moved there, for a change not made now, and where one stands refused.
+     */
+    earlierContractNet: number | null;
 }
 
 export interface PlanChangeContext {
@@ -752,6 +764,23 @@ export class PlanChangePreviewService {
                 : noAddOnsOf(chargeNet);
         warnings.push(...addOns.warnings);
 
+        // Only a period of its own moves anything there: in the same rhythm
+        // the period charged, its discounts and its reductions run on.
+        const earlierContractNet =
+            proration?.basis === 'newPeriod' && blockers.length === 0
+                ? await this.movedOnTheContractLeft(
+                      tenantId,
+                      {
+                          plan: targetSnap,
+                          planVersionId: targetVersionId,
+                          currency: catalog.currency,
+                          billingCycle: targetCycle,
+                          priceNet: proration.targetPriceNet,
+                      },
+                      now,
+                  )
+                : null;
+
         // Trial projection (app-specific) — only relevant during an active trial.
         const projectedTrialEndsAt =
             this.trialProjection && sub.status === 'TRIAL'
@@ -784,6 +813,7 @@ export class PlanChangePreviewService {
             creditCurrency: addOns.creditCurrency,
             dueNet: addOns.dueNet,
             creditToAccountNet: addOns.creditToAccountNet,
+            earlierContractNet,
             ...(tax && {
                 tax,
                 // One invoice: the change's own charge, with no credit beside
@@ -1007,6 +1037,36 @@ export class PlanChangePreviewService {
      */
     private async restSetOffBy(tenantId: string, now: Date): Promise<number | null> {
         return (await this.charges?.restSetOffAt(tenantId, now)) ?? null;
+    }
+
+    /**
+     * What the account books at `now` on the contracts before it once `target`
+     * opens a period of its own then, worked out by the derivation that writes
+     * it (`SubscriberChargeService.chargesOfOpening`). The contract is not
+     * composed for it: of the one to come, nothing but its plan's price turns
+     * the entries on the others, and what the add-ons move is named with them.
+     * Null where no journal keeps the account.
+     */
+    private async movedOnTheContractLeft(
+        tenantId: string,
+        target: PlanLineNotYetWritten,
+        now: Date,
+    ): Promise<number | null> {
+        const { planVersionId, billingCycle } = target;
+        const timeZone = installationZoneOf(this.settings);
+        const period = initialPeriodWindow(now, billingCycle, timeZone);
+        const opened = await this.charges?.chargesOfOpening(tenantId, {
+            billingCycle,
+            planVersionId,
+            periodStart: period.start,
+            periodEnd: period.end,
+            timeZone,
+            contract: {
+                effectiveFrom: now,
+                lineItems: [planLineNotYetWritten(target)],
+            },
+        });
+        return opened?.earlierContractNet ?? null;
     }
 
     /**

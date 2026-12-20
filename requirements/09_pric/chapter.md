@@ -1320,6 +1320,36 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-PRIC-124 — A plan change names what it moves on the contract it leaves
+
+🟢 💰 A change that opens a billing period of its own at once (`SC-CHG-021`) moves entries on the
+contract it leaves at the same moment: what is left of a discount is taken off the new period there
+(`SC-PRIC-060`), and what a feature withdrawal took off the days it no longer reduces is owed again.
+They are on that contract's own invoice, so the preview names them beside what the change costs, as
+one amount with its sign: that amount, what is due, and less what is credited to the account, are
+everything booked at the change. It is worked out by the derivation that writes them.
+
+Where it stops: what the add-ons the change ends give back is in what is due, whichever contract it
+is booked under. Nothing is named where nothing is moved, for a change in the same rhythm or one that
+waits for the end of the term, for one that stands refused, and where the installation keeps no
+account.
+
+_Source:_ #339 (decided 2026-12-20)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-plan-change-names-what-it-moves.test.js`
+    - what a change into a longer rhythm moves on the contract it leaves
+        - ${what}: named beside the amount due, and with it all the change asks
+        - null for ${what}
+        - in the same rhythm nothing is moved there, as the change writes it
+        - null where the change stands refused, and where no journal keeps the account
+        - a month not charged yet is an invoice of its own, and not part of it
+
+<!-- END proof -->
+
 ### SC-PRIC-060 — A discount keeps to its rhythm, and what is left of it moves to the new period
 
 🟢 💰 A discount is charged on whole periods of the rhythm it was agreed in (`SC-PRIC-057`). The

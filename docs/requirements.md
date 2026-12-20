@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 39      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 123     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 124     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 817 entries: 🟢 693 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+Of 818 entries: 🟢 694 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
 🔵 99 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -262,7 +262,7 @@ Of 817 entries: 🟢 693 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 817 requirements. Do not edit by hand:
+Generated from `requirements/` — 818 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -13941,6 +13941,36 @@ _Tested by:_
     - an immediate upgrade brings the account up to date
         - once, for the tenant, after the contract that prices the change is written
         - a journal that fails does not undo the upgrade
+
+<!-- END proof -->
+
+### SC-PRIC-124 — A plan change names what it moves on the contract it leaves
+
+🟢 💰 A change that opens a billing period of its own at once (`SC-CHG-021`) moves entries on the
+contract it leaves at the same moment: what is left of a discount is taken off the new period there
+(`SC-PRIC-060`), and what a feature withdrawal took off the days it no longer reduces is owed again.
+They are on that contract's own invoice, so the preview names them beside what the change costs, as
+one amount with its sign: that amount, what is due, and less what is credited to the account, are
+everything booked at the change. It is worked out by the derivation that writes them.
+
+Where it stops: what the add-ons the change ends give back is in what is due, whichever contract it
+is booked under. Nothing is named where nothing is moved, for a change in the same rhythm or one that
+waits for the end of the term, for one that stands refused, and where the installation keeps no
+account.
+
+_Source:_ #339 (decided 2026-12-20)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-plan-change-names-what-it-moves.test.js`
+    - what a change into a longer rhythm moves on the contract it leaves
+        - ${what}: named beside the amount due, and with it all the change asks
+        - null for ${what}
+        - in the same rhythm nothing is moved there, as the change writes it
+        - null where the change stands refused, and where no journal keeps the account
+        - a month not charged yet is an invoice of its own, and not part of it
 
 <!-- END proof -->
 

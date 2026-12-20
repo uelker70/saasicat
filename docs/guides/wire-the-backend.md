@@ -1528,7 +1528,10 @@ either sets it off once: the periods after the new one are charged in full (`SC-
 preview asks the journal for that rest, so it quotes what the account then records. A discount
 stays with the rhythm it was agreed in; at the first change of rhythm after it was agreed, what is
 left of it comes off the new period, once (`SC-PRIC-060`). It ends with the agreement it was made
-in: a subscription started again after its end takes nothing of it (`SC-PRIC-123`).
+in: a subscription started again after its end takes nothing of it (`SC-PRIC-123`). What a change
+into a longer rhythm moves on the contract it leaves — that discount, or a reduction owed again — is
+on that contract's own invoice, and the preview names it in `earlierContractNet`, positive where the
+tenant owes it (`SC-PRIC-124`).
 
 With `adminResources` on as well, the operator reads an account in the subscriber's record. The
 platform serves `GET admin/subscribers/:id/charges` behind the same guards as the other routes of
@@ -1627,7 +1630,8 @@ period from that day was charged before the change was made:
 catalogue, then any add-on that holds the rest), `endsAt` and `creditNet` —, `addOnsOverlapping`,
 `addOnsKeptForTheirQuota`, the credit's currency in `creditCurrency`, what is left to pay in
 `dueNet` and what goes to the account in `creditToAccountNet`. A page of your own shows `dueNet` as
-what is due today. They stand on:
+what is due today, and beside a plan change `earlierContractNet`, where it is not `null`, as what is
+invoiced with it. They stand on:
 
 | step                   | where the tenant reads it                                                                    |
 | ---------------------- | -------------------------------------------------------------------------------------------- |
