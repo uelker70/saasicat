@@ -7629,6 +7629,9 @@ UPDATE` does. A second caller waits; an entry, an invoice or a payment that refe
 4. **Where an invoice renderer or an export of yours words a line by its origin**, word
    `restTakenBack` as well. The shipped renderer prints the line's title and days.
 
+- **An older version does not read the new origin**: it refuses an account or an invoice that holds
+  `restTakenBack`. Cancel no invoice until every instance runs this version, and do not go back to
+  an older one once a cancellation has taken a rest back.
 - **What is not corrected by itself**: a cancellation made before this version took nothing back, and
   a later one of the same period moves only what it changes itself. Where a credit of such a period
   is still to be paid out, pay what the period's invoices leave of it.
