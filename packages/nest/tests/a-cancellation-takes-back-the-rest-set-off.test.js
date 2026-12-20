@@ -12,7 +12,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { anAprilInvoiced, on, standard } from './helpers/an-invoiced-account.js';
+import { anAprilInvoiced, archive, on, standard } from './helpers/an-invoiced-account.js';
 import { planReductionLine } from './helpers/charge-journal.js';
 
 const UPGRADE = on('04-16');
@@ -26,10 +26,13 @@ const YEARLY = () => [
 const told = (invoices) =>
     invoices.map((invoice) => invoice.lines.map((one) => [one.origin, one.source, one.amountNet]));
 
-/** April, then the year at 990 from the 16th, each invoiced: 49 and 965.50. */
-async function upgraded(options) {
-    const world = await anAprilInvoiced({ withdrawnFrom: null, ...options });
-    const invoices = await world.opensAPeriod(UPGRADE, YEAR_ENDS, YEARLY());
+/**
+ * April, then the year at 990 from the 16th, each invoiced: 49 and 965.50.
+ * `beside` runs on beside either plan.
+ */
+async function upgraded({ beside = [], lines = [standard(), ...beside], ...options } = {}) {
+    const world = await anAprilInvoiced({ withdrawnFrom: null, lines, ...options });
+    const invoices = await world.opensAPeriod(UPGRADE, YEAR_ENDS, [...YEARLY(), ...beside]);
     return { ...world, year: invoices.find((one) => one.lines[0].origin === 'planChange') };
 }
 
@@ -126,6 +129,29 @@ describe('a month set off against a year and then cancelled: the year asks the d
         assert.deepEqual(world.of('reductionTakenBack').at(-1), ['discount', '2026-04-10', 8.2]);
         assert.deepEqual(world.of('restTakenBack'), [['plan', '2026-04-16', 20.5]]);
         assert.equal(world.asks(), 8 - 1.6 + 986);
+    });
+});
+
+// @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+describe('an add-on that ran beside the month was set off nowhere: the year asks nothing for it', () => {
+    test('only the add-on owed at nothing: the account falls by its 10', async () => {
+        const world = await upgraded({ beside: [archive()] });
+        assert.equal(world.asks(), 49 + 10 + 965.5);
+
+        await world.cancel(world.april, { bundle: 0 }, CANCELLED);
+
+        assert.deepEqual(world.of('restTakenBack'), []);
+        assert.equal(world.asks(), 49 + 965.5);
+        assert.deepEqual(await world.account.charge(CANCELLED), [], 'a run finds nothing left');
+    });
+
+    test('the whole of April owed at nothing: the plan’s 24.50, and nothing for the add-on', async () => {
+        const world = await upgraded({ beside: [archive()] });
+
+        await world.cancel(world.april, 0, CANCELLED);
+
+        assert.deepEqual(world.of('restTakenBack'), [['plan', '2026-04-16', 24.5]]);
+        assert.equal(world.asks(), 990);
     });
 });
 

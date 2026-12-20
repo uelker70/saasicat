@@ -95,7 +95,13 @@ export function movesOfCancellation(cancellation: CancellationInTheAccount): New
     const after = (): AccountEntry[] => [...journal, ...counterEntries, ...moves];
 
     const plan = chargedPlanPeriods(subscriptionId, journal);
-    for (const period of [...plan, ...bookingPeriodsIn(journal)]) {
+    // Only a plan period's rest is ever set off; what is left of an add-on's
+    // period is credited, though a plan period may open inside it as well.
+    const periods = [
+        ...plan.map((period) => ({ period, opened: periodOpenedInside(period, plan) })),
+        ...bookingPeriodsIn(journal).map((period) => ({ period, opened: null })),
+    ];
+    for (const { period, opened } of periods) {
         if (!isMoved(period, cancellation, moves)) continue;
         moves.push(
             ...withdrawalReductionsIn(period, reductions(after()), cancellation).map((move) => ({
@@ -105,7 +111,6 @@ export function movesOfCancellation(cancellation: CancellationInTheAccount): New
         );
         const rest = { period, before, after: after(), cancellation };
         moves.push(...movesOfItsCredits(rest));
-        const opened = periodOpenedInside(period, plan);
         if (opened) moves.push(...moveOfTheRestSetOff(rest, opened));
     }
     return moves;
@@ -231,9 +236,9 @@ function moveOfTheRestSetOff(
 }
 
 /**
- * The plan period of its own that opened inside `period` and set off what was
- * left of it, or null where the period ran to its end or ended with nothing
- * following inside it.
+ * The plan period of its own that opened inside the plan period `period` and
+ * set off what was left of it, or null where the period ran to its end or
+ * ended with nothing following inside it.
  */
 function periodOpenedInside(
     period: ChargedPeriod,

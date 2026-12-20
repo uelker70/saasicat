@@ -1717,6 +1717,9 @@ _Tested by:_
         - the entry is the year’s: its contract, its line, its period
         - owed at 29, then its replacement owed at nothing: 10, then the 14.50 left
         - a reduction on its own invoice moves first, and the rest by what April costs then
+    - an add-on that ran beside the month was set off nowhere: the year asks nothing for it
+        - only the add-on owed at nothing: the account falls by its 10
+        - the whole of April owed at nothing: the plan’s 24.50, and nothing for the add-on
     - what the operator has said of the year stands
         - the year not owed at all: April’s cancellation asks nothing under it
         - the year owed in part: what April no longer covers is asked beside it
