@@ -13807,6 +13807,18 @@ _Tested by:_
         - a page that showed no amount where one is due is refused; one that says nothing is not
         - where the installation keeps no account, no amount is what applies
         - the old month cancelled while it waits for the lock: refused there, and undone
+- `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
+    - an offer read by a tenant that ended inside a period charged
+        - ${what}: due ${due}, as its first invoice asks
+        - names beside it what a withdrawal took off the days left, owed again on the old contract
+        - moves nothing on the old contract where nothing was reduced
+        - names the period the rest is of, with its days
+        - a rest that leaves less than a code takes off: nothing is due, and never less
+        - an add-on’s own promotion comes off the add-on all the same
+        - a contract that begins when the period has ended sets nothing off
+        - a window the application ends sooner changes nothing: the price is the period’s, whatever
+          its length
+    - a first conclusion, with no period charged before it, is due as the offer says
 
 <!-- END proof -->
 
@@ -13865,6 +13877,16 @@ _Tested by:_
         - its plan on sale again while it waits for the lock: refused there, and undone
     - a return refused once it holds the lock
         - the period read there runs, whatever was read before: refused, and undone
+- `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
+    - an offer of a lower plan or a shorter rhythm inside a period charged
+        - is refused where it is read and where it is concluded, nothing written
+        - in the last moment of the period still; in the first after it, it is concluded
+        - concluded now for the day the period ends: nothing is begun inside it
+        - goes through once the month’s invoice was cancelled in full
+        - goes through where the plan it left is off sale: nothing due, the rest beyond its price
+          lapses
+        - is refused again once the plan it left is back on sale before it is concluded
+        - is refused under the lock where the period shows only there, and undone
 
 <!-- END proof -->
 
@@ -17909,6 +17931,12 @@ _Tested by:_
           from the day it takes effect, and no gross
         - an early switch to a retirement’s replacement states the rate of the next period, the
           first it is invoiced for, and no gross
+- `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
+    - the gross of an offer read inside a period charged
+        - is that of the one invoice it makes: 32.13 at 19 % is 38.23
+        - is not stated beside an add-on charged for periods of its own
+        - is not stated for a contract that begins later
+        - is the offer’s own where no period charged runs
 - `packages/nest/tests/subscription-bundle-preview.test.js`
     - a booking states the tax it is charged at
         - the rate decided for the subscriber, and the gross of the one invoice of its first charge
