@@ -57,6 +57,8 @@ import {
     paidByShares,
     subscriberCorrectedSince,
     sumToCents,
+    writtenReasonOf,
+    writtenReasonProblem,
     writtenReplacementOf,
     type AdminCancelledInvoice,
     type AdminCorrectedInvoiceLine,
@@ -97,7 +99,6 @@ import { codedError } from '../../errors/coded-error.js';
 import { answeringRefusals } from '../../errors/answering-refusals.js';
 import { SUBSCRIBER_PAYMENT_METHOD_REPOSITORY_TOKEN } from '../../payments/payments.tokens.js';
 import {
-    holdsAsSubscriberDetail,
     isDeliverableAddress,
     settleInvoiceCorrections,
 } from '../../subscriber/subscriber-details.js';
@@ -930,8 +931,9 @@ function asGiven(value: unknown): number | string {
 
 /**
  * The operator's request with each part settled, or refused with `422`: a
- * reason of one line, a correction that holds as the subscriber's detail does,
- * an address shaped like an email address (`SC-ADM-020`, `SC-PRIC-094`).
+ * reason of one line (`writtenReasonProblem`), a correction that holds as the
+ * subscriber's detail does, an address shaped like an email address
+ * (`SC-ADM-020`, `SC-PRIC-094`).
  * Settled here alone, whatever the route's pipe passed on: the request DTO
  * declares these parts without judging them (`SC-ADM-059`), so a reason or an
  * address arrives as any JSON value, and anything but text is refused.
@@ -944,12 +946,8 @@ function settledRequestOf(
     corrections: Partial<Record<InvoiceSubscriberDetail, string | null>>;
     deliverTo: string | null;
 } {
-    const reason = typeof request.reason === 'string' ? request.reason.trim() : '';
-    if (
-        reason === '' ||
-        reason.length > INVOICE_CANCELLATION_REASON_MAX_LENGTH ||
-        !holdsAsSubscriberDetail(reason)
-    ) {
+    const reason = writtenReasonOf(request.reason);
+    if (writtenReasonProblem(reason) !== null) {
         throw new UnprocessableEntityException(
             codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CANCELLATION_REASON_INVALID, {
                 number,

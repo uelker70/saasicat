@@ -160,7 +160,9 @@ export function operatorReasonLength(reason: string): number {
  * Why `reason`, written by the operator for a deletion or for a loss they
  * accept, cannot be kept, or null where it can. PostgreSQL keeps no NUL
  * character in a text, and would answer one with an error of its own rather
- * than with a reason the operator can act on.
+ * than with a reason the operator can act on. A reason written on an invoice
+ * follows a stricter rule (`writtenReasonProblem`), because it stands on the
+ * invoice's documents or in the export; this one reaches neither.
  */
 export function operatorReasonRefusal(reason: string): OperatorReasonRefusal | null {
     if (reason.trim() === '') return 'empty';

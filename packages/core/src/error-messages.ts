@@ -401,6 +401,20 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'The cancellation of invoice {number} needs a reason of one line and at most {max} characters, which both invoices name.',
     SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED:
         'What cancelling invoice {number} writes changed since it was shown. Look at it again before cancelling.',
+    SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF:
+        'Of invoice {number}, {amount} is written off ({day}). An invoice written off is not cancelled.',
+    SUBSCRIPTION_INVOICE_OWES_NOTHING:
+        'Invoice {number} owes nothing that is still pursued — it is paid, cancelled, a cancellation invoice, states a credit or is written off for all it owes —, so nothing was written off.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID:
+        'Writing off invoice {number} needs a reason of one line and at most {max} characters, which its record keeps.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE:
+        'The subscriber of invoice {number} has a live tenant. An invoice is collected while its subscriber is a customer, and written off only once it is not.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY:
+        'The deletion of a tenant of the subscriber of invoice {number} has begun and is not complete. Continue the deletion to its end, then write the invoice off.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
+        'A collection of invoice {number}, or of an invoice it replaced, is on its way. Write it off once the gateway has answered.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED:
+        'Invoice {number} owes {owed} now, not what was shown. Look at it again before writing it off.',
     SUBSCRIPTION_INVOICE_CONTENT_INCOMPLETE:
         'The invoice lacks what the tax adapter {adapter} requires of it: {missing}. It is issued once that is supplied.',
     SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED:

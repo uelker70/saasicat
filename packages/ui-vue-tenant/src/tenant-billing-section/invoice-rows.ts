@@ -128,5 +128,6 @@ function paymentMessagesOf(i18n: TenantPlanSectionI18n) {
         paymentToBeRefunded: i18n.invoicePaymentToBeRefunded,
         paymentToBeRefundedPart: i18n.invoicePaymentToBeRefundedPart,
         paymentRefunded: i18n.invoicePaymentRefunded,
+        paymentWrittenOff: i18n.invoicePaymentWrittenOff,
     };
 }

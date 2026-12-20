@@ -407,6 +407,20 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Die Stornierung der Rechnung {number} braucht einen Grund in einer Zeile mit höchstens {max} Zeichen, den beide Rechnungen nennen.',
     SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED:
         'Was die Stornierung der Rechnung {number} schreibt, hat sich seit der Vorschau geändert. Prüfen Sie sie erneut, bevor Sie stornieren.',
+    SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF:
+        'Von der Rechnung {number} sind {amount} ausgebucht ({day}). Eine ausgebuchte Rechnung wird nicht storniert.',
+    SUBSCRIPTION_INVOICE_OWES_NOTHING:
+        'Die Rechnung {number} schuldet nichts, was noch verfolgt wird – sie ist bezahlt, storniert, eine Stornorechnung, weist ein Guthaben aus oder ist ganz ausgebucht –, deshalb wurde nichts ausgebucht.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID:
+        'Das Ausbuchen der Rechnung {number} braucht einen Grund in einer Zeile mit höchstens {max} Zeichen, den ihre Akte behält.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE:
+        'Der Vertragspartner der Rechnung {number} hat einen aktiven Mandanten. Eine Rechnung wird eingezogen, solange ihr Vertragspartner Kunde ist, und erst danach ausgebucht.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY:
+        'Die Löschung eines Mandanten des Vertragspartners der Rechnung {number} hat begonnen und ist nicht abgeschlossen. Führen Sie die Löschung zu Ende, dann buchen Sie die Rechnung aus.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
+        'Ein Einzug der Rechnung {number} oder einer Rechnung, die sie ersetzt hat, ist unterwegs. Buchen Sie sie aus, sobald das Gateway geantwortet hat.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED:
+        'Die Rechnung {number} schuldet jetzt {owed}, nicht den angezeigten Betrag. Prüfen Sie sie erneut, bevor Sie sie ausbuchen.',
     SUBSCRIPTION_INVOICE_CONTENT_INCOMPLETE:
         'Der Rechnung fehlt, was der Steueradapter {adapter} verlangt: {missing}. Sie wird ausgestellt, sobald es ergänzt ist.',
     SUBSCRIPTION_INVOICE_PARTIES_UNCONFIRMED:

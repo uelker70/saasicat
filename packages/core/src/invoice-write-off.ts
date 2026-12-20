@@ -1,0 +1,198 @@
+// What of an invoice is written off and what is still pursued, whether the
+// operator may write off what it owes now, and the entry as a store reads it
+// back. Every amount is counted in whole cents, so a write-off is never a
+// rounding away from what the invoice owed.
+//
+// "Owes" has two meanings, both named. What money can still settle is what the
+// invoice owes after its settlements (`owedByInvoice`): a payment that arrives
+// after a write-off still settles the invoice. What is pursued is that less
+// what stands written off (`stillPursuedOf`): what is collected, offered for
+// payment, counted among the open items and holds the subscriber's data.
+
+import { oneOf } from './closed-value.js';
+import { columnAmountOf } from './column-amount.js';
+import { dayOf } from './column-day.js';
+import { INVOICE_ERROR_CODES, type PlatformErrorCode } from './error-codes.js';
+import {
+    INVOICE_WRITE_OFF_KINDS,
+    INVOICE_WRITE_OFF_OCCASIONS,
+    RESTORING_WRITE_OFF_KINDS,
+    type InvoiceWriteOffCause,
+    type InvoiceWriteOffRecord,
+} from './invoice-write-off.types.js';
+import { toCents } from './money.js';
+
+/** What of an entry counts towards what stands written off. */
+export type WriteOffAmount = Pick<InvoiceWriteOffRecord, 'kind' | 'amount'>;
+
+/** What an entry adds to what stands written off, in cents: a taking back counts against it. */
+function writtenOffCentsOf(entry: WriteOffAmount): number {
+    const cents = toCents(entry.amount);
+    return RESTORING_WRITE_OFF_KINDS.includes(entry.kind) ? -cents : cents;
+}
+
+/** What stands written off of an invoice after `entries`: each write-off less each taking back. */
+export function writtenOffOf(entries: readonly WriteOffAmount[]): number {
+    return entries.reduce((sum, entry) => sum + writtenOffCentsOf(entry), 0) / 100;
+}
+
+/**
+ * What of an invoice is still pursued: what it `owed` after its settlements,
+ * less what stands written off of it. Nothing or less where it is paid,
+ * written off for all it owes, or brought by money beyond what was pursued.
+ */
+export function stillPursuedOf(owed: number, entries: readonly WriteOffAmount[]): number {
+    return (toCents(owed) - toCents(writtenOffOf(entries))) / 100;
+}
+
+/** What the write-off of an invoice is decided on, read in the turn of its chain. */
+export interface InvoiceWriteOffState {
+    invoice: {
+        number: string;
+        /**
+         * What it owes after its settlements (`owedByInvoice`): nothing for an
+         * invoice cancelled and for a cancellation invoice, less than nothing
+         * for one whose total is negative.
+         */
+        owed: number;
+    };
+    /** Every entry written against it so far. */
+    writeOffs: readonly WriteOffAmount[];
+    /** Whether the deletion of one of its subscriber's tenants has begun, or is held, and is not complete. */
+    deletionUnderWay: boolean;
+    /** Whether its subscriber has a live tenant. */
+    tenantLive: boolean;
+    /**
+     * Whether a collection of it, or of an invoice of its chain it replaced, is
+     * on its way at the gateway: the money of either would settle it.
+     */
+    collectionUnderWay: boolean;
+}
+
+/** A write-off refused, with its code and the values a screen names it by. */
+export interface InvoiceWriteOffRefusal {
+    code: PlatformErrorCode;
+    params: Record<string, string | number>;
+}
+
+/**
+ * Why what the invoice owes cannot be written off now, or `null` where it can.
+ * Asked in a fixed order — the invoice, its subscriber, a collection, the
+ * amount shown — and the first that holds is the answer: an invoice that owes
+ * nothing is refused as such whatever else holds, and the amount is compared
+ * last, so the operator is shown a new amount only where it can be written off.
+ * `shownOwed` is what the record showed, as the request carries it: anything
+ * but that amount to the cent is refused with what the invoice owes now.
+ */
+export function invoiceWriteOffRefusal(
+    state: InvoiceWriteOffState,
+    shownOwed: unknown,
+): InvoiceWriteOffRefusal | null {
+    const { number } = state.invoice;
+    const pursued = stillPursuedOf(state.invoice.owed, state.writeOffs);
+    if (pursued <= 0)
+        return { code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_OWES_NOTHING, params: { number } };
+    if (state.deletionUnderWay) {
+        return {
+            code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY,
+            params: { number },
+        };
+    }
+    if (state.tenantLive) {
+        return {
+            code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE,
+            params: { number },
+        };
+    }
+    if (state.collectionUnderWay) {
+        return {
+            code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY,
+            params: { number },
+        };
+    }
+    if (!isTheAmount(shownOwed, pursued)) {
+        return {
+            code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED,
+            params: { number, owed: pursued },
+        };
+    }
+    return null;
+}
+
+/** Whether `shown` is `amount` to the cent; anything but a finite number is not. */
+function isTheAmount(shown: unknown, amount: number): boolean {
+    return (
+        typeof shown === 'number' && Number.isFinite(shown) && toCents(shown) === toCents(amount)
+    );
+}
+
+const WRITE_OFFS = 'subscription_invoice_write_offs';
+
+/** A `subscription_invoice_write_offs` row as either adapter reads it back. */
+export interface CanonicalInvoiceWriteOffRow {
+    id: string;
+    invoiceId: string;
+    kind: string;
+    amount: unknown;
+    /** A `date` column: a `Date` from Prisma, the text from Drizzle. */
+    day: unknown;
+    reason: string | null;
+    occasion: string | null;
+    joinId: string | null;
+    settlementId: string | null;
+    recordedBy: string;
+    recordedAt: Date;
+}
+
+/**
+ * The entry a row holds. Its kind, its occasion and what each names are
+ * checked as the table's constraints hold them, so a row of another shape —
+ * written by a later release or by hand — stops the read and names itself
+ * rather than counting as an entry it is not.
+ */
+export function toInvoiceWriteOffRecord(row: CanonicalInvoiceWriteOffRow): InvoiceWriteOffRecord {
+    const where = (column: string) => ({ table: WRITE_OFFS, column, id: row.id });
+    const amount = columnAmountOf(row.amount, where('amount'));
+    if (toCents(amount) <= 0) {
+        throw new Error(
+            `${WRITE_OFFS} row '${row.id}' holds the amount ${amount}, which is not above nothing.`,
+        );
+    }
+    return {
+        id: row.id,
+        invoiceId: row.invoiceId,
+        amount,
+        day: dayOf(row.day, where('day')),
+        recordedBy: row.recordedBy,
+        recordedAt: row.recordedAt,
+        ...causeOf(row),
+    };
+}
+
+/** What a row is written for, in the one shape its kind takes. */
+function causeOf(row: CanonicalInvoiceWriteOffRow): InvoiceWriteOffCause {
+    const where = (column: string) => ({ table: WRITE_OFFS, column, id: row.id });
+    const kind = oneOf(INVOICE_WRITE_OFF_KINDS, row.kind, where('kind'));
+    const misshapen = (what: string) =>
+        new Error(`${WRITE_OFFS} row '${row.id}' is a ${kind} ${what}.`);
+    if (kind === 'WRITE_OFF') {
+        if (row.reason === null || row.reason === '') throw misshapen('without a reason');
+        if (row.occasion !== null || row.joinId !== null || row.settlementId !== null) {
+            throw misshapen(
+                'with an occasion, a join or a settlement, which only a taking back names',
+            );
+        }
+        return { kind, reason: row.reason, occasion: null, joinId: null, settlementId: null };
+    }
+    if (row.reason !== null) throw misshapen('with a reason, which only a write-off names');
+    const occasion = oneOf(INVOICE_WRITE_OFF_OCCASIONS, row.occasion ?? '', where('occasion'));
+    if (occasion === 'JOINED' && row.joinId !== null && row.settlementId === null) {
+        return { kind, reason: null, occasion, joinId: row.joinId, settlementId: null };
+    }
+    if (occasion === 'PAID' && row.settlementId !== null && row.joinId === null) {
+        return { kind, reason: null, occasion, joinId: null, settlementId: row.settlementId };
+    }
+    throw misshapen(
+        `${occasion} that does not name its ${occasion === 'JOINED' ? 'join' : 'settlement'} alone`,
+    );
+}

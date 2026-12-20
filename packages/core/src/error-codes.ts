@@ -974,6 +974,51 @@ export const INVOICE_ERROR_CODES = {
     SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED:
         'SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED',
     /**
+     * The invoice (`number`) has something written off (`amount`, the last of
+     * it on `day`), and an invoice written off is not cancelled: whether its
+     * tax was corrected is the bookkeeping's, and a cancellation would correct
+     * it a second time. Nothing is written.
+     */
+    SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF: 'SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF',
+    /**
+     * The invoice (`number`) owes nothing that is still pursued — it is paid,
+     * cancelled, a cancellation invoice, states a credit or is written off for
+     * all it owes —, so nothing is written off.
+     */
+    SUBSCRIPTION_INVOICE_OWES_NOTHING: 'SUBSCRIPTION_INVOICE_OWES_NOTHING',
+    /**
+     * The write-off of the invoice (`number`) gives no reason, or one longer
+     * than `max` characters or holding what one line cannot, such as a line
+     * break (`SC-ADM-059`).
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID: 'SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID',
+    /**
+     * The subscriber of the invoice (`number`) has a live tenant: an invoice is
+     * collected while its subscriber is a customer, and written off only once
+     * it is not.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE: 'SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE',
+    /**
+     * The deletion of a tenant of the invoice's (`number`) subscriber has begun,
+     * or is held, and is not complete; the invoice is written off once the
+     * deletion is continued to its end.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY',
+    /**
+     * A collection of the invoice (`number`), or of an invoice it replaced, is
+     * on its way at the gateway, and its money would settle the invoice; it is
+     * written off once the gateway has answered.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY',
+    /**
+     * What the invoice (`number`) owes moved since the operator was shown it —
+     * a payment, a reversal or a cancellation came in between —, so nothing is
+     * written off; `owed` is what it owes now.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED: 'SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED',
+    /**
      * The invoice lacks content the tax adapter requires of it — `missing`
      * names the fields, `adapter` the adapter. It draws no number and waits
      * until what is missing is supplied (`SC-PRIC-027`).
