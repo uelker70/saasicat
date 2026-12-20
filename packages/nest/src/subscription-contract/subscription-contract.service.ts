@@ -1018,7 +1018,6 @@ function lineItemKindPriority(kind: ContractLineItemRecord['kind']): number {
     }
 }
 
-/** A contract that does not exist, or is not the caller's: the same answer for both. */
 /** `status` is the store's where the contract closed after it was read. */
 function contractAlreadyClosed(contractId: string, status: unknown): ConflictException {
     return new ConflictException({
@@ -1043,6 +1042,7 @@ function isClosedMeanwhile(error: unknown): boolean {
     );
 }
 
+/** A contract that does not exist, or is not the caller's: the same answer for both. */
 function contractNotFound(contractId: string): NotFoundException {
     return new NotFoundException({
         code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NOT_FOUND,
