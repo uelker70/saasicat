@@ -303,6 +303,14 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     /** An upgrade into a longer rhythm: its period starts today, less the unused rest. */
     wizardNewPeriodLine: string;
     wizardRemainderLine: string;
+    /**
+     * What the change settles on the contract it leaves — what is left of a
+     * discount, a price reduction that no longer applies —, on an invoice of
+     * its own: where the sum is owed, `{amount}`.
+     */
+    wizardEarlierContractCharged: string;
+    /** As `wizardEarlierContractCharged`, where the sum is in the tenant's favour. */
+    wizardEarlierContractCredited: string;
     wizardLimitsTitle: string;
     wizardLimitsUsed: string;
     wizardLimitsCurrent: string;
@@ -677,6 +685,24 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
      * period's word beside an amount.
      */
     returnPriceWithTax: string;
+    /**
+     * The unused rest of a period charged before, set off against the price:
+     * `{amount}`, of the period whose last day is `{end}`, `{days}` of its
+     * `{total}` days being left.
+     */
+    returnSetOff: string;
+    /** Instead of an amount due, where that rest covers the whole first period. */
+    returnSetOffCoversAll: string;
+    /** What that rest is more than the price, `{amount}`, which is not paid back. */
+    returnSetOffExcessLapses: string;
+    /**
+     * What coming back still asks for the subscription that ended, `{amount}`,
+     * on an invoice of its own: a price reduction counted for days that are
+     * set off now.
+     */
+    returnEarlierContractCharged: string;
+    /** As `returnEarlierContractCharged`, where the sum is in the tenant's favour. */
+    returnEarlierContractCredited: string;
     /** The first period, from its first day, `{start}`, to and including its last, `{end}`. */
     returnPeriod: string;
     /** The days of notice a cancellation of the new subscription is owed: `{days}`. */
@@ -978,6 +1004,10 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     wizardProrationDays: 'Tage',
     wizardNewPeriodLine: 'Neue Periode ab heute:',
     wizardRemainderLine: 'Abzüglich des nicht genutzten Rests der laufenden Periode:',
+    wizardEarlierContractCharged:
+        'Rabatte und Preisminderungen aus Ihrem bisherigen Vertrag rechnen wir mit dem Wechsel ab: Wir berechnen {amount} netto nach, auf einer eigenen Rechnung.',
+    wizardEarlierContractCredited:
+        'Rabatte und Preisminderungen aus Ihrem bisherigen Vertrag rechnen wir mit dem Wechsel ab: Wir schreiben Ihnen {amount} netto gut, auf einer eigenen Rechnung.',
     wizardLimitsTitle: 'Limit-Vergleich',
     wizardLimitsUsed: 'Verbrauch',
     wizardLimitsCurrent: 'Aktuell',
@@ -1199,6 +1229,16 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     returnNoPlans: 'Hier lässt sich derzeit kein Plan abonnieren.',
     returnPriceNet: '{net} {unit}',
     returnPriceWithTax: 'Mit Umsatzsteuer: {gross} {per}',
+    returnSetOff:
+        'Abzüglich des nicht genutzten Rests Ihres bisherigen Abonnements bis einschließlich {end} ({days} von {total} Tagen): {amount}',
+    returnSetOffCoversAll:
+        'Für den ersten Zeitraum zahlen Sie heute nichts: Der Rest Ihres bisherigen Abonnements deckt ihn.',
+    returnSetOffExcessLapses:
+        'Der Rest ist um {amount} höher als der Preis. Dieser Betrag verfällt; er wird weder erstattet noch gutgeschrieben.',
+    returnEarlierContractCharged:
+        'Auf einer eigenen Rechnung kommen {amount} netto für Ihr bisheriges Abonnement dazu: Eine Preisminderung dort endet heute.',
+    returnEarlierContractCredited:
+        'Auf einer eigenen Rechnung schreiben wir Ihnen {amount} netto aus Ihrem bisherigen Abonnement gut.',
     returnPeriod: 'Beginnt am {start}; der erste Zeitraum läuft bis einschließlich {end}.',
     returnNotice: 'Kündbar zum Ende eines Zeitraums mit einer Frist von {days} Tagen.',
     returnNoNotice: 'Kündbar zum Ende jedes Zeitraums.',
@@ -1477,6 +1517,10 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     wizardProrationDays: 'days',
     wizardNewPeriodLine: 'New period from today:',
     wizardRemainderLine: 'Less the unused rest of the current period:',
+    wizardEarlierContractCharged:
+        'With the change we settle the discounts and price reductions of your current contract: we charge {amount} net more, on an invoice of its own.',
+    wizardEarlierContractCredited:
+        'With the change we settle the discounts and price reductions of your current contract: we credit you {amount} net, on an invoice of its own.',
     wizardLimitsTitle: 'Limit comparison',
     wizardLimitsUsed: 'Usage',
     wizardLimitsCurrent: 'Current',
@@ -1694,6 +1738,16 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     returnNoPlans: 'No plan can be subscribed to here at the moment.',
     returnPriceNet: '{net} {unit}',
     returnPriceWithTax: 'Including VAT: {gross} {per}',
+    returnSetOff:
+        'Less the unused rest of your previous subscription to the end of {end} ({days} of {total} days): {amount}',
+    returnSetOffCoversAll:
+        'You pay nothing today for the first period: the rest of your previous subscription covers it.',
+    returnSetOffExcessLapses:
+        'The rest is {amount} more than the price. That amount lapses; it is neither refunded nor credited.',
+    returnEarlierContractCharged:
+        'On an invoice of its own we add {amount} net for your previous subscription: a price reduction there ends today.',
+    returnEarlierContractCredited:
+        'On an invoice of its own we credit you {amount} net from your previous subscription.',
     returnPeriod: 'Starts on {start}; the first period runs to the end of {end}.',
     returnNotice: "Can be cancelled to the end of a period with {days} days' notice.",
     returnNoNotice: 'Can be cancelled to the end of any period.',
@@ -1746,6 +1800,10 @@ export interface PlanChangeWizardI18n extends TaxNoteI18n, IssueSentenceI18n {
     prorationDays: string;
     newPeriodLine: string;
     remainderLine: string;
+    /** See `TenantPlanSectionI18n.wizardEarlierContractCharged`. */
+    earlierContractCharged: string;
+    /** See `TenantPlanSectionI18n.wizardEarlierContractCredited`. */
+    earlierContractCredited: string;
     limitsTitle: string;
     limitsUsed: string;
     limitsCurrent: string;
@@ -1855,6 +1913,8 @@ export function planChangeWizardI18n(i18n: TenantPlanSectionI18n): PlanChangeWiz
         prorationDays: i18n.wizardProrationDays,
         newPeriodLine: i18n.wizardNewPeriodLine,
         remainderLine: i18n.wizardRemainderLine,
+        earlierContractCharged: i18n.wizardEarlierContractCharged,
+        earlierContractCredited: i18n.wizardEarlierContractCredited,
         limitsTitle: i18n.wizardLimitsTitle,
         limitsUsed: i18n.wizardLimitsUsed,
         limitsCurrent: i18n.wizardLimitsCurrent,

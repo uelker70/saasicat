@@ -171,6 +171,25 @@ const { panelRef, panelProps, backdropProps, titleId, teleportTo } = useDialog({
     flex: 1 1 auto;
     padding: var(--sa-space-5) var(--sa-space-6);
 }
+/* Below Quasar's `sm` the dialog takes the whole window: what is agreed to and
+ * the button that agrees to it need the room a margin would cost. The outline
+ * moves inside, since nothing outside the panel is left to show it on. */
+@media (max-width: 599.98px) {
+    .sp-dialog {
+        padding: 0;
+    }
+    .sp-dialog__panel {
+        max-height: 100%;
+        border-radius: 0;
+    }
+    .sp-dialog__panel:focus-visible {
+        outline-offset: -2px;
+    }
+    .sp-dialog__panel .sp-dialog__terms:not(:empty),
+    .sp-dialog__panel .sp-dialog__foot {
+        padding-block: var(--sa-space-3);
+    }
+}
 /* From Quasar's `sm` on, and high enough that head, terms and buttons, some
  * 340 px, leave a row of plans in view; a custom property is not valid here. */
 @media (min-width: 600px) and (min-height: 720px) {

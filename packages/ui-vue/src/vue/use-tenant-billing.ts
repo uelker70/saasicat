@@ -327,6 +327,13 @@ export interface PlanChangePreviewShape extends AddOnsOfAChangeShape, QuotedTaxV
     featuresGained: string[];
     blockers: PlanChangePreviewIssueShape[];
     warnings: PlanChangePreviewIssueShape[];
+    /**
+     * What the change moves on the contract it leaves, net and signed,
+     * positive where the tenant owes it: on that contract's own invoice, and
+     * in neither `dueNet` nor `creditToAccountNet`. `null` where nothing is
+     * moved there; left out by a server that does not state it.
+     */
+    earlierContractNet?: number | null;
 }
 
 export interface PlanSnapshotShape {

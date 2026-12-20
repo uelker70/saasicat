@@ -105,6 +105,7 @@
                                 ({{ preview.proration.daysRemainingInPeriod }} /
                                 {{ preview.proration.daysInPeriod }} {{ i18n.prorationDays }})
                             </p>
+                            <p v-if="earlierContract">{{ earlierContract }}</p>
                         </template>
                         <p v-else>
                             {{ i18n.prorationLine }}
@@ -305,6 +306,9 @@
                         </strong>
                     </div>
                     <TaxNote :view="preview" :i18n="i18n" :format-currency="formatCurrency" />
+                    <p v-if="earlierContract" class="sp-wizard__earlier-contract">
+                        {{ earlierContract }}
+                    </p>
                 </div>
 
                 <div v-if="submitError" class="sp-wizard__error sp-wizard__error--spaced">
@@ -348,6 +352,7 @@ import { writeDay } from './day-as-instant.js';
 import AddOnCredits from './plan/AddOnCredits.vue';
 import TaxNote from './plan/TaxNote.vue';
 import { HINTS_THE_ADD_ON_LINES_SAY } from './plan/add-on-credits.js';
+import { earlierContractSentence } from './plan/earlier-contract.js';
 import PlanCycleToggle from './plan/PlanCycleToggle.vue';
 import PlanGrid from './plan/PlanGrid.vue';
 import TenantButton from './ui/TenantButton.vue';
@@ -611,6 +616,18 @@ const recurringFromLabel = computed(() => {
  */
 const addOnsEndOn = computed(() =>
     preview.value && !preview.value.isImmediate ? preview.value.effectiveDays?.from : undefined,
+);
+
+/** What the change settles on the contract it leaves, on that contract's own invoice. */
+const earlierContract = computed(() =>
+    earlierContractSentence(
+        preview.value?.earlierContractNet,
+        {
+            charged: props.i18n.earlierContractCharged,
+            credited: props.i18n.earlierContractCredited,
+        },
+        props.formatCurrency,
+    ),
 );
 
 /** The preview's hints, less those the add-on lines above them say already. */
@@ -1071,6 +1088,9 @@ function issueText(issue: PlanChangePreviewIssueShape): string {
 }
 .sp-wizard__price-summary > .sp-addon-credits {
     padding: var(--sa-space-1) 0 var(--sa-space-2);
+}
+.sp-wizard__earlier-contract {
+    margin: var(--sa-space-3) 0 0;
 }
 .sp-wizard__price-note {
     color: var(--sp-wiz-text-muted);

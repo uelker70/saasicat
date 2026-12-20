@@ -214,6 +214,32 @@ describe('taking the return out', () => {
         assert.equal(calls[0].body.expectedDeletesOn, null);
     });
 
+    // @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+    test('sends the amount the preview named as due, or that it named none, and nothing where it states none', async () => {
+        const choice = {
+            plan: 'STANDARD',
+            billingCycle: 'MONTHLY',
+            planVersionId: 'standard-v3',
+            expectedDeletesOn: null,
+        };
+        const { client, calls } = routedHttp({
+            'POST /billing/subscription/return': [
+                [201, RETURNED],
+                [201, RETURNED],
+                [201, RETURNED],
+            ],
+        });
+        const { takeOut } = useTenantReturn({ http: client });
+
+        await takeOut({ ...choice, expectedDueNet: 32.13 });
+        await takeOut({ ...choice, expectedDueNet: null });
+        await takeOut(choice);
+
+        assert.equal(calls[0].body.expectedDueNet, 32.13);
+        assert.equal(calls[1].body.expectedDueNet, null);
+        assert.ok(!('expectedDueNet' in calls[2].body));
+    });
+
     test('refused, reaches the caller with its code and the preview as it now stands, and the state is read again', async () => {
         const now = { ...TERMS, planVersionId: 'standard-v4' };
         const { client, calls } = routedHttp({

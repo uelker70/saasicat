@@ -12156,6 +12156,8 @@ _Tested by:_
           reads it again
         - names no version where the installation binds none
         - says that the preview named no deletion day, rather than leaving it out
+        - sends the amount the preview named as due, or that it named none, and nothing where it
+          states none
         - refused, reaches the caller with its code and the preview as it now stands, and the state
           is read again
         - a reader whose page is gone is not told
@@ -13820,6 +13822,31 @@ _Tested by:_
         - a window the application ends sooner changes nothing: the price is the period’s, whatever
           its length
     - a first conclusion, with no period charged before it, is due as the offer says
+- `packages/ui-vue/tests/a-tenant-comes-back-from-its-page.test.js`
+    - taking the return out
+        - sends the amount the preview named as due, or that it named none, and nothing where it
+          states none
+- `packages/ui-vue-tenant/tests/component/a-return-names-what-it-sets-off.test.ts`
+    - before confirming, a tenant coming back inside a period charged reads
+        - the price, the rest set off with its days, what is due today, and that with its tax
+        - the same in German
+        - that it pays nothing today, and what of the rest lapses, where the rest is more than the
+          price
+        - the same in German
+        - that it pays nothing today and nothing of a loss, where the rest is the price to the cent
+        - the whole price as due today, and nothing set off, where no period charged runs
+        - 0 as due today on a plan that costs nothing, and no rest that would cover it
+        - what is due today without a gross, where the server names none
+    - what the return settles on the contract that ended is said beside the amount due
+        - ${name}: with its sign in words, and the amount due unchanged
+        - nothing is said of ${earlierContractNet}
+    - confirming holds the server to the amount shown
+        - it sends what is due, net, and 0 where nothing is
+        - it sends that no amount was shown, where the installation keeps no account
+        - another amount by then: says so, shows the new one, and asks to confirm that
+    - a server that names no amount due
+        - from before the fields: the price and the dates alone, and nothing sent of an amount
+        - from an installation that keeps no account: the price, and no figure as due
 
 <!-- END proof -->
 
@@ -13888,6 +13915,12 @@ _Tested by:_
           lapses
         - is refused again once the plan it left is back on sale before it is concluded
         - is refused under the lock where the period shows only there, and undone
+- `packages/ui-vue-tenant/tests/component/a-return-names-what-it-sets-off.test.ts`
+    - a plan that has to wait for the period charged to end
+        - is said with the day it is open from, names nothing due, and cannot be confirmed
+        - the same in German
+        - gives way to the terms of a plan that does not, once that one is chosen
+        - found only on confirming: says so with the day, and shows the plan as it stands now
 
 <!-- END proof -->
 
@@ -13971,6 +14004,10 @@ _Tested by:_
         - in the same rhythm nothing is moved there, as the change writes it
         - null where the change stands refused, and where no journal keeps the account
         - a month not charged yet is an invoice of its own, and not part of it
+- `packages/ui-vue-tenant/tests/component/an-upgrade-says-what-it-is-charged-for.test.ts`
+    - what a change settles on the contract it leaves is said beside what it costs
+        - ${name}: in the preview and above the confirmation, once each
+        - ${name}: nothing is said of it
 
 <!-- END proof -->
 
@@ -18021,6 +18058,9 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/a-confirmed-amount-states-its-tax.test.ts`
     - the sentence a tax is said in
         - the gross due now where the server names it, and only then
+- `packages/ui-vue-tenant/tests/component/a-return-names-what-it-sets-off.test.ts`
+    - before confirming, a tenant coming back inside a period charged reads
+        - what is due today without a gross, where the server names none
 - `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
     - the tax of the price it comes back at
         - under the small business scheme: why no tax is charged, and no "0 %"

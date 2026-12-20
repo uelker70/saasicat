@@ -1474,6 +1474,26 @@ const TENANT_RETURN_TERMS: SubscriptionReturnPreviewShape = {
         totalGross: 58.31,
     },
     tax: { basis: 'decided', kind: 'standard', rate: 19 },
+    // 15 of the 30 days of the month charged before are left, at 30.00, and a
+    // price reduction that counted for them too is owed again.
+    dueNet: 34,
+    dueGross: 40.46,
+    proration: {
+        basis: 'newPeriod',
+        daysRemainingInPeriod: 15,
+        daysInPeriod: 30,
+        periodStart: '2026-11-20T12:00:00.000Z',
+        periodEnd: '2026-12-20T12:00:00.000Z',
+        periodStartDays: { until: '2026-11-19', from: '2026-11-20' },
+        periodEndDays: { until: '2026-12-19', from: '2026-12-20' },
+        currentPriceNet: 30,
+        targetPriceNet: 49,
+        prorataDeltaNet: 34,
+        rawDeltaNet: 34,
+        isFree: false,
+        remainderNet: 15,
+    },
+    earlierContractNet: 2.5,
     cancellationNoticeDays: 30,
     paymentMethodRequired: false,
 };
