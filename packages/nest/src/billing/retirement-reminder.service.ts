@@ -152,7 +152,7 @@ export class RetirementReminderService {
     ): Promise<VersionRetirementReminder | null> {
         const billingCycle = rhythmAt(sub, new Date(notice.effectiveAt));
         if (!retirementCostsTheSubscription(notice, billingCycle)) return null;
-        const withoutContract = await this.underContract?.runningWithoutOne(now, notice.tenantId);
+        const withoutContract = await this.underContract?.runningWithoutOne(now, [notice.tenantId]);
         if (withoutContract?.(notice.tenantId, sub)) return null;
         const open = await this.switches.openFor(sub, now);
         return {

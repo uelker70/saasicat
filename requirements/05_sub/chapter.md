@@ -1448,6 +1448,7 @@ _Tested by:_
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the subscriptions that run without a contract
         - are not reached, and the operator is shown them with the reason
+        - are not looked for where no subscription is on the version
         - are named with what keeps them from the date first, where something else does
         - are reached in a trial, whose contract is written when it converts
         - are all reached where the platform writes no contracts
@@ -1516,6 +1517,7 @@ _Tested by:_
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
     - the subscriptions that run without a contract
         - are not reached, and the operator is shown them with the reason
+        - are not looked for where no subscription is on the version
         - are named with what keeps them from the date first, where something else does
         - are reached in a trial, whose contract is written when it converts
         - are all reached where the platform writes no contracts

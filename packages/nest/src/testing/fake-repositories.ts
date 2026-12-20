@@ -360,6 +360,7 @@ export class FakeSubscriptionContractRepository implements SubscriptionContractR
     async list(filter: SubscriptionContractFilter): Promise<SubscriptionContractRecord[]> {
         return [...this.byId.values()]
             .filter((row) => !filter.tenantId || row.tenantId === filter.tenantId)
+            .filter((row) => !filter.tenantIds || filter.tenantIds.includes(row.tenantId))
             .filter((row) => !filter.subscriberId || row.subscriberId === filter.subscriberId)
             .filter((row) => !filter.status || row.status === filter.status)
             .filter((row) => !filter.asOf || this.isActiveAt(row, filter.asOf))

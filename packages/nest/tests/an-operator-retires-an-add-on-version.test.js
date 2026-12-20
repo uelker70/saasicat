@@ -357,7 +357,11 @@ describe('the add-ons of subscriptions that run without a contract', () => {
                 reason: 'no-contract',
             },
         ]);
-        assert.deepEqual(reads, [{ runningFrom: NOW }], 'one read for the whole installation');
+        assert.deepEqual(
+            reads,
+            [{ runningFrom: NOW, tenantIds: ['t1', 't2', 't3'] }],
+            'one read, of the contracts of the tenants on the version alone',
+        );
     });
 
     test('are told nothing by a notice still waiting once their contract has ended', async () => {

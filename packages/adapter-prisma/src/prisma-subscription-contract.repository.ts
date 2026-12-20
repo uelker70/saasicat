@@ -42,8 +42,9 @@ interface ContractListWhere {
     status?: SubscriptionContractStatus;
     effectiveFrom?: { lte: Date };
     // `asOf` and `runningFrom` each bound the end; one `OR` key would hold
-    // only the last of them, so each is a condition of its own.
-    AND: Array<EndsAfter | RunningFrom>;
+    // only the last of them, so each is a condition of its own. `tenantIds`
+    // is one too, beside a `tenantId` that narrows it further.
+    AND: Array<EndsAfter | RunningFrom | { tenantId: { in: string[] } }>;
 }
 
 /** No end, or one after `at`. */
@@ -154,6 +155,7 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
         const conditions: ContractListWhere['AND'] = [];
         const where: ContractListWhere = { AND: conditions };
         if (filter.tenantId) where.tenantId = filter.tenantId;
+        if (filter.tenantIds) conditions.push({ tenantId: { in: [...filter.tenantIds] } });
         if (filter.subscriberId) where.subscriberId = filter.subscriberId;
         if (filter.status) where.status = filter.status;
         if (filter.asOf) {

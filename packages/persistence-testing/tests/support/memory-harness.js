@@ -1241,6 +1241,7 @@ export function createMemoryHarness() {
                 .filter(
                     (row) =>
                         (!filter.tenantId || row.tenantId === filter.tenantId) &&
+                        (!filter.tenantIds || filter.tenantIds.includes(row.tenantId)) &&
                         (!filter.subscriberId || row.subscriberId === filter.subscriberId) &&
                         (!filter.status || row.status === filter.status) &&
                         (!filter.asOf || inWindow(row, filter.asOf)) &&

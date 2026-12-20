@@ -293,6 +293,14 @@ export interface SupersedeSubscriptionContractData {
 
 export interface SubscriptionContractFilter {
     tenantId?: string;
+    /**
+     * Only the contracts of these tenants, and none where the list is empty:
+     * one read for several tenants, where asking each by `tenantId` would be
+     * a query per tenant and leaving the tenant out would read the whole
+     * installation's contracts. Beside `tenantId`, only that tenant's, where
+     * it is among them.
+     */
+    tenantIds?: readonly string[];
     /** The subscriber the contracts are concluded with, whichever tenant they were for. */
     subscriberId?: string;
     status?: SubscriptionContractStatus;

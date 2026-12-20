@@ -7479,6 +7479,51 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
+        test('the contracts of the tenants named are listed, and of no other', async (t) => {
+            // A retirement asks which of the tenants on a version run under a
+            // contract: one read of their contracts, and not of the whole
+            // installation's.
+            const { adapter } = harness;
+            const contracts = adapter.subscriptionContractRepository;
+            const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
+            if (!contracts || !createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            const { subscriberId } = await createSubscriber({ legalName: 'Mandantenliste GmbH' });
+            const parties = partiesWith(subscriberId, 'Mandantenliste GmbH');
+            const written = (tenantId: string) =>
+                contracts.create({ ...contractFromOffer(tenantId, parties), tenantId });
+            const [first, second, other] = [
+                await written('tenant-ids-first'),
+                await written('tenant-ids-second'),
+                await written('tenant-ids-other'),
+            ];
+            const ids = (listed: SubscriptionContractRecord[]) =>
+                listed.map((contract) => contract.id).sort();
+
+            assert.deepEqual(
+                ids(await contracts.list({ tenantIds: ['tenant-ids-first', 'tenant-ids-second'] })),
+                [first.id, second.id].sort(),
+                'not the contracts of the tenants named alone',
+            );
+            assert.deepEqual(
+                ids(await contracts.list({ tenantIds: [] })),
+                [],
+                'contracts are listed for no tenant',
+            );
+            assert.deepEqual(
+                ids(
+                    await contracts.list({
+                        tenantIds: ['tenant-ids-first', 'tenant-ids-other'],
+                        tenantId: 'tenant-ids-other',
+                    }),
+                ),
+                [other.id],
+                "beside tenantId, not that tenant's alone",
+            );
+        });
+
         // -------------------------------------------------------------
         // Payments — gateway events claimed once, and payment methods
         // -------------------------------------------------------------

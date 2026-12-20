@@ -7798,11 +7798,12 @@ was retired, and on that date the platform wrote a contract nobody had agreed to
 Such a subscription is now left out of the announcement, and a run writes no first contract on the
 date (`SC-SUB-055`, `SC-BUN-092`).
 
-| before                                                                                                          | after                                                                                                                                                          |
-| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| the preview and the announcement reach every running subscription on the version                                | one with no contract in force, none beginning later and no trial is in `skipped` with the reason `no-contract`, and is not told                                |
-| `RetirementSkipReason`, `BundleRetirementSkipReason`                                                            | `+ 'no-contract'`                                                                                                                                              |
-| a move on the date, and an add-on's switch taken for the end of its term, for a subscription without a contract | not made; `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` or `BUNDLE_VERSION_SWITCH_FAILED` once, with the reason `no-contract` |
+| before                                                                                                          | after                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the preview and the announcement reach every running subscription on the version                                | one with no contract in force, none beginning later and no trial is in `skipped` with the reason `no-contract`, and is not told                                        |
+| `RetirementSkipReason`, `BundleRetirementSkipReason`                                                            | `+ 'no-contract'`                                                                                                                                                      |
+| `SubscriptionContractFilter`                                                                                    | `+ tenantIds`: the contracts of those tenants alone, none for an empty list; the preview and the announcement read the contracts of the tenants on the version with it |
+| a move on the date, and an add-on's switch taken for the end of its term, for a subscription without a contract | not made; `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` or `BUNDLE_VERSION_SWITCH_FAILED` once, with the reason `no-contract`         |
 
 1. **Where a page of your own words the skip reasons**, add a sentence for `no-contract`; a
    `Record<RetirementSkipReason, …>` no longer compiles without one. The shipped dialogs say
@@ -7814,8 +7815,13 @@ date (`SC-SUB-055`, `SC-BUN-092`).
    without a contract. Conclude one with each, or end them: until then they stay on the version
    retired, and where they were told already they count as overdue and hold the replacement's end
    back.
+4. **Where you implement `SubscriptionContractRepository.list` yourself**, narrow by `tenantIds`
+   (`tenant_id IN (…)`, nothing for an empty list). A store that ignores it answers correctly and
+   reads every running contract of the installation for each preview and announcement.
 
 - **An installation whose platform writes no contracts** retires as before.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 4 in "the contracts of the
+  tenants named are listed, and of no other".
 - **Requirement identifiers** you wrote down: `SC-SUB-055` and `SC-BUN-092` are new.
 - **No codemod step**: on which transaction a store of yours writes is yours to write.
 

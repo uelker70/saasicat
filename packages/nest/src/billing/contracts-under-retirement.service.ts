@@ -39,18 +39,18 @@ export class ContractsUnderRetirementService {
     ) {}
 
     /**
-     * Which subscriptions have no contract in force at `at` and none that
-     * begins later, and are not in their trial, whose contract is written when
-     * it converts. Read in one query: for every tenant of the installation, or
-     * for `tenantId` alone where only it is asked about.
+     * Which subscriptions of `tenantIds` have no contract in force at `at` and
+     * none that begins later, and are not in their trial, whose contract is
+     * written when it converts; asked of those tenants only. Read in one query
+     * of their contracts, and none where no tenant is named.
      */
-    async runningWithoutOne(at: Date, tenantId?: string): Promise<RunsWithoutContract> {
+    async runningWithoutOne(at: Date, tenantIds: readonly string[]): Promise<RunsWithoutContract> {
         if (!this.contractFreeze || !this.contracts) return () => false;
-        const filter: SubscriptionContractFilter = { runningFrom: at };
-        if (tenantId !== undefined) filter.tenantId = tenantId;
-        const running = await this.contracts.list(filter);
+        const running =
+            tenantIds.length === 0 ? [] : await this.contracts.list(filterOf(at, tenantIds));
         // Held again here, for a store of the application's own that does not
-        // know `runningFrom`.
+        // know `runningFrom`. One that does not know `tenantIds` lists other
+        // tenants' contracts too, which no question here is asked about.
         const under = new Set(
             running
                 .filter((contract) => contractRunsFrom(contract, at))
@@ -58,4 +58,16 @@ export class ContractsUnderRetirementService {
         );
         return (tenant, subscription) => subscription.status !== 'TRIAL' && !under.has(tenant);
     }
+}
+
+/**
+ * One tenant by `tenantId`, which every store knows: a store of the
+ * application's own that does not know `tenantIds` reads the whole
+ * installation's contracts in its place, and a reminder asks of one tenant at
+ * every run.
+ */
+function filterOf(at: Date, tenantIds: readonly string[]): SubscriptionContractFilter {
+    const [only] = tenantIds;
+    if (tenantIds.length === 1 && only !== undefined) return { runningFrom: at, tenantId: only };
+    return { runningFrom: at, tenantIds };
 }

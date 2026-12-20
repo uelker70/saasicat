@@ -174,7 +174,7 @@ describe('where retiring is wired, it also takes effect', () => {
             );
         }
         underContract.contracts.list = async () => [];
-        const withoutContract = await underContract.runningWithoutOne(new Date());
+        const withoutContract = await underContract.runningWithoutOne(new Date(), ['t1']);
         assert.equal(withoutContract('t1', { status: 'ACTIVE' }), true);
         await moduleRef.close();
     });

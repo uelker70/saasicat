@@ -2,6 +2,9 @@
 '@saasicat/core': minor
 '@saasicat/nest': minor
 '@saasicat/ui-vue': minor
+'@saasicat/adapter-prisma': minor
+'@saasicat/adapter-drizzle': minor
+'@saasicat/persistence-testing': minor
 ---
 
 A retirement leaves out who has no contract
@@ -26,3 +29,8 @@ For integrators:
   `BundleVersionRetirementService` or one of the two reminder services by hand:
   without a `ContractsUnderRetirementService` as their last argument they reach
   every running subscription, as before. Nest injects it.
+- `SubscriptionContractFilter` has `tenantIds`: the contracts of those tenants
+  alone. The preview and the announcement read the contracts of the tenants on
+  the version with it. A `list` of your own that ignores it answers correctly
+  and reads every running contract of the installation; the persistence
+  contract checks it.

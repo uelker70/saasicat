@@ -751,7 +751,7 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             plansInRhythmAheadOf(sub, told),
         );
         if (!reach.reached) return { waits: 'noLongerReached' };
-        const withoutContract = await this.underContract?.runningWithoutOne(at, stored.tenantId);
+        const withoutContract = await this.underContract?.runningWithoutOne(at, [stored.tenantId]);
         if (withoutContract?.(stored.tenantId, sub)) return { waits: 'noLongerReached' };
         const replacement = await run.versions.findVersionById(stored.replacement.bundleVersionId);
         if (
@@ -1049,7 +1049,10 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 .filter((notice) => notice.subject === bundleVersionId)
                 .map((notice) => notice.subscriptionId),
         );
-        const withoutContract = await this.underContract?.runningWithoutOne(now);
+        const withoutContract = await this.underContract?.runningWithoutOne(
+            now,
+            [...owners.values()].map(({ tenantId }) => tenantId),
+        );
         const reached: BundleRetirementReachedRow[] = [];
         const skipped: BundleRetirementSkippedRow[] = [];
         const met = new Map<string, MetAtTheDate>();

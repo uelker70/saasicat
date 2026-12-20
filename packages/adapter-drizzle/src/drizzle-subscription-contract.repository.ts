@@ -107,6 +107,9 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
                     ...(filter.tenantId
                         ? [eq(subscriptionContracts.tenantId, filter.tenantId)]
                         : []),
+                    ...(filter.tenantIds
+                        ? [inArray(subscriptionContracts.tenantId, [...filter.tenantIds])]
+                        : []),
                     ...(filter.subscriberId
                         ? [eq(subscriptionContracts.subscriberId, filter.subscriberId)]
                         : []),

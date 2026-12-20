@@ -838,7 +838,7 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
     ): Promise<NoticeReadiness<Extract<RetirementReach, { reached: true }>>> {
         const reach = sub ? retirementReach(sub, at, this.zone()) : null;
         if (!sub || !reach?.reached) return { waits: 'noLongerReached' };
-        const withoutContract = await this.underContract?.runningWithoutOne(at, stored.tenantId);
+        const withoutContract = await this.underContract?.runningWithoutOne(at, [stored.tenantId]);
         if (withoutContract?.(stored.tenantId, sub)) return { waits: 'noLongerReached' };
         if (
             await this.holdsWhatThePlanCannotCarry(
@@ -934,7 +934,10 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
                 .filter((notice) => notice.subject === planVersionId)
                 .map((notice) => notice.subscriptionId),
         );
-        const withoutContract = await this.underContract?.runningWithoutOne(now);
+        const withoutContract = await this.underContract?.runningWithoutOne(
+            now,
+            bound.map(({ tenantId }) => tenantId),
+        );
         const reached: Omit<RetirementReachedRow, keyof AddOnsAtRetirement>[] = [];
         const skipped: RetirementSkippedRow[] = [];
         const endsOf = new Map<string, Date | null>();

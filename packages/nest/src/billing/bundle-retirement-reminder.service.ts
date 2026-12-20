@@ -199,7 +199,7 @@ export class BundleRetirementReminderService {
             billingCycle,
         };
         if (!retirementCostsTheSubscription(priced, billingCycle)) return null;
-        const withoutContract = await this.underContract?.runningWithoutOne(now, notice.tenantId);
+        const withoutContract = await this.underContract?.runningWithoutOne(now, [notice.tenantId]);
         if (withoutContract?.(notice.tenantId, sub)) return null;
         return {
             ...priced,

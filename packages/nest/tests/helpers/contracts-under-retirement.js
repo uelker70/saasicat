@@ -14,8 +14,8 @@ export const contractOf = (tenantId, overrides = {}) => ({
 
 /**
  * The service over `contracts`, which a test may change while it runs, and the
- * reads it made. The store leaves out no contract by `runningFrom`, as one of
- * an application's own that does not know the filter. `frozen: false` is an
+ * reads it made. The store leaves out no contract by `runningFrom` or
+ * `tenantIds`, as one of an application's own that does not know the filters. `frozen: false` is an
  * installation whose platform writes no contracts.
  */
 export function contractsUnderRetirement(contracts, { frozen = true } = {}) {
