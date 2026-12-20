@@ -221,7 +221,10 @@ export class FakeSubscriptionBundleRepository implements SubscriptionBundleRepos
         this.byId.clear();
     }
 
-    async listBySubscription(subscriptionId: string): Promise<SubscriptionBundleRecord[]> {
+    async listBySubscription(
+        subscriptionId: string,
+        _tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord[]> {
         return [...this.byId.values()]
             .filter((r) => r.subscriptionId === subscriptionId)
             .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());

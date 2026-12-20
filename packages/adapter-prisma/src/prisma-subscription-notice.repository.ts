@@ -154,8 +154,11 @@ export class PrismaSubscriptionNoticeRepository implements SubscriptionNoticeRep
         return rows.map((row) => row.subscriptionId);
     }
 
-    async listForSubscription(subscriptionId: string): Promise<SubscriptionNoticeRecord[]> {
-        const rows = await this.db.subscriptionNotice.findMany({
+    async listForSubscription(
+        subscriptionId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionNoticeRecord[]> {
+        const rows = await this.dbOf(tx).subscriptionNotice.findMany({
             where: { subscriptionId },
             select: COLUMNS,
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

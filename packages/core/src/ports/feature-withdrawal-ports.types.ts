@@ -31,8 +31,12 @@ export interface FeatureWithdrawalRepository {
         data: NewFeatureWithdrawal,
         tx?: TransactionContext,
     ): Promise<FeatureWithdrawalRecord | null>;
-    /** Every withdrawal, the most recently announced first. */
-    list(): Promise<FeatureWithdrawalRecord[]>;
+    /**
+     * Every withdrawal, the most recently announced first; read on `tx` where
+     * the caller holds one, since a store that confines a request inside its
+     * transaction refuses a read beside it.
+     */
+    list(tx?: TransactionContext): Promise<FeatureWithdrawalRecord[]>;
     findById(id: string): Promise<FeatureWithdrawalRecord | null>;
     /**
      * Records that the withdrawal `id` is lifted, provided it is not lifted

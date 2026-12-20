@@ -38,8 +38,11 @@ import { subscriptionBundles } from './schema.js';
 export class DrizzleSubscriptionBundleRepository implements SubscriptionBundleRepository {
     constructor(@Inject(DRIZZLE_DB_TOKEN) private readonly db: DrizzleClient) {}
 
-    async listBySubscription(subscriptionId: string): Promise<SubscriptionBundleRecord[]> {
-        const rows = await this.db
+    async listBySubscription(
+        subscriptionId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionBundleRecord[]> {
+        const rows = await resolveDb(this.db, tx)
             .select()
             .from(subscriptionBundles)
             .where(eq(subscriptionBundles.subscriptionId, subscriptionId))

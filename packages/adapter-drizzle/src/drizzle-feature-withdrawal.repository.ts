@@ -47,8 +47,8 @@ export class DrizzleFeatureWithdrawalRepository implements FeatureWithdrawalRepo
         return row ? toFeatureWithdrawalRecord(row) : null;
     }
 
-    async list(): Promise<FeatureWithdrawalRecord[]> {
-        const rows = await this.db
+    async list(tx?: TransactionContext): Promise<FeatureWithdrawalRecord[]> {
+        const rows = await resolveDb(this.db, tx)
             .select()
             .from(featureWithdrawals)
             .orderBy(desc(featureWithdrawals.announcedAt), desc(featureWithdrawals.id));

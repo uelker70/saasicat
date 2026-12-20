@@ -59,8 +59,15 @@ export interface SubscriptionNoticeRepository {
     release(id: string, claimedAt: Date): Promise<void>;
     /** The subscriptions a notice of `kind` about `subject` has been delivered to. */
     listDeliveredSubscriptionIds(kind: SubscriptionNoticeKind, subject: string): Promise<string[]>;
-    /** Every notice of one subscription, the most recently recorded first. */
-    listForSubscription(subscriptionId: string): Promise<SubscriptionNoticeRecord[]>;
+    /**
+     * Every notice of one subscription, the most recently recorded first; read
+     * on `tx` where the caller holds one, since a store that confines a
+     * request inside its transaction refuses a read beside it.
+     */
+    listForSubscription(
+        subscriptionId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionNoticeRecord[]>;
     /**
      * Records each notice where it is not recorded yet, unclaimed and not
      * delivered — in the caller's transaction where one is given, so a notice
