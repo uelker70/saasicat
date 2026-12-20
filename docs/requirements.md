@@ -14303,8 +14303,9 @@ take turns, so a rest credited while the invoice is being cancelled is credited 
 still costs, or taken back.
 
 Where it stops: each entry rounds to the cent by itself, so an account may differ by a cent from one
-whose invoice was cancelled before the end. Once the tenant is deleted, only the rest is taken back;
-how many days a feature was missing is no longer known, and its reductions stay as they stand.
+whose invoice was cancelled before the end. Once the subscription is gone — with its deleted tenant,
+or replaced by the application with another — only the rest is taken back; how many days a feature
+was missing is no longer known, and its reductions stay as they stand.
 
 _Source:_ #339
 
