@@ -66,7 +66,7 @@
         "sourceRef": {
             "type": "string",
             "minLength": 1,
-            "description": "Which thing of its source the charge is for, stable across contracts: the subscription id for the plan, the booking id for an add-on, the discount's key for a discount, and `<key>#<n>` for the n-th further move of a withdrawal's reduction from the same moment and of the same origin, where what its period costs changed more than once — and for a correction, the invoice it was corrected on and the charge it corrects, `<invoiceId>/<chargeId>`, so that each correction is an entry of its own. Part of the natural key (subscriptionId, source, sourceRef, periodStart, origin), which is unique — a charge derived twice is written once."
+            "description": "Which thing of its source the charge is for, stable across contracts: the subscription id for the plan, the booking id for an add-on, the discount's key for a discount, and `<key>#<n>` for the n-th further move of a withdrawal's reduction from the same moment and of the same origin, where what its period costs changed more than once — and for a correction, the invoice it was corrected on and the charge it corrects, `<invoiceId>/<chargeId>`, so that each correction is an entry of its own; what a cancellation moves of a rest names the cancelled invoice and the entry it moves the same way. Part of the natural key (subscriptionId, source, sourceRef, periodStart, origin), which is unique — a charge derived twice is written once."
         },
         "periodStart": {
             "type": "string",
@@ -106,9 +106,10 @@
                 "bundleChange",
                 "credit",
                 "correction",
-                "reductionTakenBack"
+                "reductionTakenBack",
+                "restTakenBack"
             ],
-            "description": "What made the charge arise. activation: the first period of a subscription. renewal: a later period. planChange: what an immediate plan change adds. bundleBooking: the first, short period of an add-on. bundleChange: what an add-on's switch to a dearer version adds for the rest of its period. credit: a decision that reduces what is owed. correction: a counter-entry by which what an earlier charge asks falls, in whole or in part, which is how the append-only journal answers a mistake; only the cancellation of the invoice the charge stood on writes one, and only that cancellation's replacement invoices it. reductionTakenBack: a reduction granted in advance, taken back for the days it no longer covers — the feature it was granted for came back, or what it reduced ended at once — or for what the period no longer costs once a cancellation lowered it."
+            "description": "What made the charge arise. activation: the first period of a subscription. renewal: a later period. planChange: what an immediate plan change adds. bundleBooking: the first, short period of an add-on. bundleChange: what an add-on's switch to a dearer version adds for the rest of its period. credit: a decision that reduces what is owed. correction: a counter-entry by which what an earlier charge asks falls, in whole or in part, which is how the append-only journal answers a mistake; only the cancellation of the invoice the charge stood on writes one, and only that cancellation's replacement invoices it. reductionTakenBack: a reduction granted in advance, taken back for the days it no longer covers — the feature it was granted for came back, or what it reduced ended at once — or for what the period no longer costs once a cancellation lowered it. restTakenBack: what a cancellation takes back of the unused rest of a period it left costing less, where that rest was credited on another invoice or set off against the period that replaced it; the invoice run invoices it."
         },
         "SubscriberChargeCorrection": {
             "type": "object",

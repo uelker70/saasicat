@@ -21,6 +21,7 @@ const ORIGINS: Record<SubscriberChargeOrigin, true> = {
     credit: true,
     correction: true,
     reductionTakenBack: true,
+    restTakenBack: true,
 };
 const SOURCES: Record<SubscriberChargeSource, true> = {
     plan: true,

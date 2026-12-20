@@ -192,6 +192,7 @@ export const subscribersMessages = defineMessages(
                 credit: 'Gutschrift',
                 correction: 'Korrektur',
                 reductionTakenBack: 'Minderung zurückgenommen',
+                restTakenBack: 'Rest zurückgenommen',
             },
         },
         credits: {
@@ -755,6 +756,7 @@ export const subscribersMessages = defineMessages(
                 credit: 'Credit',
                 correction: 'Correction',
                 reductionTakenBack: 'Reduction taken back',
+                restTakenBack: 'Rest taken back',
             },
         },
         credits: {
