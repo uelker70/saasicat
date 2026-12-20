@@ -192,6 +192,7 @@ export const subscribersMessages = defineMessages(
                 credit: 'Gutschrift',
                 correction: 'Korrektur',
                 reductionTakenBack: 'Minderung zurückgenommen',
+                restTakenBack: 'Rest zurückgenommen',
             },
         },
         credits: {
@@ -294,6 +295,10 @@ export const subscribersMessages = defineMessages(
                 movedLines: 'Nicht ganz geschuldete Positionen',
                 movedLine: '{from} → {to}',
                 replacementLines: 'Positionen der Ersatzrechnung',
+                accountMoves: 'Bewegt außerdem im Konto',
+                accountMovesCaption:
+                    'Netto. Der nächste Rechnungslauf stellt es auf einer eigenen Rechnung aus.',
+                accountMove: '{amount} · {origin} · {from} – {until}',
                 deliverTo: 'Zustellen an',
                 deliverToHint:
                     'Leer lassen, um an die Rechnungs-E-Mail im Kundendatensatz zu senden; ohne sie ist eine Adresse nötig. Eine angegebene Adresse erhält beide Rechnungen und die Mitteilungen zur Ersatzrechnung.',
@@ -755,6 +760,7 @@ export const subscribersMessages = defineMessages(
                 credit: 'Credit',
                 correction: 'Correction',
                 reductionTakenBack: 'Reduction taken back',
+                restTakenBack: 'Rest taken back',
             },
         },
         credits: {
@@ -857,6 +863,10 @@ export const subscribersMessages = defineMessages(
                 movedLines: 'Lines not owed in full',
                 movedLine: '{from} → {to}',
                 replacementLines: 'Lines of the replacement',
+                accountMoves: 'Moves in the account as well',
+                accountMovesCaption:
+                    'Net. The next invoice run issues it on an invoice of its own.',
+                accountMove: '{amount} · {origin} · {from} – {until}',
                 deliverTo: 'Deliver to',
                 deliverToHint:
                     "Leave empty to send to the invoice email on the customer's record; without one, an address is required. An address given receives both invoices and the replacement's notices.",

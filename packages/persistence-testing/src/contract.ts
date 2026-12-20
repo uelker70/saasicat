@@ -8268,6 +8268,71 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal((await ledger.listBySubscription(subscriptionId)).length, 1);
         });
 
+        // @requirement SC-PRIC-119
+        test('the turn of one account is held until its transaction ends: a second reads what the first wrote', async (t) => {
+            const { adapter } = harness;
+            if (!adapter.capabilities.transactions || !adapter.capabilities.pessimisticLocking) {
+                t.skip('adapter declares no pessimistic-locking capability');
+                return;
+            }
+            const account = await anAccount(t, 'tenant-ledger-turn');
+            if (!account) return;
+            const { ledger, subscriberId, subscriptionId, charge } = account;
+
+            // Each writes a charge of its own period, so no key makes one wait
+            // for the other: only the turn does.
+            const read: number[] = [];
+            const inItsTurn = (month: string) =>
+                adapter.transactionRunner.run(async (tx) => {
+                    await ledger.holdAccount(subscriberId, tx);
+                    read.push((await ledger.listBySubscription(subscriptionId, tx)).length);
+                    await sleep(LOCK_HOLD_MS);
+                    const periodStart = new Date(`2026-${month}-01T00:00:00.000Z`);
+                    await ledger.recordCharges([charge({ periodStart })], tx);
+                });
+            await Promise.all([inItsTurn('04'), inItsTurn('05')]);
+
+            assert.deepEqual(read, [0, 1], 'the second read before the first had written');
+        });
+
+        // @requirement SC-PRIC-119
+        test('while an account is held, a charge is written to it and another account is free', async (t) => {
+            const { adapter } = harness;
+            if (!adapter.capabilities.transactions || !adapter.capabilities.pessimisticLocking) {
+                t.skip('adapter declares no pessimistic-locking capability');
+                return;
+            }
+            const account = await anAccount(t, 'tenant-ledger-held');
+            const another = await anAccount(t, 'tenant-ledger-free');
+            if (!account || !another) return;
+            const { ledger, subscriberId, charge } = account;
+
+            // What refers to the subscriber does not change it, so it does not
+            // wait: an invoice run or a payment goes on beside a cancellation.
+            const beside = await adapter.transactionRunner.run(async (tx) => {
+                await ledger.holdAccount(subscriberId, tx);
+                const written = Promise.all([
+                    ledger.recordCharges([charge()]),
+                    adapter.transactionRunner.run((other) =>
+                        another.ledger.holdAccount(another.subscriberId, other),
+                    ),
+                ]).then(() => 'went on');
+                return Promise.race([written, sleep(10 * LOCK_HOLD_MS).then(() => 'waited')]);
+            });
+
+            assert.equal(beside, 'went on');
+        });
+
+        test('the turn of a subscriber that is not there is no error', async (t) => {
+            const { adapter } = harness;
+            const account = await anAccount(t, 'tenant-ledger-nobody');
+            if (!account) return;
+
+            await adapter.transactionRunner.run((tx) =>
+                account.ledger.holdAccount('subscriber-nobody-created', tx),
+            );
+        });
+
         test('a charge keeps its amount to the cent, and a discount stays below zero', async (t) => {
             const account = await anAccount(t, 'tenant-ledger-cents');
             if (!account) return;

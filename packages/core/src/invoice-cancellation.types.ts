@@ -67,6 +67,20 @@ export interface AdminCorrectedInvoiceLine {
     becomes: number;
 }
 
+/**
+ * What a cancellation moves in the account besides the charges it corrects
+ * (`SC-PRIC-119`): a reduction, a credit or a set-off that stood on what the
+ * cancelled invoice asked, named as the next invoice run states it on an
+ * invoice of its own — the line's title and the days it covers.
+ */
+export interface AdminAccountMove extends Pick<
+    SubscriptionInvoiceLineRecord,
+    'title' | 'origin' | 'source' | 'periodFrom' | 'periodUntil'
+> {
+    /** Net, in the cancelled invoice's currency: charged above nothing, credited below. */
+    amountNet: number;
+}
+
 /** A line of the replacement as the preview shows it. */
 export type AdminReplacementLine = Pick<
     NewCorrectionInvoiceLine,
@@ -152,6 +166,8 @@ export interface AdminInvoiceCancellationPlan {
         | null;
     /** Each charge line of the cancelled invoice, a correction's line aside, by its position. */
     lines: AdminCorrectedInvoiceLine[];
+    /** What it moves in the account besides; empty where nothing else stood on those charges. */
+    accountMoves: AdminAccountMove[];
     /** What the replacement takes over of what was paid. */
     movedIn: number;
     /** What becomes a credit for the operator to refund. */
@@ -175,6 +191,8 @@ export interface AdminCancelledInvoice {
     replacement: Pick<SubscriptionInvoiceRecord, 'number' | 'paidOnIssue'> | null;
     /** What each charge line of the cancelled invoice stood at, and became. */
     lines: AdminCorrectedInvoiceLine[];
+    /** What it moved in the account besides, for the next invoice run to issue. */
+    accountMoves: AdminAccountMove[];
     /** The credits it left for the operator to refund. */
     credits: Pick<SubscriberCreditRecord, 'amount'>[];
 }

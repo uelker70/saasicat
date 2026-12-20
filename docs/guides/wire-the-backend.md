@@ -1434,7 +1434,10 @@ export class RenewalJob {
 ```
 
 `recordDueCharges` is safe to call as often as you like, from as many places at once as you like: a
-charge is written once for its contract line, period and origin. A period your job skipped is
+charge is written once for its contract line, period and origin. It writes in a transaction of its
+own, in which it takes turns with the [cancellation of an invoice](#cancelling-an-invoice) over the
+subscriber's row (`SC-PRIC-119`), so call it outside a transaction of yours that has written or
+locked that row: the two would wait for each other for good. A period your job skipped is
 charged on the next call, one cycle at a time from where the account left off, at the price of the
 contract in force when it started. Nothing is charged during a trial, without a contract, before a
 period starts, or from the date a cancellation takes effect. A promo code's or a promotion's
@@ -2374,7 +2377,8 @@ invoice.
   send its `digest` back with the cancellation as `previewDigest`. A payment that arrives in
   between, or a correction of the subscriber's legal identity, then refuses the cancellation with
   `SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED` and the new preview, rather than writing what
-  nobody confirmed.
+  nobody confirmed. Its `accountMoves` name what else of the account the cancellation moves — see
+  [below](#what-else-a-cancellation-moves).
 - **The cancellation**, `POST admin/invoices/:invoiceId/cancellation`, asks for the
   second factor (`x-mfa-code`). Both take `reason` — one line of at most
   `INVOICE_CANCELLATION_REASON_MAX_LENGTH` characters, which both invoices name —, `lines`, each
@@ -2391,21 +2395,23 @@ invoice.
   replacement's collection notices go there, one address for all of it; nothing is written back
   onto the record (`SC-PRIC-094`). The manifest announces both routes as `invoices.cancel`, and
   the audit log records `SUBSCRIPTION_INVOICE_CANCELLED` with the reason, which lines moved from
-  what to what, which details were corrected and whether an address was given. `CancelInvoiceDto`
+  what to what, what else moved in the account, which details were corrected and whether an address
+  was given. `CancelInvoiceDto`
   carries a decorator on every field, `lines` included, so a `ValidationPipe` with `whitelist` keeps
   them.
 - **In the subscriber's record** of the shipped administration, each invoice says what it corrects and
   which cancellation invoice cancelled it, and one that stands offers the cancellation in two steps
   — what the operator gives, each line owed, not owed or owed in part among it, then the preview
-  with the lines that move and the replacement's lines, confirmed with the second factor
-  (`SC-ADM-040`, `SC-ADM-035`). Nothing to wire beyond the routes.
+  with the lines that move, the replacement's lines and what else of the account moves, confirmed
+  with the second factor (`SC-ADM-040`, `SC-ADM-035`). Nothing to wire beyond the routes.
 - **From the command line**, `<app> invoices cancel --invoice <number> --reason "…"` shows the same
   and writes nothing — the number names one invoice across the installation, so an invoice of a
   tenant deleted since is cancelled the same way, and `--tenant <slug>` beside it refuses an invoice
   issued for another tenant; `--line 2=not-owed` or `--line 2=24.50` names a line by its
   position on the document; `--apply` cancels, with the second factor and, against
-  production, a confirmation, and says what it took over as paid and credited — it sends no
-  `previewDigest`, so that is what was written ([Extend your CLI](extend-your-cli.md)).
+  production, a confirmation, and says what it took over as paid and credited and what else it moved
+  in the account — it sends no `previewDigest`, so that is what was written
+  ([Extend your CLI](extend-your-cli.md)).
 
 The replacement names the legal entity and the subscriber of the invoice it replaces, with the
 corrections given. It is a letter of its own issue date: while `config/saas.yaml` names that entity,
@@ -2417,6 +2423,32 @@ refusal is in the [error codes](../reference/error-codes.md). An application tha
 `TenantBillingModule` itself mounts the routes with `InvoiceCancellationModule.forRoot({ guards,
 imports })` from `@saasicat/nest/billing`, importing its admin resources module and the tenant
 billing module it built.
+
+#### What else a cancellation moves
+
+The rest of a period may stand on another invoice than the period itself: credited when the
+subscription or an add-on ended at once, or set off against the year an upgrade opened. A
+cancellation that lowers what the period costs lowers that rest with it, in its own transaction, and
+needs no later run — after an end none may come (`SC-PRIC-119`). A month at 49 ended on 20 April is
+credited 17.97 for its eleven unused days:
+
+| what the operator then says of the April invoice | taken back | credit that stays |
+| ------------------------------------------------ | ---------- | ----------------- |
+| nothing of it is owed                            | 17.97      | 0.00              |
+| 29 of the 49 are owed                            | 7.33       | 10.64             |
+
+Where a year at 990 replaced that month on 16 April, it was charged 965.50, the month's 24.50 set
+off; with the month cancelled in full, the year asks for the 24.50 as well. The reductions of a
+[withdrawn feature](#withdrawing-a-feature) move in the same step.
+
+Each move is an entry of its own in the journal, under the contract line of what it moves. A rest
+moves with the origin `restTakenBack` where the subscriber was given too much and `credit` where too
+little, its `sourceRef` naming the cancelled invoice and the entry it moves; a reduction moves as a
+run of the account moves it. The next invoice run issues them, everything under one contract on one
+invoice, and collects that invoice like any other. An invoice that takes a rest back is cancelled
+like any other too, line by line: say there that the amount is not owed, and it stays waived. The
+credit itself stays the operator's to pay out and is never set off against that invoice
+(`SC-PRIC-083`).
 
 ### Collecting an invoice
 
@@ -4315,11 +4347,11 @@ A reduction stays with the line it reached — across a move to another version 
 add-on that still grants the feature, not past a change of plan or rhythm the subscriber makes.
 Where the days without it turn out fewer, the journal takes the difference back under the origin
 `reductionTakenBack` (`SC-PRIC-074`); where a cancellation leaves the period costing less than the
-reduction holds, the next run takes back the rest (`SC-PRIC-118`). A reduction that moves more than
-once from the same day writes each further move under its key followed by `#` and a number
-(`<key>#1` and on), so a reader of the journal's `sourceRef` matches that prefix. Ending at once
-credits the unused rest of what was charged (`SC-PRIC-075`); the credit is written to the
-subscriber's account, and paying it out is yours — SaaSiCat starts no refund.
+reduction holds, it takes back the rest in the same step (`SC-PRIC-118`, `SC-PRIC-119`). A
+reduction that moves more than once from the same day writes each further move under its key
+followed by `#` and a number (`<key>#1` and on), so a reader of the journal's `sourceRef` matches
+that prefix. Ending at once credits the unused rest of what was charged (`SC-PRIC-075`); the credit
+is written to the subscriber's account, and paying it out is yours — SaaSiCat starts no refund.
 
 **What the tenant sees.** `TenantPlanSection` shows each withdrawal beside the plan: why, from when,
 what each line is reduced by, and — for the tenant's administrators — "End subscription now" and,

@@ -922,6 +922,25 @@ export interface SubscriberJoinRepository {
  */
 export interface SubscriberLedgerRepository {
     /**
+     * Takes the turn of the subscriber's account until `tx` ends: whoever
+     * takes it next waits for it, and then reads what `tx` committed.
+     *
+     * A run of the account and a cancellation each read the journal and write
+     * what follows from it, and neither writes a row the other reads
+     * (`SC-PRIC-119`): without one turn for both, a rest credited while the
+     * month is being cancelled is credited at what the month cost before, and
+     * the cancellation does not see it to take back. What only refers to the
+     * subscriber — an entry, an invoice, a payment — does not wait, so a lock
+     * has to let a foreign key to the row through (`FOR NO KEY UPDATE` in
+     * PostgreSQL). A subscriber that is not there is nobody's turn, and no
+     * error.
+     *
+     * Taken before an invoice's chain (`SubscriptionInvoiceRepository.holdChain`)
+     * by whoever takes both.
+     */
+    holdAccount(subscriberId: string, tx: TransactionContext): Promise<void>;
+
+    /**
      * Writes the charges that are not there yet and returns them.
      *
      * A charge whose natural key — subscription, source, source reference,

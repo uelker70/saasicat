@@ -68,6 +68,7 @@ const planOf = (overrides = {}) => ({
         taxTreatment: { kind: 'reverse-charge', rate: 0 },
         subscriber: {},
     },
+    accountMoves: [],
     movedIn: 100,
     credited: 19,
     reason: 'The billing address was wrong.',

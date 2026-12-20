@@ -1996,7 +1996,7 @@ model SubscriberShrink {
 // `origin` and `source` are text holding a closed set, checked when a row is
 // read (`toSubscriberChargeRecord` in @saasicat/core):
 //   origin: activation | renewal | planChange | bundleBooking | bundleChange | credit | correction
-//           | reductionTakenBack
+//           | reductionTakenBack | restTakenBack
 //   source: plan | bundle | discount
 //
 // A `correction` is a counter-entry: written only by the cancellation of the

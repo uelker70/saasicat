@@ -6,10 +6,12 @@
 // quotes it, so both name the same figure (`SC-PRIC-117`).
 
 import {
-    cents,
+    creditedCentsOf,
     endOfPlanPeriod,
     planPeriods,
     restCreditsOf,
+    type AccountContracts,
+    type ChargedPeriod,
     type LinePeriod,
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
@@ -48,15 +50,12 @@ export function setOffOfAPeriodOpenedAt(
  * period already — an end at once while a feature was withdrawn gave back
  * the rest from that end. Never below nothing.
  */
-function restToSetOff(
-    period: LinePeriod,
+export function restToSetOff(
+    period: ChargedPeriod,
     at: Date,
     entries: readonly AccountEntry[],
-    input: ChargeDerivationInput,
+    input: AccountContracts,
 ): number {
-    const credited = restCreditsOf(period, entries).reduce(
-        (sum, entry) => sum - cents(entry.amountNet),
-        0,
-    );
+    const credited = creditedCentsOf(restCreditsOf(period, entries), entries);
     return Math.max(0, unusedRestOf(period, at, entries, input) - credited);
 }

@@ -5291,13 +5291,15 @@ components:
                 line the line whose charge it corrects; `lines`, what each
                 charge line stands at and becomes; `counterEntries`, the
                 charges that move the lines named as not owed and the discounts
-                that follow them;
+                that follow them; `accountMoves`, what else of the account
+                stood on those charges and moves with them, and
+                `accountEntries`, the charges behind it;
                 `correctedSubscriber`, each corrected detail with the value it
                 replaces; `moves`, each payment's share of the cancelled
                 invoice and where it goes; `movedIn` and `credited`, their
                 totals; `reason` and `deliverTo` as they would be recorded; and
                 `digest`, a SHA-256 fingerprint of all of it but the moment both
-                invoices are issued and the counter-entries booked, which the
+                invoices are issued and the charges booked, which the
                 cancellation takes back as `previewDigest`.
             required:
                 [
@@ -5306,6 +5308,8 @@ components:
                     replacement,
                     lines,
                     counterEntries,
+                    accountMoves,
+                    accountEntries,
                     correctedSubscriber,
                     moves,
                     movedIn,
@@ -5322,6 +5326,10 @@ components:
                     type: array
                     items: { $ref: '#/components/schemas/AdminCorrectedInvoiceLine' }
                 counterEntries: { type: array, items: { type: object } }
+                accountMoves:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminAccountMove' }
+                accountEntries: { type: array, items: { type: object } }
                 correctedSubscriber: { type: object, nullable: true }
                 moves: { type: array, items: { type: object } }
                 movedIn: { type: number }
@@ -5337,8 +5345,9 @@ components:
                 corrections and address, the cancellation invoice and the
                 replacement as issued — `null` where nothing was owed any more
                 —, what each charge line stood at and became, the
-                counter-entries it wrote, the credits it left, and how many
-                planned collections of the cancelled invoice it withdrew.
+                counter-entries it wrote, what else it moved in the account with
+                the charges behind it, the credits it left, and how many planned
+                collections of the cancelled invoice it withdrew.
             required:
                 [
                     cancellation,
@@ -5346,6 +5355,8 @@ components:
                     replacement,
                     lines,
                     counterEntries,
+                    accountMoves,
+                    accountEntries,
                     credits,
                     withdrawnCollections,
                 ]
@@ -5357,6 +5368,10 @@ components:
                     type: array
                     items: { $ref: '#/components/schemas/AdminCorrectedInvoiceLine' }
                 counterEntries: { type: array, items: { type: object } }
+                accountMoves:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminAccountMove' }
+                accountEntries: { type: array, items: { type: object } }
                 credits: { type: array, items: { type: object } }
                 withdrawnCollections: { type: integer }
 
@@ -5371,6 +5386,26 @@ components:
                 position: { type: integer }
                 standsAt: { type: number }
                 becomes: { type: number }
+
+        AdminAccountMove:
+            type: object
+            description: >-
+                What a cancellation moves in the account besides the charges it
+                corrects (`SC-PRIC-119`): a reduction, a credit or a set-off that
+                stood on what the cancelled invoice asked. Named and dated as the
+                line the next invoice run states it on, on an invoice of its own.
+            required: [title, origin, source, periodFrom, periodUntil, amountNet]
+            properties:
+                title: { type: string }
+                origin: { type: string, description: As the charge journal records it. }
+                source: { type: string, description: As the charge journal records it. }
+                periodFrom: { type: string, format: date }
+                periodUntil: { type: string, format: date }
+                amountNet:
+                    type: number
+                    description: >-
+                        Net, in the cancelled invoice's currency: charged above
+                        nothing, credited below.
 
         AdminInvoiceLine:
             type: object

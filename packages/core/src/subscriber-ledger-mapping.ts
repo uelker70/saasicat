@@ -21,6 +21,7 @@ const ORIGINS: Record<SubscriberChargeOrigin, true> = {
     credit: true,
     correction: true,
     reductionTakenBack: true,
+    restTakenBack: true,
 };
 const SOURCES: Record<SubscriberChargeSource, true> = {
     plan: true,
@@ -136,11 +137,25 @@ function correctionOfRow(row: CanonicalSubscriberChargeRow): SubscriberChargeCor
     );
 }
 
-/** The `sourceRef` of a correction: the invoice the corrected charge stood on, and that charge. */
+/** Between the invoice and the charge in the `sourceRef` of what a cancellation moves. */
+const MOVES = '/';
+
+/**
+ * The `sourceRef` of what a cancellation writes to move an earlier entry: the
+ * invoice cancelled, and that entry. A correction names the charge it corrects
+ * this way, and what is moved of a rest the credit or the charge that held it
+ * (`SC-PRIC-119`), so each cancellation's move is an entry of its own.
+ */
 export function correctionSourceRefOf(
     correction: Pick<SubscriberChargeCorrection, 'chargeId' | 'invoiceId'>,
 ): string {
-    return `${correction.invoiceId}/${correction.chargeId}`;
+    return `${correction.invoiceId}${MOVES}${correction.chargeId}`;
+}
+
+/** The entry a `sourceRef` of `correctionSourceRefOf` names, or `null` for any other. */
+export function movedChargeIdOf(sourceRef: string): string | null {
+    const separator = sourceRef.lastIndexOf(MOVES);
+    return separator < 0 ? null : sourceRef.slice(separator + MOVES.length);
 }
 
 /**

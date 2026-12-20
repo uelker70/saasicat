@@ -16,6 +16,7 @@ import { PRISMA_CLIENT_TOKEN, type PrismaModelDelegateLike } from './prisma-clie
 
 /** Narrow view of the client and of a transaction client, which carry the same delegate. */
 interface LedgerPrisma {
+    $queryRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<unknown>;
     subscriberLedgerEntry: PrismaModelDelegateLike<CanonicalSubscriberChargeRow> & {
         /** `INSERT … ON CONFLICT DO NOTHING RETURNING *`, which PostgreSQL supports. */
         createManyAndReturn(args: {
@@ -39,6 +40,17 @@ export class PrismaSubscriberLedgerRepository implements SubscriberLedgerReposit
 
     private db(tx?: TransactionContext): LedgerPrisma {
         return (tx ?? this.prisma) as unknown as LedgerPrisma;
+    }
+
+    /**
+     * The subscriber's row stands for the account, which has none of its own.
+     * `FOR NO KEY UPDATE`, not `FOR UPDATE`: an entry, an invoice or a payment
+     * refers to the row by a foreign key, whose `KEY SHARE` would wait for the
+     * latter.
+     */
+    async holdAccount(subscriberId: string, tx: TransactionContext): Promise<void> {
+        await this.db(tx)
+            .$queryRaw`SELECT "id" FROM "subscribers" WHERE "id" = ${subscriberId} FOR NO KEY UPDATE`;
     }
 
     /**

@@ -122,6 +122,13 @@ cancellation, its replacement and the movement of what was paid are written in o
 the audit log records `SUBSCRIPTION_INVOICE_CANCELLED` with the operator and the reason. Each invoice
 in the subscriber's record says what it corrects and what cancelled it (`SC-ADM-040`).
 
+Where the unused rest of the period was credited or set off on another invoice — the subscription
+ended at once, or an upgrade replaced the period —, the cancellation takes back what that rest is too
+high by (`SC-PRIC-119`). It writes an entry of its own into the charge journal, naming the cancelled
+invoice and the entry it moves, in the same transaction; the next run states it on an invoice of its
+own. Neither the credit nor the invoice it stands on is changed. The operator sees each such entry
+before confirming, and the audit log names it.
+
 **What your installation decides.** Who may cancel: the operators your administration lets in, whom
 the manifest offers `invoices.cancel`, and who holds a second factor.
 

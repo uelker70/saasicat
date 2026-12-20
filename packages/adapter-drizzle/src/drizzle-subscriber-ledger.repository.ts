@@ -14,12 +14,26 @@ import {
     toSubscriberChargeRecord,
 } from '@saasicat/core';
 import { DRIZZLE_DB_TOKEN, resolveDb, type DrizzleClient } from './client.js';
-import { subscriberLedgerEntries } from './schema.js';
+import { subscriberLedgerEntries, subscribers } from './schema.js';
 
 /** `SubscriberLedgerRepository` against `subscriber_ledger_entries`. Append-only. */
 @Injectable()
 export class DrizzleSubscriberLedgerRepository implements SubscriberLedgerRepository {
     constructor(@Inject(DRIZZLE_DB_TOKEN) private readonly db: DrizzleClient) {}
+
+    /**
+     * The subscriber's row stands for the account, which has none of its own.
+     * `FOR NO KEY UPDATE`, not `FOR UPDATE`: an entry, an invoice or a payment
+     * refers to the row by a foreign key, whose `KEY SHARE` would wait for the
+     * latter.
+     */
+    async holdAccount(subscriberId: string, tx: TransactionContext): Promise<void> {
+        await resolveDb(this.db, tx)
+            .select({ id: subscribers.id })
+            .from(subscribers)
+            .where(eq(subscribers.id, subscriberId))
+            .for('no key update');
+    }
 
     /**
      * One statement, `ON CONFLICT DO NOTHING` on the natural key: a charge

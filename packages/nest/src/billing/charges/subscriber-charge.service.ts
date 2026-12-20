@@ -15,11 +15,15 @@ import type {
     SubscriptionNoticeRepository,
     SubscriptionUsagePort,
     SubscriptionUsageRecord,
+    TransactionRunner,
 } from '@saasicat/core';
 import { toCents } from '@saasicat/core';
 
 import { SUBSCRIBER_REPOSITORY_TOKEN } from '../../subscriber/subscriber.tokens.js';
-import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../../subscription-contract/subscription-contract.tokens.js';
+import {
+    CONTRACT_TRANSACTION_RUNNER_TOKEN,
+    SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN,
+} from '../../subscription-contract/subscription-contract.tokens.js';
 import { cancellationHasLanded } from '../../entitlement/landed-cancellation.js';
 import { resolvePlanCalendar } from '../bundle-period.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from '../contract-freeze.tokens.js';
@@ -119,6 +123,11 @@ export class SubscriberChargeService {
         @Optional()
         @Inject(FeatureWithdrawalContractService)
         private readonly withdrawalReductions: FeatureWithdrawalContractService | null = null,
+        // Optional — an invoice is only ever cancelled where a runner is
+        // bound, and a cancellation is what a run takes turns with.
+        @Optional()
+        @Inject(CONTRACT_TRANSACTION_RUNNER_TOKEN)
+        private readonly transactions: TransactionRunner | null = null,
     ) {}
 
     /**
@@ -137,11 +146,23 @@ export class SubscriberChargeService {
      * A window that moved on before anything charged it is not charged
      * afterwards, so a job that renews periods calls this before it moves a
      * window, and moves it only when the call succeeded.
+     *
+     * The journal it derives from is read again in the turn of the
+     * subscriber's account, which a cancellation takes as well
+     * (`SC-PRIC-119`): what an end credits is the rest at what the period
+     * costs once a cancellation under way has written what it corrects. It
+     * opens a transaction of its own for that, so it is not called inside one
+     * that holds the subscriber's row.
      */
     async recordDueCharges(tenantId: string, now = new Date()): Promise<SubscriberChargeRecord[]> {
         const input = await this.inputOf(tenantId, now, { writesContracts: true });
         if (!input) return [];
-        return this.ledger.recordCharges(deriveDueCharges(input));
+        if (!this.transactions) return this.ledger.recordCharges(deriveDueCharges(input));
+        return this.transactions.run(async (tx) => {
+            await this.ledger.holdAccount(input.subscriberId, tx);
+            const written = await this.ledger.listBySubscription(input.subscription.id, tx);
+            return this.ledger.recordCharges(deriveDueCharges({ ...input, written }), tx);
+        });
     }
 
     /**
@@ -181,6 +202,21 @@ export class SubscriberChargeService {
         const due = deriveDueCharges(input).filter((charge) => !written.has(entryKeyOf(charge)));
         const setOff = setOffOfAPeriodOpenedAt(input, [...input.written, ...due], at);
         return (setOff?.restCents ?? 0) / CENTS;
+    }
+
+    /**
+     * Everything a run at `now` would read of the account of
+     * `subscriptionId`, nothing written: what a cancellation moves the
+     * reductions of a period by (`SC-PRIC-119`). Null where no run reaches that
+     * subscription any more — its tenant is deleted, or on another one.
+     */
+    async readAccount(
+        tenantId: string,
+        subscriptionId: string,
+        now: Date,
+    ): Promise<ChargeDerivationInput | null> {
+        const input = await this.inputOf(tenantId, now, { writesContracts: false });
+        return input?.subscription.id === subscriptionId ? input : null;
     }
 
     /**

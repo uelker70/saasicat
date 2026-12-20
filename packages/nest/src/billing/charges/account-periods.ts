@@ -4,7 +4,7 @@
 // it. Pure, beside `charge-derivation.ts`.
 
 import type { BillingCycle, ContractLineItemRecord } from '@saasicat/core';
-import { toCents } from '@saasicat/core';
+import { movedChargeIdOf, toCents } from '@saasicat/core';
 
 import { bundleFirstPeriodStart } from '../bundle-period.js';
 import { coveredAddOnOf } from '../covered-add-on-lines.js';
@@ -23,9 +23,16 @@ const DAY_MS = 86_400_000;
 /** An entry as the account holds it or is about to: written, or due in this derivation. */
 type Entry = AccountEntry;
 
-/** A whole period of one line, and the charge that priced it. */
-export interface LinePeriod extends ChargePeriod {
-    readonly charge: Entry;
+/** The contracts the entries of an account name their lines in: what reading a period takes. */
+export type AccountContracts = Pick<ChargeDerivationInput, 'contracts'>;
+
+/** A whole period the account holds of one line, and the charge that priced it. */
+export interface ChargedPeriod<Charge extends Entry = Entry> extends ChargePeriod {
+    readonly charge: Charge;
+}
+
+/** A charged period as the derivation of what is due reads it. */
+export interface LinePeriod extends ChargedPeriod {
     /** Whether the charge is due in this derivation rather than already written. */
     readonly due: boolean;
     /** The days of the whole cycle the period is a share of, which a reduction is a share of too. */
@@ -67,22 +74,51 @@ export function endOfPlanPeriod(
     );
 }
 
+/** The periods `charges` priced, the earliest first. */
+function periodsPricedBy<Charge extends Entry>(
+    charges: readonly Charge[],
+): ChargedPeriod<Charge>[] {
+    return charges
+        .map((charge) => ({ start: charge.periodStart, end: charge.periodEnd, charge }))
+        .sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+/** The whole periods of the plan of `subscriptionId` among `entries`, the earliest first. */
+export function chargedPlanPeriods<Charge extends Entry>(
+    subscriptionId: string,
+    entries: readonly Charge[],
+): ChargedPeriod<Charge>[] {
+    return periodsPricedBy(
+        entries.filter((entry) => isWholePlanPeriod(entry, entries, subscriptionId)),
+    );
+}
+
+/** The whole periods of the booking `subscriptionBundleId` among `entries`, the earliest first. */
+export function chargedBookingPeriods<Charge extends Entry>(
+    subscriptionBundleId: string,
+    entries: readonly Charge[],
+): ChargedPeriod<Charge>[] {
+    return periodsPricedBy(
+        entries.filter(
+            (entry) =>
+                entry.source === 'bundle' &&
+                entry.sourceRef === subscriptionBundleId &&
+                (entry.origin === 'bundleBooking' || entry.origin === 'renewal'),
+        ),
+    );
+}
+
 /** The whole plan periods the account holds or is about to, the earliest first. */
 export function planPeriods(
     input: ChargeDerivationInput,
     entries: readonly Entry[],
     dueSet: ReadonlySet<Entry>,
 ): LinePeriod[] {
-    return entries
-        .filter((entry) => isWholePlanPeriod(entry, entries, input.subscription.id))
-        .map((entry) => ({
-            start: entry.periodStart,
-            end: entry.periodEnd,
-            charge: entry,
-            due: dueSet.has(entry),
-            cycleDays: daysBetween(entry.periodStart, entry.periodEnd),
-        }))
-        .sort((a, b) => a.start.getTime() - b.start.getTime());
+    return chargedPlanPeriods(input.subscription.id, entries).map((period) => ({
+        ...period,
+        due: dueSet.has(period.charge),
+        cycleDays: daysBetween(period.start, period.end),
+    }));
 }
 
 /**
@@ -99,24 +135,14 @@ export function bookingPeriods(
     const booking = input.bookings.find((one) => one.id === subscriptionBundleId);
     if (!booking) return [];
     const cycle: BillingCycle = booking.billingCycle ?? input.subscription.billingCycle;
-    return entries
-        .filter(
-            (entry) =>
-                entry.source === 'bundle' &&
-                entry.sourceRef === subscriptionBundleId &&
-                (entry.origin === 'bundleBooking' || entry.origin === 'renewal'),
-        )
-        .map((entry) => ({
-            start: entry.periodStart,
-            end: entry.periodEnd,
-            charge: entry,
-            due: dueSet.has(entry),
-            cycleDays: daysBetween(
-                bundleFirstPeriodStart(entry.periodEnd, cycle, input.subscription.calendar),
-                entry.periodEnd,
-            ),
-        }))
-        .sort((a, b) => a.start.getTime() - b.start.getTime());
+    return chargedBookingPeriods(subscriptionBundleId, entries).map((period) => ({
+        ...period,
+        due: dueSet.has(period.charge),
+        cycleDays: daysBetween(
+            bundleFirstPeriodStart(period.end, cycle, input.subscription.calendar),
+            period.end,
+        ),
+    }));
 }
 
 /**
@@ -130,19 +156,22 @@ function chargedIn(entry: Entry, period: ChargePeriod): boolean {
 }
 
 /**
- * The entries of a period other than a withdrawal's: its charge, what a change
+ * The entries of a period other than a withdrawal's: its charge, with what a
+ * cancellation moved of the rest it set off (`restMovesOf`), what a change
  * inside it added up to its end, and the discounts it carried — a held add-on
  * price on its booking, every other discount on the plan. As charged: what a
  * cancellation took back of any of them is `correctionsOf` them.
  */
 export function othersOf(
-    period: LinePeriod,
+    period: ChargedPeriod,
     entries: readonly Entry[],
-    input: ChargeDerivationInput,
+    input: AccountContracts,
 ): Entry[] {
     const { source, sourceRef } = period.charge;
+    const setOffMoved = new Set(restMovesOf([period.charge], entries));
     return entries.filter((entry) => {
         if (!chargedIn(entry, period)) return false;
+        if (setOffMoved.has(entry)) return true;
         if (entry.source === source && entry.sourceRef === sourceRef) {
             // The period's own charge, and what a change inside it added up to
             // its end; never a period of its own, nor a credit.
@@ -173,6 +202,23 @@ export function correctionsOf(moved: readonly Entry[], entries: readonly Entry[]
     );
 }
 
+/**
+ * What cancellations moved of the rests `named` stand for (`SC-PRIC-119`): of
+ * the credit of a period's rest, the part the period no longer has; of the
+ * charge of a period that set one off, what it set off too much. Each names the
+ * entry it moves beside the invoice cancelled, as a correction does
+ * (`correctionSourceRefOf`), and stands under the same line and period.
+ */
+export function restMovesOf(named: readonly Entry[], entries: readonly Entry[]): Entry[] {
+    const ids = new Set(named.flatMap((entry) => idOf(entry) ?? []));
+    return entries.filter((entry) => {
+        if (entry.correction !== null || entry.source === 'discount') return false;
+        if (entry.origin !== 'restTakenBack' && entry.origin !== 'credit') return false;
+        const moved = movedChargeIdOf(entry.sourceRef);
+        return moved !== null && ids.has(moved);
+    });
+}
+
 /** The id of an entry the journal holds; one due in this derivation has none yet. */
 function idOf(entry: Entry): string | null {
     return 'id' in entry && typeof entry.id === 'string' ? entry.id : null;
@@ -183,9 +229,9 @@ function idOf(entry: Entry): string | null {
  * this run. As charged, like `othersOf`.
  */
 export function withdrawalReductionsIn(
-    period: LinePeriod,
+    period: ChargedPeriod,
     entries: readonly Entry[],
-    input: ChargeDerivationInput,
+    input: AccountContracts,
 ): Entry[] {
     const { source, sourceRef } = period.charge;
     return entries.filter((entry) => {
@@ -205,7 +251,7 @@ export function withdrawalReductionsIn(
  * the invoice of the change; it is still the reduction's, which its source
  * reference names.
  */
-function discountLineOf(entry: Entry, input: ChargeDerivationInput): ContractLineItemRecord | null {
+function discountLineOf(entry: Entry, input: AccountContracts): ContractLineItemRecord | null {
     const line = lineById(input.contracts, entry.contractLineItemId);
     if (!line || !coveredAddOnOf(line)) return line;
     for (const contract of input.contracts) {
@@ -237,9 +283,13 @@ export function asOwed(moved: readonly Entry[], entries: readonly Entry[]): numb
 
 /**
  * The credits of the unused rest of `period` the account holds — an end at
- * once, or an end because something now holds a booking whole.
+ * once, or an end because something now holds a booking whole — as the end
+ * wrote them: what a cancellation moved of one since is `restMovesOf` it.
  */
-export function restCreditsOf(period: LinePeriod, entries: readonly Entry[]): Entry[] {
+export function restCreditsOf<Charge extends Entry>(
+    period: ChargedPeriod,
+    entries: readonly Charge[],
+): Charge[] {
     const { source, sourceRef } = period.charge;
     return entries.filter(
         (entry) =>
@@ -248,6 +298,11 @@ export function restCreditsOf(period: LinePeriod, entries: readonly Entry[]): En
             entry.sourceRef === sourceRef &&
             belongsTo(entry, period),
     );
+}
+
+/** What `credits` of a period's rest still hold, in cents, with what cancellations moved of them. */
+export function creditedCentsOf(credits: readonly Entry[], entries: readonly Entry[]): number {
+    return 0 - asOwed([...credits, ...restMovesOf(credits, entries)], entries);
 }
 
 /** Whole days from `at` to the period's end, as the platform's proration counts them. */

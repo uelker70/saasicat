@@ -8,7 +8,10 @@
 // A line the operator names as not owed, or owed in part, moves by a
 // counter-entry written in the same transaction, and each discount that
 // reduced it in the share it fell (`SC-PRIC-020`); where nothing is owed any
-// more there is no replacement, and everything paid becomes a credit.
+// more there is no replacement, and everything paid becomes a credit. What the
+// corrections leave standing on another invoice — a reduction of the period, the
+// credit of its unused rest, the rest a later period set off of it — moves with
+// them, as entries the next invoice run issues (`SC-PRIC-119`).
 //
 // The preview and the cancellation take the same steps, so what the operator
 // confirms is what is written (`SC-UI-017`): the preview stops before the first
@@ -78,6 +81,7 @@ import {
     type SubscriberLedgerRepository,
     type SubscriberPaymentMethodRepository,
     type SubscriberPaymentRepository,
+    type SubscriptionContractRecord,
     type SubscriptionContractRepository,
     type SubscriptionInvoiceCancellationRecord,
     type SubscriptionInvoiceRecord,
@@ -104,7 +108,10 @@ import {
 } from '../../subscription-contract/subscription-contract.tokens.js';
 import { TAX_TREATMENTS_TOKEN } from '../../tax/tax.tokens.js';
 import type { TaxTreatments } from '../../tax/tax-treatments.js';
-import { addOnHoldOf } from '../charges/charge-entries.js';
+import { movesAsInvoiced, movesOfCancellation } from '../charges/cancellation-moves.js';
+import type { ChargeDerivationInput } from '../charges/charge-derivation.js';
+import { addOnHoldOf, entryKeyOf, lineById } from '../charges/charge-entries.js';
+import { SubscriberChargeService } from '../charges/subscriber-charge.service.js';
 import { SUBSCRIBER_LEDGER_REPOSITORY_TOKEN } from '../charges/subscriber-charge.tokens.js';
 import { withdrawalReductionOf } from '../feature-withdrawal-lines.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
@@ -123,6 +130,8 @@ export interface InvoiceCancellationPlan extends AdminInvoiceCancellationPlan {
     replacement: PlannedReplacementInvoice | null;
     /** The counter-entries the cancellation writes, in the order of the lines they move. */
     counterEntries: NewSubscriberCharge[];
+    /** The entries behind `accountMoves`, in the same order. */
+    accountEntries: NewSubscriberCharge[];
     /** The operator's corrections, each with the value it replaced; `null` where none. */
     correctedSubscriber: CorrectedInvoiceSubscriber | null;
     /** How each payment's share of the cancelled invoice moves, the oldest first. */
@@ -135,9 +144,9 @@ export const INVOICE_CANCELLED_AUDIT_ACTION = 'SUBSCRIPTION_INVOICE_CANCELLED';
 /**
  * The audit entry of a cancellation, whoever made it — an operator's route or
  * the command line. It names the invoices, the reason, which lines moved from
- * what to what and which details were corrected, and whether an address to
- * deliver to was given; the address and the corrected values stand on the
- * cancellation itself.
+ * what to what, what else moved in the account and which details were
+ * corrected, and whether an address to deliver to was given; the address and
+ * the corrected values stand on the cancellation itself.
  */
 export function invoiceCancellationAudit(cancelled: CancelledInvoice): {
     entity: 'SubscriptionInvoice';
@@ -155,6 +164,7 @@ export function invoiceCancellationAudit(cancelled: CancelledInvoice): {
         paidOnIssue: number;
         credited: number;
         withdrawnCollections: number;
+        accountMoves: Pick<SubscriberChargeRecord, 'id' | 'origin' | 'source' | 'amountNet'>[];
     };
 } {
     const { cancellation, cancellationInvoice, replacement } = cancelled;
@@ -174,6 +184,12 @@ export function invoiceCancellationAudit(cancelled: CancelledInvoice): {
             paidOnIssue: replacement?.paidOnIssue ?? 0,
             credited: cancelled.credits.reduce((sum, credit) => sumToCents(sum, credit.amount), 0),
             withdrawnCollections: cancelled.withdrawnCollections,
+            accountMoves: cancelled.accountEntries.map(({ id, origin, source, amountNet }) => ({
+                id,
+                origin,
+                source,
+                amountNet,
+            })),
         },
     };
 }
@@ -186,9 +202,20 @@ export interface CancelledInvoice extends AdminCancelledInvoice {
     replacement: SubscriptionInvoiceRecord | null;
     /** The counter-entries it wrote. */
     counterEntries: SubscriberChargeRecord[];
+    /** The entries behind `accountMoves`, in the same order. */
+    accountEntries: SubscriberChargeRecord[];
     credits: SubscriberCreditRecord[];
     /** The collections of the cancelled invoice that were planned and are not made. */
     withdrawnCollections: number;
+}
+
+/** What the preview and the cancellation read before their transaction (`readBeside`). */
+interface ReadBeside {
+    readonly issuerOf: IssuerNaming;
+    /** Whose account the invoice stands in, `null` where there is no such invoice. */
+    readonly subscriberId: string | null;
+    /** What a run would read of the account, `null` where none reaches the subscription. */
+    readonly account: ChargeDerivationInput | null;
 }
 
 @Injectable()
@@ -232,6 +259,11 @@ export class InvoiceCancellationService implements OnModuleInit {
         @Optional()
         @Inject(SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN)
         private readonly contracts: SubscriptionContractRepository | null = null,
+        // What a run reads of the account beside the journal, and so how many
+        // days the reductions of the period stand for.
+        @Optional()
+        @Inject(SubscriberChargeService)
+        private readonly charges: Pick<SubscriberChargeService, 'readAccount'> | null = null,
     ) {}
 
     /**
@@ -271,8 +303,8 @@ export class InvoiceCancellationService implements OnModuleInit {
         now: Date = new Date(),
     ): Promise<InvoiceCancellationPlan> {
         return readAcrossTenants(this.rlsBypass, async () => {
-            const issuerOf = await this.issuing.issuerNaming();
-            return this.runner().run((tx) => this.planIn(invoiceId, request, now, issuerOf, tx));
+            const beside = await this.readBeside(invoiceId, now);
+            return this.runner().run((tx) => this.planIn(invoiceId, request, now, beside, tx));
         });
     }
 
@@ -366,11 +398,12 @@ export class InvoiceCancellationService implements OnModuleInit {
         cancelledBy: string,
         now: Date,
     ): Promise<CancelledInvoice> {
-        const issuerOf = await this.issuing.issuerNaming();
+        const beside = await this.readBeside(invoiceId, now);
         return this.runner().run(async (tx) => {
-            const plan = await this.planIn(invoiceId, request, now, issuerOf, tx);
+            const plan = await this.planIn(invoiceId, request, now, beside, tx);
             refuseChangedSincePreview(plan, request.previewDigest);
-            const counterEntries = await this.writtenCounterEntries(plan, tx);
+            const counterEntries = await this.written(plan.counterEntries, plan, tx);
+            const accountEntries = await this.written(plan.accountEntries, plan, tx);
             const issued = await answeringRefusals(
                 () =>
                     this.invoices.issueCancellation(
@@ -424,6 +457,8 @@ export class InvoiceCancellationService implements OnModuleInit {
                 replacement,
                 lines: plan.lines,
                 counterEntries,
+                accountMoves: plan.accountMoves,
+                accountEntries,
                 credits,
                 withdrawnCollections: await this.withdrawPlanned(invoiceId, now, tx),
             };
@@ -431,22 +466,44 @@ export class InvoiceCancellationService implements OnModuleInit {
     }
 
     /**
-     * Writes the counter-entries of `plan` on `tx`, in its order. Each names the
-     * cancelled invoice in its source reference, which a cancellation is made of
-     * once, so none is there already; one that was would be a cancellation that
-     * did not take its turn.
+     * What both steps read before their transaction, through ports that take
+     * none: who the issuer is named as, and what a run would read of the
+     * account. The journal is not among it: that is read on the transaction,
+     * so what is moved is moved from where it stands then.
      */
-    private async writtenCounterEntries(
+    private async readBeside(invoiceId: string, now: Date): Promise<ReadBeside> {
+        const issuerOf = await this.issuing.issuerNaming();
+        const invoice = await this.invoices.findById(invoiceId);
+        // The turn of its chain answers that there is none, not this read.
+        if (!invoice) return { issuerOf, subscriberId: null, account: null };
+        const { subscriberId, tenantId, subscriptionId } = invoice;
+        const account = this.charges
+            ? await this.charges.readAccount(tenantId, subscriptionId, now)
+            : null;
+        return { issuerOf, subscriberId, account };
+    }
+
+    /**
+     * Writes `entries` of `plan` on `tx`, in their order. A counter-entry and
+     * a moved rest name the cancelled invoice in their source reference, which a
+     * cancellation is made of once, and a reduction's move is numbered after
+     * those the journal holds, so none is there already; one that was would be a
+     * cancellation that did not take its turn.
+     */
+    private async written(
+        entries: readonly NewSubscriberCharge[],
         plan: InvoiceCancellationPlan,
         tx: TransactionContext,
     ): Promise<SubscriberChargeRecord[]> {
-        if (plan.counterEntries.length === 0) return [];
-        const written = await this.ledger.recordCharges(plan.counterEntries, tx);
-        return plan.counterEntries.map((entry) => {
-            const record = written.find((each) => each.sourceRef === entry.sourceRef);
+        if (entries.length === 0) return [];
+        const written = new Map(
+            (await this.ledger.recordCharges(entries, tx)).map((each) => [entryKeyOf(each), each]),
+        );
+        return entries.map((entry) => {
+            const record = written.get(entryKeyOf(entry));
             if (!record) {
                 throw new Error(
-                    `The counter-entry ${entry.sourceRef} of the cancellation of ` +
+                    `The ${entry.origin} entry ${entry.sourceRef} of the cancellation of ` +
                         `${plan.cancelled.number} is in the journal already.`,
                 );
             }
@@ -455,17 +512,19 @@ export class InvoiceCancellationService implements OnModuleInit {
     }
 
     /**
-     * The steps both take, in the turn of the invoice's chain on `tx`, every
-     * read on it: a read beside it would see neither what the cancellation
+     * The steps both take, in the turn of the subscriber's account and then of
+     * the invoice's chain on `tx`, every read on it but what was read `beside`
+     * it before: a read while it runs would see neither what the cancellation
      * wrote nor the tenant an installation's row-level security set on it.
      */
     private async planIn(
         invoiceId: string,
         request: InvoiceCancellationRequest,
         now: Date,
-        issuerOf: IssuerNaming,
+        beside: ReadBeside,
         tx: TransactionContext,
     ): Promise<InvoiceCancellationPlan> {
+        if (beside.subscriberId) await this.ledger.holdAccount(beside.subscriberId, tx);
         const chain = await this.invoices.holdChain(invoiceId, tx);
         const cancelled = chain?.invoices.find((invoice) => invoice.id === invoiceId);
         if (!chain || !cancelled) {
@@ -476,16 +535,31 @@ export class InvoiceCancellationService implements OnModuleInit {
         const given = settledRequestOf(request, cancelled.number);
         await this.refuseUncancellable(cancelled, chain.cancellations, given.deliverTo, tx);
         const journal = await this.ledger.listBySubscription(cancelled.subscriptionId, tx);
+        // Every contract of the tenant, whatever its status and however long the
+        // tenant has been gone: the journal names its lines.
+        const contracts = await this.contractRepository().list(
+            { tenantId: cancelled.tenantId },
+            tx,
+        );
         const corrections = lineCorrectionsOf(
             cancelled,
             settledLinesOf(request.lines ?? [], cancelled, journal),
             {
                 journal,
-                reduces: await this.discountReductions(cancelled, journal, tx),
+                reduces: discountReductions(cancelled, contracts),
                 reason: given.reason,
                 bookedAt: now,
             },
         );
+        const accountEntries = movesOfCancellation({
+            invoiceId,
+            subscriptionId: cancelled.subscriptionId,
+            journal,
+            counterEntries: corrections.counterEntries,
+            contracts,
+            account: beside.account,
+            at: now,
+        });
         const subscriber = correctedSubscriberOf(
             subscriberCorrectedSince(
                 cancelled.subscriber,
@@ -498,7 +572,7 @@ export class InvoiceCancellationService implements OnModuleInit {
             await this.subscribers.requireById(cancelled.subscriberId, tx),
             this.subscribers.issuerNamed(),
         ).issuer;
-        const issuer = issuerOf(cancelled.issuer, configured);
+        const issuer = beside.issuerOf(cancelled.issuer, configured);
         const method = (await this.paymentMethods?.findActive(cancelled.subscriberId, tx)) ?? null;
         const shares: InvoicePaymentShare[] = this.payments
             ? await this.payments.sharesOf(invoiceId, tx)
@@ -543,6 +617,8 @@ export class InvoiceCancellationService implements OnModuleInit {
             replacement,
             lines: corrections.lines.map(inCurrencyUnits),
             counterEntries: corrections.counterEntries,
+            accountMoves: movesAsInvoiced(accountEntries, contracts, issue.timeZone),
+            accountEntries,
             correctedSubscriber: subscriber.corrected,
             moves,
             movedIn: moves.reduce((sum, part) => sumToCents(sum, part.movedIn), 0),
@@ -659,54 +735,6 @@ export class InvoiceCancellationService implements OnModuleInit {
         return applied.treatment;
     }
 
-    /**
-     * What each discount of `invoice` reduces, read off the contract line it
-     * came from the way the charge derivation reads it (`othersOf`): a held
-     * add-on price, and a feature withdrawal's reduction of a booking, that
-     * booking; every other discount the plan. A feature withdrawal's reduction
-     * keeps its amount (`SC-PRIC-073`).
-     */
-    private async discountReductions(
-        invoice: SubscriptionInvoiceRecord,
-        journal: readonly SubscriberChargeRecord[],
-        tx: TransactionContext,
-    ): Promise<(discount: SubscriberChargeRecord) => DiscountReduces> {
-        const onInvoice = new Set(invoice.lines.map((line) => line.chargeId));
-        const discounts = journal.filter(
-            (charge) => onInvoice.has(charge.id) && charge.source === 'discount',
-        );
-        const contracts = new Map(
-            await Promise.all(
-                [...new Set(discounts.map((charge) => charge.contractId))].map(
-                    async (contractId) =>
-                        [
-                            contractId,
-                            await this.contractRepository().findById(contractId, tx),
-                        ] as const,
-                ),
-            ),
-        );
-        return (discount) => {
-            const line = contracts
-                .get(discount.contractId)
-                ?.lineItems.find((item) => item.id === discount.contractLineItemId);
-            if (!line) {
-                throw new Error(
-                    `The discount ${discount.id} on invoice ${invoice.number} names a contract ` +
-                        'line that is not there.',
-                );
-            }
-            const reduction = withdrawalReductionOf(line);
-            const booking =
-                addOnHoldOf(line)?.subscriptionBundleId ?? reduction?.subscriptionBundleId ?? null;
-            const reduces: DiscountReduces =
-                booking === null
-                    ? { source: 'plan' }
-                    : { source: 'bundle', subscriptionBundleId: booking };
-            return reduction ? { ...reduces, keepsItsAmount: true } : reduces;
-        };
-    }
-
     private contractRepository(): SubscriptionContractRepository {
         // `onModuleInit` refuses a start without it.
         if (!this.contracts) throw new Error('Cancelling an invoice needs the contracts.');
@@ -741,11 +769,41 @@ export class InvoiceCancellationService implements OnModuleInit {
 }
 
 /**
+ * What each discount of `invoice` reduces, read off the contract line it
+ * came from the way the charge derivation reads it (`othersOf`): a held
+ * add-on price, and a feature withdrawal's reduction of a booking, that
+ * booking; every other discount the plan. A feature withdrawal's reduction
+ * keeps its amount (`SC-PRIC-073`).
+ */
+function discountReductions(
+    invoice: SubscriptionInvoiceRecord,
+    contracts: readonly SubscriptionContractRecord[],
+): (discount: SubscriberChargeRecord) => DiscountReduces {
+    return (discount) => {
+        const line = lineById(contracts, discount.contractLineItemId);
+        if (!line) {
+            throw new Error(
+                `The discount ${discount.id} on invoice ${invoice.number} names a contract ` +
+                    'line that is not there.',
+            );
+        }
+        const reduction = withdrawalReductionOf(line);
+        const booking =
+            addOnHoldOf(line)?.subscriptionBundleId ?? reduction?.subscriptionBundleId ?? null;
+        const reduces: DiscountReduces =
+            booking === null
+                ? { source: 'plan' }
+                : { source: 'bundle', subscriptionBundleId: booking };
+        return reduction ? { ...reduces, keepsItsAmount: true } : reduces;
+    };
+}
+
+/**
  * The fingerprint of what `plan` would write: SHA-256 over its canonical
- * JSON, the moment the two invoices are issued and the counter-entries booked
- * left out. A preview read a minute before the confirmation writes the same
- * invoices and counter-entries a minute later; the issue day stays in, and
- * with it the due date and the number's year it decides.
+ * JSON, the moment the two invoices are issued and the entries booked left
+ * out. A preview read a minute before the confirmation writes the same
+ * invoices and entries a minute later; the issue day stays in, and with it the
+ * due date and the number's year it decides.
  */
 function previewDigestOf(plan: Omit<InvoiceCancellationPlan, 'digest'>): string {
     const timeless = <Invoice extends Pick<NewCorrectionInvoice, 'issuedAt'>>(
@@ -754,11 +812,14 @@ function previewDigestOf(plan: Omit<InvoiceCancellationPlan, 'digest'>): string 
         ...invoice,
         issuedAt: null,
     });
+    const unbooked = (entries: readonly NewSubscriberCharge[]) =>
+        entries.map((entry) => ({ ...entry, bookedAt: null }));
     const held = {
         ...plan,
         cancellation: timeless(plan.cancellation),
         replacement: plan.replacement && timeless(plan.replacement),
-        counterEntries: plan.counterEntries.map((entry) => ({ ...entry, bookedAt: null })),
+        counterEntries: unbooked(plan.counterEntries),
+        accountEntries: unbooked(plan.accountEntries),
     };
     return createHash('sha256').update(canonicalJson(held)).digest('hex');
 }

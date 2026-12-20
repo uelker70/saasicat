@@ -142,6 +142,20 @@
                     </template>
                 </dl>
             </section>
+            <section
+                v-if="plan.accountMoves.length > 0"
+                class="q-mt-md"
+                :aria-label="dialog.accountMoves"
+            >
+                <div class="text-subtitle2">{{ dialog.accountMoves }}</div>
+                <div class="text-caption">{{ dialog.accountMovesCaption }}</div>
+                <dl class="sa-invoice-cancel__figures">
+                    <template v-for="(move, index) in plan.accountMoves" :key="index">
+                        <dt>{{ move.title }}</dt>
+                        <dd>{{ accountMoveText(move) }}</dd>
+                    </template>
+                </dl>
+            </section>
             <section v-if="plan.replacement" class="q-mt-md" :aria-label="dialog.party">
                 <div class="text-subtitle2">{{ dialog.party }}</div>
                 <dl class="sa-invoice-cancel__figures">
@@ -159,9 +173,10 @@
 // Cancelling an invoice in two steps: what the operator gives — the reason,
 // what of each line is still owed, an address to deliver to and the details
 // the replacement is to name corrected — and what the server says the
-// cancellation will write, its lines among it, which is what the second
-// factor confirms. The flow is the page's composable; this
-// draws it and holds what is typed until the dialog opens on another invoice.
+// cancellation will write, its lines and what else of the account moves among
+// it, which is what the second factor confirms. The flow is the page's
+// composable; this draws it and holds what is typed until the dialog opens on
+// another invoice.
 
 import { computed, reactive, ref, watch } from 'vue';
 import {
@@ -169,6 +184,7 @@ import {
     INVOICE_SUBSCRIBER_DETAILS,
     invoiceCorrectionMaxLengthOf,
     SUBSCRIBER_INVOICE_EMAIL_MAX_LENGTH,
+    type AdminAccountMove,
     type AdminReplacementLine,
     type AdminSubscriberDetails,
     type InvoiceSubscriberDetail,
@@ -281,6 +297,16 @@ function replacementLineText(line: AdminReplacementLine): string {
         position: line.correctsPosition,
     });
     return `${amount} · ${corrects}`;
+}
+
+/** What else of the account moves: how much, why, and for which days. */
+function accountMoveText(move: AdminAccountMove): string {
+    return formatMessage(dialog.value.accountMove, {
+        amount: money(move.amountNet),
+        origin: msg.value.charges.origin[move.origin],
+        from: day(move.periodFrom),
+        until: day(move.periodUntil),
+    });
 }
 
 const treatment = computed(() => {

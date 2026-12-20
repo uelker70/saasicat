@@ -779,6 +779,7 @@ describe('the cancellation route', () => {
                     paidOnIssue: 0,
                     credited: 0,
                     withdrawnCollections: 0,
+                    accountMoves: [],
                 },
             ],
         ]);

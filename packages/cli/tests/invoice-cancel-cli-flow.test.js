@@ -41,6 +41,8 @@ const CANCELLED = {
     replacement: { number: 'AHP-2026-000141', paidOnIssue: 0, currency: 'EUR' },
     lines: [],
     counterEntries: [],
+    accountMoves: [],
+    accountEntries: [],
     credits: [],
     withdrawnCollections: 0,
 };
@@ -97,6 +99,7 @@ function setUp({
                     lines: [],
                 },
                 lines: [],
+                accountMoves: [],
                 movedIn: 58.31,
                 credited: 0,
                 reason: request.reason,
@@ -179,6 +182,7 @@ describe('the preview is the command, and the cancellation the second one', () =
                     paidOnIssue: 0,
                     credited: 0,
                     withdrawnCollections: 0,
+                    accountMoves: [],
                 },
             },
         ]);
@@ -500,6 +504,7 @@ describe('the commands', () => {
             },
             replacement: null,
             lines: [{ position: 1, standsAt: 49, becomes: 0 }],
+            accountMoves: [],
             movedIn: 0,
             credited: 58.31,
             reason: OPTIONS.reason,
@@ -550,6 +555,7 @@ describe('the commands', () => {
                 { position: 2, standsAt: -4.9, becomes: -2.45 },
                 { position: 3, standsAt: 10, becomes: 10 },
             ],
+            accountMoves: [],
             movedIn: 0,
             credited: 0,
             reason: OPTIONS.reason,
@@ -571,6 +577,89 @@ describe('the commands', () => {
             '  4. Welcome: 2.45 (corrects line 3)',
             '  5. Archive: 10.00',
         ]);
+    });
+
+    // @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+    describe('what else of the account moves', () => {
+        const MOVES = [
+            {
+                title: 'Archive',
+                origin: 'restTakenBack',
+                source: 'bundle',
+                periodFrom: '2026-04-20',
+                periodUntil: '2026-04-30',
+                amountNet: 17.97,
+            },
+            {
+                title: 'Export withdrawn',
+                origin: 'reductionTakenBack',
+                source: 'discount',
+                periodFrom: '2026-04-16',
+                periodUntil: '2026-04-30',
+                amountNet: 1.3,
+            },
+            {
+                title: 'Standard',
+                origin: 'credit',
+                source: 'plan',
+                periodFrom: '2026-04-20',
+                periodUntil: '2026-04-30',
+                amountNet: -3.67,
+            },
+        ];
+        const LINES = [
+            '  Archive, 2026-04-20 to 2026-04-30: 17.97 (restTakenBack)',
+            '  Export withdrawn, 2026-04-16 to 2026-04-30: 1.30 (reductionTakenBack)',
+            '  Standard, 2026-04-20 to 2026-04-30: -3.67 (credit)',
+        ];
+        const after = (shown, heading) => {
+            const lines = shown.split('\n');
+            const at = lines.indexOf(heading);
+            return lines.slice(at + 1, at + 4);
+        };
+        const apply = (cancelled) =>
+            printed(new InvoicesCancelCommand(setUp({ cancelled }).flow), {
+                ...OPTIONS,
+                apply: true,
+                yes: true,
+            });
+
+        test('is printed by the preview, each with its days, its amount and why', async () => {
+            const { flow } = setUp();
+            const plan = await flow.preview(OPTIONS);
+
+            const previewed = flow.formatPreview({ ...plan, accountMoves: MOVES });
+
+            assert.deepEqual(
+                after(
+                    previewed,
+                    'Moves in the account as well, net, for the next invoice run to issue:',
+                ),
+                LINES,
+            );
+        });
+
+        test('is printed after --apply, with a replacement and without', async () => {
+            const cancellationInvoice = { ...CANCELLED.cancellationInvoice, currency: 'EUR' };
+            const replaced = await apply({ ...CANCELLED, accountMoves: MOVES });
+            const unreplaced = await apply({
+                ...CANCELLED,
+                cancellationInvoice,
+                replacement: null,
+                accountMoves: MOVES,
+            });
+
+            const heading = 'Moved in the account as well, net, for the next invoice run to issue:';
+            assert.deepEqual(after(replaced, heading), LINES);
+            assert.deepEqual(after(unreplaced, heading), LINES);
+        });
+
+        test('is not mentioned where nothing else moves', async () => {
+            const { flow } = setUp();
+
+            assert.doesNotMatch(flow.formatPreview(await flow.preview(OPTIONS)), /in the account/);
+            assert.doesNotMatch(await apply(CANCELLED), /in the account/);
+        });
     });
 
     test('print no lines where none moves', () => {
@@ -597,6 +686,7 @@ describe('the commands', () => {
                 lines: [{ position: 1, title: 'Standard', amountNet: 49, correctsPosition: null }],
             },
             lines: [{ position: 1, standsAt: 49, becomes: 49 }],
+            accountMoves: [],
             movedIn: 0,
             credited: 0,
             reason: OPTIONS.reason,

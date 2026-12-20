@@ -1524,6 +1524,12 @@ _Source:_ #212
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-takes-back-the-rest.test.js`
+    - what the operator is shown is what is written
+        - the preview names the entries, writes none, and the cancellation writes those
+        - a minute later it is the same preview; ended in between, it is refused with the new one
+        - a minute later the digest of a preview that moves the account holds
+        - the audit log names each entry
 - `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
     - what changed since the preview
         - ${what}: refused with the preview as it stands, which then begins it
@@ -1599,6 +1605,9 @@ _Tested by:_
           invoices read again
         - goes back to what was entered, the preview discarded
         - refused because what it writes changed, shows the new preview to confirm again
+    - what else of the account an invoice cancelled from the subscriber’s record moves
+        - is shown before the second factor, each with its amount, why and its days
+        - is not mentioned where nothing else moves
 - `packages/ui-vue/tests/component/an-operator-deletes-a-tenant.test.ts`
     - confirming
         - what changed since is shown in its place and said so; kind, reason and name stay
