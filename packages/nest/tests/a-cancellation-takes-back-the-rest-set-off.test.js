@@ -161,6 +161,30 @@ describe('what the operator has said of the year stands', () => {
         assert.equal(world.of('restTakenBack').at(-1)[2], 14.5);
         assert.equal(world.asks(), 980, 'the 10 waived stay the customer’s');
     });
+
+    test('never more than the year set off, where an application charged it itself', async () => {
+        const world = await anAprilInvoiced({ withdrawnFrom: null });
+        const { account, installation, ledger } = world;
+        await account.supersede(UPGRADE);
+        const contract = await account.contract({ effectiveFrom: UPGRADE, lineItems: YEARLY() });
+        await ledger.recordCharges([
+            {
+                ...structuredClone(installation.journal[0]),
+                contractId: contract.id,
+                contractLineItemId: contract.lineItems[0].id,
+                origin: 'planChange',
+                periodStart: UPGRADE,
+                periodEnd: YEAR_ENDS,
+                amountNet: 980,
+                bookedAt: UPGRADE,
+            },
+        ]);
+
+        await world.cancel(world.april, 0, CANCELLED);
+
+        assert.deepEqual(world.of('restTakenBack'), [['plan', '2026-04-16', 10]]);
+        assert.equal(world.asks(), 990);
+    });
 });
 
 // @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
@@ -231,33 +255,50 @@ describe('a period that set off less costs more, and its own rest grows with it'
         ]);
     });
 
-    test('a month returned into twice: the second return is credited its share of what the first asks more', async () => {
-        const first = on('04-10');
-        const second = on('04-20');
+    describe('a month returned into twice', () => {
+        const FIRST = on('04-10');
+        const SECOND = on('04-20');
         const at = (price, version) => [standard(price, { sourceVersionId: version })];
-        const returnedTwice = async (world) => {
+
+        /** Left on the 9th for a month at 59, and on the 19th for one at 69: that month's invoice. */
+        async function returnedTwice(world) {
             world.account.endAtOnce(on('04-09'));
             await world.run(on('04-09'));
-            await world.opensAPeriod(first, on('05-10'), at(59, 'pv-standard-3'));
+            await world.opensAPeriod(FIRST, on('05-10'), at(59, 'pv-standard-3'));
             world.account.endAtOnce(on('04-19'));
             await world.run(on('04-19'));
-            await world.opensAPeriod(second, on('05-20'), at(69, 'pv-standard-4'));
-        };
-        const inOrder = await anAprilInvoiced({ withdrawnFrom: null });
-        await inOrder.cancel(inOrder.april, 0, on('04-08'));
-        await returnedTwice(inOrder);
+            const [second] = await world.opensAPeriod(SECOND, on('05-20'), at(69, 'pv-standard-4'));
+            return second;
+        }
 
-        const world = await anAprilInvoiced({ withdrawnFrom: null });
-        await returnedTwice(world);
-        await world.cancel(world.april, 0, CANCELLED);
+        test('the second return is credited its share of what the first asks more', async () => {
+            const inOrder = await anAprilInvoiced({ withdrawnFrom: null });
+            await inOrder.cancel(inOrder.april, 0, on('04-08'));
+            await returnedTwice(inOrder);
 
-        // 49 × 21/30 = 34.30 set off against 59, which leaves 24.70; twenty of
-        // thirty days on, 16.47 of it set off against 69. The 34.30 taken back
-        // add 22.87 to that rest: each entry's share rounds by itself, so it is
-        // a cent more than 59 × 20/30 = 39.33.
-        assert.deepEqual(world.of('restTakenBack'), [['plan', '2026-04-10', 34.3]]);
-        assert.deepEqual(world.of('credit'), [['plan', '2026-04-20', -22.87]]);
-        assert.equal(inOrder.asks(), 88.67);
-        assert.equal(world.asks(), 88.66);
+            const world = await anAprilInvoiced({ withdrawnFrom: null });
+            await returnedTwice(world);
+            await world.cancel(world.april, 0, CANCELLED);
+
+            // 49 × 21/30 = 34.30 set off against 59, which leaves 24.70; twenty
+            // of thirty days on, 16.47 of it set off against 69. The 34.30 taken
+            // back add 22.87 to that rest: each entry's share rounds by itself,
+            // so it is a cent more than 59 × 20/30 = 39.33.
+            assert.deepEqual(world.of('restTakenBack'), [['plan', '2026-04-10', 34.3]]);
+            assert.deepEqual(world.of('credit'), [['plan', '2026-04-20', -22.87]]);
+            assert.equal(inOrder.asks(), 88.67);
+            assert.equal(world.asks(), 88.66);
+        });
+
+        test('the second month owed at 5: its 5 are credited, and no more', async () => {
+            const world = await anAprilInvoiced({ withdrawnFrom: null });
+            const second = await returnedTwice(world);
+            await world.cancel(second, 5, CANCELLED);
+
+            await world.cancel(world.april, 0, LATER);
+
+            assert.deepEqual(world.of('credit'), [['plan', '2026-04-20', -5]]);
+            assert.equal(world.asks(), 59, 'the first month’s 59, and nothing for the second');
+        });
     });
 });

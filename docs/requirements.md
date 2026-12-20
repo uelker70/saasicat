@@ -14344,12 +14344,14 @@ _Tested by:_
         - the year not owed at all: April’s cancellation asks nothing under it
         - the year owed in part: what April no longer covers is asked beside it
         - a take-back waived stays waived when April is lowered once more
+        - never more than the year set off, where an application charged it itself
     - a year returned from into a month: the month asks what the year no longer covers
         - back on a month at 59: ${name}
     - a period that set off less costs more, and its own rest grows with it
         - the year ended at once too: of the 24.50 asked, its unused days go back
-        - a month returned into twice: the second return is credited its share of what the first
+        - a month returned into twice › the second return is credited its share of what the first
           asks more
+        - a month returned into twice › the second month owed at 5: its 5 are credited, and no more
 - `packages/nest/tests/a-cancellation-takes-back-the-rest.test.js`
     - a month ended at once and then cancelled: the rest credited falls with it
         - ended, then cancelled: ${name}

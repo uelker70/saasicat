@@ -241,8 +241,7 @@ function periodOpenedInside(
 ): JournalPeriod | null {
     const end = endOfPlanPeriod(period, plan);
     if (end.getTime() === period.end.getTime()) return null;
-    const next = plan.find((other) => other.start.getTime() === end.getTime());
-    return next?.charge.origin === 'planChange' ? next : null;
+    return plan.find((other) => other.start.getTime() === end.getTime()) ?? null;
 }
 
 /**
