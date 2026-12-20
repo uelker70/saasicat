@@ -5,6 +5,8 @@
 // by the derivation that charges the new period and by the preview that
 // quotes it, so both name the same figure (`SC-PRIC-117`).
 
+import type { BillingCycle } from '@saasicat/core';
+
 import {
     creditedCentsOf,
     endOfPlanPeriod,
@@ -15,9 +17,11 @@ import {
     type LinePeriod,
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
-import type { AccountEntry } from './charge-entries.js';
+import { lineById, type AccountEntry, type ContractCharged } from './charge-entries.js';
 import { unusedRestOf } from './unused-rest-credits.js';
 import { reductionMovesWhereAPeriodOpens } from './withdrawal-charges.js';
+
+const DAY_MS = 86_400_000;
 
 /**
  * The whole plan period a plan period opened at `at` opens inside, and what
@@ -35,13 +39,79 @@ export function setOffOfAPeriodOpenedAt(
     entries: readonly AccountEntry[],
     at: Date,
 ): { replaced: LinePeriod; restCents: number } | null {
-    const periods = planPeriods(input, entries, new Set());
-    const replaced = periods.find(
-        (period) => period.start < at && at < endOfPlanPeriod(period, periods),
-    );
+    const replaced = planPeriodRunningAt(input, entries, at)?.period;
     if (!replaced) return null;
     const opened = [...entries, ...reductionMovesWhereAPeriodOpens(input, entries, at)];
     return { replaced, restCents: restToSetOff(replaced, at, opened, input) };
+}
+
+/** The whole plan period charged that `at` falls inside, and when it ends; null where none does. */
+function planPeriodRunningAt(
+    input: ChargeDerivationInput,
+    entries: readonly AccountEntry[],
+    at: Date,
+): { period: LinePeriod; endsAt: Date } | null {
+    const periods = planPeriods(input, entries, new Set());
+    for (const period of periods) {
+        const endsAt = endOfPlanPeriod(period, periods);
+        if (period.start < at && at < endsAt) return { period, endsAt };
+    }
+    return null;
+}
+
+/** A plan period charged that still runs, what it was charged for, and when it ends. */
+export interface ChargedPeriodRunning {
+    readonly plan: string;
+    readonly billingCycle: BillingCycle;
+    readonly endsAt: Date;
+}
+
+/**
+ * The plan period charged that `at` falls inside, where a rest of it still
+ * costs something; null where none does, because the period was cancelled or
+ * credited or cost nothing, or where `at` falls inside none.
+ *
+ * Whether a rest costs something does not turn on the hour: the rest counts
+ * whole days, and in the last half day of a period it counts none
+ * although the period still runs. So it is asked no later than a day before
+ * the end. The plan is the one the account was last charged by in that period,
+ * which an upgrade inside it moved.
+ */
+export function chargedPeriodRunningAt(
+    input: ChargeDerivationInput,
+    entries: readonly AccountEntry[],
+    at: Date,
+): ChargedPeriodRunning | null {
+    const running = planPeriodRunningAt(input, entries, at);
+    if (!running) return null;
+    const { period, endsAt } = running;
+    const rhythm = lineById(input.contracts, period.charge.contractLineItemId)?.billingCycle;
+    const plan = rhythm && planLastContractedBefore(input.contracts, rhythm, at);
+    if (!plan) return null;
+    const opened = [...entries, ...reductionMovesWhereAPeriodOpens(input, entries, at)];
+    const aDayBeforeItsEnd = new Date(period.end.getTime() - DAY_MS);
+    const asked = at < aDayBeforeItsEnd ? at : aDayBeforeItsEnd;
+    if (restToSetOff(period, asked, opened, input) === 0) return null;
+    return { plan, billingCycle: rhythm === 'yearly' ? 'YEARLY' : 'MONTHLY', endsAt };
+}
+
+/** The plan the latest contract to take effect before `at` names in `rhythm`. */
+function planLastContractedBefore(
+    contracts: readonly ContractCharged[],
+    rhythm: 'monthly' | 'yearly',
+    at: Date,
+): string | null {
+    let latest: { from: Date; plan: string } | null = null;
+    for (const contract of contracts) {
+        if (contract.status === 'scheduled' || contract.effectiveFrom >= at) continue;
+        const line = contract.lineItems.find(
+            (item) => item.kind === 'plan' && item.billingCycle === rhythm,
+        );
+        if (line && (!latest || contract.effectiveFrom >= latest.from)) {
+            latest = { from: contract.effectiveFrom, plan: line.sourceKey };
+        }
+    }
+    return latest?.plan ?? null;
 }
 
 /**

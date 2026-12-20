@@ -1402,6 +1402,25 @@ export const TENANT_ACCESS_ERROR_CODES = {
      * written.
      */
     TENANT_RETURN_NOT_FOR_OPERATOR: 'TENANT_RETURN_NOT_FOR_OPERATOR',
+    /**
+     * The period the tenant was last charged for still runs, a rest of it
+     * still costs something, and the plan or the rhythm chosen is a lower or
+     * a shorter one (`409`): neither begins before that period ends, as a
+     * plan change to it would not. Where the plan of that period is no longer
+     * sold in its rhythm, nothing is refused with this. Any plan can be taken
+     * out again on the day `params.availableFrom`; until then the same plan or
+     * a higher one can, in the same rhythm or a longer one. A return's preview
+     * lists it among its blockers, and a checkout offer for such a tenant is
+     * refused with it too. Nothing was written.
+     */
+    TENANT_RETURN_CHARGED_PERIOD_RUNS: 'TENANT_RETURN_CHARGED_PERIOD_RUNS',
+    /**
+     * The first invoice of the new subscription would ask something else than
+     * the page showed (`409`): the day changed, or an invoice of the period
+     * charged before was cancelled since. Nothing was written. The preview as
+     * it stands now is beside the code, `preview`; confirm that.
+     */
+    TENANT_RETURN_DUE_CHANGED: 'TENANT_RETURN_DUE_CHANGED',
 } as const;
 export type TenantAccessErrorCode =
     (typeof TENANT_ACCESS_ERROR_CODES)[keyof typeof TENANT_ACCESS_ERROR_CODES];

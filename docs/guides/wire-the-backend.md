@@ -1313,12 +1313,12 @@ confirms states the tax of its own subscriber (`SC-PRIC-110`), as a `tax` field 
 | the early switch off a retired version | `GET billing/usage`, in `retirementSwitch`                            | `null`     | yes            |
 | an add-on's offer, its early switch    | `GET billing/subscription-bundles`, in `offer` and `retirementSwitch` | `null`     | yes            |
 | undoing an add-on's cancellation       | `GET billing/subscription-bundles`, in `reactivation`                 | `null`     | yes            |
-| coming back                            | `POST billing/subscription/return/preview`                            | —          | beside its own |
+| coming back                            | `POST billing/subscription/return/preview`                            | yes        | beside its own |
 
 `dueGross` is the gross of `dueNet` where confirming charges it at once as one invoice of its own —
 nothing set off against it, a treatment the adapter decided, a rate above 0 — and then the invoice
 totals the same to the cent; everywhere else it is `null`, since a credit beside it is an invoice of
-its own and a later charge is taxed on its own day (`SC-PRIC-111`). Where confirming writes a
+its own and a later charge is taxed on its own day (`SC-PRIC-122`). Where confirming writes a
 contract and the adapter decides, `blockers` names what that contract would be refused with —
 `SUBSCRIBER_IDENTITY_INCOMPLETE` with `params.missing`, an array, or `TAX_TREATMENT_NOT_SUPPORTED`
 with `adapter` and `reason` — before the tenant confirms (`SC-PRIC-112`). A plan change and an

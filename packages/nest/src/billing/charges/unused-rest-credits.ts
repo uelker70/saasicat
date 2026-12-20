@@ -15,11 +15,7 @@
 // once, and less whatever of it was credited already (`period-set-off.ts`,
 // `SC-PRIC-116`).
 
-import type {
-    ContractLineItemRecord,
-    NewSubscriberCharge,
-    SubscriptionContractRecord,
-} from '@saasicat/core';
+import type { ContractLineItemRecord, NewSubscriberCharge } from '@saasicat/core';
 import { prorate } from '@saasicat/core';
 
 import {
@@ -37,7 +33,7 @@ import {
     type LinePeriod,
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
-import { chargeOf, lineById, type AccountEntry } from './charge-entries.js';
+import { chargeOf, lineById, type AccountEntry, type ContractCharged } from './charge-entries.js';
 
 const CENTS = 100;
 
@@ -56,7 +52,7 @@ export interface EndedAt {
 
 /** Where an end is credited, read from the account's contracts. */
 export interface CreditedUnder {
-    readonly contract: SubscriptionContractRecord;
+    readonly contract: ContractCharged;
     readonly line: ContractLineItemRecord;
 }
 

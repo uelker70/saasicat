@@ -604,6 +604,10 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'This account still has a contract running although its subscription ended, so it cannot subscribe again here yet. Please contact your provider, who can end that contract.',
     TENANT_RETURN_NOT_FOR_OPERATOR:
         'Only an administrator of this account can subscribe it again, not the provider acting as the account.',
+    TENANT_RETURN_CHARGED_PERIOD_RUNS:
+        'The period this account was last charged for is still running. Until it ends, you can subscribe to the same plan or a higher one, billed at least as long at a time. Every plan is open to you again from {availableFrom}.',
+    TENANT_RETURN_DUE_CHANGED:
+        'The amount due has changed since this page showed it. Please look at it again before you subscribe.',
     // ── the operator's deletion of a tenant ──
     TENANT_DELETION_NO_END:
         "No end of this tenant's subscription is recorded, so no deletion day has been announced. Its subscription has to end first; an end that landed is recorded within a quarter of an hour.",

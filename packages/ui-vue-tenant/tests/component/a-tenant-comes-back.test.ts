@@ -407,7 +407,7 @@ describe('a request that fails without a reason anybody worded', () => {
 });
 
 // @requirement SC-PRIC-110 — A tenant confirming an amount is told the tax it is charged at
-// @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+// @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
 describe('the tax of the price it comes back at', () => {
     const atTax = (tax: object | undefined, price: Partial<typeof TERMS.price> = {}) =>
         aTenantThatCanComeBack({

@@ -90,6 +90,7 @@ export * from './billing-permission.guard.js';
 export * from './self-service-policy.js';
 export * from './proration.js';
 export * from './plan-change-preview.service.js';
+export type { CycleDirection, PlanDirection } from './plan-change-direction.js';
 export { PlansAheadService, type PlansAhead, type PlansAheadSubject } from './plans-ahead.js';
 export type { PlanAhead, PlanBeside, PlanInRhythm, PlanInRhythmAhead } from './add-on-fits-plan.js';
 export * from './version-offer.service.js';
@@ -103,11 +104,15 @@ export {
 export { SubscriptionEndCron } from './subscription-end.cron.js';
 export {
     SubscriptionReturnService,
+    type PlanChargeOfAConclusion,
+    type PlanConcluded,
+    type ProrationWithDays,
     type SubscriptionReturnChoice,
     type SubscriptionReturnPreview,
     type SubscriptionReturnPreviewWithDays,
     type SubscriptionReturnRefused,
     type SubscriptionReturnTerms,
+    type SubscriptionReturnTermsWithDays,
     type SubscriptionReturned,
     type SubscriptionReturnedWithDays,
 } from './subscription-return.service.js';

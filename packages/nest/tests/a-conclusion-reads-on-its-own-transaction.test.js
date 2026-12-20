@@ -13,9 +13,15 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { AddOnsBesideAChangeService, SubscriptionReturnService } from '../dist/billing/index.js';
+import {
+    AddOnsBesideAChangeService,
+    SubscriberChargeService,
+    SubscriptionReturnService,
+} from '../dist/billing/index.js';
 import { SubscriberService } from '../dist/subscriber/index.js';
 import { SubscriptionContractService } from '../dist/subscription-contract/index.js';
+import { aChargedTenant, endedAtOnce } from './helpers/a-return-over-its-account.js';
+import { line } from './helpers/charge-journal.js';
 import { CATALOG, fakeBundleRepo } from './helpers/checkout-catalogue.js';
 import { fakeSubscriberRepo } from './helpers/conclusion.js';
 import { ADD_ONS } from './helpers/covered-add-ons.js';
@@ -31,6 +37,7 @@ import {
     RETURN_AT,
     SUBSCRIPTION,
     TENANT,
+    V3,
     aTenantThatEnded,
     contractsOf,
     endsOf,
@@ -573,5 +580,68 @@ describe('an offer with a promo code', () => {
                 assert.deepEqual(checks, [refusal ?? 'VALID']);
             });
         }
+    }
+});
+
+// @requirement SC-COMP-025 — The platform reads and writes a tenant's data on the transaction it has open
+describe('the account read while a conclusion or a return holds its lock', () => {
+    const ENDED_ON_THE_5TH = new Date('2026-10-05T08:00:00.000Z');
+
+    /** The tenant charged for October and ended on the 5th, and its journal over stores held to their transaction. */
+    async function anAccountHeldToItsTransaction() {
+        const world = await aChargedTenant({ addOn: true });
+        await endedAtOnce(world, ENDED_ON_THE_5TH);
+        const { tenant, ledger, told, withdrawals } = world;
+        const transactions = new TransactionsHeldToTheirConnection();
+        const held = (port, name) => transactions.held(port, name);
+        const journal = new SubscriberChargeService(
+            held(ledger, 'ledger'),
+            held(tenant.contracts, 'contracts'),
+            held({ findByTenantId: async () => ({ id: 'subscriber-t1' }) }, 'subscribers'),
+            held(tenant.subscription, 'subscriptions'),
+            held(tenant.bookings, 'bookings'),
+            null,
+            held({ listForSubscription: async () => told }, 'notices'),
+            held({ list: async () => withdrawals }, 'withdrawals'),
+        );
+        return { journal, transactions, runner: transactions.runner() };
+    }
+
+    for (const [what, asked] of [
+        [
+            'the period charged that still runs',
+            (journal, tx) => journal.chargedPeriodAt(TENANT, RETURN_AT, tx),
+        ],
+        [
+            'what the first invoice would ask',
+            (journal, tx) =>
+                journal.chargesOfOpening(
+                    TENANT,
+                    {
+                        billingCycle: 'MONTHLY',
+                        planVersionId: V3.id,
+                        periodStart: RETURN_AT,
+                        periodEnd: new Date('2026-11-20T09:00:00.000Z'),
+                        timeZone: 'Europe/Berlin',
+                        contract: {
+                            tenantId: TENANT,
+                            effectiveFrom: RETURN_AT,
+                            lineItems: [line('plan', 'STANDARD', 59, { sourceVersionId: V3.id })],
+                        },
+                    },
+                    tx,
+                ),
+        ],
+    ]) {
+        test(`${what} is read on it, and reads the same as outside`, async () => {
+            const { journal, transactions, runner } = await anAccountHeldToItsTransaction();
+
+            const outside = await asked(journal);
+            const within = await runner.run((tx) => asked(journal, tx));
+
+            assert.deepEqual(transactions.refused, []);
+            assert.ok(outside, 'there is something to read');
+            assert.deepEqual(within, outside);
+        });
     }
 });

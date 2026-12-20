@@ -308,7 +308,7 @@ describe('the tax a tenant is told, without a tax adapter', () => {
     });
 });
 
-// @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+// @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
 describe('the gross of an amount charged as one invoice', () => {
     test('is the net plus the tax the invoice computes, rounded once: 11.50 at 19 % is 13.69', async () => {
         const subscribers = await quoting({}, { adapter: invoicingAdapter() });

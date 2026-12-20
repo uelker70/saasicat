@@ -111,9 +111,9 @@ export class TenantSubscriptionReturnController {
     /**
      * Takes out the new subscription, as the tenant's own administrator, at
      * the version its preview showed while that is still on sale, where what
-     * its page showed of the deletion day, a day or none, is still what it is
-     * told; a page that sends nothing of it is not compared. The operator
-     * acting as the tenant is refused.
+     * its page showed of the deletion day, a day or none, and of the amount
+     * due is still what it is told; a page that sends nothing of either is not
+     * compared. The operator acting as the tenant is refused.
      */
     @Post()
     @UseGuards(TenantAdminGuard)
@@ -135,6 +135,7 @@ export class TenantSubscriptionReturnController {
                 billingCycle: dto.billingCycle,
                 planVersionId: dto.planVersionId,
                 expectedDeletesOn: dto.expectedDeletesOn,
+                expectedDueNet: dto.expectedDueNet,
             },
             tenantActorOf(req, requireTenantUserId(req, resolvers), resolvers),
             new Date(),

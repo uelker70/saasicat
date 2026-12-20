@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 39      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 119     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 122     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 813 entries: 🟢 690 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
-🔵 98 superseded, 🔴 8 withdrawn.
+Of 816 entries: 🟢 692 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+🔵 99 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -218,6 +218,7 @@ Of 813 entries: 🟢 690 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-PRIC-098](#sc-pric-098--an-invoice-unpaid-on-its-due-date-makes-the-tenant-read-only-until-it-is-paid),
 [SC-PRIC-044](#sc-pric-044--the-german-tax-adapter-covers-germany-businesses-abroad-and-small-businesses),
 [SC-PRIC-047](#sc-pric-047--every-invoice-reaches-the-subscriber-by-email-with-its-file-attached),
+[SC-PRIC-111](#sc-pric-111--a-gross-amount-due-is-quoted-only-where-it-is-the-total-of-its-invoice),
 [SC-ENTL-004](#sc-entl-004--once-a-contract-is-agreed-it-is-the-truth-about-what-the-tenant-may-do),
 [SC-ENTL-021](#sc-entl-021--a-commercial-edit-does-not-reach-a-running-contract-a-feature-losing-its-code-does),
 [SC-PROMO-008](#sc-promo-008--an-absolute-discount-stays-below-the-lowest-price-it-can-apply-to),
@@ -261,7 +262,7 @@ Of 813 entries: 🟢 690 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 813 requirements. Do not edit by hand:
+Generated from `requirements/` — 816 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -12845,7 +12846,7 @@ _Tested by:_
 🟢 💰 Money is held to two decimal places and never as a floating-point number, and the same
 arithmetic produces the same figure in the backend, the tenant's page and the administration.
 Discounts, part periods and tax do not accumulate a difference between what a page shows and what is
-billed. Where a gross amount due is quoted before a tenant confirms, `SC-PRIC-111` says.
+billed. Where a gross amount due is quoted before a tenant confirms, `SC-PRIC-122` says.
 
 _Source:_ `docs/explanation/data-model.md` · internal engineering guidelines
 
@@ -13728,6 +13729,142 @@ _Tested by:_
         - into a longer rhythm, a month a code took 9.80 off sets off its rest at what it cost
         - a new period an earlier derivation set the list price off against stays, and the year
           after it is charged in full
+
+<!-- END proof -->
+
+### SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+
+🟢 💰 What a tenant whose subscription ended is shown before it takes out a new one (`SC-CANC-039`)
+names what its first invoice asks, net: the price, less the unused rest of a period charged before
+that the new one opens inside (`SC-PRIC-116`). Beside it stand that rest, the days of the period it
+is of and how many of them are left, so a customer reads 32.13 and why, not 59.00, before an invoice
+of 32.13. It is worked out by the derivation that writes the charge, over the account as it stands:
+a month nobody charged yet is counted as charged first (`SC-PRIC-115`), and one whose invoice was
+cancelled at what it still costs. A checkout offer read for such a tenant names the same beside its
+add-ons. Where the installation keeps no account, or a reason stands against the plan chosen, no
+amount is named.
+
+A return confirmed on a page that showed another amount than the one due by then, or none where one
+is due, is refused with nothing written, and the refusal carries what is due now. That is checked
+again under the lock the return holds.
+
+What the return moves at the same moment on the contract that ended — what a feature withdrawal took
+off the days it no longer reduces is owed again — is on that contract's own invoice. It is named
+beside the amount with its sign, in the terms and in the offer, and the two together are everything
+booked at the return.
+
+Where it stops: what was owed before the return, charged already or not, is an invoice of its own, in
+neither amount and not named. An offer counts its first period from the moment its contract takes
+effect, in the installation's calendar; an application that opens another window charges that one. A
+page that does not say what it showed is not compared, and the conclusion of an offer is told no
+amount to compare. Compared is the amount of the first invoice, not the one named beside it.
+
+_Source:_ #339 (decided 2026-12-20)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-read-only-tenant-may-come-back.test.js`
+    - the amount due the route reads from the body
+        - is compared with what is due now, and a page that showed another is refused
+        - that the page showed none is kept as that, and is not the same as saying nothing
+        - nothing due and cents are amounts
+        - ${what} is refused
+- `packages/nest/tests/a-return-names-what-it-sets-off.test.js`
+    - a tenant coming back is shown what its first invoice asks
+        - back the same day on a dearer plan: the month less the whole of the one paid
+        - back on 15 October: the rest counts from the return, and the period it is of is named
+        - back after the period: the whole price, and nothing set off
+        - back ${moment}: ${due}
+        - back on a year after a month: the year less the month’s rest
+        - back on the same plan, sold in a newer version since: 59 less 49
+        - an add-on that ended with the plan: only the plan’s rest is set off
+        - a month a code took 9.80 off: 39.20 of it is set off
+        - a month whose invoice was cancelled in full: nothing is left of it to set off
+        - a month whose invoice was cancelled in part: what is left of it
+        - a month cancelled in part with the code on its invoice: the code shrinks with it
+        - a rest the end at once credited already: nothing is set off a second time
+        - a month still unpaid stays its own invoice, and is none of the amount shown
+        - a month nobody charged before the end: charged first, and set off as shown
+        - a month a withdrawal reduced ${what}: what it took off the days left is owed again, and
+          said
+        - looking writes nothing, whatever is still to charge
+        - a month ended in its first moment, before anything charged it: nothing is set off
+        - a held pilot back after its deletion day, its year still running: the year’s rest
+    - where a return names no amount due
+        - an installation that keeps no account: no figure, rather than the price as one
+        - a plan that something stands in the way of: neither price nor amount
+    - the gross a tenant coming back is shown
+        - is the gross of the invoice the return is charged on: 32.13 at 19 % is 38.23
+    - the days of the period a return sets off, as the route names them
+        - stand beside its moments, as those of the new period do
+        - are none where nothing is set off
+    - a return confirmed at the amount its page showed
+        - goes through while it is still what the first invoice asks
+        - over midnight, another day used up: refused with what is due now, nothing written
+        - a month still to charge stays uncharged where the amount shown is refused
+        - a page that showed no amount where one is due is refused; one that says nothing is not
+        - where the installation keeps no account, no amount is what applies
+        - the old month cancelled while it waits for the lock: refused there, and undone
+
+<!-- END proof -->
+
+### SC-PRIC-121 — No return to a lower plan or a shorter rhythm inside a period charged
+
+🟢 💰 While the period a tenant was last charged for still runs and a rest of it still costs something,
+a tenant whose subscription ended takes out the same plan or a higher one, in the same rhythm or a
+longer one. A lower plan or a shorter rhythm waits for that period to end, as a plan change to it
+waits for the end of the term (`SC-CHG-005`): a year at the dearer plan is sat out, and no rest
+beyond the cheaper price is lost on the way. What is lower and what is shorter is the plan change's
+own answer. The terms of coming back name the refusal among what stands in the way, the return and
+the conclusion of a checkout offer are refused with the same code before anything is written and
+again under the lock, and an offer read for that tenant is refused as its conclusion would be. Each
+names the first day on which every plan is open again. Before the period's last moment has passed
+the answer is no; with the next one every plan is open, at its price.
+
+No plan waits where the tenant cannot take the plan of that period out again in its rhythm: the plan
+is no longer sold, not in that rhythm, or under a contract of its own alone. It would otherwise have
+no way back before the period ends. A newer version of the plan is the same plan. The rest is set off
+as ever, and what it leaves over the new price is lost (`SC-PRIC-116`), which the terms name before
+the tenant confirms. What is sold is asked as the return asks it of the plan chosen, and again under
+the lock, so a plan back on sale by then is waited for again.
+
+Where nothing is left to sit out, no plan waits either: the invoice of the period was cancelled in
+full, its rest was credited as the subscription ended (`SC-PRIC-075`), or the period cost nothing.
+An invoice still unpaid changes nothing, since it is owed.
+
+_Source:_ #339 (decided 2026-12-20)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-return-waits-for-a-charged-period.test.js`
+    - a return on a lower plan or in a shorter rhythm inside a period charged
+        - ${what} waits for the period to end
+        - ${what} goes through at once
+        - in the last moment of the period it waits still
+        - in the first moment after it every plan is open again, at its price
+        - a period that ends in the afternoon names the day after, free at any hour
+        - moved up inside its month: the plan it left waits, the one it moved to does not
+        - the operator acting as the tenant reads the same answer, and takes nothing out
+    - a period nothing is left to sit out of
+        - its invoice cancelled in full: any plan, at its price
+        - its invoice cancelled in part, a rest of it still costs: the lower plan waits
+        - its rest credited as it ended: any plan
+        - charged nothing: any plan
+        - never charged though it was owed: it is charged first, so the lower plan waits
+        - an add-on’s rest alone holds nobody: the plan’s month was cancelled
+    - a tenant that cannot take its own plan again in its rhythm waits with no other
+        - ${what}: ${due} is due, ${rest} of the period set off
+        - what is left of the rest lapses: named before, and no later month is less for it
+        - a year’s rest is set off once: from the second month on, the whole price
+        - ${what}: it can take its own again, so the lower plan waits
+        - its plan on sale again before it confirms: the lower plan waits again
+        - its plan on sale again while it waits for the lock: refused there, and undone
+    - a return refused once it holds the lock
+        - the period read there runs, whatever was read before: refused, and undone
 
 <!-- END proof -->
 
@@ -17242,7 +17379,7 @@ _Tested by:_
 names no tax adapter, and where it names one, the rate the adapter decides for the subscriber, or
 for a subscriber in the issuer's country while the subscriber is not known yet. The tax contained in
 a gross amount follows from the same rate. Both are rounded once and mean the same thing everywhere
-they appear. How a tenant is told them before it confirms an amount: `SC-PRIC-110`, `SC-PRIC-111`.
+they appear. How a tenant is told them before it confirms an amount: `SC-PRIC-110`, `SC-PRIC-122`.
 
 _Source:_ #331 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 
@@ -17705,7 +17842,8 @@ _Tested by:_
 
 ### SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
 
-🟢 💰 The preview of a plan change and of an add-on booking and the offer of a newer version of the
+🔵 _(Superseded on 2026-12-20 by `SC-PRIC-122`.)_ 💰
+The preview of a plan change and of an add-on booking and the offer of a newer version of the
 plan quote what is due now, and carry its gross amount beside it only where confirming charges it
 at once as one invoice of its own: nothing is set off against it, the tax adapter decided the
 treatment, and its rate is above zero. That gross is computed by the arithmetic the invoice uses
@@ -17715,6 +17853,23 @@ of its own, whose tax is rounded there, and what is charged on a later day is ta
 subscriber's record and the rate stand on that day (`SC-PRIC-056`). The tenant's page shows the
 gross amount per period of the contract the terms of coming back would conclude only where the
 answer names its tax with a rate above zero.
+
+_Source:_ #339
+
+### SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
+
+🟢 💰 The preview of a plan change and of an add-on booking, the offer of a newer version of the plan,
+the terms of coming back (`SC-PRIC-120`) and a checkout offer read while a period charged before
+still runs quote what is due now, and carry its gross amount beside it only where confirming charges
+it at once as one invoice of its own: nothing it is reduced by stands on another invoice, the tax
+adapter decided the treatment, and its rate is above zero. That gross is computed by the arithmetic
+the invoice uses (`SC-PRIC-065`), and the invoice issued afterwards totals the same to the cent
+(`SC-PRIC-007`). No other gross amount due is quoted: the unused rest of an add-on that ends is
+credited on an invoice of its own, whose tax is rounded there, an add-on running on beside an offer
+is charged for periods of its own, and what is charged on a later day is taxed as the subscriber's
+record and the rate stand on that day (`SC-PRIC-056`). The tenant's page shows the gross amount per
+period of the contract the terms of coming back would conclude only where the answer names its tax
+with a rate above zero.
 
 _Source:_ #339
 
@@ -17734,6 +17889,12 @@ _Tested by:_
           no gross
         - an activation onto a plan that goes up is taxed over the window it opens today too, and
           quotes no gross of the difference
+- `packages/nest/tests/a-return-names-what-it-sets-off.test.js`
+    - the gross a tenant coming back is shown
+        - is the gross of the invoice the return is charged on: 32.13 at 19 % is 38.23
+        - is not stated where its tax is nothing
+        - is not stated where the first invoice asks nothing
+        - is not stated by an installation without a tax adapter
 - `packages/nest/tests/a-tenant-is-told-the-tax-of-what-it-confirms.test.js`
     - the gross of an amount charged as one invoice
         - is the net plus the tax the invoice computes, rounded once: 11.50 at 19 % is 13.69
@@ -36412,6 +36573,8 @@ _Tested by:_
         - ends the add-on running that the offer includes, once it has committed
         - names the add-on of a subscription begun on the caller’s transaction just before it
         - concluded ${when} on the caller’s transaction, answers the conclusion that stands
+    - the account read while a conclusion or a return holds its lock
+        - ${what} is read on it, and reads the same as outside
 - `packages/nest/tests/a-contract-ends-with-its-subscription.test.js`
     - a contract ends where its subscription does, whichever end is written last
         - the contract is read and ended on the transaction that holds the lock, and beside it

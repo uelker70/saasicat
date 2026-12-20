@@ -39,18 +39,13 @@ import {
     aTenantThatEnded,
     concludedBeforeTheContractsAreRead,
     endsOf,
+    requestOf,
+    routeOf,
 } from './helpers/subscription-return.js';
 import { RUN, ZONE, contracted } from './helpers/tenant-deletion.js';
 
 /** The subscription as it runs: never cancelled. */
 const RUNNING = { row: { canceledAt: null, canceledEffectiveAt: null }, ended: false };
-
-/** A request of the tenant's user in `role`, as the session names them. */
-const requestOf = (role = 'TENANT_ADMIN', method = 'POST') => ({
-    method,
-    headers: {},
-    user: { id: 'user-weber', email: 'anna@fahrschule-weber.example', tenantId: TENANT, role },
-});
 
 /** `request` to `handler` of `controller`, as a guard sees it. */
 const contextFor = (controller, handler, request = requestOf()) => ({
@@ -76,18 +71,6 @@ const heldBy = (tenant, kind) =>
         since: ENDED,
         recordedBy: kind === 'suspended' ? 'cli:ops' : RUN,
     });
-
-/** The route, over the tenant's stores, with the installation's zone. */
-const routeOf = (tenant) =>
-    new TenantSubscriptionReturnController(
-        tenant.service,
-        ZONE,
-        null,
-        null,
-        null,
-        null,
-        tenant.access,
-    );
 
 /**
  * What `GET billing/access` tells the user `request` carries; `beforeThePilotIsRead`
@@ -571,6 +554,50 @@ describe('the deletion day the route reads from the body', () => {
         test(`${what} is refused`, async () => {
             const { faults } = await validated({ ...STANDARD_MONTHLY, expectedDeletesOn });
             assert.deepEqual(faults, ['expectedDeletesOn']);
+        });
+    }
+});
+
+// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+describe('the amount due the route reads from the body', () => {
+    test('is compared with what is due now, and a page that showed another is refused', async (t) => {
+        at(t, RETURN_AT);
+        const tenant = await aTenantThatEnded();
+
+        await assert.rejects(
+            routeOf(tenant).takeOut(requestOf(), { ...STANDARD_MONTHLY, expectedDueNet: 59 }),
+            (error) => {
+                assert.equal(error.getResponse().code, 'TENANT_RETURN_DUE_CHANGED');
+                assert.equal(error.getResponse().preview.dueNet, null);
+                return true;
+            },
+        );
+        assert.equal(tenant.subscription.row.canceledEffectiveAt, ENDED);
+    });
+
+    test('that the page showed none is kept as that, and is not the same as saying nothing', async () => {
+        const none = await validated({ ...STANDARD_MONTHLY, expectedDueNet: null });
+        const nothing = await validated(STANDARD_MONTHLY);
+
+        assert.deepEqual([none.faults, none.dto.expectedDueNet], [[], null]);
+        assert.deepEqual([nothing.faults, nothing.dto.expectedDueNet], [[], undefined]);
+    });
+
+    test('nothing due and cents are amounts', async () => {
+        for (const expectedDueNet of [0, 32.13]) {
+            const { faults, dto } = await validated({ ...STANDARD_MONTHLY, expectedDueNet });
+            assert.deepEqual([faults, dto.expectedDueNet], [[], expectedDueNet]);
+        }
+    });
+
+    for (const [what, expectedDueNet] of [
+        ['text', '32.13'],
+        ['a part of a cent', 32.131],
+        ['no number', Number.NaN],
+    ]) {
+        test(`${what} is refused`, async () => {
+            const { faults } = await validated({ ...STANDARD_MONTHLY, expectedDueNet });
+            assert.deepEqual(faults, ['expectedDueNet']);
         });
     }
 });

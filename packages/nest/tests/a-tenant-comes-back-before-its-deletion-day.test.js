@@ -718,6 +718,9 @@ describe('what the tenant is shown before it comes back', () => {
                 vatRate: 19,
                 totalGross: 70.21,
             },
+            dueNet: null,
+            proration: null,
+            earlierContractNet: null,
             cancellationNoticeDays: 30,
             paymentMethodRequired: true,
         });

@@ -125,7 +125,7 @@ describe('the sentence a tax is said in', () => {
         );
     });
 
-    // @requirement SC-PRIC-111 — A gross amount due is quoted only where it is the total of its invoice
+    // @requirement SC-PRIC-122 — A gross amount due is quoted only where it is the total of its invoice
     test('the gross due now where the server names it, and only then', () => {
         expect(taxNoteOf({ tax: STANDARD_19, dueGross: 13.69 }, DEFAULT_I18N_DE, DE).dueGross).toBe(
             'Heute fällig mit Umsatzsteuer: 13.69 €',
