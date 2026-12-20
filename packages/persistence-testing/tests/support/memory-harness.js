@@ -3116,6 +3116,8 @@ export function createMemoryHarness() {
     // index checks it, and a charge must name a contract line that exists, the
     // way the foreign key does.
     const subscriberLedgerRepository = {
+        // No lock: the harness declares no pessimistic locking.
+        async holdAccount() {},
         async recordCharges(charges) {
             const keyOf = (c) =>
                 [
