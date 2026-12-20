@@ -44,12 +44,12 @@ export function cycleDirectionOf(currentCycle: string, targetCycle: string): Cyc
     return to > from ? 'LONGER' : 'SHORTER';
 }
 
-/** Catalog order = rank. Non-marketed plans go to the end. */
+/** Catalog order = rank. Non-marketed plans go to the end, in catalog order among themselves. */
 function planRank(catalog: PlanCatalog, planId: string): number {
     const plans = catalog.plans ?? [];
     const idx = plans.findIndex((p) => p.id === planId);
     if (idx === -1) return Number.POSITIVE_INFINITY;
     const plan = plans[idx]!;
-    if (plan.marketed === false) return Number.POSITIVE_INFINITY - plans.length + idx;
+    if (plan.marketed === false) return plans.length + idx;
     return idx;
 }

@@ -88,7 +88,13 @@ export async function aChargedTenant({
         { listForSubscription: async () => told },
         { list: async () => withdrawals },
     );
-    for (const asked of ['recordDueCharges', 'chargesOfOpening', 'chargedPeriodAt']) {
+    for (const asked of [
+        'recordDueCharges',
+        'holdAccountOf',
+        'recordDueChargesOn',
+        'chargesOfOpening',
+        'chargedPeriodAt',
+    ]) {
         tenant.charges[asked] = (...given) => journal[asked](...given);
     }
     const rhythm = cycle === 'YEARLY' ? 'yearly' : 'monthly';

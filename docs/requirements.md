@@ -9139,6 +9139,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
     - limitsCheck renders the union of quota keys from limits, target plan and usage
@@ -10297,6 +10298,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
     - limitsCheck renders the union of quota keys from limits, target plan and usage
@@ -12797,6 +12799,7 @@ _Tested by:_
     - preview returns DOWNGRADE STANDARD→STARTER with users blocker when usage too high
     - preview blocks ENTERPRISE as a self-service target
     - the self-service refusal names the plan and says what to do about it
+    - from ${from} to ${to}, where LEGACY is no longer marketed: ${changeType}
     - preview NOOP when plan and cycle are identical
     - preview returns CYCLE_CHANGE on MONTHLY→YEARLY at the same plan
     - limitsCheck renders the union of quota keys from limits, target plan and usage
@@ -13748,7 +13751,10 @@ amount is named.
 
 A return confirmed on a page that showed another amount than the one due by then, or none where one
 is due, is refused with nothing written, and the refusal carries what is due now. That is checked
-again under the lock the return holds.
+again under the lock the return holds, and what was compared is charged under it too: the
+cancellation of the earlier invoice is either seen there or waits until the return is charged, and
+then takes back what was set off (`SC-PRIC-119`). Where the charge cannot be written, nothing of the
+return is.
 
 What the return moves at the same moment on the contract that ended — what a feature withdrawal took
 off the days it no longer reduces is owed again — is on that contract's own invoice. It is named
@@ -13767,6 +13773,18 @@ _Source:_ #339 (decided 2026-12-20)
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-cancellation-beside-a-run.integration.test.js`
+    - a cancellation and a return take turns, against PostgreSQL
+        - the return first: the cancellation waits, and takes back what the return set off
+        - the cancellation first: the return waits, and compares and charges what is due then
+- `packages/adapter-prisma/tests/integration/a-cancellation-beside-a-run.integration.test.js`
+    - a cancellation and a return take turns, against PostgreSQL
+        - the return first: the cancellation waits, and takes back what the return set off
+        - the cancellation first: the return waits, and compares and charges what is due then
+- `packages/nest/tests/a-cancellation-and-a-run-take-turns.test.js`
+    - a cancellation and a return take turns
+        - the return first: the cancellation waits, and takes back what the return set off
+        - the cancellation first: the return waits, and compares and charges what is due then
 - `packages/nest/tests/a-read-only-tenant-may-come-back.test.js`
     - the amount due the route reads from the body
         - is compared with what is due now, and a page that showed another is refused
@@ -13810,6 +13828,10 @@ _Tested by:_
         - a page that showed no amount where one is due is refused; one that says nothing is not
         - where the installation keeps no account, no amount is what applies
         - the old month cancelled while it waits for the lock: refused there, and undone
+        - the old month cancelled once the amount was checked: it waits until the return is charged
+        - the old month being cancelled first: the return waits, and is refused with what is due
+          then
+        - where its charge cannot be written the return is undone, and goes through when asked again
 - `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
     - an offer read by a tenant that ended inside a period charged
         - ${what}: due ${due}, as its first invoice asks

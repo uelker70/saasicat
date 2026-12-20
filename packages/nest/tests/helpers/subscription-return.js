@@ -461,6 +461,8 @@ export async function aTenantThatEnded({
     // No account: nothing was charged before, and nothing is quoted of it.
     const charges = {
         recordDueCharges: async (tenantId) => calls.charged.push(tenantId),
+        holdAccountOf: async () => {},
+        recordDueChargesOn: async () => {},
         chargesOfOpening: async () => null,
         chargedPeriodAt: async () => null,
     };

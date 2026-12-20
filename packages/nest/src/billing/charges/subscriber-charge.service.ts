@@ -219,6 +219,28 @@ export class SubscriberChargeService {
     }
 
     /**
+     * Holds the tenant's account on `tx` until it ends, in the turn a run and a
+     * cancellation take (`SC-PRIC-119`), for a change that reads what it will
+     * cost and charges it (`recordDueChargesOn`) with nothing moved in between.
+     * A tenant without a subscriber has no account to hold.
+     */
+    async holdAccountOf(tenantId: string, tx: TransactionContext): Promise<void> {
+        const subscriber = await this.subscribers.findByTenantId(tenantId, tx);
+        if (subscriber) await this.ledger.holdAccount(subscriber.id, tx);
+    }
+
+    /**
+     * Writes on `tx`, whose caller holds the account (`holdAccountOf`), what a
+     * run at `now` would charge of the records as `tx` reads them, the caller's
+     * own writes included. A contract that misses something is not written
+     * first, as `recordDueCharges` does: that is the next run's.
+     */
+    async recordDueChargesOn(tenantId: string, now: Date, tx: TransactionContext): Promise<void> {
+        const input = await this.inputAsItStands(tenantId, now, { tx });
+        if (input) await this.ledger.recordCharges(deriveDueCharges(input), tx);
+    }
+
+    /**
      * What ending the subscription — named as null — or the bookings named at
      * `at` would credit, worked out by the derivation that writes it and
      * written nowhere: the unused rest of what was charged, net of the

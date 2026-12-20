@@ -47,6 +47,22 @@ import {
     requestOf,
     routeOf,
 } from './helpers/subscription-return.js';
+import { assertWaits, followed } from './helpers/two-at-one-lock.js';
+
+/** Makes `ledger` give the account one turn at a time, held until the transaction that took it ends. */
+function takingTurns(ledger) {
+    let held = null;
+    ledger.holdAccount = async (_subscriberId, tx) => {
+        while (held !== null && held.tx !== tx) await held.over;
+        if (held) return;
+        const { promise, resolve } = Promise.withResolvers();
+        held = { tx, over: promise };
+        tx.release.push(() => {
+            held = null;
+            resolve();
+        });
+    };
+}
 
 /** The operator ends it on the morning of 1 October, and it is back an hour later. */
 const THE_SAME_MORNING = {
@@ -549,5 +565,64 @@ describe('a return confirmed at the amount its page showed', () => {
             [TENANT, false],
         ]);
         await nothingWritten(world);
+    });
+
+    /** Cancels October in full in a transaction that holds the account, once `first` is over. */
+    const cancelling = ({ tenant, ledger }, first = async () => {}) =>
+        tenant.transactions.run(async (tx) => {
+            await ledger.holdAccount('subscriber-t1', tx);
+            await first();
+            await cancelledInPart({ ledger }, 49);
+        });
+
+    test('the old month cancelled once the amount was checked: it waits until the return is charged', async (t) => {
+        const world = await ended(t, AFTER_MIDNIGHT);
+        takingTurns(world.ledger);
+        const { subscription } = world.tenant;
+        const startAgain = subscription.startAgain.bind(subscription);
+        let cancellation;
+        subscription.startAgain = async (...given) => {
+            cancellation = followed(cancelling(world));
+            await assertWaits(cancellation, 'the cancellation');
+            return startAgain(...given);
+        };
+
+        await confirm(world, 32.13, AFTER_MIDNIGHT);
+
+        assert.ifError((await cancellation.outcome).error);
+        assert.deepEqual(
+            world.ledger.rows.map((row) => row.amountNet),
+            [49, 32.13, -49],
+        );
+    });
+
+    test('the old month being cancelled first: the return waits, and is refused with what is due then', async (t) => {
+        const world = await ended(t, AFTER_MIDNIGHT);
+        takingTurns(world.ledger);
+        const goOn = Promise.withResolvers();
+        const cancellation = cancelling(world, () => goOn.promise);
+
+        const returning = followed(confirm(world, 32.13, AFTER_MIDNIGHT));
+        await assertWaits(returning, 'the return').finally(goOn.resolve);
+
+        await cancellation;
+        changed(59)((await returning.outcome).error);
+        await nothingWritten(world);
+    });
+
+    test('where its charge cannot be written the return is undone, and goes through when asked again', async (t) => {
+        const world = await ended(t, AFTER_MIDNIGHT);
+        const { recordCharges } = world.ledger;
+        world.ledger.recordCharges = async (charges, tx) => {
+            if (tx) throw new Error('connection reset');
+            return recordCharges(charges);
+        };
+
+        await assert.rejects(confirm(world, 32.13, AFTER_MIDNIGHT), /connection reset/);
+
+        await nothingWritten(world);
+        world.ledger.recordCharges = recordCharges;
+        await confirm(world, 32.13, AFTER_MIDNIGHT);
+        assert.equal(world.ledger.rows.at(-1).amountNet, 32.13);
     });
 });

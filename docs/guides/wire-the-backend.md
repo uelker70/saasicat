@@ -3121,7 +3121,9 @@ own, and shows nothing more than the price where the answer names no amount.
 Send the `dueNet` you showed as `expectedDueNet`. Where the first invoice would ask anything else by
 then — midnight passed, or the old period's invoice was cancelled —, the return is refused with
 `409 TENANT_RETURN_DUE_CHANGED`, nothing is written, and `preview` beside the code is what applies
-now: show it and let the tenant confirm again.
+now: show it and let the tenant confirm again. The return charges what it compared in its own
+transaction, holding the subscriber's row: a cancellation of the old period's invoice waits for it,
+and where the charge cannot be written the tenant has not come back, and may confirm again.
 
 **A lower plan or a shorter rhythm waits** for the period already charged to end, as a plan change
 to it would (`SC-PRIC-121`). Until then the same plan or a higher one, in the same rhythm or a longer

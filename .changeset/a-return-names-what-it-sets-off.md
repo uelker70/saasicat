@@ -23,7 +23,9 @@ which is the total of that invoice (`SC-PRIC-122`).
   19.00 without a word. Where the old plan is no longer sold, every plan is open,
   and the dialog names the amount that lapses before the tenant confirms.
 - Where the amount moved since the page showed it, at midnight for instance, the
-  return is refused and the dialog shows the new amount to confirm.
+  return is refused and the dialog shows the new amount to confirm. The amount
+  compared is charged in the same step, so an operator cancelling the old
+  invoice at that moment cannot come between the two.
 - A price reduction that counted for days after the return is charged again for
   those days on an invoice of its own. The dialog, the checkout offer and the
   preview of a plan change into a longer rhythm name that amount, and the plan
@@ -35,6 +37,9 @@ which is the total of that invoice (`SC-PRIC-122`).
   plan keeps the code (`SC-PRIC-123`).
 - A discount on a first invoice takes off at most what the rest set off leaves;
   before, the invoice could fall below nothing.
+- A change from one plan that is not marketed to another starts at once where the
+  other stands later in the catalogue. Before, it counted as a lower plan and
+  waited for the end of the term.
 - On a phone the tenant's dialogs take the whole window, so that everything a
   button agrees to stays in view beside it.
 

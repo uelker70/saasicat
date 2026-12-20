@@ -16,7 +16,9 @@ import {
     DrizzleTransactionRunner,
 } from '../../dist/index.js';
 import {
+    assertACancellationWaitsForAReturn,
     assertACancellationWaitsForTheRun,
+    assertAReturnWaitsForTheCancellation,
     assertARunWaitsForTheCancellation,
     assertWithoutTheTurnTheyPassEachOther,
 } from '../../../nest/tests/helpers/a-cancellation-beside-a-run.js';
@@ -33,12 +35,13 @@ const ports = () => ({
     invoices: new DrizzleSubscriptionInvoiceRepository(db),
 });
 
+// Every entry, contract and invoice refers to its subscriber.
+const emptied = () =>
+    pool.query('TRUNCATE subscribers, subscription_invoices, subscription_contracts CASCADE');
+
 // @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
 describe('a cancellation and a run of the account take turns, against PostgreSQL', () => {
-    // Every entry, contract and invoice refers to its subscriber.
-    beforeEach(() =>
-        pool.query('TRUNCATE subscribers, subscription_invoices, subscription_contracts CASCADE'),
-    );
+    beforeEach(emptied);
 
     test('the end’s run first: the cancellation waits, and takes back what it credited', () =>
         assertACancellationWaitsForTheRun(ports()));
@@ -48,4 +51,15 @@ describe('a cancellation and a run of the account take turns, against PostgreSQL
 
     test('without the turn the two pass each other, and the credit stays', () =>
         assertWithoutTheTurnTheyPassEachOther(ports()));
+});
+
+// @requirement SC-PRIC-120 — A tenant coming back reads what its first invoice asks, to the cent
+describe('a cancellation and a return take turns, against PostgreSQL', () => {
+    beforeEach(emptied);
+
+    test('the return first: the cancellation waits, and takes back what the return set off', () =>
+        assertACancellationWaitsForAReturn(ports()));
+
+    test('the cancellation first: the return waits, and compares and charges what is due then', () =>
+        assertAReturnWaitsForTheCancellation(ports()));
 });

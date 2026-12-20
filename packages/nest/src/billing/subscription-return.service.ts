@@ -42,10 +42,10 @@
 // contract found only after that check came to run meanwhile, and looking
 // again helps (`SUBSCRIPTION_CONTRACT_CHANGED`).
 //
-// The subscription, its contract and the lift of the end and its reason are
-// one transaction: where any of them fails, none of them is written. What can
-// refuse the plan is asked first, as a plan change to it is refused — a
-// rhythm it is not sold in, usage today it would not hold
+// The subscription, its contract, the lift of the end and its reason and the
+// charge of the first period are one transaction: where any of them fails, none
+// of them is written. What can refuse the plan is asked first, as a plan change
+// to it is refused — a rhythm it is not sold in, usage today it would not hold
 // (`PlanChangePreviewService.blockersOfStartingAgain`); what can refuse the
 // contract — the subscriber, the tax — while it is composed. Both before the
 // transaction.
@@ -667,7 +667,9 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
                 if (locked.refusal) throw refused(locked.refusal, locked);
                 assertStillTold(choice.expectedDeletesOn, locked);
                 // An invoice may have been cancelled since: what is left of the
-                // period it charged moves with it.
+                // period it charged moves with it. From here on one waits until
+                // the return is charged at what is compared below.
+                await this.charges?.holdAccountOf(tenantId, tx);
                 const waitsNow = await this.chargedPeriodRefusalOf(tenantId, returned, now, tx);
                 if (waitsNow) throw refusedBesideAChargedPeriod(waitsNow);
                 if (!(await stillDue(tx))) throw new DueChangedUnderTheLock();
@@ -695,6 +697,7 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
                 }
                 if (contract && this.contracts) await this.contracts.create(contract, tx);
                 await this.liftEnd(holds, returnable, now, actorTagOf(actor), tx);
+                await this.charges?.recordDueChargesOn(tenantId, now, tx);
                 return started.endedSpecialTerms;
             })
             .catch(async (error: unknown) => {
@@ -702,6 +705,8 @@ export class SubscriptionReturnService implements SubscriptionReturnSource, OnMo
                 throw await this.dueChanged(tenantId, choice, now);
             });
         this.entitlements.invalidateTenant(tenantId);
+        // The first invoice is charged; what a contract misses is written by a
+        // run alone, and is charged there.
         await recordChargesAfter(this.charges, tenantId, 'a return', this.logger);
         await this.audited(actor, tenantId, {
             plan: returned.plan,

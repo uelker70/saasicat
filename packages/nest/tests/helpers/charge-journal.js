@@ -53,6 +53,10 @@ export class ChargesWrittenAtTheirRun extends SubscriberChargeService {
     recordDueCharges(tenantId, now = new Date()) {
         return writingAt.run(now, () => super.recordDueCharges(tenantId, now));
     }
+
+    recordDueChargesOn(tenantId, now, tx) {
+        return writingAt.run(now, () => super.recordDueChargesOn(tenantId, now, tx));
+    }
 }
 
 /** The add-on the account books: 10 a month. */
@@ -316,6 +320,31 @@ export function anAccount({
             reductions,
             transactions,
         );
+    const contractData = ({
+        effectiveFrom = utc('2026-01-01'),
+        lineItems,
+        offer = null,
+        until = null,
+    }) => ({
+        tenantId: 't1',
+        parties,
+        effectiveFrom,
+        effectiveUntil: until,
+        cancellationNoticeDays: 14,
+        termsVersion: null,
+        agreedAt: effectiveFrom,
+        originalOfferId: offer,
+        priceSnapshot: {
+            currency: 'EUR',
+            billingCycle: 'monthly',
+            subtotalNet: 0,
+            discountNet: 0,
+            totalNet: 0,
+            vatRate: 19,
+            totalGross: 0,
+        },
+        lineItems,
+    });
     const service = serviceOver(ledger);
     const reader = new SubscriberAccountService(ledger, contracts, subscribers);
     return {
@@ -334,39 +363,17 @@ export function anAccount({
          * naming a version binds the subscription to it, as the change that
          * froze it did; `binds: false` writes one the binding has left.
          */
-        async contract({
-            effectiveFrom = utc('2026-01-01'),
-            lineItems,
-            offer = null,
-            until = null,
-            binds = true,
-        }) {
-            const plan = lineItems.find((item) => item.kind === 'plan' && item.sourceVersionId);
+        async contract({ binds = true, ...given }) {
+            const plan = given.lineItems.find(
+                (item) => item.kind === 'plan' && item.sourceVersionId,
+            );
             if (binds && plan) {
                 subscription.planVersion = { id: plan.sourceVersionId, planId: plan.sourceKey };
             }
-            const created = await contracts.create({
-                tenantId: 't1',
-                parties,
-                effectiveFrom,
-                effectiveUntil: until,
-                cancellationNoticeDays: 14,
-                termsVersion: null,
-                agreedAt: effectiveFrom,
-                originalOfferId: offer,
-                priceSnapshot: {
-                    currency: 'EUR',
-                    billingCycle: 'monthly',
-                    subtotalNet: 0,
-                    discountNet: 0,
-                    totalNet: 0,
-                    vatRate: 19,
-                    totalGross: 0,
-                },
-                lineItems,
-            });
-            return created;
+            return contracts.create(contractData(given));
         },
+        /** That contract as it would be written, for a test that writes it itself. */
+        contractData,
         /** Deletes the tenant, its subscription with it; the subscriber's record stays. */
         deleteTenant() {
             deleted = true;
