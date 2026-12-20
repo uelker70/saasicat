@@ -661,9 +661,19 @@ export interface SubscriptionContractRepository {
     ): Promise<SubscriptionContractRecord | null>;
     /**
      * Ends the contract at `data.effectiveUntil`, earlier or later than it
-     * ended before. With `tx`, written on that transaction and undone with it:
-     * the platform ends a contract on the transaction that holds the lock on
-     * its subscription, where it reads the end the subscription has.
+     * ended before, where it is `active` or `scheduled`. One that is over —
+     * `terminated`, or `superseded` by a successor — keeps the end it has, and
+     * the call is refused with `subscriptionContractClosed`: writing an end
+     * into it would leave its successor running without one.
+     *
+     * The condition belongs to the write, as `supersede`'s does: a successor
+     * may take the contract's place after the caller read it, and an
+     * implementation that looks first and then writes by the id alone ends the
+     * contract that was replaced.
+     *
+     * With `tx`, written on that transaction and undone with it: the platform
+     * ends a contract on the transaction that holds the lock on its
+     * subscription, where it reads the end the subscription has.
      */
     terminate(
         contractId: string,

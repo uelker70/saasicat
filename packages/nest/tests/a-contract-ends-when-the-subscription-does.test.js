@@ -57,6 +57,9 @@ function contractStore() {
             if (row.effectiveUntil !== null && row.effectiveUntil <= asOf) return null;
             return row;
         },
+        async toEndAt(tenantId, endsAt, tx) {
+            return this.findActiveByTenantId(tenantId, endsAt, tx);
+        },
         async terminateAsRead(contract, data, tx) {
             onTransactions.push(['terminate', tx]);
             assert.equal(contract.id, row.id);

@@ -182,7 +182,9 @@ function tenantNameOf({ tenant, tenantId }: ContractTimeline): string {
 
 function periodOf(contract: AdminSubscriberContract): string {
     const m = msg.value.contracts;
-    if (contract.neverInForce) return m.neverInForce;
+    if (contract.neverInForce) {
+        return contract.status === 'superseded' ? m.neverInForce : m.neverInForceEnded;
+    }
     const from = props.formatDate(contract.firstDay);
     if (contract.lastDay === null) return formatMessage(m.running, { from });
     return formatMessage(m.period, { from, until: props.formatDate(contract.lastDay) });

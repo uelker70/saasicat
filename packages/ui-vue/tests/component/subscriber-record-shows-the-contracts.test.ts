@@ -457,6 +457,31 @@ describe("the subscriber's record shows its contracts", () => {
         expect(entry).not.toContain('In force on');
     });
 
+    // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+    test('a contract ended as it began, its subscription over before it, says why it was never in force', async () => {
+        const { wrapper } = await mountPage({
+            contracts: {
+                contracts: [
+                    contract('c-9', 'not-due', {
+                        status: 'terminated',
+                        firstDay: '2026-04-01',
+                        neverInForce: true,
+                        change: { ...UNCHANGED, plan: 'upgraded' },
+                    }),
+                ],
+            },
+        });
+
+        await sectionTitled(wrapper, 'Contracts')
+            ?.find('input[type="date"]')
+            .setValue('2026-04-01');
+        await settle();
+
+        const [entry] = timelinesOf(wrapper)[0].entries;
+        expect(entry).toContain('Never in force — its subscription ended before it began');
+        expect(entry).not.toContain('In force on');
+    });
+
     // @requirement SC-ADM-046 — The contract register reads where each contract stands on a day of the installation
     test('opens the contract its address names, and brings it into view', async () => {
         scrolled.length = 0;

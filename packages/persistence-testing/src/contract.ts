@@ -5578,6 +5578,80 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(unchanged?.effectiveUntil, null, 'still running');
         });
 
+        // @requirement SC-CANC-041
+        test('an end is written into a contract that runs, earlier or later, and into none that is over', async (t) => {
+            // A successor may take a contract's place after the caller that
+            // ends it read it. An end written by the id alone would land in the
+            // contract that was replaced and leave the successor without one.
+            const contracts = harness.adapter.subscriptionContractRepository;
+            const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
+            if (!contracts || !createSubscriber) {
+                missing(t, 'subscriptionContracts');
+                return;
+            }
+            const { subscriberId } = await createSubscriber({ legalName: 'Kündigung GmbH' });
+            const parties = partiesWith(subscriberId, 'Kündigung GmbH');
+            const written = (offerId: string) =>
+                contracts.create(contractFromOffer(offerId, parties));
+            const endedAt = (
+                contract: SubscriptionContractRecord,
+                day: string,
+                status: 'terminated' | null = null,
+            ) =>
+                contracts.terminate(contract.id, {
+                    tenantId: contract.tenantId,
+                    effectiveUntil: new Date(day),
+                    status,
+                });
+            const ends = async (contract: SubscriptionContractRecord) => {
+                const read = await contracts.findById(contract.id);
+                return [read?.status, read?.effectiveUntil?.toISOString() ?? null];
+            };
+
+            const running = await written('offer-end-moved');
+            for (const day of [
+                '2026-09-30T00:00:00.000Z',
+                '2026-12-31T00:00:00.000Z',
+                '2026-06-30T00:00:00.000Z',
+            ]) {
+                assert.equal((await endedAt(running, day)).effectiveUntil?.toISOString(), day);
+            }
+            const scheduled = await contracts.create({
+                ...contractFromOffer('offer-end-scheduled', parties),
+                status: 'scheduled',
+            });
+            assert.equal(
+                (await endedAt(scheduled, '2026-09-30T00:00:00.000Z')).status,
+                'scheduled',
+                'one that is scheduled is ended by its date too',
+            );
+
+            const replaced = await written('offer-end-replaced');
+            await contracts.supersede(replaced.id, {
+                tenantId: replaced.tenantId,
+                at: new Date('2026-03-01T00:00:00.000Z'),
+                readEffectiveUntil: null,
+            });
+            const over = await written('offer-end-over');
+            await endedAt(over, '2026-03-01T00:00:00.000Z', 'terminated');
+            for (const [closed, status] of [
+                [replaced, 'superseded'],
+                [over, 'terminated'],
+            ] as const) {
+                for (const again of [null, 'terminated'] as const) {
+                    await assert.rejects(
+                        endedAt(closed, '2026-12-31T00:00:00.000Z', again),
+                        refusedAs(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED, {
+                            contractId: closed.id,
+                            status,
+                        }),
+                        `an end was written into a contract that is ${status}`,
+                    );
+                }
+                assert.deepEqual(await ends(closed), [status, '2026-03-01T00:00:00.000Z']);
+            }
+        });
+
         test('a contract is superseded only while it is as the caller read it', async (t) => {
             // A plan change and an operator's refresh both read the contract in
             // force and write a successor. The condition on the write is what

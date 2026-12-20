@@ -172,6 +172,46 @@ describe('SubscriptionContractService', () => {
             assert.equal(ended.effectiveUntil.getTime(), endsAt.getTime());
         });
 
+        // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+        test('answers a contract replaced since it was read as closed, and leaves its end', async () => {
+            const contract = await aContractOfTenantOne();
+            const replacedAt = new Date(EFFECTIVE_FROM.getTime() + 24 * 60 * 60 * 1000);
+            const terminate = repo.terminate.bind(repo);
+            // A successor takes its place between the service's read and its write.
+            repo.terminate = async (...args) => {
+                await repo.supersede(contract.id, {
+                    tenantId: 'tenant-1',
+                    at: replacedAt,
+                    readEffectiveUntil: null,
+                });
+                return terminate(...args);
+            };
+
+            await assert.rejects(
+                service.terminate(contract.id, {
+                    tenantId: 'tenant-1',
+                    effectiveUntil: endsAt,
+                    status: 'terminated',
+                }),
+                (error) => {
+                    assert.equal(error.getStatus(), 409);
+                    assert.deepEqual(
+                        [error.getResponse().code, error.getResponse().params],
+                        [
+                            CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED,
+                            { contractId: contract.id, status: 'superseded' },
+                        ],
+                    );
+                    return true;
+                },
+            );
+            const unchanged = await repo.findById(contract.id);
+            assert.deepEqual(
+                [unchanged.status, unchanged.effectiveUntil.getTime()],
+                ['superseded', replacedAt.getTime()],
+            );
+        });
+
         test("answers another tenant's contract as one that does not exist, and leaves it", async () => {
             const contract = await aContractOfTenantOne();
 
@@ -214,6 +254,95 @@ describe('SubscriptionContractService', () => {
                     return true;
                 },
             );
+        });
+
+        // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+        test('refuses a caller an end at the start, which names no moment the contract ran to', async () => {
+            const contract = await aContractOfTenantOne();
+
+            await assert.rejects(
+                service.terminate(contract.id, {
+                    tenantId: 'tenant-1',
+                    effectiveUntil: contract.effectiveFrom,
+                    status: 'terminated',
+                }),
+                (error) => {
+                    assert.equal(error.getStatus(), 422);
+                    assert.equal(
+                        error.getResponse().code,
+                        CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_TERMINATION_BEFORE_START,
+                    );
+                    return true;
+                },
+            );
+            assert.equal((await repo.findById(contract.id)).status, 'active');
+        });
+
+        // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+        describe('as it begins, for a successor its subscription ended before', () => {
+            test('ends it at its start, terminated: in force on no day', async () => {
+                const contract = await aContractOfTenantOne();
+
+                const ended = await service.endAsItBegins(contract, 'tenant-1');
+
+                assert.deepEqual(
+                    [ended.status, ended.effectiveUntil.getTime()],
+                    ['terminated', contract.effectiveFrom.getTime()],
+                );
+            });
+
+            test("answers another tenant's contract as one that does not exist, and asks the store nothing", async () => {
+                const contract = await aContractOfTenantOne();
+                const asked = [];
+                const terminate = repo.terminate.bind(repo);
+                repo.terminate = async (...args) => {
+                    asked.push(args[0]);
+                    return terminate(...args);
+                };
+
+                await assert.rejects(service.endAsItBegins(contract, 'tenant-2'), (error) => {
+                    assert.equal(error.getStatus(), 404);
+                    return true;
+                });
+                assert.deepEqual(asked, [], 'the end of another tenant reached the store');
+                assert.equal((await repo.findById(contract.id)).effectiveUntil, null);
+            });
+
+            test('refuses one already read as closed, as an end of it is', async () => {
+                const contract = await aContractOfTenantOne();
+                const replacedAt = new Date(EFFECTIVE_FROM.getTime() + 24 * 60 * 60 * 1000);
+                const replaced = await repo.supersede(contract.id, {
+                    tenantId: 'tenant-1',
+                    at: replacedAt,
+                    readEffectiveUntil: null,
+                });
+
+                await assert.rejects(service.endAsItBegins(replaced, 'tenant-1'), (error) => {
+                    assert.equal(error.getStatus(), 409);
+                    assert.equal(
+                        error.getResponse().code,
+                        CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED,
+                    );
+                    return true;
+                });
+            });
+
+            test('answers one replaced since it was read with null, and leaves its end', async () => {
+                const contract = await aContractOfTenantOne();
+                const replacedAt = new Date(EFFECTIVE_FROM.getTime() + 24 * 60 * 60 * 1000);
+                await repo.supersede(contract.id, {
+                    tenantId: 'tenant-1',
+                    at: replacedAt,
+                    readEffectiveUntil: null,
+                });
+
+                assert.equal(await service.endAsItBegins(contract, 'tenant-1'), null);
+                const unchanged = await repo.findById(contract.id);
+                assert.deepEqual(
+                    [unchanged.status, unchanged.effectiveUntil.getTime()],
+                    ['superseded', replacedAt.getTime()],
+                );
+            });
         });
     });
 

@@ -11,6 +11,7 @@ import type {
     SubscriptionNoticeRepository,
     SubscriptionUsagePort,
     TenantSubscriptionWritePort,
+    TransactionContext,
 } from '@saasicat/core';
 import { assertBillingCycle } from '@saasicat/core';
 
@@ -253,34 +254,67 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
      * ends no contract. It never moves a contract's end later: one that
      * already ends on or before the end read is not in force then, and is
      * left as it is.
+     *
+     * A successor written without the lock — an operator's refresh, the
+     * reductions of a withdrawn feature — may take the contract's place after
+     * it was read here. The contract replaced then keeps the end it has, and
+     * what runs is read again and ended in its stead: ended by its date, the
+     * subscription would leave the successor running for good, its tenant
+     * refused a new subscription until an operator ends that contract, and
+     * never deleted. A successor that begins after the end — one written a
+     * moment after an end at once — ends as it begins, in force on no day; the
+     * contract it replaced keeps the end the successor gave it. Where each
+     * contract read is replaced in turn, that is refused rather than passed
+     * over.
      */
     async endOnCancellation(tenantId: string): Promise<void> {
         await this.lock.writeAsItStands(tenantId, async (subscription, tx) => {
             const endsAt = subscription && cancellationLandsAt(subscription);
             if (!endsAt) return;
-            // The contract ends when the subscription does, and nothing
-            // replaces it. `findActiveByTenantId` is asked as of the end rather
-            // than now, so a cancellation recorded ahead of time ends the
-            // contract that is running at that moment rather than whichever one
-            // is running when the write happens; one already ended there is
-            // not found, and stays as it is.
-            const active = await this.contracts.findActiveByTenantId(tenantId, endsAt, tx);
-            if (!active) return;
-            await this.contracts.terminateAsRead(
-                active,
-                {
-                    tenantId,
-                    effectiveUntil: endsAt,
-                    // Only when it is already over. An ordinary cancellation
-                    // lands at the term end, months out, and the customer is
-                    // under this contract until then — the invoice side has to
-                    // keep finding it, and the window in `findActiveByTenantId`
-                    // is what stops it afterwards.
-                    status: endsAt <= new Date() ? 'terminated' : null,
-                },
-                tx,
-            );
+            for (let attempt = 0; attempt < SUCCESSOR_ATTEMPTS; attempt++) {
+                // The contract ends when the subscription does, and nothing
+                // replaces it. It is asked for as of the end rather than now,
+                // so a cancellation recorded ahead of time ends the contract
+                // that is running at that moment rather than whichever one is
+                // running when the write happens; one already ended there is
+                // not found, and stays as it is.
+                const running = await this.contracts.toEndAt(tenantId, endsAt, tx);
+                if (!running) return;
+                const ended = await this.endWith(running, tenantId, endsAt, tx);
+                if (ended) return;
+            }
+            throw contractChanged(tenantId);
         });
+    }
+
+    /**
+     * Ends `contract` where its subscription ends at `endsAt`; `null` where it
+     * is over meanwhile. One that begins after the end was never in force, and
+     * ends as it begins.
+     */
+    private endWith(
+        contract: SubscriptionContractRecord,
+        tenantId: string,
+        endsAt: Date,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord | null> {
+        if (endsAt <= contract.effectiveFrom) {
+            return this.contracts.endAsItBegins(contract, tenantId, tx);
+        }
+        return this.contracts.terminateAsRead(
+            contract,
+            {
+                tenantId,
+                effectiveUntil: endsAt,
+                // Only when it is already over. An ordinary cancellation lands
+                // at the term end, months out, and the customer is under this
+                // contract until then — the invoice side has to keep finding
+                // it, and the window in `findActiveByTenantId` is what stops it
+                // afterwards.
+                status: endsAt <= new Date() ? 'terminated' : null,
+            },
+            tx,
+        );
     }
 
     async freezeOnPlanChange(
@@ -303,7 +337,7 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
                 newPlan,
                 billingCycle,
                 effectiveFrom,
-                endsAt,
+                await this.endToWriteOver(previous, tenantId, endsAt),
                 terms,
             );
             const written = await this.contracts.writeSuccessor(previous, data, effectiveFrom, {
@@ -316,6 +350,25 @@ export class SubscriptionContractFreezeService implements ContractFreezePort {
             }
         }
         throw contractChanged(tenantId);
+    }
+
+    /**
+     * Where the successor of `previous` ends, for a caller that read the
+     * subscription ending at `endsAt`. A contract in force that ends before
+     * that says the caller read it too early: the subscription was cancelled
+     * after, and its contract ended with it. The successor then ends where the
+     * subscription does now, or the cancellation would leave it running; an
+     * end lifted since leaves the caller's.
+     */
+    private async endToWriteOver(
+        previous: SubscriptionContractRecord | null,
+        tenantId: string,
+        endsAt: Date | null,
+    ): Promise<Date | null> {
+        const capped = previous?.effectiveUntil ?? null;
+        if (capped === null || (endsAt !== null && endsAt <= capped)) return endsAt;
+        const subscription = await this.subscriptions?.findForTenant(tenantId);
+        return (subscription && cancellationLandsAt(subscription)) ?? endsAt;
     }
 
     /**

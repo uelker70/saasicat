@@ -116,6 +116,82 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+
+🟢 A tenant cancels for 31 October while the operator carries a renamed feature into its contract,
+which writes a successor of it. Written into the contract just replaced, the end would leave the
+successor running for good: the tenant could not come back after 31 October until an operator ended
+that contract by hand, and would never be deleted. So an end is written only into a contract that
+runs. One that was replaced keeps the end its successor gave it, and the successor is ended where
+the subscription ends. A successor that begins after the subscription had already ended ends as it
+begins: it was never in force, and the register and the record say so. A change of plan or of an
+add-on that read the subscription before it was cancelled, and writes its contract after, writes the
+end the subscription has by then. Where the contract is replaced again at each attempt, the end is
+refused and logged rather than taken for written. Where it stops: without a transaction runner an
+end can fall between the two writes of a successor, and then finds neither contract; a first
+contract written for a subscription ended at once in between carries the end its caller read; and a
+contract replaced by a successor that began after the end keeps the successor's start as its end, a
+moment after the subscription's.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/an-end-lands-on-the-contract-that-runs.integration.test.js`
+    - a contract ended while a successor takes its place, against PostgreSQL
+        - ${way} between the read and the end ${when}: the successor is ended
+        - ${way}, its transaction open when the contract is ended ${when}: the end waits, and the
+          successor is ended
+        - ${way} over a contract ended ${when} since it was read: no successor outlives the end
+        - ${way} ${moment} an end at once, before its contract is read: the successor ends as it
+          begins
+        - a successor at every attempt refuses the end, and the contracts replaced keep theirs
+- `packages/adapter-prisma/tests/integration/an-end-lands-on-the-contract-that-runs.integration.test.js`
+    - a contract ended while a successor takes its place, against PostgreSQL
+        - ${way} between the read and the end ${when}: the successor is ended
+        - ${way}, its transaction open when the contract is ended ${when}: the end waits, and the
+          successor is ended
+        - ${way} over a contract ended ${when} since it was read: no successor outlives the end
+        - ${way} ${moment} an end at once, before its contract is read: the successor ends as it
+          begins
+        - a successor at every attempt refuses the end, and the contracts replaced keep theirs
+- `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
+    - a plan change beside another writer
+        - a change that read the subscription before its cancellation writes a contract that ends
+          with it
+        - and one that read a later end writes the end the subscription has
+- `packages/nest/tests/an-end-lands-on-the-contract-that-runs.test.js`
+    - a contract ended while a successor takes its place
+        - ${way} between the read and the end ${when}: the successor is ended
+        - ${way} without a transaction runner, between the read and the end ${when}: the successor
+          is ended
+        - ${way} over a contract ended ${when} since it was read: no successor outlives the end
+        - ${way} ${moment} an end at once, before its contract is read: the successor ends as it
+          begins
+        - a contract that begins after the end, and replaced none, is left as it is
+        - a successor at every attempt refuses the end, and the contracts replaced keep theirs
+- `packages/nest/tests/subscription-contract-service.test.js`
+    - SubscriptionContractService
+        - terminate › answers a contract replaced since it was read as closed, and leaves its end
+        - terminate › refuses a caller an end at the start, which names no moment the contract ran
+          to
+        - terminate › as it begins, for a successor its subscription ended before › ends it at its
+          start, terminated: in force on no day
+        - terminate › as it begins, for a successor its subscription ended before › answers another
+          tenant's contract as one that does not exist, and asks the store nothing
+        - terminate › as it begins, for a successor its subscription ended before › refuses one
+          already read as closed, as an end of it is
+        - terminate › as it begins, for a successor its subscription ended before › answers one
+          replaced since it was read with null, and leaves its end
+- `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
+    - the subscriber's record shows its contracts
+        - a contract ended as it began, its subscription over before it, says why it was never in
+          force
+
+<!-- END proof -->
+
 ### SC-CANC-003 — A tenant cannot end a subscription on the spot
 
 🟢 The tenant-facing route offers no immediate termination. Ending a contract on the spot is an

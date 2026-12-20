@@ -7747,6 +7747,46 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
   the end of its trial and of its commitment, read locked or not".
 - **Requirement identifiers** you wrote down: `SC-CANC-040` is new.
 
+### An end is written into the contract that runs
+
+A tenant cancelled for 31 October while you carried a renamed feature into its contract
+(`contracts refresh`), or while a withdrawn feature reduced one of its lines. Both write a successor
+of the contract in force. Where it landed between the cancellation's read of the contract and its
+write, the end went into the contract just replaced: the successor ran on without one, and after
+31 October the tenant could not subscribe again (`409 TENANT_RETURN_CONTRACT_STILL_RUNNING`) nor be
+deleted until you ended that contract by hand. No charge was wrong, since the account ends with the
+subscription. Now an end is written only into a contract that runs, and the successor is the one
+ended (`SC-CANC-041`).
+
+| before                                                                                          | after                                                                                                                       |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `SubscriptionContractRepository.terminate` on a contract that is `superseded` or `terminated`   | refused in the write with `subscriptionContractClosed`, code `SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`, the contract as it was |
+| `SubscriptionContractService.terminate` on a contract replaced since the service read it        | `409 SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`, as for one that was closed before                                               |
+| `SubscriptionContractService.terminateAsRead(contract, data, tx?)`                              | `null`, nothing written, where the contract was closed since it was read                                                    |
+| `SubscriptionContractService`                                                                   | `+ toEndAt(tenantId, endsAt, tx?)`: the contract that has to end with a subscription                                        |
+| a successor that begins after its subscription had ended                                        | `+ endAsItBegins(contract, tenantId, tx?)`: ended at its start, `terminated`, never in force                                |
+| `ContractFreezePort.freezeOnPlanChange` with an end later than the one of the contract in force | the successor ends where the subscription does when it is written                                                           |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `SubscriptionContractRepository` yourself**, put the status into the
+   condition of `terminate`'s write: only an `active` or `scheduled` contract is ended. Where nothing
+   was written, throw `subscriptionContractClosed(contractId, status)` from `@saasicat/core` if the
+   tenant has the contract, and `subscriptionContractGone(contractId)` if it does not. A store that
+   looks first and then writes by the id keeps the fault. The compiler does not name it; the
+   persistence contract does.
+2. **Where you call `terminateAsRead` yourself**, read again which contract runs when it answers
+   `null`.
+
+- **What does not change**: an end of a contract that runs moves earlier or later with `terminate`,
+  as before.
+- **A contract left running by an earlier version** stays as it is: end it with
+  `SubscriptionContractService.terminate`, effective when the subscription ended. The refused return
+  names it.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 in "an end is written into
+  a contract that runs, earlier or later, and into none that is over".
+- **Requirement identifiers** you wrote down: `SC-CANC-041` is new.
+
 ### A retirement leaves out who has no contract
 
 An active subscription without a contract — older than the installation's contracts, or one whose

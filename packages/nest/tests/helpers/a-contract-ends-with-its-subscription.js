@@ -56,7 +56,7 @@ export const A_RUNNING_SUBSCRIPTION = {
  * A contract ended on a day already past is ended with its status, and one
  * ended ahead keeps it until that day.
  */
-function momentsFromNow() {
+export function momentsFromNow() {
     const now = Date.now();
     return {
         declaredAt: new Date(now - DAY_MS),
@@ -226,7 +226,7 @@ export async function aContractInForce({ ports, subscribers }, from, overrides =
 }
 
 /** The tenant's cancellation for `landsAt`, declared at `declaredAt`, as the cancellation writes it. */
-async function cancelled({ writes }, { declaredAt, landsAt }) {
+export async function cancelled({ writes }, { declaredAt, landsAt }) {
     const written = await writes.cancelSubscription(TENANT, {
         canceledAt: declaredAt,
         effectiveAt: landsAt,

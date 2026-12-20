@@ -21,7 +21,7 @@ import {
 } from '../dist/testing/index.js';
 import { anAccount, line, utc } from './helpers/charge-journal.js';
 import { partiesNamed } from './helpers/contract-parties.js';
-import { boundPlanVersion } from './helpers/subscription-fixtures.js';
+import { boundPlanVersion, usageRecord } from './helpers/subscription-fixtures.js';
 import { TransactionsHeldToTheirConnection } from './helpers/transactions-held-to-their-connection.js';
 
 const SIGNED = new Date('2026-06-01T00:00:00.000Z');
@@ -437,8 +437,11 @@ describe('a plan change beside another writer', () => {
         features: [],
     };
 
-    /** The freeze over `t`, reading what is bound and booked from `source` where it says. */
-    function freezeOver(t, source = {}) {
+    /**
+     * The freeze over `t`, reading what is bound and booked from `source`
+     * where it says, and the subscription from `subscriptions` where given.
+     */
+    function freezeOver(t, source = {}, subscriptions = null) {
         return new SubscriptionContractFreezeService(
             givenPlanCatalogSource({
                 schemaVersion: 1,
@@ -460,6 +463,8 @@ describe('a plan change beside another writer', () => {
                 loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
                 ...source,
             },
+            null,
+            subscriptions,
         );
     }
 
@@ -546,6 +551,57 @@ describe('a plan change beside another writer', () => {
             [['plan', 'STANDARD']],
             'DMS, ended meanwhile, is not written back into the contract',
         );
+    });
+
+    /** The day the cancellation of the cases below lands. */
+    const CANCELLED_FOR = new Date('2027-01-31T23:00:00.000Z');
+
+    /**
+     * Freezes the contract of a change that read the subscription ending at
+     * `asRead`, over the contract a cancellation ended on `CANCELLED_FOR`,
+     * where the subscription ends at `asItStands` when it is asked: where the
+     * contract written ends.
+     */
+    async function endWrittenOver(asRead, asItStands) {
+        const t = contractsWith();
+        const previous = await inForce(t);
+        await t.repo.terminate(previous.id, {
+            tenantId: previous.tenantId,
+            effectiveUntil: CANCELLED_FOR,
+            status: null,
+        });
+        const freeze = freezeOver(
+            t,
+            {},
+            { findForTenant: async () => usageRecord({ canceledEffectiveAt: asItStands }) },
+        );
+
+        await freeze.freezeOnPlanChange('t1', 'STANDARD', 'MONTHLY', A_MOMENT_AFTER, asRead);
+
+        const written = await t.repo.findActiveByTenantId('t1', A_MOMENT_AFTER);
+        assert.notEqual(written.id, previous.id);
+        return written.effectiveUntil?.toISOString() ?? null;
+    }
+
+    // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+    test('a change that read the subscription before its cancellation writes a contract that ends with it', async () => {
+        assert.equal(
+            await endWrittenOver(null, CANCELLED_FOR),
+            CANCELLED_FOR.toISOString(),
+            'the contract runs on although the subscription ends',
+        );
+    });
+
+    // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+    test('and one that read a later end writes the end the subscription has', async () => {
+        assert.equal(
+            await endWrittenOver(new Date('2027-06-30T22:00:00.000Z'), CANCELLED_FOR),
+            CANCELLED_FOR.toISOString(),
+        );
+    });
+
+    test('a contract capped for a subscription that runs on again is replaced by one without an end', async () => {
+        assert.equal(await endWrittenOver(null, null), null);
     });
 
     test('and refused where the subscription is bound to another plan by then, the other writer’s contract left in force', async () => {

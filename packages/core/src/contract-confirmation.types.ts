@@ -204,8 +204,10 @@ export interface AdminSubscriberContract {
     /** The last day it is in force there; `null` while it runs open-ended, and for one never in force. */
     lastDay: CalendarDay | null;
     /**
-     * Superseded before it began, as a scheduled change is when another change
-     * replaces it first: in force on no day.
+     * Ended no later than it began, in force on no day: superseded before it
+     * began, as a scheduled change is when another change replaces it first, or
+     * ended as it began, `terminated`, as a successor written after its
+     * subscription had ended is.
      */
     neverInForce: boolean;
     billingCycle: 'monthly' | 'yearly';

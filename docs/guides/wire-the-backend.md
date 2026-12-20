@@ -3062,13 +3062,17 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   is concluded while it confirms, `409 SUBSCRIPTION_CONTRACT_CHANGED`: looking again is enough.
 - **Where the old contract still runs**, the tenant cannot come back (`SC-CANC-036`):
   `409 TENANT_RETURN_CONTRACT_STILL_RUNNING`. It happens where the subscription ended and the
-  contract it was sold under was given no end, or one after the subscription's. The tenant cannot
-  change that, so it is told before it confirms: `mayReturn` is `false` with the `returnRefusal`
-  `contract-still-running`, the banner and the plan card say in place of "Subscribe again" that a
-  contract still runs and its provider can end it, and the preview answers the same `refusal`. For
-  you, the refusal's `message` names the contract, as `params.contractId` does. End it with
-  `SubscriptionContractService.terminate`, effective when the subscription ended; the tenant can
-  come back from then on.
+  contract it was sold under was given no end, or one after the subscription's. The platform writes
+  an end only into the contract that runs, and ends a successor written beside it (`SC-CANC-041`):
+  such a contract comes from a path of your application's own, from an earlier version, or from a
+  store of your own whose `terminate` does not carry its condition in the write (the
+  [upgrade guide](upgrade-to-1.0.md#an-end-is-written-into-the-contract-that-runs) says how). The
+  tenant cannot change that, so it is told before it confirms: `mayReturn` is `false` with the
+  `returnRefusal` `contract-still-running`, the banner and the plan card say in place of "Subscribe
+  again" that a contract still runs and its provider can end it, and the preview answers the same
+  `refusal`. For you, the refusal's `message` names the contract, as `params.contractId` does. End
+  it with `SubscriptionContractService.terminate`, effective when the subscription ended; the tenant
+  can come back from then on.
 - **A checkout offer** concluded for such a tenant through `CheckoutOfferService.conclude` takes it
   back by itself, in the conclusion's transaction, and is refused as the route is, the offer left
   open. It is audited as `SUBSCRIPTION_RETURNED` too, naming the offer and no person. Its `within`

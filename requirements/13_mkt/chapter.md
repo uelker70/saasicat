@@ -480,8 +480,19 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
+        - terminate › answers a contract replaced since it was read as closed, and leaves its end
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
+        - terminate › refuses a caller an end at the start, which names no moment the contract ran
+          to
+        - terminate › as it begins, for a successor its subscription ended before › ends it at its
+          start, terminated: in force on no day
+        - terminate › as it begins, for a successor its subscription ended before › answers another
+          tenant's contract as one that does not exist, and asks the store nothing
+        - terminate › as it begins, for a successor its subscription ended before › refuses one
+          already read as closed, as an end of it is
+        - terminate › as it begins, for a successor its subscription ended before › answers one
+          replaced since it was read with null, and leaves its end
         - createFromOffer creates immutable contract line items from a consumed offer
         - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
@@ -630,8 +641,19 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
+        - terminate › answers a contract replaced since it was read as closed, and leaves its end
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
+        - terminate › refuses a caller an end at the start, which names no moment the contract ran
+          to
+        - terminate › as it begins, for a successor its subscription ended before › ends it at its
+          start, terminated: in force on no day
+        - terminate › as it begins, for a successor its subscription ended before › answers another
+          tenant's contract as one that does not exist, and asks the store nothing
+        - terminate › as it begins, for a successor its subscription ended before › refuses one
+          already read as closed, as an end of it is
+        - terminate › as it begins, for a successor its subscription ended before › answers one
+          replaced since it was read with null, and leaves its end
         - createFromOffer creates immutable contract line items from a consumed offer
         - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
@@ -663,8 +685,19 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
+        - terminate › answers a contract replaced since it was read as closed, and leaves its end
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
+        - terminate › refuses a caller an end at the start, which names no moment the contract ran
+          to
+        - terminate › as it begins, for a successor its subscription ended before › ends it at its
+          start, terminated: in force on no day
+        - terminate › as it begins, for a successor its subscription ended before › answers another
+          tenant's contract as one that does not exist, and asks the store nothing
+        - terminate › as it begins, for a successor its subscription ended before › refuses one
+          already read as closed, as an end of it is
+        - terminate › as it begins, for a successor its subscription ended before › answers one
+          replaced since it was read with null, and leaves its end
         - createFromOffer creates immutable contract line items from a consumed offer
         - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers

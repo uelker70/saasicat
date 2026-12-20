@@ -39,8 +39,9 @@ const KIND_ORDER: Readonly<Record<ContractLineItemKind, number>> = {
 
 /**
  * Whether a contract never came into force: superseded before it began, as a
- * scheduled change is when another change replaces it first. It stays in the
- * subscriber's history, and is not what the contract after it changed.
+ * scheduled change is when another change replaces it first, or ended as it
+ * began, as a successor written after its subscription had ended is. It stays
+ * in the subscriber's history, and is not what the contract after it changed.
  */
 export function neverInForce(
     contract: Pick<SubscriptionContractRecord, 'effectiveFrom' | 'effectiveUntil'>,

@@ -15,6 +15,7 @@ import type {
 } from '@saasicat/core';
 import {
     ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
+    subscriptionContractClosed,
     subscriptionContractGone,
     taxTreatmentToJson,
     toRunningContractIssuer,
@@ -339,12 +340,19 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
         data: TerminateSubscriptionContractData,
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord> {
+        const db = this.db(tx);
         let row: SubscriptionContractDbRow;
         try {
-            // One statement that writes and hands back what it wrote, so a
-            // second writer cannot land between the two.
-            row = await this.db(tx).subscriptionContract.update({
-                where: { id: contractId, tenantId: data.tenantId },
+            // One conditional statement that hands back what it wrote: a
+            // successor that takes the contract's place first is found by the
+            // status PostgreSQL re-reads under the row's lock, and no second
+            // writer lands between the write and the answer.
+            row = await db.subscriptionContract.update({
+                where: {
+                    id: contractId,
+                    tenantId: data.tenantId,
+                    status: { in: [...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES] },
+                },
                 // A null status leaves the column alone: the contract keeps
                 // whatever it had — `active`, usually — and its new
                 // `effectiveUntil` is what takes it out of the active lookup
@@ -356,8 +364,15 @@ export class PrismaSubscriptionContractRepository implements SubscriptionContrac
                 include: { lineItems: true },
             });
         } catch (error) {
-            if (isRecordNotFound(error)) throw subscriptionContractGone(contractId);
-            throw error;
+            if (!isRecordNotFound(error)) throw error;
+            const closed = await db.subscriptionContract.findFirst({
+                where: { id: contractId, tenantId: data.tenantId },
+                select: { status: true },
+            });
+            if (!closed) throw subscriptionContractGone(contractId);
+            // SAFETY: `status` is written only from `SubscriptionContractStatus` values.
+            const status = closed.status as SubscriptionContractStatus;
+            throw subscriptionContractClosed(contractId, status);
         }
         return toSubscriptionContractRecord(row, row.lineItems);
     }

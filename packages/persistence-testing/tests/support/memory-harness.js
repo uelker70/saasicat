@@ -118,6 +118,7 @@ import {
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
+    subscriptionContractClosed,
     subscriptionContractGone,
     contractInsideWindow,
     subscriptionGone,
@@ -1284,6 +1285,9 @@ export function createMemoryHarness() {
                 (candidate) => candidate.id === contractId && candidate.tenantId === data.tenantId,
             );
             if (!row) throw subscriptionContractGone(contractId);
+            if (!ACTIVE_CONTRACT_STATUSES.includes(row.status)) {
+                throw subscriptionContractClosed(contractId, row.status);
+            }
             row.effectiveUntil = data.effectiveUntil;
             if (data.status !== null) row.status = data.status;
             row.updatedAt = FIXED_NOW;

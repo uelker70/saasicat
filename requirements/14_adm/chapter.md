@@ -497,6 +497,8 @@ _Tested by:_
           confirmation stands
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
+        - a contract ended as it began, its subscription over before it, says why it was never in
+          force
         - opens the contract its address names, and brings it into view
         - brings the contract its address names into view when the record answers after the
           contracts
@@ -2993,6 +2995,8 @@ _Tested by:_
           confirmation stands
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
+        - a contract ended as it began, its subscription over before it, says why it was never in
+          force
         - opens the contract its address names, and brings it into view
         - brings the contract its address names into view when the record answers after the
           contracts
