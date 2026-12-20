@@ -7758,14 +7758,14 @@ deleted until you ended that contract by hand. No charge was wrong, since the ac
 subscription. Now an end is written only into a contract that runs, and the successor is the one
 ended (`SC-CANC-041`).
 
-| before                                                                                          | after                                                                                                                       |
-| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `SubscriptionContractRepository.terminate` on a contract that is `superseded` or `terminated`   | refused in the write with `subscriptionContractClosed`, code `SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`, the contract as it was |
-| `SubscriptionContractService.terminate` on a contract replaced since the service read it        | `409 SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`, as for one that was closed before                                               |
-| `SubscriptionContractService.terminateAsRead(contract, data, tx?)`                              | `null`, nothing written, where the contract was closed since it was read                                                    |
-| `SubscriptionContractService`                                                                   | `+ toEndAt(tenantId, endsAt, tx?)`: the contract that has to end with a subscription                                        |
-| a successor that begins after its subscription had ended                                        | `+ endAsItBegins(contract, tenantId, tx?)`: ended at its start, `terminated`, never in force                                |
-| `ContractFreezePort.freezeOnPlanChange` with an end later than the one of the contract in force | the successor ends where the subscription does when it is written                                                           |
+| before                                                                                          | after                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SubscriptionContractRepository.terminate` on a contract that is `superseded` or `terminated`   | refused in the write with `subscriptionContractClosed`, code `SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`, the contract as it was                                                    |
+| `SubscriptionContractService.terminate` on a contract replaced since the service read it        | `409 SUBSCRIPTION_CONTRACT_CHANGED` with `params.contractId` and `params.status`, nothing written; one closed before the read stays `409 SUBSCRIPTION_CONTRACT_ALREADY_CLOSED` |
+| `SubscriptionContractService.terminateAsRead(contract, data, tx?)`                              | `null`, nothing written, where the contract was closed since it was read                                                                                                       |
+| `SubscriptionContractService`                                                                   | `+ toEndAt(tenantId, endsAt, tx?)`: the contract that has to end with a subscription                                                                                           |
+| a successor that begins after its subscription had ended                                        | `+ endAsItBegins(contract, tenantId, tx?)`: ended at its start, `terminated`, never in force                                                                                   |
+| `ContractFreezePort.freezeOnPlanChange` with an end later than the one of the contract in force | the successor ends where the subscription does when it is written                                                                                                              |
 
 Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
 
@@ -7777,6 +7777,9 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
    persistence contract does.
 2. **Where you call `terminateAsRead` yourself**, read again which contract runs when it answers
    `null`.
+3. **Where you call `SubscriptionContractService.terminate`**, answer `SUBSCRIPTION_CONTRACT_CHANGED`
+   by reading the tenant's contracts again and ending the one that runs: the contract you named was
+   replaced after the service read it, and its successor runs on without the end.
 
 - **What does not change**: an end of a contract that runs moves earlier or later with `terminate`,
   as before.

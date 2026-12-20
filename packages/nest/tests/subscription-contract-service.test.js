@@ -172,8 +172,26 @@ describe('SubscriptionContractService', () => {
             assert.equal(ended.effectiveUntil.getTime(), endsAt.getTime());
         });
 
+        test('answers a contract closed when it is read as already closed', async () => {
+            const contract = await aContractOfTenantOne();
+            const end = { tenantId: 'tenant-1', effectiveUntil: endsAt, status: 'terminated' };
+            await service.terminate(contract.id, end);
+
+            await assert.rejects(service.terminate(contract.id, end), (error) => {
+                assert.equal(error.getStatus(), 409);
+                assert.deepEqual(
+                    [error.getResponse().code, error.getResponse().params],
+                    [
+                        CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED,
+                        { contractId: contract.id, status: 'terminated' },
+                    ],
+                );
+                return true;
+            });
+        });
+
         // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
-        test('answers a contract replaced since it was read as closed, and leaves its end', async () => {
+        test('answers a contract replaced since it was read as changed, for the caller to read again, and leaves its end', async () => {
             const contract = await aContractOfTenantOne();
             const replacedAt = new Date(EFFECTIVE_FROM.getTime() + 24 * 60 * 60 * 1000);
             const terminate = repo.terminate.bind(repo);
@@ -198,8 +216,8 @@ describe('SubscriptionContractService', () => {
                     assert.deepEqual(
                         [error.getResponse().code, error.getResponse().params],
                         [
-                            CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED,
-                            { contractId: contract.id, status: 'superseded' },
+                            CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED,
+                            { tenantId: 'tenant-1', contractId: contract.id, status: 'superseded' },
                         ],
                     );
                     return true;

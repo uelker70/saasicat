@@ -480,7 +480,9 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
-        - terminate › answers a contract replaced since it was read as closed, and leaves its end
+        - terminate › answers a contract closed when it is read as already closed
+        - terminate › answers a contract replaced since it was read as changed, for the caller to
+          read again, and leaves its end
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
         - terminate › refuses a caller an end at the start, which names no moment the contract ran
@@ -641,7 +643,9 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
-        - terminate › answers a contract replaced since it was read as closed, and leaves its end
+        - terminate › answers a contract closed when it is read as already closed
+        - terminate › answers a contract replaced since it was read as changed, for the caller to
+          read again, and leaves its end
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
         - terminate › refuses a caller an end at the start, which names no moment the contract ran
@@ -685,7 +689,9 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
-        - terminate › answers a contract replaced since it was read as closed, and leaves its end
+        - terminate › answers a contract closed when it is read as already closed
+        - terminate › answers a contract replaced since it was read as changed, for the caller to
+          read again, and leaves its end
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
         - terminate › refuses a caller an end at the start, which names no moment the contract ran

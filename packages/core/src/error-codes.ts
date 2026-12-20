@@ -822,13 +822,25 @@ export const CONTRACT_ERROR_CODES = {
         'CHECKOUT_OFFER_ADD_ON_BOOKED_IN_ANOTHER_VERSION',
     SUBSCRIPTION_CONTRACT_NOT_FOUND: 'SUBSCRIPTION_CONTRACT_NOT_FOUND',
     NO_ACTIVE_SUBSCRIPTION_CONTRACT: 'NO_ACTIVE_SUBSCRIPTION_CONTRACT',
+    /**
+     * The contract to end was over when it was read — `terminated`, or
+     * `superseded` by a successor (`params.status`) — and keeps the end it
+     * has. A store refuses an end with it too (`subscriptionContractClosed`)
+     * where it finds the contract over when it writes; the service answers that
+     * one as `SUBSCRIPTION_CONTRACT_CHANGED`.
+     */
     SUBSCRIPTION_CONTRACT_ALREADY_CLOSED: 'SUBSCRIPTION_CONTRACT_ALREADY_CLOSED',
     /**
-     * A successor would run beside another contract of the tenant: the
-     * contract in force moved while it was being written — another successor
-     * took its place, or a cancellation capped it — and kept moving on a
-     * second attempt, or a contract begins after the moment the successor
-     * would take effect. Nothing was written.
+     * The tenant's contracts moved while one was being written or ended, and
+     * nothing was written. A successor would run beside another contract of
+     * the tenant: the contract in force moved while it was being written —
+     * another successor took its place, or a cancellation capped it — and
+     * kept moving on a second attempt, or a contract begins after the moment
+     * the successor would take effect. Or the contract to end was closed after
+     * it was read, a successor in its place (`params.contractId`,
+     * `params.status`): the caller reads again which contract runs, and ends
+     * that one. A contract already closed when it is read is
+     * `SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`.
      */
     SUBSCRIPTION_CONTRACT_CHANGED: 'SUBSCRIPTION_CONTRACT_CHANGED',
     /**

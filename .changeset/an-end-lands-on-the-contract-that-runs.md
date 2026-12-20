@@ -27,6 +27,11 @@ For integrators:
   only an `active` or `scheduled` contract, with the condition in its write, and
   refuses any other with `subscriptionContractClosed`, new in `@saasicat/core`.
   The persistence contract checks it.
+- `SubscriptionContractService.terminate` refuses a contract replaced after it
+  read it with `409 SUBSCRIPTION_CONTRACT_CHANGED` (`params.contractId`,
+  `params.status`), nothing written: read again which contract runs and end
+  that one. One closed before the read is still
+  `409 SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`.
 - `SubscriptionContractService.terminateAsRead` answers `null`, with nothing
   written, where the contract was closed since it was read.
 - `SubscriptionContractService.endAsItBegins` ends a contract at its start,

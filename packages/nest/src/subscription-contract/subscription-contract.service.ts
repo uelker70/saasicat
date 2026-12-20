@@ -86,14 +86,9 @@ export const SUCCESSOR_ATTEMPTS = 2;
 
 /** The refusal where the contract in force moved at every attempt to replace it. */
 export function contractChanged(tenantId: string): ConflictException {
-    return new ConflictException({
-        code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED,
-        message:
-            `The contracts of tenant '${tenantId}' changed while a successor was being written, ` +
-            'or one begins after the moment it would take effect, so it would run beside ' +
-            'another. Nothing was written.',
-        params: { tenantId },
-    });
+    return new ConflictException(
+        codedError(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED, { tenantId }),
+    );
 }
 
 /** A recorded line as the data that writes it: everything but what the store assigned. */
@@ -464,6 +459,12 @@ export class SubscriptionContractService implements OnModuleInit {
      * Ends a contract of the tenant the caller acts for. Another tenant's
      * contract answers as one that does not exist — not the caller's to end,
      * nor to learn of — and the store draws the same line again in its write.
+     *
+     * A contract closed when it is read is refused as already closed: its end
+     * stands. One the store finds closed when it writes was replaced after the
+     * read, and its successor runs on without the end; that is refused as
+     * `SUBSCRIPTION_CONTRACT_CHANGED`, so the caller reads again which contract
+     * runs and ends that one.
      */
     async terminate(
         contractId: string,
@@ -473,7 +474,7 @@ export class SubscriptionContractService implements OnModuleInit {
         this.assertEndOf(contract, data);
         return answeringRefusals(() => this.repo.terminate(contract.id, data), {
             [CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED]: ({ params }) =>
-                contractAlreadyClosed(contract.id, params.status),
+                contractClosedSinceRead(contract, params.status),
         });
     }
 
@@ -1018,13 +1019,26 @@ function lineItemKindPriority(kind: ContractLineItemRecord['kind']): number {
     }
 }
 
-/** `status` is the store's where the contract closed after it was read. */
 function contractAlreadyClosed(contractId: string, status: unknown): ConflictException {
     return new ConflictException({
         code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED,
         message: `SubscriptionContract '${contractId}' is already closed`,
         params: { contractId, status },
     });
+}
+
+/** `status` is the store's: the one the contract was closed with after it was read. */
+function contractClosedSinceRead(
+    contract: SubscriptionContractRecord,
+    status: unknown,
+): ConflictException {
+    return new ConflictException(
+        codedError(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED, {
+            tenantId: contract.tenantId,
+            contractId: contract.id,
+            status,
+        }),
+    );
 }
 
 /** Refuses an end of a contract already over. */

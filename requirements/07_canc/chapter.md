@@ -174,7 +174,8 @@ _Tested by:_
         - a successor at every attempt refuses the end, and the contracts replaced keep theirs
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
-        - terminate › answers a contract replaced since it was read as closed, and leaves its end
+        - terminate › answers a contract replaced since it was read as changed, for the caller to
+          read again, and leaves its end
         - terminate › refuses a caller an end at the start, which names no moment the contract ran
           to
         - terminate › as it begins, for a successor its subscription ended before › ends it at its
