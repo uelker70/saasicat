@@ -6903,7 +6903,7 @@ change for 25.00 and was told nothing about tax; coming back, it read "including
 its invoice charges none under the reverse charge. And a tenant whose billing
 address lacked the city confirmed, and only then met a `422`. Now every answer a tenant reads before
 it confirms an amount names the tax of its own subscriber, over the period the invoice will cover
-(`SC-PRIC-110`); the gross due now where it is exactly what one invoice will total (`SC-PRIC-111`);
+(`SC-PRIC-110`); the gross due now where it is exactly what one invoice will total (`SC-PRIC-122`);
 and, where confirming writes a contract, what the contract would be refused with for that tax, as a
 blocker (`SC-PRIC-112`). The fields, where each stands, and what a failing adapter does:
 [What a Tenant Is Told Before It Confirms an Amount](wire-the-backend.md#what-a-tenant-is-told-before-it-confirms-an-amount).
@@ -6955,8 +6955,8 @@ blocker (`SC-PRIC-112`). The fields, where each stands, and what a failing adapt
   the invoice is issued is the invoice's, decided on its own day (`SC-PRIC-056`).
 - **A tenant without a subscriber** is told, where an adapter decides, that the tax is not decided
   yet, with no blocker; the change itself is refused with `SUBSCRIBER_REQUIRED`, as before.
-- **Requirement identifiers** you wrote down: `SC-PRIC-110`, `SC-PRIC-111` and `SC-PRIC-112` are new;
-  none is superseded.
+- **Requirement identifiers** you wrote down: `SC-PRIC-110`, `SC-PRIC-112` and `SC-PRIC-122` are new;
+  `SC-PRIC-122` supersedes `SC-PRIC-111`.
 - **No codemod step**: nothing here is mechanical — which code your page checks, how it words a
   kind of tax and what your catalogue says are yours to decide, and the compiler names the
   signatures and the keys.
@@ -7641,6 +7641,62 @@ UPDATE` does. A second caller waits; an entry, an invoice or a payment that refe
 - **Requirement identifiers** you wrote down: `SC-PRIC-119` is new; none is superseded.
 - **No codemod step**: how a store of yours locks a row, and where your code calls the account, are
   yours to write.
+
+### A returning tenant reads what its first invoice asks
+
+A tenant had paid 49.00 for October, ended on the 14th and came back on the 15th on a plan at 59.00.
+The page said 59.00, and the invoice asked 32.13: the unused rest of October, 26.87, had been set
+off. Another came back on a plan at 19.00, and the 7.87 its rest was higher by was gone without a
+word. Now the terms of coming back name the amount, the rest and its days (`SC-PRIC-120`), and a
+lower plan or a shorter rhythm waits for the period already charged to end (`SC-PRIC-121`). A
+checkout offer read and concluded for such a tenant follows the same rules, and the preview of a
+plan change names what it moves on the contract it leaves (`SC-PRIC-124`). How it works:
+[What the first invoice of a return asks](wire-the-backend.md#what-the-first-invoice-of-a-return-asks).
+
+| before                                                                            | after                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST billing/subscription/return/preview`                                        | `+ dueNet`, `proration`, `earlierContractNet`, `dueGross`                                                                                                                                               |
+| `POST billing/subscription/return`                                                | `+ expectedDueNet?`; `409 TENANT_RETURN_DUE_CHANGED` with `preview` where it no longer applies                                                                                                          |
+| a lower plan or a shorter rhythm inside a period charged, by a return or an offer | `409 TENANT_RETURN_CHARGED_PERIOD_RUNS` with `params.availableFrom` (before: concluded, and what the rest was higher by was lost)                                                                       |
+| `CheckoutOfferService.addOnsBesideFor` for such a tenant                          | `dueNet` less the rest; `+ proration`, `earlierContractNet`, and `tax` and `dueGross` while the period runs; refuses as `conclude` does                                                                 |
+| `POST billing/plan/preview`                                                       | `+ earlierContractNet`                                                                                                                                                                                  |
+| a discount code of a subscription that ended, after a return                      | gone with its agreement (before: where the new subscription began at the moment the old one ended it went on month by month, and a year took what was left of it)                                       |
+| a code on a first invoice a rest is set off against                               | takes off at most what the rest leaves (before: the invoice could fall below nothing)                                                                                                                   |
+| `SubscriptionBundleRepository.listBySubscription(subscriptionId)`                 | `listBySubscription(subscriptionId, tx?)`                                                                                                                                                               |
+| `SubscriptionNoticeRepository.listForSubscription(subscriptionId)`                | `listForSubscription(subscriptionId, tx?)`                                                                                                                                                              |
+| `FeatureWithdrawalRepository.list()`                                              | `list(tx?)`                                                                                                                                                                                             |
+| `PlatformErrorCode`                                                               | `+ TENANT_RETURN_CHARGED_PERIOD_RUNS`, `TENANT_RETURN_DUE_CHANGED`                                                                                                                                      |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                               | `+ returnSetOff`, `returnSetOffCoversAll`, `returnSetOffExcessLapses`, `returnEarlierContractCharged`, `returnEarlierContractCredited`, `wizardEarlierContractCharged`, `wizardEarlierContractCredited` |
+| `PlanChangeWizardI18n`                                                            | `+ earlierContractCharged`, `earlierContractCredited`                                                                                                                                                   |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters and pages, there is nothing to
+do, unless your application concludes checkout offers for tenants that come back.
+
+1. **Where you conclude checkout offers**, handle `409 TENANT_RETURN_CHARGED_PERIOD_RUNS`, which
+   `conclude` may now answer for a tenant whose subscription ended inside a period already charged.
+   The offer stays open; say the day in `params.availableFrom`. A sign-up has no such period.
+2. **Where `within` opens the billing window itself**, open the one the offer was read with:
+   `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract takes effect.
+3. **Where a checkout page of yours shows an offer's price to a returning tenant**, show `dueNet`
+   with `proration`, and `earlierContractNet` where it is not `null`.
+4. **Where a return page of your own** sends the confirmation, send the preview's `dueNet` as
+   `expectedDueNet` as it came, `null` included, and on `TENANT_RETURN_DUE_CHANGED` show `preview`
+   and ask again. Left out, nothing is compared.
+5. **Where you implement one of the three repositories above, or override one of these methods in a
+   class that extends a shipped adapter**, take `tx` and read on it when it is given. The compiler
+   does not name a method that leaves it off, since one with fewer parameters fits; the read then
+   runs beside the transaction, sees an older account, and is refused in an application that
+   confines a request to its transaction.
+6. **Where you write one of the catalogues above whole**, add the new keys; the compiler names them.
+
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 5 for all three, against a
+  store that declares `transactions`.
+- **What does not change**: what is set off, and that a rest is neither refunded nor carried on. A
+  discount of the new agreement applies from its first period, and a plan change keeps a running
+  code. What was booked before stands; nothing is booked against it.
+- **No codemod step**: how your pages say an amount and what your stores read on are yours to write.
+- **Requirement identifiers** you wrote down: `SC-PRIC-120`, `SC-PRIC-121`, `SC-PRIC-123` and
+  `SC-PRIC-124` are new, and `SC-PRIC-122` supersedes `SC-PRIC-111`.
 
 ## What the codemod leaves to you
 

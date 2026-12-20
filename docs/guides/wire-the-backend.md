@@ -1316,15 +1316,15 @@ confirms states the tax of its own subscriber (`SC-PRIC-110`), as a `tax` field 
 | coming back                            | `POST billing/subscription/return/preview`                            | yes        | beside its own |
 
 `dueGross` is the gross of `dueNet` where confirming charges it at once as one invoice of its own —
-nothing set off against it, a treatment the adapter decided, a rate above 0 — and then the invoice
-totals the same to the cent; everywhere else it is `null`, since a credit beside it is an invoice of
-its own and a later charge is taxed on its own day (`SC-PRIC-122`). Where confirming writes a
-contract and the adapter decides, `blockers` names what that contract would be refused with —
-`SUBSCRIBER_IDENTITY_INCOMPLETE` with `params.missing`, an array, or `TAX_TREATMENT_NOT_SUPPORTED`
-with `adapter` and `reason` — before the tenant confirms (`SC-PRIC-112`). A plan change and an
-onboarding are then refused as `400 PLAN_CHANGE_BLOCKED` naming that blocker; the other routes meet
-the same code themselves, `422`, when they write their contract. The return preview answers it beside
-its other blockers, with `price: null`.
+nothing it is reduced by on another invoice, a treatment the adapter decided, a rate above 0 — and
+then the invoice totals the same to the cent; everywhere else it is `null`, since a credit beside it
+is an invoice of its own and a later charge is taxed on its own day (`SC-PRIC-122`). Where
+confirming writes a contract and the adapter decides, `blockers` names what that contract would be
+refused with — `SUBSCRIBER_IDENTITY_INCOMPLETE` with `params.missing`, an array, or
+`TAX_TREATMENT_NOT_SUPPORTED` with `adapter` and `reason` — before the tenant confirms
+(`SC-PRIC-112`). A plan change and an onboarding are then refused as `400 PLAN_CHANGE_BLOCKED`
+naming that blocker; the other routes meet the same code themselves, `422`, when they write their
+contract. The return preview answers it beside its other blockers, with `price: null`.
 
 An adapter that fails, rather than refuses, fails the previews, `GET billing/version-offer` and the
 return preview with it — they never say "net" instead. `GET billing/usage` and
@@ -1791,9 +1791,13 @@ later contract may name and charge the add-on, so neither a retry nor a late
 The platform has no checkout page. Yours reads beforehand what the conclusion will do with
 `checkoutOffers.addOnsBesideFor(offerId, tenantId, { effectiveFrom })`: `addOnsEnding` and
 `addOnsOverlapping` as above, `addOnsRunningOn` — the lines the contract will name them with — and
-`dueNet`, the offer with those lines. It refuses an offer that is concluded or expired as concluding
-would. Pass the ids you showed as `addOnsEnding` to `conclude`: where it would end others by now, it
-is refused with `409 CHECKOUT_OFFER_CHANGED`, and nothing is written.
+`dueNet`, the offer with those lines. For a tenant that comes back inside a period already charged,
+`dueNet` is less by the unused rest of it, which `proration` names, and `earlierContractNet`, `tax`
+and `dueGross` stand beside it
+([what the first invoice of a return asks](#what-the-first-invoice-of-a-return-asks)). It refuses an
+offer that is concluded or expired, or that such a tenant has to wait for, as concluding would. Pass
+the ids you showed as `addOnsEnding` to `conclude`: where it would end others by now, it is refused
+with `409 CHECKOUT_OFFER_CHANGED`, and nothing is written.
 
 The conclusion reads the add-ons running once more on its transaction, just before it writes the
 contract. Where one was booked, ended or moved to another version since its checks — in a second
@@ -2996,39 +3000,38 @@ creates on first use and keeps for every page belongs to no component, so create
 level, as the notes app's `examples/notesapp/web/src/services/entitlement.ts` does, or in a
 detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
 
-- **The preview**, `POST billing/subscription/return/preview` with `plan` and `billingCycle`, answers
-  what the tenant would come back on: the version on sale, `planVersionId`, its `price`, its first
-  period from now, `periodStart` and `periodEnd` with their days, the days of notice
+- **The preview**, `POST billing/subscription/return/preview` with `plan` and `billingCycle`,
+  answers what the tenant would come back on: the version on sale, `planVersionId`, its `price`, its
+  first period from now, `periodStart` and `periodEnd` with their days, the days of notice
   (`cancellationNoticeDays`), the deletion day it lifts (`deletesOn`; `null` while the platform
-  holds the deletion, which names no day then), what stands in the way of the
-  plan (`blockers`, as a plan change's preview lists them) and whether a payment method has to be
-  entered first (`paymentMethodRequired`). It states the tax of the new contract, `tax`, and where
-  the adapter would refuse that contract, the refusal among the `blockers`, with `price: null`
+  holds the deletion, which names no day then), what stands in the way of the plan (`blockers`, as a
+  plan change's preview lists them) and whether a payment method has to be entered first
+  (`paymentMethodRequired`). It states the tax of the new contract, `tax`, and where the adapter
+  would refuse that contract, the refusal among the `blockers`, with `price: null`
   ([what a tenant is told](#what-a-tenant-is-told-before-it-confirms-an-amount)). The dialog shows
-  the contract's gross per period only where `tax` adds a rate above 0. Where the tenant cannot
-  come back it answers why,
-  `refusal`, and the deletion day, again none while the platform holds the deletion. It writes
-  nothing, and every user of the tenant may ask it.
+  the contract's gross per period only where `tax` adds a rate above 0. Beside the price it names
+  what the first invoice asks ([below](#what-the-first-invoice-of-a-return-asks)). Where the tenant
+  cannot come back it answers why, `refusal`, and the deletion day, again none while the platform
+  holds the deletion. It writes nothing, and every user of the tenant may ask it.
 - **Coming back**, `POST billing/subscription/return`, takes the same two fields, the
   `planVersionId` the preview showed — as the plan route takes it, and required wherever your
-  installation binds versions — and the `deletesOn` it showed, as `expectedDeletesOn`: `null`
-  where it showed none, which is compared as the day is, while a request that leaves the field out
-  is not compared at all. It starts
-  the subscription again on that version from the moment it is confirmed, without a trial, an
-  add-on or a code, writes its contract, and lifts the end and its reason, in one transaction; the
-  next invoice run charges the first period. It is audited as `SUBSCRIPTION_RETURNED`. A pilot,
-  limits or a price the operator granted, and the add-ons booked, end with the old subscription:
-  the new one is the catalogue's, and the operator grants special terms again where he wants to. An
-  invoice still unpaid keeps the tenant read-only until it is paid, and "Pay now" stays where it
-  was.
+  installation binds versions — and the `deletesOn` it showed, as `expectedDeletesOn`: `null` where
+  it showed none, which is compared as the day is, while a request that leaves the field out is not
+  compared at all. The same holds for `expectedDueNet`, the `dueNet` it showed. It starts the
+  subscription again on that version from the moment it is confirmed, without a trial, an add-on or
+  a code, writes its contract, and lifts the end and its reason, in one transaction; the next
+  invoice run charges the first period. It is audited as `SUBSCRIPTION_RETURNED`. A pilot, limits or
+  a price the operator granted, and the add-ons booked, end with the old subscription: the new one
+  is the catalogue's, and the operator grants special terms again where he wants to. An invoice
+  still unpaid keeps the tenant read-only until it is paid, and "Pay now" stays where it was.
 - **Who may**: the tenant's administrator alone, behind `TenantAdminGuard`
   (`403 TENANT_ADMIN_REQUIRED`). The operator acting as the tenant is refused with
   `403 TENANT_RETURN_NOT_FOR_OPERATOR`: the subscription is the subscriber's to take out.
 - **What it is refused with**, writing nothing: `409 TENANT_RETURN_NOT_ENDED` where no end stands;
   `409 TENANT_RETURN_DELETION_DAY_REACHED`, naming the day, from midnight of the deletion day in the
   installation's zone — even where something other than the platform holds the deletion that day,
-  and never for a pilot whose deletion the platform holds; the way back is then a new tenant [joined
-  to the old subscriber](#joining-a-returning-customers-subscriber) —;
+  and never for a pilot whose deletion the platform holds; the way back is then a new tenant
+  [joined to the old subscriber](#joining-a-returning-customers-subscriber) —;
   `409 TENANT_RETURN_DELETION_DAY_CHANGED`, with the day that applies in `params.deletesOn`, or
   without one where none applies, where the page showed another day or none; `403 TENANT_SUSPENDED`
   and `403 TENANT_BEING_DELETED`, as the check answers them everywhere; and from the deletion day
@@ -3040,11 +3043,15 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   `400 PLAN_CHANGE_BLOCKED` with the `blockers` — a rhythm it is not sold in, a use over its limits
   —, `403 PLAN_NOT_SELF_SERVICE`, `404 PLAN_NOT_IN_CATALOG`, `400 PLAN_CHANGE_VERSION_NOT_NAMED`,
   and `409 PLAN_CHANGE_QUOTE_CHANGED` with the preview as it stands where the version shown is no
-  longer on sale. Where `payments.newPaymentMethods` names an account and the subscriber has no
-  payment method in use, `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter
-  one while it can come back, though no invoice is open ([Starting a payment is
-  left](#an-invoice-unpaid-on-its-due-date)). Where a contract of the tenant is concluded while it
-  confirms, `409 SUBSCRIPTION_CONTRACT_CHANGED`: looking again is enough.
+  longer on sale. A lower plan or a shorter rhythm inside a period already charged is refused with
+  `409 TENANT_RETURN_CHARGED_PERIOD_RUNS`, and an amount that moved since the page showed it with
+  `409 TENANT_RETURN_DUE_CHANGED`, the preview as it stands beside the code in `preview`
+  ([below](#what-the-first-invoice-of-a-return-asks)). Where `payments.newPaymentMethods` names an
+  account and the subscriber has no payment method in use,
+  `409 TENANT_RETURN_PAYMENT_METHOD_REQUIRED`; a read-only tenant may enter one while it can come
+  back, though no invoice is open
+  ([Starting a payment is left](#an-invoice-unpaid-on-its-due-date)). Where a contract of the tenant
+  is concluded while it confirms, `409 SUBSCRIPTION_CONTRACT_CHANGED`: looking again is enough.
 - **Where the old contract still runs**, the tenant cannot come back (`SC-CANC-036`):
   `409 TENANT_RETURN_CONTRACT_STILL_RUNNING`. It happens where the subscription ended and the
   contract it was sold under was given no end, or one after the subscription's. The tenant cannot
@@ -3063,7 +3070,10 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
   refused with an error for you, and nothing is written. Where the tenant taken back was a pilot,
   `within` sets `isPilot` to `false` there too, as `startAgain` does; nothing checks that, since the
   operator may make an offer that keeps the tenant a pilot. A mark left standing keeps the pilot's
-  entitlements, and the tenant's next deletion is held as a pilot's (`SC-PRIV-030`).
+  entitlements, and the tenant's next deletion is held as a pilot's (`SC-PRIV-030`). The billing
+  window `within` opens is the one the offer was read with:
+  `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract takes effect
+  ([below](#what-the-first-invoice-of-a-return-asks)).
 - **A way of your own to conclude** a subscription — a route that writes the subscription and its
   contract itself, without an offer — calls
   `SubscriptionReturnService.takeBackWithin(tenantId, at, by, tx)` from `@saasicat/nest/billing`
@@ -3086,6 +3096,51 @@ detached scope, `effectScope(true).run(() => useEntitlement({ endpoint }))`.
 - **Where your way does not call it**, nothing is lost: the platform deletes no tenant under a
   contract running past its end (`SC-PRIV-026`), and the operator reads that on the tenant's page.
   But the tenant stays read-only while it pays.
+
+##### What the first invoice of a return asks
+
+A tenant paid 49.00 for October, ended its subscription at once on the 14th and comes back on the
+15th on a plan at 59.00. The unused rest of October is set off against the new period
+(`SC-PRIC-116`), so its first invoice asks 32.13. The preview says that before it confirms
+(`SC-PRIC-120`):
+
+| field                                                                 | what it holds                                                                                                                                                           | here               |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `price`                                                               | the new plan's price for one period, net                                                                                                                                | 59.00              |
+| `proration.remainderNet`                                              | the unused rest of the period charged before; `proration` is `null` where nothing is set off                                                                            | 26.87              |
+| `proration.periodEndDays`, `daysRemainingInPeriod` and `daysInPeriod` | the last day of **that** period, and how many of its days are left                                                                                                      | 31 October, 17, 31 |
+| `dueNet`                                                              | what the first invoice asks, net; `null` where the installation keeps no account or a blocker stands                                                                    | 32.13              |
+| `dueGross`                                                            | what that invoice totals; `null` as [everywhere](#what-a-tenant-is-told-before-it-confirms-an-amount), and where nothing is due                                         | 38.23              |
+| `earlierContractNet`                                                  | what the return books on the contract that ended, net, on an invoice of its own; positive where the tenant owes it, `null` where nothing is booked. No part of `dueNet` | `null`             |
+
+Show all of them: where `dueNet` is 0 beside a `proration`, the first period costs nothing today,
+and where `proration.isFree` holds, the rest is higher than the price and `-proration.rawDeltaNet`
+of it lapses. Nothing is refunded or credited. The shipped dialog says each in a sentence of its
+own, and shows nothing more than the price where the answer names no amount.
+
+Send the `dueNet` you showed as `expectedDueNet`. Where the first invoice would ask anything else by
+then — midnight passed, or the old period's invoice was cancelled —, the return is refused with
+`409 TENANT_RETURN_DUE_CHANGED`, nothing is written, and `preview` beside the code is what applies
+now: show it and let the tenant confirm again.
+
+**A lower plan or a shorter rhythm waits** for the period already charged to end, as a plan change
+to it would (`SC-PRIC-121`). Until then the same plan or a higher one, in the same rhythm or a longer
+one, can be taken. The preview names the refusal first among its `blockers`, the return answers
+`409 TENANT_RETURN_CHARGED_PERIOD_RUNS`, and both carry the first day on which every plan is open
+again in `params.availableFrom`, a calendar day listed in `dayParams`. No plan waits where nothing
+is left of that period to sit out, nor where the tenant cannot take its old plan again in its rhythm
+because it is no longer sold: what the rest leaves over a lower price then lapses.
+
+**A checkout offer** is read for such a tenant with the same figures: `addOnsBesideFor` answers
+`dueNet` less the rest, with `proration` and `earlierContractNet`, and while a period charged before
+runs `tax` and `dueGross` too. Both it and `conclude` refuse a lower plan or a shorter rhythm with
+`TENANT_RETURN_CHARGED_PERIOD_RUNS`, so handle that code where your checkout page handles
+`CHECKOUT_OFFER_CHANGED`. `conclude` takes no amount to compare. The figures count the first period
+with `initialPeriodWindow(startedAt, cycle, timeZone)` from the moment the contract takes effect;
+have `within` write that same window, as
+[the upgrade guide shows](upgrade-to-1.0.md#a-billing-window-is-counted-in-the-installations-calendar).
+An application that opens another window is charged for that one, and the page showed another
+amount.
 
 ### Mark the installation before the first deletion
 
