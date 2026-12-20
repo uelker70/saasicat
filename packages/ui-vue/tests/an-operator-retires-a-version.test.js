@@ -96,6 +96,7 @@ describe('how a preview reads', () => {
                 skip('b', 'changes-before'),
                 skip('c', 'ended'),
                 skip('d', 'changes-before'),
+                skip('e', 'no-contract'),
             ],
         });
 
@@ -103,6 +104,7 @@ describe('how a preview reads', () => {
             { reason: 'ended', count: 1 },
             { reason: 'changes-before', count: 2 },
             { reason: 'already-told', count: 1 },
+            { reason: 'no-contract', count: 1 },
         ]);
         assert.deepEqual(retirementSkips(previewOf()), []);
     });

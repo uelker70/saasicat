@@ -19,6 +19,7 @@ import {
 } from '../dist/billing/index.js';
 import { NOW, version } from './helpers/version-offers.js';
 import { usageRecord } from './helpers/subscription-fixtures.js';
+import { contractOf, contractsUnderRetirement } from './helpers/contracts-under-retirement.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -118,6 +119,7 @@ function retiring({
     addOns = null,
     addOnsAhead = null,
     beside = null,
+    underContract = null,
     timeZone,
 } = {}) {
     const retirements = retirementStore();
@@ -160,6 +162,7 @@ function retiring({
         addOns,
         addOnsAhead,
         beside,
+        underContract,
     );
     return { service, notices, port, retirements, audited, tx, reads, rolledBack };
 }
@@ -647,6 +650,96 @@ describe('the preview of a retirement', () => {
 });
 
 // @requirement SC-SUB-054 — A retirement's move ends, on its date, the add-ons the replacement includes
+// @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
+describe('the subscriptions that run without a contract', () => {
+    const reasonsOf = (preview) => preview.skipped.map((row) => [row.subscriptionId, row.reason]);
+
+    test('are not reached, and the operator is shown them with the reason', async () => {
+        const { service: underContract, reads } = contractsUnderRetirement([
+            contractOf('t1'),
+            contractOf('t3', { status: 'terminated', effectiveUntil: NOW }),
+            // Ends at the very moment the preview is made, and a moment later.
+            contractOf('t4', { effectiveUntil: NOW }),
+            contractOf('t5', { effectiveUntil: new Date(NOW.getTime() + 1) }),
+            contractOf('t6', {
+                status: 'scheduled',
+                effectiveFrom: new Date('2026-12-01T00:00:00.000Z'),
+            }),
+        ]);
+        const { service } = retiring({
+            bound: ['t1', 't2', 't3', 't4', 't5', 't6'].map((tenantId) => boundTo(tenantId)),
+            underContract,
+        });
+
+        const preview = await service.preview(RETIRED.id, REPLACEMENT.id, NOW);
+
+        assert.deepEqual(idsOf(preview.reached), ['sub-t1', 'sub-t5', 'sub-t6']);
+        assert.deepEqual(reasonsOf(preview), [
+            ['sub-t2', 'no-contract'],
+            ['sub-t3', 'no-contract'],
+            ['sub-t4', 'no-contract'],
+        ]);
+        assert.deepEqual(reads, [{ runningFrom: NOW }], 'one read for the whole installation');
+    });
+
+    test('are named with what keeps them from the date first, where something else does', async () => {
+        const { service: underContract } = contractsUnderRetirement([contractOf('t1')]);
+        const { service } = retiring({
+            bound: [boundTo('t1'), boundTo('t2', { status: 'CANCELED' })],
+            underContract,
+        });
+
+        const preview = await service.preview(RETIRED.id, REPLACEMENT.id, NOW);
+
+        assert.deepEqual(reasonsOf(preview), [['sub-t2', 'ended']]);
+    });
+
+    test('are reached in a trial, whose contract is written when it converts', async () => {
+        const { service: underContract } = contractsUnderRetirement([]);
+        const { service } = retiring({
+            bound: [
+                boundTo('t1', {
+                    status: 'TRIAL',
+                    trialEndsAt: new Date('2026-11-01T00:00:00.000Z'),
+                }),
+            ],
+            underContract,
+        });
+
+        const preview = await service.preview(RETIRED.id, REPLACEMENT.id, NOW);
+
+        assert.deepEqual(idsOf(preview.reached), ['sub-t1']);
+    });
+
+    test('are all reached where the platform writes no contracts', async () => {
+        const { service: underContract } = contractsUnderRetirement([], { frozen: false });
+        const { service } = retiring({ underContract });
+
+        const preview = await service.preview(RETIRED.id, REPLACEMENT.id, NOW);
+
+        assert.deepEqual(idsOf(preview.reached), ['sub-t1', 'sub-t2']);
+    });
+
+    test('leave an announcement nobody to tell where every subscription is one', async () => {
+        const { service: underContract } = contractsUnderRetirement([]);
+        const { service } = retiring({ underContract });
+
+        const preview = await service.preview(RETIRED.id, REPLACEMENT.id, NOW);
+
+        assert.deepEqual(codesOf(preview), ['RETIREMENT_NOTHING_AFFECTED']);
+    });
+
+    test('hear nothing of the announcement', async () => {
+        const { service: underContract } = contractsUnderRetirement([contractOf('t1')]);
+        const { service, notices, port } = retiring({ underContract });
+
+        await service.announce(RETIRED.id, REPLACEMENT.id, ['sub-t1'], ACTOR, NOW);
+
+        assert.deepEqual(idsOf(port.sent), ['sub-t1']);
+        assert.deepEqual(await notices.listForSubscription('sub-t2'), []);
+    });
+});
+
 describe('the add-ons the replacement includes whole', () => {
     /** Version 2 with DMS: an add-on of DMS ends with the move. */
     const WITH_DMS = version({
@@ -1402,13 +1495,13 @@ describe('announcing a retirement', () => {
 // @requirement SC-SUB-029 — Every subscription a retirement reaches is told, and what it was told is kept
 describe('the run that sends what an announcement could not', () => {
     /** An announcement at NOW whose notices the application could not send; `sends` turns it on. */
-    async function unsent({ bound, timeZone } = {}) {
+    async function unsent({ bound, timeZone, underContract } = {}) {
         let sending = false;
         const port = sendingPort((notice) => {
             if (!sending) throw new Error('mail server down');
             return { recipients: [`${notice.tenantId}@example.com`], channel: 'email' };
         });
-        const retired = retiring({ port, timeZone, bound });
+        const retired = retiring({ port, timeZone, bound, underContract });
         await retired.service.announce(
             RETIRED.id,
             REPLACEMENT.id,
@@ -1647,6 +1740,26 @@ describe('the run that sends what an announcement could not', () => {
         assert.deepEqual(idsOf(port.sent), ['sub-t1']);
         const [kept] = await notices.listForSubscription('sub-t2');
         assert.equal(kept.deliveredAt, null, "t2's notice stays on record, unsent");
+    });
+
+    // @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
+    test('tells nobody whose contract has ended meanwhile, says so to the operator, and tells them once they have one', async () => {
+        const contracts = [contractOf('t1'), contractOf('t2')];
+        const { service: underContract } = contractsUnderRetirement(contracts);
+        const { service, port, sends } = await unsent({ underContract });
+        const minutesLater = (minutes) => new Date(NOW.getTime() + minutes * 60_000);
+        contracts[1].effectiveUntil = NOW;
+        sends();
+
+        assert.deepEqual(await service.sendUndelivered(minutesLater(1)), { told: 1, failed: 0 });
+
+        assert.deepEqual(idsOf(port.sent), ['sub-t1']);
+        const [{ progress }] = await service.list(minutesLater(2));
+        assert.deepEqual([progress.notTold, progress.notToldReasons.noLongerReached], [1, 1]);
+
+        contracts.push(contractOf('t2', { effectiveFrom: minutesLater(3) }));
+        await service.sendUndelivered(minutesLater(20));
+        assert.deepEqual(idsOf(port.sent), ['sub-t1', 'sub-t2']);
     });
 
     test('runs inside the bypass', async () => {

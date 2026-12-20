@@ -110,8 +110,8 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 91      |
-| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 92      |
+| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 55      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 40      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 819 entries: 🟢 695 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+Of 821 entries: 🟢 697 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
 🔵 99 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -262,7 +262,7 @@ Of 819 entries: 🟢 695 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 819 requirements. Do not edit by hand:
+Generated from `requirements/` — 821 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -5122,12 +5122,9 @@ _Tested by:_
         - a replacement on another plan, and the add-ons the subscriptions hold › but not where the
           subscription ends by the date the add-on continues from
 - `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
-    - a replacement and the plans its bookings run beside
-        - is refused where it cannot run beside the plan a booking runs beside at the date, counted
-        - asks about the plan a change moves the subscription to before the date
-        - asks about the plan a retirement it was told of moves the subscription to by the date
-        - and about a plan a change moves the subscription to after the date
-        - and about the price there, in the booking’s rhythm
+    - the add-ons of subscriptions that run without a contract
+        - are not reached, and the operator is shown them with the reason; a trial’s is
+        - are told nothing by a notice still waiting once their contract has ended
     - a notice that waited, and the plan the add-on runs beside by then
         - is not sent while the replacement could not run beside it, and is once it can
         - is not sent either while a change set meanwhile moves it after the date
@@ -5632,6 +5629,7 @@ _Tested by:_
     - the one reminder of an add-on retirement
         - reminds 14 days before the date, as it was told, with what a switch now would cost
         - reminds nothing before its day, and catches up a run that did not happen until the date
+        - reminds no booking whose subscription runs without a contract by now: it is not moved
         - reminds once, however often the run comes
         - reminds nobody where staying put costs nothing: no dearer, nothing taken away
         - reminds where a feature is taken away, whatever the price
@@ -6340,6 +6338,37 @@ _Tested by:_
         - is not moved: the switch is refused, and the booking stays ended on the version retired
     - a booking that ended between its switch and the contract of it
         - is put back, and the switch refused rather than fail
+
+<!-- END proof -->
+
+### SC-BUN-092 — A run on an add-on's date writes no first contract
+
+🟢 💰 A contract names the whole of what a subscription pays: its plan and every add-on. Where a
+subscription runs without one, the run that moves a booking on its date — onto the replacement of a
+retired version (`SC-BUN-080`), or onto the version the subscriber took for the end of its term
+(`SC-BUN-081`) — would write its first, and charge 49 for a plan nobody agreed a price for because
+an add-on at 12 changed its version. So with no contract in force on the date the run neither moves
+the booking nor ends it (`SC-BUN-079`): it stays on the version it is on, charged nothing, the run
+writes the reason `no-contract` to the audit log once, and the first run after a contract is in
+force makes the step. In a trial the step is made as before, since the trial's contract is written
+when it converts.
+
+Where it stops: a step the subscriber confirms at that moment — booking an add-on, a newer version
+taken at once, the early switch to a replacement — writes the contract it is confirmed with, the
+first one too; and where the contract ends between the question and the write, the run writes one.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - an add-on of a subscription that runs without a contract on the date
+        - ${what} that otherwise ${otherwise} leaves it as it was, concludes and charges nothing,
+          and says why once
+        - ${what} is made by the run that comes once a contract is in force
+        - ${what} is made in a trial, whose contract is written when it converts
 
 <!-- END proof -->
 
@@ -7843,6 +7872,8 @@ _Tested by:_
         - says once a day, not on every run, that a notice still reaches nobody
         - tells nobody who has left the version, and still tells the others
         - tells nobody whom the retirement no longer reaches, and still tells the others
+        - tells nobody whose contract has ended meanwhile, says so to the operator, and tells them
+          once they have one
         - runs inside the bypass
     - the run every quarter of an hour
         - sends what an announcement could not after the offers, reading the clock as it starts
@@ -7999,17 +8030,13 @@ _Tested by:_
           goes on
         - a tenant whose subscription store throws is not moved, and the run goes on
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
-    - the add-ons the replacement includes whole
-        - are counted as a warning, not a blocker, and each subscription names its add-on
-        - warn of nothing where no add-on ends: one held in part, one kept for its quota, one ending
-          by the date
-        - name one cancelled for after the date that the store cannot end sooner, with its last day,
-          and count it not
-        - hold the announcement back for nothing, and the notice tells each subscription its add-on
-          ends
-        - a notice that waited names the add-ons as they stand when it is sent
-        - a notice whose add-ons cannot be read waits for the next run, and the others go out
-        - are no reason a waiting notice waits
+    - the subscriptions that run without a contract
+        - are not reached, and the operator is shown them with the reason
+        - are named with what keeps them from the date first, where something else does
+        - are reached in a trial, whose contract is written when it converts
+        - are all reached where the platform writes no contracts
+        - leave an announcement nobody to tell where every subscription is one
+        - hear nothing of the announcement
 - `packages/ui-vue/tests/component/an-operator-retires-a-version-in-the-cockpit.test.ts`
     - a retirement whose replacement includes an add-on some subscriptions hold
         - says so as a warning, not a refusal, and the announcement still goes
@@ -8025,6 +8052,66 @@ _Tested by:_
         - in English, as the move, not as the switch the card offers
         - stands apart from what switching now does: on the date by itself on the card, with its
           credit in the question
+
+<!-- END proof -->
+
+### SC-SUB-055 — A retirement reaches nobody who has no contract
+
+🟢 💰 A subscription can run without a contract: it dates from before the installation wrote any, or
+its last one ended and none followed. Nobody agreed to its plan's price. Told "your plan costs 52
+from 1 January" it would hear of an agreement it never made, and the move would write that contract
+and charge it. So a retirement — of a plan version, or of an add-on version a booking of it is on —
+leaves out a subscription with no contract in force and none that begins later, beside those
+`SC-SUB-026` and `SC-BUN-039` leave out, and shows it to the operator with the reason
+(`no-contract`). It is not told, and where its contract ended only after the announcement, a notice
+still waiting is not sent and no reminder goes out. The move asks again on the date: with no
+contract in force then, the subscription stays on the version retired, charged nothing, the move is
+written to the audit log once with the reason `no-contract`, and every run asks again, so the first
+one after a contract is in force moves it. A contract that begins later does not count on the date:
+the move waits until it has begun, rather than write one for the time until then. A trial is told
+and moved as before, since its contract is written when it converts.
+
+Where it stops: an installation whose platform writes no contracts tells and moves every
+subscription; and until the subscription has a contract or leaves the version, it counts among the
+overdue moves and holds the replacement's end back as they do (`SC-PLAN-029`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
+    - where retiring is wired, it also takes effect
+        - what announces and reminds asks who has a contract, over the contracts the platform writes
+- `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
+    - a subscription that runs without a contract on the date
+        - is not moved and not charged, and the operator is told why once, however often the run
+          comes
+        - is moved by the run that comes once one is concluded, under its successor
+        - is not moved where its contract begins later, and is moved under it once it has begun
+        - is not moved where its contract ends while the run decides
+- `packages/nest/tests/a-retirement-reminds-once.test.js`
+    - the one reminder of a retirement
+        - reminds nobody whose contract has ended since it was told: it is not moved
+- `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
+    - the one reminder of an add-on retirement
+        - reminds no booking whose subscription runs without a contract by now: it is not moved
+- `packages/nest/tests/an-operator-announces-a-retirement.test.js`
+    - the subscriptions that run without a contract
+        - are not reached, and the operator is shown them with the reason
+        - are named with what keeps them from the date first, where something else does
+        - are reached in a trial, whose contract is written when it converts
+        - are all reached where the platform writes no contracts
+        - leave an announcement nobody to tell where every subscription is one
+        - hear nothing of the announcement
+    - the run that sends what an announcement could not
+        - tells nobody whose contract has ended meanwhile, says so to the operator, and tells them
+          once they have one
+- `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
+    - the add-ons of subscriptions that run without a contract
+        - are not reached, and the operator is shown them with the reason; a trial’s is
+        - are told nothing by a notice still waiting once their contract has ended
 
 <!-- END proof -->
 
@@ -8152,6 +8239,7 @@ _Tested by:_
         - reminds 14 days before the date, as it was told, with what a switch now would cost
         - reminds nothing before its day, and catches up a run that did not happen until the date
         - reminds once, however often the run comes
+        - reminds nobody whose contract has ended since it was told: it is not moved
         - reminds where staying costs something in the rhythm billed at the date, and only there
         - reminds where a feature is taken away, whatever the price
         - leaves alone a subscription that cancelled, ended, switched or leaves the version by its

@@ -3963,7 +3963,11 @@ beside the retired version's, how many subscriptions move on which date, and the
 reach and why (`SC-SUB-026`). The announcement asks for the second factor, and it is refused where
 the version is still on sale, the replacement is not or has no price in the rhythm a subscription is
 billed in, nobody would be reached, or a subscription was reached by another retirement within
-twelve months (`SC-SUB-025`, `SC-SUB-028`). Subscriptions that hold an add-on the replacement includes
+twelve months (`SC-SUB-025`, `SC-SUB-028`). A subscription that runs without a contract — none in
+force, none that begins later, and not in its trial — is not reached: it agreed to no price, so
+there is none to change (`SC-SUB-055`). The preview lists it with the reason `no-contract`. Conclude
+a contract with it, through a checkout offer say, and announce again to reach it. Subscriptions that
+hold an add-on the replacement includes
 whole are counted in the preview's `warnings`, which hold nothing back: the move ends that add-on on
 the date (`SC-SUB-054`). The routes are
 `GET` and `POST /admin/catalog/plan-versions/:id/retirement` and `GET /admin/catalog/version-retirements`.
@@ -4023,7 +4027,10 @@ is audited as `PLAN_VERSION_RETIREMENT_MOVE`, naming the add-ons it ended in `ad
 actor `job:platform:retirement-moves`. A move and its contract are one: where the contract cannot be
 written, the move is put back. A move that cannot be made is audited once as
 `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, tried again by every run, and shown as overdue beside the
-retired version in the plan cockpit, with the ones moved, waiting and ended (`SC-SUB-033`); of the
+retired version in the plan cockpit, with the ones moved, waiting and ended (`SC-SUB-033`). One of
+them carries the reason `no-contract`: the subscription's contract ended after the announcement and
+none is in force, so the move would write one nobody concluded; it is made by the first run after one
+is (`SC-SUB-055`). Of the
 ones not told yet it says why each notice waits — the retirement no longer reaches them, the
 replacement's plan could not carry their add-ons at the date, the twelve-month limit, or nobody has
 been reached yet, each counted by the first that holds it back (`SC-SUB-039`). With
@@ -4073,7 +4080,8 @@ confirmed terms is refused, naming the method. With `versionNotices.includeCron:
 "Retire…". There is nothing to choose: the replacement is the add-on's version on sale. The preview
 shows both versions' list prices — each booking is told the price for its own plan, overrides
 included — how many bookings move on which date, and the ones it does not reach and why
-(`SC-BUN-039`). The announcement asks for the second factor, and it is refused where the version is
+(`SC-BUN-039`), those of a subscription without a contract among them (`SC-SUB-055`). The
+announcement asks for the second factor, and it is refused where the version is
 still on sale, the replacement is not or is a version of another add-on, nobody would be reached, a
 booking runs at its date, or after it, beside a plan the replacement cannot run beside in its rhythm
 — the plan at the date counts a scheduled change and a retirement of the plan version told to take
@@ -4124,7 +4132,9 @@ move came; where that contract cannot be written, the booking goes back and the 
 moved, even past its date: it ran on the retired version until it ended, its periods from the date
 are charged at that version, and the run asks the journal for them once. Each move is audited as
 `BUNDLE_VERSION_RETIREMENT_MOVE` by the actor `job:platform:add-on-retirement-moves`, and one that
-cannot be made once as `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED`. Your
+cannot be made once as `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` — with the reason `no-contract` where
+the subscription has no contract in force on the date: the contract the move writes names the plan
+as well, and nobody agreed to its price (`SC-BUN-092`). Your
 `ContractFreezeSourcePort.loadBookedBundles` sees the moved booking on the replacement and prices
 that version for the plan, as it does any booking; a contract it hands no line for the replacement
 is refused, and the booking goes back.
@@ -4320,7 +4330,9 @@ and the other add-ons include the version taken whole at that moment, where the 
 instead, as at a retirement's date ([At the date, a version the tenant already
 has](#retiring-an-add-on-version)). Until then the journal charges no period of the booking from
 that moment; a switch whose contract cannot be written is put back and recorded once as
-`BUNDLE_VERSION_SWITCH_FAILED`, and one whose booking or subscription has ended by the time a run
+`BUNDLE_VERSION_SWITCH_FAILED`; one due for a subscription without a contract in force is recorded
+the same way with the reason `no-contract` and made once one is, since the contract it writes names
+the plan as well (`SC-BUN-092`); and one whose booking or subscription has ended by the time a run
 comes is cleared as `BUNDLE_VERSION_SWITCH_LAPSED` — after the run has asked the journal for the
 periods the booking ran on past the moment, at the version it ran on; where the journal cannot
 record them, the switch stays for the next run to ask again. It needs the migration

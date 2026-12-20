@@ -42,6 +42,27 @@ export function contractUnlessTrialOf(
 }
 
 /**
+ * Whether a contract a run writes for `sub` at `now` would be its first rather
+ * than the successor of one in force. The run would conclude it in the
+ * subscriber's place, plan and price with it, and the account would charge it
+ * (`SC-SUB-055`); a change the subscriber confirms may write one.
+ *
+ * A contract that begins later is not enough: the run would write one for the
+ * time until then. The run that comes once it is in force writes its
+ * successor. Not in a trial, whose contract is written when it converts, and
+ * not without a freeze port, where nothing is written at all.
+ */
+export async function wouldWriteAFirstContract(
+    contractFreeze: Pick<ContractFreezePort, 'hasContractInForce'> | null,
+    tenantId: string,
+    sub: Pick<SubscriptionUsageRecord, 'status'>,
+    now: Date,
+): Promise<boolean> {
+    if (!contractFreeze || sub.status === 'TRIAL') return false;
+    return !(await contractFreeze.hasContractInForce(tenantId, now));
+}
+
+/**
  * Freezes the successor contract after a change the platform wrote, where the
  * charge journal charges right without it.
  *

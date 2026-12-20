@@ -11,6 +11,7 @@ import {
     RetirementSwitchService,
     VersionNoticeCron,
 } from '../dist/billing/index.js';
+import { contractOf, contractsUnderRetirement } from './helpers/contracts-under-retirement.js';
 import {
     DATE,
     REPLACEMENT_SIDE,
@@ -61,9 +62,18 @@ async function aRun({
     bypass = null,
     switches = switchesOver(subs, notices),
     delivered = true,
+    underContract = null,
 } = {}) {
     const record = await (delivered ? told : recorded)(...notices);
-    const service = new RetirementReminderService(usageOver(subs), record, port, switches, bypass);
+    const service = new RetirementReminderService(
+        usageOver(subs),
+        record,
+        port,
+        switches,
+        bypass,
+        null,
+        underContract,
+    );
     return { service, record, port, subs };
 }
 
@@ -119,6 +129,25 @@ describe('the one reminder of a retirement', () => {
 
         assert.deepEqual(again, { told: 0, failed: 0 });
         assert.equal(port.sent.length, 1);
+    });
+
+    // @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
+    test('reminds nobody whose contract has ended since it was told: it is not moved', async () => {
+        const { service, port } = await aRun({
+            subs: [subscriptionOf('t1'), subscriptionOf('t2')],
+            notices: [noticeFor('t1'), noticeFor('t2')],
+            underContract: contractsUnderRetirement([
+                contractOf('t1'),
+                contractOf('t2', { status: 'terminated', effectiveUntil: REMIND_AT }),
+            ]).service,
+        });
+
+        assert.deepEqual(await service.remindDue(REMIND_AT), { told: 1, failed: 0 });
+
+        assert.deepEqual(
+            port.sent.map((notice) => notice.tenantId),
+            ['t1'],
+        );
     });
 
     test('reminds where staying costs something in the rhythm billed at the date, and only there', async () => {

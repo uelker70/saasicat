@@ -7746,6 +7746,34 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
   subscription written on the caller's transaction" and 2 in "the record of a subscription carries
   the end of its trial and of its commitment, read locked or not".
 - **Requirement identifiers** you wrote down: `SC-CANC-040` is new.
+
+### A retirement leaves out who has no contract
+
+An active subscription without a contract — older than the installation's contracts, or one whose
+contract ended and was not followed — was told "your plan costs 52 from 1 January" when its version
+was retired, and on that date the platform wrote a contract nobody had agreed to and charged it.
+Such a subscription is now left out of the announcement, and a run writes no first contract on the
+date (`SC-SUB-055`, `SC-BUN-092`).
+
+| before                                                                                                          | after                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the preview and the announcement reach every running subscription on the version                                | one with no contract in force, none beginning later and no trial is in `skipped` with the reason `no-contract`, and is not told                                |
+| `RetirementSkipReason`, `BundleRetirementSkipReason`                                                            | `+ 'no-contract'`                                                                                                                                              |
+| a move on the date, and an add-on's switch taken for the end of its term, for a subscription without a contract | not made; `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` or `BUNDLE_VERSION_SWITCH_FAILED` once, with the reason `no-contract` |
+
+1. **Where a page of your own words the skip reasons**, add a sentence for `no-contract`; a
+   `Record<RetirementSkipReason, …>` no longer compiles without one. The shipped dialogs say
+   "{count} without a contract in force or ahead — there is no price to change".
+2. **Where you construct `VersionRetirementService`, `BundleVersionRetirementService` or one of the
+   reminder services by hand**, pass a `ContractsUnderRetirementService` last; without it they reach
+   every running subscription. Nest injects it.
+3. **Look at what is left over.** Before you retire a version, the preview lists the subscriptions
+   without a contract. Conclude one with each, or end them: until then they stay on the version
+   retired, and where they were told already they count as overdue and hold the replacement's end
+   back.
+
+- **An installation whose platform writes no contracts** retires as before.
+- **Requirement identifiers** you wrote down: `SC-SUB-055` and `SC-BUN-092` are new.
 - **No codemod step**: on which transaction a store of yours writes is yours to write.
 
 ## What the codemod leaves to you

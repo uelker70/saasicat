@@ -36,6 +36,7 @@ import {
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
+import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
 import { NOTICE_DELIVERY_TIMEOUT_MS, NoticeSender, type NoticeOutcome } from './notice-sender.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { leavesTheVersionBy, rhythmAt } from './retirement-reach.js';
@@ -74,6 +75,10 @@ export class RetirementReminderService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // Whom a retirement may tell of a price; null only in a service
+        // constructed directly, which then asks nobody's contract.
+        @Inject(ContractsUnderRetirementService)
+        private readonly underContract: ContractsUnderRetirementService | null = null,
     ) {
         this.sender = new NoticeSender(notices, port);
     }
@@ -137,7 +142,8 @@ export class RetirementReminderService {
 
     /**
      * The reminder for `sub`, or null where staying put costs it nothing in the
-     * rhythm it is billed in at the date.
+     * rhythm it is billed in at the date, or where it runs without a contract
+     * by now and is not moved (`SC-SUB-055`).
      */
     private async reminderOf(
         notice: VersionRetiredNotice,
@@ -146,6 +152,8 @@ export class RetirementReminderService {
     ): Promise<VersionRetirementReminder | null> {
         const billingCycle = rhythmAt(sub, new Date(notice.effectiveAt));
         if (!retirementCostsTheSubscription(notice, billingCycle)) return null;
+        const withoutContract = await this.underContract?.runningWithoutOne(now, notice.tenantId);
+        if (withoutContract?.(notice.tenantId, sub)) return null;
         const open = await this.switches.openFor(sub, now);
         return {
             ...notice,

@@ -87,6 +87,7 @@ function sideEffects({ party = async () => {}, freeze = async () => {}, auditFai
         invalidated,
         audited,
         contractFreeze: {
+            hasContractInForce: async () => true,
             assertPartyFor: party,
             async freezeOnPlanChange(...args) {
                 frozen.push(args);

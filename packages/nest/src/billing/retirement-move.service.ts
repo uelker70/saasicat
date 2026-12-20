@@ -65,7 +65,7 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
-import { contractUnlessTrialOf } from './freeze-contract-after.js';
+import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { bindReplacement, bindRetiredAgain } from './retirement-binding.js';
 import { leavesTheVersionBy } from './retirement-reach.js';
@@ -88,6 +88,7 @@ const JOB = 'retirement-moves';
 type MoveFailure =
     | PartyRefusal
     | 'replacement-not-bookable'
+    | 'no-contract'
     | 'add-ons-not-ended'
     | 'subscription-moved'
     | 'contract-not-written'
@@ -278,7 +279,8 @@ export class RetirementMoveService {
      * Decides the move `notice` announced, before the lock: the subscription
      * read again — the run listed it before the lock read what a decision
      * stands on — still on the version retired and still the platform's to
-     * move, its party asked, and the add-ons the replacement includes at the
+     * move, under a contract the move's would succeed (`SC-SUB-055`), its
+     * party asked, and the add-ons the replacement includes at the
      * date. A move that cannot be made throws `MoveNotMade`.
      */
     private async decide(notice: VersionRetiredNotice, now: Date): Promise<MoveDecided> {
@@ -291,6 +293,9 @@ export class RetirementMoveService {
             !this.isMovable(sub, notice)
         ) {
             throw new MoveNotMade(null);
+        }
+        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
+            throw new MoveNotMade({ reason: 'no-contract', extra: {} });
         }
         // Asked first, as every platform change asks it: a move written and a
         // contract that cannot name its party would leave the subscription on

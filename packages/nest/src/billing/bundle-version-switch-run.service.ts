@@ -33,6 +33,10 @@
 // the switch and its contract are. Where it cannot be read whether the
 // version is held, the booking stays as it is, switch and all, and the next
 // run asks again.
+//
+// A subscription that runs without a contract has agreed to no price for its
+// plan, and the contract a switch writes names the plan beside the add-on. Its
+// switch waits until a contract is in force (`SC-BUN-092`).
 
 import { Inject, Injectable, Logger, type OnModuleInit, Optional } from '@nestjs/common';
 import type {
@@ -75,7 +79,7 @@ import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { CoveredAddOnEndService, type CoveredAddOn } from './end-covered-add-ons.js';
-import { contractUnlessTrialOf } from './freeze-contract-after.js';
+import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
 import { partyRefusalOf, type PartyRefusal } from './party-refusal.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -100,7 +104,8 @@ const JOB = 'add-on-version-switches';
  * end at the moment in its place that could not be written, or whether the
  * version taken is held that could not be read.
  */
-type SwitchFailure = PartyRefusal | 'contract-not-written' | 'add-on-not-ended' | 'held-not-read';
+type SwitchFailure =
+    PartyRefusal | 'no-contract' | 'contract-not-written' | 'add-on-not-ended' | 'held-not-read';
 
 /** A switch due: the booking's move, and the moment it was taken for. */
 interface DueSwitch extends BookingMove {
@@ -255,6 +260,13 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         // On it already: a run made the switch and its contract and could
         // not clear what was scheduled.
         if (due.from === due.to) return this.clear(due, null);
+        // The subscriber agreed to another version of the add-on. The contract
+        // the switch or the end in its place writes names the plan as well,
+        // and with none to succeed the plan's price would be one nobody agreed
+        // to.
+        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, readByTheRun, now)) {
+            return this.failed(due, 'no-contract');
+        }
         try {
             await this.contractFreeze?.assertPartyFor(
                 tenantId,

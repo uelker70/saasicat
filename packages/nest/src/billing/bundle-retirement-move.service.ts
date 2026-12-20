@@ -68,7 +68,7 @@ import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-
 import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import type { CoveredAddOn } from './end-covered-add-ons.js';
-import { contractUnlessTrialOf } from './freeze-contract-after.js';
+import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { bundleRetirementNoticesDue, groupByRetiredBundleVersion } from './retirement-notices.js';
@@ -88,7 +88,8 @@ const JOB = 'add-on-retirement-moves';
  * end at the date in its place that could not be written, or whether the
  * replacement is held that could not be read.
  */
-type MoveFailure = PartyRefusal | 'contract-not-written' | 'add-on-not-ended' | 'held-not-read';
+type MoveFailure =
+    PartyRefusal | 'no-contract' | 'contract-not-written' | 'add-on-not-ended' | 'held-not-read';
 
 @Injectable()
 export class BundleRetirementMoveService {
@@ -204,6 +205,11 @@ export class BundleRetirementMoveService {
         unread: UnreadPlans,
     ): Promise<'moved' | 'ended' | 'failed' | 'changed'> {
         const { tenantId } = notice;
+        // Before the booking is moved or ended: either writes a contract, and
+        // with none to succeed it would be one nobody concluded (`SC-BUN-092`).
+        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, readByTheRun, now)) {
+            return this.failed(notice, 'no-contract');
+        }
         // Asked first, as every platform change asks it: a move written and a
         // contract that cannot name its party would leave the booking on one
         // version and its contract on the other.

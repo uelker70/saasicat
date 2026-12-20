@@ -155,6 +155,8 @@ export const planDetailMessages = defineMessages(
                 noTerm: '{count} ohne erkennbare Laufzeit',
                 alreadyTold:
                     '{count} schon durch eine frühere Stilllegung dieser Version benachrichtigt',
+                noContract:
+                    '{count} ohne laufenden oder künftigen Vertrag — es gibt keinen Preis, der sich ändert',
             },
             blockers: {
                 RETIREMENT_VERSION_ON_SALE:
@@ -333,6 +335,8 @@ export const planDetailMessages = defineMessages(
                 changesBefore: '{count} move to another plan or version before then',
                 noTerm: '{count} without a term to count from',
                 alreadyTold: '{count} already told by an earlier retirement of this version',
+                noContract:
+                    '{count} without a contract in force or ahead — there is no price to change',
             },
             blockers: {
                 RETIREMENT_VERSION_ON_SALE:

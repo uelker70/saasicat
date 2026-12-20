@@ -184,7 +184,8 @@ const planRetiredNotice = () => ({
  * t1 on `planVersion` with Archive version 1 — and `others` beside it —
  * booked and charged from 1 January, set to move to `to` on 1 February by
  * `way`: `'switch'`, a switch it took for the end of its term, or `'move'`,
- * the retirement of version 1; and the run that makes it.
+ * the retirement of version 1; and the run that makes it. Not `contracted`, the
+ * subscription runs without a contract, and nothing of it is charged.
  */
 async function aTenant(
     t,
@@ -195,6 +196,7 @@ async function aTenant(
         others = [],
         archive = {},
         subscription = {},
+        contracted = true,
         store: storeOptions = {},
         freeze: freezeOptions = {},
         told = [],
@@ -224,7 +226,8 @@ async function aTenant(
     });
     const trial = account.subscription.status === 'TRIAL';
     const addOns = [ADD_ONS.archive, ...others];
-    if (!trial) {
+    const underContract = !trial && contracted;
+    if (underContract) {
         await account.contract({
             effectiveFrom: JANUARY,
             lineItems: [
@@ -259,7 +262,7 @@ async function aTenant(
         account.told.push(retiredNoticeOf(booking.id, to));
     }
     account.told.push(...told);
-    if (!trial) await account.charge(JANUARY);
+    if (underContract) await account.charge(JANUARY);
 
     const plans = {
         catalog: CATALOG,
@@ -1126,6 +1129,78 @@ const twoHoldingEachOther = (t, dmsTo) =>
         others: [ADD_ONS.dms],
         told: [retiredNoticeOf('booking-2', dmsTo, { from: ADD_ONS.dms, retirementId: 'bret-2' })],
     });
+
+// @requirement SC-BUN-092 — A run on an add-on's date writes no first contract
+describe('an add-on of a subscription that runs without a contract on the date', () => {
+    const FAILED_ACTION = {
+        switch: 'BUNDLE_VERSION_SWITCH_FAILED',
+        move: 'BUNDLE_VERSION_RETIREMENT_MOVE_FAILED',
+    };
+    const contractsOf = (account) => account.contracts.list({ tenantId: 't1' });
+
+    for (const way of ['switch', 'move']) {
+        const what = way === 'switch' ? 'a switch the tenant took' : 'a retirement’s move';
+        for (const [planVersion, otherwise] of [
+            [STANDARD, 'moves it'],
+            [BUSINESS, 'ends it, the plan holding the next version whole'],
+        ]) {
+            test(`${what} that otherwise ${otherwise} leaves it as it was, concludes and charges nothing, and says why once`, async (t) => {
+                const { account, booking, run, charge, audited } = await aTenant(t, {
+                    way,
+                    planVersion,
+                    contracted: false,
+                });
+
+                assert.deepEqual(await run(), madeNone(way, 1));
+                assert.deepEqual(await run(at('2027-02-01T00:30:00.000Z')), madeNone(way, 1));
+                rollIntoFebruary(account);
+                await charge(at('2027-02-01T00:35:00.000Z'));
+
+                leftAsItWas(way, booking);
+                assert.deepEqual(await contractsOf(account), []);
+                assert.deepEqual(account.entries(), []);
+                assert.deepEqual(ends(account), []);
+                assert.deepEqual(
+                    audited.map((entry) => [entry.action, entry.changes.reason]),
+                    [[FAILED_ACTION[way], 'no-contract']],
+                );
+            });
+        }
+
+        test(`${what} is made by the run that comes once a contract is in force`, async (t) => {
+            const { account, booking, run } = await aTenant(t, {
+                way,
+                planVersion: STANDARD,
+                contracted: false,
+            });
+            await run();
+            await account.contract({
+                effectiveFrom: THE_DATE,
+                lineItems: [
+                    line('plan', 'STANDARD', 49, { sourceVersionId: 'pv-standard' }),
+                    addOnLine(ADD_ONS.archive),
+                ],
+            });
+
+            assert.deepEqual(await run(at('2027-02-01T00:30:00.000Z')), madeOne(way));
+
+            assert.equal(booking.bundleVersionId, ARCHIVE_2.id);
+        });
+
+        test(`${what} is made in a trial, whose contract is written when it converts`, async (t) => {
+            const { account, booking, run } = await aTenant(t, {
+                way,
+                planVersion: STANDARD,
+                subscription: { status: 'TRIAL', trialEndsAt: MARCH },
+            });
+
+            assert.deepEqual(await run(), madeOne(way));
+
+            assert.equal(booking.bundleVersionId, ARCHIVE_2.id);
+            assert.deepEqual(await contractsOf(account), []);
+        });
+    }
+});
 
 // @requirement SC-BUN-079 — An add-on booking ends on its date where the plan already includes its next version
 describe('two add-ons moving on one date onto versions that hold each other with the plan', () => {

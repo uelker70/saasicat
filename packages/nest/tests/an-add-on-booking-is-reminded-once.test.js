@@ -26,6 +26,7 @@ import {
     retiring,
     subscriptionOf,
 } from './helpers/add-on-retirement-fixtures.js';
+import { contractOf, contractsUnderRetirement } from './helpers/contracts-under-retirement.js';
 import { sendingPort } from './helpers/version-notices.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -48,7 +49,14 @@ async function announced(options = {}) {
  */
 function reminding(
     world,
-    { ahead = [], port = world.port, bypass = null, plansAhead, catalogue = world.catalogue } = {},
+    {
+        ahead = [],
+        port = world.port,
+        bypass = null,
+        plansAhead,
+        catalogue = world.catalogue,
+        underContract = null,
+    } = {},
 ) {
     const plans = plansAhead ?? { of: async () => ahead, inRhythmOf: async () => ahead };
     const switches = new BundleRetirementSwitchService(
@@ -68,6 +76,8 @@ function reminding(
         plans,
         switches,
         bypass,
+        null,
+        underContract,
     );
 }
 
@@ -118,6 +128,20 @@ describe('the one reminder of an add-on retirement', () => {
         const tooLate = await reminding(atTheDate).remindDue(THE_DATE);
 
         assert.deepEqual([before.told, eightDaysLate.told, tooLate.told], [0, 2, 0]);
+    });
+
+    // @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
+    test('reminds no booking whose subscription runs without a contract by now: it is not moved', async () => {
+        const world = await announced();
+        const { service: underContract } = contractsUnderRetirement([contractOf('t1')]);
+
+        const run = await reminding(world, { underContract }).remindDue(REMIND_AT);
+
+        assert.deepEqual(run, { told: 1, failed: 0 });
+        assert.deepEqual(
+            remindersSent(world.port).map((notice) => notice.tenantId),
+            ['t1'],
+        );
     });
 
     test('reminds once, however often the run comes', async () => {

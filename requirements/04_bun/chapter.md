@@ -2614,12 +2614,9 @@ _Tested by:_
         - a replacement on another plan, and the add-ons the subscriptions hold › but not where the
           subscription ends by the date the add-on continues from
 - `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
-    - a replacement and the plans its bookings run beside
-        - is refused where it cannot run beside the plan a booking runs beside at the date, counted
-        - asks about the plan a change moves the subscription to before the date
-        - asks about the plan a retirement it was told of moves the subscription to by the date
-        - and about a plan a change moves the subscription to after the date
-        - and about the price there, in the booking’s rhythm
+    - the add-ons of subscriptions that run without a contract
+        - are not reached, and the operator is shown them with the reason; a trial’s is
+        - are told nothing by a notice still waiting once their contract has ended
     - a notice that waited, and the plan the add-on runs beside by then
         - is not sent while the replacement could not run beside it, and is once it can
         - is not sent either while a change set meanwhile moves it after the date
@@ -3124,6 +3121,7 @@ _Tested by:_
     - the one reminder of an add-on retirement
         - reminds 14 days before the date, as it was told, with what a switch now would cost
         - reminds nothing before its day, and catches up a run that did not happen until the date
+        - reminds no booking whose subscription runs without a contract by now: it is not moved
         - reminds once, however often the run comes
         - reminds nobody where staying put costs nothing: no dearer, nothing taken away
         - reminds where a feature is taken away, whatever the price
@@ -3832,6 +3830,37 @@ _Tested by:_
         - is not moved: the switch is refused, and the booking stays ended on the version retired
     - a booking that ended between its switch and the contract of it
         - is put back, and the switch refused rather than fail
+
+<!-- END proof -->
+
+### SC-BUN-092 — A run on an add-on's date writes no first contract
+
+🟢 💰 A contract names the whole of what a subscription pays: its plan and every add-on. Where a
+subscription runs without one, the run that moves a booking on its date — onto the replacement of a
+retired version (`SC-BUN-080`), or onto the version the subscriber took for the end of its term
+(`SC-BUN-081`) — would write its first, and charge 49 for a plan nobody agreed a price for because
+an add-on at 12 changed its version. So with no contract in force on the date the run neither moves
+the booking nor ends it (`SC-BUN-079`): it stays on the version it is on, charged nothing, the run
+writes the reason `no-contract` to the audit log once, and the first run after a contract is in
+force makes the step. In a trial the step is made as before, since the trial's contract is written
+when it converts.
+
+Where it stops: a step the subscriber confirms at that moment — booking an add-on, a newer version
+taken at once, the early switch to a replacement — writes the contract it is confirmed with, the
+first one too; and where the contract ends between the question and the write, the run writes one.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - an add-on of a subscription that runs without a contract on the date
+        - ${what} that otherwise ${otherwise} leaves it as it was, concludes and charges nothing,
+          and says why once
+        - ${what} is made by the run that comes once a contract is in force
+        - ${what} is made in a trial, whose contract is written when it converts
 
 <!-- END proof -->
 

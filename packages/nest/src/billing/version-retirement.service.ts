@@ -83,6 +83,7 @@ import { SUBSCRIPTION_BUNDLE_REPOSITORY_TOKEN } from './subscription-bundles.tok
 import { AddOnsBesideAChangeService } from './add-ons-beside-a-change.service.js';
 import { cancellationHasLanded, cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import { actorTagOf } from '../core/web-audit.js';
+import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
 import {
     NOTICE_CLAIM_LEASE_MS,
     NOTICE_DELIVERY_TIMEOUT_MS,
@@ -182,6 +183,11 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
         // Null only in a service constructed directly.
         @Inject(AddOnsBesideAChangeService)
         private readonly addOnsBeside: AddOnsBesideAChangeService | null = null,
+        // Whom a retirement may tell of a price. Provided wherever this
+        // service is; null only in a service constructed directly, which then
+        // reaches every running subscription.
+        @Inject(ContractsUnderRetirementService)
+        private readonly underContract: ContractsUnderRetirementService | null = null,
     ) {
         // A retirement counts from its notice reaching somebody, so one the
         // application tells nobody of is tried again.
@@ -818,7 +824,8 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
     /**
      * Whether a notice not told yet can go out at `at`, with the reach it then
      * says; or why it waits. The retirement may no longer reach the
-     * subscription; the add-ons may have changed while it waited, and it says
+     * subscription, one that runs without a contract by now among them
+     * (`SC-SUB-055`); the add-ons may have changed while it waited, and it says
      * what happens only where the replacement's plan can carry them at the
      * date (`SC-SUB-037`); and a subscription told of another retirement within
      * twelve months is told of this one once those are over (`SC-BUN-041`).
@@ -831,6 +838,8 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
     ): Promise<NoticeReadiness<Extract<RetirementReach, { reached: true }>>> {
         const reach = sub ? retirementReach(sub, at, this.zone()) : null;
         if (!sub || !reach?.reached) return { waits: 'noLongerReached' };
+        const withoutContract = await this.underContract?.runningWithoutOne(at, stored.tenantId);
+        if (withoutContract?.(stored.tenantId, sub)) return { waits: 'noLongerReached' };
         if (
             await this.holdsWhatThePlanCannotCarry(
                 { id: stored.subscriptionId, endsAt: cancellationLandsAt(sub) },
@@ -925,6 +934,7 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
                 .filter((notice) => notice.subject === planVersionId)
                 .map((notice) => notice.subscriptionId),
         );
+        const withoutContract = await this.underContract?.runningWithoutOne(now);
         const reached: Omit<RetirementReachedRow, keyof AddOnsAtRetirement>[] = [];
         const skipped: RetirementSkippedRow[] = [];
         const endsOf = new Map<string, Date | null>();
@@ -936,6 +946,10 @@ export class VersionRetirementService implements OnModuleInit, PlanVersionEnding
             const reach = retirementReach(subscription, now, this.zone());
             if (!reach.reached) {
                 skipped.push({ tenantId, subscriptionId: subscription.id, reason: reach.reason });
+                continue;
+            }
+            if (withoutContract?.(tenantId, subscription)) {
+                skipped.push({ tenantId, subscriptionId: subscription.id, reason: 'no-contract' });
                 continue;
             }
             endsOf.set(subscription.id, cancellationLandsAt(subscription));

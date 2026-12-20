@@ -183,6 +183,7 @@ export {
     type BundleVersionSwitchRun,
 } from './bundle-version-switch-run.service.js';
 export { BundleVersionNoticeService } from './bundle-version-notice.service.js';
+export { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
 export { RetirementMoveService } from './retirement-move.service.js';
 export { RetirementReminderService } from './retirement-reminder.service.js';
 export { RetirementSwitchService, type OpenRetirementSwitch } from './retirement-switch.service.js';

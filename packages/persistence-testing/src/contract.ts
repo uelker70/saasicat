@@ -7363,6 +7363,16 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             }
 
             const idOf = (name: string) => cases.find((one) => one.name === name)?.contract.id;
+            // Without a tenant, for the whole installation: a retirement asks
+            // whom it may tell across every tenant in one read.
+            const everywhere = ids(await contracts.list({ runningFrom: at }));
+            for (const name of ['active, with no end', 'of another tenant, running']) {
+                assert.ok(everywhere.includes(idOf(name) ?? ''), `${name}: not listed for all`);
+            }
+            assert.ok(
+                !everywhere.includes(idOf('terminated, ending after the moment') ?? ''),
+                'a terminated contract is listed for all',
+            );
             // Later than the moment, so an end condition of one field written
             // over the other's lists the contract that ended in between.
             const asOf = new Date('2026-07-15T00:00:00.000Z');

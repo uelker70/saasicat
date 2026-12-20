@@ -254,6 +254,7 @@ export function retiring({
     timeZone,
     plans = null,
     catalogs = null,
+    underContract = null,
 } = {}) {
     const retirements = announcementStore();
     const audited = [];
@@ -318,6 +319,7 @@ export function retiring({
         { log: async (entry) => audited.push(entry) },
         plans,
         catalogs,
+        underContract,
     );
     return {
         service,
