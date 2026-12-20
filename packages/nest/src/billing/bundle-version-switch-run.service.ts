@@ -301,6 +301,18 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             }
             return this.failed(due, 'contract-not-written', { putBack: false });
         }
+        // Asked again on the subscription as it stands: the run writes outside
+        // any lock, and a contract ended since it first asked would leave the
+        // switch's contract one nobody concluded.
+        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
+            const putBack = await putBookingBack(
+                this.bookings,
+                this.entitlements,
+                this.logger,
+                due,
+            );
+            return this.failed(due, 'no-contract', { putBack });
+        }
         // A trial commits to no period and is charged nothing; its contract is
         // frozen when it converts, from the bookings as they stand by then.
         const isTrial = sub.status === 'TRIAL';
@@ -375,6 +387,10 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         // contract the end writes, and a trial may have converted.
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (sub?.id !== due.subscriptionId || endsBy(booking, sub, now)) return 'changed';
+        // Asked again, as the switch asks it: the end writes a contract too.
+        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
+            return this.failed(due, 'no-contract');
+        }
         // A trial commits to no period and is charged nothing, so nothing is
         // credited; its contract is frozen when it converts.
         const isTrial = sub.status === 'TRIAL';

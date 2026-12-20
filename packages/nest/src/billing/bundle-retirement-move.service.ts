@@ -252,6 +252,12 @@ export class BundleRetirementMoveService {
             if (await this.putBack(notice)) return 'changed';
             return this.failed(notice, 'contract-not-written', { putBack: false });
         }
+        // Asked again on the subscription as it stands: the run writes outside
+        // any lock, and a contract ended since it first asked would leave the
+        // move's contract one nobody concluded.
+        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
+            return this.failed(notice, 'no-contract', { putBack: await this.putBack(notice) });
+        }
         // A trial commits to no period and is charged nothing; its contract is
         // frozen when it converts, from the bookings as they stand by then.
         const isTrial = sub.status === 'TRIAL';
@@ -329,6 +335,10 @@ export class BundleRetirementMoveService {
             bookingOverBy(booking, cancellationLandsAt(sub), now)
         ) {
             return 'changed';
+        }
+        // Asked again, as the move asks it: the end writes a contract too.
+        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
+            return this.failed(notice, 'no-contract');
         }
         // A trial commits to no period and is charged nothing, so nothing is
         // credited; its contract is frozen when it converts.

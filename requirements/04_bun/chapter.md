@@ -3859,6 +3859,8 @@ _Tested by:_
     - an add-on of a subscription that runs without a contract on the date
         - ${what} that otherwise ${otherwise} leaves it as it was, concludes and charges nothing,
           and says why once
+        - ${what} that otherwise ${otherwise} is not made where its contract ends while the run
+          makes it
         - ${what} is made by the run that comes once a contract is in force
         - ${what} is made in a trial, whose contract is written when it converts
 
