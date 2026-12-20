@@ -477,6 +477,8 @@ export function aCollectingInstallation({
     // platform's transaction, which the invoices in memory need none of.
     let counterEntries = 0;
     const ledger = {
+        // One call at a time: nothing here ever waits for the account's turn.
+        holdAccount: async () => {},
         listBySubscription: async (subscriptionId) =>
             structuredClone(
                 installation.journal.filter((charge) => charge.subscriptionId === subscriptionId),
@@ -496,20 +498,24 @@ export function aCollectingInstallation({
             });
         },
     };
-    const cancellation = new InvoiceCancellationService(
-        installation.store,
-        ledger,
-        installation.subscribers,
-        installation.service,
-        installation.taxes,
-        settings,
-        new FakeTransactionRunner(),
-        payments,
-        collections,
-        paymentMethods,
-        null,
-        installation.contracts,
-    );
+    /** The cancellation over `journal`, with `charges` the account's service where the test has one. */
+    const cancellationOver = (journal, charges = null) =>
+        new InvoiceCancellationService(
+            installation.store,
+            journal,
+            installation.subscribers,
+            installation.service,
+            installation.taxes,
+            settings,
+            new FakeTransactionRunner(),
+            payments,
+            collections,
+            paymentMethods,
+            null,
+            installation.contracts,
+            charges,
+        );
+    const cancellation = cancellationOver(ledger);
     cancellation.onModuleInit();
     return {
         ...installation,
@@ -518,6 +524,7 @@ export function aCollectingInstallation({
         /** The journal as the cancellation reads and writes it. */
         ledger,
         cancellation,
+        cancellationOver,
         eventLog,
         callbacks,
         money,

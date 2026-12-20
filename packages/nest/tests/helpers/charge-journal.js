@@ -203,10 +203,10 @@ export async function cancelledOwing(ledger, start, owed, { contracts } = {}) {
  * The journal in memory, keeping the natural key the way the unique index does
  * and refusing what a store refuses. A row is written at the moment of the run
  * that writes it (`ChargesWrittenAtTheirRun`); one a test writes itself, on the
- * machine's clock.
+ * machine's clock. `rows` is where it is kept, where another store of the test
+ * reads it too.
  */
-export function aJournal() {
-    const rows = [];
+export function aJournal(rows = []) {
     // Everything a run asked to write, including what the key turned away.
     const offered = [];
     const keyOf = (c) =>
@@ -214,6 +214,8 @@ export function aJournal() {
     return {
         rows,
         offered,
+        // One call at a time: nothing here ever waits for the account's turn.
+        async holdAccount() {},
         async recordCharges(charges) {
             offered.push(...charges);
             heldToTheStoresRules(charges, rows);
@@ -246,12 +248,19 @@ export function aJournal() {
 /**
  * A monthly subscription and the account behind it. `subscription` is changed
  * in place by a test to roll its window forward, the way a renewal job would.
+ * `contracts` and `ledger` are where the contracts and the journal are kept,
+ * and `parties` who the contracts are concluded between, where another store of
+ * the test reads them too; a run takes the account's turn on `transactions`.
  */
 export function anAccount({
     subscription: overrides = {},
     subscriber = { id: 'subscriber-1' },
+    parties = PARTIES,
+    contracts = new FakeSubscriptionContractRepository(),
+    ledger = aJournal(),
     freeze = null,
     reductions = null,
+    transactions = null,
 } = {}) {
     const subscription = {
         id: 'sub-1',
@@ -274,18 +283,17 @@ export function anAccount({
         billingAnchorDay: 1,
         ...overrides,
     };
-    const contracts = new FakeSubscriptionContractRepository();
     const bookings = [];
-    const ledger = aJournal();
     // The retirement notices the subscription was told, as the record keeps them.
     const told = [];
     // The feature withdrawals on record.
     const withdrawals = [];
+    let deleted = false;
     const subscribers = {
-        findByTenantId: async () => subscriber,
+        findByTenantId: async () => (deleted ? null : subscriber),
         findById: async (id) => (subscriber?.id === id ? subscriber : null),
     };
-    const subscriptions = { findForTenant: async () => subscription };
+    const subscriptions = { findForTenant: async () => (deleted ? null : subscription) };
     // The notice store, as a change that ends a booking records into it.
     const notices = {
         listForSubscription: async () => told,
@@ -294,24 +302,29 @@ export function anAccount({
             return records.length;
         },
     };
-    const service = new ChargesWrittenAtTheirRun(
-        ledger,
-        contracts,
-        subscribers,
-        subscriptions,
-        { listBySubscription: async () => bookings },
-        freeze,
-        notices,
-        { list: async () => withdrawals },
-        null,
-        reductions,
-    );
+    const serviceOver = (journal) =>
+        new ChargesWrittenAtTheirRun(
+            journal,
+            contracts,
+            subscribers,
+            subscriptions,
+            { listBySubscription: async () => bookings },
+            freeze,
+            notices,
+            { list: async () => withdrawals },
+            null,
+            reductions,
+            transactions,
+        );
+    const service = serviceOver(ledger);
     const reader = new SubscriberAccountService(ledger, contracts, subscribers);
     return {
         subscription,
         bookings,
         ledger,
         service,
+        /** The service over `journal`, such as one that stops a call of it. */
+        serviceOver,
         contracts,
         notices,
         told,
@@ -334,9 +347,12 @@ export function anAccount({
             }
             const created = await contracts.create({
                 tenantId: 't1',
-                parties: PARTIES,
+                parties,
                 effectiveFrom,
                 effectiveUntil: until,
+                cancellationNoticeDays: 14,
+                termsVersion: null,
+                agreedAt: effectiveFrom,
                 originalOfferId: offer,
                 priceSnapshot: {
                     currency: 'EUR',
@@ -350,6 +366,10 @@ export function anAccount({
                 lineItems,
             });
             return created;
+        },
+        /** Deletes the tenant, its subscription with it; the subscriber's record stays. */
+        deleteTenant() {
+            deleted = true;
         },
         /** Supersedes the contract in force at `at`, the way a freeze does. */
         async supersede(at) {

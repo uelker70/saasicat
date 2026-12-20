@@ -32,6 +32,8 @@ import {
     planPeriods,
     remainingDays,
     withdrawalReductionsIn,
+    type AccountContracts,
+    type ChargedPeriod,
     type LinePeriod,
 } from './account-periods.js';
 import type { ChargeDerivationInput } from './charge-derivation.js';
@@ -150,10 +152,10 @@ function periodsCutShort(periods: readonly LinePeriod[], at: Date): LinePeriod[]
 
 /** The unused rest of `period` from `at`, in cents, never more than the period still costs. */
 export function unusedRestOf(
-    period: LinePeriod,
+    period: ChargedPeriod,
     at: Date,
     entries: readonly AccountEntry[],
-    input: ChargeDerivationInput,
+    input: AccountContracts,
 ): number {
     const others = othersOf(period, entries, input);
     const rest = [...others, ...correctionsOf(others, entries)].reduce(

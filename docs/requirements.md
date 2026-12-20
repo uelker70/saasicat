@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 39      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 118     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 119     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 812 entries: 🟢 689 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+Of 813 entries: 🟢 690 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
 🔵 98 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -261,7 +261,7 @@ Of 812 entries: 🟢 689 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 812 requirements. Do not edit by hand:
+Generated from `requirements/` — 813 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -12727,6 +12727,11 @@ _Tested by:_
     - the route ends the add-ons the booking holds whole at the moment it starts
         - DMS ends, its end is recorded, the contract names it, and its rest is set off on one
           invoice (Example L)
+- `packages/nest/tests/a-cancellation-takes-back-the-rest.test.js`
+    - an add-on’s rest falls with the add-on’s charge
+        - ended with the subscription, the add-on owed at nothing: its 3.67, and the plan’s rest
+          stays
+        - ended by a change that holds it whole: taken back under the contract that credited it
 - `packages/nest/tests/a-covered-add-on-is-credited-its-rest.test.js`
     - an add-on a change ends is credited its rest on the invoice of the change
         - day 15 of 30: 7.50 of DMS is set off against the 25.00 the upgrade costs (Example A)
@@ -13351,6 +13356,8 @@ _Source:_ #276 · #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-and-a-run-take-turns.test.js`
+    - a run where no transaction runner is bound charges without a turn
 - `packages/nest/tests/a-subscriber-account-records-its-charges.test.js`
     - a charge is written once
         - a second call writes nothing, and says so
@@ -13639,6 +13646,20 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-takes-back-the-rest-set-off.test.js`
+    - a month set off against a year and then cancelled: the year asks the difference
+        - upgraded, then cancelled: ${name}
+        - cancelled, then upgraded, comes to the same: ${name}
+        - the entry is the year’s: its contract, its line, its period
+        - owed at 29, then its replacement owed at nothing: 10, then the 14.50 left
+        - a reduction on its own invoice moves first, and the rest by what April costs then
+- `packages/nest/tests/a-cancellation-takes-back-the-rest.test.js`
+    - a month ended at once and then cancelled: the rest credited falls with it
+        - ended, then cancelled: ${name}
+        - cancelled, then ended, comes to the same: ${name}
+        - every charge still owed, only the address corrected: nothing is taken back
+        - a cent less owed on the last day of the month moves no rest: nothing is written
+        - the entry stands under the credit’s contract line and names the invoice and the credit
 - `packages/nest/tests/a-period-is-set-off-once.test.js`
     - a return while the period it paid for still runs sets off its rest
         - back the same day on a dearer plan: the month less the whole of the one paid, as AHP met
@@ -14163,6 +14184,11 @@ _Tested by:_
     - an invoice cancelled where a query beside its transaction is refused
         - is previewed with every read on the preview's transaction
         - is cancelled with every read and write on its transaction
+- `packages/nest/tests/a-cancellation-takes-back-the-rest.test.js`
+    - the reductions of the month move with the cancellation, and need no later run
+        - a reduction ${name}
+        - a month still running: what its reduction no longer covers goes back at once
+        - a reduction from a day still to come is left to the run of that day
 - `packages/nest/tests/a-corrected-vat-id-is-checked-and-recorded.test.js`
     - the tax origin of a party an invoice names
         - counts its number as validated where the record holds that same number with a valid check
@@ -14249,6 +14275,113 @@ _Tested by:_
 <!-- END proof -->
 
 `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
+
+🟢 💰 The unused rest of a period may stand on another invoice: credited when the subscription or an
+add-on ended at once (`SC-PRIC-075`) or when something came to hold an add-on whole
+(`SC-PRIC-109`), or set off against the plan period that replaced it (`SC-PRIC-116`). The
+cancellation of an invoice of that period takes back what its corrections lower the rest by, in its
+own transaction, so it needs no later run: after an end, none may come. What was credited or set off
+too much is asked under the line that gave it, by an entry of its own that names the cancelled
+invoice and the entry it moves. A month at 49 ended on 20 April is credited 17.97 for its eleven
+days: cancelled in full, 17.97 is taken back; owed at 29, 7.33, and 10.64 stays credited. Where a
+year at 990 replaced that month on 16 April, the year was charged 965.50: with the month cancelled
+in full, it asks the 24.50 as well.
+
+What a withdrawal's reductions took off the period moves in the same step and by the amounts the
+account's next run would move it by (`SC-PRIC-118`). A period that set off less costs more, so what
+was credited or set off of its own rest grows with it. The operator sees all of it before confirming
+(`SC-UI-017`), the audit log names it, and the invoice run issues it, everything under one contract
+on one invoice.
+
+Each cancellation moves what it changes and no more: a replacement cancelled again takes back its
+own part, and what was taken back and the operator then says is not owed, by cancelling that
+invoice, stays waived. No more is taken back than was credited or set off, and nothing is asked
+under a period the operator has said is not owed at all. A cancellation and a run of the account
+take turns, so a rest credited while the invoice is being cancelled is credited at what the period
+still costs, or taken back.
+
+Where it stops: each entry rounds to the cent by itself, so an account may differ by a cent from one
+whose invoice was cancelled before the end. Once the tenant is deleted, only the rest is taken back;
+how many days a feature was missing is no longer known, and its reductions stay as they stand.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-cancellation-beside-a-run.integration.test.js`
+    - a cancellation and a run of the account take turns, against PostgreSQL
+        - the end’s run first: the cancellation waits, and takes back what it credited
+        - the cancellation first: the end’s run waits, and credits what the month still costs
+        - without the turn the two pass each other, and the credit stays
+- `packages/adapter-prisma/tests/integration/a-cancellation-beside-a-run.integration.test.js`
+    - a cancellation and a run of the account take turns, against PostgreSQL
+        - the end’s run first: the cancellation waits, and takes back what it credited
+        - the cancellation first: the end’s run waits, and credits what the month still costs
+        - without the turn the two pass each other, and the credit stays
+- `packages/nest/tests/a-cancellation-and-a-run-take-turns.test.js`
+    - a cancellation and a run of the account take turns
+        - the end’s run first: the cancellation waits, and takes back what it credited
+        - the cancellation first: the end’s run waits, and credits what the month still costs
+        - without the turn the two pass each other, and the credit stays
+- `packages/nest/tests/a-cancellation-takes-back-the-rest-set-off.test.js`
+    - a month set off against a year and then cancelled: the year asks the difference
+        - upgraded, then cancelled: ${name}
+        - cancelled, then upgraded, comes to the same: ${name}
+        - the entry is the year’s: its contract, its line, its period
+        - owed at 29, then its replacement owed at nothing: 10, then the 14.50 left
+        - a reduction on its own invoice moves first, and the rest by what April costs then
+    - what the operator has said of the year stands
+        - the year not owed at all: April’s cancellation asks nothing under it
+        - the year owed in part: what April no longer covers is asked beside it
+        - a take-back waived stays waived when April is lowered once more
+    - a year returned from into a month: the month asks what the year no longer covers
+        - back on a month at 59: ${name}
+    - a period that set off less costs more, and its own rest grows with it
+        - the year ended at once too: of the 24.50 asked, its unused days go back
+        - a month returned into twice: the second return is credited its share of what the first
+          asks more
+- `packages/nest/tests/a-cancellation-takes-back-the-rest.test.js`
+    - a month ended at once and then cancelled: the rest credited falls with it
+        - ended, then cancelled: ${name}
+        - cancelled, then ended, comes to the same: ${name}
+        - every charge still owed, only the address corrected: nothing is taken back
+        - a cent less owed on the last day of the month moves no rest: nothing is written
+        - the entry stands under the credit’s contract line and names the invoice and the credit
+    - each cancellation takes back what it moves
+        - owed at 29, then its replacement owed at nothing: 7.33, then the 10.64 left
+        - a take-back the operator says is not owed stays waived
+        - waived beside a reduction it was offset by: that reduction is the customer’s again
+        - a take-back waived, and the month lowered once more: only what that moves is taken back
+        - never more than the credit holds, where an application credited less itself
+    - the reductions of the month move with the cancellation, and need no later run
+        - a reduction ${name}
+        - a month still running: what its reduction no longer covers goes back at once
+        - a reduction from a day still to come is left to the run of that day
+    - an add-on’s rest falls with the add-on’s charge
+        - ended with the subscription, the add-on owed at nothing: its 3.67, and the plan’s rest
+          stays
+        - ended by a change that holds it whole: taken back under the contract that credited it
+    - what stands beside the month is left as it is
+        - a month that began after the end, credited whole: all of it is taken back, April’s rest is
+          not
+        - a credit of another subscription for the same days is never read
+        - the tenant deleted since: the rest is taken back from the journal and the contracts, and
+          invoiced
+        - the tenant deleted since, a reduction on its own invoice: no more than was credited
+    - a return after an end at once, beside the month cancelled
+        - owed at ${owed} before the return: the return costs its whole price
+        - owed at ${owed} after the return: the same is taken back, and the return is left alone
+    - what the operator is shown is what is written
+        - the preview names the entries, writes none, and the cancellation writes those
+        - a minute later it is the same preview; ended in between, it is refused with the new one
+        - a minute later the digest of a preview that moves the account holds
+        - the audit log names each entry
+
+<!-- END proof -->
 
 ### SC-PRIC-089 — A cancellation is titled as one, and a correction names the invoice it corrects
 
@@ -26650,6 +26783,12 @@ _Source:_ #212
 
 _Tested by:_
 
+- `packages/nest/tests/a-cancellation-takes-back-the-rest.test.js`
+    - what the operator is shown is what is written
+        - the preview names the entries, writes none, and the cancellation writes those
+        - a minute later it is the same preview; ended in between, it is refused with the new one
+        - a minute later the digest of a preview that moves the account holds
+        - the audit log names each entry
 - `packages/nest/tests/an-operator-brings-a-deletion-forward.test.js`
     - what changed since the preview
         - ${what}: refused with the preview as it stands, which then begins it

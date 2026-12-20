@@ -239,6 +239,7 @@ async function aPlatform({ journal = true, adminResources = true } = {}) {
         },
     };
     const ledger = {
+        holdAccount: async () => {},
         recordCharges: async () => [],
         listBySubscription: async () => [],
         async listBySubscriber(subscriberId) {

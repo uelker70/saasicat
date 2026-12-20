@@ -4,6 +4,7 @@
 // hold to these, so what the page reads cannot drift from what is served.
 
 import type { InvoiceLineOwed } from './invoice-line-correction.js';
+import type { NewSubscriberCharge } from './subscriber-ledger.types.js';
 import type { SubscriberCreditRecord } from './subscriber-payment.types.js';
 import type {
     InvoiceSubscriberDetail,
@@ -66,6 +67,17 @@ export interface AdminCorrectedInvoiceLine {
     /** `standsAt` where nothing moves it; nothing where none of it is owed. */
     becomes: number;
 }
+
+/**
+ * What a cancellation moves in the account besides the charges it corrects
+ * (`SC-PRIC-119`): a reduction, a credit or a set-off that stood on what the
+ * cancelled invoice asked. The next invoice run issues it on an invoice of its
+ * own. Net; above nothing it is charged, below it is credited.
+ */
+export type AdminAccountMove = Pick<
+    NewSubscriberCharge,
+    'origin' | 'source' | 'periodStart' | 'periodEnd' | 'currency' | 'amountNet'
+>;
 
 /** A line of the replacement as the preview shows it. */
 export type AdminReplacementLine = Pick<
@@ -152,6 +164,8 @@ export interface AdminInvoiceCancellationPlan {
         | null;
     /** Each charge line of the cancelled invoice, a correction's line aside, by its position. */
     lines: AdminCorrectedInvoiceLine[];
+    /** What it moves in the account besides; empty where nothing else stood on those charges. */
+    accountMoves: AdminAccountMove[];
     /** What the replacement takes over of what was paid. */
     movedIn: number;
     /** What becomes a credit for the operator to refund. */
@@ -175,6 +189,8 @@ export interface AdminCancelledInvoice {
     replacement: Pick<SubscriptionInvoiceRecord, 'number' | 'paidOnIssue'> | null;
     /** What each charge line of the cancelled invoice stood at, and became. */
     lines: AdminCorrectedInvoiceLine[];
+    /** What it moved in the account besides, for the next invoice run to issue. */
+    accountMoves: AdminAccountMove[];
     /** The credits it left for the operator to refund. */
     credits: Pick<SubscriberCreditRecord, 'amount'>[];
 }

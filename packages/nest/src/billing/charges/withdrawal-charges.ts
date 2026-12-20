@@ -122,6 +122,18 @@ export function reductionMovesWhereAPeriodOpens(
 }
 
 /**
+ * What the next run would move of the reductions over the account as `entries`
+ * hold it. Read by a cancellation, which moves them itself: no run may follow
+ * the end of a subscription (`SC-PRIC-119`).
+ */
+export function reductionMovesOver(
+    input: ChargeDerivationInput,
+    entries: readonly Entry[],
+): NewSubscriberCharge[] {
+    return reductionMoves(input, entries, new Set(), null);
+}
+
+/**
  * The entries that bring every reduction to what it takes off its period:
  * written, or due in `dueSet`, with a plan period about to open at `opensAt`
  * counted as though the account held it.
