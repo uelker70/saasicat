@@ -224,6 +224,17 @@ describe('a tenant coming back is shown what its first invoice asks', () => {
         await shownAsInvoiced(t, world, THE_SAME_MORNING, { due: 10, rest: 49 });
     });
 
+    test('back by the year after a month under a code: nothing is left of the code for it', async (t) => {
+        const world = await aChargedTenant({ lines: [STANDARD_AT_49(), WELCOME()] });
+
+        await shownAsInvoiced(
+            t,
+            world,
+            { ...THE_SAME_MORNING, choice: STANDARD_YEARLY },
+            { due: 550.8, rest: 39.2 },
+        );
+    });
+
     for (const [what, from, runAt, earlier] of [
         ['for the whole month', new Date('2026-09-01T00:00:00.000Z'), null, 26.87],
         [

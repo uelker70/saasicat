@@ -1527,7 +1527,8 @@ already credited of it. A return while a paid period still runs sets off its res
 either sets it off once: the periods after the new one are charged in full (`SC-PRIC-116`). The
 preview asks the journal for that rest, so it quotes what the account then records. A discount
 stays with the rhythm it was agreed in; at the first change of rhythm after it was agreed, what is
-left of it comes off the new period, once (`SC-PRIC-060`).
+left of it comes off the new period, once (`SC-PRIC-060`). It ends with the agreement it was made
+in: a subscription started again after its end takes nothing of it (`SC-PRIC-123`).
 
 With `adminResources` on as well, the operator reads an account in the subscriber's record. The
 platform serves `GET admin/subscribers/:id/charges` behind the same guards as the other routes of

@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 39      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 122     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 123     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 816 entries: 🟢 692 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+Of 817 entries: 🟢 693 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
 🔵 99 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -262,7 +262,7 @@ Of 816 entries: 🟢 692 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 816 requirements. Do not edit by hand:
+Generated from `requirements/` — 817 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -13787,6 +13787,7 @@ _Tested by:_
         - a rest the end at once credited already: nothing is set off a second time
         - a month still unpaid stays its own invoice, and is none of the amount shown
         - a month nobody charged before the end: charged first, and set off as shown
+        - back by the year after a month under a code: nothing is left of the code for it
         - a month a withdrawal reduced ${what}: what it took off the days left is owed again, and
           said
         - looking writes nothing, whatever is still to charge
@@ -13958,6 +13959,12 @@ _Source:_ #318
 
 _Tested by:_
 
+- `packages/nest/tests/a-discount-ends-with-its-agreement.test.js`
+    - a contract replaced is no end of its agreement
+        - a change scheduled for the end of the period, or a newer version: the code runs on
+        - an offer concluded while the subscription runs: the code runs on beside it
+        - an end taken back before its day: the code runs on
+        - a year begun before an end that is already set: what is left of the code is taken off it
 - `packages/nest/tests/a-plan-change-is-charged.test.js`
     - a discount and a plan change
         - the difference carries none; the discount runs on the whole periods for its duration
@@ -13975,6 +13982,44 @@ _Tested by:_
         - a monthly discount whose rhythm changed in the trial moves whole to the first yearly
           period, and not again
         - a discount from the old rhythm takes nothing off the yearly renewals after the change
+
+<!-- END proof -->
+
+### SC-PRIC-123 — A discount ends with the agreement it was made in
+
+🟢 💰 A discount belongs to the agreement it was made in: the contract that records it, and the
+contracts that replace that one while the subscription runs — another plan, a newer version, an add-on
+booked, an offer taken, an end taken back before its day. A subscription started again after it ended,
+by a return or a checkout offer, is under an agreement of its own and takes nothing of the earlier
+one's discounts: not on its new periods, even where they begin at the moment the old one ended and
+fall on its days, and not what was left of them on a longer rhythm. The remainder `SC-PRIC-060` moves
+to a new period is moved within one agreement. A discount the new agreement names itself applies from
+its first period, the same code again included.
+
+Where it stops: what was booked before is left as it was written, and nothing is booked against it.
+
+_Source:_ #339 (decided 2026-12-20)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-discount-ends-with-its-agreement.test.js`
+    - a subscription started again after its contract ended
+        - at the very moment the old one ended: none of the code, then or later
+        - by the year: what is left of the code is not taken off it
+        - after the contract was written again meanwhile: the last one’s end is the end
+        - under the same code again: the new agreement’s own, from its first period
+        - a discount booked after the end stays as it was written, and nothing is booked against it
+    - a contract replaced is no end of its agreement
+        - a change scheduled for the end of the period, or a newer version: the code runs on
+        - an offer concluded while the subscription runs: the code runs on beside it
+        - an end taken back before its day: the code runs on
+        - a year begun before an end that is already set: what is left of the code is taken off it
+- `packages/nest/tests/an-offer-names-what-it-sets-off.test.js`
+    - an offer of a tenant whose contract ended with months of its code left
+        - ${what}: 59, and 59 at each renewal, none of the old code
+        - with a code of its own: that one, from its first period
 
 <!-- END proof -->
 

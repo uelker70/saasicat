@@ -808,7 +808,8 @@ function isSwitchedTo(
  * agreed with (`SC-PROMO-015`). A discount is agreed where an offer is
  * concluded, or where a code redeemed at onboarding is recorded in the first
  * contract after it (`SC-PROMO-025`); one an application carries forward into
- * contracts it writes itself still counts from where it first appeared.
+ * contracts it writes itself still counts from where it first appeared. It
+ * ends with the agreement it is part of (`SC-PRIC-123`).
  * Which periods that is follows from the snapshot on the line: a promo code
  * for its duration — once, a number of months, or a number of billing cycles —
  * an `intro` or `freeMonths` promotion for its months, and a `percent` or
@@ -830,7 +831,7 @@ function deriveDiscountCharges(
     const leftOf = new Map(
         due.flatMap((one) => (one.setOff ? [[one.charge, toCents(one.charge.amountNet)]] : [])),
     );
-    for (const { contract, line } of discountsWhereAgreed(input.contracts)) {
+    for (const { contract, line, endsAt } of discountsWhereAgreed(input.contracts)) {
         // A price held by a retirement's switch is held on the version
         // switched to: a period priced on any other has no part of it.
         const heldOn = discountSnapshotsOf(line)?.priceHold?.planVersionId ?? null;
@@ -869,6 +870,9 @@ function deriveDiscountCharges(
               )
             : first;
         for (const { charge: planCharge, period } of due) {
+            // A period begun once the agreement has ended is another's, even
+            // where it falls on this one's days.
+            if (endsAt && planCharge.periodStart >= endsAt) continue;
             if (!isHeldOn(planCharge)) continue;
             const inItsRhythm = period.rhythm === rhythm;
             const agreedCents = toCents(
@@ -986,18 +990,48 @@ function discountLeftAt(
     return cents / CENTS;
 }
 
-/** Each discount line, with the earliest contract that records it. */
-function discountsWhereAgreed(
-    contracts: readonly ContractCharged[],
-): { contract: ContractCharged; line: ContractLineItemRecord }[] {
-    const agreed = new Map<string, { contract: ContractCharged; line: ContractLineItemRecord }>();
+/** A discount line, the contract it was agreed in, and when the agreement it is part of ends. */
+interface AgreedDiscount {
+    readonly contract: ContractCharged;
+    readonly line: ContractLineItemRecord;
+    readonly endsAt: Date | null;
+}
+
+/** Each discount line of each agreement, with the earliest contract of it that records the line. */
+function discountsWhereAgreed(contracts: readonly ContractCharged[]): AgreedDiscount[] {
+    const agreed = new Map<string, AgreedDiscount>();
     for (const contract of [...contracts].sort(byEffectiveFrom)) {
+        const endsAt = agreementEndOf(contract, contracts);
         for (const line of contract.lineItems) {
-            if (line.kind !== 'discount' || agreed.has(line.sourceKey)) continue;
-            agreed.set(line.sourceKey, { contract, line });
+            // The same code agreed again after an end is another discount,
+            // counted from its own first period.
+            const key = `${endsAt?.getTime() ?? 'runs on'} ${line.sourceKey}`;
+            if (line.kind !== 'discount' || agreed.has(key)) continue;
+            agreed.set(key, { contract, line, endsAt });
         }
     }
     return [...agreed.values()];
+}
+
+/**
+ * When the agreement `contract` is part of ends: where it, or the last of the
+ * contracts that replaced it, reaches an end of its own. Null where it runs
+ * on. A contract that was replaced is `superseded` and ends nothing — a plan
+ * change, a newer version, an offer taken while the subscription runs, an end
+ * taken back before its day. One that ended by its date has no successor, and
+ * a subscription started again after it is under another agreement, even from
+ * that same moment (`agreementFromAnOffer` reads it the same).
+ */
+function agreementEndOf(
+    contract: ContractCharged,
+    contracts: readonly ContractCharged[],
+): Date | null {
+    let endsAt: Date | null = null;
+    for (const { status, effectiveUntil: end } of contracts) {
+        if (status === 'superseded' || end === null || end <= contract.effectiveFrom) continue;
+        if (endsAt === null || end < endsAt) endsAt = end;
+    }
+    return endsAt;
 }
 
 /** What a discount line takes off in the period `index` cycles after `first`, as a positive amount. */

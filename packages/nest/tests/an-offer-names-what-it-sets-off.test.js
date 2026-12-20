@@ -19,6 +19,7 @@ import {
     NOV_1,
     OCT_1,
     STANDARD_AT_49,
+    WELCOME,
     aChargedTenant,
     bookedInAllAt,
     cancelledInPart,
@@ -127,6 +128,12 @@ async function anOfferRead(
         },
     };
 }
+
+/** What the account holds from `from` on, as `[source, amount]`. */
+const bookedFrom = ({ charged }, from) =>
+    charged.ledger.rows
+        .filter((row) => row.bookedAt >= from)
+        .map((row) => [row.source, row.amountNet]);
 
 const cycleOf = (offer) => (offer.billingCycle === 'yearly' ? 'YEARLY' : 'MONTHLY');
 
@@ -297,6 +304,44 @@ test('a first conclusion, with no period charged before it, is due as the offer 
     const read = await offer.read();
 
     assert.deepEqual([read.dueNet, read.proration], [59, null]);
+});
+
+// @requirement SC-PRIC-123 — A discount ends with the agreement it was made in
+describe('an offer of a tenant whose contract ended with months of its code left', () => {
+    const UNDER_A_CODE = { world: { lines: [STANDARD_AT_49(), WELCOME()] }, at: NOV_1 };
+
+    for (const [what, at, from] of [
+        ['concluded the moment the period ends', NOV_1, NOV_1],
+        ['concluded before, for the day the period ends', ON_THE_15TH, NOV_1],
+    ]) {
+        test(`${what}: 59, and 59 at each renewal, none of the old code`, async (t) => {
+            const offer = await anOfferRead(t, { ...UNDER_A_CODE, at });
+
+            assert.equal((await offer.read({ effectiveFrom: from })).dueNet, 59);
+            assert.equal(await offer.conclude({ from }), 59);
+
+            assert.deepEqual(bookedFrom(offer, from), [['plan', 59]]);
+            assert.deepEqual(await renewedByTheMonth(offer.charged, 2), [
+                [['plan', 59]],
+                [['plan', 59]],
+            ]);
+        });
+    }
+
+    test('with a code of its own: that one, from its first period', async (t) => {
+        const offer = await anOfferRead(t, {
+            ...UNDER_A_CODE,
+            offered: { promoCode: START10.code },
+        });
+
+        assert.equal((await offer.read()).dueNet, 53.1);
+        assert.equal(await offer.conclude(), 53.1);
+
+        assert.deepEqual(bookedFrom(offer, NOV_1), [
+            ['plan', 59],
+            ['discount', -5.9],
+        ]);
+    });
 });
 
 // @requirement SC-PRIC-121 — No return to a lower plan or a shorter rhythm inside a period charged
