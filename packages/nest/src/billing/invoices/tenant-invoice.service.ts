@@ -1,6 +1,7 @@
 // What a tenant's users holding the billing permission read of their
 // subscription: every invoice of the subscriber their tenant belongs to, an
-// earlier tenant's joined into it included, each with where it stands, what
+// earlier tenant's joined into it included, each with where it stands — one
+// written off as one for which there is nothing to pay (`SC-PRIC-125`) —, what
 // the account adds up to, and the contract confirmations beside them
 // (`SC-UI-022`, `SC-UI-024`, `SC-AUD-016`, `SC-PRIC-049`).
 //
@@ -20,6 +21,7 @@ import {
     installationZoneOf,
     invoiceStandingsOf,
     tenantAccountOf,
+    tenantPaymentStandingOf,
     type InvoiceDocument,
     type PlanCatalogSettings,
     type RlsBypassPort,
@@ -105,6 +107,7 @@ export class TenantInvoiceService implements OpenInvoiceSource, InvoiceNameSourc
             invoices: page.map(({ invoice, standing }) => ({
                 ...tenantInvoiceOf(invoice),
                 ...standing,
+                payment: tenantPaymentStandingOf(standing.payment),
                 documentArchived: archived.has(invoice.id),
             })),
             next: last && start + page.length < invoices.length ? last.invoice.id : null,

@@ -25,7 +25,7 @@ const WRITTEN_OFF: TenantInvoice = {
     correction: null,
     cancelledBy: null,
     replacedBy: null,
-    payment: { kind: 'written-off', on: '2026-12-10', amount: 39 },
+    payment: { kind: 'nothing-to-pay' },
     testOperation: false,
     documentArchived: true,
 };

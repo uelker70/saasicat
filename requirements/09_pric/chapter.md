@@ -2116,7 +2116,8 @@ _Tested by:_
           transaction
 - `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
     - the tenant’s list of an invoice written off
-        - says nothing is to pay for it, and counts it among nothing owed
+        - says nothing is to pay for it, names neither amount nor day nor the write-off, and counts
+          it among nothing owed
     - money after a write-off, before anything takes the write-off back
         - is read by the record as written off, owing below nothing, and offers nothing to write off
         - holds no claim on the subscriber, and the tenant reads it as nothing owed

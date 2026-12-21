@@ -20,7 +20,9 @@ written reason and the amount the record showed (`SC-PRIC-125`, `SC-ADM-064`).
 The invoice stays as it was issued; the write-off is an entry of its own with
 the day, the amount and the reason. What stands written off is no longer
 collected, offered for payment, counted among the open items or held against
-the subscriber's data, and such an invoice is not cancelled. The record lists
+the subscriber's data, and such an invoice is not cancelled. The tenant's list
+reads it as one for which there is nothing to pay, naming no amount, day or
+reason: the claim stands in law, and no waiver is explained. The record lists
 each entry beside its invoice, and the dialog names the amount, what holds
 afterwards and any credit the subscriber still holds open.
 
@@ -46,11 +48,13 @@ For integrators:
   `AdminInvoiceRegisterRow.writeOffs` — which the register's page now answers
   too, so it offers no cancellation of an invoice written off — and
   `InvoiceStandingSource.writeOffs` are required, an invoice's `payment` has
-  the new kind `written-off`, and `owed` in the subscriber's record is what is
-  still pursued.
+  the new kind `written-off` in the operator's record and `nothing-to-pay` in
+  the tenant's list (`TenantInvoicePaymentStanding`), which names no amount, no
+  day and no reason, and `owed` in the subscriber's record is what is still
+  pursued.
 - Breaking for a catalogue you write whole: `InvoicePaymentMessages` in
   `@saasicat/ui-vue` gains `paymentWrittenOff`, and `TenantPlanSectionI18n` in
-  `@saasicat/ui-vue-tenant` gains `invoicePaymentWrittenOff`.
+  `@saasicat/ui-vue-tenant` gains `invoicePaymentNothingToPay`.
 - `SC-PRIV-032` supersedes `SC-PRIV-028`, `SC-ADM-066` supersedes `SC-ADM-044`,
   and `SC-PRIC-126` supersedes `SC-PRIC-118`.
 

@@ -2499,6 +2499,11 @@ where it is not paid either, written off by an entry of its own.
   still pursued — the amount a write-off is confirmed against — and its `writeOffs`, each entry
   with `kind`, `amount`, `day`, `reason` and `occasion`, the earliest first. Its `payment` reads
   `{ kind: 'written-off', on, amount }` where nothing else of it is still owed.
+- **The tenant's list**, `GET billing/invoices`, reads the same invoice as
+  `{ kind: 'nothing-to-pay' }`, with no amount, no day and no reason, and nowhere the words
+  "written off": the claim stands in law, and an operator who stops pursuing it explains no waiver
+  to the customer. The shipped list says "There is nothing to pay for this invoice"; a page of your
+  own built from the answer cannot say more, because the answer holds no more.
 - **The write-off**, `POST admin/invoices/:invoiceId/write-off`, asks for the second factor
   (`x-mfa-code`) and takes `reason` — one line of at most `INVOICE_WRITE_OFF_REASON_MAX_LENGTH`
   characters, judged as a cancellation's is — and `shownOwed`, what the record

@@ -13,6 +13,7 @@ import { REOPENING_SETTLEMENT_KINDS } from './subscriber-payment-mapping.js';
 import { owedOn } from './subscriber-payment-rules.js';
 import type { SubscriberCreditStanding } from './subscriber-payment.types.js';
 import type { SubscriptionInvoiceRecord } from './subscription-invoice.types.js';
+import type { TenantInvoicePaymentStanding } from './tenant-invoice.types.js';
 import { dayInZone, type CalendarDay } from './zoned-day.js';
 
 /** Another invoice, by the number on its document. */
@@ -118,6 +119,13 @@ export function invoiceStandingsOf<I extends StandingInvoice>(
             standing: { cancelledBy, replacedBy: corrected?.replacedBy ?? null, payment },
         };
     });
+}
+
+/** Where an invoice's payment stands as its tenant reads it (`TenantInvoicePaymentStanding`). */
+export function tenantPaymentStandingOf(
+    payment: InvoicePaymentStanding | null,
+): TenantInvoicePaymentStanding | null {
+    return payment?.kind === 'written-off' ? { kind: 'nothing-to-pay' } : payment;
 }
 
 /** The cancellation invoice and the replacement each corrected invoice is named by. */

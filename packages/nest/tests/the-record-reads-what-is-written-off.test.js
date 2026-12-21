@@ -226,7 +226,7 @@ describe('the claims of a former customer whose invoice is written off', () => {
 describe('the tenant’s list of an invoice written off', () => {
     clockFrom(FIRST_RUN);
 
-    test('says nothing is to pay for it, and counts it among nothing owed', async () => {
+    test('says nothing is to pay for it, names neither amount nor day nor the write-off, and counts it among nothing owed', async () => {
         const installation = await anInvoiceOfAFormerCustomer('card');
         const { invoice, payments, store } = installation;
         await writeOffsOver(installation).writeOff(
@@ -250,10 +250,14 @@ describe('the tenant’s list of an invoice written off', () => {
         const { invoices } = await tenants.page('t1');
         const { balances } = await tenants.accountOf('t1');
 
-        assert.deepEqual(
-            [invoices.find((each) => each.id === invoice.id).payment, balances],
-            [{ kind: 'written-off', on: '2026-03-20', amount: invoice.totalGross }, []],
-        );
+        const read = invoices.find((each) => each.id === invoice.id);
+        assert.deepEqual([read.payment, balances], [{ kind: 'nothing-to-pay' }, []]);
+        // The invoice's own figures stay, its total among them; what the
+        // operator wrote off, on which day and why is not the tenant's to read.
+        const answered = JSON.stringify(read);
+        for (const kept of ['2026-03-20', REASON, 'written', 'WRITE_OFF']) {
+            assert.ok(!answered.includes(kept), `the tenant reads ${kept}: ${answered}`);
+        }
     });
 });
 

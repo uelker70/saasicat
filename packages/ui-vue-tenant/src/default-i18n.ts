@@ -592,11 +592,11 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     /** `{day}`. */
     invoicePaymentRefunded: string;
     /**
-     * An invoice of which nothing is asked any more, as the operator decided.
-     * Names no amount, no day and no reason, and does not say written off: the
-     * tenant learns that nothing is to be paid, not why.
+     * An invoice for which there is nothing to pay (`nothing-to-pay`), as the
+     * operator decided. Names no amount, no day and no reason, and does not
+     * say written off: the tenant learns that nothing is to be paid, not why.
      */
-    invoicePaymentWrittenOff: string;
+    invoicePaymentNothingToPay: string;
     confirmationsTitle: string;
     confirmationsEmpty: string;
     /** One confirmation: `{plan}`, `{concluded}` and `{firstDay}`. */
@@ -1197,7 +1197,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
     invoicePaymentToBeRefunded: 'Wird erstattet',
     invoicePaymentToBeRefundedPart: 'Wird erstattet: {open} von {total}',
     invoicePaymentRefunded: 'Erstattet am {day}',
-    invoicePaymentWrittenOff: 'Für diese Rechnung ist nichts zu zahlen',
+    invoicePaymentNothingToPay: 'Für diese Rechnung ist nichts zu zahlen',
     confirmationsTitle: 'Vertragsbestätigungen',
     confirmationsEmpty: 'Noch keine Vertragsbestätigung.',
     confirmationLine: '{plan}, abgeschlossen am {concluded}, gültig ab {firstDay}',
@@ -1709,7 +1709,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     invoicePaymentToBeRefunded: 'To be refunded',
     invoicePaymentToBeRefundedPart: 'To be refunded: {open} of {total}',
     invoicePaymentRefunded: 'Refunded on {day}',
-    invoicePaymentWrittenOff: 'There is nothing to pay for this invoice',
+    invoicePaymentNothingToPay: 'There is nothing to pay for this invoice',
     confirmationsTitle: 'Contract confirmations',
     confirmationsEmpty: 'No contract confirmation yet.',
     confirmationLine: '{plan}, concluded on {concluded}, in force from {firstDay}',
