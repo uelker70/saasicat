@@ -2641,3 +2641,24 @@ _Tested by:_
         - directly above the confirmation, outside what scrolls, and announced
 
 <!-- END proof -->
+
+### SC-UI-032 — Every price the operator keeps reads as net
+
+🟢 💰 A price the operator enters in the administration is a net price, and the field that takes it
+says so in every language the interface ships: a plan version's prices, an add-on's monthly and
+yearly price, and a promotion's fixed amount and intro price. Each of them meets the catalogue's net
+price, and tax is added on the invoice (`SC-PRIC-056`), so a field that named no basis would let an
+operator enter a gross amount and have tax added on top of it.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/the-operator-reads-every-price-it-keeps-as-net.test.js`
+    - the operator reads every price it keeps as net
+        - every shipped language has its word for net
+        - ${locale}: ${field} says it is net
+
+<!-- END proof -->

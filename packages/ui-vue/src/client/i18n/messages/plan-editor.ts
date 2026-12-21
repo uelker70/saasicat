@@ -9,7 +9,7 @@ export const planEditorMessages = defineMessages(
             features: 'Features',
             quotas: 'Quotas',
             bundles: 'Bundles',
-            price: 'Preis',
+            price: 'Preis (netto)',
         },
         editor: {
             yearlySavings: '{percent} % günstiger',
@@ -96,7 +96,7 @@ export const planEditorMessages = defineMessages(
             features: 'Features',
             quotas: 'Quotas',
             bundles: 'Bundles',
-            price: 'Price',
+            price: 'Price (net)',
         },
         editor: {
             yearlySavings: '{percent} % cheaper',
