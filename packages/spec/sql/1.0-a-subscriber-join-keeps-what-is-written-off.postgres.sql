@@ -15,9 +15,10 @@
 -- Needed where subscribers are joined (`subscriberJoins: true`). Run it the
 -- same way as the other files in this directory, before `db push` where you
 -- use one, and after `1.0-a-subscriber-is-joined.postgres.sql`, which creates
--- the table:
+-- the table; the name sorts after that file's, so the directory applied in
+-- name order runs the two in that order:
 --
---   psql "$DATABASE_URL" -f 1.0-a-join-keeps-what-is-written-off.postgres.sql
+--   psql "$DATABASE_URL" -f 1.0-a-subscriber-join-keeps-what-is-written-off.postgres.sql
 --
 -- Run it before the release that writes the column goes onto any server: that
 -- release writes it with every join. Every join recorded before it kept

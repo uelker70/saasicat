@@ -36,7 +36,7 @@ For integrators:
   onto any server, and adopt the changed fragments 20 and 24: the model
   `SubscriptionInvoiceWriteOff`. Do not go back to an older version once
   anything is written off: it would collect the invoice again.
-- Run `1.0-a-join-keeps-what-is-written-off.postgres.sql` after
+- Run `1.0-a-subscriber-join-keeps-what-is-written-off.postgres.sql` after
   `1.0-a-subscriber-is-joined`, and adopt the changed fragment 27: the column
   `SubscriberJoin.keptWriteOffs`, which records each invoice a join keeps
   written off with its reason. It is safe to run twice and skips with a notice
