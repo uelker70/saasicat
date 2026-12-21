@@ -19,7 +19,6 @@ import {
     COLLECTION_NOT_SENT_PAID,
     FOLLOWED_UP_COLLECTION_STATUSES,
     OPEN_COLLECTION_STATUSES,
-    REOPENING_SETTLEMENT_KINDS,
     REVERSIBLE_COLLECTION_STATUSES,
     UNSETTLED_COLLECTION_STATUSES,
     collectionOutcomeColumns,
@@ -36,7 +35,9 @@ import {
 } from '@saasicat/core';
 import { PRISMA_CLIENT_TOKEN, type PrismaModelDelegateLike } from './prisma-client-token.js';
 import { lockChainOf } from './prisma-invoice-chain.js';
+import { PURSUED, STILL_PURSUED } from './prisma-open-sums.js';
 import { idsOf, textsOf } from './raw-ids.js';
+import { queryOn } from './sql-piece.js';
 
 /** Narrow view of the client and of a transaction client, which carry the same delegates. */
 interface CollectionPrisma {
@@ -51,9 +52,6 @@ interface CollectionRepositoryClient {
 
 /** The attempts what follows is decided for, as a parameter of the query below. */
 const FOLLOWED_UP = [...FOLLOWED_UP_COLLECTION_STATUSES];
-
-/** The settlement kinds that add back to what an invoice owes, as a parameter of the sums below. */
-const REOPENING = [...REOPENING_SETTLEMENT_KINDS];
 
 /**
  * The attempts of a chain that hold every other invoice of it back: sent, and
@@ -92,31 +90,22 @@ export class PrismaInvoiceCollectionRepository implements InvoiceCollectionRepos
     ): Promise<string[]> {
         // An empty text sorts before every id, so no `after` reads from the start.
         const after = page.after ?? '';
-        const rows = await this.db(tx).$queryRaw`
+        const rows = await queryOn(this.db(tx))`
             SELECT i."id"
               FROM "subscription_invoices" i
               JOIN "subscription_invoice_documents" d ON d."invoiceId" = i."id"
              WHERE i."id" > ${after}
                AND (i."payment" IS NOT NULL
-                    OR (EXISTS (
-                            SELECT 1 FROM "subscriber_payment_methods" m
-                             WHERE m."subscriberId" = i."subscriberId" AND m."status" = 'ACTIVE'
-                        )
-                        AND i."totalGross" > COALESCE((
-                            SELECT SUM(CASE WHEN s."kind" = ANY(${REOPENING}) THEN -s."amount"
-                                            ELSE s."amount" END)
-                              FROM "subscription_invoice_settlements" s
-                             WHERE s."invoiceId" = i."id"
-                        ), 0)))
+                    OR EXISTS (
+                           SELECT 1 FROM "subscriber_payment_methods" m
+                            WHERE m."subscriberId" = i."subscriberId" AND m."status" = 'ACTIVE'
+                       ))
+               AND ${STILL_PURSUED}
                AND d."deliveredAt" IS NOT NULL
                AND (i."collectionDate" IS NULL OR i."collectionDate" <= ${today}::date)
                AND NOT EXISTS (
                        SELECT 1 FROM "subscription_invoice_collections" c
                         WHERE c."invoiceId" = i."id"
-                   )
-               AND NOT EXISTS (
-                       SELECT 1 FROM "subscription_invoice_cancellations" x
-                        WHERE x."cancelledInvoiceId" = i."id"
                    )
                AND NOT EXISTS (
                        SELECT 1 FROM "subscription_invoice_collections" c
@@ -175,9 +164,10 @@ export class PrismaInvoiceCollectionRepository implements InvoiceCollectionRepos
         // it waits here, and then reads the attempt the first one wrote.
         const chainId = await lockChainOf(db, invoiceId);
         if (chainId === null) throw new Error(`Invoice ${invoiceId} does not exist.`);
-        // An invoice that owes nothing — a payment came for it, or it was
-        // cancelled — is collected no further; one that owes is collected for
-        // what it owes now, in the turn no payment or reversal moves it in.
+        // An invoice that owes nothing — a payment came for it, it was
+        // written off, or it was cancelled — is collected no further; one that
+        // owes is collected for what is pursued of it now, in the turn no
+        // payment, reversal or write-off moves it in.
         const owed = await owedIn(db, invoiceId);
         if (owed <= 0) return null;
         const earlier = await db.subscriptionInvoiceCollection.findMany({
@@ -309,7 +299,7 @@ export class PrismaInvoiceCollectionRepository implements InvoiceCollectionRepos
         // or succeeded, so a last one that failed or was withdrawn means none
         // of the invoice's is.
         const after = page.after ?? '';
-        const rows = await this.db(tx).$queryRaw`
+        const rows = await queryOn(this.db(tx))`
             SELECT i."id"
               FROM "subscription_invoices" i
               JOIN "subscription_invoice_collections" c ON c."invoiceId" = i."id"
@@ -330,16 +320,7 @@ export class PrismaInvoiceCollectionRepository implements InvoiceCollectionRepos
                           AND r."status" = 'REVERSED'
                           AND (r."followedUpAt" IS NULL OR r."paymentMethodId" = m."id")
                    )
-               AND NOT EXISTS (
-                       SELECT 1 FROM "subscription_invoice_cancellations" x
-                        WHERE x."cancelledInvoiceId" = i."id" OR x."cancellationInvoiceId" = i."id"
-                   )
-               AND i."totalGross" > COALESCE((
-                       SELECT SUM(CASE WHEN s."kind" = ANY(${REOPENING}) THEN -s."amount"
-                                       ELSE s."amount" END)
-                         FROM "subscription_invoice_settlements" s
-                        WHERE s."invoiceId" = i."id"
-                   ), 0)
+               AND ${STILL_PURSUED}
              ORDER BY i."id"
              LIMIT ${page.limit}`;
         return idsOf(rows);
@@ -536,39 +517,25 @@ async function heldBackByItsChain(
 }
 
 /**
- * Whether invoice `invoiceId` still owes something: its total exceeds what is
- * settled against it, and it is neither cancelled nor a cancellation invoice.
- * Exact in the database's numeric arithmetic.
+ * Whether something of invoice `invoiceId` is still pursued (`owedIn`). Exact
+ * in the database's numeric arithmetic.
  */
 async function owes(db: CollectionPrisma, invoiceId: string): Promise<boolean> {
     return (await owedIn(db, invoiceId)) > 0;
 }
 
 /**
- * What invoice `invoiceId` still owes: its total less what is settled against
- * it, computed in the database's numeric arithmetic; nothing where it is
- * cancelled, is a cancellation invoice, or is settled.
+ * What is still pursued of invoice `invoiceId` — its total less what is
+ * settled against it and what stands written off of it —, computed in the
+ * database's numeric arithmetic; nothing where it is cancelled, is a
+ * cancellation invoice, is settled or is written off for all it owes.
  */
 async function owedIn(db: CollectionPrisma, invoiceId: string): Promise<number> {
-    const rows = await db.$queryRaw`
-        SELECT (i."totalGross" - COALESCE((
-                   SELECT SUM(CASE WHEN s."kind" = ANY(${REOPENING}) THEN -s."amount"
-                                   ELSE s."amount" END)
-                     FROM "subscription_invoice_settlements" s
-                    WHERE s."invoiceId" = i."id"
-               ), 0))::text AS "owed"
+    const rows = await queryOn(db)`
+        SELECT ${PURSUED}::text AS "owed"
           FROM "subscription_invoices" i
          WHERE i."id" = ${invoiceId}
-           AND NOT EXISTS (
-                   SELECT 1 FROM "subscription_invoice_cancellations" x
-                    WHERE x."cancelledInvoiceId" = i."id" OR x."cancellationInvoiceId" = i."id"
-               )
-           AND i."totalGross" > COALESCE((
-                   SELECT SUM(CASE WHEN s."kind" = ANY(${REOPENING}) THEN -s."amount"
-                                   ELSE s."amount" END)
-                     FROM "subscription_invoice_settlements" s
-                    WHERE s."invoiceId" = i."id"
-               ), 0)`;
+           AND ${STILL_PURSUED}`;
     const [owed] = textsOf(rows, 'owed');
     return owed === undefined
         ? 0

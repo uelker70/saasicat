@@ -74,6 +74,7 @@ import {
     isOwnCreditOf,
     owedByInvoice,
     invoiceWriteOffColumns,
+    stillPursuedOf,
     toInvoiceWriteOffRecord,
     paymentSharesOf,
     reversibleCreditsOf,
@@ -3723,15 +3724,25 @@ export function createMemoryHarness() {
     /** The attempts what follows is decided for: a failure, and a reversal. */
     const followedUp = new Set(FOLLOWED_UP_COLLECTION_STATUSES);
     /**
-     * Whether the invoice still owes something after what is settled against
-     * it, and is neither cancelled nor a cancellation invoice.
+     * What is still pursued of the invoice: what it owes after what is settled
+     * against it — nothing where it is cancelled or a cancellation invoice —,
+     * less what stands written off of it.
      */
-    const stillOwes = (invoice) =>
-        owedByInvoice(
-            Number(invoice.totalGross),
-            state.settlements.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
-            correctedStateOf(invoice.id),
-        ) > 0;
+    const pursuedOf = (invoice) =>
+        stillPursuedOf(
+            owedByInvoice(
+                Number(invoice.totalGross),
+                state.settlements
+                    .filter((row) => row.invoiceId === invoice.id)
+                    .map(settledAmountOf),
+                correctedStateOf(invoice.id),
+            ),
+            state.writeOffs
+                .filter((row) => row.invoiceId === invoice.id)
+                .map((row) => toInvoiceWriteOffRecord(structuredClone(row))),
+        );
+    /** Whether something of the invoice is still pursued. */
+    const stillOwes = (invoice) => pursuedOf(invoice) > 0;
     /**
      * Whether another invoice of `invoiceId`'s chain holds an attempt with
      * `paymentMethodId` back: one of its attempts is on its way, or a reversal
@@ -3752,11 +3763,7 @@ export function createMemoryHarness() {
         if (!invoice) {
             throw new Error(`invoice '${invoiceId}' does not exist`);
         }
-        const owed = owedByInvoice(
-            Number(invoice.totalGross),
-            state.settlements.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
-            correctedStateOf(invoice.id),
-        );
+        const owed = pursuedOf(invoice);
         if (owed <= 0) return null;
         const earlier = state.invoiceCollections.filter((row) => row.invoiceId === invoiceId);
         if (refuses(earlier)) return null;
@@ -3785,14 +3792,13 @@ export function createMemoryHarness() {
             const due = state.invoices.filter((invoice) => {
                 const document = state.invoiceDocuments.find((row) => row.invoiceId === invoice.id);
                 const chain = chainInvoiceIdsOf(invoice.id);
-                const entered =
-                    state.paymentMethods.some(
-                        (method) =>
-                            method.subscriberId === invoice.subscriberId &&
-                            method.status === 'ACTIVE',
-                    ) && stillOwes(invoice);
+                const entered = state.paymentMethods.some(
+                    (method) =>
+                        method.subscriberId === invoice.subscriberId && method.status === 'ACTIVE',
+                );
                 return (
                     (invoice.payment !== null || entered) &&
+                    stillOwes(invoice) &&
                     document?.deliveredAt &&
                     (invoice.collectionDate === null || invoice.collectionDate <= today) &&
                     !state.invoiceCollections.some((row) => row.invoiceId === invoice.id) &&
@@ -4390,8 +4396,8 @@ export function createMemoryHarness() {
         if (!withdrawal && !reinstatement) return { outcome: 'unchanged', reversal };
         return { outcome: 'recorded', reversal, withdrawal, reinstatement };
     };
-    /** The invoice rows that still owe something, as `owedByInvoice` reads them. */
-    const owingRows = () => state.invoices.filter((row) => owedOnInvoice(row) > 0);
+    /** The invoice rows something of which is still pursued, as `pursuedOf` reads them. */
+    const owingRows = () => state.invoices.filter((row) => pursuedOf(row) > 0);
     /** By due date, then by number within its year. */
     const byDueOrder = (a, b) =>
         (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0) ||
@@ -4697,7 +4703,7 @@ export function createMemoryHarness() {
             return {
                 invoices: following
                     .slice(0, limit)
-                    .map((row) => ({ invoiceId: row.id, owed: owedOnInvoice(row) })),
+                    .map((row) => ({ invoiceId: row.id, owed: pursuedOf(row) })),
                 hasMore: following.length > limit,
             };
         },
@@ -4716,7 +4722,7 @@ export function createMemoryHarness() {
             const sums = new Map();
             for (const row of owingRows()) {
                 const sum = sums.get(row.currency) ?? { owed: 0, overdue: 0 };
-                const owed = centsOf(owedOnInvoice(row));
+                const owed = centsOf(pursuedOf(row));
                 sum.owed += owed;
                 if (row.dueDate < today) sum.overdue += owed;
                 sums.set(row.currency, sum);

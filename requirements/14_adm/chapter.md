@@ -3261,7 +3261,7 @@ _Source:_ #335 (decided 2026-10-26) · #276
 
 ### SC-ADM-066 — An operator lists what subscribers still owe and are still owed, across every tenant
 
-🟡 _(Decided, not yet delivered.)_ 💰 The open items list every invoice that still owes something —
+🟢 💰 The open items list every invoice that still owes something —
 its gross less what is settled against it and what stands written off (`SC-PRIC-125`), as the
 subscriber's record reads it — whichever subscriber and tenant it was for, a tenant deleted since
 included, the oldest due date first, fifty to a page; a cancelled invoice and a cancellation invoice

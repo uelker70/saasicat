@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 829 entries: 🟢 698 stand today, 🟡 21 decided but not yet delivered, ⚪ 0 drafts,
+Of 829 entries: 🟢 699 stand today, 🟡 20 decided but not yet delivered, ⚪ 0 drafts,
 🔵 102 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -151,7 +151,6 @@ Of 829 entries: 🟢 698 stand today, 🟡 21 decided but not yet delivered, ⚪
 [SC-PRIC-043](#sc-pric-043--a-change-to-a-subscribers-tax-origin-applies-from-its-next-invoice),
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
-[SC-ADM-066](#sc-adm-066--an-operator-lists-what-subscribers-still-owe-and-are-still-owed-across-every-tenant),
 [SC-ADM-065](#sc-adm-065--a-join-names-what-was-written-off-and-the-operator-may-keep-an-invoice-written-off),
 [SC-ADM-064](#sc-adm-064--writing-off-an-invoice-takes-the-second-factor-a-written-reason-and-the-amount-shown),
 [SC-PRIV-032](#sc-priv-032--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
@@ -25365,7 +25364,7 @@ _Source:_ #335 (decided 2026-10-26) · #276
 
 ### SC-ADM-066 — An operator lists what subscribers still owe and are still owed, across every tenant
 
-🟡 _(Decided, not yet delivered.)_ 💰 The open items list every invoice that still owes something —
+🟢 💰 The open items list every invoice that still owes something —
 its gross less what is settled against it and what stands written off (`SC-PRIC-125`), as the
 subscriber's record reads it — whichever subscriber and tenant it was for, a tenant deleted since
 included, the oldest due date first, fifty to a page; a cancelled invoice and a cancellation invoice

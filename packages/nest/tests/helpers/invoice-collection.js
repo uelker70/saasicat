@@ -109,9 +109,10 @@ export const COLLECTING_SETTINGS = {
 /**
  * The attempts in memory, beside the invoices and documents of `store` and
  * the subscribers' payment methods. `owes` says whether an invoice still owes
- * something; one that owes nothing is collected no further. `owedOf` is what
- * it owes, which an attempt is written for in its turn — its total unless a
- * test says otherwise.
+ * something — what is still pursued of it, its write-offs counted —; one that
+ * owes nothing is neither due nor collected further. `owedOf` is what it owes,
+ * which an attempt is written for in its turn — its total unless a test says
+ * otherwise.
  */
 export function collectionStore(
     store,
@@ -190,13 +191,12 @@ export function collectionStore(
             const due = store.invoices.filter((invoice) => {
                 const document = store.documents.get(invoice.id);
                 const chain = chainOf(invoice.id);
-                const entered =
-                    paymentMethods.rows.some(
-                        (row) =>
-                            row.subscriberId === invoice.subscriberId && row.status === 'ACTIVE',
-                    ) && owes(invoice.id);
+                const entered = paymentMethods.rows.some(
+                    (row) => row.subscriberId === invoice.subscriberId && row.status === 'ACTIVE',
+                );
                 return (
                     (invoice.payment !== null || entered) &&
+                    owes(invoice.id) &&
                     document?.deliveredAt &&
                     (invoice.collectionDate === null || invoice.collectionDate <= today) &&
                     !attempts.some((attempt) => attempt.invoiceId === invoice.id) &&
@@ -438,7 +438,7 @@ export function aCollectingInstallation({
         installation.store,
         paymentMethods,
         (invoiceId) => payments.stillOwes(invoiceId),
-        (invoiceId) => payments.owedBy(invoiceId),
+        (invoiceId) => payments.pursuedBy(invoiceId),
     );
     const notices = noticeRecord();
     const gateway = new ScriptedGateway('stripe');

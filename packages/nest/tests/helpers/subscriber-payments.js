@@ -32,6 +32,7 @@ import {
     reopenedByStanding,
     reversalPeriodOf,
     reversibleCreditsOf,
+    stillPursuedOf,
     toCents,
     toInvoiceWriteOffRecord,
     withdrawalParts,
@@ -568,10 +569,26 @@ export class MemorySubscriberPayments {
         );
     }
 
-    /** Whether the invoice still owes something, as the attempts' turn reads it. */
+    /** What is still pursued of the invoice: what it owes less what stands written off of it. */
+    #pursued(invoice) {
+        return stillPursuedOf(
+            this.#owed(invoice),
+            this.writeOffs
+                .filter((each) => each.invoiceId === invoice.id)
+                .map((each) => toInvoiceWriteOffRecord(structuredClone(each))),
+        );
+    }
+
+    /** Whether something of the invoice is still pursued, as the attempts' turn reads it. */
     stillOwes(invoiceId) {
         const invoice = this.invoices.find((each) => each.id === invoiceId);
-        return invoice ? this.#owed(invoice) > 0 : true;
+        return invoice ? this.#pursued(invoice) > 0 : true;
+    }
+
+    /** What is still pursued of the invoice, which an attempt is written for in its turn. */
+    pursuedBy(invoiceId) {
+        const invoice = this.invoices.find((each) => each.id === invoiceId);
+        return invoice ? this.#pursued(invoice) : null;
     }
 
     async owedBy(invoiceId) {
@@ -595,14 +612,14 @@ export class MemorySubscriberPayments {
         const named =
             after === undefined ? undefined : this.invoices.find((each) => each.id === after);
         const following = this.invoices
-            .filter((invoice) => this.#owed(invoice) > 0)
+            .filter((invoice) => this.#pursued(invoice) > 0)
             .filter((invoice) => overdueOn === undefined || invoice.dueDate < overdueOn)
             .filter((invoice) => !named || byDue(invoice, named) > 0)
             .sort(byDue);
         return {
             invoices: following
                 .slice(0, limit)
-                .map((invoice) => ({ invoiceId: invoice.id, owed: this.#owed(invoice) })),
+                .map((invoice) => ({ invoiceId: invoice.id, owed: this.#pursued(invoice) })),
             hasMore: following.length > limit,
         };
     }
@@ -624,7 +641,7 @@ export class MemorySubscriberPayments {
     async openItemTotals(today) {
         const invoices = new Map();
         for (const invoice of this.invoices) {
-            const owed = toCents(this.#owed(invoice));
+            const owed = toCents(this.#pursued(invoice));
             if (owed <= 0) continue;
             const sum = invoices.get(invoice.currency) ?? { owed: 0, overdue: 0 };
             sum.owed += owed;

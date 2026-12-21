@@ -117,6 +117,7 @@ import {
     paidByShares,
     pendingAgreementColumns,
     planSubscriberJoin,
+    stillPursuedOf,
     subscriberSearchTermsOf,
     subscriptionAsChanged,
     sumToCents,
@@ -893,7 +894,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         });
         // Whatever a scenario wrote, the open items the store lists are the
         // ones the rule in `@saasicat/core` finds: a section that writes
-        // settlements or credit entries checks the SQL sums without knowing.
+        // settlements, write-offs or credit entries checks the SQL sums
+        // without knowing.
         afterEach(async () => {
             await theOpenItemsAreWhatTheRuleFinds();
         });
@@ -14548,8 +14550,9 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         /**
          * The open invoices and credits as the store lists them, and as the
          * rule finds them from every invoice and credit there is: each by id
-         * with what it owes or holds, and their totals per currency. The
-         * invariant `afterEach` holds every scenario to.
+         * with what is still pursued of it (`stillPursuedOf`) or what it
+         * holds, and their totals per currency. The invariant `afterEach`
+         * holds every scenario to.
          */
         async function theOpenItemsAreWhatTheRuleFinds() {
             const payments = harness.adapter.subscriberPaymentRepository;
@@ -14576,9 +14579,16 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 more = page.hasMore;
             }
             const byId = (a: [string, number], b: [string, number]) => (a[0] < b[0] ? -1 : 1);
+            const entries = await payments.listWriteOffs([...currencyOf.keys()]);
             const owing = (await payments.owedByInvoices([...currencyOf.keys()]))
-                .filter(({ owed }) => owed > 0)
-                .map(({ invoiceId, owed }): [string, number] => [invoiceId, owed])
+                .map(({ invoiceId, owed }): [string, number] => [
+                    invoiceId,
+                    stillPursuedOf(
+                        owed,
+                        entries.filter((entry) => entry.invoiceId === invoiceId),
+                    ),
+                ])
+                .filter(([, pursued]) => pursued > 0)
                 .sort(byId);
             const listedInvoices: [string, number][] = [];
             for (let after: string | undefined, more = true; more;) {
@@ -14953,6 +14963,258 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 sorted(attempts.map((each) => each.id)),
             );
             assert.deepEqual(await collections.listByInvoices([]), []);
+        });
+
+        // -------------------------------------------------------------
+        // What is written off — no longer pursued, in every list that asks
+        // what an invoice still owes
+        // -------------------------------------------------------------
+
+        /**
+         * Writes `amount` off `invoiceId` in a turn of its own, or — with
+         * `BY_A_JOIN` — takes it back, as a join does: what each list below
+         * reads is the invoice's total less its settlements and less what
+         * stands written off of it.
+         */
+        const writeOffEntry = async (
+            invoiceId: string,
+            amount: number,
+            cause: typeof WRITE_OFF | typeof BY_A_JOIN = WRITE_OFF,
+        ) => {
+            const payments = harness.adapter.subscriberPaymentRepository!;
+            const written = await harness.adapter.transactionRunner.run((tx) =>
+                payments.recordWriteOffEntry(
+                    {
+                        invoiceId,
+                        amount,
+                        day: '2026-12-10',
+                        recordedBy: 'operator-1',
+                        recordedAt: WRITTEN_OFF_AT,
+                        ...cause,
+                    },
+                    tx,
+                ),
+            );
+            assert.ok(written, `nothing was written against ${invoiceId}`);
+        };
+
+        /** What each of `ids` totals, by id. */
+        const grossesOf = async (ids: readonly string[]) => {
+            const invoices = harness.adapter.subscriptionInvoiceRepository!;
+            const grosses = new Map<string, number>();
+            for (const id of ids) grosses.set(id, (await invoices.findById(id))!.totalGross);
+            return grosses;
+        };
+
+        // @requirement SC-PRIC-125
+        test('an invoice written off for all it owes is not due, whichever way it would be; one that still owes a cent is', async (t) => {
+            const account = await collectable(t, 'tenant-pursued-due', [
+                {},
+                {},
+                {},
+                {},
+                {},
+                { payment: null },
+                { payment: null },
+            ]);
+            if (!account) return;
+            const methods = harness.adapter.subscriberPaymentMethodRepository;
+            if (!methods || !harness.adapter.subscriberPaymentRepository) {
+                missing(t, 'subscriberPayments');
+                return;
+            }
+            const { collections, ids, subscriberId } = account;
+            const [open, wholly, aCentLeft, takenBack, cancelled, enteredWholly, enteredCentLeft] =
+                ids;
+            const gross = await grossesOf(ids);
+            await methods.recordConfirmed(
+                paymentMethodFor(subscriberId, 'pm_entered', '2026-02-02T10:00:00.000Z'),
+            );
+            await writeOffEntry(wholly!, gross.get(wholly!)!);
+            await writeOffEntry(aCentLeft!, sumToCents(gross.get(aCentLeft!)!, -0.01));
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!);
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!, BY_A_JOIN);
+            await cancelInvoice(cancelled!, { replace: false });
+            await writeOffEntry(enteredWholly!, gross.get(enteredWholly!)!);
+            await writeOffEntry(enteredCentLeft!, sumToCents(gross.get(enteredCentLeft!)!, -0.01));
+
+            const due = (await collections.listDue('2026-02-15', { limit: 50 })).filter((id) =>
+                ids.includes(id),
+            );
+
+            assert.deepEqual(due, [open!, aCentLeft!, takenBack!, enteredCentLeft!].sort());
+        });
+
+        // @requirement SC-PRIC-125
+        test('an attempt is started and planned for what is still pursued of an invoice, and none where nothing is', async (t) => {
+            const account = await collectable(t, 'tenant-pursued-attempts', [{}, {}, {}, {}, {}]);
+            if (!account) return;
+            if (!harness.adapter.subscriberPaymentRepository) {
+                missing(t, 'subscriberPayments');
+                return;
+            }
+            const { collections, ids } = account;
+            const [inPart, wholly, takenBack, aCentLeft, plannedFirst] = ids;
+            const gross = await grossesOf(ids);
+            await writeOffEntry(inPart!, 10);
+            await writeOffEntry(wholly!, gross.get(wholly!)!);
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!);
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!, BY_A_JOIN);
+            await writeOffEntry(aCentLeft!, sumToCents(gross.get(aCentLeft!)!, -0.01));
+            const planned = await collections.plan(planOf(plannedFirst!));
+            assert.equal(planned?.amount, gross.get(plannedFirst!), 'planned before the write-off');
+            await writeOffEntry(plannedFirst!, gross.get(plannedFirst!)!);
+
+            const started: (InvoiceCollectionRecord | null)[] = [];
+            for (const id of [inPart!, wholly!, takenBack!]) {
+                started.push(await collections.startAttempt(attemptOf(id)));
+            }
+            const plannedAfter = await collections.plan(planOf(aCentLeft!));
+
+            assert.deepEqual(
+                started.map((attempt) => attempt?.amount ?? null),
+                [sumToCents(gross.get(inPart!)!, -10), null, gross.get(takenBack!)],
+            );
+            assert.equal(plannedAfter?.amount, 0.01);
+            assert.equal(
+                await collections.submitPlanned(planned!.id, STARTED_AT),
+                null,
+                'a planned attempt was sent for an invoice written off',
+            );
+        });
+
+        // @requirement SC-PRIC-125
+        test('another payment method collects what a reversal opened again after a write-off, and nothing of an invoice written off', async (t) => {
+            const account = await payable(t, 'tenant-pursued-again', 7);
+            if (!account) return;
+            const methods = harness.adapter.subscriberPaymentMethodRepository;
+            if (!methods) return;
+            const { collections, payments, attempts, grosses, paymentOf, ids, subscriberId } =
+                account;
+            const [open, paidRestWrittenOff, wholly, aCentLeft, takenBack, reopened, cancelled] =
+                ids;
+            const gross = new Map(ids.map((id, index) => [id, grosses[index]!]));
+            await methods.recordConfirmed(
+                paymentMethodFor(subscriberId, 'pm_in_use', '2026-02-02T10:00:00.000Z'),
+            );
+            // 20.00 paid and the rest written off; of the second, the 20.00
+            // then reversed, which opens it again by them alone.
+            for (const [index, id] of [paidRestWrittenOff!, reopened!].entries()) {
+                const attempt = attempts[ids.indexOf(id)]!;
+                await payments.recordPayment(paymentOf(attempt, `pi_again_${index}`, 20));
+                await writeOffEntry(id, sumToCents(gross.get(id)!, -20));
+            }
+            for (const attempt of attempts) {
+                await collections.recordOutcome(attempt.id, FAILURE, STARTED_AT);
+            }
+            await payments.recordReversal(reversalOf('du_again', 'pi_again_1', 20));
+            const reversed = attempts[ids.indexOf(reopened!)]!;
+            assert.equal(await collections.markReversed(reversed.id, REVERSED_AT), true);
+            for (const attempt of attempts) {
+                await collections.markFollowedUp(attempt.id, REVERSED_AT);
+            }
+            await writeOffEntry(wholly!, gross.get(wholly!)!);
+            await writeOffEntry(aCentLeft!, sumToCents(gross.get(aCentLeft!)!, -0.01));
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!);
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!, BY_A_JOIN);
+            await cancelInvoice(cancelled!, { replace: false });
+
+            const again = (await collections.listCollectableAgain({ limit: 50 })).filter((id) =>
+                ids.includes(id),
+            );
+            const planned = await collections.plan(planOf(reopened!, { after: 1 }));
+
+            assert.deepEqual(again, [open!, aCentLeft!, takenBack!, reopened!].sort());
+            assert.equal(planned?.amount, 20, 'planned for what the reversal opened again');
+        });
+
+        // @requirement SC-ADM-066
+        test('the open invoices hold what is still pursued of each, of every tenant; one written off for all it owes, or brought money beyond it, is not among them', async (t) => {
+            const account = await dueOn(t, 'tenant-pursued-open', [
+                '2026-02-10',
+                '2026-02-11',
+                '2026-02-12',
+                '2026-02-13',
+                '2026-02-14',
+                '2026-02-15',
+                '2026-02-16',
+                '2026-02-17',
+                '2026-02-18',
+            ]);
+            if (!account) return;
+            const other = await dueOn(t, 'tenant-pursued-open-other', ['2026-02-19', '2026-02-20']);
+            if (!other) return;
+            const { payments, issued, pay } = account;
+            const [
+                open,
+                inPart,
+                paidRestWrittenOff,
+                wholly,
+                aCentLeft,
+                takenBack,
+                reopened,
+                cancelled,
+                paidLate,
+            ] = issued;
+            await pay(1, 10);
+            for (const [index, invoice] of [
+                [2, paidRestWrittenOff!],
+                [6, reopened!],
+            ] as const) {
+                await pay(index, 20);
+                await writeOffEntry(invoice.id, sumToCents(invoice.totalGross, -20));
+            }
+            await payments.recordReversal(reversalOf('du_open', 'py_open_6', 20));
+            await writeOffEntry(wholly!.id, wholly!.totalGross);
+            await writeOffEntry(aCentLeft!.id, sumToCents(aCentLeft!.totalGross, -0.01));
+            await writeOffEntry(takenBack!.id, takenBack!.totalGross);
+            await writeOffEntry(takenBack!.id, takenBack!.totalGross, BY_A_JOIN);
+            await cancelInvoice(cancelled!.id, { replace: false });
+            // Money after the write-off settles the invoice as far as it owes:
+            // what is pursued of it is then below nothing, and counts for none.
+            await writeOffEntry(paidLate!.id, paidLate!.totalGross);
+            await pay(8, 20);
+            await writeOffEntry(other.issued[1]!.id, other.issued[1]!.totalGross);
+
+            const page = await payments.listOpenInvoices({ limit: 50 });
+
+            assert.deepEqual(
+                page.invoices.map(({ invoiceId, owed }) => [invoiceId, owed]),
+                [
+                    [open!.id, open!.totalGross],
+                    [inPart!.id, sumToCents(inPart!.totalGross, -10)],
+                    [aCentLeft!.id, 0.01],
+                    [takenBack!.id, takenBack!.totalGross],
+                    [reopened!.id, 20],
+                    [other.issued[0]!.id, other.issued[0]!.totalGross],
+                ],
+            );
+        });
+
+        // @requirement SC-ADM-066
+        test('the totals of the open items add up what is still pursued, and an invoice brought money beyond it takes nothing off them', async (t) => {
+            const account = await dueOn(t, 'tenant-pursued-totals', [
+                '2026-02-10',
+                '2026-02-11',
+                '2026-02-12',
+                '2026-02-20',
+            ]);
+            if (!account) return;
+            const { payments, issued, pay } = account;
+            const [inPart, wholly, paidLate, aCentLeft] = issued;
+            await writeOffEntry(inPart!.id, 10);
+            await writeOffEntry(wholly!.id, wholly!.totalGross);
+            await writeOffEntry(paidLate!.id, paidLate!.totalGross);
+            await pay(2, 20);
+            await writeOffEntry(aCentLeft!.id, sumToCents(aCentLeft!.totalGross, -0.01));
+
+            // The last is due on the day asked about, so not overdue yet.
+            const totals = await payments.openItemTotals('2026-02-20');
+
+            const owedFirst = sumToCents(inPart!.totalGross, -10);
+            assert.deepEqual(totals.invoices, [
+                { currency: 'EUR', owed: sumToCents(owedFirst, 0.01), overdue: owedFirst },
+            ]);
         });
 
         // -------------------------------------------------------------
