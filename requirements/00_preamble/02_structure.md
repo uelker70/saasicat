@@ -83,25 +83,25 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 124     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 125     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 63      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 66      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 32      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 14      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 20      |
-| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 31      |
+| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 32      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
-🔵 99 superseded, 🔴 8 withdrawn.
+Of 828 entries: 🟢 697 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+🔵 101 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -109,6 +109,7 @@ Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-CANC-027](#sc-canc-027--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-PRIC-021](#sc-pric-021--an-internal-account-reference-is-never-shown-to-a-customer-as-an-invoice-number),
 [SC-PRIC-118](#sc-pric-118--an-issued-invoice-is-never-edited-a-cancellation-corrects-it-keeping-a-reduction),
+[SC-PRIC-125](#sc-pric-125--an-invoice-nobody-will-pay-is-written-off-and-taken-back-when-its-subscriber-returns),
 [SC-PRIC-027](#sc-pric-027--an-invoice-carries-what-the-tax-law-of-its-issuer-requires-of-it),
 [SC-PRIC-030](#sc-pric-030--a-payment-method-is-entered-in-the-gateways-own-form-and-saasicat-keeps-a-reference),
 [SC-PRIC-037](#sc-pric-037--the-tax-a-subscriber-is-charged-is-decided-by-a-tax-adapter-for-the-issuer),
@@ -119,6 +120,10 @@ Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-PRIC-043](#sc-pric-043--a-change-to-a-subscribers-tax-origin-applies-from-its-next-invoice),
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
+[SC-ADM-066](#sc-adm-066--an-operator-lists-what-subscribers-still-owe-and-are-still-owed-across-every-tenant),
+[SC-ADM-065](#sc-adm-065--a-join-names-what-was-written-off-and-the-operator-may-keep-an-invoice-written-off),
+[SC-ADM-064](#sc-adm-064--writing-off-an-invoice-takes-the-second-factor-a-written-reason-and-the-amount-shown),
+[SC-PRIV-032](#sc-priv-032--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
@@ -206,12 +211,14 @@ Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-032](#sc-adm-032--the-operator-reads-a-subscribers-history-with-who-when-and-why),
 [SC-ADM-033](#sc-adm-033--the-operator-reconciles-what-no-credit-matched-and-closes-each-case-with-a-note),
 [SC-ADM-034](#sc-adm-034--each-invoice-on-the-tenant-page-says-what-it-corrects-and-what-cancelled-it),
+[SC-ADM-044](#sc-adm-044--an-operator-lists-what-subscribers-still-owe-and-are-still-owed-across-every-tenant),
 [SC-CFG-034](#sc-cfg-034--an-installation-whose-plans-live-in-the-database-reads-its-settings-from-the-file),
 [SC-CFG-026](#sc-cfg-026--the-record-of-the-applied-configuration-is-a-mirror-never-a-source),
 [SC-SEC-003](#sc-sec-003--reads-that-legitimately-cross-tenants-are-named-as-the-exceptions-they-are),
 [SC-SEC-018](#sc-sec-018--reads-that-cross-tenants-are-named-and-a-tenants-reaches-only-its-own-subscriber),
 [SC-SEC-019](#sc-sec-019--reads-past-the-tenant-policy-are-named-a-tenants-reach-only-its-subscriber-and-itself),
 [SC-PRIV-013](#sc-priv-013--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
+[SC-PRIV-028](#sc-priv-028--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
 [SC-PRIV-014](#sc-priv-014--a-tenant-is-deleted-through-the-application-which-first-names-what-to-keep),
 [SC-PRIV-015](#sc-priv-015--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-PRIV-017](#sc-priv-017--a-tenant-is-deleted-only-after-its-full-export-was-offered-in-the-read-only-period),

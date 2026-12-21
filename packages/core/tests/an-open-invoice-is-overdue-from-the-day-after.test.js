@@ -1,7 +1,7 @@
 // When an open invoice is overdue and by how many days, read as calendar days
 // of the installation's zone; and which attempt of an invoice is its latest.
 
-// @requirement SC-ADM-044 — An operator lists what subscribers still owe and are still owed, across every tenant
+// @requirement SC-ADM-066 — An operator lists what subscribers still owe and are still owed, across every tenant
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -424,7 +424,7 @@ _Tested by:_
 🟢 `config/saas.yaml#payments.reversalDays` names in whole days, for a card and for a direct debit,
 how long a payment can still be reversed, without a default: the period is the installation's
 agreement with its bank and its gateway, and a guessed one would forget a subscriber's contact data
-while a payment can still come back (`SC-PRIV-028`). A start where a payment method an account
+while a payment can still come back (`SC-PRIV-032`). A start where a payment method an account
 offers, or one an open collection still uses, has none is refused with a sentence naming the key.
 
 _Source:_ #339

@@ -1509,7 +1509,7 @@ stay possible on a suspended tenant; that access requires the second factor and 
 Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
 invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
-subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
+subscription (`SC-PRIV-032`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
 add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
 `SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
@@ -1521,7 +1521,7 @@ because a tenant that wants to stay is not held to leaving. Nothing else is let 
 an add-on, booking one or changing the plan stays refused. A suspended tenant has none of the three,
 and lifting a suspension is the operator's (`SC-ADM-005`). Once the tenant is deleted nobody is left
 to act in it, so an invoice still open is settled through a payment page of the gateway that the
-operator sends to the contact address `SC-PRIV-028` keeps, where the subscriber can pay it with a
+operator sends to the contact address `SC-PRIV-032` keeps, where the subscriber can pay it with a
 new payment method and needs no tenant.
 
 _Source:_ #276 · #339 (decided 2026-11-17, 2026-11-25 and 2026-12-14) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
@@ -2658,7 +2658,7 @@ _Tested by:_
 and tenant each arose under: each with the title its contract line had when the contract was
 concluded, its period, what made it arise, when it became due, and its net amount in its currency.
 The section names whose account it is, by customer number and legal name. It is read only and shows
-no total: a sum of charges would be read as what is owed (`SC-ADM-044`). It is offered only where
+no total: a sum of charges would be read as what is owed (`SC-ADM-066`). It is offered only where
 the installation keeps a journal of charges (`SC-ADM-015`), only the platform administrator reaches
 it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the administration does
 (`SC-SEC-020`).
@@ -3241,23 +3241,43 @@ _Tested by:_
 
 ### SC-ADM-044 — An operator lists what subscribers still owe and are still owed, across every tenant
 
-🟢 💰 The open items list every invoice that still owes something — its gross less what is settled
-against it, as the subscriber's record reads it — whichever subscriber and tenant it was for, a
-tenant deleted since included, the oldest due date first, fifty to a page; a cancelled invoice and a
-cancellation invoice are never among them, and the replacement is. Each names its number, its due
-date, how many days it is overdue in the installation's time zone, the subscriber as the invoice
-names it with the way into its record, its gross and what it still owes, how it is paid — by direct
-debit or card, with the last four digits, or by transfer — and how its latest collection attempt
-ended. They can be narrowed to the invoices due before today. Beside them stand the credits the
-operator still owes, the oldest first, each with its subscriber as the record names it now, what it
-arose from, when, its amount and what is open of it, paid out from its row with the second factor as
-from the record; and per currency what is owed, of it what is overdue, and what the credits hold.
-What an invoice owes and what a credit holds are read by the same rule the record reads them by, and
-never kept a second time beside the rows they come from. Only the platform administrator reaches
-them (`SC-ADM-001`), and they read past the tenants' row-level policy the way the administration
-does (`SC-SEC-020`).
+🔵 _(Superseded on 2026-12-21 by `SC-ADM-066`.)_ 💰 The open items list every invoice that still owes
+something — its gross less what is settled against it, as the subscriber's record reads it —
+whichever subscriber and tenant it was for, a tenant deleted since included, the oldest due date
+first, fifty to a page; a cancelled invoice and a cancellation invoice are never among them, and the
+replacement is. Each names its number, its due date, how many days it is overdue in the
+installation's time zone, the subscriber as the invoice names it with the way into its record, its
+gross and what it still owes, how it is paid — by direct debit or card, with the last four digits,
+or by transfer — and how its latest collection attempt ended. They can be narrowed to the invoices
+due before today. Beside them stand the credits the operator still owes, the oldest first, each with
+its subscriber as the record names it now, what it arose from, when, its amount and what is open of
+it, paid out from its row with the second factor as from the record; and per currency what is owed,
+of it what is overdue, and what the credits hold. What an invoice owes and what a credit holds are
+read by the same rule the record reads them by, and never kept a second time beside the rows they
+come from. Only the platform administrator reaches them (`SC-ADM-001`), and they read past the
+tenants' row-level policy the way the administration does (`SC-SEC-020`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
+
+### SC-ADM-066 — An operator lists what subscribers still owe and are still owed, across every tenant
+
+🟡 _(Decided, not yet delivered.)_ 💰 The open items list every invoice that still owes something —
+its gross less what is settled against it and what stands written off (`SC-PRIC-125`), as the
+subscriber's record reads it — whichever subscriber and tenant it was for, a tenant deleted since
+included, the oldest due date first, fifty to a page; a cancelled invoice and a cancellation invoice
+are never among them, and the replacement is. Each names its number, its due date, how many days it
+is overdue in the installation's time zone, the subscriber as the invoice names it with the way into
+its record, its gross and what it still owes, how it is paid — by direct debit or card, with the
+last four digits, or by transfer — and how its latest collection attempt ended. They can be narrowed
+to the invoices due before today. Beside them stand the credits the operator still owes, the oldest
+first, each with its subscriber as the record names it now, what it arose from, when, its amount and
+what is open of it, paid out from its row with the second factor as from the record; and per
+currency what is owed, of it what is overdue, and what the credits hold. What an invoice owes and
+what a credit holds are read by the same rule the record reads them by, and never kept a second time
+beside the rows they come from. Only the platform administrator reaches them (`SC-ADM-001`), and
+they read past the tenants' row-level policy the way the administration does (`SC-SEC-020`).
+
+_Source:_ #335 (decided 2026-10-26) · #276 · #339 (decided 2026-12-15)
 
 <!-- BEGIN proof -->
 
@@ -3346,7 +3366,7 @@ _Tested by:_
 🟢 💰 The contract register lists every contract of the installation,
 a former subscriber's and a deleted tenant's included: a register that forgets a subscriber once its
 tenant is gone answers the one question it exists for wrongly. It stands beside the open items
-(`SC-ADM-044`).
+(`SC-ADM-066`).
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #335
 
@@ -3819,6 +3839,21 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
+
+🟡 _(Decided, not yet delivered.)_ 💰 Before a returning customer is joined to the subscriber it had
+(`SC-ADM-027`), the preview names each invoice of that subscriber with something written off: its
+number, the amount and the day, and that it is owed again after the join, collected with the payment
+method in use, and holds the tenant back until it is paid (`SC-PRIC-104`). The operator may keep any
+of them written off, each with a written reason judged as a cancellation's is (`SC-ADM-059`), in the
+record and on the command line alike; the others are taken back with the join (`SC-PRIC-125`). What
+was kept is part of the join's record and of the audit record, and the invoice itself gets no entry,
+since nothing about it changed. An invoice kept at an earlier join is shown with the reason given
+then, and the operator decides about it again. A join is refused, and nothing is written, where it
+keeps an invoice without a reason or one that has nothing written off.
+
+_Source:_ #339 (decided 2026-12-15)
+
 ### SC-ADM-051 — An invoice in the record names its replacement and says where its payment stands
 
 🟢 💰 Beside what it corrects and what cancelled it (`SC-ADM-040`), each invoice in the subscriber's
@@ -3949,6 +3984,14 @@ _Source:_ #524 (decided 2026-11-23)
 
 _Tested by:_
 
+- `packages/core/tests/a-reason-on-an-invoice-is-one-line.test.js`
+    - a reason written on an invoice
+        - is kept trimmed
+        - is missing where ${what} is given
+        - of a write-off has the bound a cancellation has
+        - of ${length} characters is ${problem ?? 'kept'}
+        - counts a character outside the basic plane as two, as a cancellation always has
+        - holding ${what} is not one line
 - `packages/nest/tests/an-operator-cancels-an-invoice.test.js`
     - what an operator gives a cancellation
         - with ${why} is left to the cancellation, which settles it
@@ -3959,5 +4002,50 @@ _Tested by:_
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - stops the reason and the address to deliver to where the platform would refuse them
+
+<!-- END proof -->
+
+### SC-ADM-064 — Writing off an invoice takes the second factor, a written reason and the amount shown
+
+🟡 _(Decided, not yet delivered.)_ 🔒 The operator writes off what an invoice still owes from the
+subscriber's record, with the second factor and a reason judged as a cancellation's is
+(`SC-ADM-059`), whether or not the application installs a `ValidationPipe`. The record shows what
+the invoice still owes, and the write-off is confirmed against that amount: where a payment, a
+reversal or a cancellation moved it since, it is refused with the amount the invoice owes now. It is
+refused while the subscriber has a live tenant or the deletion of one of its tenants is under way,
+while a collection of the invoice or of one it replaced is on its way, and for an invoice that owes
+nothing, whether paid, cancelled, a cancellation invoice or written off for all it owes; a
+collection only planned is withdrawn with it. What a reversal opened again after a write-off is
+written off by an entry of its own. The record lists each write-off and each taking back of one
+(`SC-PRIC-125`), and the reason is part of the entry and of the audit record.
+
+_Source:_ #339 (decided 2026-12-15)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-reason-on-an-invoice-is-one-line.test.js`
+    - a reason written on an invoice
+        - is kept trimmed
+        - is missing where ${what} is given
+        - of a write-off has the bound a cancellation has
+        - of ${length} characters is ${problem ?? 'kept'}
+        - counts a character outside the basic plane as two, as a cancellation always has
+        - holding ${what} is not one line
+- `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
+    - the operator writes off what an invoice still owes
+        - once nothing stands in the way, confirmed against the amount shown
+        - a cent, where a cent is what it owes
+        - what a reversal opened after an earlier write-off, as an entry of its own
+        - not for an invoice ${what}, which owes nothing
+        - again for a write-off taken back, which is owed again
+        - not while the deletion of a tenant of its subscriber is under way
+        - not while its subscriber has a live tenant
+        - not while a collection of it, or of one it replaced, is on its way
+        - not against ${typeof shown === 'string' ?
+        - not against the whole amount shown once a reversal opened only part of it
+    - a write-off refused for more than one thing names the first in its order
+        - what
 
 <!-- END proof -->

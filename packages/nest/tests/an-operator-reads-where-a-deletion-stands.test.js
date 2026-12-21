@@ -293,7 +293,7 @@ describe("a tenant's deletion is served on its page and in its subscriber's reco
     }
 });
 
-// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+// @requirement SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('what a subscriber still keeps is served beside its deletions', () => {
     test('with the tenants and their billing, the route answers where the reduction stands', async () => {
         const platform = await aPlatform();

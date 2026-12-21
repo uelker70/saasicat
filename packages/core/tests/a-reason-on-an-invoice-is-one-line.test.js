@@ -15,6 +15,8 @@ import {
 
 const judged = (value) => writtenReasonProblem(writtenReasonOf(value));
 
+// @requirement SC-ADM-064 — Writing off an invoice takes the second factor, a written reason and the amount shown
+// @requirement SC-ADM-059 — A cancellation's reason and delivery address are judged by the platform alone
 describe('a reason written on an invoice', () => {
     test('is kept trimmed', () => {
         assert.equal(

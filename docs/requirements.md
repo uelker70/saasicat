@@ -115,25 +115,25 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 124     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 125     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 63      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 66      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 32      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 14      |
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 20      |
-| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 31      |
+| 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 32      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
 | 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
-🔵 99 superseded, 🔴 8 withdrawn.
+Of 828 entries: 🟢 697 stand today, 🟡 22 decided but not yet delivered, ⚪ 0 drafts,
+🔵 101 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -141,6 +141,7 @@ Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-CANC-027](#sc-canc-027--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-PRIC-021](#sc-pric-021--an-internal-account-reference-is-never-shown-to-a-customer-as-an-invoice-number),
 [SC-PRIC-118](#sc-pric-118--an-issued-invoice-is-never-edited-a-cancellation-corrects-it-keeping-a-reduction),
+[SC-PRIC-125](#sc-pric-125--an-invoice-nobody-will-pay-is-written-off-and-taken-back-when-its-subscriber-returns),
 [SC-PRIC-027](#sc-pric-027--an-invoice-carries-what-the-tax-law-of-its-issuer-requires-of-it),
 [SC-PRIC-030](#sc-pric-030--a-payment-method-is-entered-in-the-gateways-own-form-and-saasicat-keeps-a-reference),
 [SC-PRIC-037](#sc-pric-037--the-tax-a-subscriber-is-charged-is-decided-by-a-tax-adapter-for-the-issuer),
@@ -151,6 +152,10 @@ Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-PRIC-043](#sc-pric-043--a-change-to-a-subscribers-tax-origin-applies-from-its-next-invoice),
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
+[SC-ADM-066](#sc-adm-066--an-operator-lists-what-subscribers-still-owe-and-are-still-owed-across-every-tenant),
+[SC-ADM-065](#sc-adm-065--a-join-names-what-was-written-off-and-the-operator-may-keep-an-invoice-written-off),
+[SC-ADM-064](#sc-adm-064--writing-off-an-invoice-takes-the-second-factor-a-written-reason-and-the-amount-shown),
+[SC-PRIV-032](#sc-priv-032--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
@@ -238,12 +243,14 @@ Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-032](#sc-adm-032--the-operator-reads-a-subscribers-history-with-who-when-and-why),
 [SC-ADM-033](#sc-adm-033--the-operator-reconciles-what-no-credit-matched-and-closes-each-case-with-a-note),
 [SC-ADM-034](#sc-adm-034--each-invoice-on-the-tenant-page-says-what-it-corrects-and-what-cancelled-it),
+[SC-ADM-044](#sc-adm-044--an-operator-lists-what-subscribers-still-owe-and-are-still-owed-across-every-tenant),
 [SC-CFG-034](#sc-cfg-034--an-installation-whose-plans-live-in-the-database-reads-its-settings-from-the-file),
 [SC-CFG-026](#sc-cfg-026--the-record-of-the-applied-configuration-is-a-mirror-never-a-source),
 [SC-SEC-003](#sc-sec-003--reads-that-legitimately-cross-tenants-are-named-as-the-exceptions-they-are),
 [SC-SEC-018](#sc-sec-018--reads-that-cross-tenants-are-named-and-a-tenants-reaches-only-its-own-subscriber),
 [SC-SEC-019](#sc-sec-019--reads-past-the-tenant-policy-are-named-a-tenants-reach-only-its-subscriber-and-itself),
 [SC-PRIV-013](#sc-priv-013--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
+[SC-PRIV-028](#sc-priv-028--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
 [SC-PRIV-014](#sc-priv-014--a-tenant-is-deleted-through-the-application-which-first-names-what-to-keep),
 [SC-PRIV-015](#sc-priv-015--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-PRIV-017](#sc-priv-017--a-tenant-is-deleted-only-after-its-full-export-was-offered-in-the-read-only-period),
@@ -262,7 +269,7 @@ Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 823 requirements. Do not edit by hand:
+Generated from `requirements/` — 828 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -14622,7 +14629,7 @@ Where nothing is owed any more there is no replacement, and a replacement that w
 than nothing is refused. The replacement names the parties of the invoice it replaces, the legal
 entity it named as the issuer and the subscriber, rather than whichever entity `config/saas.yaml` or
 whatever the subscriber's record names by then: the charges are owed between the parties of their
-contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-028`).
+contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-032`).
 It is a business letter of its own issue date, though: while `config/saas.yaml` names that same
 entity, the replacement carries the address, the contact details and the footer lines the file
 names for it on that day (`SC-PRIC-092`, `SC-PRIC-093`), so the account to pay into and the
@@ -14837,6 +14844,66 @@ _Tested by:_
 <!-- END proof -->
 
 `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+
+🟡 _(Decided, not yet delivered.)_ 💰 A cancellation says an invoice was wrong (`SC-PRIC-118`); an
+invoice its subscriber will not pay is right and cannot be collected. Once the subscriber has no
+live tenant, the operator writes off what such an invoice still owes, as an entry of its own — the
+day in the installation's zone, the amount and the reason (`SC-ADM-064`) — and the invoice stays as
+it was issued: the claim stands in law, and the operator only stops pursuing it. What is written off
+is no longer collected or offered for payment, counted among the open items (`SC-ADM-066`) or held
+against a tenant as unpaid (`SC-PRIC-104`), and keeps no claim on the subscriber's data
+(`SC-PRIV-032`); while any of it stands written off, the invoice is not cancelled. An entry is never
+changed or removed; what changes a write-off is another entry, and each is written in the invoice's
+turn (`SC-PRIC-036`). A reversal that opens the invoice again (`SC-PRIC-084`) leaves the write-off
+as it stands: what it opened is owed, collected and, where it is not paid either, written off by an
+entry of its own. A write-off is taken back by an entry with the day, the amount and why: in full
+once the subscriber has a live tenant again by a join (`SC-ADM-027`), whose preview names each such
+invoice, unless the operator keeps one written off there with a written reason (`SC-ADM-065`), such
+as a discharge the debtor was granted; the invoice is then collected with the payment method in use
+(`SC-PRIC-099`) and holds the tenant back as any unpaid invoice does (`SC-PRIC-104`). And as far as
+money the gateway brings for the invoice afterwards — a dispute won (`SC-PRIC-086`), a payment
+reported late — goes beyond what the invoice still owed, that money settles what was written off
+rather than becoming a credit. The export for the tax advisor carries every entry beside the
+invoice's settlements (`SC-ADM-043`); whether and when the tax is corrected is the bookkeeping's to
+decide.
+
+_Source:_ #339 (decided 2026-12-15) · #276
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
+    - an invoice written off
+        - for all it owes stands written off on the day, for its total
+        - after a payment in part stands written off for the rest
+        - is open again by what a reversal opened, and only that is owed
+        - a second time for what a reversal opened stands written off in full, on the day of the
+          later write-off
+        - whose reversal the gateway gave back owes nothing again, and the write-off stands
+        - in full after a reversal, then given back, stands written off for what money did not
+          settle
+        - and paid in part late stands written off for what the payment did not settle
+        - and paid late in full is paid on the day the money arrived
+        - after a reversal, and paid late beyond what was open, stands written off for what is left
+        - paid late in full and reversed then is owed in full again
+        - does not move another invoice of the subscriber
+    - what of an invoice is pursued, at the cent
+        - of ${owed} with ${writeOff} written off
+        - adds in cents what binary fractions would not
+        - counts a taking back against what stands written off
+    - an invoice written off keeps nothing of its subscriber
+        - and its account owes only what a reversal opened
+    - an entry read back
+        - of a write-off, as Drizzle reads it
+        - of a write-off, as Prisma reads it: a Decimal and a day at midnight UTC
+        - of a taking back by a join, naming the join
+        - of a taking back by money, naming the settlement
+        - stops the read, naming its row, ${what}
+
+<!-- END proof -->
 
 ### SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
 
@@ -17490,7 +17557,7 @@ record once the document is archived (`SC-PRIC-033`), so a subscriber who never 
 whose tenant is gone, still receives it. A link in the message leads to the tenant's sign-in
 rather than to an address anyone holding it could open. The operator may give an address to
 deliver to when cancelling an invoice, and has to where the subscriber's record no longer holds
-an invoice email, as `SC-PRIV-028` allows once no claim is left. Where one is given, the
+an invoice email, as `SC-PRIV-032` allows once no claim is left. Where one is given, the
 cancellation invoice, its replacement and what the subscriber is told about collecting the
 replacement (`SC-PRIC-028`, `SC-PRIC-101`) go there, one address for all of it; the address is
 kept with the cancellation and its reason rather than written back onto the subscriber's record.
@@ -23466,7 +23533,7 @@ stay possible on a suspended tenant; that access requires the second factor and 
 Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
 invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
-subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
+subscription (`SC-PRIV-032`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
 add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
 `SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
@@ -23478,7 +23545,7 @@ because a tenant that wants to stay is not held to leaving. Nothing else is let 
 an add-on, booking one or changing the plan stays refused. A suspended tenant has none of the three,
 and lifting a suspension is the operator's (`SC-ADM-005`). Once the tenant is deleted nobody is left
 to act in it, so an invoice still open is settled through a payment page of the gateway that the
-operator sends to the contact address `SC-PRIV-028` keeps, where the subscriber can pay it with a
+operator sends to the contact address `SC-PRIV-032` keeps, where the subscriber can pay it with a
 new payment method and needs no tenant.
 
 _Source:_ #276 · #339 (decided 2026-11-17, 2026-11-25 and 2026-12-14) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
@@ -24615,7 +24682,7 @@ _Tested by:_
 and tenant each arose under: each with the title its contract line had when the contract was
 concluded, its period, what made it arise, when it became due, and its net amount in its currency.
 The section names whose account it is, by customer number and legal name. It is read only and shows
-no total: a sum of charges would be read as what is owed (`SC-ADM-044`). It is offered only where
+no total: a sum of charges would be read as what is owed (`SC-ADM-066`). It is offered only where
 the installation keeps a journal of charges (`SC-ADM-015`), only the platform administrator reaches
 it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the administration does
 (`SC-SEC-020`).
@@ -25198,23 +25265,43 @@ _Tested by:_
 
 ### SC-ADM-044 — An operator lists what subscribers still owe and are still owed, across every tenant
 
-🟢 💰 The open items list every invoice that still owes something — its gross less what is settled
-against it, as the subscriber's record reads it — whichever subscriber and tenant it was for, a
-tenant deleted since included, the oldest due date first, fifty to a page; a cancelled invoice and a
-cancellation invoice are never among them, and the replacement is. Each names its number, its due
-date, how many days it is overdue in the installation's time zone, the subscriber as the invoice
-names it with the way into its record, its gross and what it still owes, how it is paid — by direct
-debit or card, with the last four digits, or by transfer — and how its latest collection attempt
-ended. They can be narrowed to the invoices due before today. Beside them stand the credits the
-operator still owes, the oldest first, each with its subscriber as the record names it now, what it
-arose from, when, its amount and what is open of it, paid out from its row with the second factor as
-from the record; and per currency what is owed, of it what is overdue, and what the credits hold.
-What an invoice owes and what a credit holds are read by the same rule the record reads them by, and
-never kept a second time beside the rows they come from. Only the platform administrator reaches
-them (`SC-ADM-001`), and they read past the tenants' row-level policy the way the administration
-does (`SC-SEC-020`).
+🔵 _(Superseded on 2026-12-21 by `SC-ADM-066`.)_ 💰 The open items list every invoice that still owes
+something — its gross less what is settled against it, as the subscriber's record reads it —
+whichever subscriber and tenant it was for, a tenant deleted since included, the oldest due date
+first, fifty to a page; a cancelled invoice and a cancellation invoice are never among them, and the
+replacement is. Each names its number, its due date, how many days it is overdue in the
+installation's time zone, the subscriber as the invoice names it with the way into its record, its
+gross and what it still owes, how it is paid — by direct debit or card, with the last four digits,
+or by transfer — and how its latest collection attempt ended. They can be narrowed to the invoices
+due before today. Beside them stand the credits the operator still owes, the oldest first, each with
+its subscriber as the record names it now, what it arose from, when, its amount and what is open of
+it, paid out from its row with the second factor as from the record; and per currency what is owed,
+of it what is overdue, and what the credits hold. What an invoice owes and what a credit holds are
+read by the same rule the record reads them by, and never kept a second time beside the rows they
+come from. Only the platform administrator reaches them (`SC-ADM-001`), and they read past the
+tenants' row-level policy the way the administration does (`SC-SEC-020`).
 
 _Source:_ #335 (decided 2026-10-26) · #276
+
+### SC-ADM-066 — An operator lists what subscribers still owe and are still owed, across every tenant
+
+🟡 _(Decided, not yet delivered.)_ 💰 The open items list every invoice that still owes something —
+its gross less what is settled against it and what stands written off (`SC-PRIC-125`), as the
+subscriber's record reads it — whichever subscriber and tenant it was for, a tenant deleted since
+included, the oldest due date first, fifty to a page; a cancelled invoice and a cancellation invoice
+are never among them, and the replacement is. Each names its number, its due date, how many days it
+is overdue in the installation's time zone, the subscriber as the invoice names it with the way into
+its record, its gross and what it still owes, how it is paid — by direct debit or card, with the
+last four digits, or by transfer — and how its latest collection attempt ended. They can be narrowed
+to the invoices due before today. Beside them stand the credits the operator still owes, the oldest
+first, each with its subscriber as the record names it now, what it arose from, when, its amount and
+what is open of it, paid out from its row with the second factor as from the record; and per
+currency what is owed, of it what is overdue, and what the credits hold. What an invoice owes and
+what a credit holds are read by the same rule the record reads them by, and never kept a second time
+beside the rows they come from. Only the platform administrator reaches them (`SC-ADM-001`), and
+they read past the tenants' row-level policy the way the administration does (`SC-SEC-020`).
+
+_Source:_ #335 (decided 2026-10-26) · #276 · #339 (decided 2026-12-15)
 
 <!-- BEGIN proof -->
 
@@ -25303,7 +25390,7 @@ _Tested by:_
 🟢 💰 The contract register lists every contract of the installation,
 a former subscriber's and a deleted tenant's included: a register that forgets a subscriber once its
 tenant is gone answers the one question it exists for wrongly. It stands beside the open items
-(`SC-ADM-044`).
+(`SC-ADM-066`).
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #335
 
@@ -25776,6 +25863,21 @@ _Tested by:_
 
 <!-- END proof -->
 
+### SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
+
+🟡 _(Decided, not yet delivered.)_ 💰 Before a returning customer is joined to the subscriber it had
+(`SC-ADM-027`), the preview names each invoice of that subscriber with something written off: its
+number, the amount and the day, and that it is owed again after the join, collected with the payment
+method in use, and holds the tenant back until it is paid (`SC-PRIC-104`). The operator may keep any
+of them written off, each with a written reason judged as a cancellation's is (`SC-ADM-059`), in the
+record and on the command line alike; the others are taken back with the join (`SC-PRIC-125`). What
+was kept is part of the join's record and of the audit record, and the invoice itself gets no entry,
+since nothing about it changed. An invoice kept at an earlier join is shown with the reason given
+then, and the operator decides about it again. A join is refused, and nothing is written, where it
+keeps an invoice without a reason or one that has nothing written off.
+
+_Source:_ #339 (decided 2026-12-15)
+
 ### SC-ADM-051 — An invoice in the record names its replacement and says where its payment stands
 
 🟢 💰 Beside what it corrects and what cancelled it (`SC-ADM-040`), each invoice in the subscriber's
@@ -25906,6 +26008,14 @@ _Source:_ #524 (decided 2026-11-23)
 
 _Tested by:_
 
+- `packages/core/tests/a-reason-on-an-invoice-is-one-line.test.js`
+    - a reason written on an invoice
+        - is kept trimmed
+        - is missing where ${what} is given
+        - of a write-off has the bound a cancellation has
+        - of ${length} characters is ${problem ?? 'kept'}
+        - counts a character outside the basic plane as two, as a cancellation always has
+        - holding ${what} is not one line
 - `packages/nest/tests/an-operator-cancels-an-invoice.test.js`
     - what an operator gives a cancellation
         - with ${why} is left to the cancellation, which settles it
@@ -25916,6 +26026,51 @@ _Tested by:_
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - stops the reason and the address to deliver to where the platform would refuse them
+
+<!-- END proof -->
+
+### SC-ADM-064 — Writing off an invoice takes the second factor, a written reason and the amount shown
+
+🟡 _(Decided, not yet delivered.)_ 🔒 The operator writes off what an invoice still owes from the
+subscriber's record, with the second factor and a reason judged as a cancellation's is
+(`SC-ADM-059`), whether or not the application installs a `ValidationPipe`. The record shows what
+the invoice still owes, and the write-off is confirmed against that amount: where a payment, a
+reversal or a cancellation moved it since, it is refused with the amount the invoice owes now. It is
+refused while the subscriber has a live tenant or the deletion of one of its tenants is under way,
+while a collection of the invoice or of one it replaced is on its way, and for an invoice that owes
+nothing, whether paid, cancelled, a cancellation invoice or written off for all it owes; a
+collection only planned is withdrawn with it. What a reversal opened again after a write-off is
+written off by an entry of its own. The record lists each write-off and each taking back of one
+(`SC-PRIC-125`), and the reason is part of the entry and of the audit record.
+
+_Source:_ #339 (decided 2026-12-15)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-reason-on-an-invoice-is-one-line.test.js`
+    - a reason written on an invoice
+        - is kept trimmed
+        - is missing where ${what} is given
+        - of a write-off has the bound a cancellation has
+        - of ${length} characters is ${problem ?? 'kept'}
+        - counts a character outside the basic plane as two, as a cancellation always has
+        - holding ${what} is not one line
+- `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
+    - the operator writes off what an invoice still owes
+        - once nothing stands in the way, confirmed against the amount shown
+        - a cent, where a cent is what it owes
+        - what a reversal opened after an earlier write-off, as an entry of its own
+        - not for an invoice ${what}, which owes nothing
+        - again for a write-off taken back, which is owed again
+        - not while the deletion of a tenant of its subscriber is under way
+        - not while its subscriber has a live tenant
+        - not while a collection of it, or of one it replaced, is on its way
+        - not against ${typeof shown === 'string' ?
+        - not against the whole amount shown once a reversal opened only part of it
+    - a write-off refused for more than one thing names the first in its order
+        - what
 
 <!-- END proof -->
 
@@ -29006,7 +29161,7 @@ _Tested by:_
 🟢 `config/saas.yaml#payments.reversalDays` names in whole days, for a card and for a direct debit,
 how long a payment can still be reversed, without a default: the period is the installation's
 agreement with its bank and its gateway, and a guessed one would forget a subscriber's contact data
-while a payment can still come back (`SC-PRIV-028`). A start where a payment method an account
+while a payment can still come back (`SC-PRIV-032`). A start where a payment method an account
 offers, or one an open collection still uses, has none is refused with a sentence naming the key.
 
 _Source:_ #339
@@ -32026,18 +32181,19 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 
-🟢 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every contract and invoice carries its
-own copy of the subscriber's details (`SC-PRIC-092`, `SC-AUD-020`). A claim is left while a charge
-is still to be invoiced (`SC-PRIC-048`), while an invoice is open or still to be refunded, while a
-credit is still to be paid out, and until the latest end of the reversal period among all its
-payments (`SC-PRIC-084`); until then the invoice email, the address and the payment methods stay.
-Then the subscriber loses its invoice email, its address but the country, every payment method and
-every setup of one, and the recipients of the notices its tenants were sent. The gateway forgets it
-first: each of its payment methods is detached there and the customer deleted, and the platform's
-own side is forgotten only for a customer the gateway confirmed gone, so a run that stops halfway
-leaves nothing at a gateway that nobody remembers. It keeps its customer number, its legal name,
-its tax identifiers, the checks of its VAT id and its tax origin. What its documents carry stays
-with them, the address each was delivered to included.
+🔵 _(Superseded on 2026-12-21 by `SC-PRIV-032`.)_ 🔒 Its tenant was its only live one
+(`SC-SCOPE-012`), and every contract and invoice carries its own copy of the subscriber's details
+(`SC-PRIC-092`, `SC-AUD-020`). A claim is left while a charge is still to be invoiced
+(`SC-PRIC-048`), while an invoice is open or still to be refunded, while a credit is still to be
+paid out, and until the latest end of the reversal period among all its payments (`SC-PRIC-084`);
+until then the invoice email, the address and the payment methods stay. Then the subscriber loses
+its invoice email, its address but the country, every payment method and every setup of one, and the
+recipients of the notices its tenants were sent. The gateway forgets it first: each of its payment
+methods is detached there and the customer deleted, and the platform's own side is forgotten only
+for a customer the gateway confirmed gone, so a run that stops halfway leaves nothing at a gateway
+that nobody remembers. It keeps its customer number, its legal name, its tax identifiers, the checks
+of its VAT id and its tax origin. What its documents carry stays with them, the address each was
+delivered to included.
 
 How long a payment can be reversed depends on how it was made and is not something SaaSiCat can
 observe, so the installation names it for each payment method in `config/saas.yaml`
@@ -32053,6 +32209,37 @@ little longer rather than losing a claim; a reversal that arrives after the peri
 data and is the operator's to reconcile (`SC-ADM-039`).
 
 _Source:_ #339 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
+
+🟡 _(Decided, not yet delivered.)_ 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every
+contract and invoice carries its own copy of the subscriber's details (`SC-PRIC-092`, `SC-AUD-020`).
+A claim is left while a charge is still to be invoiced (`SC-PRIC-048`), while an invoice still owes
+something that is not written off (`SC-PRIC-125`) or is still to be refunded, while a credit is
+still to be paid out, and until the latest end of the reversal period among all its payments
+(`SC-PRIC-084`); until then the invoice email, the address and the payment methods stay. Then the
+subscriber loses its invoice email, its address but the country, every payment method and every
+setup of one, and the recipients of the notices its tenants were sent. The gateway forgets it first:
+each of its payment methods is detached there and each customer it has there deleted, and the
+platform's own side is forgotten only for a customer the gateway confirmed gone, so a run that stops
+halfway leaves nothing at a gateway that nobody remembers. It keeps its customer number, its legal
+name, its tax identifiers, the checks of its VAT id and its tax origin. What its documents carry
+stays with them, the address each was delivered to included.
+
+How long a payment can be reversed depends on how it was made and is not something SaaSiCat can
+observe, so the installation names it for each payment method in `config/saas.yaml` (`SC-CFG-039`),
+and each payment keeps the end of its period as the setting stood when it was recorded: shortening
+the period later never brings an earlier payment's end forward, and a newer payment with a shorter
+period never ends the claim an older one still holds. Nothing is forgotten in a database the
+installation did not mark as its own (`SC-PRIV-021`), and nothing while a customer is at a gateway
+account the file no longer names. A tenant linked or a claim arisen while a reduction is under way
+ends it, and what was not yet forgotten stays. Each reduction is recorded with the subscriber in
+numbers, and the subscriber's record shows what is still kept, which claim keeps it and what was
+forgotten when (`SC-ADM-021`). The reading errs towards keeping the data a little longer rather than
+losing a claim; a reversal that arrives after the period finds no contact data and is the operator's
+to reconcile (`SC-ADM-039`).
+
+_Source:_ #339 (decided 2026-12-15) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 <!-- BEGIN proof -->
 
@@ -32133,6 +32320,9 @@ _Tested by:_
     - the reductions of a subscriber, as the operator reads them
         - are handed out in the order given, with their numbers and without a reference
         - say why an abandoned one was abandoned
+- `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
+    - an invoice written off keeps nothing of its subscriber
+        - and holds its data no longer, while what a reversal opened holds it
 - `packages/nest/tests/a-payment-keeps-the-end-of-its-reversal-period.test.js`
     - a payment recorded in an installation in Berlin
         - by card keeps midnight after the last of its 120 days there
@@ -33174,7 +33364,7 @@ once the tenant is gone (`SC-PRIV-029`). When the deletion closes, every reason 
 open — an unpaid invoice, a suspension, the end of its subscription — is lifted by the run, and only
 the deletion's own stays open, since nobody acts in a deleted tenant again. Nothing is recorded
 against the tenant afterwards while its subscriber still owes: the claim itself stays in the
-subscriber's ledger (`SC-PRIV-028`) and is settled without a tenant (`SC-ADM-062`).
+subscriber's ledger (`SC-PRIV-032`) and is settled without a tenant (`SC-ADM-062`).
 
 _Source:_ #338 (decided 2026-11-16)
 

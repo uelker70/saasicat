@@ -56,6 +56,7 @@ function paymentOf({ settlements = [], writeOffs = [], invoices = [invoice('1')]
 const PAID_20 = settlement('PAYMENT', 20, '2026-12-01T09:00:00Z');
 const REVERSED_20 = settlement('REVERSAL', 20, '2026-12-20T09:00:00Z');
 
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 describe('an invoice written off', () => {
     test('for all it owes stands written off on the day, for its total', () => {
         assert.deepEqual(paymentOf({ writeOffs: [writtenOff(59, '2026-12-10')] }), {
@@ -186,6 +187,7 @@ describe('an invoice written off', () => {
     });
 });
 
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 describe('what of an invoice is pursued, at the cent', () => {
     for (const [owed, writeOff, standing] of [
         [59, 0.01, { kind: 'open', owed: 58.99, overdue: true }],
@@ -237,6 +239,7 @@ describe('an invoice written off keeps nothing of its subscriber', () => {
         CLOCK,
     );
 
+    // @requirement SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
     test('and holds its data no longer, while what a reversal opened holds it', () => {
         const claims = subscriberClaimsOf({
             uninvoicedCharges: [],
@@ -251,6 +254,7 @@ describe('an invoice written off keeps nothing of its subscriber', () => {
         ]);
     });
 
+    // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
     test('and its account owes only what a reversal opened', () => {
         assert.deepEqual(tenantAccountOf(standings, []).balances, [
             { currency: 'EUR', owed: 20, overdue: 20, credit: 0 },
@@ -272,6 +276,7 @@ function state(over = {}) {
 
 const refused = (code, params = { number: 'R-1' }) => ({ code, params });
 
+// @requirement SC-ADM-064 — Writing off an invoice takes the second factor, a written reason and the amount shown
 describe('the operator writes off what an invoice still owes', () => {
     test('once nothing stands in the way, confirmed against the amount shown', () => {
         assert.equal(invoiceWriteOffRefusal(state(), 59), null);
@@ -366,6 +371,7 @@ describe('the operator writes off what an invoice still owes', () => {
     });
 });
 
+// @requirement SC-ADM-064 — Writing off an invoice takes the second factor, a written reason and the amount shown
 describe('a write-off refused for more than one thing names the first in its order', () => {
     for (const [what, over, shown, code] of [
         [
@@ -417,6 +423,7 @@ function row(over = {}) {
     };
 }
 
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 describe('an entry read back', () => {
     test('of a write-off, as Drizzle reads it', () => {
         assert.deepEqual(toInvoiceWriteOffRecord(row()), {

@@ -1725,7 +1725,7 @@ Where nothing is owed any more there is no replacement, and a replacement that w
 than nothing is refused. The replacement names the parties of the invoice it replaces, the legal
 entity it named as the issuer and the subscriber, rather than whichever entity `config/saas.yaml` or
 whatever the subscriber's record names by then: the charges are owed between the parties of their
-contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-028`).
+contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-032`).
 It is a business letter of its own issue date, though: while `config/saas.yaml` names that same
 entity, the replacement carries the address, the contact details and the footer lines the file
 names for it on that day (`SC-PRIC-092`, `SC-PRIC-093`), so the account to pay into and the
@@ -1940,6 +1940,66 @@ _Tested by:_
 <!-- END proof -->
 
 `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+
+🟡 _(Decided, not yet delivered.)_ 💰 A cancellation says an invoice was wrong (`SC-PRIC-118`); an
+invoice its subscriber will not pay is right and cannot be collected. Once the subscriber has no
+live tenant, the operator writes off what such an invoice still owes, as an entry of its own — the
+day in the installation's zone, the amount and the reason (`SC-ADM-064`) — and the invoice stays as
+it was issued: the claim stands in law, and the operator only stops pursuing it. What is written off
+is no longer collected or offered for payment, counted among the open items (`SC-ADM-066`) or held
+against a tenant as unpaid (`SC-PRIC-104`), and keeps no claim on the subscriber's data
+(`SC-PRIV-032`); while any of it stands written off, the invoice is not cancelled. An entry is never
+changed or removed; what changes a write-off is another entry, and each is written in the invoice's
+turn (`SC-PRIC-036`). A reversal that opens the invoice again (`SC-PRIC-084`) leaves the write-off
+as it stands: what it opened is owed, collected and, where it is not paid either, written off by an
+entry of its own. A write-off is taken back by an entry with the day, the amount and why: in full
+once the subscriber has a live tenant again by a join (`SC-ADM-027`), whose preview names each such
+invoice, unless the operator keeps one written off there with a written reason (`SC-ADM-065`), such
+as a discharge the debtor was granted; the invoice is then collected with the payment method in use
+(`SC-PRIC-099`) and holds the tenant back as any unpaid invoice does (`SC-PRIC-104`). And as far as
+money the gateway brings for the invoice afterwards — a dispute won (`SC-PRIC-086`), a payment
+reported late — goes beyond what the invoice still owed, that money settles what was written off
+rather than becoming a credit. The export for the tax advisor carries every entry beside the
+invoice's settlements (`SC-ADM-043`); whether and when the tax is corrected is the bookkeeping's to
+decide.
+
+_Source:_ #339 (decided 2026-12-15) · #276
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
+    - an invoice written off
+        - for all it owes stands written off on the day, for its total
+        - after a payment in part stands written off for the rest
+        - is open again by what a reversal opened, and only that is owed
+        - a second time for what a reversal opened stands written off in full, on the day of the
+          later write-off
+        - whose reversal the gateway gave back owes nothing again, and the write-off stands
+        - in full after a reversal, then given back, stands written off for what money did not
+          settle
+        - and paid in part late stands written off for what the payment did not settle
+        - and paid late in full is paid on the day the money arrived
+        - after a reversal, and paid late beyond what was open, stands written off for what is left
+        - paid late in full and reversed then is owed in full again
+        - does not move another invoice of the subscriber
+    - what of an invoice is pursued, at the cent
+        - of ${owed} with ${writeOff} written off
+        - adds in cents what binary fractions would not
+        - counts a taking back against what stands written off
+    - an invoice written off keeps nothing of its subscriber
+        - and its account owes only what a reversal opened
+    - an entry read back
+        - of a write-off, as Drizzle reads it
+        - of a write-off, as Prisma reads it: a Decimal and a day at midnight UTC
+        - of a taking back by a join, naming the join
+        - of a taking back by money, naming the settlement
+        - stops the read, naming its row, ${what}
+
+<!-- END proof -->
 
 ### SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
 
@@ -4593,7 +4653,7 @@ record once the document is archived (`SC-PRIC-033`), so a subscriber who never 
 whose tenant is gone, still receives it. A link in the message leads to the tenant's sign-in
 rather than to an address anyone holding it could open. The operator may give an address to
 deliver to when cancelling an invoice, and has to where the subscriber's record no longer holds
-an invoice email, as `SC-PRIV-028` allows once no claim is left. Where one is given, the
+an invoice email, as `SC-PRIV-032` allows once no claim is left. Where one is given, the
 cancellation invoice, its replacement and what the subscriber is told about collecting the
 replacement (`SC-PRIC-028`, `SC-PRIC-101`) go there, one address for all of it; the address is
 kept with the cancellation and its reason rather than written back onto the subscriber's record.

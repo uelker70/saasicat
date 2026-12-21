@@ -1,9 +1,9 @@
 // What of an invoice is no longer pursued, and what is pursued again: entries
-// against the invoice, only ever added. A write-off leaves the invoice as it
-// was issued — the claim stands in law, the operator only stops collecting it —
-// and is taken back by an entry of its own, never by changing the first: what
-// was written off on a day stays readable as it was recorded, and an export of
-// an earlier moment reads the same rows it read then.
+// against the invoice, only ever added (`SC-PRIC-125`). A write-off leaves the
+// invoice as it was issued — the claim stands in law, the operator only stops
+// collecting it — and is taken back by an entry of its own, never by changing
+// the first: what was written off on a day stays readable as it was recorded,
+// and an export of an earlier moment reads the same rows it read then.
 //
 // An entry names no subscriber: its subscriber is the invoice's, so a join that
 // moves the invoice moves its entries with it.
@@ -81,7 +81,8 @@ export type InvoiceWriteOffRecord = NewInvoiceWriteOff & { id: string };
 
 /**
  * The manifest capability that announces the operator's write-off of what an
- * invoice still owes. The platform sets it where it serves the route.
+ * invoice still owes (`SC-ADM-064`). The platform sets it where it serves the
+ * route.
  */
 export const INVOICE_WRITE_OFF_CAPABILITY = 'invoices.write-off';
 

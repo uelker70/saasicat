@@ -8,7 +8,7 @@
 // registry: the test says what the server answers and reads what the operator
 // is shown and what is asked.
 
-// @requirement SC-ADM-044 — An operator lists what subscribers still owe and are still owed, across every tenant
+// @requirement SC-ADM-066 — An operator lists what subscribers still owe and are still owed, across every tenant
 
 import { afterEach, describe, expect, test } from 'vitest';
 import { defineComponent } from 'vue';

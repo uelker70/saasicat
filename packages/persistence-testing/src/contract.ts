@@ -7796,7 +7796,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(first?.replacedAt?.toISOString(), '2026-09-02T10:00:00.000Z');
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('payment methods are read for many ids at once, a replaced one included, the ones that exist', async (t) => {
             const methods = harness.adapter.subscriberPaymentMethodRepository;
             const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
@@ -11876,7 +11876,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-PRIV-028
+        // @requirement SC-PRIV-032
         test('the refunds of payments are listed whatever their status, the first first, and none of a payment not asked for', async (t) => {
             const account = await withTwoCredits(t, 'tenant-refund-listed');
             if (!account) return;
@@ -14463,7 +14463,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             return { ...account, payments, issued, attempts, pay };
         }
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('the open invoices are those that still owe, by due date and then number; one paid in full, a cancelled one and its cancellation invoice are not among them', async (t) => {
             const account = await dueOn(t, 'tenant-open-invoices', [
                 '2026-02-20',
@@ -14492,7 +14492,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.ok(!page.invoices.some(({ invoiceId }) => invoiceId === cancellationInvoice.id));
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('overdue only, the open invoices are those due before the day asked, that day not among them', async (t) => {
             const account = await dueOn(t, 'tenant-open-overdue', [
                 '2026-02-11',
@@ -14513,7 +14513,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('a page of open invoices holds at most its limit and goes on after the invoice it names; one it does not know continues after nothing', async (t) => {
             const account = await dueOn(t, 'tenant-open-pages', [
                 '2026-02-03',
@@ -14538,7 +14538,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(ids(unknown), ids(whole));
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('the open credits are those that still hold something, the oldest first; one paid out in full is not among them', async (t) => {
             const account = await dueOn(t, 'tenant-open-credits', [
                 '2026-02-10',
@@ -14586,7 +14586,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('the totals of the open items add up what is owed per currency, what was due before the day apart, and what credits hold', async (t) => {
             const account = await dueOn(t, 'tenant-open-totals', ['2026-02-10', '2026-02-20']);
             if (!account) return;
@@ -14686,7 +14686,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('invoices, subscribers and collection attempts are read for many ids at once, the ones that exist', async (t) => {
             const account = await dueOn(t, 'tenant-open-batch', ['2026-02-10', '2026-02-11']);
             if (!account) return;
@@ -23099,7 +23099,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await shrinks.listFor(returning.id), []);
         });
 
-        // @requirement SC-PRIV-028
+        // @requirement SC-PRIV-032
         describe("the record of a subscriber's reduction", () => {
             const BEGUN_AT = new Date('2027-03-08T02:15:00.000Z');
             const CLAIMED_AT = new Date('2027-03-08T02:15:01.000Z');

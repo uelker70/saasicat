@@ -5,7 +5,7 @@
 // up to. The service is given the stores as the platform gives them, so what is
 // asserted is what the routes serve.
 
-// @requirement SC-ADM-044 — An operator lists what subscribers still owe and are still owed, across every tenant
+// @requirement SC-ADM-066 — An operator lists what subscribers still owe and are still owed, across every tenant
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
