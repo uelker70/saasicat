@@ -99,7 +99,7 @@ function claimsOf({
 } = {}) {
     return subscriberClaimsOf({
         uninvoicedCharges: charges,
-        invoices: invoiceStandingsOf({ invoices, settlements, credits }, CLOCK),
+        invoices: invoiceStandingsOf({ invoices, settlements, credits, writeOffs: [] }, CLOCK),
         credits,
         refunds,
         payments,

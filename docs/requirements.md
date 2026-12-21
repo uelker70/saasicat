@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 829 entries: 🟢 699 stand today, 🟡 20 decided but not yet delivered, ⚪ 0 drafts,
+Of 829 entries: 🟢 700 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
 🔵 102 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -153,7 +153,6 @@ Of 829 entries: 🟢 699 stand today, 🟡 20 decided but not yet delivered, ⚪
 [SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
 [SC-ADM-065](#sc-adm-065--a-join-names-what-was-written-off-and-the-operator-may-keep-an-invoice-written-off),
 [SC-ADM-064](#sc-adm-064--writing-off-an-invoice-takes-the-second-factor-a-written-reason-and-the-amount-shown),
-[SC-PRIV-032](#sc-priv-032--a-subscriber-with-no-live-tenant-and-no-claim-left-keeps-only-what-its-documents-need),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
@@ -15003,6 +15002,9 @@ _Tested by:_
         - of one subscriber leaves another subscriber’s invoice, live tenant and deletion alone
         - takes the turn of the subscriber’s account before the turn of the invoice’s chain, on one
           transaction
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - the tenant’s list of an invoice written off
+        - says nothing is to pay for it, and counts it among nothing owed
 - `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
     - what stands written off of an invoice
         - is left out of what a reversal tells the subscriber is owed again
@@ -25466,6 +25468,9 @@ _Tested by:_
         - beside the credits and the cases to reconcile, and nowhere what collections bring is not
           recorded
         - its page announced under payments.read where they are served
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - what an invoice partly written off still owes
+        - is read in the open items as the subscriber’s record reads it
 - `packages/ui-vue/tests/component/an-operator-reads-the-open-items.test.ts`
     - the open items
         - read each list and the totals once, and say per currency what is owed, overdue and held as
@@ -26227,6 +26232,11 @@ _Tested by:_
     - the reason a write-off gives
         - is refused ${what}, with 422 and the bound
         - is kept as written at the bound
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - the subscriber’s record of an invoice written off
+        - lists the entry beside it, with its day, amount and reason, and owes nothing
+        - lists no entry beside an invoice nothing of which was written off
+        - shows what a reversal opened again, and a write-off of it is confirmed against that amount
 
 <!-- END proof -->
 
@@ -32368,7 +32378,7 @@ _Source:_ #339 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every
+🟢 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every
 contract and invoice carries its own copy of the subscriber's details (`SC-PRIC-092`, `SC-AUD-020`).
 A claim is left while a charge is still to be invoiced (`SC-PRIC-048`), while an invoice still owes
 something that is not written off (`SC-PRIC-125`) or is still to be refunded, while a credit is
@@ -32575,6 +32585,10 @@ _Tested by:_
         - of the first payment keeps it just as one of the payment that left the credit
         - that succeeded keeps nothing
         - that ${what} keeps the subscriber by the credit it opened again, and by nothing else
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - the claims of a former customer whose invoice is written off
+        - hold the subscriber no longer for what is written off
+        - hold it for what a reversal opened again after the write-off
 - `packages/payment-stripe/tests/a-customer-is-forgotten-at-stripe.test.js`
     - a customer is forgotten at Stripe
         - each payment method is detached, then the customer is deleted

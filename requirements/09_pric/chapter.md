@@ -2100,6 +2100,9 @@ _Tested by:_
         - of one subscriber leaves another subscriber’s invoice, live tenant and deletion alone
         - takes the turn of the subscriber’s account before the turn of the invoice’s chain, on one
           transaction
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - the tenant’s list of an invoice written off
+        - says nothing is to pay for it, and counts it among nothing owed
 - `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
     - what stands written off of an invoice
         - is left out of what a reversal tells the subscriber is owed again

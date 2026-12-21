@@ -2,6 +2,7 @@ import {
     dayInZone,
     invoiceStandingsOf,
     type InvoiceStanding,
+    type InvoiceWriteOffRecord,
     type SubscriberCreditStanding,
     type SubscriberPaymentRepository,
     type SubscriptionInvoiceRecord,
@@ -14,13 +15,16 @@ export interface SubscriberInvoiceStandings {
     /** Every invoice of the subscriber's, the latest number first. */
     invoices: SubscriptionInvoiceRecord[];
     credits: SubscriberCreditStanding[];
+    /** Every entry written off or taken back against any of `invoices`, the earliest first. */
+    writeOffs: InvoiceWriteOffRecord[];
     /** Each invoice of `invoices`, in their order, with its standing. */
     standings: { invoice: SubscriptionInvoiceRecord; standing: InvoiceStanding }[];
 }
 
 /**
- * Reads the invoices of one subscriber, their settlements and its credits, and
- * where each invoice stands at `now` in the installation's zone.
+ * Reads the invoices of one subscriber, their settlements, what is written off
+ * of them and its credits, and where each invoice stands at `now` in the
+ * installation's zone.
  *
  * One reading for the record an operator is shown and for the rule that keeps
  * a subscriber's contact data while an invoice still owes: read twice, the
@@ -31,21 +35,23 @@ export interface SubscriberInvoiceStandings {
 export async function subscriberInvoiceStandingsOf(
     ports: {
         invoices: Pick<SubscriptionInvoiceRepository, 'listBySubscriber'>;
-        payments: Pick<SubscriberPaymentRepository, 'listSettlements' | 'listCredits'>;
+        payments: Pick<
+            SubscriberPaymentRepository,
+            'listSettlements' | 'listCredits' | 'listWriteOffs'
+        >;
     },
     subscriberId: string,
     clock: { now: Date; timeZone: string },
     tx?: TransactionContext,
 ): Promise<SubscriberInvoiceStandings> {
     const invoices = await ports.invoices.listBySubscriber(subscriberId, tx);
-    const settlements = await ports.payments.listSettlements(
-        invoices.map((invoice) => invoice.id),
-        tx,
-    );
+    const invoiceIds = invoices.map((invoice) => invoice.id);
+    const settlements = await ports.payments.listSettlements(invoiceIds, tx);
     const credits = await ports.payments.listCredits(subscriberId, tx);
+    const writeOffs = await ports.payments.listWriteOffs(invoiceIds, tx);
     const standings = invoiceStandingsOf(
-        { invoices, settlements, credits },
+        { invoices, settlements, credits, writeOffs },
         { today: dayInZone(clock.now, clock.timeZone), timeZone: clock.timeZone },
     );
-    return { invoices, credits, standings };
+    return { invoices, credits, writeOffs, standings };
 }

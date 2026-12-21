@@ -41,7 +41,7 @@ function credit(invoiceId, amount, open, entries = []) {
 
 /** The standing of `id` among `invoices`, read with the settlements and credits given. */
 function standingOf(id, invoices, { settlements = [], credits = [] } = {}, clock = BERLIN) {
-    const read = invoiceStandingsOf({ invoices, settlements, credits }, clock);
+    const read = invoiceStandingsOf({ invoices, settlements, credits, writeOffs: [] }, clock);
     return read.find((each) => each.invoice.id === id).standing;
 }
 
@@ -441,7 +441,12 @@ describe('the invoices of a subscriber', () => {
     test('are returned in the order given, each with its own settlements only', () => {
         const settlements = [settlement('2', 'PAYMENT', 49, '2026-07-02T08:00:00Z')];
         const read = invoiceStandingsOf(
-            { invoices: [invoice('2', 49), invoice('1', 49)], settlements, credits: [] },
+            {
+                invoices: [invoice('2', 49), invoice('1', 49)],
+                settlements,
+                credits: [],
+                writeOffs: [],
+            },
             BERLIN,
         );
         assert.deepEqual(

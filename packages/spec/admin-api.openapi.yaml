@@ -529,8 +529,9 @@ paths:
                 Served where the credits are; the manifest announces it as
                 `payments.read`. The invoices come the latest first, each with
                 what it still owes after every payment, reversal and give-back
-                against it; the cases still open to reconcile come the oldest
-                first, at most a page of them.
+                against it and less what stands written off of it, and every
+                entry that wrote off part of it; the cases still open to
+                reconcile come the oldest first, at most a page of them.
             responses:
                 '200':
                     description: The invoices and the open cases
@@ -5486,6 +5487,7 @@ components:
                     totalGross,
                     currency,
                     owed,
+                    writeOffs,
                     correction,
                     cancelledBy,
                     documentArchived,
@@ -5501,8 +5503,17 @@ components:
                     type: number
                     description: >-
                         What it still owes after every payment, reversal and
-                        give-back against it; negative where the subscriber is
-                        owed.
+                        give-back against it, less what stands written off of
+                        it: what is still pursued, and what a write-off of it is
+                        confirmed against as `shownOwed`. Negative where the
+                        subscriber is owed.
+                writeOffs:
+                    type: array
+                    description: >-
+                        Each entry that wrote off part of what it owes or took
+                        part of that back, the earliest first; empty where
+                        nothing was ever written off.
+                    items: { $ref: '#/components/schemas/AdminInvoiceWriteOff' }
                 correction:
                     type: object
                     nullable: true
@@ -5533,6 +5544,37 @@ components:
                     description: >-
                         Whether its document is archived, and can be downloaded
                         at `GET admin/invoices/:id/document`.
+
+        AdminInvoiceWriteOff:
+            type: object
+            required: [id, kind, amount, day, reason, occasion]
+            properties:
+                id: { type: string }
+                kind:
+                    type: string
+                    enum: [WRITE_OFF, TAKEN_BACK]
+                    description: >-
+                        `WRITE_OFF` stops pursuing part of what the invoice owes;
+                        `TAKEN_BACK` pursues part of what was written off again.
+                amount:
+                    type: number
+                    description: Above nothing, in the invoice's currency.
+                day:
+                    type: string
+                    format: date
+                    description: The installation's day it was written on.
+                reason:
+                    type: string
+                    nullable: true
+                    description: The operator's reason of a write-off; `null` on a taking back.
+                occasion:
+                    type: string
+                    nullable: true
+                    enum: [JOINED, PAID, null]
+                    description: >-
+                        Why a write-off was taken back: a join gave the
+                        subscriber a live tenant again, or money came for the
+                        invoice beyond what it still owed; `null` on a write-off.
 
         AdminSubscriberPayments:
             type: object

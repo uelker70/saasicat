@@ -10,9 +10,11 @@ import {
     INVOICE_ERROR_CODES,
     dayInZone,
     installationZoneOf,
+    stillPursuedOf,
     type AdminReconciliationCase,
     type AdminReconciliationCases,
     type AdminSubscriberPayments,
+    type InvoiceWriteOffRecord,
     type PlanCatalogSettings,
     type ReconciliationCaseState,
     type SubscriberPaymentRepository,
@@ -108,7 +110,7 @@ export class SubscriberReconciliationService {
 
     /**
      * The subscriber's invoices, the latest first, each with what it still
-     * owes, what it corrects, the cancellation invoice that cancelled it and
+     * owes and every entry that wrote off part of it, what it corrects, the cancellation invoice that cancelled it and
      * the replacement that took its place, and where its payment stands; and
      * its cases still open, the oldest first — whichever tenant each was for.
      * Refused where there is no such subscriber.
@@ -116,7 +118,7 @@ export class SubscriberReconciliationService {
     async paymentsOf(subscriberId: string): Promise<AdminSubscriberPayments> {
         const subscriber = await this.subscribers.findById(subscriberId);
         if (!subscriber) throw subscriberNotFound(subscriberId);
-        const { invoices, standings } = await subscriberInvoiceStandingsOf(
+        const { invoices, standings, writeOffs } = await subscriberInvoiceStandingsOf(
             { invoices: this.invoices, payments: this.payments },
             subscriber.id,
             { now: new Date(), timeZone: installationZoneOf(this.settings) },
@@ -129,6 +131,7 @@ export class SubscriberReconciliationService {
                 (each) => [each.invoiceId, each.owed],
             ),
         );
+        const entries = entriesByInvoice(writeOffs);
         const open = await this.payments.listCases(
             { state: 'open', subscriberId: subscriber.id },
             { limit: RECONCILIATION_PAGE_SIZE },
@@ -141,7 +144,20 @@ export class SubscriberReconciliationService {
                 dueDate: invoice.dueDate,
                 totalGross: invoice.totalGross,
                 currency: invoice.currency,
-                owed: owed.get(invoice.id) ?? invoice.totalGross,
+                owed: stillPursuedOf(
+                    owed.get(invoice.id) ?? invoice.totalGross,
+                    entries.get(invoice.id) ?? [],
+                ),
+                writeOffs: (entries.get(invoice.id) ?? []).map(
+                    ({ id, kind, amount, day, reason, occasion }) => ({
+                        id,
+                        kind,
+                        amount,
+                        day,
+                        reason,
+                        occasion,
+                    }),
+                ),
                 correction: invoice.correction
                     ? { kind: invoice.correction.kind, of: invoice.correction.of }
                     : null,
@@ -194,6 +210,17 @@ export class SubscriberReconciliationService {
         }
         return views;
     }
+}
+
+/** Each invoice's entries, in the order they were read: the earliest first. */
+function entriesByInvoice(
+    writeOffs: readonly InvoiceWriteOffRecord[],
+): Map<string, InvoiceWriteOffRecord[]> {
+    const byInvoice = new Map<string, InvoiceWriteOffRecord[]>();
+    for (const entry of writeOffs) {
+        byInvoice.set(entry.invoiceId, [...(byInvoice.get(entry.invoiceId) ?? []), entry]);
+    }
+    return byInvoice;
 }
 
 /** `read`, asked once per id however often it is called with it. */

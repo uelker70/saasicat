@@ -29,6 +29,7 @@ const invoice = (
     totalGross: 49,
     currency: 'EUR',
     owed: 0,
+    writeOffs: [],
     correction: null,
     cancelledBy: null,
     replacedBy: null,

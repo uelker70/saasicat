@@ -225,7 +225,7 @@ _Source:_ #339 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every
+🟢 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every
 contract and invoice carries its own copy of the subscriber's details (`SC-PRIC-092`, `SC-AUD-020`).
 A claim is left while a charge is still to be invoiced (`SC-PRIC-048`), while an invoice still owes
 something that is not written off (`SC-PRIC-125`) or is still to be refunded, while a credit is
@@ -432,6 +432,10 @@ _Tested by:_
         - of the first payment keeps it just as one of the payment that left the credit
         - that succeeded keeps nothing
         - that ${what} keeps the subscriber by the credit it opened again, and by nothing else
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - the claims of a former customer whose invoice is written off
+        - hold the subscriber no longer for what is written off
+        - hold it for what a reversal opened again after the write-off
 - `packages/payment-stripe/tests/a-customer-is-forgotten-at-stripe.test.js`
     - a customer is forgotten at Stripe
         - each payment method is detached, then the customer is deleted

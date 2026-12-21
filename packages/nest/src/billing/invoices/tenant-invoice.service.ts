@@ -203,16 +203,18 @@ export class TenantInvoiceService implements OpenInvoiceSource, InvoiceNameSourc
     }> {
         const timeZone = installationZoneOf(this.settings);
         const payments = this.payments;
-        const [settlements, credits] = payments
+        const invoiceIds = invoices.map((invoice) => invoice.id);
+        const [settlements, credits, writeOffs] = payments
             ? await this.read(() =>
                   Promise.all([
-                      payments.listSettlements(invoices.map((invoice) => invoice.id)),
+                      payments.listSettlements(invoiceIds),
                       payments.listCredits(subscriber.id),
+                      payments.listWriteOffs(invoiceIds),
                   ]),
               )
-            : [[], []];
+            : [[], [], []];
         const standings = invoiceStandingsOf(
-            { invoices, settlements, credits },
+            { invoices, settlements, credits, writeOffs },
             { today: dayInZone(new Date(), timeZone), timeZone },
         );
         return { standings, credits };

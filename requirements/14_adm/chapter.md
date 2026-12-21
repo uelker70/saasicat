@@ -3321,6 +3321,9 @@ _Tested by:_
         - beside the credits and the cases to reconcile, and nowhere what collections bring is not
           recorded
         - its page announced under payments.read where they are served
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - what an invoice partly written off still owes
+        - is read in the open items as the subscriber’s record reads it
 - `packages/ui-vue/tests/component/an-operator-reads-the-open-items.test.ts`
     - the open items
         - read each list and the totals once, and say per currency what is owed, overdue and held as
@@ -4082,5 +4085,10 @@ _Tested by:_
     - the reason a write-off gives
         - is refused ${what}, with 422 and the bound
         - is kept as written at the bound
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - the subscriber’s record of an invoice written off
+        - lists the entry beside it, with its day, amount and reason, and owes nothing
+        - lists no entry beside an invoice nothing of which was written off
+        - shows what a reversal opened again, and a write-off of it is confirmed against that amount
 
 <!-- END proof -->

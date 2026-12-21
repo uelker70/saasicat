@@ -7,6 +7,7 @@
 // the gateway gave the reversal back (`SC-PRIC-086`).
 
 import type { InvoicePaymentStanding, InvoiceReference } from './invoice-standing.js';
+import type { AdminInvoiceWriteOff } from './invoice-write-off.types.js';
 import type { SubscriptionInvoiceCorrection } from './subscription-invoice.types.js';
 import type { CalendarDay } from './zoned-day.js';
 
@@ -126,10 +127,16 @@ export interface AdminSubscriberInvoice {
     currency: string;
     /**
      * What it still owes after every payment, reversal and reinstatement
-     * against it; negative where the subscriber is owed, as by an invoice whose
-     * total is negative.
+     * against it, less what stands written off of it (`SC-PRIC-125`): what is
+     * still pursued, and what a write-off of it is confirmed against. Negative
+     * where the subscriber is owed, as by an invoice whose total is negative.
      */
     owed: number;
+    /**
+     * Each entry that wrote off part of what it owes or took part of that
+     * back, the earliest first; empty where nothing was ever written off.
+     */
+    writeOffs: AdminInvoiceWriteOff[];
     /**
      * What it corrects, on a cancellation invoice or a replacement; `null` on
      * an invoice issued for the charge journal's charges (`SC-PRIC-095`).

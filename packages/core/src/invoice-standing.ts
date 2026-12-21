@@ -77,7 +77,7 @@ export interface InvoiceStandingSource<I extends StandingInvoice = StandingInvoi
     /** The subscriber's credits, of which an invoice whose total is negative gave rise to one. */
     credits: readonly SubscriberCreditStanding[];
     /** Every entry that wrote off or took back part of what any of them owes, whenever written. */
-    writeOffs?: readonly StandingWriteOff[];
+    writeOffs: readonly StandingWriteOff[];
 }
 
 /** What of an entry against an invoice its standing reads. */
@@ -97,7 +97,7 @@ export function invoiceStandingsOf<I extends StandingInvoice>(
     const corrections = correctionsByInvoice(source.invoices);
     const firstSettled = firstSettledMoments(source.settlements);
     const settlements = settlementsByInvoice(source.settlements, firstSettled);
-    const writeOffs = writeOffsByInvoice(source.writeOffs ?? []);
+    const writeOffs = writeOffsByInvoice(source.writeOffs);
     return source.invoices.map((invoice) => {
         const corrected = corrections.get(invoice.id);
         const cancelledBy = corrected?.cancelledBy ?? null;
