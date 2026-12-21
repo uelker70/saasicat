@@ -13,7 +13,8 @@ export const CONTRACT_REGISTER_PAGE_SIZE = 50;
 /**
  * Where a contract stands on a day of the installation: in force on it, ended
  * before it, starting after it, or never in force at all — superseded before it
- * began, as a scheduled change is when another change replaces it first.
+ * began, as a scheduled change is when another change replaces it first, or
+ * ended as it began, as a successor written after its subscription had ended is.
  */
 export const CONTRACT_STANDINGS = ['in-force', 'ended', 'scheduled', 'never-in-force'] as const;
 export type ContractStanding = (typeof CONTRACT_STANDINGS)[number];

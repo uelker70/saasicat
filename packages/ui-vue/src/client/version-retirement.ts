@@ -58,6 +58,7 @@ const SKIP_ORDER: readonly RetirementSkipReason[] = [
     'changes-before',
     'no-term',
     'already-told',
+    'no-contract',
 ];
 
 /** What is on the version and a preview does not reach, counted by reason. */

@@ -65,7 +65,8 @@ import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js'
 import { recordChargesAfter } from './charges/record-charges-after.js';
 import { SubscriberChargeService } from './charges/subscriber-charge.service.js';
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
-import { contractUnlessTrialOf } from './freeze-contract-after.js';
+import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
+import { isNoneToSucceed } from '../subscription-contract/subscription-contract.service.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import { bindReplacement, bindRetiredAgain } from './retirement-binding.js';
 import { leavesTheVersionBy } from './retirement-reach.js';
@@ -88,6 +89,7 @@ const JOB = 'retirement-moves';
 type MoveFailure =
     | PartyRefusal
     | 'replacement-not-bookable'
+    | 'no-contract'
     | 'add-ons-not-ended'
     | 'subscription-moved'
     | 'contract-not-written'
@@ -251,7 +253,8 @@ export class RetirementMoveService {
         // A trial commits to no period and is charged nothing; its contract is
         // frozen when it converts, from the version it is bound to by then.
         const isTrial = sub.status === 'TRIAL';
-        if (!isTrial && !(await this.writeContract(notice, sub, now))) {
+        const unwritten = isTrial ? null : await this.writeContract(notice, sub, now);
+        if (unwritten) {
             // Left half made, the subscription would run on the replacement
             // under the retired version's contract, and every period from its
             // date would wait for a contract no run writes. The add-ons go
@@ -259,7 +262,7 @@ export class RetirementMoveService {
             // writes the contract that credits them.
             const putBack = await this.putBack(notice, sub);
             if (putBack) await this.addOnEnds?.putBack(tenantId, ended);
-            return this.failed(notice, 'contract-not-written', { putBack });
+            return this.failed(notice, unwritten, { putBack });
         }
         await this.auditMove(
             notice,
@@ -278,7 +281,8 @@ export class RetirementMoveService {
      * Decides the move `notice` announced, before the lock: the subscription
      * read again — the run listed it before the lock read what a decision
      * stands on — still on the version retired and still the platform's to
-     * move, its party asked, and the add-ons the replacement includes at the
+     * move, under a contract the move's would succeed (`SC-SUB-055`), its
+     * party asked, and the add-ons the replacement includes at the
      * date. A move that cannot be made throws `MoveNotMade`.
      */
     private async decide(notice: VersionRetiredNotice, now: Date): Promise<MoveDecided> {
@@ -291,6 +295,9 @@ export class RetirementMoveService {
             !this.isMovable(sub, notice)
         ) {
             throw new MoveNotMade(null);
+        }
+        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
+            throw new MoveNotMade({ reason: 'no-contract', extra: {} });
         }
         // Asked first, as every platform change asks it: a move written and a
         // contract that cannot name its party would leave the subscription on
@@ -410,13 +417,18 @@ export class RetirementMoveService {
         return putBack;
     }
 
-    /** Freezes the move's contract, marked with the retirement; whether it was written. */
+    /**
+     * Freezes the move's contract, marked with the retirement; null once it is
+     * written, or why it was not. Written after the lock is let go, so the
+     * freeze holds the contract in force itself: with none, `no-contract`
+     * (`SC-SUB-055`).
+     */
     private async writeContract(
         notice: VersionRetiredNotice,
         sub: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<boolean> {
-        if (!this.contractFreeze) return true;
+    ): Promise<'no-contract' | 'contract-not-written' | null> {
+        if (!this.contractFreeze) return null;
         try {
             await this.contractFreeze.freezeOnPlanChange(
                 notice.tenantId,
@@ -424,15 +436,16 @@ export class RetirementMoveService {
                 sub.billingCycle as BillingCycle,
                 now,
                 sub.canceledEffectiveAt ?? sub.canceledAt ?? null,
-                { retirementId: notice.retirementId, kind: 'move' },
+                { retirementId: notice.retirementId, kind: 'move', onlyAsSuccessor: true },
             );
-            return true;
+            return null;
         } catch (error) {
+            if (isNoneToSucceed(error)) return 'no-contract';
             this.logger.error(
                 `The contract for the move of subscription ${notice.subscriptionId} could not ` +
                     `be written (tenant ${notice.tenantId}): ${String(error)}`,
             );
-            return false;
+            return 'contract-not-written';
         }
     }
 

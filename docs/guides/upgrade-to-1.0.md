@@ -7186,9 +7186,9 @@ Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is no
    the plan is changed on the plan page.
 
 - **The persistence contract** (`@saasicat/persistence-testing`) checks 1 and 2 against a store that
-  declares `transactions` and `pessimisticLocking`, in "a change of plan written on the caller's
-  transaction", and the contract list in "a tenant's contracts are listed on the transaction that
-  wrote one, and not beside it".
+  declares `transactions` and `pessimisticLocking`, in "a change of the subscription written on the
+  caller's transaction", and the contract list in "a tenant's contracts are listed on the
+  transaction that wrote one, and not beside it".
 - **What does not take the lock**: the cancellation or version switch of an add-on takes no lock.
   The contract of a change, its charges and the take-back where the contract cannot be written
   follow once the lock is let go, as before. The runs that make a scheduled change or a retirement's
@@ -7699,6 +7699,136 @@ do, unless your application concludes checkout offers for tenants that come back
 - **No codemod step**: how your pages say an amount and what your stores read on are yours to write.
 - **Requirement identifiers** you wrote down: `SC-PRIC-120`, `SC-PRIC-121`, `SC-PRIC-123` and
   `SC-PRIC-124` are new, and `SC-PRIC-122` supersedes `SC-PRIC-111`.
+
+### A cancellation lands in the period it finds
+
+A tenant cancelled on 10 June, the last day of its period, in the second your job renewed the period
+and charged 10 June to 10 July. The cancellation was still recorded for 10 June: the tenant had paid
+for a month it did not have. Now a tenant's cancellation is decided, and then written under the lock
+on the subscription that a booking and a change of plan take, while the subscription, its running
+add-ons and its contracts are still as it was decided on (`SC-CANC-040`). Where one of them moved,
+it is decided again: a page that showed 10 June is asked again with 10 July, and nothing is
+recorded until the tenant confirms that.
+
+| before                                                                             | after                                                                                                                                                                |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST billing/cancel` while the period, the plan or the contract is moved          | decided again on what it is now: `409 CANCELLATION_TERMS_CHANGED` with the date that applies where the page showed another one, recorded for it where it showed none |
+| the same, where the subscription moves before each of `BOOKING_ATTEMPTS` decisions | `409 SUBSCRIPTION_CHANGED`, nothing recorded                                                                                                                         |
+| `TenantSubscriptionWritePort.cancelSubscription(tenantId, input)`                  | `cancelSubscription(tenantId, input, tx?)`: the write and the read it answers from on `tx`                                                                           |
+| `SubscriptionRecord`                                                               | `+ trialEndsAt?`, `+ minimumTermUntil?`                                                                                                                              |
+| `new SubscriptionCancellationService(…)`                                           | no `EntitlementService` any more, and a `BookingLock`, required, as its last argument                                                                                |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `TenantSubscriptionWritePort` yourself, or override `cancelSubscription` of
+   a shipped adapter**, take `tx` as its last argument, and where it is given write and read on it,
+   opening no transaction of your own. The caller holds the subscription's row locked on `tx`: a
+   store that writes beside it waits for its own caller until the transaction times out, and no
+   tenant can cancel. The compiler does not name a method that leaves `tx` off; the persistence
+   contract does.
+2. **Where you implement `SubscriptionRepository` yourself**, answer `trialEndsAt` and
+   `minimumTermUntil` on the record of `findByTenantId` and `findByTenantIdLocked`, beside
+   `billingWindow`: together they say where a cancellation lands. A store that leaves one out lets a
+   cancellation land on an end that moved while it was decided.
+3. **Where a page of your own cancels the subscription**, read `409 SUBSCRIPTION_CHANGED` as it does
+   `409 CANCELLATION_TERMS_CHANGED`: nothing was recorded, and the page reads the account again
+   before asking. `TenantPlanSection` does.
+4. **Where you construct `SubscriptionCancellationService` by hand**, leave the entitlement service
+   out and pass a `BookingLock` last; Nest injects it.
+
+- **Your renewal job** changes nothing, as long as it moves the window in the subscription's own
+  row: its `UPDATE` waits for a cancellation that holds the lock, and a cancellation that waited for
+  it is decided again.
+- **An end at once**, which a withdrawn feature opens to the tenant, takes no part in this: it ends
+  the subscription at the moment it is made, whatever the period, and the rest of a period charged
+  meanwhile is credited.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 in "a change of the
+  subscription written on the caller's transaction" and 2 in "the record of a subscription carries
+  the end of its trial and of its commitment, read locked or not".
+- **Requirement identifiers** you wrote down: `SC-CANC-040` is new.
+
+### An end is written into the contract that runs
+
+A tenant cancelled for 31 October while you carried a renamed feature into its contract
+(`contracts refresh`), or while a withdrawn feature reduced one of its lines. Both write a successor
+of the contract in force. Where it landed between the cancellation's read of the contract and its
+write, the end went into the contract just replaced: the successor ran on without one, and after
+31 October the tenant could not subscribe again (`409 TENANT_RETURN_CONTRACT_STILL_RUNNING`) nor be
+deleted until you ended that contract by hand. No charge was wrong, since the account ends with the
+subscription. Now an end is written only into a contract that runs, and the successor is the one
+ended (`SC-CANC-041`).
+
+| before                                                                                          | after                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SubscriptionContractRepository.terminate` on a contract that is `superseded` or `terminated`   | refused in the write with `subscriptionContractClosed`, code `SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`, the contract as it was                                                                                                 |
+| `SubscriptionContractService.terminate` on a contract replaced since the service read it        | `409 SUBSCRIPTION_CONTRACT_CHANGED` with `params.contractId` and `params.status`, nothing written; one closed before the read, or ended another way since, stays `409 SUBSCRIPTION_CONTRACT_ALREADY_CLOSED` with its status |
+| `SubscriptionContractService.terminateAsRead(contract, data, tx?)`                              | `null`, nothing written, where the contract was closed since it was read                                                                                                                                                    |
+| `SubscriptionContractService`                                                                   | `+ toEndAt(tenantId, endsAt, tx?)`: the contract that has to end with a subscription                                                                                                                                        |
+| a successor that begins after its subscription had ended                                        | `+ endAsItBegins(contract, tenantId, tx?)`: ended at its start, `terminated`, never in force                                                                                                                                |
+| `ContractFreezePort.freezeOnPlanChange` with an end later than the one of the contract in force | the successor ends where the subscription does when it is written                                                                                                                                                           |
+
+Composed through `SaaSiCatModule.forRoot` with the shipped adapters, there is nothing to do.
+
+1. **Where you implement `SubscriptionContractRepository` yourself**, put the status into the
+   condition of `terminate`'s write: only an `active` or `scheduled` contract is ended. Where nothing
+   was written, throw `subscriptionContractClosed(contractId, status)` from `@saasicat/core` if the
+   tenant has the contract, and `subscriptionContractGone(contractId)` if it does not. A store that
+   looks first and then writes by the id keeps the fault. The compiler does not name it; the
+   persistence contract does.
+2. **Where you call `terminateAsRead` yourself**, read again which contract runs when it answers
+   `null`.
+3. **Where you call `SubscriptionContractService.terminate`**, answer `SUBSCRIPTION_CONTRACT_CHANGED`
+   by reading the tenant's contracts again and ending the one that runs: the contract you named was
+   replaced after the service read it, and its successor runs on without the end.
+
+- **What does not change**: an end of a contract that runs moves earlier or later with `terminate`,
+  as before.
+- **A contract left running by an earlier version** stays as it is: end it with
+  `SubscriptionContractService.terminate`, effective when the subscription ended. The refused return
+  names it.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 1 in "an end is written into
+  a contract that runs, earlier or later, and into none that is over".
+- **Requirement identifiers** you wrote down: `SC-CANC-041` is new.
+
+### A retirement leaves out who has no contract
+
+An active subscription without a contract — older than the installation's contracts, or one whose
+contract ended and was not followed — was told "your plan costs 52 from 1 January" when its version
+was retired, and on that date the platform wrote a contract nobody had agreed to and charged it.
+Such a subscription is now left out of the announcement, and a run writes no first contract on the
+date (`SC-SUB-055`, `SC-BUN-092`).
+
+| before                                                                                                          | after                                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the preview and the announcement reach every running subscription on the version                                | one with no contract in force, none beginning later and no trial is in `skipped` with the reason `no-contract`, and is not told                                                                                                                                                       |
+| `RetirementSkipReason`, `BundleRetirementSkipReason`                                                            | `+ 'no-contract'`                                                                                                                                                                                                                                                                     |
+| `SubscriptionContractFilter`                                                                                    | `+ tenantIds`: the contracts of those tenants alone, none for an empty list; the preview and the announcement read the contracts of the tenants on the version with it                                                                                                                |
+| a move on the date, and an add-on's switch taken for the end of its term, for a subscription without a contract | not made; `PLAN_VERSION_RETIREMENT_MOVE_FAILED`, `BUNDLE_VERSION_RETIREMENT_MOVE_FAILED` or `BUNDLE_VERSION_SWITCH_FAILED` once, with the reason `no-contract`                                                                                                                        |
+| `ContractChangeTerms`, `SuccessorOptions`                                                                       | `+ onlyAsSuccessor`: the contract succeeds the one in force or is not written, refused with `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`; the moves, the add-on runs and the journal pass it, so a contract that ends while a run writes its own leaves the step undone with `no-contract` |
+
+1. **Where a page of your own words the skip reasons**, add a sentence for `no-contract`; a
+   `Record<RetirementSkipReason, …>` no longer compiles without one. The shipped dialogs say
+   "{count} without a contract in force or ahead — there is no price to change".
+2. **Where you construct `VersionRetirementService`, `BundleVersionRetirementService` or one of the
+   reminder services by hand**, pass a `ContractsUnderRetirementService` last; without it they reach
+   every running subscription. Nest injects it.
+3. **Look at what is left over.** Before you retire a version, the preview lists the subscriptions
+   without a contract. Conclude one with each, or end them: until then they stay on the version
+   retired, and where they were told already they count as overdue and hold the replacement's end
+   back.
+4. **Where you implement `SubscriptionContractRepository.list` yourself**, narrow by `tenantIds`
+   (`tenant_id IN (…)`, nothing for an empty list). A store that ignores it answers correctly and
+   reads every running contract of the installation for each preview and announcement.
+5. **Where you implement `ContractFreezePort` yourself**, honour `onlyAsSuccessor` in the terms it
+   receives: with no contract in force at the change's moment, write nothing and refuse with
+   `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`. A port that ignores it lets a run write a first contract
+   where the one in force ends while the run writes its own.
+
+- **An installation whose platform writes no contracts** retires as before.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 4 in "the contracts of the
+  tenants named are listed, and of no other".
+- **Requirement identifiers** you wrote down: `SC-SUB-055` and `SC-BUN-092` are new.
+- **No codemod step**: on which transaction a store of yours writes is yours to write.
 
 ## What the codemod leaves to you
 

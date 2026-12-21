@@ -123,7 +123,8 @@ function noticeOf(replacement) {
  * A tenant on STANDARD version 1 with `addOns` booked and charged from 1
  * January, told that version 1 is retired onto `replacement` from 1 February,
  * and the run that moves it, under the lock `locks` holds on the subscription
- * row as `move`.
+ * row as `move`. `contractFrom` is when its contract begins: null for a
+ * subscription that runs without one, of which nothing is charged.
  *
  * `whileTheMoveLists(account)` is what the tenant does once the run has
  * listed the subscriptions on the version retired and before it decides the
@@ -133,6 +134,7 @@ function noticeOf(replacement) {
  * `whileTheMoveWrites(account, beside)` is what a write that takes no lock
  * does once the run has bound the replacement under the lock and before it
  * ends the add-ons: `beside(write)` commits `write` on another connection.
+ * `whenFrozen(account)` acts once, as the run freezes the move's contract.
  */
 async function aTenant(
     t,
@@ -140,6 +142,7 @@ async function aTenant(
         replacement = V2,
         addOns = [ADD_ONS.dms],
         subscription = {},
+        contractFrom = JANUARY,
         store: storeOptions = {},
         freeze: freezeOptions = {},
         addOnVersions = versionOf,
@@ -148,6 +151,7 @@ async function aTenant(
         whileTheMoveLists = null,
         whileTheMoveDecides = null,
         whileTheMoveWrites = null,
+        whenFrozen = null,
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: JANUARY.getTime() });
@@ -171,9 +175,10 @@ async function aTenant(
         },
     });
     const trial = account.subscription.status === 'TRIAL';
-    if (!trial) {
+    const contracted = !trial && contractFrom !== null;
+    if (contracted) {
         await account.contract({
-            effectiveFrom: JANUARY,
+            effectiveFrom: contractFrom,
             lineItems: [
                 line('plan', 'STANDARD', 49, { sourceVersionId: 'pv-1' }),
                 ...addOns.map((addOn) => addOnLine(addOn)),
@@ -189,7 +194,7 @@ async function aTenant(
             createdAt: JANUARY,
         });
     }
-    if (!trial) await account.charge(JANUARY);
+    if (contracted) await account.charge(JANUARY);
     const notice = noticeOf(replacement);
     account.told.push({
         tenantId: 't1',
@@ -214,6 +219,14 @@ async function aTenant(
     };
     const freeze = contractFreezeOver(account, store, entitlements, plans, freezeOptions);
     freezeOfJournal.freeze = freeze;
+    let frozen = whenFrozen;
+    const freezeOnPlanChange = freeze.freezeOnPlanChange.bind(freeze);
+    freeze.freezeOnPlanChange = async (...args) => {
+        const act = frozen;
+        frozen = null;
+        await act?.(account);
+        return freezeOnPlanChange(...args);
+    };
     const notices = noticeStoreOver(account);
     const usage = {
         findForTenant: async () => ({ ...account.subscription }),
@@ -655,6 +668,91 @@ describe('a move whose add-ons cannot all be ended stays due', () => {
         assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
         assert.equal(audited.at(-1).action, 'PLAN_VERSION_RETIREMENT_MOVE_FAILED');
         assert.equal(audited.at(-1).changes.reason, 'add-ons-not-ended');
+    });
+});
+
+// @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
+describe('a subscription that runs without a contract on the date', () => {
+    /** What the move must not have done: moved, concluded, ended or charged anything. */
+    async function nothingWasMoved(account) {
+        assert.equal(account.subscription.planVersion.id, 'pv-1');
+        assert.deepEqual(await account.contracts.list({ tenantId: 't1' }), []);
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+        assert.deepEqual(ends(account), []);
+        assert.deepEqual(account.entries(), []);
+    }
+
+    test('is not moved and not charged, and the operator is told why once, however often the run comes', async (t) => {
+        const { account, run, audited } = await aTenant(t, { contractFrom: null });
+
+        assert.deepEqual(await run(), { moved: 0, failed: 1 });
+        assert.deepEqual(await run(at('2027-02-01T00:30:00.000Z')), { moved: 0, failed: 1 });
+
+        await nothingWasMoved(account);
+        assert.deepEqual(
+            audited.map((entry) => [entry.action, entry.changes.reason]),
+            [['PLAN_VERSION_RETIREMENT_MOVE_FAILED', 'no-contract']],
+        );
+    });
+
+    test('is moved by the run that comes once one is concluded, under its successor', async (t) => {
+        const { account, run } = await aTenant(t, { contractFrom: null });
+        await run();
+
+        await account.contract({
+            effectiveFrom: RETIRED_ON,
+            lineItems: [line('plan', 'STANDARD', 49, { sourceVersionId: 'pv-1' })],
+        });
+
+        assert.deepEqual(await run(at('2027-02-01T00:30:00.000Z')), { moved: 1, failed: 0 });
+        assert.equal(account.subscription.planVersion.id, 'pv-2');
+        assert.equal((await account.contracts.list({ tenantId: 't1' })).length, 2);
+    });
+
+    test('is not moved where its contract begins later, and is moved under it once it has begun', async (t) => {
+        const { account, run } = await aTenant(t, { contractFrom: MARCH });
+
+        assert.deepEqual(await run(), { moved: 0, failed: 1 });
+
+        assert.equal(account.subscription.planVersion.id, 'pv-1');
+        assert.deepEqual(
+            (await account.contracts.list({ tenantId: 't1' })).map((one) => one.effectiveFrom),
+            [MARCH],
+            'a contract was written for the time until the one concluded begins',
+        );
+
+        assert.deepEqual(await run(at('2027-03-01T00:15:00.000Z')), { moved: 1, failed: 0 });
+        assert.equal(account.subscription.planVersion.id, 'pv-2');
+    });
+
+    test('is not moved where its contract ends while the run decides', async (t) => {
+        const { account, run, audited } = await aTenant(t, {
+            whileTheMoveDecides: async (account, decision) => {
+                if (decision === 1) await account.supersede(RETIRED_ON);
+            },
+        });
+
+        assert.deepEqual(await run(), { moved: 0, failed: 1 });
+
+        assert.equal(account.subscription.planVersion.id, 'pv-1');
+        assert.equal(audited.at(-1).changes.reason, 'no-contract');
+    });
+
+    test('is not moved where its contract ends as the run writes the move’s, and DMS goes back with it', async (t) => {
+        const { account, run, audited } = await aTenant(t, {
+            whenFrozen: (account) => account.supersede(RETIRED_ON),
+        });
+
+        assert.deepEqual(await run(), { moved: 0, failed: 1 });
+
+        assert.equal(account.subscription.planVersion.id, 'pv-1');
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+        assert.deepEqual(
+            (await account.contracts.list({ tenantId: 't1' })).map((one) => one.status),
+            ['superseded'],
+            'a contract was written that nobody concluded',
+        );
+        assert.equal(audited.at(-1).changes.reason, 'no-contract');
     });
 });
 

@@ -1391,6 +1391,10 @@ _Tested by:_
     - a plan change beside another writer
         - a successor that lost its first attempt is composed again, from what is booked by then
         - nor is one composed before another writer’s contract written over it as it was composed
+        - a change that read the subscription before its cancellation writes a contract that ends
+          with it
+        - and one that read a later end writes the end the subscription has
+        - a contract capped for a subscription that runs on again is replaced by one without an end
         - and refused where the subscription is bound to another plan by then, the other writer’s
           contract left in force
         - a plan change a moment before another writer’s successor is refused, not written beside it

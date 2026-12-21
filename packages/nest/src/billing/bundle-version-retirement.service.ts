@@ -97,6 +97,7 @@ import {
     NOTICE_DELIVERY_TIMEOUT_MS,
     NoticeSender,
 } from './notice-sender.js';
+import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN, PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { plansInRhythmAheadOf } from './plans-ahead.js';
@@ -218,6 +219,11 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
         @Optional()
         @Inject(PLAN_CATALOG_SOURCE_TOKEN)
         private readonly catalogs: PlanCatalogSource | null = null,
+        // Whom a retirement may tell of a price. Provided wherever this
+        // service is; null only in a service constructed directly, which then
+        // reaches every running booking.
+        @Inject(ContractsUnderRetirementService)
+        private readonly underContract: ContractsUnderRetirementService | null = null,
     ) {
         // A retirement counts from its notice reaching somebody, so one the
         // application tells nobody of is tried again.
@@ -716,8 +722,9 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
 
     /**
      * Whether a notice not told yet can go out at `at`, with the reach it then
-     * says; or why it waits. The retirement may no longer reach the booking;
-     * the plans and add-ons beside it may have changed while it waited, and it
+     * says; or why it waits. The retirement may no longer reach the booking,
+     * one whose subscription runs without a contract by now among them
+     * (`SC-SUB-055`); the plans and add-ons beside it may have changed while it waited, and it
      * says what happens only where the replacement can run beside the plan at
      * the date and each one after it (`SC-BUN-044`), and where that plan and
      * the other add-ons that stay do not hold it whole already (`heldWhole`) —
@@ -744,6 +751,8 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             plansInRhythmAheadOf(sub, told),
         );
         if (!reach.reached) return { waits: 'noLongerReached' };
+        const withoutContract = await this.underContract?.runningWithoutOne(at, [stored.tenantId]);
+        if (withoutContract?.(stored.tenantId, sub)) return { waits: 'noLongerReached' };
         const replacement = await run.versions.findVersionById(stored.replacement.bundleVersionId);
         if (
             !replacement ||
@@ -1040,6 +1049,10 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
                 .filter((notice) => notice.subject === bundleVersionId)
                 .map((notice) => notice.subscriptionId),
         );
+        const withoutContract = await this.underContract?.runningWithoutOne(
+            now,
+            [...owners.values()].map(({ tenantId }) => tenantId),
+        );
         const reached: BundleRetirementReachedRow[] = [];
         const skipped: BundleRetirementSkippedRow[] = [];
         const met = new Map<string, MetAtTheDate>();
@@ -1072,6 +1085,10 @@ export class BundleVersionRetirementService implements OnModuleInit, BundleDelet
             );
             if (!reach.reached) {
                 skipped.push({ ...row, reason: reach.reason });
+                continue;
+            }
+            if (withoutContract?.(owner.tenantId, owner.subscription)) {
+                skipped.push({ ...row, reason: 'no-contract' });
                 continue;
             }
             met.set(booking.id, {

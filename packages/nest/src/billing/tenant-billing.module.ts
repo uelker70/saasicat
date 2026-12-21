@@ -94,6 +94,7 @@ import { VersionOfferService } from './version-offer.service.js';
 import { VersionSwitchService } from './version-switch.service.js';
 import { SubscriptionCancellationService } from './subscription-cancellation.service.js';
 import { VersionNoticeCron } from './version-notice.cron.js';
+import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
 import { RetirementMoveService } from './retirement-move.service.js';
 import { RetirementReminderService } from './retirement-reminder.service.js';
 import { RetirementSwitchService } from './retirement-switch.service.js';
@@ -1196,6 +1197,7 @@ export class TenantBillingModule {
                     VERSION_RETIREMENT_TRANSACTION_RUNNER_TOKEN,
                     retirements.transactionRunner,
                 ),
+                ContractsUnderRetirementService,
                 VersionRetirementService,
                 RetirementMoveService,
                 RetirementReminderService,
@@ -1354,6 +1356,7 @@ export class TenantBillingModule {
                     : []),
                 ...(retirements
                     ? [
+                          ContractsUnderRetirementService,
                           VersionRetirementService,
                           RetirementMoveService,
                           RetirementReminderService,

@@ -52,7 +52,7 @@ import {
     assertTaxRatePercent,
 } from './contract-refusals.js';
 import { contractRunsFrom } from './contract-runs-from.js';
-import { CONTRACT_ERROR_CODES } from '@saasicat/core';
+import { CONTRACT_ERROR_CODES, isPersistenceRefusal } from '@saasicat/core';
 import { offerMoneyAtRate, type OfferMoney } from '../checkout-offer/offer-money-at-rate.js';
 import {
     agreementNamed,
@@ -79,26 +79,58 @@ type ContractTermination = Omit<TerminateSubscriptionContractData, 'tenantId'>;
  * beside an operator's refresh — needs a second look; a third would be two
  * writers taking turns. Only for a writer that composes what it writes: a
  * contract handed in finished is not written over one it was not measured
- * against.
+ * against. The end of a subscription reads again as often, where a successor
+ * takes the place of the contract it ends.
  */
 export const SUCCESSOR_ATTEMPTS = 2;
 
 /** The refusal where the contract in force moved at every attempt to replace it. */
 export function contractChanged(tenantId: string): ConflictException {
-    return new ConflictException({
-        code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED,
-        message:
-            `The contracts of tenant '${tenantId}' changed while a successor was being written, ` +
-            'or one begins after the moment it would take effect, so it would run beside ' +
-            'another. Nothing was written.',
-        params: { tenantId },
-    });
+    return new ConflictException(
+        codedError(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED, { tenantId }),
+    );
+}
+
+/**
+ * The refusal of a run's contract where no contract of the tenant is in force
+ * at `at` for it to succeed: written, it would be one nobody concluded.
+ */
+export function contractNoneToSucceed(tenantId: string, at: Date): ConflictException {
+    return new ConflictException(
+        codedError(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED, {
+            tenantId,
+            at: at.toISOString(),
+        }),
+    );
+}
+
+/** Whether `error` is `contractNoneToSucceed`'s refusal. */
+export function isNoneToSucceed(error: unknown): boolean {
+    if (!(error instanceof ConflictException)) return false;
+    const body = error.getResponse();
+    return (
+        typeof body === 'object' &&
+        'code' in body &&
+        body.code === CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED
+    );
 }
 
 /** A recorded line as the data that writes it: everything but what the store assigned. */
 function lineDataOf(line: ContractLineItemRecord): NewContractLineItemData {
     const { id: _id, contractId: _contractId, createdAt: _createdAt, ...data } = line;
     return data;
+}
+
+/** The earliest of `contracts` in force at `at` or beginning after it, or null where none is. */
+function earliestRunningFrom(
+    contracts: readonly SubscriptionContractRecord[],
+    at: Date,
+): SubscriptionContractRecord | null {
+    return (
+        contracts
+            .filter((contract) => contractRunsFrom(contract, at))
+            .sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime())[0] ?? null
+    );
 }
 
 function partiesOf(contract: SubscriptionContractRecord): SubscriptionContractParties {
@@ -136,6 +168,13 @@ export interface SuccessorOptions {
      * effect. Left out, `config/saas.yaml` now: a change the subscriber makes.
      */
     agreement?: SuccessorAgreement;
+    /**
+     * Write only in place of a contract in force: with none, refused with
+     * `contractNoneToSucceed` and nothing written. For a run of the platform,
+     * which concludes no contract in the subscriber's place (`SC-SUB-055`);
+     * left out, a first contract is written where none runs from `at` on.
+     */
+    onlyAsSuccessor?: boolean;
 }
 
 /**
@@ -451,29 +490,111 @@ export class SubscriptionContractService implements OnModuleInit {
      * Ends a contract of the tenant the caller acts for. Another tenant's
      * contract answers as one that does not exist — not the caller's to end,
      * nor to learn of — and the store draws the same line again in its write.
+     *
+     * A contract closed when it is read is refused as already closed: its end
+     * stands. One the store finds closed when it writes is answered by how it
+     * was closed after the read. Superseded, its successor runs on without the
+     * end: refused as `SUBSCRIPTION_CONTRACT_CHANGED`, so the caller reads
+     * again which contract runs and ends that one. Closed any other way —
+     * another end came first — there is no successor, and the end that came
+     * first stands: refused as already closed, with that status.
      */
     async terminate(
         contractId: string,
         data: TerminateSubscriptionContractData,
     ): Promise<SubscriptionContractRecord> {
-        return this.terminateAsRead(await this.getById(contractId), data);
+        const contract = await this.getById(contractId);
+        this.assertEndOf(contract, data);
+        return answeringRefusals(() => this.repo.terminate(contract.id, data), {
+            [CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED]: ({ params }) =>
+                params.status === 'superseded'
+                    ? contractReplacedSinceRead(contract, params.status)
+                    : contractAlreadyClosed(contract.id, params.status),
+        });
     }
 
     /**
      * Ends `contract` as the caller read it — on `tx`, where it read it there —
-     * under the same refusals as `terminate`. Nothing is read again: a caller
-     * that holds a transaction has read the contract on it, and a store that
-     * answers a read by id beside the transaction would be asked a query the
-     * database may refuse while the transaction is open.
+     * under the same refusals as `terminate`. `null`, with nothing written,
+     * where the contract is over meanwhile, another writer's successor in its
+     * place: the caller reads again which one runs. Nothing is read here: a
+     * caller that holds a transaction has read the contract on it, and a store
+     * that answers a read by id beside the transaction would be asked a query
+     * the database may refuse while the transaction is open.
      */
     async terminateAsRead(
         contract: SubscriptionContractRecord,
         data: TerminateSubscriptionContractData,
         tx?: TransactionContext,
-    ): Promise<SubscriptionContractRecord> {
-        if (contract.tenantId !== data.tenantId) throw contractNotFound(contract.id);
-        this.assertTerminable(contract, data);
-        return answeringRefusals(() => this.repo.terminate(contract.id, data, tx));
+    ): Promise<SubscriptionContractRecord | null> {
+        this.assertEndOf(contract, data);
+        return this.endAsRead(contract, data, tx);
+    }
+
+    /**
+     * Ends `contract` as it begins, `terminated`: in force on no day
+     * (`neverInForce`), as the register, the dossier and every list of what
+     * ran show it. For a successor that begins after the subscription it was
+     * written for has ended — an end at once that landed before it — which
+     * took effect at no moment, and whose predecessor stays the contract the
+     * subscription ended under. The one end not after a contract's start the
+     * service writes: `terminate` refuses one to a caller, who names a moment
+     * the contract runs to. `null` as `terminateAsRead` answers it.
+     */
+    async endAsItBegins(
+        contract: SubscriptionContractRecord,
+        tenantId: string,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord | null> {
+        if (contract.tenantId !== tenantId) throw contractNotFound(contract.id);
+        assertOpen(contract);
+        return this.endAsRead(
+            contract,
+            { tenantId, effectiveUntil: contract.effectiveFrom, status: 'terminated' },
+            tx,
+        );
+    }
+
+    /** Writes the end of `contract` as read; `null` where it is over meanwhile. */
+    private endAsRead(
+        contract: SubscriptionContractRecord,
+        data: TerminateSubscriptionContractData,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord | null> {
+        return answeringRefusals(async () => {
+            try {
+                return await this.repo.terminate(contract.id, data, tx);
+            } catch (error) {
+                if (isClosedMeanwhile(error)) return null;
+                throw error;
+            }
+        });
+    }
+
+    /**
+     * The contract of the tenant that has to end with a subscription ending at
+     * `endsAt`: the one in force then, or — where a successor took that one's
+     * place at a later moment — the successor, which began after the end and
+     * runs on. Null where neither is. A contract that begins later and
+     * replaced none in force at the end is left alone. On `tx` where the caller
+     * holds one.
+     */
+    async toEndAt(
+        tenantId: string,
+        endsAt: Date,
+        tx?: TransactionContext,
+    ): Promise<SubscriptionContractRecord | null> {
+        const inForce = await this.repo.findActiveByTenantId(tenantId, endsAt, tx);
+        if (inForce) return inForce;
+        const contracts = await this.repo.list({ tenantId }, tx);
+        const replacedSince = contracts.some(
+            (contract) =>
+                contract.status === 'superseded' &&
+                contract.effectiveFrom <= endsAt &&
+                contract.effectiveUntil !== null &&
+                contract.effectiveUntil > endsAt,
+        );
+        return replacedSince ? earliestRunningFrom(contracts, endsAt) : null;
     }
 
     /**
@@ -563,6 +684,8 @@ export class SubscriptionContractService implements OnModuleInit {
                     tx,
                 );
                 if (!superseded) return null;
+            } else if (options.onlyAsSuccessor) {
+                throw contractNoneToSucceed(next.tenantId, at);
             } else if (await this.runsFrom(next.tenantId, at, tx)) {
                 return null;
             }
@@ -598,12 +721,7 @@ export class SubscriptionContractService implements OnModuleInit {
         at: Date,
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord | null> {
-        const contracts = await this.repo.list({ tenantId }, tx);
-        return (
-            contracts
-                .filter((contract) => contractRunsFrom(contract, at))
-                .sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime())[0] ?? null
-        );
+        return earliestRunningFrom(await this.repo.list({ tenantId }, tx), at);
     }
 
     createDataFromOffer(
@@ -828,17 +946,20 @@ export class SubscriptionContractService implements OnModuleInit {
         assertNoNegativeDiscount(data);
     }
 
+    /** Refuses an end of `contract` by another tenant, or one it cannot take. */
+    private assertEndOf(
+        contract: SubscriptionContractRecord,
+        data: TerminateSubscriptionContractData,
+    ): void {
+        if (contract.tenantId !== data.tenantId) throw contractNotFound(contract.id);
+        this.assertTerminable(contract, data);
+    }
+
     private assertTerminable(
         existing: SubscriptionContractRecord,
         data: ContractTermination,
     ): void {
-        if (existing.status === 'terminated' || existing.status === 'superseded') {
-            throw new ConflictException({
-                code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED,
-                message: `SubscriptionContract '${existing.id}' is already closed`,
-                params: { contractId: existing.id, status: existing.status },
-            });
-        }
+        assertOpen(existing);
         if (data.effectiveUntil <= existing.effectiveFrom) {
             throw new UnprocessableEntityException({
                 code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_TERMINATION_BEFORE_START,
@@ -933,6 +1054,43 @@ function lineItemKindPriority(kind: ContractLineItemRecord['kind']): number {
         case 'discount':
             return 90;
     }
+}
+
+function contractAlreadyClosed(contractId: string, status: unknown): ConflictException {
+    return new ConflictException({
+        code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED,
+        message: `SubscriptionContract '${contractId}' is already closed`,
+        params: { contractId, status },
+    });
+}
+
+/** `status` is the store's: the contract was superseded after it was read. */
+function contractReplacedSinceRead(
+    contract: SubscriptionContractRecord,
+    status: unknown,
+): ConflictException {
+    return new ConflictException(
+        codedError(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_CHANGED, {
+            tenantId: contract.tenantId,
+            contractId: contract.id,
+            status,
+        }),
+    );
+}
+
+/** Refuses an end of a contract already over. */
+function assertOpen(contract: SubscriptionContractRecord): void {
+    if (contract.status === 'terminated' || contract.status === 'superseded') {
+        throw contractAlreadyClosed(contract.id, contract.status);
+    }
+}
+
+/** Whether the store refused an end because the contract is over since it was read. */
+function isClosedMeanwhile(error: unknown): boolean {
+    return (
+        isPersistenceRefusal(error) &&
+        error.code === CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED
+    );
 }
 
 /** A contract that does not exist, or is not the caller's: the same answer for both. */

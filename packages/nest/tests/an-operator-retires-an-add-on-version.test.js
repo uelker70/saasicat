@@ -31,6 +31,7 @@ import {
     subscriptionOf,
     toldOfAPlanRetirementOntoPro,
 } from './helpers/add-on-retirement-fixtures.js';
+import { contractOf, contractsUnderRetirement } from './helpers/contracts-under-retirement.js';
 import { subscriptionBundleRoutes } from './helpers/subscription-bundle-routes.js';
 import { noticeRecord, sendingPort } from './helpers/version-notices.js';
 
@@ -331,6 +332,61 @@ describe('the date an add-on retirement reaches a booking on', () => {
 });
 
 // @requirement SC-BUN-044 — An add-on retirement's replacement has to fit every plan a booking meets from its date
+// @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
+describe('the add-ons of subscriptions that run without a contract', () => {
+    test('are not reached, and the operator is shown them with the reason; a trial’s is', async () => {
+        const { service: underContract, reads } = contractsUnderRetirement([contractOf('t1')]);
+        const { service } = retiring({
+            subscriptions: [
+                subscriptionOf('t1'),
+                subscriptionOf('t2'),
+                subscriptionOf('t3', { status: 'TRIAL' }),
+            ],
+            bookings: [bookingOf('t1'), bookingOf('t2'), bookingOf('t3')],
+            underContract,
+        });
+
+        const preview = await service.preview(RETIRED.id, REPLACEMENT.id, NOW);
+
+        assert.deepEqual(bookingIdsOf(preview.reached), ['sb-t1', 'sb-t3']);
+        assert.deepEqual(preview.skipped, [
+            {
+                tenantId: 't2',
+                subscriptionId: 'sub-t2',
+                subscriptionBundleId: 'sb-t2',
+                reason: 'no-contract',
+            },
+        ]);
+        assert.deepEqual(
+            reads,
+            [{ runningFrom: NOW, tenantIds: ['t1', 't2', 't3'] }],
+            'one read, of the contracts of the tenants on the version alone',
+        );
+    });
+
+    test('are told nothing by a notice still waiting once their contract has ended', async () => {
+        const contracts = [contractOf('t1'), contractOf('t2')];
+        const { service: underContract } = contractsUnderRetirement(contracts);
+        let sending = false;
+        const port = sendingPort(() => {
+            if (!sending) throw new Error('mail server down');
+            return { recipients: ['admin@example.com'], channel: 'email' };
+        });
+        const { service } = retiring({ port, underContract });
+        await service.announce(RETIRED.id, REPLACEMENT.id, ['sb-t1', 'sb-t2'], ACTOR, NOW);
+        port.sent.length = 0;
+        contracts[1].effectiveUntil = NOW;
+        sending = true;
+
+        const aMinuteLater = new Date(NOW.getTime() + 60_000);
+        assert.deepEqual(await service.sendUndelivered(aMinuteLater), { told: 1, failed: 0 });
+
+        assert.deepEqual(bookingIdsOf(port.sent), ['sb-t1']);
+        const [{ progress }] = await service.list(aMinuteLater);
+        assert.deepEqual([progress.notTold, progress.notToldReasons.noLongerReached], [1, 1]);
+    });
+});
+
 describe('a replacement and the plans its bookings run beside', () => {
     test('is refused where it cannot run beside the plan a booking runs beside at the date, counted', async () => {
         const proOnly = { ...REPLACEMENT, compatibility: { planIds: ['PRO'] } };

@@ -57,6 +57,7 @@ function mover(
     const audited = [];
     const asked = [];
     const contractFreeze = {
+        hasContractInForce: async () => true,
         async assertPartyFor(tenantId, intended) {
             asked.push([tenantId, intended]);
             if (noParty.includes(tenantId)) throw new Error('no party');

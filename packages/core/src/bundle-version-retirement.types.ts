@@ -108,9 +108,13 @@ export type BundleVersionRetiredNoticeWithDays = WithDays<
  * - `no-term` — it carries no period an end can be counted from.
  * - `already-told` — an earlier announcement of this version reached it, and
  *   stands.
+ * - `no-contract` — its subscription runs without a contract, in force or
+ *   beginning later, and is not in its trial: it agreed to no price, so there
+ *   is none to tell it of or to move (`SC-SUB-055`). Only where the platform
+ *   writes contracts.
  */
 export type BundleRetirementSkipReason =
-    'ended' | 'cancelled-before' | 'changes-before' | 'no-term' | 'already-told';
+    'ended' | 'cancelled-before' | 'changes-before' | 'no-term' | 'already-told' | 'no-contract';
 
 /**
  * What switching a booking to its retirement's replacement now would cost

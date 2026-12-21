@@ -123,6 +123,8 @@ function judgedUnder({ billingCycle, notice, inForce }) {
                       asked.push([tenantId, at instanceof Date]);
                       return inForce;
                   },
+                  // What the lock holds the cancellation to: none here moves.
+                  list: async () => [],
               };
     return { ...cancellationRoute({ billingCycle, notice, contracts }), asked };
 }

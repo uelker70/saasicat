@@ -822,15 +822,36 @@ export const CONTRACT_ERROR_CODES = {
         'CHECKOUT_OFFER_ADD_ON_BOOKED_IN_ANOTHER_VERSION',
     SUBSCRIPTION_CONTRACT_NOT_FOUND: 'SUBSCRIPTION_CONTRACT_NOT_FOUND',
     NO_ACTIVE_SUBSCRIPTION_CONTRACT: 'NO_ACTIVE_SUBSCRIPTION_CONTRACT',
+    /**
+     * The contract to end was over when it was read — `terminated`, or
+     * `superseded` by a successor (`params.status`) — and keeps the end it
+     * has. A store refuses an end with it too (`subscriptionContractClosed`)
+     * where it finds the contract over when it writes: another end that came
+     * first stays this code, with its status; one superseded since the read
+     * the service answers as `SUBSCRIPTION_CONTRACT_CHANGED`.
+     */
     SUBSCRIPTION_CONTRACT_ALREADY_CLOSED: 'SUBSCRIPTION_CONTRACT_ALREADY_CLOSED',
     /**
-     * A successor would run beside another contract of the tenant: the
-     * contract in force moved while it was being written — another successor
-     * took its place, or a cancellation capped it — and kept moving on a
-     * second attempt, or a contract begins after the moment the successor
-     * would take effect. Nothing was written.
+     * The tenant's contracts moved while one was being written or ended, and
+     * nothing was written. A successor would run beside another contract of
+     * the tenant: the contract in force moved while it was being written —
+     * another successor took its place, or a cancellation capped it — and
+     * kept moving on a second attempt, or a contract begins after the moment
+     * the successor would take effect. Or the contract to end was superseded
+     * after it was read, a successor in its place (`params.contractId`,
+     * `params.status`): the caller reads again which contract runs, and ends
+     * that one. A contract already closed when it is read, or ended otherwise
+     * since, is `SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`.
      */
     SUBSCRIPTION_CONTRACT_CHANGED: 'SUBSCRIPTION_CONTRACT_CHANGED',
+    /**
+     * A run of the platform would have written the tenant's first contract:
+     * no contract is in force at `params.at` for the one it writes to succeed,
+     * and a run concludes none in the subscriber's place (`SC-SUB-055`,
+     * `SC-BUN-092`). Nothing was written. A change the subscriber confirms
+     * writes a first contract; a run that meets this leaves its change undone.
+     */
+    SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED: 'SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED',
     /**
      * A contract states a tax rate — `field` names where — other than the one
      * the installation's tax adapter decides for its subscriber.

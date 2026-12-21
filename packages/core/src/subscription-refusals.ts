@@ -1,6 +1,7 @@
 import { BILLING_ERROR_CODES, CONTRACT_ERROR_CODES } from './error-codes.js';
 import type { PersistenceRefusal } from './errors.js';
 import { refusal } from './refusal.js';
+import type { SubscriptionContractStatus } from './subscription-contract.types.js';
 
 // What a subscription write finds when the subscription is no longer what its
 // caller read. The platform reads first and answers these cases itself; an
@@ -52,6 +53,20 @@ export function subscriptionBundleAlreadyCancelled(
 export function subscriptionBundleMovedMeanwhile(subscriptionBundleId: string): PersistenceRefusal {
     return refusal(BILLING_ERROR_CODES.SUBSCRIPTION_BUNDLE_VERSION_MOVED, 'moved', {
         subscriptionBundleId,
+    });
+}
+
+/**
+ * The contract to end is over already: terminated, or replaced by a successor
+ * — by another caller, where the one that ends it read it still running.
+ */
+export function subscriptionContractClosed(
+    contractId: string,
+    status: SubscriptionContractStatus,
+): PersistenceRefusal {
+    return refusal(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED, 'moved', {
+        contractId,
+        status,
     });
 }
 

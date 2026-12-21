@@ -346,6 +346,7 @@ export const subscribersMessages = defineMessages(
             period: '{from} – {until}',
             running: 'ab {from}, unbefristet',
             neverInForce: 'Nie in Kraft – vor Beginn abgelöst',
+            neverInForceEnded: 'Nie in Kraft – das Abonnement endete vor Beginn',
             perPeriod: '{amount} brutto, {cycle}',
             changes: {
                 concluded: 'Abgeschlossen',
@@ -914,6 +915,7 @@ export const subscribersMessages = defineMessages(
             period: '{from} – {until}',
             running: 'from {from}, open-ended',
             neverInForce: 'Never in force — superseded before it began',
+            neverInForceEnded: 'Never in force — its subscription ended before it began',
             perPeriod: '{amount} gross, {cycle}',
             changes: {
                 concluded: 'Concluded',

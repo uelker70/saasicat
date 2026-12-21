@@ -207,6 +207,7 @@ export function offering({
     const audited = [];
     const audit = auditLogFailing(audited, auditFailures);
     const contractFreeze = {
+        hasContractInForce: async () => true,
         async assertPartyFor(tenantId, intended) {
             asked.push({ tenantId, intended });
             askedWhileOn.push(

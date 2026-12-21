@@ -792,7 +792,7 @@ describe('an add-on is charged even where writing its contract failed', () => {
 
         await account.charge(utc('2026-01-22'));
 
-        assert.deepEqual(freeze.calls[0].terms, { agreed: later });
+        assert.deepEqual(freeze.calls[0].terms, { agreed: later, onlyAsSuccessor: true });
     });
 
     test('only a running add-on the contract misses makes the journal write one', async () => {

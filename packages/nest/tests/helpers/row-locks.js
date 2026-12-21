@@ -35,9 +35,10 @@ export function rowLocks() {
         },
         async take(tenantId, tx) {
             events.push(['asks', tx.who, tenantId]);
-            while (holders.has(tenantId) && holders.get(tenantId).tx !== tx) {
-                await holders.get(tenantId).gone;
-            }
+            // A transaction that holds the row writes it without waiting, and
+            // keeps the one lock others wait for.
+            if (holders.get(tenantId)?.tx === tx) return;
+            while (holders.has(tenantId)) await holders.get(tenantId).gone;
             let free;
             const gone = new Promise((resolve) => (free = resolve));
             holders.set(tenantId, { tx, gone, free });

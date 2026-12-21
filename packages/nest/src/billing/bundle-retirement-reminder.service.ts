@@ -48,6 +48,7 @@ import { bookingsOfVersion } from './bundle-bookings-of-version.js';
 import { bookingOverBy, planAt } from './bundle-retirement-reach.js';
 import { bundleRetirementSidesFor } from './bundle-version-sides.js';
 import { BundleRetirementSwitchService } from './bundle-retirement-switch.service.js';
+import { ContractsUnderRetirementService } from './contracts-under-retirement.service.js';
 import { NOTICE_DELIVERY_TIMEOUT_MS, NoticeSender, type NoticeOutcome } from './notice-sender.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from './plan-catalog.module.js';
 import type { PlansAhead } from './plans-ahead.js';
@@ -94,6 +95,10 @@ export class BundleRetirementReminderService {
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
+        // Whom a retirement may tell of a price; null only in a service
+        // constructed directly, which then asks nobody's contract.
+        @Inject(ContractsUnderRetirementService)
+        private readonly underContract: ContractsUnderRetirementService | null = null,
     ) {
         this.sender = new NoticeSender(notices, port);
     }
@@ -166,6 +171,8 @@ export class BundleRetirementReminderService {
      * The reminder for the booking, or null where staying put costs it nothing:
      * both versions priced for the plan the add-on runs beside at the date, in
      * the rhythm the booking is billed in then — its own, or else that plan's.
+     * Null as well where its subscription runs without a contract by now and
+     * the booking is not moved (`SC-SUB-055`).
      */
     private async reminderOf(
         notice: BundleVersionRetiredNotice,
@@ -192,6 +199,8 @@ export class BundleRetirementReminderService {
             billingCycle,
         };
         if (!retirementCostsTheSubscription(priced, billingCycle)) return null;
+        const withoutContract = await this.underContract?.runningWithoutOne(now, [notice.tenantId]);
+        if (withoutContract?.(notice.tenantId, sub)) return null;
         return {
             ...priced,
             kind: KIND,

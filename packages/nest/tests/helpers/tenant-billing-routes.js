@@ -13,13 +13,13 @@ import { bookingLockOver } from './subscription-bundle-routes.js';
 /**
  * The cancellation service over `ports`, each named as the module provides it.
  * A port left out is absent, as where the application wires none;
- * `noticeDays` left out is no notice period.
+ * `noticeDays` left out is no notice period. Declared under
+ * `ports.bookingLock`, or the lock `bookingLockOver(ports)` builds.
  */
 export function cancellationsOver(ports) {
     return new SubscriptionCancellationService(
         ports.subscriptionUsage,
         ports.subscriptionWrite,
-        ports.entitlements,
         ports.noticeDays,
         ports.contractFreeze,
         ports.auditService,
@@ -27,6 +27,7 @@ export function cancellationsOver(ports) {
         ports.contracts,
         ports.settings,
         ports.subscriptionEnds,
+        ports.bookingLock ?? bookingLockOver(ports),
     );
 }
 

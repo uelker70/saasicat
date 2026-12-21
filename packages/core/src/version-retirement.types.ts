@@ -137,9 +137,12 @@ export interface VersionRetirementReminder extends Omit<VersionRetiredNotice, 'k
  * - `no-term` — it carries no date a term can be counted from.
  * - `already-told` — an earlier announcement of this version reached it, and
  *   stands.
+ * - `no-contract` — it runs without a contract, in force or beginning later,
+ *   and is not in its trial: it agreed to no price, so there is none to tell
+ *   it of or to move (`SC-SUB-055`). Only where the platform writes contracts.
  */
 export type RetirementSkipReason =
-    'ended' | 'cancelled-before' | 'changes-before' | 'no-term' | 'already-told';
+    'ended' | 'cancelled-before' | 'changes-before' | 'no-term' | 'already-told' | 'no-contract';
 
 /** A refusal as the preview reports it and the announcement throws it. */
 export interface RetirementBlocker {
@@ -229,8 +232,9 @@ export interface NotToldReasons {
     readonly twelveMonths: number;
     /**
      * No longer reached: something of the subscriber's own — a change taking
-     * it off the version, a cancellation landing first — came before the date.
-     * It will not be sent.
+     * it off the version, a cancellation landing first — came before the date,
+     * or the subscription runs without a contract by now. It is not sent while
+     * that is so.
      */
     readonly noLongerReached: number;
     /**

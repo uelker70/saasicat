@@ -122,6 +122,7 @@ import {
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
     subscriptionBundleMovedMeanwhile,
+    subscriptionContractClosed,
     subscriptionContractGone,
     contractInsideWindow,
     formatCustomerNumber,
@@ -359,6 +360,7 @@ export class FakeSubscriptionContractRepository implements SubscriptionContractR
     async list(filter: SubscriptionContractFilter): Promise<SubscriptionContractRecord[]> {
         return [...this.byId.values()]
             .filter((row) => !filter.tenantId || row.tenantId === filter.tenantId)
+            .filter((row) => !filter.tenantIds || filter.tenantIds.includes(row.tenantId))
             .filter((row) => !filter.subscriberId || row.subscriberId === filter.subscriberId)
             .filter((row) => !filter.status || row.status === filter.status)
             .filter((row) => !filter.asOf || this.isActiveAt(row, filter.asOf))
@@ -442,6 +444,9 @@ export class FakeSubscriptionContractRepository implements SubscriptionContractR
         const existing = this.byId.get(contractId);
         if (!existing || existing.tenantId !== data.tenantId) {
             throw subscriptionContractGone(contractId);
+        }
+        if (!ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES.includes(existing.status)) {
+            throw subscriptionContractClosed(contractId, existing.status);
         }
         const updated: SubscriptionContractRecord = {
             ...existing,

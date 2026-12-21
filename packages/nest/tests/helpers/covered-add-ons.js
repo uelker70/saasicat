@@ -4,7 +4,9 @@
 // subscription store that writes what a change binds. Shared by the tests of
 // each way a change ends the add-ons it includes.
 
+import { ConflictException } from '@nestjs/common';
 import {
+    CONTRACT_ERROR_CODES,
     bookingIsStillOn,
     subscriptionBundleAlreadyCancelled,
     subscriptionBundleGone,
@@ -386,10 +388,18 @@ export function contractFreezeOver(
             account.contracts.findActiveByTenantId(tenantId, at),
         list: (filter) => account.contracts.list(filter),
         terminate: (id, data) => account.contracts.terminate(id, data),
-        async writeSuccessor(previous, data, at) {
+        async writeSuccessor(previous, data, at, options = {}) {
             if (failing > 0) {
                 failing -= 1;
                 throw new Error('connection reset');
+            }
+            // The refusal the contract service gives a run's contract with
+            // nothing in force for it to succeed.
+            if (!previous && options.onlyAsSuccessor) {
+                throw new ConflictException({
+                    code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED,
+                    params: { tenantId: data.tenantId, at: at.toISOString() },
+                });
             }
             if (previous) {
                 await account.contracts.terminate(previous.id, {

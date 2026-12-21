@@ -110,10 +110,10 @@ properties it has while doing it.
 | 1   | The product and its boundary                 | `SC-SCOPE-…` | 13      |
 | 2   | Capabilities, features and quotas            | `SC-CAT-…`   | 17      |
 | 3   | Plans and their versions                     | `SC-PLAN-…`  | 30      |
-| 4   | Add-on bundles                               | `SC-BUN-…`   | 91      |
-| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 54      |
+| 4   | Add-on bundles                               | `SC-BUN-…`   | 92      |
+| 5   | Subscriptions, terms and billing periods     | `SC-SUB-…`   | 55      |
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
-| 7   | Cancelling                                   | `SC-CANC-…`  | 39      |
+| 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
 | 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 124     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 818 entries: 🟢 694 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+Of 822 entries: 🟢 698 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
 🔵 99 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -262,7 +262,7 @@ Of 818 entries: 🟢 694 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 818 requirements. Do not edit by hand:
+Generated from `requirements/` — 822 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -5122,12 +5122,9 @@ _Tested by:_
         - a replacement on another plan, and the add-ons the subscriptions hold › but not where the
           subscription ends by the date the add-on continues from
 - `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
-    - a replacement and the plans its bookings run beside
-        - is refused where it cannot run beside the plan a booking runs beside at the date, counted
-        - asks about the plan a change moves the subscription to before the date
-        - asks about the plan a retirement it was told of moves the subscription to by the date
-        - and about a plan a change moves the subscription to after the date
-        - and about the price there, in the booking’s rhythm
+    - the add-ons of subscriptions that run without a contract
+        - are not reached, and the operator is shown them with the reason; a trial’s is
+        - are told nothing by a notice still waiting once their contract has ended
     - a notice that waited, and the plan the add-on runs beside by then
         - is not sent while the replacement could not run beside it, and is once it can
         - is not sent either while a change set meanwhile moves it after the date
@@ -5632,6 +5629,7 @@ _Tested by:_
     - the one reminder of an add-on retirement
         - reminds 14 days before the date, as it was told, with what a switch now would cost
         - reminds nothing before its day, and catches up a run that did not happen until the date
+        - reminds no booking whose subscription runs without a contract by now: it is not moved
         - reminds once, however often the run comes
         - reminds nobody where staying put costs nothing: no dearer, nothing taken away
         - reminds where a feature is taken away, whatever the price
@@ -6340,6 +6338,47 @@ _Tested by:_
         - is not moved: the switch is refused, and the booking stays ended on the version retired
     - a booking that ended between its switch and the contract of it
         - is put back, and the switch refused rather than fail
+
+<!-- END proof -->
+
+### SC-BUN-092 — A run on an add-on's date writes no first contract
+
+🟢 💰 A contract names the whole of what a subscription pays: its plan and every add-on. Where a
+subscription runs without one, the run that moves a booking on its date — onto the replacement of a
+retired version (`SC-BUN-080`), or onto the version the subscriber took for the end of its term
+(`SC-BUN-081`) — would write its first, and charge 49 for a plan nobody agreed a price for because
+an add-on at 12 changed its version. So with no contract in force on the date the run neither moves
+the booking nor ends it (`SC-BUN-079`): it stays on the version it is on, charged nothing, the run
+writes the reason `no-contract` to the audit log once, and the first run after a contract is in
+force makes the step. In a trial the step is made as before, since the trial's contract is written
+when it converts.
+
+Where it stops: a step the subscriber confirms at that moment — booking an add-on, a newer version
+taken at once, the early switch to a replacement — writes the contract it is confirmed with, the
+first one too.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
+    - a contract a run writes in nobody’s place
+        - is refused with SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED where none is in force, and nothing
+          is written
+        - is refused so by the freeze that writes it, which writes nothing
+        - is refused where the contract in force ends as the freeze writes over it, and nothing is
+          created
+        - succeeds the contract in force
+- `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
+    - an add-on of a subscription that runs without a contract on the date
+        - ${what} that otherwise ${otherwise} leaves it as it was, concludes and charges nothing,
+          and says why once
+        - ${what} that otherwise ${otherwise} is not made where its contract ends ${moment}
+        - ${what}, its agreement recorded, is not made where its contract ends as the run writes it
+        - ${what} is made by the run that comes once a contract is in force
+        - ${what} is made in a trial, whose contract is written when it converts
 
 <!-- END proof -->
 
@@ -7843,6 +7882,8 @@ _Tested by:_
         - says once a day, not on every run, that a notice still reaches nobody
         - tells nobody who has left the version, and still tells the others
         - tells nobody whom the retirement no longer reaches, and still tells the others
+        - tells nobody whose contract has ended meanwhile, says so to the operator, and tells them
+          once they have one
         - runs inside the bypass
     - the run every quarter of an hour
         - sends what an announcement could not after the offers, reading the clock as it starts
@@ -7999,17 +8040,14 @@ _Tested by:_
           goes on
         - a tenant whose subscription store throws is not moved, and the run goes on
 - `packages/nest/tests/an-operator-announces-a-retirement.test.js`
-    - the add-ons the replacement includes whole
-        - are counted as a warning, not a blocker, and each subscription names its add-on
-        - warn of nothing where no add-on ends: one held in part, one kept for its quota, one ending
-          by the date
-        - name one cancelled for after the date that the store cannot end sooner, with its last day,
-          and count it not
-        - hold the announcement back for nothing, and the notice tells each subscription its add-on
-          ends
-        - a notice that waited names the add-ons as they stand when it is sent
-        - a notice whose add-ons cannot be read waits for the next run, and the others go out
-        - are no reason a waiting notice waits
+    - the subscriptions that run without a contract
+        - are not reached, and the operator is shown them with the reason
+        - are not looked for where no subscription is on the version
+        - are named with what keeps them from the date first, where something else does
+        - are reached in a trial, whose contract is written when it converts
+        - are all reached where the platform writes no contracts
+        - leave an announcement nobody to tell where every subscription is one
+        - hear nothing of the announcement
 - `packages/ui-vue/tests/component/an-operator-retires-a-version-in-the-cockpit.test.ts`
     - a retirement whose replacement includes an add-on some subscriptions hold
         - says so as a warning, not a refusal, and the announcement still goes
@@ -8025,6 +8063,77 @@ _Tested by:_
         - in English, as the move, not as the switch the card offers
         - stands apart from what switching now does: on the date by itself on the card, with its
           credit in the question
+
+<!-- END proof -->
+
+### SC-SUB-055 — A retirement reaches nobody who has no contract
+
+🟢 💰 A subscription can run without a contract: it dates from before the installation wrote any, or
+its last one ended and none followed. Nobody agreed to its plan's price. Told "your plan costs 52
+from 1 January" it would hear of an agreement it never made, and the move would write that contract
+and charge it. So a retirement — of a plan version, or of an add-on version a booking of it is on —
+leaves out a subscription with no contract in force and none that begins later, beside those
+`SC-SUB-026` and `SC-BUN-039` leave out, and shows it to the operator with the reason
+(`no-contract`). It is not told, and where its contract ended only after the announcement, a notice
+still waiting is not sent and no reminder goes out. The move asks again on the date: with no
+contract in force then, the subscription stays on the version retired, charged nothing, the move is
+written to the audit log once with the reason `no-contract`, and every run asks again, so the first
+one after a contract is in force moves it. A contract that begins later does not count on the date:
+the move waits until it has begun, rather than write one for the time until then. A trial is told
+and moved as before, since its contract is written when it converts.
+
+Where it stops: an installation whose platform writes no contracts tells and moves every
+subscription; and until the subscription has a contract or leaves the version, it counts among the
+overdue moves and holds the replacement's end back as they do (`SC-PLAN-029`).
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/nest/tests/a-retirement-is-offered-where-it-is-wired.test.js`
+    - where retiring is wired, it also takes effect
+        - what announces and reminds asks who has a contract, over the contracts the platform writes
+- `packages/nest/tests/a-retirement-move-ends-the-add-ons-it-includes.test.js`
+    - a subscription that runs without a contract on the date
+        - is not moved and not charged, and the operator is told why once, however often the run
+          comes
+        - is moved by the run that comes once one is concluded, under its successor
+        - is not moved where its contract begins later, and is moved under it once it has begun
+        - is not moved where its contract ends while the run decides
+        - is not moved where its contract ends as the run writes the move’s, and DMS goes back with
+          it
+- `packages/nest/tests/a-retirement-reminds-once.test.js`
+    - the one reminder of a retirement
+        - reminds nobody whose contract has ended since it was told: it is not moved
+- `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
+    - a contract a run writes in nobody’s place
+        - is refused with SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED where none is in force, and nothing
+          is written
+        - is refused so by the freeze that writes it, which writes nothing
+        - is refused where the contract in force ends as the freeze writes over it, and nothing is
+          created
+        - succeeds the contract in force
+- `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
+    - the one reminder of an add-on retirement
+        - reminds no booking whose subscription runs without a contract by now: it is not moved
+- `packages/nest/tests/an-operator-announces-a-retirement.test.js`
+    - the subscriptions that run without a contract
+        - are not reached, and the operator is shown them with the reason
+        - are not looked for where no subscription is on the version
+        - are named with what keeps them from the date first, where something else does
+        - are reached in a trial, whose contract is written when it converts
+        - are all reached where the platform writes no contracts
+        - leave an announcement nobody to tell where every subscription is one
+        - hear nothing of the announcement
+    - the run that sends what an announcement could not
+        - tells nobody whose contract has ended meanwhile, says so to the operator, and tells them
+          once they have one
+- `packages/nest/tests/an-operator-retires-an-add-on-version.test.js`
+    - the add-ons of subscriptions that run without a contract
+        - are not reached, and the operator is shown them with the reason; a trial’s is
+        - are told nothing by a notice still waiting once their contract has ended
 
 <!-- END proof -->
 
@@ -8152,6 +8261,7 @@ _Tested by:_
         - reminds 14 days before the date, as it was told, with what a switch now would cost
         - reminds nothing before its day, and catches up a run that did not happen until the date
         - reminds once, however often the run comes
+        - reminds nobody whose contract has ended since it was told: it is not moved
         - reminds where staying costs something in the rhythm billed at the date, and only there
         - reminds where a feature is taken away, whatever the price
         - leaves alone a subscription that cancelled, ended, switched or leaves the version by its
@@ -10213,6 +10323,10 @@ _Tested by:_
     - a plan change beside another writer
         - a successor that lost its first attempt is composed again, from what is booked by then
         - nor is one composed before another writer’s contract written over it as it was composed
+        - a change that read the subscription before its cancellation writes a contract that ends
+          with it
+        - and one that read a later end writes the end the subscription has
+        - a contract capped for a subscription that runs on again is replaced by one without an end
         - and refused where the subscription is bound to another plan by then, the other writer’s
           contract left in force
         - a plan change a moment before another writer’s successor is refused, not written beside it
@@ -10385,6 +10499,152 @@ _Tested by:_
     - when the term and the period disagree
         - the later of the two decides
         - a subscription with no term at all falls back to the period
+
+<!-- END proof -->
+
+### SC-CANC-040 — A cancellation lands by the subscription it finds when it is written
+
+🟢 💰 A tenant cancels in the second its period is renewed. It had been shown 10 June, and the
+renewal opens and charges 10 June to 10 July: recorded for 10 June, the cancellation would end the
+subscription before a month the tenant has paid for. So the tenant's cancellation is decided on the
+subscription, its running add-ons and its contracts in force or beginning later, and written under
+the lock on the subscription while they still stand as it was decided on. Where one of them moved —
+a renewal, a checkout offer concluded, a change of plan, a commitment or a trial an operator gave
+another end —, it is decided again: the tenant is asked again with the date that now applies where
+its page showed another one, and the cancellation lands on that date where the page showed none. A
+renewal that comes second waits for it, and nothing from the day it lands on is charged. Where the
+subscription moves before each of three decisions, nothing is recorded and the tenant is told that
+it changed. Where it stops: a retirement announced while the cancellation is decided is not waited
+for, and a subscription store that leaves the period, the trial or the commitment out of the record
+the lock compares lets a move of it go unseen.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-cancellation-lands-in-the-period-it-finds.integration.test.js`
+    - a cancellation lands by what it finds when it is written, against PostgreSQL
+        - a renewal in between, the old end on the page: the tenant is asked again with the end of
+          the period it was charged for
+        - a renewal in between, no date shown: the cancellation lands at the end of the last period
+          charged
+        - declared at the very moment the period ends, a renewal in between: nothing ends on the
+          spot
+        - the cancellation first: the renewal waits, and charges nothing from the day it lands
+        - an offer concluded in between: the notice of its contract is the one owed
+        - ${moved.what} in between decides where it lands
+        - a subscription that moves at every decision is not cancelled, and the tenant is told that
+          it changed
+        - two cancellations at once: the second waits, and answers what the first recorded
+- `packages/adapter-prisma/tests/integration/a-cancellation-lands-in-the-period-it-finds.integration.test.js`
+    - a cancellation lands by what it finds when it is written, against PostgreSQL
+        - a renewal in between, the old end on the page: the tenant is asked again with the end of
+          the period it was charged for
+        - a renewal in between, no date shown: the cancellation lands at the end of the last period
+          charged
+        - declared at the very moment the period ends, a renewal in between: nothing ends on the
+          spot
+        - the cancellation first: the renewal waits, and charges nothing from the day it lands
+        - an offer concluded in between: the notice of its contract is the one owed
+        - ${moved.what} in between decides where it lands
+        - a subscription that moves at every decision is not cancelled, and the tenant is told that
+          it changed
+        - two cancellations at once: the second waits, and answers what the first recorded
+- `packages/nest/tests/a-cancellation-lands-in-the-period-it-finds.test.js`
+    - a cancellation lands by what it finds when it is written
+        - a renewal in between, the old end on the page: the tenant is asked again with the end of
+          the period it was charged for
+        - a renewal in between, no date shown: the cancellation lands at the end of the last period
+          charged
+        - declared at the very moment the period ends, a renewal in between: nothing ends on the
+          spot
+        - the cancellation first: the renewal waits, and charges nothing from the day it lands
+        - an offer concluded in between: the notice of its contract is the one owed
+        - ${moved.what} in between decides where it lands
+        - a subscription that moves at every decision is not cancelled, and the tenant is told that
+          it changed
+        - two cancellations at once: the second waits, and answers what the first recorded
+
+<!-- END proof -->
+
+### SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+
+🟢 A tenant cancels for 31 October while the operator carries a renamed feature into its contract,
+which writes a successor of it. Written into the contract just replaced, the end would leave the
+successor running for good: the tenant could not come back after 31 October until an operator ended
+that contract by hand, and would never be deleted. So an end is written only into a contract that
+runs. One that was replaced keeps the end its successor gave it, and the successor is ended where
+the subscription ends. A successor that begins after the subscription had already ended ends as it
+begins: it was never in force, and the register and the record say so. A change of plan or of an
+add-on that read the subscription before it was cancelled, and writes its contract after, writes the
+end the subscription has by then. Where the contract is replaced again at each attempt, the end is
+refused and logged rather than taken for written. Where it stops: without a transaction runner an
+end can fall between the two writes of a successor, and then finds neither contract; a first
+contract written for a subscription ended at once in between carries the end its caller read; and a
+contract replaced by a successor that began after the end keeps the successor's start as its end, a
+moment after the subscription's.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/an-end-lands-on-the-contract-that-runs.integration.test.js`
+    - a contract ended while a successor takes its place, against PostgreSQL
+        - ${way} between the read and the end ${when}: the successor is ended
+        - ${way}, its transaction open when the contract is ended ${when}: the end waits, and the
+          successor is ended
+        - ${way} over a contract ended ${when} since it was read: no successor outlives the end
+        - ${way} ${moment} an end at once, before its contract is read: the successor ends as it
+          begins
+        - a successor at every attempt refuses the end, and the contracts replaced keep theirs
+- `packages/adapter-prisma/tests/integration/an-end-lands-on-the-contract-that-runs.integration.test.js`
+    - a contract ended while a successor takes its place, against PostgreSQL
+        - ${way} between the read and the end ${when}: the successor is ended
+        - ${way}, its transaction open when the contract is ended ${when}: the end waits, and the
+          successor is ended
+        - ${way} over a contract ended ${when} since it was read: no successor outlives the end
+        - ${way} ${moment} an end at once, before its contract is read: the successor ends as it
+          begins
+        - a successor at every attempt refuses the end, and the contracts replaced keep theirs
+- `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
+    - a plan change beside another writer
+        - a change that read the subscription before its cancellation writes a contract that ends
+          with it
+        - and one that read a later end writes the end the subscription has
+- `packages/nest/tests/an-end-lands-on-the-contract-that-runs.test.js`
+    - a contract ended while a successor takes its place
+        - ${way} between the read and the end ${when}: the successor is ended
+        - ${way} without a transaction runner, between the read and the end ${when}: the successor
+          is ended
+        - ${way} over a contract ended ${when} since it was read: no successor outlives the end
+        - ${way} ${moment} an end at once, before its contract is read: the successor ends as it
+          begins
+        - a contract that begins after the end, and replaced none, is left as it is
+        - a successor at every attempt refuses the end, and the contracts replaced keep theirs
+- `packages/nest/tests/subscription-contract-service.test.js`
+    - SubscriptionContractService
+        - terminate › answers a contract replaced since it was read as changed, for the caller to
+          read again, and leaves its end
+        - terminate › answers a contract another end closed since it was read as already closed,
+          that end standing
+        - terminate › refuses a caller an end at the start, which names no moment the contract ran
+          to
+        - terminate › as it begins, for a successor its subscription ended before › ends it at its
+          start, terminated: in force on no day
+        - terminate › as it begins, for a successor its subscription ended before › answers another
+          tenant's contract as one that does not exist, and asks the store nothing
+        - terminate › as it begins, for a successor its subscription ended before › refuses one
+          already read as closed, as an end of it is
+        - terminate › as it begins, for a successor its subscription ended before › answers one
+          replaced since it was read with null, and leaves its end
+- `packages/ui-vue/tests/component/subscriber-record-shows-the-contracts.test.ts`
+    - the subscriber's record shows its contracts
+        - a contract ended as it began, its subscription over before it, says why it was never in
+          force
 
 <!-- END proof -->
 
@@ -10834,9 +11094,18 @@ _Source:_ release 1.0.0-rc.6
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-cancellation-lands-in-the-period-it-finds.integration.test.js`
+    - a cancellation lands by what it finds when it is written, against PostgreSQL
+        - two cancellations at once: the second waits, and answers what the first recorded
+- `packages/adapter-prisma/tests/integration/a-cancellation-lands-in-the-period-it-finds.integration.test.js`
+    - a cancellation lands by what it finds when it is written, against PostgreSQL
+        - two cancellations at once: the second waits, and answers what the first recorded
 - `packages/nest/tests/a-cancellation-is-a-boundary.test.js`
     - two declarations arriving at once
         - the second one reports the first one rather than replacing it
+- `packages/nest/tests/a-cancellation-lands-in-the-period-it-finds.test.js`
+    - a cancellation lands by what it finds when it is written
+        - two cancellations at once: the second waits, and answers what the first recorded
 
 <!-- END proof -->
 
@@ -21030,8 +21299,23 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
+        - terminate › answers a contract closed when it is read as already closed
+        - terminate › answers a contract replaced since it was read as changed, for the caller to
+          read again, and leaves its end
+        - terminate › answers a contract another end closed since it was read as already closed,
+          that end standing
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
+        - terminate › refuses a caller an end at the start, which names no moment the contract ran
+          to
+        - terminate › as it begins, for a successor its subscription ended before › ends it at its
+          start, terminated: in force on no day
+        - terminate › as it begins, for a successor its subscription ended before › answers another
+          tenant's contract as one that does not exist, and asks the store nothing
+        - terminate › as it begins, for a successor its subscription ended before › refuses one
+          already read as closed, as an end of it is
+        - terminate › as it begins, for a successor its subscription ended before › answers one
+          replaced since it was read with null, and leaves its end
         - createFromOffer creates immutable contract line items from a consumed offer
         - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
@@ -21180,8 +21464,23 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
+        - terminate › answers a contract closed when it is read as already closed
+        - terminate › answers a contract replaced since it was read as changed, for the caller to
+          read again, and leaves its end
+        - terminate › answers a contract another end closed since it was read as already closed,
+          that end standing
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
+        - terminate › refuses a caller an end at the start, which names no moment the contract ran
+          to
+        - terminate › as it begins, for a successor its subscription ended before › ends it at its
+          start, terminated: in force on no day
+        - terminate › as it begins, for a successor its subscription ended before › answers another
+          tenant's contract as one that does not exist, and asks the store nothing
+        - terminate › as it begins, for a successor its subscription ended before › refuses one
+          already read as closed, as an end of it is
+        - terminate › as it begins, for a successor its subscription ended before › answers one
+          replaced since it was read with null, and leaves its end
         - createFromOffer creates immutable contract line items from a consumed offer
         - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
@@ -21213,8 +21512,23 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
+        - terminate › answers a contract closed when it is read as already closed
+        - terminate › answers a contract replaced since it was read as changed, for the caller to
+          read again, and leaves its end
+        - terminate › answers a contract another end closed since it was read as already closed,
+          that end standing
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
+        - terminate › refuses a caller an end at the start, which names no moment the contract ran
+          to
+        - terminate › as it begins, for a successor its subscription ended before › ends it at its
+          start, terminated: in force on no day
+        - terminate › as it begins, for a successor its subscription ended before › answers another
+          tenant's contract as one that does not exist, and asks the store nothing
+        - terminate › as it begins, for a successor its subscription ended before › refuses one
+          already read as closed, as an end of it is
+        - terminate › as it begins, for a successor its subscription ended before › answers one
+          replaced since it was read with null, and leaves its end
         - createFromOffer creates immutable contract line items from a consumed offer
         - a discount an offer carries without saying what it is for is one in both languages
         - createFromOffer blocks open offers
@@ -22140,6 +22454,8 @@ _Tested by:_
           confirmation stands
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
+        - a contract ended as it began, its subscription over before it, says why it was never in
+          force
         - opens the contract its address names, and brings it into view
         - brings the contract its address names into view when the record answers after the
           contracts
@@ -24636,6 +24952,8 @@ _Tested by:_
           confirmation stands
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
+        - a contract ended as it began, its subscription over before it, says why it was never in
+          force
         - opens the contract its address names, and brings it into view
         - brings the contract its address names into view when the record answers after the
           contracts
@@ -30768,8 +31086,23 @@ _Tested by:_
 - `packages/nest/tests/subscription-contract-service.test.js`
     - SubscriptionContractService
         - terminate › ends a contract of the tenant it acts for
+        - terminate › answers a contract closed when it is read as already closed
+        - terminate › answers a contract replaced since it was read as changed, for the caller to
+          read again, and leaves its end
+        - terminate › answers a contract another end closed since it was read as already closed,
+          that end standing
         - terminate › answers another tenant's contract as one that does not exist, and leaves it
         - terminate › does not tell another tenant that a contract of the first one is closed
+        - terminate › refuses a caller an end at the start, which names no moment the contract ran
+          to
+        - terminate › as it begins, for a successor its subscription ended before › ends it at its
+          start, terminated: in force on no day
+        - terminate › as it begins, for a successor its subscription ended before › answers another
+          tenant's contract as one that does not exist, and asks the store nothing
+        - terminate › as it begins, for a successor its subscription ended before › refuses one
+          already read as closed, as an end of it is
+        - terminate › as it begins, for a successor its subscription ended before › answers one
+          replaced since it was read with null, and leaves its end
 - `packages/nest/tests/the-plan-preview-sees-the-bookings.test.js`
     - the add-on route acts only on the bookings of the subscription it serves
         - a cancellation names a booking it does not hold, and nothing changes
@@ -33868,6 +34201,8 @@ _Tested by:_
           confirmation stands
         - marks the contracts in force on a day picked, and says so when none was
         - a contract superseded before it began says it was never in force, and is marked on no day
+        - a contract ended as it began, its subscription over before it, says why it was never in
+          force
         - opens the contract its address names, and brings it into view
         - brings the contract its address names into view when the record answers after the
           contracts

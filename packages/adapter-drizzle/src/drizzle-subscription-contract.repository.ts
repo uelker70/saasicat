@@ -28,12 +28,14 @@ import type {
     SubscriptionContractFilter,
     SubscriptionContractRecord,
     SubscriptionContractRepository,
+    SubscriptionContractStatus,
     SupersedeSubscriptionContractData,
     TerminateSubscriptionContractData,
     TransactionContext,
 } from '@saasicat/core';
 import {
     ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
+    subscriptionContractClosed,
     subscriptionContractGone,
     taxTreatmentToJson,
     toRunningContractIssuer,
@@ -104,6 +106,9 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
                 and(
                     ...(filter.tenantId
                         ? [eq(subscriptionContracts.tenantId, filter.tenantId)]
+                        : []),
+                    ...(filter.tenantIds
+                        ? [inArray(subscriptionContracts.tenantId, [...filter.tenantIds])]
                         : []),
                     ...(filter.subscriberId
                         ? [eq(subscriptionContracts.subscriberId, filter.subscriberId)]
@@ -299,6 +304,10 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
         tx?: TransactionContext,
     ): Promise<SubscriptionContractRecord> {
         const db = resolveDb(this.db, tx);
+        const ofTheTenant = and(
+            eq(subscriptionContracts.id, contractId),
+            eq(subscriptionContracts.tenantId, data.tenantId),
+        );
         const rows = await db
             .update(subscriptionContracts)
             .set({
@@ -312,12 +321,26 @@ export class DrizzleSubscriptionContractRepository implements SubscriptionContra
             })
             .where(
                 and(
-                    eq(subscriptionContracts.id, contractId),
-                    eq(subscriptionContracts.tenantId, data.tenantId),
+                    ofTheTenant,
+                    // In the statement, where PostgreSQL re-reads it under the
+                    // row's lock: a successor that takes the contract's place
+                    // first leaves nothing to end here.
+                    inArray(subscriptionContracts.status, [
+                        ...ACTIVE_SUBSCRIPTION_CONTRACT_STATUSES,
+                    ]),
                 ),
             )
             .returning();
-        if (!rows[0]) throw subscriptionContractGone(contractId);
+        if (!rows[0]) {
+            const [closed] = await db
+                .select({ status: subscriptionContracts.status })
+                .from(subscriptionContracts)
+                .where(ofTheTenant);
+            if (!closed) throw subscriptionContractGone(contractId);
+            // SAFETY: `status` is written only from `SubscriptionContractStatus` values.
+            const status = closed.status as SubscriptionContractStatus;
+            throw subscriptionContractClosed(contractId, status);
+        }
         return (await this.withLineItems(db, rows))[0];
     }
 

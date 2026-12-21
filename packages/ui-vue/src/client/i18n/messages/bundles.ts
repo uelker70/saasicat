@@ -186,6 +186,8 @@ export const bundlesMessages = defineMessages(
                 noTerm: '{count} ohne erkennbaren Abrechnungszeitraum',
                 alreadyTold:
                     '{count} schon durch eine frühere Stilllegung dieser Version benachrichtigt',
+                noContract:
+                    '{count} ohne laufenden oder künftigen Vertrag des Abonnements — es gibt keinen Preis, der sich ändert',
             },
             blockers: {
                 BUNDLE_RETIREMENT_VERSION_ON_SALE:
@@ -451,6 +453,8 @@ export const bundlesMessages = defineMessages(
                 changesBefore: '{count} switch to a newer version before then',
                 noTerm: '{count} without a billing period to count from',
                 alreadyTold: '{count} already told by an earlier retirement of this version',
+                noContract:
+                    '{count} whose subscription has no contract in force or ahead — there is no price to change',
             },
             blockers: {
                 BUNDLE_RETIREMENT_VERSION_ON_SALE:

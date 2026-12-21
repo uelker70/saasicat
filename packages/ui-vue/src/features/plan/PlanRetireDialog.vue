@@ -73,6 +73,7 @@ const skipLines = computed(() => {
         'changes-before': words.changesBefore,
         'no-term': words.noTerm,
         'already-told': words.alreadyTold,
+        'no-contract': words.noContract,
     };
     return preview.value ? retirementSkipLines(preview.value, sentences) : [];
 });

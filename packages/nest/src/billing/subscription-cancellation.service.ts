@@ -8,8 +8,26 @@
 // a subscription is recorded, both name the day the tenant's data is deleted
 // on (`SC-CANC-021`). The tenant comes from the caller, who read it off the
 // authenticated request; nothing here reads a request.
+//
+// A declaration is decided before the lock on the subscription and written
+// under it (`BookingLock.decideUntilItHolds`). Where the subscription, its
+// add-ons or its contracts moved in between — a renewal that opened and
+// charged the next period, an offer concluded, a change of plan — it is
+// decided again on what they are now: written as first decided, it would end
+// the subscription before a period the subscriber has paid for. A page that
+// named another day is asked again with the one that applies, and nothing is
+// written (`SC-CANC-040`). What follows the cancellation — the end of its
+// contract, the day announced, the audit entry — comes once it committed, so
+// none of it can undo it (`SC-CANC-019`).
 
-import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+    ConflictException,
+    Inject,
+    Injectable,
+    Logger,
+    NotFoundException,
+    Optional,
+} from '@nestjs/common';
 import {
     BILLING_ERROR_CODES,
     installationZoneOf,
@@ -17,21 +35,22 @@ import {
     type AnnouncedDeletion,
     type BillingCycle,
     type CalendarDay,
+    type CancelSubscriptionResult,
     type PlanCatalogSettings,
     type SubscriptionContractRepository,
     type SubscriptionUsagePort,
     type SubscriptionUsageRecord,
     type TenantSubscriptionWritePort,
+    type TransactionContext,
     type VersionRetiredNotice,
 } from '@saasicat/core';
 
 import { AdminAuditService } from '../admin/admin-audit.service.js';
 import { actorTagOf } from '../core/web-audit.js';
-import type { EntitlementService } from '../entitlement/entitlement.service.js';
-import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
 import { answeringRefusals } from '../errors/answering-refusals.js';
 import { SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN } from '../subscription-contract/subscription-contract.tokens.js';
+import { BookingLock, SUBSCRIPTION_CHANGED } from './booking-lock.js';
 import {
     decideCancellationFor,
     NO_NOTICE_PERIOD,
@@ -124,6 +143,26 @@ type CancellationAuditEntry =
     | { action: 'CANCEL_SUBSCRIPTION'; changes: CancellationAuditChanges }
     | { action: 'ANNOUNCE_DELETION_DAY'; changes: DeletionDayAuditChanges };
 
+/** A cancellation as decided before the lock: the subscription read for it, where it lands, and the day it tells. */
+interface CancellationDecided {
+    readonly sub: SubscriptionUsageRecord;
+    readonly decision: CancellationDecision;
+    readonly deletion: AnnouncedDeletion | null;
+}
+
+/**
+ * Thrown where the subscription is cancelled already when a declaration is
+ * decided: nothing is written, and the cancellation on record answers it.
+ */
+class CancellationOnRecord extends Error {
+    constructor(
+        readonly sub: SubscriptionUsageRecord,
+        readonly landsAt: Date,
+    ) {
+        super('A cancellation is on record already.');
+    }
+}
+
 @Injectable()
 export class SubscriptionCancellationService {
     private readonly logger = new Logger(SubscriptionCancellationService.name);
@@ -134,7 +173,6 @@ export class SubscriptionCancellationService {
         private readonly subscriptionUsage: SubscriptionUsagePort,
         @Inject(SUBSCRIPTION_WRITE_PORT_TOKEN)
         private readonly subscriptionWrite: TenantSubscriptionWritePort,
-        @Inject(ENTITLEMENT_SERVICE_TOKEN) private readonly entitlements: EntitlementService,
         // Zero unless an installation asked for a notice period. See the token.
         // `TenantBillingModule` always registers this, read from
         // `config/saas.yaml#tenantBilling`. `NO_NOTICE_PERIOD` is not a
@@ -179,6 +217,10 @@ export class SubscriptionCancellationService {
         @Optional()
         @Inject(SubscriptionEndService)
         private readonly subscriptionEnds: SubscriptionEndService | null = null,
+        // The lock a declaration is written under; the module always provides
+        // it.
+        @Inject(BookingLock)
+        private readonly lock: BookingLock,
     ) {}
 
     /**
@@ -210,6 +252,11 @@ export class SubscriptionCancellationService {
     /**
      * Declares the cancellation of `tenantId`'s subscription at `now`, made by
      * `actor` after a page showed `shown`, and answers what is recorded.
+     *
+     * Decided on the subscription as read, and written while that still
+     * holds; where it moved meanwhile, decided again at `now`, and refused
+     * with `SUBSCRIPTION_CHANGED`, nothing written, where it never holds still
+     * (`BookingLock`).
      */
     async declare(
         tenantId: string,
@@ -217,14 +264,107 @@ export class SubscriptionCancellationService {
         actor: AdminActor,
         now: Date,
     ): Promise<DeclaredCancellation> {
-        const noSubscription = () =>
-            new NotFoundException({
-                code: BILLING_ERROR_CODES.NO_SUBSCRIPTION,
-                message: 'This tenant has no subscription to cancel.',
+        let foundUncancelled = false;
+        let underTheLock;
+        try {
+            underTheLock = await this.lock.decideUntilItHolds(
+                tenantId,
+                now,
+                async () => {
+                    const decided = await this.decide(tenantId, shown, now);
+                    foundUncancelled = true;
+                    return decided;
+                },
+                ({ decision }, tx) => this.write(tenantId, decision, now, tx),
+            );
+        } catch (error) {
+            if (!(error instanceof CancellationOnRecord)) throw error;
+            const { sub, landsAt } = error;
+            // Cancelled by another request since this one first read it: two
+            // declarations arrived at once, and this is the one that lost. A
+            // repeat is the one that finds the cancellation there.
+            return foundUncancelled
+                ? this.answerTheWinner(sub.id, {
+                      canceledAt: sub.canceledAt ?? null,
+                      canceledEffectiveAt: landsAt,
+                      status: sub.status,
+                  })
+                : this.repeat(tenantId, sub, landsAt, shown, actor, now);
+        }
+        if (!underTheLock) throw new ConflictException(SUBSCRIPTION_CHANGED);
+        const { decided, written } = underTheLock;
+        const { sub, decision, deletion } = decided;
+        // The store claims the row on its own as well: a cancellation it found
+        // and the record read under the lock did not show is never taken for
+        // this one.
+        if (written.alreadyCanceled) return this.answerTheWinner(sub.id, written);
+        // The frozen contract ends when the subscription does. Non-fatal, like
+        // every other use of this port: the cancellation is already recorded,
+        // and a consumer without contracts has nothing to end.
+        await endContractAfter(
+            this.contractFreeze,
+            tenantId,
+            decision.effectiveAt,
+            'a cancellation',
+            this.logger,
+        );
+        // The days the page showed are recorded by the request that won the
+        // cancellation, and by no other. Recording them can fail with the
+        // cancellation already written, which stands (`SC-CANC-019`): its
+        // audit entry is written all the same, naming no day, and the request
+        // answers the failure. A repeat records them while the cancellation
+        // has not landed, in an audit entry of their own; one that lands at
+        // once has its day counted when its end is recorded.
+        let announced: AnnouncedDeletion | null = null;
+        try {
+            const recorded =
+                deletion &&
+                (await this.subscriptionEnds?.announce(
+                    { tenantId, subscriptionId: sub.id, by: actorTagOf(actor) },
+                    decision.effectiveAt,
+                    deletion,
+                    now,
+                ));
+            announced = recorded?.days ?? null;
+        } finally {
+            await this.audit(actor, tenantId, {
+                action: 'CANCEL_SUBSCRIPTION',
+                changes: {
+                    canceledAt: now.toISOString(),
+                    effectiveAt: decision.effectiveAt.toISOString(),
+                    afterNoticeDeadline: decision.afterNoticeDeadline,
+                    status: written.status,
+                    deletesOn: announced?.deletesOn ?? null,
+                    readOnlyDays: announced?.readOnlyDays ?? null,
+                },
             });
+        }
+        return {
+            canceledAt: written.canceledAt,
+            canceledEffectiveAt: written.canceledEffectiveAt,
+            status: written.status,
+            // What the page needs to say which period it landed in, and why.
+            termEndsAt: decision.termEndsAt,
+            noticeDeadline: decision.noticeDeadline,
+            afterNoticeDeadline: decision.afterNoticeDeadline,
+            deletion: announced,
+            alreadyCanceled: false,
+        };
+    }
+
+    /**
+     * Decides the cancellation of `tenantId`'s subscription declared at `now`,
+     * before the lock: where it lands and the deletion day it tells, held to
+     * what the page showed. Refused where they differ, or where the tenant has
+     * no subscription; `CancellationOnRecord` where one is declared already.
+     */
+    private async decide(
+        tenantId: string,
+        shown: ShownCancellation,
+        now: Date,
+    ): Promise<CancellationDecided> {
         const sub = await this.subscriptionUsage.findForTenant(tenantId);
         if (!sub) throw noSubscription();
-        const confirming = { tenantId, subscriptionId: sub.id, by: actorTagOf(actor) };
 
         // Already cancelled? Say so, and leave its date as it is.
         //
@@ -235,77 +375,7 @@ export class SubscriptionCancellationService {
         // the same button twice and bought another year. A cancellation is
         // declared once; a repeat is a question about it, not a new one.
         const existing = declaredCancellationOf(sub);
-        if (existing) {
-            // What the tenant was told is answered as it stands. Where it was
-            // told nothing and the cancellation has not landed, it is told now,
-            // checked against what its page showed as a first confirmation is:
-            // the request that won the cancellation can fail after it, and
-            // only a repeat comes back. One that has landed is never announced
-            // afterwards — its end is recorded with a day counted then.
-            const told = (await this.subscriptionEnds?.announcedFor(sub.id)) ?? null;
-            const onConfirming = this.deletionOnConfirming(sub, existing, told, now);
-            const toTell = onConfirming && !onConfirming.onRecord ? onConfirming.days : null;
-            if (toTell && deletionDayDiffersFromShown(shown.expectedDeletesOn, toTell)) {
-                throw cancellationTermsChanged({
-                    effectiveAt: existing,
-                    termEndsAt: null,
-                    noticeDeadline: null,
-                    afterNoticeDeadline: null,
-                    deletion: toTell,
-                });
-            }
-            // Repairing rather than merely reporting. A cancellation can stand
-            // with its contract still open: the contract call after the
-            // cancellation write is non-fatal, and a row can be written by a
-            // path that never makes the call. Nothing else will ever cap that
-            // contract, because only the request that wins the cancellation
-            // write reaches the call below, so a repeat ends it. Ending it again
-            // changes nothing: the lookup asks as of the effective date, and a
-            // contract already capped there is gone.
-            await endContractAfter(
-                this.contractFreeze,
-                tenantId,
-                existing,
-                'an existing cancellation',
-                this.logger,
-            );
-            // A day this repeat records is audited, as made by whoever made
-            // the request, and only then: a day on record already was audited
-            // by the request that recorded it, and where recording fails the
-            // request answers the failure, with no day to name.
-            const recorded =
-                toTell &&
-                (await this.subscriptionEnds?.announce(confirming, existing, toTell, now));
-            if (recorded && !recorded.onRecord) {
-                await this.audit(actor, tenantId, {
-                    action: 'ANNOUNCE_DELETION_DAY',
-                    changes: {
-                        effectiveAt: existing.toISOString(),
-                        deletesOn: recorded.days.deletesOn,
-                        readOnlyDays: recorded.days.readOnlyDays,
-                    },
-                });
-            }
-            const deletion = told ?? recorded?.days ?? null;
-            return {
-                canceledAt: sub.canceledAt ?? null,
-                canceledEffectiveAt: existing,
-                status: sub.status,
-                // Null rather than recomputed, because the three below explain a
-                // decision that was taken once and is not stored. Deriving them
-                // from the effective date tells the wrong story exactly where it
-                // matters: a declaration that landed a period late has an
-                // earlier term end and `afterNoticeDeadline: true`, and a retry
-                // would report the effective date as the term end and the late
-                // declaration as on time. Null says "not recomputed", which is
-                // the truth; the date, which is stored, is above.
-                termEndsAt: null,
-                noticeDeadline: null,
-                afterNoticeDeadline: null,
-                deletion,
-                alreadyCanceled: true,
-            };
-        }
+        if (existing) throw new CancellationOnRecord(sub, existing);
 
         // A tenant declares; the rules decide when it lands. The request
         // carries no way to ask for an end on the spot: honouring one would let
@@ -348,7 +418,16 @@ export class SubscriptionCancellationService {
         if (disagrees || deletionDayDiffersFromShown(shown.expectedDeletesOn, deletion)) {
             throw cancellationTermsChanged({ ...decision, deletion });
         }
+        return { sub, decision, deletion };
+    }
 
+    /** Writes the cancellation `decision` on `tx`, the transaction of the lock. */
+    private write(
+        tenantId: string,
+        decision: CancellationDecision,
+        now: Date,
+        tx: TransactionContext,
+    ): Promise<CancelSubscriptionResult> {
         // Two further writes the decision implies, and neither is the client's
         // to ask for.
         //
@@ -370,89 +449,135 @@ export class SubscriptionCancellationService {
         // every reader of the term end looks at `minimumTermUntil` rather than
         // at this cancellation — a downgrade scheduled meanwhile would otherwise
         // land at the old term end, inside the period just paid for.
-        const result = await answeringRefusals(
+        return answeringRefusals(
             () =>
-                this.subscriptionWrite.cancelSubscription(tenantId, {
-                    canceledAt: now,
-                    effectiveAt: decision.effectiveAt,
-                    terminateNow: decision.effectiveAt <= now,
-                    minimumTermUntil: decision.afterNoticeDeadline
-                        ? decision.effectiveAt
-                        : undefined,
-                }),
+                this.subscriptionWrite.cancelSubscription(
+                    tenantId,
+                    {
+                        canceledAt: now,
+                        effectiveAt: decision.effectiveAt,
+                        terminateNow: decision.effectiveAt <= now,
+                        minimumTermUntil: decision.afterNoticeDeadline
+                            ? decision.effectiveAt
+                            : undefined,
+                    },
+                    tx,
+                ),
             { [BILLING_ERROR_CODES.SUBSCRIPTION_NOT_FOUND]: noSubscription },
             installationZoneOf(this.settings),
         );
-        // The check above and this write are two moments, and a second request
-        // can arrive between them. The store settles it — the claim either took
-        // the row or found it taken — and a claim that lost neither audits a
-        // cancellation that did not happen nor explains its own decision, which
-        // was never applied. Nor does it announce a day: it answers the one the
-        // winner recorded, where that is on record yet.
-        if (result.alreadyCanceled) {
-            return {
-                canceledAt: result.canceledAt,
-                canceledEffectiveAt: result.canceledEffectiveAt,
-                status: result.status,
+    }
+
+    /**
+     * The answer of a declaration that came second to another at the same
+     * moment: what the winner recorded. It neither audits a cancellation that
+     * did not happen nor explains its own decision, which was never applied,
+     * and it announces no day: it answers the one the winner recorded, where
+     * that is on record yet (`SC-CANC-013`).
+     */
+    private async answerTheWinner(
+        subscriptionId: string | undefined,
+        recorded: Pick<CancelSubscriptionResult, 'canceledAt' | 'canceledEffectiveAt' | 'status'>,
+    ): Promise<DeclaredCancellation> {
+        return {
+            canceledAt: recorded.canceledAt,
+            canceledEffectiveAt: recorded.canceledEffectiveAt,
+            status: recorded.status,
+            termEndsAt: null,
+            noticeDeadline: null,
+            afterNoticeDeadline: null,
+            deletion: (await this.subscriptionEnds?.announcedFor(subscriptionId)) ?? null,
+            alreadyCanceled: true,
+        };
+    }
+
+    /**
+     * Answers a declaration repeated at `now` with the cancellation of `sub`
+     * on record, which lands at `existing` and stays there, and makes good
+     * what may be missing beside it: the end of its contract, and the deletion
+     * day its tenant was never told.
+     */
+    private async repeat(
+        tenantId: string,
+        sub: SubscriptionUsageRecord,
+        existing: Date,
+        shown: ShownCancellation,
+        actor: AdminActor,
+        now: Date,
+    ): Promise<DeclaredCancellation> {
+        // What the tenant was told is answered as it stands. Where it was
+        // told nothing and the cancellation has not landed, it is told now,
+        // checked against what its page showed as a first confirmation is:
+        // the request that won the cancellation can fail after it, and
+        // only a repeat comes back. One that has landed is never announced
+        // afterwards — its end is recorded with a day counted then.
+        const told = (await this.subscriptionEnds?.announcedFor(sub.id)) ?? null;
+        const onConfirming = this.deletionOnConfirming(sub, existing, told, now);
+        const toTell = onConfirming && !onConfirming.onRecord ? onConfirming.days : null;
+        if (toTell && deletionDayDiffersFromShown(shown.expectedDeletesOn, toTell)) {
+            throw cancellationTermsChanged({
+                effectiveAt: existing,
                 termEndsAt: null,
                 noticeDeadline: null,
                 afterNoticeDeadline: null,
-                deletion: (await this.subscriptionEnds?.announcedFor(sub.id)) ?? null,
-                alreadyCanceled: true,
-            };
+                deletion: toTell,
+            });
         }
-        this.entitlements.invalidateTenant(tenantId);
-        // The frozen contract ends when the subscription does. Non-fatal, like
-        // every other use of this port: the cancellation is already recorded,
-        // and a consumer without contracts has nothing to end.
+        // Repairing rather than merely reporting. A cancellation can stand
+        // with its contract still open: the contract call after the
+        // cancellation write is non-fatal, and a row can be written by a
+        // path that never makes the call. Nothing else will ever cap that
+        // contract, because only the request that wins the cancellation
+        // write reaches the call below, so a repeat ends it. Ending it again
+        // changes nothing: the lookup asks as of the effective date, and a
+        // contract already capped there is gone.
         await endContractAfter(
             this.contractFreeze,
             tenantId,
-            decision.effectiveAt,
-            'a cancellation',
+            existing,
+            'an existing cancellation',
             this.logger,
         );
-        // The days the page showed are recorded by the request that won the
-        // cancellation, and by no other. Recording them can fail with the
-        // cancellation already written, which stands (`SC-CANC-019`): its
-        // audit entry is written all the same, naming no day, and the request
-        // answers the failure. A repeat records them while the cancellation
-        // has not landed, in an audit entry of their own; one that lands at
-        // once has its day counted when its end is recorded.
-        let announced: AnnouncedDeletion | null = null;
-        try {
-            const recorded =
-                deletion &&
-                (await this.subscriptionEnds?.announce(
-                    confirming,
-                    decision.effectiveAt,
-                    deletion,
-                    now,
-                ));
-            announced = recorded?.days ?? null;
-        } finally {
+        // A day this repeat records is audited, as made by whoever made
+        // the request, and only then: a day on record already was audited
+        // by the request that recorded it, and where recording fails the
+        // request answers the failure, with no day to name.
+        const recorded =
+            toTell &&
+            (await this.subscriptionEnds?.announce(
+                { tenantId, subscriptionId: sub.id, by: actorTagOf(actor) },
+                existing,
+                toTell,
+                now,
+            ));
+        if (recorded && !recorded.onRecord) {
             await this.audit(actor, tenantId, {
-                action: 'CANCEL_SUBSCRIPTION',
+                action: 'ANNOUNCE_DELETION_DAY',
                 changes: {
-                    canceledAt: now.toISOString(),
-                    effectiveAt: decision.effectiveAt.toISOString(),
-                    afterNoticeDeadline: decision.afterNoticeDeadline,
-                    status: result.status,
-                    deletesOn: announced?.deletesOn ?? null,
-                    readOnlyDays: announced?.readOnlyDays ?? null,
+                    effectiveAt: existing.toISOString(),
+                    deletesOn: recorded.days.deletesOn,
+                    readOnlyDays: recorded.days.readOnlyDays,
                 },
             });
         }
+        const deletion = told ?? recorded?.days ?? null;
         return {
-            canceledAt: result.canceledAt,
-            canceledEffectiveAt: result.canceledEffectiveAt,
-            status: result.status,
-            // What the page needs to say which period it landed in, and why.
-            termEndsAt: decision.termEndsAt,
-            noticeDeadline: decision.noticeDeadline,
-            afterNoticeDeadline: decision.afterNoticeDeadline,
-            deletion: announced,
-            alreadyCanceled: false,
+            canceledAt: sub.canceledAt ?? null,
+            canceledEffectiveAt: existing,
+            status: sub.status,
+            // Null rather than recomputed, because the three below explain a
+            // decision that was taken once and is not stored. Deriving them
+            // from the effective date tells the wrong story exactly where it
+            // matters: a declaration that landed a period late has an
+            // earlier term end and `afterNoticeDeadline: true`, and a retry
+            // would report the effective date as the term end and the late
+            // declaration as on time. Null says "not recomputed", which is
+            // the truth; the date, which is stored, is above.
+            termEndsAt: null,
+            noticeDeadline: null,
+            afterNoticeDeadline: null,
+            deletion,
+            alreadyCanceled: true,
         };
     }
 
@@ -588,4 +713,12 @@ export class SubscriptionCancellationService {
  */
 function declaredCancellationOf(sub: SubscriptionUsageRecord): Date | null {
     return sub.canceledEffectiveAt ?? sub.canceledAt ?? null;
+}
+
+/** The refusal of a declaration where the tenant has no subscription. */
+function noSubscription(): NotFoundException {
+    return new NotFoundException({
+        code: BILLING_ERROR_CODES.NO_SUBSCRIPTION,
+        message: 'This tenant has no subscription to cancel.',
+    });
 }

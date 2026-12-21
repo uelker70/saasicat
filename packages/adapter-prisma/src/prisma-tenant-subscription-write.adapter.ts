@@ -410,8 +410,9 @@ export class PrismaTenantSubscriptionWriteAdapter implements TenantSubscriptionW
     async cancelSubscription(
         tenantId: string,
         input: CancelSubscriptionInput,
+        tx?: TransactionContext,
     ): Promise<CancelSubscriptionResult> {
-        const subscription = this.subscription(this.prisma);
+        const subscription = this.subscription(tx ?? this.prisma);
         const sub = await subscription.findUnique({ where: { tenantId } });
         if (!sub) {
             throw subscriptionGone(tenantId);

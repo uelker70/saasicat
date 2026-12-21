@@ -187,9 +187,11 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
     async cancelSubscription(
         tenantId: string,
         input: CancelSubscriptionInput,
+        tx?: TransactionContext,
     ): Promise<CancelSubscriptionResult> {
         const now = new Date();
-        const claimed = await this.db
+        const db = resolveDb(this.db, tx);
+        const claimed = await db
             .update(subscriptions)
             .set({
                 canceledAt: input.canceledAt,
@@ -219,7 +221,7 @@ export class DrizzleTenantSubscriptionWrite implements TenantSubscriptionWritePo
                 ),
             )
             .returning({ id: subscriptions.id });
-        const current = await this.requireSubscription(this.db, tenantId);
+        const current = await this.requireSubscription(db, tenantId);
         return {
             canceledAt: current.canceledAt ?? null,
             canceledEffectiveAt: current.canceledEffectiveAt ?? null,

@@ -3,7 +3,7 @@ import type { BillingCycle, ContractAgreement, SubscriptionUsageRecord } from '@
 
 import { cancellationLandsAt } from '../entitlement/landed-cancellation.js';
 import type { IntendedContract } from '../subscription-contract/subscription-contract.service.js';
-import type { ContractFreezePort } from './contract-freeze.tokens.js';
+import type { ContractChangeTerms, ContractFreezePort } from './contract-freeze.tokens.js';
 
 /** The contract a change freezes: the plan and rhythm it leaves, from when, and until when. */
 export interface FrozenTerms extends IntendedContract {
@@ -13,6 +13,11 @@ export interface FrozenTerms extends IntendedContract {
      * written when it takes effect (`AgreedChangeContractTerms`).
      */
     agreed?: ContractAgreement;
+    /**
+     * For a contract the platform writes in nobody's place, which succeeds the
+     * one in force or is not written (`SuccessorOnlyContractTerms`).
+     */
+    onlyAsSuccessor?: boolean;
 }
 
 /**
@@ -39,6 +44,32 @@ export function contractUnlessTrialOf(
     cycle?: BillingCycle,
 ): IntendedContract | null {
     return sub.status === 'TRIAL' ? null : intendedContractOf(sub, effectiveFrom, cycle);
+}
+
+/**
+ * Whether a contract a run writes for `sub` at `now` would be its first rather
+ * than the successor of one in force. The run would conclude it in the
+ * subscriber's place, plan and price with it, and the account would charge it
+ * (`SC-SUB-055`); a change the subscriber confirms may write one.
+ *
+ * A contract that begins later is not enough: the run would write one for the
+ * time until then. The run that comes once it is in force writes its
+ * successor. Not in a trial, whose contract is written when it converts, and
+ * not without a freeze port, where nothing is written at all.
+ *
+ * Asked before the run changes anything, so the common case leaves nothing
+ * to undo. The run writes outside any lock on the contracts, so the freeze
+ * holds the same rule again in its write (`onlyAsSuccessor`): a contract that
+ * ends in between refuses the run's own, and the run undoes its step.
+ */
+export async function wouldWriteAFirstContract(
+    contractFreeze: Pick<ContractFreezePort, 'hasContractInForce'> | null,
+    tenantId: string,
+    sub: Pick<SubscriptionUsageRecord, 'status'>,
+    now: Date,
+): Promise<boolean> {
+    if (!contractFreeze || sub.status === 'TRIAL') return false;
+    return !(await contractFreeze.hasContractInForce(tenantId, now));
 }
 
 /**
@@ -70,7 +101,7 @@ export async function freezeHealedByTheJournal(
             terms.cycle,
             terms.effectiveFrom,
             terms.endsAt,
-            ...(terms.agreed ? [{ agreed: terms.agreed }] : []),
+            ...changeTermsOf(terms),
         );
     } catch (err) {
         logger.error(`Contract freeze after ${change} failed (tenant ${tenantId}): ${String(err)}`);
@@ -101,4 +132,15 @@ export async function endContractAfter(
             `Ending the contract for ${cancellation} failed (tenant ${tenantId}): ${String(err)}`,
         );
     }
+}
+
+/** What `terms` hands the freeze beside the plan and the moment, where anything. */
+function changeTermsOf(terms: FrozenTerms): [ContractChangeTerms] | [] {
+    const onlyAsSuccessor = terms.onlyAsSuccessor === true;
+    if (terms.agreed) {
+        return [
+            onlyAsSuccessor ? { agreed: terms.agreed, onlyAsSuccessor } : { agreed: terms.agreed },
+        ];
+    }
+    return onlyAsSuccessor ? [{ onlyAsSuccessor }] : [];
 }

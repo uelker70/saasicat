@@ -227,6 +227,12 @@ describe('what else ends when the subscription does', () => {
         // resolution grants nothing — the answer that bills says yes.
         const ended = [];
         const port = recordingWritePort();
+        // One stored row: a cancellation compares what it decided on with what
+        // it finds under the lock, and a clock read anew would move it.
+        const stored = usageRecord({
+            currentPeriodEnd: new Date(Date.now() + 20 * DAY),
+            minimumTermUntil: new Date(Date.now() + 20 * DAY),
+        });
         const api = tenantBillingRoutes({
             entitlements: FLAT_ENTITLEMENTS,
             planPreview: {
@@ -234,13 +240,7 @@ describe('what else ends when the subscription does', () => {
                     return { isImmediate: false, effectiveAt: null, blockers: [] };
                 },
             },
-            subscriptionUsage: {
-                findForTenant: async () =>
-                    usageRecord({
-                        currentPeriodEnd: new Date(Date.now() + 20 * DAY),
-                        minimumTermUntil: new Date(Date.now() + 20 * DAY),
-                    }),
-            },
+            subscriptionUsage: { findForTenant: async () => stored },
             usageSnapshot: { snapshot: async () => ({}) },
             subscriptionWrite: port,
             tenantIdResolver: () => 't1',
@@ -270,6 +270,11 @@ describe('what else ends when the subscription does', () => {
         // handled.
         const ended = [];
         const alreadyCanceledAt = new Date(Date.now() + 20 * DAY);
+        const stored = usageRecord({
+            currentPeriodEnd: alreadyCanceledAt,
+            canceledAt: new Date(),
+            canceledEffectiveAt: alreadyCanceledAt,
+        });
         const api = tenantBillingRoutes({
             entitlements: FLAT_ENTITLEMENTS,
             planPreview: {
@@ -277,14 +282,7 @@ describe('what else ends when the subscription does', () => {
                     return { isImmediate: false, effectiveAt: null, blockers: [] };
                 },
             },
-            subscriptionUsage: {
-                findForTenant: async () =>
-                    usageRecord({
-                        currentPeriodEnd: alreadyCanceledAt,
-                        canceledAt: new Date(),
-                        canceledEffectiveAt: alreadyCanceledAt,
-                    }),
-            },
+            subscriptionUsage: { findForTenant: async () => stored },
             usageSnapshot: { snapshot: async () => ({}) },
             subscriptionWrite: recordingWritePort(),
             tenantIdResolver: () => 't1',
@@ -307,6 +305,7 @@ describe('what else ends when the subscription does', () => {
     test('and a consumer without contracts is unaffected', async () => {
         // The premise: the port is optional, and its absence is not an error.
         const port = recordingWritePort();
+        const stored = usageRecord({ currentPeriodEnd: new Date(Date.now() + 20 * DAY) });
         const api = tenantBillingRoutes({
             entitlements: FLAT_ENTITLEMENTS,
             planPreview: {
@@ -314,10 +313,7 @@ describe('what else ends when the subscription does', () => {
                     return { isImmediate: false, effectiveAt: null, blockers: [] };
                 },
             },
-            subscriptionUsage: {
-                findForTenant: async () =>
-                    usageRecord({ currentPeriodEnd: new Date(Date.now() + 20 * DAY) }),
-            },
+            subscriptionUsage: { findForTenant: async () => stored },
             usageSnapshot: { snapshot: async () => ({}) },
             subscriptionWrite: port,
             tenantIdResolver: () => 't1',

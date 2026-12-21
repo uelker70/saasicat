@@ -5727,7 +5727,10 @@ components:
                         open-ended, and for one never in force.
                 neverInForce:
                     type: boolean
-                    description: Superseded before it began.
+                    description: >-
+                        Ended no later than it began, in force on no day: superseded before
+                        it began, or ended as it began (`terminated`) where its subscription
+                        had ended before it.
                 billingCycle: { type: string, enum: [monthly, yearly] }
                 currency: { type: string }
                 totalGross:

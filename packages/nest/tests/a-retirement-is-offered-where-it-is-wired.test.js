@@ -18,8 +18,10 @@ import { AdminManifestService } from '../dist/admin/index.js';
 import {
     AddOnsBesideAChangeService,
     BundleRetirementMoveService,
+    BundleRetirementReminderService,
     BundleRetirementSwitchService,
     BundleVersionRetirementService,
+    ContractsUnderRetirementService,
     PlanChangePreviewService,
     RetirementMoveService,
     RetirementReminderService,
@@ -151,6 +153,29 @@ describe('where retiring is wired, it also takes effect', () => {
         const { moduleRef } = await started(installation(termsConfirmed));
 
         assert.ok(moduleRef.get(RetirementReminderService, { strict: false }));
+        await moduleRef.close();
+    });
+
+    // @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
+    test('what announces and reminds asks who has a contract, over the contracts the platform writes', async () => {
+        const { moduleRef } = await started(installation(termsConfirmed));
+        const underContract = moduleRef.get(ContractsUnderRetirementService, { strict: false });
+
+        for (const asking of [
+            VersionRetirementService,
+            BundleVersionRetirementService,
+            RetirementReminderService,
+            BundleRetirementReminderService,
+        ]) {
+            assert.equal(
+                moduleRef.get(asking, { strict: false }).underContract,
+                underContract,
+                asking.name,
+            );
+        }
+        underContract.contracts.list = async () => [];
+        const withoutContract = await underContract.runningWithoutOne(new Date(), ['t1']);
+        assert.equal(withoutContract('t1', { status: 'ACTIVE' }), true);
         await moduleRef.close();
     });
 
