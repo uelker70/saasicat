@@ -3860,6 +3860,8 @@ _Tested by:_
         - is refused with SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED where none is in force, and nothing
           is written
         - is refused so by the freeze that writes it, which writes nothing
+        - is refused where the contract in force ends as the freeze writes over it, and nothing is
+          created
         - succeeds the contract in force
 - `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
     - an add-on of a subscription that runs without a contract on the date

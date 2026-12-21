@@ -230,6 +230,47 @@ describe('SubscriptionContractService', () => {
             );
         });
 
+        // @requirement SC-CANC-041 — A subscription's end lands on the contract that runs, not on one replaced meanwhile
+        test('answers a contract another end closed since it was read as already closed, that end standing', async () => {
+            const contract = await aContractOfTenantOne();
+            const endedFirst = new Date(EFFECTIVE_FROM.getTime() + 24 * 60 * 60 * 1000);
+            const terminate = repo.terminate.bind(repo);
+            // Another end comes first between the service's read and its write.
+            repo.terminate = async (...args) => {
+                repo.terminate = terminate;
+                await terminate(contract.id, {
+                    tenantId: 'tenant-1',
+                    effectiveUntil: endedFirst,
+                    status: 'terminated',
+                });
+                return terminate(...args);
+            };
+
+            await assert.rejects(
+                service.terminate(contract.id, {
+                    tenantId: 'tenant-1',
+                    effectiveUntil: endsAt,
+                    status: 'terminated',
+                }),
+                (error) => {
+                    assert.equal(error.getStatus(), 409);
+                    assert.deepEqual(
+                        [error.getResponse().code, error.getResponse().params],
+                        [
+                            CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED,
+                            { contractId: contract.id, status: 'terminated' },
+                        ],
+                    );
+                    return true;
+                },
+            );
+            const unchanged = await repo.findById(contract.id);
+            assert.deepEqual(
+                [unchanged.status, unchanged.effectiveUntil.getTime()],
+                ['terminated', endedFirst.getTime()],
+            );
+        });
+
         test("answers another tenant's contract as one that does not exist, and leaves it", async () => {
             const contract = await aContractOfTenantOne();
 

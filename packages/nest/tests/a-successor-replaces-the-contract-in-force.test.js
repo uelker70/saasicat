@@ -718,6 +718,47 @@ describe('a contract a run writes in nobody’s place', () => {
         assert.deepEqual(await t.repo.list({ tenantId: 't1' }), []);
     });
 
+    test('is refused where the contract in force ends as the freeze writes over it, and nothing is created', async () => {
+        const t = contractsWith();
+        const previous = await inForce(t);
+        const endedAt = new Date('2026-06-15T00:00:00.000Z');
+        const setUp = t.writes.length;
+        const supersede = t.repo.supersede;
+        // Another end comes first: the supersede's condition fails, and the
+        // freeze reads again and finds nothing in force at its moment.
+        t.repo.supersede = async (id, data, tx) => {
+            t.repo.supersede = supersede;
+            await t.repo.terminate(id, {
+                tenantId: previous.tenantId,
+                effectiveUntil: endedAt,
+                status: 'terminated',
+            });
+            return supersede(id, data, tx);
+        };
+
+        await assert.rejects(
+            () =>
+                freezeOver(t).freezeOnPlanChange(
+                    't1',
+                    'STANDARD',
+                    'MONTHLY',
+                    LATER,
+                    null,
+                    ONLY_AS_SUCCESSOR,
+                ),
+            noneToSucceed,
+        );
+        assert.deepEqual(
+            t.writes.slice(setUp).map(([what]) => what),
+            ['supersede'],
+            'a first contract was created',
+        );
+        assert.deepEqual(
+            (await t.repo.list({ tenantId: 't1' })).map(({ id, status }) => [id, status]),
+            [[previous.id, 'terminated']],
+        );
+    });
+
     test('succeeds the contract in force', async () => {
         const t = contractsWith();
         const previous = await inForce(t);

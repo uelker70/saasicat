@@ -176,6 +176,8 @@ _Tested by:_
     - SubscriptionContractService
         - terminate › answers a contract replaced since it was read as changed, for the caller to
           read again, and leaves its end
+        - terminate › answers a contract another end closed since it was read as already closed,
+          that end standing
         - terminate › refuses a caller an end at the start, which names no moment the contract ran
           to
         - terminate › as it begins, for a successor its subscription ended before › ends it at its

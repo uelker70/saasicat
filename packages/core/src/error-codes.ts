@@ -826,8 +826,9 @@ export const CONTRACT_ERROR_CODES = {
      * The contract to end was over when it was read — `terminated`, or
      * `superseded` by a successor (`params.status`) — and keeps the end it
      * has. A store refuses an end with it too (`subscriptionContractClosed`)
-     * where it finds the contract over when it writes; the service answers that
-     * one as `SUBSCRIPTION_CONTRACT_CHANGED`.
+     * where it finds the contract over when it writes: another end that came
+     * first stays this code, with its status; one superseded since the read
+     * the service answers as `SUBSCRIPTION_CONTRACT_CHANGED`.
      */
     SUBSCRIPTION_CONTRACT_ALREADY_CLOSED: 'SUBSCRIPTION_CONTRACT_ALREADY_CLOSED',
     /**
@@ -836,11 +837,11 @@ export const CONTRACT_ERROR_CODES = {
      * the tenant: the contract in force moved while it was being written —
      * another successor took its place, or a cancellation capped it — and
      * kept moving on a second attempt, or a contract begins after the moment
-     * the successor would take effect. Or the contract to end was closed after
-     * it was read, a successor in its place (`params.contractId`,
+     * the successor would take effect. Or the contract to end was superseded
+     * after it was read, a successor in its place (`params.contractId`,
      * `params.status`): the caller reads again which contract runs, and ends
-     * that one. A contract already closed when it is read is
-     * `SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`.
+     * that one. A contract already closed when it is read, or ended otherwise
+     * since, is `SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`.
      */
     SUBSCRIPTION_CONTRACT_CHANGED: 'SUBSCRIPTION_CONTRACT_CHANGED',
     /**

@@ -492,10 +492,12 @@ export class SubscriptionContractService implements OnModuleInit {
      * nor to learn of — and the store draws the same line again in its write.
      *
      * A contract closed when it is read is refused as already closed: its end
-     * stands. One the store finds closed when it writes was replaced after the
-     * read, and its successor runs on without the end; that is refused as
-     * `SUBSCRIPTION_CONTRACT_CHANGED`, so the caller reads again which contract
-     * runs and ends that one.
+     * stands. One the store finds closed when it writes is answered by how it
+     * was closed after the read. Superseded, its successor runs on without the
+     * end: refused as `SUBSCRIPTION_CONTRACT_CHANGED`, so the caller reads
+     * again which contract runs and ends that one. Closed any other way —
+     * another end came first — there is no successor, and the end that came
+     * first stands: refused as already closed, with that status.
      */
     async terminate(
         contractId: string,
@@ -505,7 +507,9 @@ export class SubscriptionContractService implements OnModuleInit {
         this.assertEndOf(contract, data);
         return answeringRefusals(() => this.repo.terminate(contract.id, data), {
             [CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_ALREADY_CLOSED]: ({ params }) =>
-                contractClosedSinceRead(contract, params.status),
+                params.status === 'superseded'
+                    ? contractReplacedSinceRead(contract, params.status)
+                    : contractAlreadyClosed(contract.id, params.status),
         });
     }
 
@@ -1060,8 +1064,8 @@ function contractAlreadyClosed(contractId: string, status: unknown): ConflictExc
     });
 }
 
-/** `status` is the store's: the one the contract was closed with after it was read. */
-function contractClosedSinceRead(
+/** `status` is the store's: the contract was superseded after it was read. */
+function contractReplacedSinceRead(
     contract: SubscriptionContractRecord,
     status: unknown,
 ): ConflictException {
