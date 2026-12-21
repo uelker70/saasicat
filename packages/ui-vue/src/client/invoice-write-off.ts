@@ -1,8 +1,8 @@
 // The write-off of what an invoice still owes, as the subscriber's record asks
 // for it (`SC-ADM-064`): at which invoices it is offered, the request the
 // operator's input makes, the amount a refusal says the invoice owes now, what
-// open credit the subscriber holds beside it, and each entry the record lists
-// beside the invoice (`SC-PRIC-125`).
+// open credit the subscriber holds beside it, and where the invoice's payment
+// stands with each entry the record lists beside it (`SC-PRIC-125`).
 //
 // The platform decides every refusal; the record offers the write-off only
 // where the server would accept it as far as the record can tell — something
@@ -22,7 +22,11 @@ import {
 
 import { toAdminError } from './admin-error.js';
 import { formatMessage } from './i18n/format.js';
-import type { InvoicePaymentWriters } from './invoice-standing.js';
+import {
+    invoicePaymentOf,
+    type InvoicePaymentMessages,
+    type InvoicePaymentWriters,
+} from './invoice-standing.js';
 
 /** Whether `invoice` still owes something that is pursued, so it can be written off. */
 export function isWriteOffable(invoice: Pick<AdminSubscriberInvoice, 'owed'>): boolean {
@@ -92,13 +96,30 @@ export interface InvoiceWriteOffEntryMessages {
     occasion: Record<InvoiceWriteOffOccasion, string>;
 }
 
-/** Each entry of `invoice`, the earliest first, worded. */
-export function writeOffEntriesOf(
-    invoice: Pick<AdminSubscriberInvoice, 'writeOffs'>,
-    messages: InvoiceWriteOffEntryMessages,
+/** Where an invoice's payment stands, and each entry listed beside it, the earliest first. */
+export interface InvoicePaymentCell {
+    payment: string;
+    entries: string[];
+}
+
+/**
+ * Where `invoice`'s payment stands and each entry of its write-offs, worded.
+ * An invoice written off by its one entry is said once, by that entry with its
+ * reason: the standing would name the same amount and day a second time.
+ */
+export function invoicePaymentCellOf(
+    invoice: Pick<AdminSubscriberInvoice, 'payment' | 'totalGross' | 'writeOffs'>,
+    messages: InvoicePaymentMessages & InvoiceWriteOffEntryMessages,
     write: InvoicePaymentWriters,
-): string[] {
-    return invoice.writeOffs.map((entry) => writeOffEntryOf(entry, messages, write));
+): InvoicePaymentCell {
+    const [only, ...more] = invoice.writeOffs;
+    if (invoice.payment?.kind === 'written-off' && only && more.length === 0) {
+        return { payment: writeOffEntryOf(only, messages, write), entries: [] };
+    }
+    return {
+        payment: invoicePaymentOf(invoice, messages, write),
+        entries: invoice.writeOffs.map((entry) => writeOffEntryOf(entry, messages, write)),
+    };
 }
 
 function writeOffEntryOf(

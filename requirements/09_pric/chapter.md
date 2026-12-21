@@ -2142,9 +2142,12 @@ _Tested by:_
     - a cancellation beside what is written off
         - ${what}: ${offered ? 'offered' : 'not offered'}
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
-    - the entries the record lists beside an invoice
-        - each, the earliest first: a write-off with its reason, a taking back with what caused it
-        - none beside an invoice nothing of which was ever written off
+    - the payment cell of an invoice in the record
+        - lists each entry, the earliest first: a write-off with its reason, a taking back with what
+          caused it
+        - lists none beside an invoice nothing of which was ever written off
+        - says an invoice written off by its one entry once, with the reason
+        - says an invoice written off by two entries as it stands, and each entry beside it
 - `packages/ui-vue/tests/component/an-operator-reads-the-invoice-register.test.ts`
     - the register of invoices
         - offers no cancelling of an invoice of which something stands written off
@@ -2152,6 +2155,7 @@ _Tested by:_
     - the invoices in the record of a former customer
         - list beside each what was written off and why, and offer a write-off only where something
           is owed
+        - list each entry beside an invoice written off by more than one
         - offer no cancellation of an invoice of which something stands written off
         - offer no write-off while a tenant of the subscriber lives
         - offer no write-off where the platform does not serve it

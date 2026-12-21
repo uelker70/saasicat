@@ -26,8 +26,8 @@ import {
     movedOwedOf,
     openCreditOf,
     subscribersResource,
+    invoicePaymentCellOf,
     useInvoiceWriteOff,
-    writeOffEntriesOf,
     writeOffRequestOf,
 } from '../dist/index.js';
 
@@ -151,30 +151,111 @@ describe('the credit the subscriber still holds open beside the invoice', () => 
 });
 
 const WRITE = { day: (day) => `[${day}]`, money: (amount) => `€${amount}` };
-const ENTRY_TEXTS = {
+const CELL_TEXTS = {
+    paymentOpen: 'Open',
+    paymentOverdue: 'Overdue',
+    paymentOpenPart: 'Open: {owed} of {total}',
+    paymentOverduePart: 'Overdue: {owed} of {total}',
+    paymentReversed: 'Reversed on {day}',
+    paymentPaid: 'Paid on {day}',
+    paymentWrittenOff: '{amount} written off on {day}',
+    paymentToBeRefunded: 'To be refunded',
+    paymentToBeRefundedPart: 'To be refunded: {open} of {total}',
+    paymentRefunded: 'Refunded on {day}',
     entryWrittenOff: '{amount} written off on {day}: {reason}',
     entryTakenBack: '{amount} taken back on {day}, {occasion}',
     occasion: { JOINED: 'by a return', PAID: 'by a payment' },
 };
 
+const entryOf = (entry) => ({ reason: null, occasion: null, ...entry });
+
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
-describe('the entries the record lists beside an invoice', () => {
-    test('each, the earliest first: a write-off with its reason, a taking back with what caused it', () => {
+describe('the payment cell of an invoice in the record', () => {
+    test('lists each entry, the earliest first: a write-off with its reason, a taking back with what caused it', () => {
         const writeOffs = [
             { id: 'wo-1', kind: 'WRITE_OFF', amount: 39, day: '2026-12-10', reason: REASON },
             { id: 'wo-2', kind: 'TAKEN_BACK', amount: 20, day: '2026-12-28', occasion: 'PAID' },
             { id: 'wo-3', kind: 'TAKEN_BACK', amount: 19, day: '2028-03-05', occasion: 'JOINED' },
-        ].map((entry) => ({ reason: null, occasion: null, ...entry }));
+        ].map(entryOf);
+        const invoice = {
+            totalGross: 59,
+            payment: { kind: 'open', owed: 39, overdue: false },
+            writeOffs,
+        };
 
-        assert.deepEqual(writeOffEntriesOf({ writeOffs }, ENTRY_TEXTS, WRITE), [
-            `€39 written off on [2026-12-10]: ${REASON}`,
-            '€20 taken back on [2026-12-28], by a payment',
-            '€19 taken back on [2028-03-05], by a return',
-        ]);
+        assert.deepEqual(invoicePaymentCellOf(invoice, CELL_TEXTS, WRITE), {
+            payment: 'Open: €39 of €59',
+            entries: [
+                `€39 written off on [2026-12-10]: ${REASON}`,
+                '€20 taken back on [2026-12-28], by a payment',
+                '€19 taken back on [2028-03-05], by a return',
+            ],
+        });
     });
 
-    test('none beside an invoice nothing of which was ever written off', () => {
-        assert.deepEqual(writeOffEntriesOf({ writeOffs: [] }, ENTRY_TEXTS, WRITE), []);
+    test('lists none beside an invoice nothing of which was ever written off', () => {
+        const invoice = {
+            totalGross: 59,
+            payment: { kind: 'paid', on: '2026-12-01' },
+            writeOffs: [],
+        };
+
+        assert.deepEqual(invoicePaymentCellOf(invoice, CELL_TEXTS, WRITE), {
+            payment: 'Paid on [2026-12-01]',
+            entries: [],
+        });
+    });
+
+    test('says an invoice written off by its one entry once, with the reason', () => {
+        const invoice = {
+            totalGross: 59,
+            payment: { kind: 'written-off', on: '2026-12-10', amount: 59 },
+            writeOffs: [
+                entryOf({
+                    id: 'wo-1',
+                    kind: 'WRITE_OFF',
+                    amount: 59,
+                    day: '2026-12-10',
+                    reason: REASON,
+                }),
+            ],
+        };
+
+        assert.deepEqual(invoicePaymentCellOf(invoice, CELL_TEXTS, WRITE), {
+            payment: `€59 written off on [2026-12-10]: ${REASON}`,
+            entries: [],
+        });
+    });
+
+    test('says an invoice written off by two entries as it stands, and each entry beside it', () => {
+        const invoice = {
+            totalGross: 59,
+            payment: { kind: 'written-off', on: '2026-12-22', amount: 59 },
+            writeOffs: [
+                entryOf({
+                    id: 'wo-1',
+                    kind: 'WRITE_OFF',
+                    amount: 39,
+                    day: '2026-12-10',
+                    reason: REASON,
+                }),
+                entryOf({
+                    id: 'wo-2',
+                    kind: 'WRITE_OFF',
+                    amount: 20,
+                    day: '2026-12-22',
+                    reason: 'Reversed.',
+                }),
+            ],
+        };
+
+        assert.deepEqual(invoicePaymentCellOf(invoice, CELL_TEXTS, WRITE), {
+            payment: '€59 written off on [2026-12-22]',
+            entries: [
+                `€39 written off on [2026-12-10]: ${REASON}`,
+                '€20 written off on [2026-12-22]: Reversed.',
+            ],
+        });
     });
 });
 

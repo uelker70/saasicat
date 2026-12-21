@@ -102,18 +102,14 @@ import type { AdminSubscriberPayments, AdminSubscriberDetails } from '@saasicat/
 
 import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage } from '../../client/i18n/format.js';
-import {
-    invoiceDownloadLabelOf,
-    invoicePaymentOf,
-    invoiceStandingOf,
-} from '../../client/invoice-standing.js';
+import { invoiceDownloadLabelOf, invoiceStandingOf } from '../../client/invoice-standing.js';
 import AdminStatusPill from '../../ui/data/AdminStatusPill.vue';
 import AdminTable from '../../ui/data/AdminTable.vue';
 import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
 import AdminSection from '../../ui/page/AdminSection.vue';
 import { TEST_OPERATION_TONE } from '../../vue/status.js';
 import type { FileDownload } from '../../vue/use-file-download.js';
-import { writeOffEntriesOf } from '../../client/invoice-write-off.js';
+import { invoicePaymentCellOf } from '../../client/invoice-write-off.js';
 import type { InvoiceCancellationFlow } from '../../vue/use-invoice-cancellation.js';
 import type { InvoiceWriteOffFlow } from '../../vue/use-invoice-write-off.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
@@ -172,8 +168,7 @@ const invoiceRows = computed(() =>
             total: formatCurrency(invoice.totalGross, locale.value, invoice.currency),
             owed: formatCurrency(invoice.owed, locale.value, invoice.currency),
             standing: invoiceStandingOf(invoice, msg.value.payments),
-            payment: invoicePaymentOf(invoice, msg.value.payments, write),
-            entries: writeOffEntriesOf(invoice, msg.value.payments, write),
+            ...invoicePaymentCellOf(invoice, msg.value.payments, write),
             cancellable: props.cancellation.canCancel(invoice),
             writeOffable: props.writeOff.canWriteOff(invoice),
             testOperation: invoice.testOperation,

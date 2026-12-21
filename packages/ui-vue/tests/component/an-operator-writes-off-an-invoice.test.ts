@@ -108,10 +108,12 @@ type Call = [string, ...unknown[]];
 async function mountPage({
     capabilities = WRITING_OFF,
     record = FORMER_CUSTOMER,
+    payments = PAYMENTS,
     writeOffWith,
 }: {
     capabilities?: Record<string, boolean>;
     record?: typeof RECORD | typeof FORMER_CUSTOMER;
+    payments?: { invoices: ReturnType<typeof invoice>[]; openCases: never[] };
     writeOffWith?: () => unknown;
 } = {}) {
     const calls: Call[] = [];
@@ -124,7 +126,7 @@ async function mountPage({
             record: async () => record,
             payments: async (...args: unknown[]) => {
                 calls.push(['payments', ...args]);
-                return PAYMENTS;
+                return payments;
             },
             credits: async () => ({
                 credits: [
@@ -192,22 +194,37 @@ describe('the invoices in the record of a former customer', () => {
 
         expect(invoiceRows(wrapper)).toEqual([
             ['R-2026-00412', '€39', 'Overdue: €39 of €59', true],
-            [
-                'R-2026-00411',
-                '€0',
-                `€59 written off on 2026-12-10 €59 written off on 2026-12-10: ${REASON}`,
-                false,
-            ],
-            [
-                'R-2026-00410',
-                '-€20',
-                `€59 written off on 2026-12-10 €59 written off on 2026-12-10: ${REASON}`,
-                false,
-            ],
+            ['R-2026-00411', '€0', `€59 written off on 2026-12-10: ${REASON}`, false],
+            ['R-2026-00410', '-€20', `€59 written off on 2026-12-10: ${REASON}`, false],
         ]);
-        expect(wrapper.find('ul[aria-label="Entries of invoice R-2026-00411"] li').text()).toBe(
-            `€59 written off on 2026-12-10: ${REASON}`,
-        );
+    });
+
+    test('list each entry beside an invoice written off by more than one', async () => {
+        const second = {
+            ...writtenOff('wo-4', 20, '2026-12-22'),
+            reason: 'The bank took the 20.00 back.',
+        };
+        const { wrapper } = await mountPage({
+            payments: {
+                invoices: [
+                    invoice('R-2026-00412', {
+                        writeOffs: [writtenOff('wo-1', 39, '2026-12-10'), second],
+                        payment: { kind: 'written-off', on: '2026-12-22', amount: 59 },
+                    }),
+                ],
+                openCases: [],
+            },
+        });
+
+        expect(invoiceRows(wrapper)[0]?.[2]).toContain('€59 written off on 2026-12-22');
+        expect(
+            wrapper
+                .findAll('ul[aria-label="Entries of invoice R-2026-00412"] li')
+                .map((entry) => entry.text()),
+        ).toEqual([
+            `€39 written off on 2026-12-10: ${REASON}`,
+            '€20 written off on 2026-12-22: The bank took the 20.00 back.',
+        ]);
     });
 
     test('offer no cancellation of an invoice of which something stands written off', async () => {
