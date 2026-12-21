@@ -73,7 +73,7 @@ import { useSuperAdminManifest } from '../vue/use-super-admin-context.js';
 import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js';
 
 // Platform standard page: what subscribers still owe and what they are still
-// owed, across every tenant, deleted ones included (`SC-ADM-044`) — the list a
+// owed, across every tenant, deleted ones included (`SC-ADM-066`) — the list a
 // dunning run and a payout run start from, without opening one record after
 // another.
 

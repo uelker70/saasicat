@@ -23687,7 +23687,7 @@ export stay possible on a suspended tenant; that access requires the second fact
 Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
 invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
 now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
-subscription (`SC-PRIV-028`) and nobody else can pay it. The second is leaving: the tenant's
+subscription (`SC-PRIV-032`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
 add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
 `SC-BUN-062`), because a tenant is never told it may not leave and refusing would bill it for a
@@ -23698,7 +23698,7 @@ has not begun, the tenant's administrator can enter a payment method and take ou
 through: reinstating an add-on, booking one or changing the plan stays refused. A suspended tenant
 has none of the three, and lifting a suspension is the operator's (`SC-ADM-005`). Once the tenant is
 deleted nobody is left to act in it, so an invoice still open is settled through a payment page of
-the gateway that the operator sends to the contact address `SC-PRIV-028` keeps, where the subscriber
+the gateway that the operator sends to the contact address `SC-PRIV-032` keeps, where the subscriber
 can pay it with a new payment method and needs no tenant.
 
 _Source:_ #276 · #339 (decided 2026-11-17) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`

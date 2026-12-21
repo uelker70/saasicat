@@ -639,10 +639,11 @@ paths:
             description: >-
                 Served where the subscribers' credits and the cases to reconcile are; the manifest
                 announces the page as `payments.read`. Every invoice of the installation whose gross
-                less the signed sum of its settlements is above zero, a cancelled invoice and a
-                cancellation invoice not among them, whichever tenant it was for — by due date, then
-                number —, each with how many days it is overdue in the installation's time zone, how
-                it is paid and its latest collection attempt (`SC-ADM-044`).
+                less the signed sum of its settlements and less what stands written off of it is
+                above zero, a cancelled invoice and a cancellation invoice not among them, whichever
+                tenant it was for — by due date, then number —, each with how many days it is overdue
+                in the installation's time zone, how it is paid and its latest collection attempt
+                (`SC-ADM-066`).
             parameters:
                 - name: overdue
                   in: query
@@ -671,7 +672,7 @@ paths:
                 Served and announced as `/open-items` is. Every credit whose amount less the signed
                 sum of what was paid out of it is above zero, each with its subscriber as its record
                 names it now; a payout is recorded at
-                `/subscribers/{id}/credits/{creditId}/payouts`, as from the record (`SC-ADM-044`).
+                `/subscribers/{id}/credits/{creditId}/payouts`, as from the record (`SC-ADM-066`).
             parameters:
                 - name: after
                   in: query
@@ -693,7 +694,7 @@ paths:
             summary: What the open invoices and credits add up to per currency
             description: >-
                 Served and announced as `/open-items` is: per currency what the open invoices owe and
-                of it what was due before today, and what the open credits hold (`SC-ADM-044`).
+                of it what was due before today, and what the open credits hold (`SC-ADM-066`).
             responses:
                 '200':
                     description: The totals of the open items

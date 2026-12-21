@@ -1,4 +1,4 @@
-// The open items of the installation (`SC-ADM-044`): a page of the invoices
+// The open items of the installation (`SC-ADM-066`): a page of the invoices
 // that still owe something, a page of the credits the operator still owes, and
 // what both add up to. A credit is paid out through the subscribers descriptor,
 // as from the subscriber's record. Served where the manifest announces
