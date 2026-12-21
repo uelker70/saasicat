@@ -34,11 +34,13 @@ to the subscriber it had, the join's preview names each such invoice with its
 amount, its day, what is owed beside it and the reason an earlier join kept it
 written off, and the join takes each back unless the operator keeps it written
 off with a reason of one line, which the join's record and the audit log keep
-(`SC-ADM-065`). An invoice the join takes back is collected with the payment
-method the customer brought, by card in the next run and by direct debit after
-its announcement, even where that payment method was entered before what last
-opened the invoice was decided, and the tenant is read-only until it is paid;
-one kept written off asks nothing of the tenant.
+(`SC-ADM-065`). `<app> subscribers join` names them alike and keeps one with
+`--keep-written-off <number>="<reason>"`, repeated for several; without it every
+one is taken back, and the preview says so. An invoice the join takes back is
+collected with the payment method the customer brought, by card in the next run
+and by direct debit after its announcement, even where that payment method was
+entered before what last opened the invoice was decided, and the tenant is
+read-only until it is paid; one kept written off asks nothing of the tenant.
 
 For integrators:
 
@@ -99,9 +101,12 @@ For integrators:
   join records `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` with the occasion
   `JOINED`, the day and the join for each invoice it takes back;
   `subscriberJoinAuditsOf` from `@saasicat/nest` builds those entries for a
-  join made outside the shipped routes and command. `SaaSiCatModule` exports
-  `SubscriberJoinService` where `subscriberJoins` is on, so a command line that
-  imports it can register `subscribers join`; it could not before.
+  join made outside the shipped routes and command. `<app> subscribers join`
+  takes `--keep-written-off <number>="<reason>"`, repeated for several: a
+  script that joins with `--apply` takes every invoice written off back unless
+  it names the ones to keep. `SaaSiCatModule` exports `SubscriberJoinService`
+  where `subscriberJoins` is on, so a command line that imports it can register
+  `subscribers join`; it could not before.
 - Breaking for code of your own: `AdminSubscriberInvoice.writeOffs`,
   `AdminInvoiceRegisterRow.writeOffs` — which the register's page now answers
   too, so it offers no cancellation of an invoice written off — and

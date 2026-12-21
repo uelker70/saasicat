@@ -26271,6 +26271,25 @@ _Tested by:_
     - a join takes turns with what else writes what stands written off, against PostgreSQL
         - a late payment after a join that kept the invoice written off settles it, taken back by
           the payment
+- `packages/cli/tests/a-join-on-the-command-line-keeps-what-is-written-off.test.js`
+    - the preview names what is written off
+        - without --keep-written-off: each invoice taken back, an earlier keeping with its day in
+          the zone, and that nothing is kept
+        - with --keep-written-off: that one stays written off with its reason, the other is taken
+          back
+        - says nothing of it where nothing is written off on either side
+        - names what the subscriber joined brings where the earlier one has nothing written off
+    - the join keeps what --keep-written-off names
+        - repeated, it keeps each invoice it names and takes the rest back, and says so after
+        - without it, the join is asked to keep nothing, and reads no preview first
+        - the command takes the option once per invoice
+    - --keep-written-off is refused
+        - ${why}, before anything is asked
+        - naming an invoice twice, as the platform refuses it
+        - with ${why}, as the platform refuses it
+        - a reason of the longest length is kept
+        - naming an invoice the earlier subscriber has nothing written off of, before the second
+          factor
 - `packages/core/tests/a-join-reads-what-stands-written-off.test.js`
     - row 44: what an earlier join kept written off
         - carries the reason and the moment of the join that kept it
@@ -26338,6 +26357,9 @@ _Tested by:_
         - is not cancelled
         - reaches the tenant as one with nothing to pay, and no answer to it names the amount, the
           day or why
+- `examples/notesapp/tests/the-notes-app-cli-marks-its-installation.test.mjs`
+    - the notes app's command line
+        - joins subscribers keeping an invoice written off, as often as the option is given
 
 <!-- END proof -->
 
@@ -38116,6 +38138,7 @@ _Tested by:_
     - the notes app's command line
         - offers the installation, the deletion of a tenant, the join of subscribers and the doctor
           — and no other command
+        - joins subscribers keeping an invoice written off, as often as the option is given
         - says it is an operator command line, which the application does not
         - runs the platform's checks in the doctor, the installation's mark among them
     - the notes app's operators

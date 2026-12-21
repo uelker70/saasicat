@@ -120,6 +120,10 @@ describe('the preview is the command, and the join the second one', () => {
                 'Corrected as the same legal entity: vatId — → DE123456789',
                 'VAT id: the check made for the subscriber joined counts for the number taken over.',
                 'The payment method in use at 10045 goes out of use; the one of 10234 is used from now on.',
+                'Written off at 10045:',
+                '  R-2026-00412: 59.00 EUR written off on 2026-12-10',
+                '    taken back: owed again, collected with the payment method in use, and holds the tenant back until it is paid',
+                'Without --keep-written-off every invoice written off is taken back; keep one with --keep-written-off <number>="<reason>".',
                 'Joining declares that both are one legal entity, and is not undone.',
                 'Run again with --apply to join them.',
             ].join('\n'),
@@ -145,7 +149,7 @@ describe('the preview is the command, and the join the second one', () => {
             'join',
             'subscriber-new',
             'subscriber-old',
-            { kind: 'same-entity', reason: OPTIONS.reason },
+            { kind: 'same-entity', reason: OPTIONS.reason, keepWrittenOff: [] },
             'cli:ops@example.com:deploy-host',
         ]);
         assert.deepEqual(
@@ -191,6 +195,9 @@ describe('the preview is the command, and the join the second one', () => {
                 'Corrected as the same legal entity: vatId — → DE123456789',
                 'VAT id: the check made for the subscriber joined counts for the number taken over.',
                 'The payment method in use at 10045 goes out of use; the one of 10234 is used from now on.',
+                'Written off at 10045:',
+                '  R-2026-00412: 59.00 EUR written off on 2026-12-10',
+                '    taken back: owed again, collected with the payment method in use, and holds the tenant back until it is paid',
                 'The record of 10234 names 10045 from now on, and takes no change.',
             ].join('\n'),
         );

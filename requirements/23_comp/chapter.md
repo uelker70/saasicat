@@ -1695,6 +1695,7 @@ _Tested by:_
     - the notes app's command line
         - offers the installation, the deletion of a tenant, the join of subscribers and the doctor
           — and no other command
+        - joins subscribers keeping an invoice written off, as often as the option is given
         - says it is an operator command line, which the application does not
         - runs the platform's checks in the doctor, the installation's mark among them
     - the notes app's operators

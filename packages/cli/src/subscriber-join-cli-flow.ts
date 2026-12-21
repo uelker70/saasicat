@@ -15,10 +15,20 @@
 // is a transfer, not a join —, asks for the second factor (`SC-ADM-019`) and,
 // against production, a confirmation; the audit log records the operator and
 // the reason (`SC-ADM-020`). A join is not undone.
+//
+// The join takes back every invoice of the earlier subscriber with something
+// written off, owed again, except those `--keep-written-off` keeps written off
+// with a reason (`subscriber-join-written-off.ts`, `SC-ADM-065`).
 
-import { Inject, Injectable } from '@nestjs/common';
-import { LEGAL_IDENTITY_FIELDS, SUBSCRIBER_OWNED_TABLES } from '@saasicat/core';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+    LEGAL_IDENTITY_FIELDS,
+    SUBSCRIBER_OWNED_TABLES,
+    installationZoneOf,
+    type PlanCatalogSettings,
+} from '@saasicat/core';
 import type {
+    SubscriberJoinKeep,
     SubscriberJoinPlan,
     SubscriberJoinRecord,
     SubscriberJoinSide,
@@ -26,6 +36,7 @@ import type {
     SubscriberRecord,
 } from '@saasicat/core';
 import {
+    PLAN_CATALOG_SETTINGS_TOKEN,
     SubscriberJoinService,
     subscriberJoinAuditsOf,
     type SubscriberJoinDecision,
@@ -33,6 +44,13 @@ import {
 
 import { CliContextService, CliError } from './cli-context.service.js';
 import { refusalsAsCliErrors } from './cli-refusals.js';
+import {
+    decisionKeeping,
+    keepWrittenOffOf,
+    keptByNumberOf,
+    writtenOffLinesOf,
+    type KeptByNumber,
+} from './subscriber-join-written-off.js';
 
 /** Exit code per `cli-conventions.md` §6. */
 const EXIT_USER_ERROR = 1;
@@ -68,6 +86,11 @@ export interface SubscriberJoinOptions {
     reason?: string;
     /** Join them; without it nothing is written. */
     apply?: boolean;
+    /**
+     * Each `<number>=<reason>` of an invoice of the earlier subscriber that
+     * stays written off; every other one is taken back.
+     */
+    keepWrittenOff?: string[];
 }
 
 /** A join made from the command line: what was recorded, what it decided, and both subscribers it names. */
@@ -84,19 +107,26 @@ export class SubscriberJoinCliFlow {
     constructor(
         @Inject(CliContextService) private readonly ctx: CliContextService,
         @Inject(SubscriberJoinService) private readonly joins: SubscriberJoinService,
+        // The installation's zone, for the day an earlier join kept an invoice
+        // written off; without it, the platform's default zone, as the join
+        // counts it then.
+        @Optional()
+        @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
+        private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
     ) {}
 
     /**
-     * What joining the two would do. Writes nothing; asks for the operator's
-     * identity, because it reads two subscribers' records, and for neither the
-     * second factor nor a confirmation.
+     * What joining the two would do, keeping what `--keep-written-off` names.
+     * Writes nothing; asks for the operator's identity, because it reads two
+     * subscribers' records, and for neither the second factor nor a
+     * confirmation.
      */
     async preview(options: SubscriberJoinOptions): Promise<SubscriberJoinDecision> {
+        const kept = keptByNumberOf(options.keepWrittenOff ?? []);
         await this.ctx.ensureSuperAdmin(this.ctx.resolveIdentity(options.as));
         const { from, into } = await this.subscribersOf(options);
-        return refusalsAsCliErrors('SUBSCRIBER_JOIN_REFUSED', () =>
-            this.joins.preview(from.id, into.id),
-        );
+        const decision = await this.previewOf(from, into);
+        return decisionKeeping(decision, keepWrittenOffOf(kept, decision.state.writtenOff));
     }
 
     /**
@@ -107,13 +137,20 @@ export class SubscriberJoinCliFlow {
      */
     async apply(options: SubscriberJoinOptions): Promise<JoinedSubscribers> {
         const reason = required(options.reason, '--reason "<why>"');
+        const kept = keptByNumberOf(options.keepWrittenOff ?? []);
         const identity = this.ctx.resolveIdentity(options.as);
         const user = await this.ctx.ensureSuperAdmin(identity);
         const { from, into } = await this.subscribersOf(options);
+        const keepWrittenOff = await this.keptAt(from, into, kept);
         await this.ctx.requireMfa(user.id);
         await this.ctx.ensureProductionConfirmation({ yes: options.yes });
         const outcome = await refusalsAsCliErrors('SUBSCRIBER_JOIN_REFUSED', () =>
-            this.joins.join(from.id, into.id, { kind: 'same-entity', reason }, identity.actor),
+            this.joins.join(
+                from.id,
+                into.id,
+                { kind: 'same-entity', reason, keepWrittenOff },
+                identity.actor,
+            ),
         );
         for (const entry of subscriberJoinAuditsOf(outcome)) {
             await this.ctx.log({ identity, userId: user.id, ...entry });
@@ -128,6 +165,7 @@ export class SubscriberJoinCliFlow {
             `${described(from)} would be joined into ${described(into)} — nothing is written yet.`,
             `Moves: ${movedOf(decision.plan)}`,
             ...decidedOf(decision),
+            ...writtenOffLinesOf(decision, this.timeZone, true),
             'Joining declares that both are one legal entity, and is not undone.',
             'Run again with --apply to join them.',
         ].join('\n');
@@ -143,9 +181,37 @@ export class SubscriberJoinCliFlow {
             `Joined ${joined.from.customerNumber} into ${joined.into.customerNumber} ` +
                 `(${joined.into.legalName}): ${movedOf({ moving: joined.join.moved })}.`,
             ...decidedOf(joined.decision),
+            ...writtenOffLinesOf(joined.decision, this.timeZone, false),
             `The record of ${joined.from.customerNumber} names ${joined.into.customerNumber} ` +
                 'from now on, and takes no change.',
         ].join('\n');
+    }
+
+    private previewOf(
+        from: SubscriberRecord,
+        into: SubscriberRecord,
+    ): Promise<SubscriberJoinDecision> {
+        return refusalsAsCliErrors('SUBSCRIBER_JOIN_REFUSED', () =>
+            this.joins.preview(from.id, into.id),
+        );
+    }
+
+    /**
+     * What the join is asked to keep written off, by the invoices' ids: read off
+     * a preview where anything is kept, so a number the earlier subscriber has
+     * nothing written off of is refused before the second factor is asked.
+     */
+    private async keptAt(
+        from: SubscriberRecord,
+        into: SubscriberRecord,
+        kept: readonly KeptByNumber[],
+    ): Promise<SubscriberJoinKeep[]> {
+        if (kept.length === 0) return [];
+        return keepWrittenOffOf(kept, (await this.previewOf(from, into)).state.writtenOff);
+    }
+
+    private get timeZone(): string {
+        return installationZoneOf(this.settings);
     }
 
     /** Both subscribers, by the customer numbers the options name. */

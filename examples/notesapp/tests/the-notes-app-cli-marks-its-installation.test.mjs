@@ -87,6 +87,25 @@ describe("the notes app's command line", () => {
         }
     });
 
+    // @requirement SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
+    test('joins subscribers keeping an invoice written off, as often as the option is given', async () => {
+        const { moduleRef, program } = await compileTheCli();
+        try {
+            const join = program.commands
+                .find((command) => command.name() === 'subscribers')
+                ?.commands.find((sub) => sub.name() === 'join');
+            const keep = join?.options.find((option) => option.long === '--keep-written-off');
+
+            assert.ok(keep, 'subscribers join takes no --keep-written-off');
+            assert.deepEqual(
+                keep.parseArg('R-2026-00413=Settled', ['R-2026-00412=Discharge granted']),
+                ['R-2026-00412=Discharge granted', 'R-2026-00413=Settled'],
+            );
+        } finally {
+            await moduleRef.close();
+        }
+    });
+
     // @requirement SC-AUD-025 — An operator's command line starts where the application refuses on its documents
     test('says it is an operator command line, which the application does not', async () => {
         const { Test } = await import('@nestjs/testing');

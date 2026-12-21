@@ -59,6 +59,14 @@ export class SubscribersJoinCommand extends OperatorCommand<JoinFlags> {
         return value;
     }
     @Option({
+        flags: '--keep-written-off <number=reason>',
+        description:
+            'an invoice of the earlier subscriber that stays written off, by its number, and why: R-2026-00412="Discharge granted"; repeat for several — every other one is taken back',
+    })
+    parseKeepWrittenOff(value: string, previous: string[] = []): string[] {
+        return [...previous, value];
+    }
+    @Option({
         flags: '--apply',
         description:
             'join them, declaring both one legal entity, with the second factor; without it nothing is written',

@@ -125,7 +125,8 @@ commercial record goes on only through `tenants resume-deletion`, which no page 
 across tenants inside the `RlsBypassPort` the admin module provides, as the invoice commands do.
 
 The subscribers command takes `SubscriberJoinService`, which `SaaSiCatModule` exports where
-`subscriberJoins` is on and the persistence keeps joins.
+`subscriberJoins` is on and the persistence keeps joins; it reads the installation's zone, for the
+day an earlier join kept an invoice written off, from the plan catalogue's settings.
 
 The admin module binds the same `secretSealer` as the application, under the same key:
 `admin mfa-setup` seals a SuperAdmin's secret here, and the application opens it when the code is
@@ -151,6 +152,8 @@ myapp invoices export --from 2026-01 --until 2026-12 \
     --as-of 2027-01-15T10:00 --locale de --out ./handover    # the year for a tax advisor
 myapp subscribers join --from 10234 --into 10045 \
     --reason "Returning customer, confirmed by phone"        # what a join would move
+myapp subscribers join … \
+    --keep-written-off R-2026-00412="Discharge granted"      # one that stays written off
 myapp installation status                                    # whose database this is
 myapp installation mark prod                                 # once per environment
 myapp installation mark int --operation test                 # before its first document
@@ -195,9 +198,17 @@ wrote and fails. Exit code 1 is every other refusal. See
 tenant — into the subscriber it had, `--into`, both named by their customer number. It shows what
 moves and what the earlier record takes, and joins them only with `--apply`, which declares both
 one legal entity, asks for the second factor and, against production, `--yes`; the audit log
-records the operator and the reason. A join is not undone. Exit code 6 is a pair a join cannot be
-made on — the earlier subscriber still has a live tenant, either was joined already, a deletion of
-either's tenant is under way —, 1 every other refusal. See
+records the operator and the reason. A join is not undone. The preview names each invoice of the
+earlier subscriber with something written off — its amount in its currency, the day, what it owes
+beside it, and the reason and the day in the installation's zone an earlier join kept it so — and
+says that the join takes it back, owed again, unless `--keep-written-off <number>="<reason>"` keeps
+it written off; repeat it for several. Without the option every one is taken back, and the preview
+says so. An invoice the subscriber joined brings kept written off is named, and moves as it is. A
+value that is not `<number>=<reason>`, an invoice named twice or of which nothing stands written
+off, and a reason that is not one line are refused with exit code 1, before the second factor is
+asked, with the code and the sentence the join itself refuses them with. Exit code 6 is a pair a
+join cannot be made on — the earlier subscriber still has a live tenant, either was joined already,
+a deletion of either's tenant is under way —, 1 every other refusal. See
 [Joining a returning customer's subscriber](wire-the-backend.md#joining-a-returning-customers-subscriber).
 
 `tenants delete-now` deletes a tenant whose subscription ended with the operator's own hand: before

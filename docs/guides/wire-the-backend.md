@@ -1388,8 +1388,9 @@ nothing stands written off. The deletion of a
 tenant closes its subscriber's link, as above — an earlier subscriber whose link is still open
 cannot be joined into. From the command line,
 `<app> subscribers join --from <customer number> --into <customer number> --reason "…"` does the
-same ([Extend your CLI](extend-your-cli.md)); it runs where your persistence keeps joins, also
-without `adminResources`.
+same, `--keep-written-off <number>="<reason>"` keeping an invoice written off, repeated for several
+([Extend your CLI](extend-your-cli.md)); it runs where your persistence keeps joins, also without
+`adminResources`.
 
 The join moves the rows of the canonical tables, inside `RlsBypassPort`; a row-level policy that
 hides a row from the platform there makes the join refuse rather than move fewer. A table of your
