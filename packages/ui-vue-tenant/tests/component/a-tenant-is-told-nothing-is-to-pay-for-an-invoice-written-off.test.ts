@@ -32,8 +32,8 @@ const WRITTEN_OFF: TenantInvoice = {
 
 describe('an invoice written off, in the tenant’s list', () => {
     for (const [locale, sentence, writtenOff] of [
-        ['de', 'Für diese Rechnung ist nichts zu zahlen.', 'ausgebucht'],
-        ['en', 'There is nothing to pay for this invoice.', 'written off'],
+        ['de', 'Für diese Rechnung ist nichts zu zahlen', 'ausgebucht'],
+        ['en', 'There is nothing to pay for this invoice', 'written off'],
     ] as const) {
         test(`says in ${locale} that nothing is to pay, and nothing more`, () => {
             const [row] = invoiceRowsOf(
