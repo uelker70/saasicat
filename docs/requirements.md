@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 830 entries: 🟢 702 stand today, 🟡 18 decided but not yet delivered, ⚪ 0 drafts,
+Of 830 entries: 🟢 703 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
 🔵 102 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -151,7 +151,6 @@ Of 830 entries: 🟢 702 stand today, 🟡 18 decided but not yet delivered, ⚪
 [SC-PRIC-043](#sc-pric-043--a-change-to-a-subscribers-tax-origin-applies-from-its-next-invoice),
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
-[SC-ADM-065](#sc-adm-065--a-join-names-what-was-written-off-and-the-operator-may-keep-an-invoice-written-off),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
@@ -16001,6 +16000,8 @@ _Tested by:_
         - of another subscriber's credit is refused as one that does not exist
         - of a credit a join moved while the payout waited for it is refused for the subscriber
           joined, and nothing is written
+        - from the record of a subscriber joined before it was read is refused as every change of
+          one is, and nothing is written
         - on a day still to come in the installation’s zone is refused, and today is not
 - `packages/payment-stripe/tests/a-payment-and-a-refund-are-reported.test.js`
     - a refund made in the Dashboard
@@ -26202,6 +26203,11 @@ _Tested by:_
     - a payout the operator records
         - of a credit a join moved while the payout waited for it is refused for the subscriber
           joined, and nothing is written
+        - from the record of a subscriber joined before it was read is refused as every change of
+          one is, and nothing is written
+    - the route
+        - where joins are kept, refuses a payout from the record of a subscriber joined as the
+          composed platform does
 - `tests/every-table-that-names-a-subscriber-is-guarded-against-a-join.test.js`
     - the fragments are read: some models name a subscriber
     - every model that names a subscriber is in the list a join moves, under its table
@@ -26211,7 +26217,7 @@ _Tested by:_
 
 ### SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
 
-🟡 _(Decided, not yet delivered.)_ 💰 Before a returning customer is joined to the subscriber it had
+🟢 💰 Before a returning customer is joined to the subscriber it had
 (`SC-ADM-027`), the preview names each invoice of that subscriber with something written off: its
 number, the amount and the day, and that it is owed again after the join, collected with the payment
 method in use, and holds the tenant back until it is paid (`SC-PRIC-104`). The operator may keep any
@@ -26249,6 +26255,31 @@ _Tested by:_
         - by the first in the list that does not hold
         - only after what the operator declared and what the subscribers are
         - not where it keeps nothing, or each named once with its reason
+- `packages/nest/tests/a-join-names-and-keeps-what-is-written-off.test.js`
+    - the preview of a join names what stands written off
+        - each invoice of the earlier subscriber with its number, amount, day and what is owed
+          beside it
+        - nothing where nothing stands written off
+        - an invoice kept at an earlier join with the reason given then, for the operator to decide
+          again
+        - the invoice the subscriber joined brings kept written off, which moves with it as it is
+    - a join of a subscriber with something written off
+        - takes back every invoice the operator does not keep, an empty list as none
+        - keeps the one the operator keeps, with its reason trimmed, and takes back the others
+        - keeps every one the operator keeps, and takes back nothing then
+        - is refused where a write-off moved after the preview, with the preview as it stands, and
+          nothing is written
+    - a join that keeps an invoice written off is refused as invalid, and nothing is written
+        - where
+        - without a join reason that is text, as without one
+    - the audit log of a join with something written off
+        - records each invoice taken back with its number, amount and day, and the kept one in the
+          join with its reason, once committed
+        - names nothing kept and records no taking back where nothing stands written off
+        - records nothing where the transaction does not commit
+    - the body of a join declares the invoices kept written off
+        - each with its invoice and reason, which the join judges itself
+        - as a list of objects, and nothing else under it
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - a join is refused
         - as invalid where it keeps written off an invoice of which nothing is, and nothing moves

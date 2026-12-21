@@ -249,9 +249,25 @@ export interface AdminSubscriberJoinSide {
 }
 
 /**
+ * An invoice with something written off as a join's preview names it
+ * (`SC-ADM-065`): `SubscriberJoinWrittenOff` with its moment as ISO 8601.
+ */
+export interface AdminSubscriberJoinWrittenOff extends Omit<
+    SubscriberJoinWrittenOff,
+    'keptBefore'
+> {
+    /**
+     * Where an earlier join kept it written off: the reason given then, and
+     * when (ISO 8601). A dialog offers to keep it so again, preselected; the
+     * operator decides about it anew.
+     */
+    keptBefore: { reason: string; joinedAt: string } | null;
+}
+
+/**
  * What the operator is shown before joining: both subscribers side by side,
- * what moves, what is replaced and corrected, and the digest a join names to
- * be held to it (`SC-ADM-027`).
+ * what moves, what is replaced and corrected, what stands written off, and
+ * the digest a join names to be held to it (`SC-ADM-027`).
  */
 export interface AdminSubscriberJoinPreview {
     from: AdminSubscriberJoinSide;
@@ -263,6 +279,18 @@ export interface AdminSubscriberJoinPreview {
     paymentMethodsOutOfUse: number;
     /** The payment methods in use at the subscriber joined, which stay in use at the earlier one. */
     paymentMethodsTakenOver: number;
+    /**
+     * Each invoice of the earlier subscriber with something written off, by
+     * its number: taken back with the join and owed again, unless the
+     * operator keeps it written off with a reason (`SC-PRIC-125`).
+     */
+    writtenOff: AdminSubscriberJoinWrittenOff[];
+    /**
+     * Each invoice of the subscriber joined that an earlier join kept written
+     * off: it moves with the rest and stays written off, and nothing is asked
+     * about it.
+     */
+    writtenOffMoving: AdminSubscriberJoinWrittenOff[];
     digest: string;
 }
 

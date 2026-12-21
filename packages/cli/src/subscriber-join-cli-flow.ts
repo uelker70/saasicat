@@ -25,7 +25,11 @@ import type {
     SubscriberOwnedTable,
     SubscriberRecord,
 } from '@saasicat/core';
-import { SubscriberJoinService, type SubscriberJoinDecision } from '@saasicat/nest';
+import {
+    SubscriberJoinService,
+    subscriberJoinAuditsOf,
+    type SubscriberJoinDecision,
+} from '@saasicat/nest';
 
 import { CliContextService, CliError } from './cli-context.service.js';
 import { refusalsAsCliErrors } from './cli-refusals.js';
@@ -111,19 +115,9 @@ export class SubscriberJoinCliFlow {
         const outcome = await refusalsAsCliErrors('SUBSCRIBER_JOIN_REFUSED', () =>
             this.joins.join(from.id, into.id, { kind: 'same-entity', reason }, identity.actor),
         );
-        await this.ctx.log({
-            identity,
-            userId: user.id,
-            entity: 'Subscriber',
-            entityId: outcome.join.intoSubscriberId,
-            action: 'SUBSCRIBER_JOINED',
-            changes: {
-                fromSubscriberId: outcome.join.fromSubscriberId,
-                intoSubscriberId: outcome.join.intoSubscriberId,
-                reason: outcome.join.reason,
-                moved: outcome.join.moved,
-            },
-        });
+        for (const entry of subscriberJoinAuditsOf(outcome)) {
+            await this.ctx.log({ identity, userId: user.id, ...entry });
+        }
         return { join: outcome.join, decision: outcome, from, into };
     }
 

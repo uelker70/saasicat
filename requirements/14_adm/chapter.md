@@ -3912,6 +3912,11 @@ _Tested by:_
     - a payout the operator records
         - of a credit a join moved while the payout waited for it is refused for the subscriber
           joined, and nothing is written
+        - from the record of a subscriber joined before it was read is refused as every change of
+          one is, and nothing is written
+    - the route
+        - where joins are kept, refuses a payout from the record of a subscriber joined as the
+          composed platform does
 - `tests/every-table-that-names-a-subscriber-is-guarded-against-a-join.test.js`
     - the fragments are read: some models name a subscriber
     - every model that names a subscriber is in the list a join moves, under its table
@@ -3921,7 +3926,7 @@ _Tested by:_
 
 ### SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
 
-🟡 _(Decided, not yet delivered.)_ 💰 Before a returning customer is joined to the subscriber it had
+🟢 💰 Before a returning customer is joined to the subscriber it had
 (`SC-ADM-027`), the preview names each invoice of that subscriber with something written off: its
 number, the amount and the day, and that it is owed again after the join, collected with the payment
 method in use, and holds the tenant back until it is paid (`SC-PRIC-104`). The operator may keep any
@@ -3959,6 +3964,31 @@ _Tested by:_
         - by the first in the list that does not hold
         - only after what the operator declared and what the subscribers are
         - not where it keeps nothing, or each named once with its reason
+- `packages/nest/tests/a-join-names-and-keeps-what-is-written-off.test.js`
+    - the preview of a join names what stands written off
+        - each invoice of the earlier subscriber with its number, amount, day and what is owed
+          beside it
+        - nothing where nothing stands written off
+        - an invoice kept at an earlier join with the reason given then, for the operator to decide
+          again
+        - the invoice the subscriber joined brings kept written off, which moves with it as it is
+    - a join of a subscriber with something written off
+        - takes back every invoice the operator does not keep, an empty list as none
+        - keeps the one the operator keeps, with its reason trimmed, and takes back the others
+        - keeps every one the operator keeps, and takes back nothing then
+        - is refused where a write-off moved after the preview, with the preview as it stands, and
+          nothing is written
+    - a join that keeps an invoice written off is refused as invalid, and nothing is written
+        - where
+        - without a join reason that is text, as without one
+    - the audit log of a join with something written off
+        - records each invoice taken back with its number, amount and day, and the kept one in the
+          join with its reason, once committed
+        - names nothing kept and records no taking back where nothing stands written off
+        - records nothing where the transaction does not commit
+    - the body of a join declares the invoices kept written off
+        - each with its invoice and reason, which the join judges itself
+        - as a list of objects, and nothing else under it
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - a join is refused
         - as invalid where it keeps written off an invoice of which nothing is, and nothing moves

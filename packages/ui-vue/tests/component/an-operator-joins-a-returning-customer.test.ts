@@ -60,6 +60,8 @@ const PREVIEW: AdminSubscriberJoinPreview = {
     vatIdCheck: 'adopted',
     paymentMethodsOutOfUse: 1,
     paymentMethodsTakenOver: 1,
+    writtenOff: [],
+    writtenOffMoving: [],
     digest: 'a'.repeat(64),
 };
 

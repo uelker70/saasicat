@@ -5,11 +5,13 @@ import {
     type AdminSubscriberJoinNote,
     type AdminSubscriberJoinPreview,
     type AdminSubscriberJoinSide,
+    type AdminSubscriberJoinWrittenOff,
     type AdminSubscriberJoins,
     type AdminSubscriberList,
     type AdminSubscriberRecord,
     type SubscriberJoinRecord,
     type SubscriberJoinSide,
+    type SubscriberJoinWrittenOff,
     type SubscriberRepository,
 } from '@saasicat/core';
 
@@ -104,6 +106,8 @@ export class SubscriberRecordService {
             vatIdCheck: plan.vatIdCheck,
             paymentMethodsOutOfUse: plan.paymentMethodsOutOfUse,
             paymentMethodsTakenOver: decision.state.from.paymentMethodsInUse,
+            writtenOff: decision.state.writtenOff.map(joinWrittenOffOf),
+            writtenOffMoving: decision.state.writtenOffMoving.map(joinWrittenOffOf),
             digest: decision.digest,
         };
     }
@@ -183,5 +187,19 @@ function noteOf(
         joinedAt: join.joinedAt.toISOString(),
         joinedBy: join.joinedBy,
         reason: join.reason,
+    };
+}
+
+/** An invoice with something written off as a join's preview names it, its moment as ISO 8601. */
+function joinWrittenOffOf({
+    keptBefore,
+    ...invoice
+}: SubscriberJoinWrittenOff): AdminSubscriberJoinWrittenOff {
+    return {
+        ...invoice,
+        keptBefore: keptBefore && {
+            reason: keptBefore.reason,
+            joinedAt: keptBefore.joinedAt.toISOString(),
+        },
     };
 }

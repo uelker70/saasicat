@@ -7,6 +7,7 @@
 '@saasicat/spec': minor
 '@saasicat/ui-vue': minor
 '@saasicat/ui-vue-tenant': minor
+'@saasicat/cli': minor
 ---
 
 An invoice nobody will pay is written off
@@ -28,7 +29,12 @@ written off: nothing is pursued below nothing. The tenant's list reads it as one
 for which there is nothing to pay, naming no amount, day or reason: the claim
 stands in law, and no waiver is explained. The record lists each entry beside
 its invoice, and the dialog names the amount, what holds afterwards and any
-credit the subscriber still holds open.
+credit the subscriber still holds open. When the customer returns and is joined
+to the subscriber it had, the join's preview names each such invoice with its
+amount, its day, what is owed beside it and the reason an earlier join kept it
+written off, and the join takes each back unless the operator keeps it written
+off with a reason of one line, which the join's record and the audit log keep
+(`SC-ADM-065`).
 
 For integrators:
 
@@ -71,10 +77,25 @@ For integrators:
   `NewSubscriberPayout.subscriberId`, required, and answers
   `another-subscriber`, writing nothing, where the credit belongs to another
   once it is held.
-- A payout recorded from the record of a subscriber that a join moved the
-  credit away from while the payout waited for it is refused with
-  `409 SUBSCRIBER_JOINED` and writes nothing; it was recorded against the other
-  subscriber's credit, under the record it came from.
+- A payout recorded from the record of a subscriber joined into another — while
+  the payout waited for the credit, or before the record was read — is refused
+  with `409 SUBSCRIBER_JOINED` and writes nothing; it was recorded against the
+  other subscriber's credit in the first case, and refused as one of a credit
+  that does not exist in the second. `TenantBillingModule.forRoot` takes the
+  new optional `subscriberJoinRepository` for it, which `SaaSiCatModule`
+  passes where `subscriberJoins` is on.
+- `POST admin/subscribers/:id/join` takes `keepWrittenOff`, a list of
+  `{ invoiceId, reason }` the join judges itself, also without a
+  `ValidationPipe`. Breaking for code of your own:
+  `AdminSubscriberJoinPreview` — the preview, also the one
+  `SUBSCRIBER_JOIN_PREVIEW_CHANGED` carries — has `writtenOff` and
+  `writtenOffMoving`, both required (`AdminSubscriberJoinWrittenOff`), and
+  `SubscriberJoinOutcome` has `joinedOn`. The audit log's `SUBSCRIBER_JOINED`
+  names `keptWrittenOff`, each with the invoice's number and the reason, and a
+  join records `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` with the occasion
+  `JOINED`, the day and the join for each invoice it takes back;
+  `subscriberJoinAuditsOf` from `@saasicat/nest` builds those entries for a
+  join made outside the shipped routes and command.
 - Breaking for code of your own: `AdminSubscriberInvoice.writeOffs`,
   `AdminInvoiceRegisterRow.writeOffs` — which the register's page now answers
   too, so it offers no cancellation of an invoice written off — and

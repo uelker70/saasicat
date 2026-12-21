@@ -165,7 +165,8 @@ export function subscriberJoinRefusal(
         code: SubscriberJoinRefusal['code'],
         params: SubscriberJoinRefusal['params'] = {},
     ): SubscriberJoinRefusal => ({ code, params });
-    if (request && request.reason.trim() === '') {
+    // A request arrives as any JSON value: a reason that is no text is none.
+    if (request && writtenReasonOf(request.reason) === '') {
         return refused(SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_REASON_REQUIRED);
     }
     if (request && request.kind !== 'same-entity') {
@@ -205,35 +206,43 @@ export function subscriberJoinRefusal(
             tenantId: intoLive.tenantId,
         });
     }
-    return keepRefusal(state.writtenOff, request?.keepWrittenOff ?? []);
+    return keepRefusal(state.writtenOff, request?.keepWrittenOff);
 }
 
 /**
  * Why the operator cannot keep `keep` written off, the first in its order
  * that does not hold: an invoice of which nothing stands written off, one
- * named before, or one without a reason of one line (`SC-ADM-065`).
+ * named before, or one without a reason of one line (`SC-ADM-065`). `keep`
+ * is judged as whatever JSON value arrives, since the platform cannot assume
+ * a pipe that would: nothing, or `null`, keeps nothing; anything that is not a
+ * list of objects naming an invoice names none the join knows, and is refused
+ * as such — read as keeping nothing, it would take back what the operator
+ * meant to keep.
  */
 function keepRefusal(
     writtenOff: readonly SubscriberJoinWrittenOff[],
-    keep: readonly SubscriberJoinKeep[],
+    keep: unknown,
 ): SubscriberJoinRefusal | null {
+    if (keep === undefined || keep === null) return null;
+    const entries: readonly unknown[] = Array.isArray(keep) ? keep : [keep];
     const named = new Set<string>();
-    for (const { invoiceId, reason } of keep) {
-        const invoice = writtenOff.find((each) => each.invoiceId === invoiceId);
-        if (!invoice) {
+    for (const entry of entries) {
+        const given = isKeepShaped(entry) ? entry : null;
+        const invoice = given && writtenOff.find((each) => each.invoiceId === given.invoiceId);
+        if (!given || !invoice) {
             return {
                 code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE,
-                params: { invoiceId: String(invoiceId) },
+                params: { invoiceId: String(given ? given.invoiceId : entry) },
             };
         }
-        if (named.has(invoiceId)) {
+        if (named.has(invoice.invoiceId)) {
             return {
                 code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE,
                 params: { number: invoice.number },
             };
         }
-        named.add(invoiceId);
-        if (writtenReasonProblem(writtenReasonOf(reason)) !== null) {
+        named.add(invoice.invoiceId);
+        if (writtenReasonProblem(writtenReasonOf(given.reason)) !== null) {
             return {
                 code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_REASON_INVALID,
                 params: { number: invoice.number, max: INVOICE_WRITE_OFF_REASON_MAX_LENGTH },
@@ -241,6 +250,11 @@ function keepRefusal(
         }
     }
     return null;
+}
+
+/** Whether `value` is an object, read as a keeping whose fields are judged one by one. */
+function isKeepShaped(value: unknown): value is { invoiceId: unknown; reason: unknown } {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

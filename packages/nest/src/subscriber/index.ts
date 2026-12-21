@@ -2,6 +2,8 @@ export { SubscriberService, type ContractParty } from './subscriber.service.js';
 export { SubscriberModule, type SubscriberModuleOptions } from './subscriber.module.js';
 export {
     SubscriberJoinService,
+    subscriberJoinAuditsOf,
+    type SubscriberJoinAudit,
     type SubscriberJoinDecision,
     type SubscriberJoinOutcome,
 } from './subscriber-join.service.js';

@@ -49,7 +49,7 @@ const invoiceOf = (id, subscriberId, totalGross) => ({
  * reads and pays them out, in the zone `Europe/Berlin`. The first is live for
  * its tenant; the second's tenant is gone, so it is live for none.
  */
-async function twoSubscribersWithCredits() {
+async function twoSubscribersWithCredits({ joins = null } = {}) {
     const invoices = [
         invoiceOf('invoice-01', 'subscriber-1', 58.31),
         invoiceOf('invoice-02', 'subscriber-1', -40),
@@ -88,9 +88,13 @@ async function twoSubscribersWithCredits() {
     const store = {
         findById: async (id) => invoices.find((invoice) => invoice.id === id) ?? null,
     };
-    const service = new SubscriberCreditService(payments, store, subscribers, {
-        timeZone: 'Europe/Berlin',
-    });
+    const service = new SubscriberCreditService(
+        payments,
+        store,
+        subscribers,
+        { timeZone: 'Europe/Berlin' },
+        joins,
+    );
     const [ofTheFirst, ofTheSecond] = [
         await payments.listCredits('subscriber-1'),
         await payments.listCredits('subscriber-2'),
@@ -291,6 +295,38 @@ describe('a payout the operator records', () => {
         assert.deepEqual([moved.open, moved.entries], [5, []]);
     });
 
+    // @requirement SC-ADM-050 — A join moves everything in one step, and a subscriber joined is given nothing afterwards
+    test('from the record of a subscriber joined before it was read is refused as every change of one is, and nothing is written', async () => {
+        // The first subscriber was joined into the second, which holds its
+        // credits since; a page opened before the join still names the first.
+        const joins = {
+            currentIdOf: async (id) => (id === 'subscriber-1' ? 'subscriber-2' : id),
+        };
+        const { service, payments, ofTheFirst } = await twoSubscribersWithCredits({ joins });
+        const [moved] = ofTheFirst;
+        for (const each of payments.credits) each.subscriberId = 'subscriber-2';
+
+        for (const creditId of [moved.credit.id, 'no-such-credit']) {
+            await assert.rejects(
+                service.payOut('subscriber-1', creditId, payoutOf(1), 'op'),
+                refusedAs(409, SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOINED, {
+                    customerNumber: 'K-1',
+                }),
+            );
+        }
+        assert.ok(
+            (await payments.listCredits('subscriber-2')).every(
+                (standing) => standing.entries.length === 0,
+            ),
+            'a payout was written',
+        );
+        // Not joined, the second still reads another's credit as none of its own.
+        await assert.rejects(
+            service.payOut('subscriber-2', 'no-such-credit', payoutOf(1), 'op'),
+            refusedAs(404, INVOICE_ERROR_CODES.SUBSCRIBER_CREDIT_NOT_FOUND),
+        );
+    });
+
     test('on a day still to come in the installation’s zone is refused, and today is not', async () => {
         const { service, ofTheFirst } = await twoSubscribersWithCredits();
         const [, fromInvoice] = ofTheFirst;
@@ -426,6 +462,41 @@ describe('the route', () => {
             [creditId, action, details.subscriberId, details.tenantId],
             [fromInvoice.credit.id, 'SUBSCRIBER_CREDIT_PAID_OUT', 'subscriber-2', null],
         );
+    });
+
+    // @requirement SC-ADM-050 — A join moves everything in one step, and a subscriber joined is given nothing afterwards
+    test('where joins are kept, refuses a payout from the record of a subscriber joined as the composed platform does', async () => {
+        const options = bootable(everythingOnOptions([SignedInGuard]));
+        const subscribers = {
+            findById: async (id) => ({ id, customerNumber: 'K-1', tenantId: null }),
+        };
+        options.persistence.entitlement.subscriberRepository = subscribers;
+        options.tenantBilling.contractFreeze.subscriberRepository = subscribers;
+        options.persistence.entitlement.subscriberJoinRepository = {
+            protectionProblem: async () => null,
+            listFor: async (ids) =>
+                ids.includes('subscriber-1')
+                    ? [{ fromSubscriberId: 'subscriber-1', intoSubscriberId: 'subscriber-2' }]
+                    : [],
+        };
+        options.tenantBilling.chargeJournal.invoices.payments = { listCredits: async () => [] };
+        const moduleRef = await Test.createTestingModule({
+            imports: [SaaSiCatModule.forRoot(options)],
+        }).compile();
+        try {
+            const service = moduleRef.get(SubscriberCreditService, { strict: false });
+
+            await assert.rejects(
+                service.payOut('subscriber-1', 'credit-1', payoutOf(1), 'op'),
+                refusedAs(409, SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOINED, { customerNumber: 'K-1' }),
+            );
+            await assert.rejects(
+                service.payOut('subscriber-2', 'credit-1', payoutOf(1), 'op'),
+                refusedAs(404, INVOICE_ERROR_CODES.SUBSCRIBER_CREDIT_NOT_FOUND),
+            );
+        } finally {
+            await moduleRef.close();
+        }
     });
 
     test('is served only where what collections bring is recorded', () => {

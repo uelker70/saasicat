@@ -17,6 +17,7 @@ import type {
     PlanCatalogSettings,
     SubscriberContactField,
     SubscriberLedgerRepository,
+    SubscriberJoinRepository,
     SubscriberRepository,
     SubscriptionBundleRepository,
     SubscriptionContractRepository,
@@ -46,6 +47,7 @@ import type {
     VersionRetirementRepository,
 } from '@saasicat/core';
 import { subscriberProviders } from '../subscriber/subscriber.module.js';
+import { SUBSCRIBER_JOIN_REPOSITORY_TOKEN } from '../subscriber/subscriber.tokens.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
 import {
     CONTRACT_TRANSACTION_RUNNER_TOKEN,
@@ -676,6 +678,17 @@ export interface TenantBillingModuleOptions {
     subscriptionContractRepository?: ProviderSpec<SubscriptionContractRepository>;
 
     /**
+     * Optional: the joins the installation keeps (`SC-ADM-027`), where it
+     * keeps any. A subscriber joined into another holds nothing any more and
+     * takes no change, and the module that keeps the joins is a sibling import
+     * whose exports never reach this module's providers: without this option
+     * a payout recorded from the record of a subscriber joined would be
+     * refused as one of a credit that does not exist, not as one of a
+     * subscriber joined.
+     */
+    subscriberJoinRepository?: ProviderSpec<SubscriberJoinRepository>;
+
+    /**
      * Optional adapter for the add-on catalogue, read beside the bookings.
      *
      * A plan change, and a retirement onto another plan, ask of every booking
@@ -954,6 +967,11 @@ export class TenantBillingModule {
                     SUBSCRIPTION_CONTRACT_REPOSITORY_TOKEN,
                     options.subscriptionContractRepository,
                 ),
+            );
+        }
+        if (options.subscriberJoinRepository) {
+            providers.push(
+                asProvider(SUBSCRIBER_JOIN_REPOSITORY_TOKEN, options.subscriberJoinRepository),
             );
         }
         if (options.contractFreeze) {

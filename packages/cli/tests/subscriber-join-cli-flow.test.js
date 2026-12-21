@@ -39,6 +39,18 @@ const DECISION = {
             paymentMethodsInUse: 1,
         },
         moving: {},
+        writtenOff: [
+            {
+                invoiceId: 'invoice-412',
+                number: 'R-2026-00412',
+                currency: 'EUR',
+                amount: 59,
+                on: '2026-12-10',
+                stillOwed: 0,
+                keptBefore: null,
+            },
+        ],
+        writtenOffMoving: [],
     },
     plan: {
         moving: {
@@ -50,6 +62,8 @@ const DECISION = {
         identity: { previous: { vatId: null }, corrected: { vatId: 'DE123456789' } },
         vatIdCheck: 'adopted',
         paymentMethodsOutOfUse: 1,
+        takenBack: [{ invoiceId: 'invoice-412', amount: 59 }],
+        keptWrittenOff: [],
     },
     digest: 'f'.repeat(64),
 };
@@ -77,7 +91,7 @@ function setUp({ refusal = null } = {}) {
         async join(fromId, intoId, request, joinedBy) {
             calls.push(['join', fromId, intoId, request, joinedBy]);
             if (refusal) throw refusal;
-            return { ...DECISION, join: JOIN };
+            return { ...DECISION, join: JOIN, joinedOn: '2027-03-01' };
         },
     };
     const ctx = recordingContext();
@@ -125,6 +139,7 @@ describe('the preview is the command, and the join the second one', () => {
             'second factor of user-ops',
             'confirmed with --yes',
             'audit',
+            'audit',
         ]);
         assert.deepEqual(calls.at(-1), [
             'join',
@@ -150,6 +165,20 @@ describe('the preview is the command, and the join the second one', () => {
                         intoSubscriberId: 'subscriber-old',
                         reason: OPTIONS.reason,
                         moved: DECISION.plan.moving,
+                        keptWrittenOff: [],
+                    },
+                },
+                {
+                    entity: 'SubscriptionInvoice',
+                    entityId: 'invoice-412',
+                    action: 'SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK',
+                    changes: {
+                        number: 'R-2026-00412',
+                        amount: 59,
+                        currency: 'EUR',
+                        day: '2027-03-01',
+                        occasion: 'JOINED',
+                        joinId: 'join-1',
                     },
                 },
             ],

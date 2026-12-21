@@ -1369,11 +1369,18 @@ The operator joins in the subscriber's record, announced as `subscribers.join`: 
 admin/subscribers/:id/join/preview` with `intoSubscriberId` shows both side by side, what moves and
 what the earlier record takes, and `POST admin/subscribers/:id/join` with `kind: 'same-entity'`, a
 `reason` and the preview's `previewDigest` joins them, behind the second factor — refused with
-`SUBSCRIBER_JOIN_PREVIEW_CHANGED` and the new preview where anything changed since. The audit log
-records `SUBSCRIBER_JOINED`. Each other refusal has its code in the
-[error codes](../reference/error-codes.md): no reason, another legal entity declared, the same
-subscriber, either joined already, either with a tenant whose deletion has begun and not closed, a
-subscriber without a live tenant to join, an earlier one that still has one. The deletion of a
+`SUBSCRIBER_JOIN_PREVIEW_CHANGED` and the new preview where anything changed since. The preview
+names each invoice of the earlier subscriber with something written off in `writtenOff` — its
+number, the amount, the day, what is owed beside it, and the reason an earlier join kept it so —
+and each one the subscriber joined brings kept written off in `writtenOffMoving`, which moves as it
+is. The join takes every one in `writtenOff` back, owed again, unless `keepWrittenOff` names it with
+a reason of one line (`SC-ADM-065`, `SC-PRIC-125`). The audit log records `SUBSCRIBER_JOINED`, with
+each invoice kept and its reason, and `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` for each one taken
+back. Each other refusal has its code in the [error codes](../reference/error-codes.md): no reason,
+another legal entity declared, the same subscriber, either joined already, either with a tenant
+whose deletion has begun and not closed, a subscriber without a live tenant to join, an earlier one
+that still has one, an invoice kept written off without such a reason, named twice or of which
+nothing stands written off. The deletion of a
 tenant closes its subscriber's link, as above — an earlier subscriber whose link is still open
 cannot be joined into. From the command line,
 `<app> subscribers join --from <customer number> --into <customer number> --reason "…"` does the

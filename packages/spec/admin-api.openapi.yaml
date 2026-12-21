@@ -517,7 +517,9 @@ paths:
                 '409':
                     description: >-
                         More than the credit still owes, which it names
-                        (`SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT`); nothing is recorded
+                        (`SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT`), or the subscriber
+                        was joined into another, which holds its credits since
+                        (`SUBSCRIBER_JOINED`); nothing is recorded
 
     /subscribers/{id}/payments:
         parameters:
@@ -1512,6 +1514,21 @@ paths:
                                 kind: { type: string, enum: [same-entity, takeover] }
                                 reason: { type: string, maxLength: 500 }
                                 previewDigest: { type: string, pattern: '^[0-9a-f]{64}$' }
+                                keepWrittenOff:
+                                    type: array
+                                    description: >-
+                                        The invoices of the earlier subscriber that
+                                        stay written off, each with a reason of one
+                                        line, at most 500 characters once trimmed;
+                                        every other one with something written off
+                                        is taken back. Judged by the join, also
+                                        without a validation pipe (`SC-ADM-065`).
+                                    items:
+                                        type: object
+                                        required: [invoiceId, reason]
+                                        properties:
+                                            invoiceId: { type: string }
+                                            reason: { type: string }
             responses:
                 '200':
                     description: The subscriber everything moved to
@@ -1533,10 +1550,15 @@ paths:
                         `SUBSCRIBER_JOIN_PREVIEW_CHANGED`)
                 '422':
                     description: >-
-                        No reason, another legal entity declared, or into itself
+                        No reason, another legal entity declared, into itself, or
+                        an invoice kept written off that has nothing written off,
+                        is named twice or has no reason of one line
                         (`SUBSCRIBER_JOIN_REASON_REQUIRED`,
                         `SUBSCRIBER_TAKEOVER_IS_A_TRANSFER`,
-                        `SUBSCRIBER_JOIN_SAME_SUBSCRIBER`)
+                        `SUBSCRIBER_JOIN_SAME_SUBSCRIBER`,
+                        `SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE`,
+                        `SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE`,
+                        `SUBSCRIBER_JOIN_KEEP_REASON_INVALID`)
 
     /subscribers/{id}/business-status:
         parameters:
@@ -6376,6 +6398,8 @@ components:
                     vatIdCheck,
                     paymentMethodsOutOfUse,
                     paymentMethodsTakenOver,
+                    writtenOff,
+                    writtenOffMoving,
                     digest,
                 ]
             properties:
@@ -6404,8 +6428,8 @@ components:
                                         invoiceEmail,
                                         business,
                                     ]
-                            previous: { nullable: true }
-                            next: { nullable: true }
+                            previous: { type: [string, boolean, 'null'] }
+                            next: { type: [string, boolean, 'null'] }
                 corrected:
                     type: object
                     nullable: true
@@ -6420,7 +6444,56 @@ components:
                     type: integer
                     minimum: 0
                     description: The payment methods in use at the subscriber joined, which stay in use at the earlier one.
+                writtenOff:
+                    type: array
+                    description: >-
+                        Each invoice of the earlier subscriber with something
+                        written off, by its number: taken back with the join and
+                        owed again, unless the join keeps it written off with a
+                        reason (`SC-ADM-065`, `SC-PRIC-125`).
+                    items: { $ref: '#/components/schemas/AdminSubscriberJoinWrittenOff' }
+                writtenOffMoving:
+                    type: array
+                    description: >-
+                        Each invoice of the subscriber joined that an earlier join
+                        kept written off: it moves with the rest and stays written
+                        off.
+                    items: { $ref: '#/components/schemas/AdminSubscriberJoinWrittenOff' }
                 digest: { type: string, pattern: '^[0-9a-f]{64}$' }
+
+        AdminSubscriberJoinWrittenOff:
+            type: object
+            required: [invoiceId, number, currency, amount, on, stillOwed, keptBefore]
+            properties:
+                invoiceId: { type: string }
+                number: { type: string }
+                currency: { type: string, description: 'ISO 4217, of every amount here.' }
+                amount:
+                    type: number
+                    minimum: 0
+                    description: What stands written off of it.
+                on:
+                    type: string
+                    format: date
+                    description: The day the last of it was written off, in the installation's zone.
+                stillOwed:
+                    type: number
+                    minimum: 0
+                    description: >-
+                        What of it is pursued beside what stands written off —
+                        what a reversal opened again after the write-off —, owed
+                        whether or not it is kept written off.
+                keptBefore:
+                    type: object
+                    nullable: true
+                    description: >-
+                        Where an earlier join kept it written off, the reason
+                        given then and when; a dialog offers keeping it so again,
+                        preselected, and the operator decides anew.
+                    required: [reason, joinedAt]
+                    properties:
+                        reason: { type: string }
+                        joinedAt: { type: string, format: date-time }
 
         AdminSubscriberJoinNote:
             type: object

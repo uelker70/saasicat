@@ -3099,6 +3099,8 @@ _Tested by:_
         - of another subscriber's credit is refused as one that does not exist
         - of a credit a join moved while the payout waited for it is refused for the subscriber
           joined, and nothing is written
+        - from the record of a subscriber joined before it was read is refused as every change of
+          one is, and nothing is written
         - on a day still to come in the installation’s zone is refused, and today is not
 - `packages/payment-stripe/tests/a-payment-and-a-refund-are-reported.test.js`
     - a refund made in the Dashboard

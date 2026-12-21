@@ -30,6 +30,7 @@ import { resolveBundleRepository } from './bundle-repository-source.js';
 import { optionsOf, type CompositionContext } from './context.js';
 import { featureWithdrawalsOf } from './feature-withdrawal.js';
 import { subscriberRepositoryOf } from './subscriber-admin.js';
+import { subscriberJoinRepositoryOf } from './subscriber-join.js';
 import { versionRetirementsOf } from './version-retirement.js';
 
 /**
@@ -86,6 +87,9 @@ export function composeTenantBilling(ctx: CompositionContext): DynamicModule[] {
         // without them the cancellation would read the file over a contract
         // that recorded another.
         subscriptionContractRepository: contractRepositoryOf(ctx),
+        // Whether a subscriber was joined, for the same reason: the module
+        // that keeps the joins is a sibling import here.
+        subscriberJoinRepository: subscriberJoinRepositoryOf(ctx),
         subscriptionUsagePort: ctx.shared
             .subscriptionUsagePort as ProviderSpec<SubscriptionUsagePort>,
         usageSnapshotPort:
