@@ -7,13 +7,33 @@
 // tag itself would — the text only ever from template literals in this
 // package, every value a parameter the database receives apart from the SQL.
 
-/** A piece of SQL with its values apart from its text, as `sql` wrote it. */
-export class SqlPiece {
+/**
+ * A piece of SQL with its values apart from its text, as `sql` wrote it. The
+ * class is exported as a type alone, so no other module constructs one from a
+ * string; its private member makes it nominal, so no object of the same shape
+ * passes for one, and is the brand `isSqlPiece` reads where `instanceof` would
+ * take any object built on the prototype.
+ */
+class SqlPiece {
+    readonly #writtenBySql = true;
+
     constructor(
         readonly strings: readonly string[],
         readonly values: readonly unknown[],
     ) {}
+
+    /** Whether `value` is a piece this module built, not an object that looks like one. */
+    static isSqlPiece(value: unknown): value is SqlPiece {
+        return (
+            typeof value === 'object' &&
+            value !== null &&
+            #writtenBySql in value &&
+            value.#writtenBySql
+        );
+    }
 }
+
+export type { SqlPiece };
 
 /** The text and values of a template, each piece among its values spliced into it. */
 function spliced(strings: readonly string[], values: readonly unknown[]): SqlPiece {
@@ -21,7 +41,7 @@ function spliced(strings: readonly string[], values: readonly unknown[]): SqlPie
     const params: unknown[] = [];
     values.forEach((value, index) => {
         const following = strings[index + 1] ?? '';
-        if (value instanceof SqlPiece) {
+        if (SqlPiece.isSqlPiece(value)) {
             text[text.length - 1] += value.strings[0] ?? '';
             value.values.forEach((inner, at) => {
                 params.push(inner);
