@@ -278,6 +278,10 @@ export {
     type InvoiceCancellationModuleOptions,
 } from './invoices/invoice-cancellation.module.js';
 export {
+    InvoiceWriteOffService,
+    type WrittenOffInvoice,
+} from './invoices/invoice-write-off.service.js';
+export {
     INVOICES_EXPORTED_AUDIT_ACTION,
     InvoiceExportService,
     invoiceExportAudit,

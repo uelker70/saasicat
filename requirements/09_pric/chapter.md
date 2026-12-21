@@ -2066,6 +2066,16 @@ _Tested by:_
         - stops the read, naming its row, ${what}
     - an entry as a store writes it
         - reads back as the entry it was, ${what}
+- `packages/nest/tests/an-operator-writes-off-what-an-invoice-owes.test.js`
+    - the operator writes off what an invoice still owes
+        - as an entry of its own with the day, the amount and the reason, the invoice as it was
+          issued
+        - on the day the installation’s zone has begun, not the day of UTC
+        - partly paid, exactly what is still owed, the payment left standing
+        - withdraws a collection of it only planned
+        - of one subscriber leaves another subscriber’s invoice, live tenant and deletion alone
+        - takes the turn of the subscriber’s account before the turn of the invoice’s chain, on one
+          transaction
 - `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
     - what stands written off of an invoice
         - is left out of what a reversal tells the subscriber is owed again

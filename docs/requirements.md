@@ -14969,6 +14969,16 @@ _Tested by:_
         - stops the read, naming its row, ${what}
     - an entry as a store writes it
         - reads back as the entry it was, ${what}
+- `packages/nest/tests/an-operator-writes-off-what-an-invoice-owes.test.js`
+    - the operator writes off what an invoice still owes
+        - as an entry of its own with the day, the amount and the reason, the invoice as it was
+          issued
+        - on the day the installation’s zone has begun, not the day of UTC
+        - partly paid, exactly what is still owed, the payment left standing
+        - withdraws a collection of it only planned
+        - of one subscriber leaves another subscriber’s invoice, live tenant and deletion alone
+        - takes the turn of the subscriber’s account before the turn of the invoice’s chain, on one
+          transaction
 - `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
     - what stands written off of an invoice
         - is left out of what a reversal tells the subscriber is owed again
@@ -26110,6 +26120,10 @@ _Tested by:_
         - takes a reason at its bound and an address at the longest one can be, trimmed
         - refuses a reason ${why} with the platform's own answer
         - refuses an address ${why} with the platform's own answer
+- `packages/nest/tests/an-operator-writes-off-what-an-invoice-owes.test.js`
+    - the reason a write-off gives
+        - is refused ${what}, with 422 and the bound
+        - is kept as written at the bound
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - stops the reason and the address to deliver to where the platform would refuse them
@@ -26158,6 +26172,37 @@ _Tested by:_
         - not against the whole amount shown once a reversal opened only part of it
     - a write-off refused for more than one thing names the first in its order
         - what
+- `packages/nest/tests/an-operator-writes-off-what-an-invoice-owes.test.js`
+    - the operator writes off what an invoice still owes
+        - as an entry of its own with the day, the amount and the reason, the invoice as it was
+          issued
+        - on the day the installation’s zone has begun, not the day of UTC
+        - partly paid, exactly what is still owed, the payment left standing
+        - withdraws a collection of it only planned
+        - of one subscriber leaves another subscriber’s invoice, live tenant and deletion alone
+        - takes the turn of the subscriber’s account before the turn of the invoice’s chain, on one
+          transaction
+    - a write-off whose invoice a join moved before its turn
+        - takes the turn of the subscriber it was moved to, once, and is decided for that one
+        - moved to a subscriber whose tenant’s deletion is under way, is refused for that deletion
+        - moved to a subscriber with no live tenant either, is written off in that one’s turn
+        - moved again before the second turn, is refused as an invoice of a live tenant, nothing
+          written
+    - a write-off refused
+        - for no such invoice, with 404
+        - while its subscriber has a live tenant
+        - while the deletion of one of its subscriber’s tenants is ${state}
+        - not for a deletion of its subscriber’s tenant that is complete
+        - while a collection of it is on its way at the gateway
+        - for a replacement while a collection of the invoice it replaced is on its way
+        - where a payment came since the amount was shown, naming what it owes now
+        - shown ${shown} than it owes
+        - for an invoice paid in full
+        - for an invoice cancelled, and for its cancellation invoice
+        - for an invoice written off for all it owes, as the second of two operators finds it
+    - the reason a write-off gives
+        - is refused ${what}, with 422 and the bound
+        - is kept as written at the bound
 
 <!-- END proof -->
 
