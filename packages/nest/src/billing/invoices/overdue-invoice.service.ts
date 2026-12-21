@@ -30,6 +30,7 @@ import {
     installationZoneOf,
     invoiceChainHoldsBack,
     overdueHoldChanges,
+    stillPursuedOf,
     tenantsBeingDeleted,
     type InvoiceCollectionRepository,
     type OverdueInvoice,
@@ -184,10 +185,14 @@ export class OverdueInvoiceService {
         return lifted.length;
     }
 
-    /** Whether `invoiceId` owes nothing any more, as its settlements read now. */
+    /**
+     * Whether nothing of `invoiceId` is pursued any more, as its settlements
+     * and what stands written off of it read now (`stillPursuedOf`).
+     */
     private async isSettled(invoiceId: string): Promise<boolean> {
         const owed = await this.payments.owedBy(invoiceId);
-        return owed !== null && owed <= 0;
+        if (owed === null) return false;
+        return stillPursuedOf(owed, await this.payments.listWriteOffs([invoiceId])) <= 0;
     }
 
     /** Every invoice that holds its tenant back on `at`, with that tenant. */

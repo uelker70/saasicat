@@ -2066,6 +2066,14 @@ _Tested by:_
         - stops the read, naming its row, ${what}
     - an entry as a store writes it
         - reads back as the entry it was, ${what}
+- `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
+    - what stands written off of an invoice
+        - is left out of what a reversal tells the subscriber is owed again
+        - in full leaves a failure of its collection to nobody, and plans no other attempt
+        - in full is nothing the tenant paying now waits for
+        - in all but a cent leaves the cent for the tenant paying now to wait for
+        - in full lifts the reason its invoice holds the tenant back for
+        - in part lifts nothing: what is still pursued holds the tenant back
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - what of an invoice is written off is recorded as entries
         - a database from before ends up with the schema the fragments declare, twice

@@ -26,25 +26,26 @@ import {
     type OnModuleInit,
     Optional,
 } from '@nestjs/common';
-import type {
-    CollectionFailureReason,
-    CollectionOutcome,
-    CreditPart,
-    InvoiceCollectionRecord,
-    InvoiceCollectionRepository,
-    InvoicePart,
-    LiftedCover,
-    ReconciliationCaseKind,
-    RecordedSubscriberPayment,
-    RecordedSubscriberRefund,
-    RecordedSubscriberReversal,
-    ReversalWithdrawal,
-    RlsBypassPort,
-    SubscriberCreditRecord,
-    SubscriberPaymentRepository,
-    SubscriberReconciliationCaseRecord,
-    SubscriberReversalRecord,
-    TransactionContext,
+import {
+    stillPursuedOf,
+    type CollectionFailureReason,
+    type CollectionOutcome,
+    type CreditPart,
+    type InvoiceCollectionRecord,
+    type InvoiceCollectionRepository,
+    type InvoicePart,
+    type LiftedCover,
+    type ReconciliationCaseKind,
+    type RecordedSubscriberPayment,
+    type RecordedSubscriberRefund,
+    type RecordedSubscriberReversal,
+    type ReversalWithdrawal,
+    type RlsBypassPort,
+    type SubscriberCreditRecord,
+    type SubscriberPaymentRepository,
+    type SubscriberReconciliationCaseRecord,
+    type SubscriberReversalRecord,
+    type TransactionContext,
 } from '@saasicat/core';
 
 import { RLS_BYPASS_PORT_TOKEN } from '../../admin/admin.tokens.js';
@@ -543,20 +544,32 @@ export class InvoicePaymentService
     }
 
     /**
-     * Whether the invoice still owes something after what is settled against
-     * it. One that owes nothing — a payment came for it, a late one included —
-     * is collected no further.
+     * Whether something of the invoice is still pursued: it owes something
+     * after what is settled against it and what stands written off of it
+     * (`stillPursuedOf`). One that owes nothing — a payment came for it, a late
+     * one included, or it is written off — is collected no further.
      */
     async owes(invoiceId: string): Promise<boolean> {
-        const owed = await this.payments.owedBy(invoiceId);
+        const owed = await this.pursuedOf(invoiceId);
         return owed === null || owed > 0;
     }
 
-    /** What the invoice still owes after what is settled against it; throws for one that does not exist. */
+    /**
+     * What is still pursued of the invoice, what the subscriber is told it
+     * owes: what it owes after what is settled against it, less what stands
+     * written off of it. Throws for one that does not exist.
+     */
     async owed(invoiceId: string, tx?: TransactionContext): Promise<number> {
-        const owed = await this.payments.owedBy(invoiceId, tx);
+        const owed = await this.pursuedOf(invoiceId, tx);
         if (owed === null) throw new Error(`Invoice ${invoiceId} does not exist.`);
         return owed;
+    }
+
+    /** What is still pursued of the invoice, `null` where it does not exist. */
+    private async pursuedOf(invoiceId: string, tx?: TransactionContext): Promise<number | null> {
+        const owed = await this.payments.owedBy(invoiceId, tx);
+        if (owed === null) return null;
+        return stillPursuedOf(owed, await this.payments.listWriteOffs([invoiceId], tx));
     }
 
     /**
