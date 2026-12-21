@@ -14940,6 +14940,30 @@ _Source:_ #339 (decided 2026-12-15) · #276
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-write-off-beside-another.integration.test.js`
+    - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
+        - a second write-off waits, and is refused for an invoice that owes nothing
+        - a payment first: the write-off waits, and is refused for what the payment settled
+        - the write-off first: the payment waits, and its money counts once
+        - a join first: the write-off waits, and is refused for the tenant the join gave
+        - the write-off first: the join waits, and the entry stands
+        - a join moving the invoice: the write-off takes the turn of the account it moved to
+        - a cancellation first: the write-off waits, and is refused for an invoice cancelled
+        - the write-off between its turns: a cancellation waits, and neither is aborted
+        - the write-off first: a reduction waits to begin, and begins after it
+        - a deletion begun after the deletions were read lets no write-off through
+- `packages/adapter-prisma/tests/integration/a-write-off-beside-another.integration.test.js`
+    - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
+        - a second write-off waits, and is refused for an invoice that owes nothing
+        - a payment first: the write-off waits, and is refused for what the payment settled
+        - the write-off first: the payment waits, and its money counts once
+        - a join first: the write-off waits, and is refused for the tenant the join gave
+        - the write-off first: the join waits, and the entry stands
+        - a join moving the invoice: the write-off takes the turn of the account it moved to
+        - a cancellation first: the write-off waits, and is refused for an invoice cancelled
+        - the write-off between its turns: a cancellation waits, and neither is aborted
+        - the write-off first: a reduction waits to begin, and begins after it
+        - a deletion begun after the deletions were read lets no write-off through
 - `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
     - an invoice written off
         - for all it owes stands written off on the day, for its total
