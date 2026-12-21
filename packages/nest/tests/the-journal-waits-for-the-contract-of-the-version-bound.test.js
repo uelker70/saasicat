@@ -110,8 +110,8 @@ describe('the contract the journal writes for the version bound', () => {
     /** A freeze that writes the contract for the version bound, recording what it was asked. */
     function freezeOf(accountRef, asked) {
         return {
-            async freezeOnPlanChange(tenantId, plan, cycle, effectiveFrom, endsAt) {
-                asked.push({ tenantId, plan, cycle, effectiveFrom, endsAt });
+            async freezeOnPlanChange(tenantId, plan, cycle, effectiveFrom, endsAt, terms) {
+                asked.push({ tenantId, plan, cycle, effectiveFrom, endsAt, terms });
                 const account = accountRef();
                 await account.supersede(effectiveFrom);
                 await account.contract({ effectiveFrom, lineItems: [STARTER()] });
@@ -138,6 +138,9 @@ describe('the contract the journal writes for the version bound', () => {
                 cycle: 'MONTHLY',
                 effectiveFrom: utc('2026-03-10'),
                 endsAt: null,
+                // Written in nobody's place, it succeeds the contract in
+                // force or is not written.
+                terms: { onlyAsSuccessor: true },
             },
         ]);
         assert.deepEqual(

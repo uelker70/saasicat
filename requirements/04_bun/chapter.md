@@ -3847,7 +3847,7 @@ when it converts.
 
 Where it stops: a step the subscriber confirms at that moment — booking an add-on, a newer version
 taken at once, the early switch to a replacement — writes the contract it is confirmed with, the
-first one too; and where the contract ends between the question and the write, the run writes one.
+first one too.
 
 _Source:_ #339
 
@@ -3855,12 +3855,18 @@ _Source:_ #339
 
 _Tested by:_
 
+- `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
+    - a contract a run writes in nobody’s place
+        - is refused with SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED where none is in force, and nothing
+          is written
+        - is refused so by the freeze that writes it, which writes nothing
+        - succeeds the contract in force
 - `packages/nest/tests/an-add-on-version-held-on-its-date-ends.test.js`
     - an add-on of a subscription that runs without a contract on the date
         - ${what} that otherwise ${otherwise} leaves it as it was, concludes and charges nothing,
           and says why once
-        - ${what} that otherwise ${otherwise} is not made where its contract ends while the run
-          makes it
+        - ${what} that otherwise ${otherwise} is not made where its contract ends ${moment}
+        - ${what}, its agreement recorded, is not made where its contract ends as the run writes it
         - ${what} is made by the run that comes once a contract is in force
         - ${what} is made in a trial, whose contract is written when it converts
 

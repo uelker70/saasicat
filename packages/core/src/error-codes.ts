@@ -844,6 +844,14 @@ export const CONTRACT_ERROR_CODES = {
      */
     SUBSCRIPTION_CONTRACT_CHANGED: 'SUBSCRIPTION_CONTRACT_CHANGED',
     /**
+     * A run of the platform would have written the tenant's first contract:
+     * no contract is in force at `params.at` for the one it writes to succeed,
+     * and a run concludes none in the subscriber's place (`SC-SUB-055`,
+     * `SC-BUN-092`). Nothing was written. A change the subscriber confirms
+     * writes a first contract; a run that meets this leaves its change undone.
+     */
+    SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED: 'SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED',
+    /**
      * A contract states a tax rate — `field` names where — other than the one
      * the installation's tax adapter decides for its subscriber.
      */

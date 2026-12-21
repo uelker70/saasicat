@@ -426,48 +426,49 @@ describe('replacing the contract in force', () => {
     });
 });
 
+/** The plan the freezes below price. */
+const plan = {
+    id: 'STANDARD',
+    name: 'Standard',
+    monthlyNet: 49,
+    yearlyNet: 490,
+    quotas: {},
+    features: [],
+};
+
+/**
+ * The freeze over `t`, reading what is bound and booked from `source`
+ * where it says, and the subscription from `subscriptions` where given.
+ */
+function freezeOver(t, source = {}, subscriptions = null) {
+    return new SubscriptionContractFreezeService(
+        givenPlanCatalogSource({
+            schemaVersion: 1,
+            app: { name: 'Demo' },
+            currency: 'EUR',
+            vatRate: 19,
+            plans: [plan],
+        }),
+        {
+            computeContractLimits: async () => ({
+                limits: { plan: 'STANDARD', quotas: {}, features: new Set() },
+                leftOutBundleVersionIds: [],
+            }),
+            invalidateTenant() {},
+        },
+        t.service,
+        {
+            findBoundPlanVersion: async () => boundPlanVersion(plan, 'pv-1'),
+            loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
+            ...source,
+        },
+        null,
+        subscriptions,
+    );
+}
+
 // @requirement SC-CHG-034 — The contract of a change is composed from what runs when it is written
 describe('a plan change beside another writer', () => {
-    const plan = {
-        id: 'STANDARD',
-        name: 'Standard',
-        monthlyNet: 49,
-        yearlyNet: 490,
-        quotas: {},
-        features: [],
-    };
-
-    /**
-     * The freeze over `t`, reading what is bound and booked from `source`
-     * where it says, and the subscription from `subscriptions` where given.
-     */
-    function freezeOver(t, source = {}, subscriptions = null) {
-        return new SubscriptionContractFreezeService(
-            givenPlanCatalogSource({
-                schemaVersion: 1,
-                app: { name: 'Demo' },
-                currency: 'EUR',
-                vatRate: 19,
-                plans: [plan],
-            }),
-            {
-                computeContractLimits: async () => ({
-                    limits: { plan: 'STANDARD', quotas: {}, features: new Set() },
-                    leftOutBundleVersionIds: [],
-                }),
-                invalidateTenant() {},
-            },
-            t.service,
-            {
-                findBoundPlanVersion: async () => boundPlanVersion(plan, 'pv-1'),
-                loadBookedBundles: async () => ({ lineItems: [], bundleVersionIds: [] }),
-                ...source,
-            },
-            null,
-            subscriptions,
-        );
-    }
-
     /** A moment after `LATER`: when the freeze that loses its first attempt takes effect. */
     const A_MOMENT_AFTER = new Date(LATER.getTime() + 5);
 
@@ -657,6 +658,83 @@ describe('a plan change beside another writer', () => {
             (error) => error.getResponse().code === 'SUBSCRIPTION_CONTRACT_CHANGED',
         );
         assert.equal((await t.repo.list({ tenantId: 't1' })).length, 1);
+    });
+});
+
+// @requirement SC-SUB-055 — A retirement reaches nobody who has no contract
+// @requirement SC-BUN-092 — A run on an add-on's date writes no first contract
+describe('a contract a run writes in nobody’s place', () => {
+    const ONLY_AS_SUCCESSOR = { onlyAsSuccessor: true };
+    const noneToSucceed = (error) =>
+        error.getResponse().code === 'SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED';
+
+    test('is refused with SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED where none is in force, and nothing is written', async () => {
+        const t = contractsWith();
+        const ended = await inForce(t);
+        await t.repo.terminate(ended.id, {
+            tenantId: ended.tenantId,
+            effectiveUntil: LATER,
+            status: 'terminated',
+        });
+        const after = new Date('2026-08-01T00:00:00.000Z');
+
+        await assert.rejects(
+            () =>
+                t.service.writeSuccessor(
+                    null,
+                    contractData({ effectiveFrom: after }),
+                    after,
+                    ONLY_AS_SUCCESSOR,
+                ),
+            (error) => {
+                assert.deepEqual(error.getResponse().params, {
+                    tenantId: 't1',
+                    at: after.toISOString(),
+                });
+                return noneToSucceed(error);
+            },
+        );
+        assert.deepEqual(
+            (await t.repo.list({ tenantId: 't1' })).map(({ id }) => id),
+            [ended.id],
+        );
+    });
+
+    test('is refused so by the freeze that writes it, which writes nothing', async () => {
+        const t = contractsWith();
+
+        await assert.rejects(
+            () =>
+                freezeOver(t).freezeOnPlanChange(
+                    't1',
+                    'STANDARD',
+                    'MONTHLY',
+                    LATER,
+                    null,
+                    ONLY_AS_SUCCESSOR,
+                ),
+            noneToSucceed,
+        );
+        assert.deepEqual(await t.repo.list({ tenantId: 't1' }), []);
+    });
+
+    test('succeeds the contract in force', async () => {
+        const t = contractsWith();
+        const previous = await inForce(t);
+
+        await freezeOver(t).freezeOnPlanChange(
+            't1',
+            'STANDARD',
+            'MONTHLY',
+            LATER,
+            null,
+            ONLY_AS_SUCCESSOR,
+        );
+
+        const contracts = await t.repo.list({ tenantId: 't1' });
+        assert.equal(contracts.find(({ id }) => id === previous.id).status, 'superseded');
+        assert.equal((await t.repo.findActiveByTenantId('t1', LATER)).id === previous.id, false);
+        assert.equal(contracts.length, 2);
     });
 });
 

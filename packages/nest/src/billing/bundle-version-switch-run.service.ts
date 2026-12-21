@@ -80,6 +80,7 @@ import { SubscriberChargeService } from './charges/subscriber-charge.service.js'
 import { CONTRACT_FREEZE_PORT_TOKEN, type ContractFreezePort } from './contract-freeze.tokens.js';
 import { CoveredAddOnEndService, type CoveredAddOn } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
+import { isNoneToSucceed } from '../subscription-contract/subscription-contract.service.js';
 import { partyRefusalOf, type PartyRefusal } from './party-refusal.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
@@ -301,18 +302,6 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             }
             return this.failed(due, 'contract-not-written', { putBack: false });
         }
-        // Asked again on the subscription as it stands: the run writes outside
-        // any lock, and a contract ended since it first asked would leave the
-        // switch's contract one nobody concluded.
-        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
-            const putBack = await putBookingBack(
-                this.bookings,
-                this.entitlements,
-                this.logger,
-                due,
-            );
-            return this.failed(due, 'no-contract', { putBack });
-        }
         // A trial commits to no period and is charged nothing; its contract is
         // frozen when it converts, from the bookings as they stand by then.
         const isTrial = sub.status === 'TRIAL';
@@ -324,6 +313,11 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             });
             // Ended while its contract was written: the next run clears it.
             if (outcome === 'ended') return 'changed';
+            // No contract in force for it to succeed (`SC-BUN-092`), which the
+            // freeze refuses in its write: the run concludes none.
+            if (isNoneToSucceed(unwritten.error)) {
+                return this.failed(due, 'no-contract', { putBack: outcome === 'put-back' });
+            }
             this.logger.error(
                 `The contract for the switch of booking ${due.subscriptionBundleId} could not ` +
                     `be written (tenant ${tenantId}): ${String(unwritten.error)}`,
@@ -387,10 +381,6 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
         // contract the end writes, and a trial may have converted.
         const sub = await this.subscriptions.findForTenant(tenantId);
         if (sub?.id !== due.subscriptionId || endsBy(booking, sub, now)) return 'changed';
-        // Asked again, as the switch asks it: the end writes a contract too.
-        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
-            return this.failed(due, 'no-contract');
-        }
         // A trial commits to no period and is charged nothing, so nothing is
         // credited; its contract is frozen when it converts.
         const isTrial = sub.status === 'TRIAL';
@@ -407,10 +397,11 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
             return this.failed(due, 'add-on-not-ended', { error: String(ended.failed) });
         }
         this.entitlements.invalidateTenant(tenantId);
-        if (!isTrial && !(await this.writeEndContract(due, sub, now))) {
+        const unwritten = isTrial ? null : await this.writeEndContract(due, sub, now);
+        if (unwritten) {
             await this.addOnEnds!.putBack(tenantId, ended);
             this.entitlements.invalidateTenant(tenantId);
-            return this.failed(due, 'contract-not-written', { ended: true });
+            return this.failed(due, unwritten, { ended: true });
         }
         this.logger.log(
             `Booking ${due.subscriptionBundleId} of tenant ${tenantId} ended at ` +
@@ -429,14 +420,16 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
 
     /**
      * Freezes the contract of the booking's end at the moment, which names the
-     * end and no longer the booking; whether it was written.
+     * end and no longer the booking; null once it is written, or why it was
+     * not: `no-contract` where none is in force for it to succeed
+     * (`SC-BUN-092`), which the freeze refuses in its write.
      */
     private async writeEndContract(
         due: DueSwitch,
         sub: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<boolean> {
-        if (!this.contractFreeze) return true;
+    ): Promise<'no-contract' | 'contract-not-written' | null> {
+        if (!this.contractFreeze) return null;
         try {
             await this.contractFreeze.freezeOnPlanChange(
                 due.tenantId,
@@ -447,15 +440,16 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
                 sub.billingCycle as BillingCycle,
                 now,
                 cancellationLandsAt(sub),
-                { endsAddOns: [due.subscriptionBundleId] },
+                { endsAddOns: [due.subscriptionBundleId], onlyAsSuccessor: true },
             );
-            return true;
+            return null;
         } catch (error) {
+            if (isNoneToSucceed(error)) return 'no-contract';
             this.logger.error(
                 `The contract for the end of booking ${due.subscriptionBundleId} at the moment of ` +
                     `its switch could not be written (tenant ${due.tenantId}): ${String(error)}`,
             );
-            return false;
+            return 'contract-not-written';
         }
     }
 
@@ -482,8 +476,11 @@ export class BundleVersionSwitchRunService implements OnModuleInit {
                 sub.billingCycle as BillingCycle,
                 now,
                 cancellationLandsAt(sub),
-                // What the subscriber agreed to when they scheduled it.
-                due.agreement ? { addOnSwitch, agreed: due.agreement } : { addOnSwitch },
+                // What the subscriber agreed to when they scheduled it. Made by
+                // the run on the date, which concludes no contract in their place.
+                due.agreement
+                    ? { addOnSwitch, agreed: due.agreement, onlyAsSuccessor: true }
+                    : { addOnSwitch, onlyAsSuccessor: true },
             );
             return null;
         } catch (error) {

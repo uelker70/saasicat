@@ -134,6 +134,7 @@ function noticeOf(replacement) {
  * `whileTheMoveWrites(account, beside)` is what a write that takes no lock
  * does once the run has bound the replacement under the lock and before it
  * ends the add-ons: `beside(write)` commits `write` on another connection.
+ * `whenFrozen(account)` acts once, as the run freezes the move's contract.
  */
 async function aTenant(
     t,
@@ -150,6 +151,7 @@ async function aTenant(
         whileTheMoveLists = null,
         whileTheMoveDecides = null,
         whileTheMoveWrites = null,
+        whenFrozen = null,
     } = {},
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: JANUARY.getTime() });
@@ -217,6 +219,14 @@ async function aTenant(
     };
     const freeze = contractFreezeOver(account, store, entitlements, plans, freezeOptions);
     freezeOfJournal.freeze = freeze;
+    let frozen = whenFrozen;
+    const freezeOnPlanChange = freeze.freezeOnPlanChange.bind(freeze);
+    freeze.freezeOnPlanChange = async (...args) => {
+        const act = frozen;
+        frozen = null;
+        await act?.(account);
+        return freezeOnPlanChange(...args);
+    };
     const notices = noticeStoreOver(account);
     const usage = {
         findForTenant: async () => ({ ...account.subscription }),
@@ -725,6 +735,23 @@ describe('a subscription that runs without a contract on the date', () => {
         assert.deepEqual(await run(), { moved: 0, failed: 1 });
 
         assert.equal(account.subscription.planVersion.id, 'pv-1');
+        assert.equal(audited.at(-1).changes.reason, 'no-contract');
+    });
+
+    test('is not moved where its contract ends as the run writes the move’s, and DMS goes back with it', async (t) => {
+        const { account, run, audited } = await aTenant(t, {
+            whenFrozen: (account) => account.supersede(RETIRED_ON),
+        });
+
+        assert.deepEqual(await run(), { moved: 0, failed: 1 });
+
+        assert.equal(account.subscription.planVersion.id, 'pv-1');
+        assert.deepEqual(cancellationOf(account.bookings[0]), [null, null]);
+        assert.deepEqual(
+            (await account.contracts.list({ tenantId: 't1' })).map((one) => one.status),
+            ['superseded'],
+            'a contract was written that nobody concluded',
+        );
         assert.equal(audited.at(-1).changes.reason, 'no-contract');
     });
 });

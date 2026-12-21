@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 370 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 371 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -285,6 +285,7 @@ Checkout offers and subscription contracts.
 | `SUBSCRIPTION_CONTRACT_LINE_ITEMS_REQUIRED`         | A subscription contract requires at least one line item.                                                                                                                                                                              |
 | `SUBSCRIPTION_CONTRACT_LINE_ITEM_CURRENCY_MISMATCH` | A line item must be booked in the currency its contract was priced in.                                                                                                                                                                |
 | `SUBSCRIPTION_CONTRACT_LINE_ITEM_TAX_MISMATCH`      | A line item's taxAmount must be exactly priceGross minus priceNet.                                                                                                                                                                    |
+| `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`             | Tenant '{tenantId}' has no contract in force at {at} for this change's contract to succeed, and a run concludes none in the subscriber's place. Nothing was written.                                                                  |
 | `SUBSCRIPTION_CONTRACT_NOT_FOUND`                   | SubscriptionContract '{contractId}' not found                                                                                                                                                                                         |
 | `SUBSCRIPTION_CONTRACT_PLAN_LINE_ITEM_REQUIRED`     | A subscription contract requires exactly one plan base item.                                                                                                                                                                          |
 | `SUBSCRIPTION_CONTRACT_TAX_RATE_NOT_DECIDED`        | The contract states {stated} % in {field}, and the tax adapter decides {decided} %.                                                                                                                                                   |

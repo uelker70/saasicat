@@ -91,6 +91,30 @@ export function contractChanged(tenantId: string): ConflictException {
     );
 }
 
+/**
+ * The refusal of a run's contract where no contract of the tenant is in force
+ * at `at` for it to succeed: written, it would be one nobody concluded.
+ */
+export function contractNoneToSucceed(tenantId: string, at: Date): ConflictException {
+    return new ConflictException(
+        codedError(CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED, {
+            tenantId,
+            at: at.toISOString(),
+        }),
+    );
+}
+
+/** Whether `error` is `contractNoneToSucceed`'s refusal. */
+export function isNoneToSucceed(error: unknown): boolean {
+    if (!(error instanceof ConflictException)) return false;
+    const body = error.getResponse();
+    return (
+        typeof body === 'object' &&
+        'code' in body &&
+        body.code === CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED
+    );
+}
+
 /** A recorded line as the data that writes it: everything but what the store assigned. */
 function lineDataOf(line: ContractLineItemRecord): NewContractLineItemData {
     const { id: _id, contractId: _contractId, createdAt: _createdAt, ...data } = line;
@@ -144,6 +168,13 @@ export interface SuccessorOptions {
      * effect. Left out, `config/saas.yaml` now: a change the subscriber makes.
      */
     agreement?: SuccessorAgreement;
+    /**
+     * Write only in place of a contract in force: with none, refused with
+     * `contractNoneToSucceed` and nothing written. For a run of the platform,
+     * which concludes no contract in the subscriber's place (`SC-SUB-055`);
+     * left out, a first contract is written where none runs from `at` on.
+     */
+    onlyAsSuccessor?: boolean;
 }
 
 /**
@@ -649,6 +680,8 @@ export class SubscriptionContractService implements OnModuleInit {
                     tx,
                 );
                 if (!superseded) return null;
+            } else if (options.onlyAsSuccessor) {
+                throw contractNoneToSucceed(next.tenantId, at);
             } else if (await this.runsFrom(next.tenantId, at, tx)) {
                 return null;
             }

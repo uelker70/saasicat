@@ -1508,9 +1508,17 @@ _Tested by:_
         - is moved by the run that comes once one is concluded, under its successor
         - is not moved where its contract begins later, and is moved under it once it has begun
         - is not moved where its contract ends while the run decides
+        - is not moved where its contract ends as the run writes the move’s, and DMS goes back with
+          it
 - `packages/nest/tests/a-retirement-reminds-once.test.js`
     - the one reminder of a retirement
         - reminds nobody whose contract has ended since it was told: it is not moved
+- `packages/nest/tests/a-successor-replaces-the-contract-in-force.test.js`
+    - a contract a run writes in nobody’s place
+        - is refused with SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED where none is in force, and nothing
+          is written
+        - is refused so by the freeze that writes it, which writes nothing
+        - succeeds the contract in force
 - `packages/nest/tests/an-add-on-booking-is-reminded-once.test.js`
     - the one reminder of an add-on retirement
         - reminds no booking whose subscription runs without a contract by now: it is not moved

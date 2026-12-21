@@ -69,6 +69,7 @@ import type { UnreadPlans } from './bundle-version-offer.service.js';
 import { CoveredAddOnEndService } from './end-covered-add-ons.js';
 import type { CoveredAddOn } from './end-covered-add-ons.js';
 import { contractUnlessTrialOf, wouldWriteAFirstContract } from './freeze-contract-after.js';
+import { isNoneToSucceed } from '../subscription-contract/subscription-contract.service.js';
 import type { PlanCatalogSource } from './plan-catalog-source.js';
 import { PLAN_CATALOG_SOURCE_TOKEN } from './plan-catalog.module.js';
 import { bundleRetirementNoticesDue, groupByRetiredBundleVersion } from './retirement-notices.js';
@@ -90,6 +91,12 @@ const JOB = 'add-on-retirement-moves';
  */
 type MoveFailure =
     PartyRefusal | 'no-contract' | 'contract-not-written' | 'add-on-not-ended' | 'held-not-read';
+
+/**
+ * Why a contract the run wrote is not written: `no-contract` where none is in
+ * force for it to succeed (`SC-BUN-092`), which the freeze refuses in its write.
+ */
+type UnwrittenContract = Extract<MoveFailure, 'no-contract' | 'contract-not-written'>;
 
 @Injectable()
 export class BundleRetirementMoveService {
@@ -252,22 +259,15 @@ export class BundleRetirementMoveService {
             if (await this.putBack(notice)) return 'changed';
             return this.failed(notice, 'contract-not-written', { putBack: false });
         }
-        // Asked again on the subscription as it stands: the run writes outside
-        // any lock, and a contract ended since it first asked would leave the
-        // move's contract one nobody concluded.
-        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
-            return this.failed(notice, 'no-contract', { putBack: await this.putBack(notice) });
-        }
         // A trial commits to no period and is charged nothing; its contract is
         // frozen when it converts, from the bookings as they stand by then.
         const isTrial = sub.status === 'TRIAL';
-        if (!isTrial && !(await this.writeContract(notice, sub, now))) {
+        const unwritten = isTrial ? null : await this.writeContract(notice, sub, now);
+        if (unwritten) {
             // Left half made, the booking would run on the replacement under a
             // contract naming the version retired, and every period from its
             // date would wait for a contract no run writes.
-            return this.failed(notice, 'contract-not-written', {
-                putBack: await this.putBack(notice),
-            });
+            return this.failed(notice, unwritten, { putBack: await this.putBack(notice) });
         }
         await this.auditMove(notice, 'BUNDLE_VERSION_RETIREMENT_MOVE');
         if (!isTrial) {
@@ -336,10 +336,6 @@ export class BundleRetirementMoveService {
         ) {
             return 'changed';
         }
-        // Asked again, as the move asks it: the end writes a contract too.
-        if (await wouldWriteAFirstContract(this.contractFreeze, tenantId, sub, now)) {
-            return this.failed(notice, 'no-contract');
-        }
         // A trial commits to no period and is charged nothing, so nothing is
         // credited; its contract is frozen when it converts.
         const isTrial = sub.status === 'TRIAL';
@@ -360,10 +356,11 @@ export class BundleRetirementMoveService {
             return this.failed(notice, 'add-on-not-ended', { error: String(ended.failed) });
         }
         this.entitlements.invalidateTenant(tenantId);
-        if (!isTrial && !(await this.writeEndContract(notice, sub, now))) {
+        const unwritten = isTrial ? null : await this.writeEndContract(notice, sub, now);
+        if (unwritten) {
             await this.addOnEnds!.putBack(tenantId, ended);
             this.entitlements.invalidateTenant(tenantId);
-            return this.failed(notice, 'contract-not-written', { ended: true });
+            return this.failed(notice, unwritten, { ended: true });
         }
         this.logger.log(
             `Booking ${notice.subscriptionBundleId} of tenant ${tenantId} ended on ` +
@@ -387,14 +384,14 @@ export class BundleRetirementMoveService {
 
     /**
      * Freezes the contract of the booking's end at its date, which names the
-     * end and no longer the booking; whether it was written.
+     * end and no longer the booking; null once it is written, or why it was not.
      */
     private async writeEndContract(
         notice: BundleVersionRetiredNotice,
         sub: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<boolean> {
-        if (!this.contractFreeze) return true;
+    ): Promise<UnwrittenContract | null> {
+        if (!this.contractFreeze) return null;
         try {
             await this.contractFreeze.freezeOnPlanChange(
                 notice.tenantId,
@@ -405,15 +402,16 @@ export class BundleRetirementMoveService {
                 sub.billingCycle as BillingCycle,
                 now,
                 cancellationLandsAt(sub),
-                { endsAddOns: [notice.subscriptionBundleId] },
+                { endsAddOns: [notice.subscriptionBundleId], onlyAsSuccessor: true },
             );
-            return true;
+            return null;
         } catch (error) {
+            if (isNoneToSucceed(error)) return 'no-contract';
             this.logger.error(
                 `The contract for the end of booking ${notice.subscriptionBundleId} at its date ` +
                     `could not be written (tenant ${notice.tenantId}): ${String(error)}`,
             );
-            return false;
+            return 'contract-not-written';
         }
     }
 
@@ -460,14 +458,14 @@ export class BundleRetirementMoveService {
 
     /**
      * Freezes the move's contract, its add-on line marked with the retirement;
-     * whether it was written.
+     * null once it is written, or why it was not.
      */
     private async writeContract(
         notice: BundleVersionRetiredNotice,
         sub: SubscriptionUsageRecord,
         now: Date,
-    ): Promise<boolean> {
-        if (!this.contractFreeze) return true;
+    ): Promise<UnwrittenContract | null> {
+        if (!this.contractFreeze) return null;
         try {
             // The plan stays as it is: the usage port types the rhythm as a
             // string, and the column behind it holds the two values.
@@ -484,15 +482,17 @@ export class BundleRetirementMoveService {
                         bundleVersionId: notice.replacement.bundleVersionId,
                         subscriptionBundleId: notice.subscriptionBundleId,
                     },
+                    onlyAsSuccessor: true,
                 },
             );
-            return true;
+            return null;
         } catch (error) {
+            if (isNoneToSucceed(error)) return 'no-contract';
             this.logger.error(
                 `The contract for the move of booking ${notice.subscriptionBundleId} could not ` +
                     `be written (tenant ${notice.tenantId}): ${String(error)}`,
             );
-            return false;
+            return 'contract-not-written';
         }
     }
 

@@ -256,14 +256,28 @@ export interface EndsAddOnsContractTerms {
     readonly endsAddOns: readonly string[];
 }
 
+/**
+ * A change a run of the platform makes, which nobody confirms: its contract
+ * succeeds the one in force or is not written. With none in force at the
+ * change's moment the freeze refuses it with `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`
+ * and writes nothing: a first contract would be one nobody concluded
+ * (`SC-SUB-055`). A change the subscriber or the operator confirms leaves it
+ * out, and may write the first.
+ */
+export interface SuccessorOnlyContractTerms {
+    readonly onlyAsSuccessor: boolean;
+}
+
 /** What a contract a change writes carries beside the plan and the add-ons booked. */
 export type ContractChangeTerms = (
     | RetirementContractTerms
     | AddOnSwitchContractTerms
     | AgreedChangeContractTerms
     | EndsAddOnsContractTerms
+    | SuccessorOnlyContractTerms
 ) &
-    Partial<EndsAddOnsContractTerms>;
+    Partial<EndsAddOnsContractTerms> &
+    Partial<SuccessorOnlyContractTerms>;
 
 /** Frozen bundle line items + their version ids (trace). */
 export interface ContractFreezeBundleSnapshot {

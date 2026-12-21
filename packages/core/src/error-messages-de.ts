@@ -497,6 +497,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         "SubscriptionContract '{contractId}' ist bereits geschlossen",
     SUBSCRIPTION_CONTRACT_CHANGED:
         "Die Verträge von Mandant '{tenantId}' haben sich geändert, während ein Nachfolger geschrieben oder ein Vertrag beendet wurde, oder einer beginnt nach dem Zeitpunkt, ab dem der Nachfolger gälte, sodass er neben einem anderen liefe. Es wurde nichts geschrieben.",
+    SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED:
+        "Mandant '{tenantId}' hat zum {at} keinen Vertrag in Kraft, dem der Vertrag dieser Änderung folgen könnte, und ein Lauf schließt keinen an Stelle des Vertragspartners. Es wurde nichts geschrieben.",
     // ── subscriber ──
     SUBSCRIBER_REQUIRED:
         "Mandant '{tenantId}' hat keinen Vertragspartner. Ohne ihn wird nichts vereinbart oder berechnet: Zuerst muss der Vertragspartner des Mandanten angelegt werden.",

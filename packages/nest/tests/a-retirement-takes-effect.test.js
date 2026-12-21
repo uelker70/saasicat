@@ -186,7 +186,14 @@ describe('the move at the date', () => {
             },
         ]);
         assert.deepEqual(frozen, [
-            ['t1', 'PLUS', 'MONTHLY', DATE, null, { retirementId: 'ret-1', kind: 'move' }],
+            [
+                't1',
+                'PLUS',
+                'MONTHLY',
+                DATE,
+                null,
+                { retirementId: 'ret-1', kind: 'move', onlyAsSuccessor: true },
+            ],
         ]);
         assert.deepEqual(recorded, ['t1']);
         assert.deepEqual(invalidated, ['t1']);

@@ -102,6 +102,7 @@ describe('a switch whose moment has come', () => {
                         bundleVersionId: TAKES_AWAY.id,
                         effectiveAt: THE_MOMENT,
                     },
+                    onlyAsSuccessor: true,
                 },
             ],
         ]);

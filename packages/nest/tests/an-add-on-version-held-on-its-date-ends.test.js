@@ -203,6 +203,7 @@ async function aTenant(
         plansReadable = true,
         composed = false,
         whenReadAgain = null,
+        whenFrozen = null,
     },
 ) {
     t.mock.timers.enable({ apis: ['Date'], now: JANUARY.getTime() });
@@ -312,6 +313,15 @@ async function aTenant(
     const entitlements = entitlementsOf(account, plans);
     const freeze = contractFreezeOver(account, store, entitlements, plans, freezeOptions);
     freezeOfJournal.freeze = freeze;
+    // `whenFrozen` acts once, as the first contract of the run is frozen.
+    let frozen = whenFrozen;
+    const freezeOnPlanChange = freeze.freezeOnPlanChange.bind(freeze);
+    freeze.freezeOnPlanChange = async (...args) => {
+        const act = frozen;
+        frozen = null;
+        await act?.(account);
+        return freezeOnPlanChange(...args);
+    };
     const notices = noticeStoreOver(account);
     const withFeatures = () => ({
         ...account.subscription,
@@ -1190,24 +1200,58 @@ describe('an add-on of a subscription that runs without a contract on the date',
             [STANDARD, 'moves it'],
             [BUSINESS, 'ends it'],
         ]) {
-            test(`${what} that otherwise ${otherwise} is not made where its contract ends while the run makes it`, async (t) => {
+            for (const [when, moment] of [
+                ['whenReadAgain', 'while the run makes it'],
+                ['whenFrozen', 'as the run writes it'],
+            ]) {
+                test(`${what} that otherwise ${otherwise} is not made where its contract ends ${moment}`, async (t) => {
+                    const { account, booking, run, audited } = await aTenant(t, {
+                        way,
+                        planVersion,
+                        [when]: endedByTheOperator,
+                    });
+                    const charged = account.entries().length;
+
+                    assert.deepEqual(await run(), madeNone(way, 1));
+
+                    leftAsItWas(way, booking);
+                    assert.deepEqual(
+                        (await contractsOf(account)).map((contract) => contract.status),
+                        ['terminated'],
+                        'a contract was written',
+                    );
+                    assert.equal(account.entries().length, charged, 'something was charged');
+                    assert.deepEqual(
+                        audited.map((entry) => [entry.action, entry.changes.reason]),
+                        [[FAILED_ACTION[way], 'no-contract']],
+                    );
+                });
+            }
+        }
+
+        if (way === 'switch') {
+            test(`${what}, its agreement recorded, is not made where its contract ends as the run writes it`, async (t) => {
                 const { account, booking, run, audited } = await aTenant(t, {
                     way,
-                    planVersion,
-                    whenReadAgain: endedByTheOperator,
+                    planVersion: STANDARD,
+                    archive: {
+                        pendingAgreement: {
+                            termsVersion: '2026-12',
+                            cancellationNoticeDays: 30,
+                            agreedAt: JANUARY,
+                        },
+                    },
+                    whenFrozen: endedByTheOperator,
                 });
-                const charged = account.entries().length;
 
                 assert.deepEqual(await run(), madeNone(way, 1));
 
                 leftAsItWas(way, booking);
-                assert.deepEqual(ends(account), []);
                 assert.deepEqual(
                     (await contractsOf(account)).map((contract) => contract.status),
                     ['terminated'],
                     'a contract was written',
                 );
-                assert.equal(account.entries().length, charged, 'something was charged');
                 assert.deepEqual(
                     audited.map((entry) => [entry.action, entry.changes.reason]),
                     [[FAILED_ACTION[way], 'no-contract']],

@@ -34,3 +34,9 @@ For integrators:
   the version with it. A `list` of your own that ignores it answers correctly
   and reads every running contract of the installation; the persistence
   contract checks it.
+- `ContractChangeTerms` and `SuccessorOptions` have `onlyAsSuccessor`: the
+  contract succeeds the one in force or is not written, refused with the new
+  code `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`. The moves, the add-on runs and
+  the journal pass it, so a contract that ends while a run writes its own leaves
+  the step undone. A `ContractFreezePort` of your own receives it and has to
+  honour it.

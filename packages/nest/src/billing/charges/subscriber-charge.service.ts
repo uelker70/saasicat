@@ -616,6 +616,9 @@ export class SubscriberChargeService {
                 effectiveFrom: stale ? changeMissedFrom(stale, subscription, now) : now,
                 endsAt: endOf(subscription),
                 agreed: latestAgreementOf(missed),
+                // Written in nobody's place: it heals the contract in force,
+                // and writes none where that ended since it was read.
+                onlyAsSuccessor: true,
             },
             `what the contract in force misses (${missed.length} booking(s)` +
                 `${stale ? ', the plan version bound' : ''}` +
