@@ -7,7 +7,9 @@ import type {
     CreditPart,
     InvoicePaymentShare,
     InvoiceSettlementRecord,
+    InvoiceWriteOffRecord,
     MovedPaymentPart,
+    NewInvoiceWriteOff,
     NewSubscriberPayment,
     NewSubscriberPayout,
     OpenItemTotals,
@@ -35,6 +37,7 @@ import {
     REOPENING_SETTLEMENT_KINDS,
     columnAmountOf,
     invoiceSettlementsOf,
+    invoiceWriteOffColumns,
     isEndedRefund,
     openOfCredit,
     owedByInvoice,
@@ -48,6 +51,7 @@ import {
     subscriberRefundColumns,
     toCents,
     toDecimalString,
+    toInvoiceWriteOffRecord,
     toSubscriberCreditEntryRecord,
     toSubscriberCreditRecord,
     toSubscriberPaymentRecord,
@@ -101,7 +105,7 @@ function amountsOf(rows: unknown, column: string, table: string, key: string): n
 }
 
 /**
- * `SubscriberPaymentRepository` against the seven tables of fragment 24.
+ * `SubscriberPaymentRepository` against the eight tables of fragment 24.
  *
  * A payment is written in the turn of its invoice's chain — the row of the
  * chain's first invoice, locked for the transaction — and a refund or a payout holds the credits it reads, so
@@ -119,7 +123,7 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
 
     private db(tx?: TransactionContext): PaymentPrisma {
         // SAFETY: the root client and every transaction client it hands out
-        // carry the seven delegates of fragment 24 wherever it is adopted, and
+        // carry the eight delegates of fragment 24 wherever it is adopted, and
         // `$queryRaw`; the generated-client test compiles this adapter against
         // a client generated from the fragments.
         return (tx ?? this.prisma) as PaymentPrisma;
@@ -598,6 +602,30 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
                       where: { id: { in: [...new Set(reversalIds)] } },
                   });
         return invoiceSettlementsOf(rows, payments, reversals);
+    }
+
+    async recordWriteOffEntry(
+        entry: NewInvoiceWriteOff,
+        tx: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord | null> {
+        const { day, ...columns } = invoiceWriteOffColumns(entry);
+        const [row] = await this.db(tx).subscriptionInvoiceWriteOff.createManyAndReturn({
+            data: [{ id: randomUUID(), ...columns, day: utcMidnightOf(day) }],
+            skipDuplicates: true,
+        });
+        return row ? toInvoiceWriteOffRecord(row) : null;
+    }
+
+    async listWriteOffs(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord[]> {
+        if (invoiceIds.length === 0) return [];
+        const rows = await this.db(tx).subscriptionInvoiceWriteOff.findMany({
+            where: { invoiceId: { in: [...invoiceIds] } },
+            orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+        });
+        return rows.map(toInvoiceWriteOffRecord);
     }
 
     recordReversal(

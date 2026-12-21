@@ -394,6 +394,15 @@ _Tested by:_
         - a failure goes in as a code with its moment ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
+    - what of an invoice is written off is recorded as entries
+        - a database from before ends up with the schema the fragments declare, twice
+        - a table ${ground} gains what it lacks, twice
+        - a table without its checks that holds an entry the platform does not write is refused,
+          with a sentence
+        - a write-off, a second one of the same invoice and each taking back go in ${ground}
+        - ${what} is refused ${ground}
+        - an installation whose invoices are not collected is left without the table, and runs
+          through
 
 <!-- END proof -->
 
@@ -678,6 +687,15 @@ _Tested by:_
         - a failure goes in as a code with its moment ${ground}
         - ${what} is refused ${ground}
         - an installation without subscribers is left without them, and runs through
+    - what of an invoice is written off is recorded as entries
+        - a database from before ends up with the schema the fragments declare, twice
+        - a table ${ground} gains what it lacks, twice
+        - a table without its checks that holds an entry the platform does not write is refused,
+          with a sentence
+        - a write-off, a second one of the same invoice and each taking back go in ${ground}
+        - ${what} is refused ${ground}
+        - an installation whose invoices are not collected is left without the table, and runs
+          through
 - `tests/build-stamp.test.js`
     - the build stamp
         - is stable across runs and changes with a source edit

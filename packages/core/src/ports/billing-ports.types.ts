@@ -54,6 +54,7 @@ import type {
     ContractRegisterWindow,
 } from '../contract-register.types.js';
 import type { InvoiceSettlementRecord } from '../invoice-export.types.js';
+import type { InvoiceWriteOffRecord, NewInvoiceWriteOff } from '../invoice-write-off.types.js';
 import type { NewSubscriberCharge, SubscriberChargeRecord } from '../subscriber-ledger.types.js';
 import type {
     AbandonPaidOutcome,
@@ -1663,6 +1664,34 @@ export interface SubscriberPaymentRepository {
         invoiceIds: readonly string[],
         tx?: TransactionContext,
     ): Promise<InvoiceSettlementRecord[]>;
+
+    /**
+     * Writes an entry against an invoice of what is no longer pursued of it,
+     * or of what is pursued again (`SC-PRIC-125`), in the turn of the
+     * invoice's chain, which the caller holds on `tx`: the turn is what keeps
+     * a taking back within what stands written off. An entry is never changed
+     * or removed. Returns it as written; `null`, writing nothing, where the
+     * join or the settlement it names took back of the invoice already — a
+     * join takes an invoice back once, and a settlement's money once. Throws
+     * for an invoice or a settlement that does not exist, and for an entry the
+     * table's checks refuse: an amount not above nothing, a write-off without
+     * a reason or naming an occasion, a join or a settlement, a taking back
+     * with a reason or not naming exactly what its occasion names.
+     */
+    recordWriteOffEntry(
+        entry: NewInvoiceWriteOff,
+        tx: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord | null>;
+
+    /**
+     * Every entry written against any of `invoiceIds`, in one read: the
+     * earliest recorded first, and of two recorded at the same moment the
+     * one with the lower id.
+     */
+    listWriteOffs(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord[]>;
 
     /**
      * One page of the invoices that still owe something, whichever subscriber

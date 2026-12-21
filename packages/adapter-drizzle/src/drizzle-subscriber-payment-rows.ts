@@ -1,6 +1,6 @@
 // What the payment repository and its reversals and cases share: the reads
-// and writes each of them takes its turn with, against the seven tables of
-// fragment 24.
+// and writes each of them takes its turn with, against the tables of fragment
+// 24.
 
 import { randomUUID } from 'node:crypto';
 import { asc, eq } from 'drizzle-orm';

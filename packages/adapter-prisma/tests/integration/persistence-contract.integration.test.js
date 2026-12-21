@@ -94,6 +94,7 @@ const PLATFORM_TABLES = [
     'subscriber_credit_entries',
     'subscriber_refunds',
     'subscriber_credits',
+    'subscription_invoice_write_offs',
     'subscription_invoice_settlements',
     'subscriber_payments',
     'subscription_invoice_collections',

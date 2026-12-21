@@ -64,6 +64,8 @@ import type {
     InvoiceRegisterRange,
     IssuedInvoiceAmounts,
     OwingInvoicePage,
+    InvoiceWriteOffRecord,
+    NewInvoiceWriteOff,
     NewSubscriberPayment,
     NewSubscriberPayout,
     PlannedInvoiceCollection,
@@ -13029,6 +13031,238 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             assert.equal(planned?.amount, sumToCents(grosses[0]!, -10));
         });
+
+        // -------------------------------------------------------------
+        // Write-offs — entries against an invoice, only ever added
+        // -------------------------------------------------------------
+
+        const WRITTEN_OFF_AT = new Date('2026-12-10T10:00:00.000Z');
+        /** `minutes` after the first entry is recorded. */
+        const writtenOffAfter = (minutes: number) =>
+            new Date(WRITTEN_OFF_AT.getTime() + minutes * 60_000);
+        const WRITE_OFF = {
+            kind: 'WRITE_OFF',
+            reason: 'Insolvency proceedings opened, AG Köln, 12 IN 345/27',
+            occasion: null,
+            joinId: null,
+            settlementId: null,
+        } as const;
+        const BY_A_JOIN = {
+            kind: 'TAKEN_BACK',
+            reason: null,
+            occasion: 'JOINED',
+            joinId: 'join-1',
+            settlementId: null,
+        } as const;
+
+        /**
+         * A subscriber's invoices to write off, a payment of 20.00 on the first
+         * whose settlement a taking back by money names, and the entries'
+         * writer, which takes a transaction of its own as the caller's turn.
+         */
+        async function writable(t: TestContext, tenantId: string, count = 1) {
+            const account = await payable(t, tenantId, count);
+            if (!account) return null;
+            const { payments, attempts, paymentOf, ids } = account;
+            await payments.recordPayment(paymentOf(attempts[0]!, `pi_${tenantId}`, 20));
+            const [settlement] = await payments.listSettlements([ids[0]!]);
+            assert.ok(settlement, 'the payment settled nothing');
+            const byMoney = {
+                kind: 'TAKEN_BACK',
+                reason: null,
+                occasion: 'PAID',
+                joinId: null,
+                settlementId: settlement.id,
+            } as const;
+            /** An entry against the first invoice of `cause`, the rest as `over` says. */
+            const entryOf = (
+                cause: typeof WRITE_OFF | typeof BY_A_JOIN | typeof byMoney,
+                over: Partial<Pick<NewInvoiceWriteOff, 'invoiceId' | 'amount' | 'recordedAt'>> = {},
+            ): NewInvoiceWriteOff => ({
+                invoiceId: ids[0]!,
+                amount: 39,
+                day: '2026-12-10',
+                recordedBy: 'operator-1',
+                recordedAt: WRITTEN_OFF_AT,
+                ...cause,
+                ...over,
+            });
+            const write = (entry: NewInvoiceWriteOff) =>
+                harness.adapter.transactionRunner.run((tx) =>
+                    payments.recordWriteOffEntry(entry, tx),
+                );
+            return { ...account, byMoney, entryOf, write };
+        }
+
+        /** `entry` as a store reads it back under `id`. */
+        const asRead = (entry: NewInvoiceWriteOff, id: string | undefined) => ({ id, ...entry });
+
+        // @requirement SC-PRIC-125
+        test('an entry of each kind is written against its invoice and read back as it was written', async (t) => {
+            const account = await writable(t, 'tenant-write-off-kinds');
+            if (!account) return;
+            const { payments, byMoney, entryOf, write, ids } = account;
+            const entries = [
+                entryOf(WRITE_OFF, { amount: 39.5 }),
+                entryOf(BY_A_JOIN, { amount: 19.5, recordedAt: writtenOffAfter(1) }),
+                entryOf(byMoney, { amount: 0.01, recordedAt: writtenOffAfter(2) }),
+            ];
+
+            const written: (InvoiceWriteOffRecord | null)[] = [];
+            for (const entry of entries) written.push(await write(entry));
+
+            assert.deepEqual(
+                written,
+                entries.map((entry, i) => asRead(entry, written[i]?.id)),
+            );
+            assert.equal(
+                new Set(written.map((each) => each?.id)).size,
+                3,
+                'two entries share an id',
+            );
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!]), written);
+        });
+
+        // @requirement SC-PRIC-125
+        test('the entries of the invoices asked for are listed, the earliest recorded first, an entry unchanged by those after it', async (t) => {
+            const account = await writable(t, 'tenant-write-off-listed', 2);
+            if (!account) return;
+            const other = await writable(t, 'tenant-write-off-listed-other');
+            if (!other) return;
+            const { payments, entryOf, write, ids } = account;
+            const at = writtenOffAfter;
+
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!, ids[1]!]), []);
+            assert.deepEqual(await payments.listWriteOffs([]), []);
+
+            // Recorded out of order: the latest first. Two at the same moment
+            // come by their ids.
+            const latest = await write(entryOf(WRITE_OFF, { amount: 5, recordedAt: at(2) }));
+            const earliest = await write(entryOf(WRITE_OFF, { amount: 20, recordedAt: at(0) }));
+            const sameMoment = [
+                await write(entryOf(WRITE_OFF, { invoiceId: ids[1]!, recordedAt: at(1) })),
+                await write(entryOf(BY_A_JOIN, { invoiceId: ids[1]!, recordedAt: at(1) })),
+            ].sort((a, b) => (a!.id < b!.id ? -1 : 1));
+            await other.write(other.entryOf(WRITE_OFF));
+
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!]), [earliest, latest]);
+            assert.deepEqual(await payments.listWriteOffs([ids[1]!, ids[0]!, NO_SUCH_VERSION]), [
+                earliest,
+                ...sameMoment,
+                latest,
+            ]);
+        });
+
+        // @requirement SC-PRIC-125
+        test('a join takes an invoice back once and a settlement its money once, and a second write-off is an entry of its own', async (t) => {
+            const account = await writable(t, 'tenant-write-off-once', 2);
+            if (!account) return;
+            const { payments, byMoney, entryOf, write, ids } = account;
+
+            const first = await write(entryOf(WRITE_OFF));
+            const second = await write(
+                entryOf(WRITE_OFF, { amount: 20, recordedAt: writtenOffAfter(1) }),
+            );
+            const joined = await write(entryOf(BY_A_JOIN, { recordedAt: writtenOffAfter(2) }));
+            const paid = await write(
+                entryOf(byMoney, { amount: 10, recordedAt: writtenOffAfter(3) }),
+            );
+
+            assert.ok(first && second && joined && paid, 'an entry was not written');
+            assert.equal(await write(entryOf(BY_A_JOIN, { amount: 20 })), null);
+            assert.equal(await write(entryOf(byMoney, { amount: 5 })), null);
+            assert.equal(
+                await write(entryOf(byMoney, { invoiceId: ids[1]!, amount: 5 })),
+                null,
+                "a settlement's money was taken back on a second invoice",
+            );
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!]), [
+                first,
+                second,
+                joined,
+                paid,
+            ]);
+            // The same join takes back another invoice of it.
+            const elsewhere = await write(entryOf(BY_A_JOIN, { invoiceId: ids[1]! }));
+            assert.ok(elsewhere, 'a join took back only one of its invoices');
+            assert.deepEqual(await payments.listWriteOffs([ids[1]!]), [elsewhere]);
+        });
+
+        // @requirement SC-PRIC-125
+        test('an entry written on a transaction that rolls back is not there', async (t) => {
+            const account = await writable(t, 'tenant-write-off-rolled-back');
+            if (!account) return;
+            const { payments, entryOf, ids } = account;
+
+            await rolledBack((tx) => payments.recordWriteOffEntry(entryOf(WRITE_OFF), tx));
+
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!]), []);
+        });
+
+        /** The columns of an entry, each free to hold what its type rules out. */
+        type EntryShape = { [Column in keyof NewInvoiceWriteOff]?: string | number | Date | null };
+        /** An entry of a shape the type rules out, as a store written past it would be given. */
+        const misshapen = (entry: EntryShape): NewInvoiceWriteOff =>
+            // SAFETY: deliberately not an entry; the store is asked to refuse it.
+            entry as NewInvoiceWriteOff;
+        const REFUSED_ENTRIES: [string, (cause: { byMoney: EntryShape }) => EntryShape][] = [
+            ['an entry of no amount', () => ({ ...WRITE_OFF, amount: 0 })],
+            ['an entry of less than nothing', () => ({ ...WRITE_OFF, amount: -1 })],
+            ['an entry of less than a cent', () => ({ ...WRITE_OFF, amount: 0.004 })],
+            ['an entry of a kind no release writes', () => ({ ...WRITE_OFF, kind: 'FORGIVEN' })],
+            ['a write-off without a reason', () => ({ ...WRITE_OFF, reason: null })],
+            ['a write-off with an empty reason', () => ({ ...WRITE_OFF, reason: '' })],
+            ['a write-off with an occasion', () => ({ ...WRITE_OFF, occasion: 'JOINED' })],
+            ['a write-off naming a join', () => ({ ...WRITE_OFF, joinId: 'join-1' })],
+            [
+                'a write-off naming a settlement',
+                ({ byMoney }) => ({ ...WRITE_OFF, settlementId: byMoney['settlementId'] }),
+            ],
+            [
+                'a taking back with a reason',
+                ({ byMoney }) => ({ ...byMoney, reason: 'Paid after all' }),
+            ],
+            ['a taking back without an occasion', () => ({ ...BY_A_JOIN, occasion: null })],
+            [
+                'a taking back of an unknown occasion',
+                () => ({ ...BY_A_JOIN, occasion: 'FORGOTTEN' }),
+            ],
+            ['a taking back by a join naming none', () => ({ ...BY_A_JOIN, joinId: null })],
+            [
+                'a taking back by a join naming a settlement too',
+                ({ byMoney }) => ({ ...BY_A_JOIN, settlementId: byMoney['settlementId'] }),
+            ],
+            [
+                'a taking back by money naming none',
+                ({ byMoney }) => ({ ...byMoney, settlementId: null }),
+            ],
+            [
+                'a taking back by money naming a join too',
+                ({ byMoney }) => ({ ...byMoney, joinId: 'join-1' }),
+            ],
+            [
+                'a taking back by a settlement there is none of',
+                ({ byMoney }) => ({ ...byMoney, settlementId: NO_SUCH_VERSION }),
+            ],
+            [
+                'an entry of an invoice there is none of',
+                () => ({ ...WRITE_OFF, invoiceId: NO_SUCH_VERSION }),
+            ],
+        ];
+        for (const [what, shape] of REFUSED_ENTRIES) {
+            // @requirement SC-PRIC-125
+            test(`${what} is refused, and nothing is written`, async (t) => {
+                const account = await writable(t, 'tenant-write-off-refused');
+                if (!account) return;
+                const { payments, byMoney, entryOf, write, ids } = account;
+
+                await assert.rejects(
+                    write(misshapen({ ...entryOf(WRITE_OFF), ...shape({ byMoney }) })),
+                );
+
+                assert.deepEqual(await payments.listWriteOffs([ids[0]!, NO_SUCH_VERSION]), []);
+            });
+        }
 
         // -------------------------------------------------------------
         // Cancellations — an invoice corrected by a cancellation invoice

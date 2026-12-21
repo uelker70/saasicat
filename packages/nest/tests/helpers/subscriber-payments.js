@@ -18,6 +18,7 @@ import {
     coversLifted,
     coversOf,
     inWithdrawalOrder,
+    invoiceWriteOffColumns,
     isEndedRefund,
     isOwnCreditOf,
     netByInvoice,
@@ -32,6 +33,7 @@ import {
     reversalPeriodOf,
     reversibleCreditsOf,
     toCents,
+    toInvoiceWriteOffRecord,
     withdrawalParts,
 } from '@saasicat/core';
 
@@ -98,11 +100,13 @@ export class MemorySubscriberPayments {
         this.refunds = [];
         this.reversals = [];
         this.cases = [];
+        this.writeOffs = [];
         this.counter = 0;
     }
 
     snapshot() {
-        const { payments, settlements, credits, entries, refunds, reversals, cases } = this;
+        const { payments, settlements, credits, entries, refunds, reversals, cases, writeOffs } =
+            this;
         return structuredClone({
             payments,
             settlements,
@@ -111,6 +115,7 @@ export class MemorySubscriberPayments {
             refunds,
             reversals,
             cases,
+            writeOffs,
         });
     }
 
@@ -491,6 +496,39 @@ export class MemorySubscriberPayments {
                     };
                 }),
         );
+    }
+
+    /**
+     * Writes an entry as the table keeps it: refused where its checks or its
+     * keys refuse it, nothing where its join or settlement took back already.
+     */
+    async recordWriteOffEntry(entry) {
+        const row = { id: this.#id('write-off'), ...invoiceWriteOffColumns(entry) };
+        const written = toInvoiceWriteOffRecord(row);
+        this.#invoice(row.invoiceId);
+        if (
+            row.settlementId !== null &&
+            !this.settlements.some((each) => each.id === row.settlementId)
+        ) {
+            throw new Error(`no settlement ${row.settlementId}`);
+        }
+        const takenBackAlready = this.writeOffs.some(
+            (each) =>
+                (row.joinId !== null &&
+                    each.invoiceId === row.invoiceId &&
+                    each.joinId === row.joinId) ||
+                (row.settlementId !== null && each.settlementId === row.settlementId),
+        );
+        if (takenBackAlready) return null;
+        this.writeOffs.push(row);
+        return structuredClone(written);
+    }
+
+    async listWriteOffs(invoiceIds) {
+        return this.writeOffs
+            .filter((each) => invoiceIds.includes(each.invoiceId))
+            .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1))
+            .map((each) => toInvoiceWriteOffRecord(structuredClone(each)));
     }
 
     async findPaymentById(id) {

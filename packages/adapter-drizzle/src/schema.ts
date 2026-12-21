@@ -1058,6 +1058,26 @@ export const subscriberReconciliationCases = pgTable('subscriber_reconciliation_
     note: text('note'),
 });
 
+/**
+ * What of an invoice is no longer pursued, and what is pursued again: entries
+ * only ever added. The keys a second taking back collides with are
+ * `subscription_invoice_write_offs_invoiceId_joinId_key` and
+ * `subscription_invoice_write_offs_settlementId_key`.
+ */
+export const subscriptionInvoiceWriteOffs = pgTable('subscription_invoice_write_offs', {
+    id: text('id').primaryKey(),
+    invoiceId: text('invoiceId').notNull(),
+    kind: text('kind').notNull(),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    day: day('day').notNull(),
+    reason: text('reason'),
+    occasion: text('occasion'),
+    joinId: text('joinId'),
+    settlementId: text('settlementId'),
+    recordedBy: text('recordedBy').notNull(),
+    recordedAt: ts('recordedAt').notNull(),
+});
+
 /** A `bytea` column, read and written as bytes. */
 const bytes = customType<{ data: Uint8Array; driverData: Buffer }>({
     dataType: () => 'bytea',

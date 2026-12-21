@@ -8,7 +8,9 @@ import type {
     CreditPart,
     InvoicePaymentShare,
     InvoiceSettlementRecord,
+    InvoiceWriteOffRecord,
     MovedPaymentPart,
+    NewInvoiceWriteOff,
     NewSubscriberPayment,
     NewSubscriberPayout,
     OpenItemTotals,
@@ -34,6 +36,7 @@ import {
     CASE_CLOSED_REFUND_ENDED,
     columnAmountOf,
     invoiceSettlementsOf,
+    invoiceWriteOffColumns,
     isEndedRefund,
     openOfCredit,
     owedByInvoice,
@@ -47,6 +50,7 @@ import {
     subscriberRefundColumns,
     toCents,
     toDecimalString,
+    toInvoiceWriteOffRecord,
     toSubscriberCreditEntryRecord,
     toSubscriberCreditRecord,
     toSubscriberPaymentRecord,
@@ -85,11 +89,12 @@ import {
     subscriberReversals,
     subscriptionInvoiceCancellations,
     subscriptionInvoiceSettlements,
+    subscriptionInvoiceWriteOffs,
     subscriptionInvoices,
 } from './schema.js';
 
 /**
- * `SubscriberPaymentRepository` against the seven tables of fragment 24.
+ * `SubscriberPaymentRepository` against the eight tables of fragment 24.
  *
  * A payment is written in the turn of its invoice's chain — the row of the
  * chain's first invoice, locked for the transaction — and a refund or a payout holds the credits it reads, so
@@ -602,6 +607,34 @@ export class DrizzleSubscriberPaymentRepository implements SubscriberPaymentRepo
                       .from(subscriberReversals)
                       .where(inArray(subscriberReversals.id, reversalIds));
         return invoiceSettlementsOf(rows, payments, reversals);
+    }
+
+    async recordWriteOffEntry(
+        entry: NewInvoiceWriteOff,
+        tx: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord | null> {
+        const [row] = await resolveDb(this.db, tx)
+            .insert(subscriptionInvoiceWriteOffs)
+            .values({ id: randomUUID(), ...invoiceWriteOffColumns(entry) })
+            .onConflictDoNothing()
+            .returning();
+        return row ? toInvoiceWriteOffRecord(row) : null;
+    }
+
+    async listWriteOffs(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord[]> {
+        if (invoiceIds.length === 0) return [];
+        const rows = await resolveDb(this.db, tx)
+            .select()
+            .from(subscriptionInvoiceWriteOffs)
+            .where(inArray(subscriptionInvoiceWriteOffs.invoiceId, [...invoiceIds]))
+            .orderBy(
+                asc(subscriptionInvoiceWriteOffs.recordedAt),
+                asc(subscriptionInvoiceWriteOffs.id),
+            );
+        return rows.map(toInvoiceWriteOffRecord);
     }
 
     recordReversal(

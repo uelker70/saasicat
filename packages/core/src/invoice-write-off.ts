@@ -12,6 +12,7 @@
 import { oneOf } from './closed-value.js';
 import { columnAmountOf } from './column-amount.js';
 import { dayOf } from './column-day.js';
+import { toDecimalString } from './decimal-string.js';
 import { INVOICE_ERROR_CODES, type PlatformErrorCode } from './error-codes.js';
 import {
     INVOICE_WRITE_OFF_KINDS,
@@ -19,8 +20,10 @@ import {
     RESTORING_WRITE_OFF_KINDS,
     type InvoiceWriteOffCause,
     type InvoiceWriteOffRecord,
+    type NewInvoiceWriteOff,
 } from './invoice-write-off.types.js';
 import { toCents } from './money.js';
+import type { CalendarDay } from './zoned-day.js';
 
 /** What of an entry counts towards what stands written off. */
 export type WriteOffAmount = Pick<InvoiceWriteOffRecord, 'kind' | 'amount'>;
@@ -142,6 +145,33 @@ export interface CanonicalInvoiceWriteOffRow {
     settlementId: string | null;
     recordedBy: string;
     recordedAt: Date;
+}
+
+/**
+ * The columns an entry is written as, all but its id. Each column is passed on
+ * as the entry holds it: what the table's checks refuse of an entry — an amount
+ * of nothing, a write-off without a reason, a taking back that names neither
+ * its join nor its settlement — is refused by the database, not reshaped here.
+ */
+export function invoiceWriteOffColumns(entry: NewInvoiceWriteOff): Omit<
+    CanonicalInvoiceWriteOffRow,
+    'id' | 'amount' | 'day'
+> & {
+    amount: string;
+    day: CalendarDay;
+} {
+    return {
+        invoiceId: entry.invoiceId,
+        kind: entry.kind,
+        amount: toDecimalString(entry.amount),
+        day: entry.day,
+        reason: entry.reason,
+        occasion: entry.occasion,
+        joinId: entry.joinId,
+        settlementId: entry.settlementId,
+        recordedBy: entry.recordedBy,
+        recordedAt: entry.recordedAt,
+    };
 }
 
 /**

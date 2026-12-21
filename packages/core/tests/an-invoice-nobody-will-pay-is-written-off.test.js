@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
     INVOICE_ERROR_CODES,
     invoiceStandingsOf,
+    invoiceWriteOffColumns,
     invoiceWriteOffRefusal,
     stillPursuedOf,
     subscriberClaimsOf,
@@ -517,6 +518,61 @@ describe('an entry read back', () => {
                 () => toInvoiceWriteOffRecord(row(over)),
                 (error) => names.test(error.message) && error.message.includes('wo-1'),
             );
+        });
+    }
+});
+
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('an entry as a store writes it', () => {
+    const RECORDED_AT = new Date('2026-12-10T10:00:00Z');
+    for (const [what, cause] of [
+        [
+            'a write-off',
+            {
+                kind: 'WRITE_OFF',
+                reason: 'Insolvency proceedings opened',
+                occasion: null,
+                joinId: null,
+                settlementId: null,
+            },
+        ],
+        [
+            'a taking back by a join',
+            {
+                kind: 'TAKEN_BACK',
+                reason: null,
+                occasion: 'JOINED',
+                joinId: 'join-1',
+                settlementId: null,
+            },
+        ],
+        [
+            'a taking back by money',
+            {
+                kind: 'TAKEN_BACK',
+                reason: null,
+                occasion: 'PAID',
+                joinId: null,
+                settlementId: 'set-1',
+            },
+        ],
+    ]) {
+        test(`reads back as the entry it was, ${what}`, () => {
+            const entry = {
+                invoiceId: 'inv-1',
+                amount: 39.5,
+                day: '2026-12-10',
+                recordedBy: 'operator-1',
+                recordedAt: RECORDED_AT,
+                ...cause,
+            };
+
+            const columns = invoiceWriteOffColumns(entry);
+
+            assert.deepEqual(toInvoiceWriteOffRecord({ id: 'wo-1', ...columns }), {
+                id: 'wo-1',
+                ...entry,
+            });
         });
     }
 });

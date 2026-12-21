@@ -73,6 +73,8 @@ import {
     openOfCredit,
     isOwnCreditOf,
     owedByInvoice,
+    invoiceWriteOffColumns,
+    toInvoiceWriteOffRecord,
     paymentSharesOf,
     reversibleCreditsOf,
     settledAmountOf,
@@ -202,6 +204,7 @@ export function createMemoryHarness() {
         invoiceCollections: [],
         payments: [],
         settlements: [],
+        writeOffs: [],
         credits: [],
         creditEntries: [],
         refunds: [],
@@ -261,6 +264,25 @@ export function createMemoryHarness() {
         if (held.by.length === 0 || !known) {
             throw new Error(`${table}: a hold is a moment with at least one of the platform's own`);
         }
+    }
+
+    /**
+     * `row` read back as the table keeps it, refusing what the table's checks
+     * or its keys refuse: the reader of an entry holds the shape the checks
+     * hold, and the invoice and the settlement it names have to be there.
+     */
+    function writeOffAsTheTableKeepsIt(row) {
+        const written = toInvoiceWriteOffRecord(structuredClone(row));
+        if (!state.invoices.some((invoice) => invoice.id === row.invoiceId)) {
+            throw new Error(`subscription_invoice_write_offs: no invoice ${row.invoiceId}`);
+        }
+        if (
+            row.settlementId !== null &&
+            !state.settlements.some((settlement) => settlement.id === row.settlementId)
+        ) {
+            throw new Error(`subscription_invoice_write_offs: no settlement ${row.settlementId}`);
+        }
+        return written;
     }
 
     /** Refuses a reason the checks of a deletion's record refuse. */
@@ -4628,6 +4650,26 @@ export function createMemoryHarness() {
         async owedBy(invoiceId) {
             const invoice = state.invoices.find((row) => row.id === invoiceId);
             return invoice ? owedOnInvoice(invoice) : null;
+        },
+        async recordWriteOffEntry(entry) {
+            const row = { id: nextId('write-off'), ...invoiceWriteOffColumns(entry) };
+            const written = writeOffAsTheTableKeepsIt(row);
+            const takenBackAlready = state.writeOffs.some(
+                (each) =>
+                    (row.joinId !== null &&
+                        each.invoiceId === row.invoiceId &&
+                        each.joinId === row.joinId) ||
+                    (row.settlementId !== null && each.settlementId === row.settlementId),
+            );
+            if (takenBackAlready) return null;
+            state.writeOffs.push(row);
+            return written;
+        },
+        async listWriteOffs(invoiceIds) {
+            return state.writeOffs
+                .filter((row) => invoiceIds.includes(row.invoiceId))
+                .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1))
+                .map((row) => toInvoiceWriteOffRecord(structuredClone(row)));
         },
         async listSettlements(invoiceIds) {
             // Not every write here names what a store's column holds as null.

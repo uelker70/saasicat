@@ -171,6 +171,14 @@ const REVERSAL_END_MIGRATION = '1.0-a-payment-knows-how-long-it-can-be-reversed.
 const DELETION_MOVED_MIGRATION = '1.0-the-deletion-record-says-what-moved-its-day.postgres.sql';
 
 /**
+ * The migration that creates the entries writing off what an invoice owes,
+ * which point at the settlements. A test that rebuilds the payments with their
+ * own migration and then compares the whole schema runs it after them, as a
+ * deploy would.
+ */
+const WRITE_OFF_MIGRATION = '1.0-an-invoice-is-written-off.postgres.sql';
+
+/**
  * What a contract row records as agreed, where the table records it: the
  * columns and their values for an insert — the notice period, and when the
  * subscriber agreed — or nothing on a shape from before a contract recorded
@@ -1247,6 +1255,7 @@ describe('every contract names the subscriber it is concluded with', () => {
                 '"subscriber_joins", "subscriber_reconciliation_cases", ' +
                 '"subscriber_credit_entries", ' +
                 '"subscriber_refunds", "subscriber_credits", "subscriber_reversals", ' +
+                '"subscription_invoice_write_offs", ' +
                 '"subscription_invoice_settlements", "subscriber_payments", ' +
                 '"subscription_invoice_collections", "subscription_invoice_archive", ' +
                 '"subscription_invoice_documents", "subscription_invoice_cancellations", ' +
@@ -2827,9 +2836,9 @@ describe('an invoice is collected through its payment gateway', () => {
     async function beforeTheMigration() {
         await freshGround();
         await client.query(
-            'DROP TABLE "subscriber_reconciliation_cases", "subscriber_credit_entries", ' +
-                '"subscriber_refunds", "subscriber_credits", "subscriber_reversals", ' +
-                '"subscription_invoice_settlements", "subscriber_payments"',
+            'DROP TABLE "subscription_invoice_write_offs", "subscriber_reconciliation_cases", ' +
+                '"subscriber_credit_entries", "subscriber_refunds", "subscriber_credits", ' +
+                '"subscriber_reversals", "subscription_invoice_settlements", "subscriber_payments"',
         );
         await client.query('DROP TABLE "subscription_invoice_collections"');
     }
@@ -2865,6 +2874,7 @@ describe('an invoice is collected through its payment gateway', () => {
         await apply(PAYMENTS_MIGRATION);
         await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
+        await apply(WRITE_OFF_MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
         const { rows } = await client.query(
@@ -2911,6 +2921,7 @@ describe('an invoice is collected through its payment gateway', () => {
         await apply(PAYMENTS_MIGRATION);
         await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
+        await apply(WRITE_OFF_MIGRATION);
 
         assert.equal(await fingerprint(client), reference);
         const { rows: required } = await client.query(
@@ -3000,9 +3011,13 @@ describe('a payment is recorded, and a credit paid out', () => {
         'subscriber_payments',
     ];
 
-    /** The reference schema with this migration's tables taken back out. */
+    /**
+     * The reference schema with this migration's tables taken back out, and
+     * the write-offs, which came later and point at the settlements.
+     */
     async function beforeTheMigration() {
         await freshGround();
+        await client.query('DROP TABLE "subscription_invoice_write_offs"');
         for (const table of TABLES) await client.query(`DROP TABLE "${table}"`);
     }
 
@@ -3059,6 +3074,7 @@ describe('a payment is recorded, and a credit paid out', () => {
         await apply(MIGRATION);
         await apply(REVERSAL_END_MIGRATION);
         await apply(CANCELLATION_MIGRATION);
+        await apply(WRITE_OFF_MIGRATION);
         assert.equal(await fingerprint(client), reference);
         // Run again after the two that follow it, it leaves what they put in place.
         await apply(MIGRATION);
@@ -5141,5 +5157,330 @@ describe("a subscriber's reduction is recorded with it", () => {
 
         const { rows } = await client.query(`SELECT to_regclass('subscriber_shrinks') AS shrinks`);
         assert.deepEqual(rows, [{ shrinks: null }]);
+    });
+});
+
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('what of an invoice is written off is recorded as entries', () => {
+    // The migration creates the table of the entries that write off what an
+    // invoice owes and take it back. The second-run suite runs it on the
+    // reference schema, where it is already there, and its fingerprint sees
+    // columns and indexes but not the keys and checks; these start from a
+    // database without the table, or with it as `db push` leaves it, and hold
+    // both the keys and checks the migration adds and the ones the reference
+    // schema carries.
+
+    const MIGRATION = WRITE_OFF_MIGRATION;
+    const TABLE = 'subscription_invoice_write_offs';
+
+    /** The table's keys and checks, each with what it holds. */
+    async function constraintsOfTheTable() {
+        const { rows } = await client.query(
+            'SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint ' +
+                `WHERE conrelid = to_regclass('${TABLE}') ORDER BY conname`,
+        );
+        return rows;
+    }
+
+    /** The reference schema with the table taken back out. */
+    async function beforeTheMigration() {
+        await freshGround();
+        await client.query(`DROP TABLE "${TABLE}"`);
+    }
+
+    /** The table as `db push` leaves it, before the constraints run: without its checks. */
+    async function asDbPushLeftIt() {
+        await freshGround();
+        const { rows } = await client.query(
+            "SELECT conname FROM pg_constraint WHERE contype = 'c' " +
+                `AND conrelid = to_regclass('${TABLE}')`,
+        );
+        for (const { conname } of rows) {
+            await client.query(`ALTER TABLE "${TABLE}" DROP CONSTRAINT "${conname}"`);
+        }
+    }
+
+    /** The table as a run that created it and stopped would leave it: columns and key alone. */
+    async function asTheTableAloneLeftIt() {
+        await freshGround();
+        const { rows } = await client.query(
+            "SELECT conname FROM pg_constraint WHERE contype IN ('c', 'f') " +
+                `AND conrelid = to_regclass('${TABLE}')`,
+        );
+        for (const { conname } of rows) {
+            await client.query(`ALTER TABLE "${TABLE}" DROP CONSTRAINT "${conname}"`);
+        }
+        await client.query('DROP INDEX "subscription_invoice_write_offs_settlementId_key"');
+        await client.query('DROP INDEX "subscription_invoice_write_offs_invoiceId_joinId_key"');
+    }
+
+    /** Invoice `invoice-1` with payment `p-1` of its first attempt, which settles `set-1` of it. */
+    async function aSettledInvoice() {
+        await anIssuedInvoice();
+        await client.query(
+            'INSERT INTO "subscription_invoice_collections" ("id", "invoiceId", "attempt", ' +
+                '"attemptKey", "gatewayAccount", "paymentMethodId", "paymentMethodType", ' +
+                '"customerRef", "paymentMethodRef", "invoiceNumber", "amount", "currency", ' +
+                '"status", "submittedAt", "heldAt") ' +
+                "VALUES ('attempt-1', 'invoice-1', 1, 'saasicat:collect:invoice-1:1', " +
+                "'stripe-main', 'pm-1', 'card', 'cus_1', 'pm_1', 'AHP-2026-000001', 20.00, 'EUR', " +
+                "'SUCCEEDED', NOW(), NOW())",
+        );
+        await client.query(
+            'INSERT INTO "subscriber_payments" ("id", "subscriberId", "tenantId", "invoiceId", ' +
+                '"collectionId", "gatewayAccount", "provider", "gatewayRef", "amount", "currency", ' +
+                '"reversibleUntil") ' +
+                "VALUES ('p-1', 's-1', 't-1', 'invoice-1', 'attempt-1', 'stripe-main', 'stripe', " +
+                "'pi_1', 20.00, 'EUR', NOW())",
+        );
+        await client.query(
+            'INSERT INTO "subscription_invoice_settlements" ("id", "invoiceId", "paymentId", ' +
+                `"kind", "amount") VALUES ('set-1', 'invoice-1', 'p-1', 'PAYMENT', 20.00)`,
+        );
+    }
+
+    const COLUMNS =
+        '"id", "invoiceId", "kind", "amount", "day", "reason", "occasion", "joinId", ' +
+        '"settlementId", "recordedBy", "recordedAt"';
+    /** An entry of `invoice-1` under `id`, the columns but those `over` names as a write-off's. */
+    const anEntry = (id, over = {}) => {
+        const columns = {
+            invoiceId: "'invoice-1'",
+            kind: "'WRITE_OFF'",
+            amount: '39.00',
+            day: "'2026-12-10'",
+            reason: "'Insolvency proceedings opened'",
+            occasion: 'NULL',
+            joinId: 'NULL',
+            settlementId: 'NULL',
+            ...over,
+        };
+        return (
+            `INSERT INTO "${TABLE}" (${COLUMNS}) VALUES ('${id}', ${columns.invoiceId}, ` +
+            `${columns.kind}, ${columns.amount}, ${columns.day}, ${columns.reason}, ` +
+            `${columns.occasion}, ${columns.joinId}, ${columns.settlementId}, 'operator-1', NOW())`
+        );
+    };
+    const TAKEN_BACK = { kind: "'TAKEN_BACK'", reason: 'NULL' };
+    const BY_A_JOIN = { ...TAKEN_BACK, occasion: "'JOINED'", joinId: "'join-1'" };
+    const BY_MONEY = { ...TAKEN_BACK, occasion: "'PAID'", settlementId: "'set-1'" };
+
+    test('a database from before ends up with the schema the fragments declare, twice', async () => {
+        await freshGround();
+        const reference = await fingerprint(client);
+        const referenceConstraints = await constraintsOfTheTable();
+        await beforeTheMigration();
+        assert.notEqual(
+            await fingerprint(client),
+            reference,
+            'nothing was taken out to begin with',
+        );
+
+        await apply(MIGRATION);
+        assert.equal(await fingerprint(client), reference);
+        assert.deepEqual(await constraintsOfTheTable(), referenceConstraints);
+        await apply(MIGRATION);
+        assert.equal(await fingerprint(client), reference);
+        assert.deepEqual(await constraintsOfTheTable(), referenceConstraints);
+    });
+
+    for (const [ground, prepare] of [
+        ['as `db push` leaves it, without its checks', asDbPushLeftIt],
+        ['as a run that stopped after creating it leaves it', asTheTableAloneLeftIt],
+    ]) {
+        test(`a table ${ground} gains what it lacks, twice`, async () => {
+            await freshGround();
+            const reference = await fingerprint(client);
+            const referenceConstraints = await constraintsOfTheTable();
+            await prepare();
+            assert.notDeepEqual(
+                await constraintsOfTheTable(),
+                referenceConstraints,
+                'nothing was taken out to begin with',
+            );
+
+            await apply(MIGRATION);
+            await apply(MIGRATION);
+
+            assert.equal(await fingerprint(client), reference);
+            assert.deepEqual(await constraintsOfTheTable(), referenceConstraints);
+        });
+    }
+
+    test('a table without its checks that holds an entry the platform does not write is refused, with a sentence', async () => {
+        await asDbPushLeftIt();
+        await aSettledInvoice();
+        await client.query(anEntry('wo-1', { reason: 'NULL' }));
+
+        await assert.rejects(apply(MIGRATION), (error) => {
+            assert.match(error.message, /subscription_invoice_write_offs holds an entry/);
+            assert.match(error.message, /run this file again/);
+            return true;
+        });
+    });
+
+    const grounds = [
+        ['on the reference schema', freshGround],
+        [
+            'on a database that gained the table from the migration alone, run twice',
+            async () => {
+                await beforeTheMigration();
+                await apply(MIGRATION);
+                await apply(MIGRATION);
+            },
+        ],
+    ];
+
+    for (const [ground, prepare] of grounds) {
+        test(`a write-off, a second one of the same invoice and each taking back go in ${ground}`, async () => {
+            await prepare();
+            await aSettledInvoice();
+
+            await client.query(anEntry('wo-1'));
+            await client.query(anEntry('wo-2', { amount: '20.00' }));
+            await client.query(anEntry('tb-1', { ...BY_A_JOIN, amount: '59.00' }));
+            await client.query(anEntry('tb-2', { ...BY_MONEY, amount: '0.01' }));
+            await client.query(anEntry('tb-3', { ...BY_A_JOIN, joinId: "'join-2'" }));
+
+            const { rows } = await client.query(`SELECT "id" FROM "${TABLE}" ORDER BY "id"`);
+            assert.deepEqual(
+                rows.map((row) => row.id),
+                ['tb-1', 'tb-2', 'tb-3', 'wo-1', 'wo-2'],
+            );
+        });
+
+        for (const [what, write, refusedBy] of [
+            [
+                'an entry of no amount',
+                anEntry('wo-9', { amount: '0.00' }),
+                'subscription_invoice_write_offs_amount_is_above_nothing',
+            ],
+            [
+                'an entry of less than nothing',
+                anEntry('wo-9', { amount: '-1.00' }),
+                'subscription_invoice_write_offs_amount_is_above_nothing',
+            ],
+            [
+                'an entry of a kind the platform does not write',
+                anEntry('wo-9', { kind: "'FORGIVEN'" }),
+                'subscription_invoice_write_offs_known_kind',
+            ],
+            [
+                'a write-off without a reason',
+                anEntry('wo-9', { reason: 'NULL' }),
+                'subscription_invoice_write_offs_write_off_is_whole',
+            ],
+            [
+                'a write-off with an empty reason',
+                anEntry('wo-9', { reason: "''" }),
+                'subscription_invoice_write_offs_write_off_is_whole',
+            ],
+            [
+                'a write-off with an occasion',
+                anEntry('wo-9', { occasion: "'JOINED'" }),
+                'subscription_invoice_write_offs_write_off_is_whole',
+            ],
+            [
+                'a write-off naming a join',
+                anEntry('wo-9', { joinId: "'join-1'" }),
+                'subscription_invoice_write_offs_write_off_is_whole',
+            ],
+            [
+                'a write-off naming a settlement',
+                anEntry('wo-9', { settlementId: "'set-1'" }),
+                'subscription_invoice_write_offs_write_off_is_whole',
+            ],
+            [
+                'a taking back with a reason',
+                anEntry('tb-9', { ...BY_MONEY, reason: "'Paid after all'" }),
+                'subscription_invoice_write_offs_taking_back_names_its_cause',
+            ],
+            [
+                'a taking back without an occasion',
+                anEntry('tb-9', { ...TAKEN_BACK }),
+                'subscription_invoice_write_offs_taking_back_names_its_cause',
+            ],
+            [
+                'a taking back of an occasion the platform does not know',
+                anEntry('tb-9', { ...BY_MONEY, occasion: "'FORGOTTEN'" }),
+                'subscription_invoice_write_offs_taking_back_names_its_cause',
+            ],
+            [
+                'a taking back by a join naming none',
+                anEntry('tb-9', { ...BY_A_JOIN, joinId: 'NULL' }),
+                'subscription_invoice_write_offs_taking_back_names_its_cause',
+            ],
+            [
+                'a taking back by a join naming a settlement too',
+                anEntry('tb-9', { ...BY_A_JOIN, settlementId: "'set-1'" }),
+                'subscription_invoice_write_offs_taking_back_names_its_cause',
+            ],
+            [
+                'a taking back by money naming none',
+                anEntry('tb-9', { ...BY_MONEY, settlementId: 'NULL' }),
+                'subscription_invoice_write_offs_taking_back_names_its_cause',
+            ],
+            [
+                'a taking back by money naming a join too',
+                anEntry('tb-9', { ...BY_MONEY, joinId: "'join-1'" }),
+                'subscription_invoice_write_offs_taking_back_names_its_cause',
+            ],
+            [
+                'a second taking back of the invoice by the same join',
+                `${anEntry('tb-8', BY_A_JOIN)}; ${anEntry('tb-9', BY_A_JOIN)}`,
+                'subscription_invoice_write_offs_invoiceId_joinId_key',
+            ],
+            [
+                'a second taking back by the same settlement',
+                `${anEntry('tb-8', BY_MONEY)}; ${anEntry('tb-9', BY_MONEY)}`,
+                'subscription_invoice_write_offs_settlementId_key',
+            ],
+            [
+                'an entry of an invoice there is none of',
+                anEntry('wo-9', { invoiceId: "'invoice-9'" }),
+                'subscription_invoice_write_offs_invoiceId_fkey',
+            ],
+            [
+                'a taking back by a settlement there is none of',
+                anEntry('tb-9', { ...BY_MONEY, settlementId: "'set-9'" }),
+                'subscription_invoice_write_offs_settlementId_fkey',
+            ],
+            [
+                'deleting the invoice an entry is written against',
+                // What else points at the invoice goes first, so the entry is
+                // the one row left that holds it.
+                `${anEntry('wo-8')}; DELETE FROM "subscription_invoice_settlements"; ` +
+                    'DELETE FROM "subscriber_payments"; ' +
+                    'DELETE FROM "subscription_invoice_collections"; ' +
+                    `DELETE FROM "subscription_invoices" WHERE "id" = 'invoice-1'`,
+                'subscription_invoice_write_offs_invoiceId_fkey',
+            ],
+            [
+                'deleting the settlement an entry names',
+                `${anEntry('tb-8', BY_MONEY)}; ` +
+                    `DELETE FROM "subscription_invoice_settlements" WHERE "id" = 'set-1'`,
+                'subscription_invoice_write_offs_settlementId_fkey',
+            ],
+        ]) {
+            test(`${what} is refused ${ground}`, async () => {
+                await prepare();
+                await aSettledInvoice();
+
+                const error = await refusalOf(write);
+
+                assert.equal(error.constraint, refusedBy, error.message);
+            });
+        }
+    }
+
+    test('an installation whose invoices are not collected is left without the table, and runs through', async () => {
+        await freshGround();
+        await client.query(`DROP TABLE "${TABLE}", "subscription_invoice_settlements" CASCADE`);
+
+        await apply(MIGRATION);
+        await apply(MIGRATION);
+
+        const { rows } = await client.query(`SELECT to_regclass('${TABLE}') AS entries`);
+        assert.deepEqual(rows, [{ entries: null }]);
     });
 });

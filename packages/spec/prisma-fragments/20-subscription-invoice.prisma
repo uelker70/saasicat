@@ -108,6 +108,7 @@ model SubscriptionInvoice {
     payments    SubscriberPayment[]             // see 24-subscriber-payments.prisma
     settlements SubscriptionInvoiceSettlement[]
     credit      SubscriberCredit?
+    writeOffs   SubscriptionInvoiceWriteOff[]
 
     chainStart    SubscriptionInvoice              @relation("SubscriptionInvoiceChain", fields: [chainId], references: [id], onDelete: Restrict)
     chainInvoices SubscriptionInvoice[]            @relation("SubscriptionInvoiceChain")
