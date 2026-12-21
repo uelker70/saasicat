@@ -38114,7 +38114,8 @@ _Tested by:_
         - refuses a booking the catalogue names no price for, rather than writing 0
 - `examples/notesapp/tests/the-notes-app-cli-marks-its-installation.test.mjs`
     - the notes app's command line
-        - offers the installation, the deletion of a tenant and the doctor — and no other command
+        - offers the installation, the deletion of a tenant, the join of subscribers and the doctor
+          — and no other command
         - says it is an operator command line, which the application does not
         - runs the platform's checks in the doctor, the installation's mark among them
     - the notes app's operators

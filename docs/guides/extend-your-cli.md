@@ -124,6 +124,9 @@ Register them wherever tenants are deleted: a deletion that a run halted over th
 commercial record goes on only through `tenants resume-deletion`, which no page offers. Both read
 across tenants inside the `RlsBypassPort` the admin module provides, as the invoice commands do.
 
+The subscribers command takes `SubscriberJoinService`, which `SaaSiCatModule` exports where
+`subscriberJoins` is on and the persistence keeps joins.
+
 The admin module binds the same `secretSealer` as the application, under the same key:
 `admin mfa-setup` seals a SuperAdmin's secret here, and the application opens it when the code is
 checked. A CLI with a key of its own enrols secrets the application turns away. See

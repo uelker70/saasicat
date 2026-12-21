@@ -91,7 +91,11 @@ const PERSISTENCE = {
         promotionRepository: REPO,
         marketingSettingsRepository: REPO,
     },
-    entitlement: { subscriptionBundleRepository: REPO, subscriberRepository: REPO },
+    entitlement: {
+        subscriptionBundleRepository: REPO,
+        subscriberRepository: REPO,
+        subscriberJoinRepository: REPO,
+    },
     adminResources: { resources: REPO },
     promo: {
         promoCodeRepository: REPO,
@@ -125,6 +129,7 @@ function everythingOn() {
             adminStats: {},
             checkoutOffer: {},
             subscriptionContract: true,
+            subscriberJoins: true,
             tenantManifest: true,
             defaultPlanId: 'STARTER',
             persistence: PERSISTENCE,

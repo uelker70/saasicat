@@ -1,8 +1,8 @@
-// The notes app's command line: the platform's `installation status|mark` and
-// `doctor`, and nothing else — enough for an operator to mark the database a
-// tenant may be deleted from. DB-free — the module is compiled, which builds
-// every provider and connects to nothing, and the commands are read off the
-// program `nest-commander` builds from it.
+// The notes app's command line: the platform's `installation status|mark`,
+// `tenants delete-now|resume-deletion`, `subscribers join` and `doctor`, and
+// nothing else — what its options switch on. DB-free — the module is compiled,
+// which builds every provider and connects to nothing, and the commands are
+// read off the program `nest-commander` builds from it.
 
 // @requirement SC-COMP-014 — The example application is kept in step with the platform
 
@@ -68,7 +68,7 @@ describe("the notes app's command line", () => {
         return { moduleRef, program: runner.commander };
     }
 
-    test('offers the installation, the deletion of a tenant and the doctor — and no other command', async () => {
+    test('offers the installation, the deletion of a tenant, the join of subscribers and the doctor — and no other command', async () => {
         const { moduleRef, program } = await compileTheCli();
         try {
             const offered = program.commands.map((command) => [
@@ -79,6 +79,7 @@ describe("the notes app's command line", () => {
             assert.deepEqual(Object.fromEntries(offered), {
                 doctor: [],
                 installation: ['status', 'mark'],
+                subscribers: ['join'],
                 tenants: ['delete-now', 'resume-deletion'],
             });
         } finally {

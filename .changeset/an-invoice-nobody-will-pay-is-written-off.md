@@ -99,7 +99,9 @@ For integrators:
   join records `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` with the occasion
   `JOINED`, the day and the join for each invoice it takes back;
   `subscriberJoinAuditsOf` from `@saasicat/nest` builds those entries for a
-  join made outside the shipped routes and command.
+  join made outside the shipped routes and command. `SaaSiCatModule` exports
+  `SubscriberJoinService` where `subscriberJoins` is on, so a command line that
+  imports it can register `subscribers join`; it could not before.
 - Breaking for code of your own: `AdminSubscriberInvoice.writeOffs`,
   `AdminInvoiceRegisterRow.writeOffs` — which the register's page now answers
   too, so it offers no cancellation of an invoice written off — and

@@ -6,6 +6,9 @@ import {
     InstallationCommands,
     InstallationMarkCommand,
     InstallationStatusCommand,
+    SubscriberJoinCliFlow,
+    SubscribersCommands,
+    SubscribersJoinCommand,
     TenantDeleteNowCliFlow,
     TenantResumeDeletionCliFlow,
     TenantsCommands,
@@ -25,8 +28,10 @@ import { NotesOperators } from './notes-operators';
  * The notes app's command line: what an operator needs to let a tenant's data
  * be deleted (`installation status`, `installation mark <identifier>`), to
  * delete a tenant with their own hand or resume a deletion that halted
- * (`tenants delete-now <slug>`, `tenants resume-deletion <tenant-id>`), and
- * `doctor`, which says whether the database is marked among its other checks.
+ * (`tenants delete-now <slug>`, `tenants resume-deletion <tenant-id>`), to join
+ * a returning customer's subscriber into the one it had (`subscribers join`),
+ * and `doctor`, which says whether the database is marked among its other
+ * checks.
  * `docs/guides/extend-your-cli.md` lists every command the platform ships; an
  * application registers the ones its options switch on.
  *
@@ -72,6 +77,10 @@ import { NotesOperators } from './notes-operators';
         TenantsCommands,
         TenantsDeleteNowCommand,
         TenantsResumeDeletionCommand,
+        // Only where the persistence keeps joins (`subscriberJoins`).
+        SubscriberJoinCliFlow,
+        SubscribersCommands,
+        SubscribersJoinCommand,
     ],
 })
 export class CliModule {}
