@@ -2179,6 +2179,10 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 _Tested by:_
 
+- `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
+    - an invoice a join kept written off
+        - reaches the tenant as one with nothing to pay, and no answer to it names the amount, the
+          day or why
 - `packages/ui-vue-tenant/tests/component/a-tenant-reads-its-invoices.test.ts`
     - the tenant's invoices
         - stand under their own heading, named by who issued them

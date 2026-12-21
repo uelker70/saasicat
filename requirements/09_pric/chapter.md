@@ -2050,6 +2050,8 @@ _Tested by:_
         - the join first: the late payment waits, and settles what the join took back
         - a second write-off between its turns: the join waits at the account, and takes both
           entries back
+        - a late payment after a join that kept the invoice written off settles it, taken back by
+          the payment
 - `packages/adapter-drizzle/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -2069,6 +2071,8 @@ _Tested by:_
         - the join first: the late payment waits, and settles what the join took back
         - a second write-off between its turns: the join waits at the account, and takes both
           entries back
+        - a late payment after a join that kept the invoice written off settles it, taken back by
+          the payment
 - `packages/adapter-prisma/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -2200,6 +2204,30 @@ _Tested by:_
         - is read by the record as written off for what it did not bring, owing nothing, and offers
           nothing to write off
         - holds no claim on the subscriber, and the tenant reads it as nothing owed
+- `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
+    - an invoice a join took back
+        - is collected by card in the next run with the payment method the customer brought, though
+          entered before the reversal was decided
+        - is announced as a direct debit and collected on the day the announcement names
+        - holds the tenant back from the next run until it is paid, and lets it go once it is
+        - is collected where it was issued without a payment method and the one the customer brought
+          is older than the invoice
+        - is not collected of its own where the reversal was decided at the moment of the join or
+          after it
+        - is not written off again while the tenant is live
+        - is cancelled as any open invoice is
+    - an old invoice of the earlier subscriber, never written off
+        - is not collected of its own with the payment method the customer brought, entered before
+          the reversal was decided
+    - an invoice a join kept written off
+        - asks nothing of the tenant: no run collects it, paying now starts nothing, and nothing
+          holds the tenant back
+        - is not cancelled
+        - reaches the tenant as one with nothing to pay, and no answer to it names the amount, the
+          day or why
+    - what a reversal opens beside what a join kept written off
+        - is owed and holds the tenant back, is not written off while it is live, and is collected
+          with a payment method entered after
 - `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
     - what stands written off of an invoice
         - is left out of what a reversal tells the subscriber is owed again

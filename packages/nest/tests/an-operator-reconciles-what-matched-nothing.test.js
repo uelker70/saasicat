@@ -273,7 +273,7 @@ describe("a subscriber's payments", () => {
     });
 });
 
-// @requirement SC-ADM-051 — An invoice in the record names its replacement and says where its payment stands
+// @requirement SC-ADM-067 — An invoice in the record names its replacement and says where its payment stands
 describe("where each of a subscriber's invoices stands", () => {
     /** One subscriber's invoices in a store as plain as the payments helper needs. */
     function recordOf(invoices, settings) {

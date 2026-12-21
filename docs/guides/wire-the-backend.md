@@ -1374,7 +1374,11 @@ names each invoice of the earlier subscriber with something written off in `writ
 number, the amount, the day, what is owed beside it, and the reason an earlier join kept it so —
 and each one the subscriber joined brings kept written off in `writtenOffMoving`, which moves as it
 is. The join takes every one in `writtenOff` back, owed again, unless `keepWrittenOff` names it with
-a reason of one line (`SC-ADM-065`, `SC-PRIC-125`). The audit log records `SUBSCRIBER_JOINED`, with
+a reason of one line (`SC-ADM-065`, `SC-PRIC-125`). One taken back is collected with the payment
+method the customer brought, by card in the next run and by direct debit after its announcement,
+even one entered before what last opened the invoice was decided, and holds the tenant back until it
+is paid; one kept asks nothing of the tenant, whose list shows it as one with nothing to pay. The
+audit log records `SUBSCRIBER_JOINED`, with
 each invoice kept and its reason, and `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` for each one taken
 back. Each other refusal has its code in the [error codes](../reference/error-codes.md): no reason,
 another legal entity declared, the same subscriber, either joined already, either with a tenant
@@ -2169,7 +2173,7 @@ tenant billing module it built.
 `?after=` the last of the page before — every invoice of the subscriber its tenant belongs to, an
 earlier tenant's joined into it included (`SC-PRIC-097`), each with its number, issue date, service
 period, due date, total, issuer, the invoices it is linked to by a cancellation and where its
-payment stands (`SC-ADM-051`'s rule), whether it was issued in a test operation (`testOperation`),
+payment stands (`SC-ADM-067`'s rule), whether it was issued in a test operation (`testOperation`),
 and whether its document is archived; an invoice is listed
 before its document is, and its download is offered once it is. It downloads one at `GET
 /billing/invoices/:id/document`, the archived file as the operator's route hands it out. Its

@@ -260,12 +260,19 @@ function accountsHeld(ledger) {
     };
 }
 
-/** The join of the subscriber of `fromId` into the one of `intoId`, over `joins`. */
-export const joinOver = (ports, joins, fromId, intoId) =>
+/**
+ * The join of the subscriber of `fromId` into the one of `intoId`, over
+ * `joins`, keeping written off what `keepWrittenOff` names.
+ */
+export const joinOver = (ports, joins, fromId, intoId, keepWrittenOff = []) =>
     new SubscriberJoinService(joins, ports.transactions, ports.subscribers).join(
         fromId,
         intoId,
-        { reason: 'The same driving school, back with a new account', kind: 'same-entity' },
+        {
+            reason: 'The same driving school, back with a new account',
+            kind: 'same-entity',
+            keepWrittenOff,
+        },
         OPERATOR,
     );
 

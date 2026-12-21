@@ -34,7 +34,11 @@ to the subscriber it had, the join's preview names each such invoice with its
 amount, its day, what is owed beside it and the reason an earlier join kept it
 written off, and the join takes each back unless the operator keeps it written
 off with a reason of one line, which the join's record and the audit log keep
-(`SC-ADM-065`).
+(`SC-ADM-065`). An invoice the join takes back is collected with the payment
+method the customer brought, by card in the next run and by direct debit after
+its announcement, even where that payment method was entered before what last
+opened the invoice was decided, and the tenant is read-only until it is paid;
+one kept written off asks nothing of the tenant.
 
 For integrators:
 
@@ -108,6 +112,7 @@ For integrators:
   `@saasicat/ui-vue` gains `paymentWrittenOff`, and `TenantPlanSectionI18n` in
   `@saasicat/ui-vue-tenant` gains `invoicePaymentNothingToPay`.
 - `SC-PRIV-032` supersedes `SC-PRIV-028`, `SC-ADM-066` supersedes `SC-ADM-044`,
-  and `SC-PRIC-126` supersedes `SC-PRIC-118`.
+  `SC-ADM-067` supersedes `SC-ADM-051`, and `SC-PRIC-126` supersedes
+  `SC-PRIC-118`.
 
 The steps: "An invoice nobody will pay is written off" in the upgrade guide.

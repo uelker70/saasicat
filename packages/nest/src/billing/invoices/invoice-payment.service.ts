@@ -603,6 +603,22 @@ export class InvoicePaymentService
         return owed;
     }
 
+    /**
+     * Whether a join took back what stood written off of the invoice after
+     * `since`: the customer returned, and the payment method it brought counts
+     * as one entered at the join (`SC-PRIC-125`). A write-off taken back by
+     * money is not, since that money settled what it took back.
+     */
+    async takenBackByAJoinAfter(invoiceId: string, since: Date): Promise<boolean> {
+        const entries = await this.payments.listWriteOffs([invoiceId]);
+        return entries.some(
+            (entry) =>
+                entry.kind === 'TAKEN_BACK' &&
+                entry.occasion === 'JOINED' &&
+                entry.recordedAt > since,
+        );
+    }
+
     /** What is still pursued of the invoice, `null` where it does not exist. */
     private async pursuedOf(invoiceId: string, tx?: TransactionContext): Promise<number | null> {
         const owed = await this.payments.owedBy(invoiceId, tx);

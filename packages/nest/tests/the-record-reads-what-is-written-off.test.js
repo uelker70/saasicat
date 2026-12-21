@@ -86,6 +86,7 @@ async function theTwentyReversed(installation) {
 }
 
 // @requirement SC-ADM-064 — Writing off an invoice takes the second factor, a written reason and the amount shown
+// @requirement SC-ADM-067 — An invoice in the record names its replacement and says where its payment stands
 describe('the subscriber’s record of an invoice written off', () => {
     clockFrom(FIRST_RUN);
 
@@ -223,6 +224,7 @@ describe('the claims of a former customer whose invoice is written off', () => {
 });
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+// @requirement SC-ADM-067 — An invoice in the record names its replacement and says where its payment stands
 describe('the tenant’s list of an invoice written off', () => {
     clockFrom(FIRST_RUN);
 

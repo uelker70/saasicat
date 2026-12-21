@@ -58,6 +58,7 @@ const PAID_20 = settlement('PAYMENT', 20, '2026-12-01T09:00:00Z');
 const REVERSED_20 = settlement('REVERSAL', 20, '2026-12-20T09:00:00Z');
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+// @requirement SC-ADM-067 — An invoice in the record names its replacement and says where its payment stands
 describe('an invoice written off', () => {
     test('for all it owes stands written off on the day, for its total', () => {
         assert.deepEqual(paymentOf({ writeOffs: [writtenOff(59, '2026-12-10')] }), {

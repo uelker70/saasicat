@@ -39,6 +39,7 @@ import {
     assertAJoinWaitsForAReversalGivenBack,
     assertAJoinWaitsForAWriteOffBetweenItsTurns,
     assertALatePaymentOfAWriteOffWaitsForAJoin,
+    assertALatePaymentSettlesWhatAJoinKeptWrittenOff,
     assertAPaymentOfTheReturningCustomerWaitsForAJoin,
     assertAPayoutWaitsForAJoin,
     assertARefundWaitsForAJoin,
@@ -141,4 +142,8 @@ describe('a join takes turns with what else writes what stands written off, agai
 
     test('a second write-off between its turns: the join waits at the account, and takes both entries back', () =>
         assertAJoinWaitsForAWriteOffBetweenItsTurns(ports(), watch));
+
+    // @requirement SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
+    test('a late payment after a join that kept the invoice written off settles it, taken back by the payment', () =>
+        assertALatePaymentSettlesWhatAJoinKeptWrittenOff(ports()));
 });

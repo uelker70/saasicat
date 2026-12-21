@@ -337,6 +337,30 @@ export async function assertALatePaymentOfAWriteOffWaitsForAJoin(ports, watch) {
     assert.equal(await ports.payments.owedBy(side.month.invoice.id), 0);
 }
 
+/**
+ * A join that keeps the earlier subscriber's invoice written off writes no
+ * entry for it; a late success of its collection then settles what stood
+ * written off, taken back by that payment rather than by the join.
+ */
+export async function assertALatePaymentSettlesWhatAJoinKeptWrittenOff(ports) {
+    const side = await aReturnToAWriteOff(ports);
+    const gross = side.month.invoice.totalGross;
+    const keep = [
+        { invoiceId: side.month.invoice.id, reason: 'Discharge of residual debt granted' },
+    ];
+
+    await joinOver(ports, ports.joins, side.from.id, side.into.id, keep);
+    const kept = await entriesOf(ports, side.month);
+    await side.paymentOver(ports.collections);
+
+    assert.deepEqual(kept, [['WRITE_OFF', gross, null]]);
+    assert.deepEqual(await entriesOf(ports, side.month), [
+        ['WRITE_OFF', gross, null],
+        ['TAKEN_BACK', gross, 'PAID'],
+    ]);
+    assert.equal(await ports.payments.owedBy(side.month.invoice.id), 0);
+}
+
 /** The returning customer paid ten more than its invoice: the payment, and the credit it left. */
 async function aReturnWithACredit(ports) {
     const side = await aReturnWithAnInvoice(ports);

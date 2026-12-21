@@ -3,7 +3,7 @@
 // stands. Every day is a day of the installation, Berlin here, so a payment at
 // half past midnight is on the day it is there.
 
-// @requirement SC-ADM-051 — An invoice in the record names its replacement and says where its payment stands
+// @requirement SC-ADM-067 — An invoice in the record names its replacement and says where its payment stands
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';

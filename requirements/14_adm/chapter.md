@@ -3943,6 +3943,14 @@ _Source:_ #339 (decided 2026-12-15)
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes what stands written off, against PostgreSQL
+        - a late payment after a join that kept the invoice written off settles it, taken back by
+          the payment
+- `packages/adapter-prisma/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes what stands written off, against PostgreSQL
+        - a late payment after a join that kept the invoice written off settles it, taken back by
+          the payment
 - `packages/core/tests/a-join-reads-what-stands-written-off.test.js`
     - row 44: what an earlier join kept written off
         - carries the reason and the moment of the join that kept it
@@ -3992,27 +4000,77 @@ _Tested by:_
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - a join is refused
         - as invalid where it keeps written off an invoice of which nothing is, and nothing moves
+- `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
+    - an invoice a join took back
+        - is collected by card in the next run with the payment method the customer brought, though
+          entered before the reversal was decided
+        - is announced as a direct debit and collected on the day the announcement names
+        - holds the tenant back from the next run until it is paid, and lets it go once it is
+        - is collected where it was issued without a payment method and the one the customer brought
+          is older than the invoice
+        - is not collected of its own where the reversal was decided at the moment of the join or
+          after it
+        - is not written off again while the tenant is live
+        - is cancelled as any open invoice is
+    - an invoice a join kept written off
+        - asks nothing of the tenant: no run collects it, paying now starts nothing, and nothing
+          holds the tenant back
+        - is not cancelled
+        - reaches the tenant as one with nothing to pay, and no answer to it names the amount, the
+          day or why
 
 <!-- END proof -->
 
 ### SC-ADM-051 — An invoice in the record names its replacement and says where its payment stands
 
+🔵 _(Superseded on 2026-12-21 by `SC-ADM-067`.)_ 💰 Beside what it corrects and what cancelled it
+(`SC-ADM-040`), each invoice in the subscriber's record names the replacement that took its place,
+and says where its payment stands: open; overdue from the day after its due date; open in part, with
+what is still owed of its total; paid on the day the last of it arrived; its payment reversed on a
+day, and open again. An invoice whose total is negative is to be refunded until the credit it gave
+rise to is paid out in full, and refunded on the day the last of it left. A payment a cancellation
+moved into the replacement arrived on the day it was paid, not on the day it was moved. An invoice
+cancelled and a cancellation invoice say nothing of a payment, as neither is paid. The days are the
+installation's (`SC-ADM-048`), and the tenant's list reads the standing by the same rule
+(`SC-UI-024`).
+
+_Source:_ #336 (decided 2026-11-02)
+
+### SC-ADM-067 — An invoice in the record names its replacement and says where its payment stands
+
 🟢 💰 Beside what it corrects and what cancelled it (`SC-ADM-040`), each invoice in the subscriber's
 record names the replacement that took its place, and says where its payment stands: open; overdue
 from the day after its due date; open in part, with what is still owed of its total; paid on the day
-the last of it arrived; its payment reversed on a day, and open again. An invoice whose total is
-negative is to be refunded until the credit it gave rise to is paid out in full, and refunded on the
-day the last of it left. A payment a cancellation moved into the replacement arrived on the day it
-was paid, not on the day it was moved. An invoice cancelled and a cancellation invoice say nothing
-of a payment, as neither is paid. The days are the installation's (`SC-ADM-048`), and the tenant's
-list reads the standing by the same rule (`SC-UI-024`).
+the last of it arrived; its payment reversed on a day, and open again; written off on a day, with the
+amount, where nothing else of it is still owed (`SC-PRIC-125`). An invoice whose total is negative is
+to be refunded until the credit it gave rise to is paid out in full, and refunded on the day the last
+of it left. A payment a cancellation moved into the replacement arrived on the day it was paid, not
+on the day it was moved. An invoice cancelled and a cancellation invoice say nothing of a payment, as
+neither is paid. The days are the installation's (`SC-ADM-048`), and the tenant's list reads the
+standing by the same rule (`SC-UI-024`), except that an invoice written off is shown there as one
+with nothing to pay, without the day, the amount or the reason.
 
-_Source:_ #336 (decided 2026-11-02)
+_Source:_ #336 (decided 2026-11-02) · #339 (decided 2026-12-20)
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
+    - an invoice written off
+        - for all it owes stands written off on the day, for its total
+        - after a payment in part stands written off for the rest
+        - is open again by what a reversal opened, and only that is owed
+        - a second time for what a reversal opened stands written off in full, on the day of the
+          later write-off
+        - whose reversal the gateway gave back owes nothing again, and the write-off stands
+        - in full after a reversal, then given back, stands written off for what money did not
+          settle
+        - and paid in part late stands written off for what the payment did not settle
+        - and paid late in full is paid on the day the money arrived
+        - after a reversal, and paid late beyond what was open, stands written off for what is left
+        - paid late in full and reversed then is owed in full again
+        - does not move another invoice of the subscriber
 - `packages/core/tests/an-invoice-says-where-it-stands.test.js`
     - an invoice nothing has settled
         - due ${dueDate} and read on 2026-07-10 is ${overdue ? '' : 'not '}overdue
@@ -4058,6 +4116,18 @@ _Tested by:_
           date
         - names one issued in a test operation as one, and one issued live as live
         - names the replacement of an invoice cancelled, which says nothing of a payment
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - the subscriber’s record of an invoice written off
+        - lists the entry beside it, with its day, amount and reason, and owes nothing
+        - lists no entry beside an invoice nothing of which was written off
+        - shows what a reversal opened again, and a write-off of it is confirmed against that amount
+    - the tenant’s list of an invoice written off
+        - says nothing is to pay for it, names neither amount nor day nor the write-off, and counts
+          it among nothing owed
+- `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
+    - an invoice a join kept written off
+        - reaches the tenant as one with nothing to pay, and no answer to it names the amount, the
+          day or why
 - `packages/ui-vue/tests/an-invoice-says-where-its-payment-stands.test.js`
     - an invoice cancelled
         - names its replacement after the cancellation invoice
@@ -4245,6 +4315,9 @@ _Tested by:_
         - lists the entry beside it, with its day, amount and reason, and owes nothing
         - lists no entry beside an invoice nothing of which was written off
         - shows what a reversal opened again, and a write-off of it is confirmed against that amount
+- `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
+    - an invoice a join took back
+        - is not written off again while the tenant is live
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
     - the invoices a write-off is offered at
         - ${what}: ${offered ? 'offered' : 'not offered'}
