@@ -100,6 +100,8 @@ export interface InvoiceWriteOffState {
          * for one whose total is negative.
          */
         owed: number;
+        /** ISO 4217, which a refusal names its amount in. */
+        currency: string;
     };
     /** Every entry written against it so far. */
     writeOffs: readonly WriteOffAmount[];
@@ -114,10 +116,15 @@ export interface InvoiceWriteOffState {
     collectionUnderWay: boolean;
 }
 
-/** A write-off refused, with its code and the values a screen names it by. */
+/**
+ * A write-off refused, with its code and the values a screen names it by;
+ * `moneyParams` names those that are amounts in `params.currency`
+ * (`writeMoneyParams`).
+ */
 export interface InvoiceWriteOffRefusal {
     code: PlatformErrorCode;
     params: Record<string, string | number>;
+    moneyParams?: readonly string[];
 }
 
 /**
@@ -133,7 +140,7 @@ export function invoiceWriteOffRefusal(
     state: InvoiceWriteOffState,
     shownOwed: unknown,
 ): InvoiceWriteOffRefusal | null {
-    const { number } = state.invoice;
+    const { number, currency } = state.invoice;
     const pursued = stillPursuedOf(state.invoice.owed, state.writeOffs);
     if (pursued <= 0)
         return { code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_OWES_NOTHING, params: { number } };
@@ -158,7 +165,8 @@ export function invoiceWriteOffRefusal(
     if (!isTheAmount(shownOwed, pursued)) {
         return {
             code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED,
-            params: { number, owed: pursued },
+            params: { number, owed: pursued, currency },
+            moneyParams: ['owed'],
         };
     }
     return null;

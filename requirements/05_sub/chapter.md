@@ -2102,6 +2102,7 @@ _Tested by:_
         - tells a line no reduction was named for that none applies
         - refuses what is blocked, and keeps nothing
         - refuses a reduction for nothing it reaches, one named twice, or one above the lowest price
+        - names the lowest price a reduction exceeds as an amount of the installation’s currency
         - takes a reduction of the whole lowest price
         - refuses when the subscriptions it reaches are not the ones shown
         - lands once where another announcement got there first, and keeps nothing of its own

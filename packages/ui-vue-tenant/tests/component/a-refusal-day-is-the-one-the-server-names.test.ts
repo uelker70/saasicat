@@ -20,6 +20,9 @@ function formatDate(value: string | Date): string {
 
 const refused = (body: unknown) => Object.assign(new Error('422'), { body });
 
+/** None of these refusals names an amount. */
+const formatCurrency = (amount: number): string => `${amount} (money)`;
+
 /** An add-on a plan change cannot carry, whose earliest end is midnight before 1 December. */
 const IN_THE_WAY = {
     code: 'BUNDLE_BOOKING_DOES_NOT_FIT_TARGET_PLAN',
@@ -30,7 +33,9 @@ const IN_THE_WAY = {
 
 describe('a refusal that names a day', () => {
     test('writes it as the application writes days', () => {
-        expect(refusalMessage(refused(IN_THE_WAY), DEFAULT_I18N_DE, formatDate)).toBe(
+        expect(
+            refusalMessage(refused(IN_THE_WAY), DEFAULT_I18N_DE, formatDate, formatCurrency),
+        ).toBe(
             'Export kann im Paket Basic nicht laufen und läuft frühestens bis 30.11.2026. Ist es ' +
                 'gekündigt, geht ein Wechsel durch, der am 01.12.2026 oder später wirksam wird — ' +
                 'oder wählen Sie ein anderes Paket.',
@@ -38,7 +43,9 @@ describe('a refusal that names a day', () => {
     });
 
     test('names the last day it runs and the first day without it, in English as well', () => {
-        expect(refusalMessage(refused(IN_THE_WAY), DEFAULT_I18N_EN, formatDate)).toBe(
+        expect(
+            refusalMessage(refused(IN_THE_WAY), DEFAULT_I18N_EN, formatDate, formatCurrency),
+        ).toBe(
             'Export cannot run on Basic and runs until 30.11.2026 at the earliest. Once it is ' +
                 'cancelled, a change that takes effect on or after 01.12.2026 goes through — or ' +
                 'choose another plan.',
@@ -47,9 +54,9 @@ describe('a refusal that names a day', () => {
 
     test('writes only the values it names as days', () => {
         const unnamed = { ...IN_THE_WAY, params: { ...IN_THE_WAY.params, planName: '2026-12-24' } };
-        expect(refusalMessage(refused(unnamed), DEFAULT_I18N_EN, formatDate)).toContain(
-            'cannot run on 2026-12-24',
-        );
+        expect(
+            refusalMessage(refused(unnamed), DEFAULT_I18N_EN, formatDate, formatCurrency),
+        ).toContain('cannot run on 2026-12-24');
     });
 
     test('from a server that names none, leaves the values as they came', () => {
@@ -58,9 +65,9 @@ describe('a refusal that names a day', () => {
             message: IN_THE_WAY.message,
             params: IN_THE_WAY.params,
         };
-        expect(refusalMessage(refused(older), DEFAULT_I18N_EN, formatDate)).toContain(
-            'runs until 2026-11-30 at the earliest',
-        );
+        expect(
+            refusalMessage(refused(older), DEFAULT_I18N_EN, formatDate, formatCurrency),
+        ).toContain('runs until 2026-11-30 at the earliest');
     });
 
     test('a blocker of a preview writes its days the same way', () => {
@@ -76,7 +83,7 @@ describe('a refusal that names a day', () => {
             params: { date: '2026-12-01', lastDay: '2026-11-30' },
             dayParams: ['date', 'lastDay'],
         };
-        expect(refusalMessage(refused(recorded), DEFAULT_I18N_DE, formatDate)).toBe(
+        expect(refusalMessage(refused(recorded), DEFAULT_I18N_DE, formatDate, formatCurrency)).toBe(
             'Ihre Kündigung ist erfasst und kann hier nicht vorgezogen werden: Es läuft bis ' +
                 '30.11.2026, und bis dahin gilt die Minderung.',
         );

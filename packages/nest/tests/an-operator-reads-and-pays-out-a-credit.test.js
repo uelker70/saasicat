@@ -212,6 +212,22 @@ describe('a payout the operator records', () => {
         );
     });
 
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('beyond what the credit still owes names what is open as an amount of its currency', async () => {
+        const { service, ofTheFirst } = await twoSubscribersWithCredits();
+        const [fromPayment] = ofTheFirst;
+
+        await assert.rejects(
+            service.payOut('subscriber-1', fromPayment.credit.id, payoutOf(5.01), 'op'),
+            (error) => {
+                const { moneyParams, message } = error.getResponse();
+                assert.deepEqual(moneyParams, ['open']);
+                assert.ok(message.includes('still owes 5.00 EUR;'), message);
+                return true;
+            },
+        );
+    });
+
     test('beyond what the credit still owes is refused, naming what is open, and nothing is written', async () => {
         const { service, payments, ofTheFirst } = await twoSubscribersWithCredits();
         const [fromPayment] = ofTheFirst;
@@ -220,7 +236,8 @@ describe('a payout the operator records', () => {
             service.payOut('subscriber-1', fromPayment.credit.id, payoutOf(5.01), 'op'),
             refusedAs(409, INVOICE_ERROR_CODES.SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT, {
                 creditId: fromPayment.credit.id,
-                open: '5.00',
+                open: 5,
+                currency: 'EUR',
             }),
         );
         assert.deepEqual(

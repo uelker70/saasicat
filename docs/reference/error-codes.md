@@ -9,6 +9,11 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
+A refusal says which of its values are days (`dayParams`) and which are
+amounts (`moneyParams`, in the currency `params.currency` names), so a
+screen writes them as it writes every other day and amount:
+`writeDayParams` and `writeMoneyParams` from `@saasicat/core` do it.
+
 Generated from `@saasicat/core` — 379 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 

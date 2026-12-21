@@ -32,7 +32,7 @@ async function refusalOf(attempt) {
         await attempt;
     } catch (error) {
         const body = error.getResponse?.();
-        return [error.getStatus?.(), body?.code, body?.params, body?.dayParams];
+        return [error.getStatus?.(), body?.code, body?.params, body?.dayParams, body?.moneyParams];
     }
     throw new Error('it was not refused');
 }
@@ -61,8 +61,14 @@ describe('an invoice of which something stands written off', () => {
         const refused = [
             409,
             INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF,
-            { number: invoice.number, amount: invoice.totalGross, day: '2026-03-20' },
+            {
+                number: invoice.number,
+                amount: invoice.totalGross,
+                currency: 'EUR',
+                day: '2026-03-20',
+            },
             ['day'],
+            ['amount'],
         ];
 
         assert.deepEqual(
@@ -74,6 +80,30 @@ describe('an invoice of which something stands written off', () => {
             refused,
         );
         assert.deepEqual(heldBy(installation), before);
+    });
+
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('names the amount written off to the cent, with its currency, in the server’s sentence', async () => {
+        const installation = await anInvoiceOfAFormerCustomer();
+        const { invoice, cancellation } = installation;
+        installation.mailed(invoice.id, FIRST_RUN);
+        await writeOffsOver(installation).writeOff(
+            invoice.id,
+            { reason: REASON, shownOwed: invoice.totalGross },
+            OPERATOR,
+            WRITTEN_OFF_AT,
+        );
+
+        await assert.rejects(
+            cancellation.cancel(invoice.id, REQUEST, OPERATOR, CANCELLED_AT),
+            (error) => {
+                assert.equal(
+                    error.getResponse().message,
+                    `Of invoice ${invoice.number}, ${invoice.totalGross.toFixed(2)} EUR is written off (2026-03-20). An invoice written off is not cancelled.`,
+                );
+                return true;
+            },
+        );
     });
 
     test('is not cancelled while what a reversal opened again is owed beside it', async () => {
@@ -107,8 +137,9 @@ describe('an invoice of which something stands written off', () => {
             [
                 409,
                 INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF,
-                { number: invoice.number, amount: rest, day: '2026-03-20' },
+                { number: invoice.number, amount: rest, currency: 'EUR', day: '2026-03-20' },
                 ['day'],
+                ['amount'],
             ],
         );
     });
@@ -195,6 +226,7 @@ describe('a cancellation whose invoice a join moved before its turn', () => {
             409,
             INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED,
             { number: invoice.number },
+            undefined,
             undefined,
         ]);
         assert.deepEqual(heldBy(installation), before);

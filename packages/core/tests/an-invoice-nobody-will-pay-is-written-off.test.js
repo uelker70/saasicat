@@ -266,7 +266,7 @@ describe('an invoice written off keeps nothing of its subscriber', () => {
 /** A state in which R-1 owes `owed` and may be written off, with `over` on top. */
 function state(over = {}) {
     return {
-        invoice: { number: 'R-1', owed: 59 },
+        invoice: { number: 'R-1', owed: 59, currency: 'EUR' },
         writeOffs: [],
         deletionUnderWay: false,
         tenantLive: false,
@@ -285,7 +285,10 @@ describe('the operator writes off what an invoice still owes', () => {
 
     test('a cent, where a cent is what it owes', () => {
         assert.equal(
-            invoiceWriteOffRefusal(state({ invoice: { number: 'R-1', owed: 0.01 } }), 0.01),
+            invoiceWriteOffRefusal(
+                state({ invoice: { number: 'R-1', owed: 0.01, currency: 'EUR' } }),
+                0.01,
+            ),
             null,
         );
     });
@@ -296,8 +299,11 @@ describe('the operator writes off what an invoice still owes', () => {
     });
 
     for (const [what, over] of [
-        ['paid, cancelled or a cancellation invoice', { invoice: { number: 'R-1', owed: 0 } }],
-        ['stating a credit', { invoice: { number: 'R-1', owed: -10 } }],
+        [
+            'paid, cancelled or a cancellation invoice',
+            { invoice: { number: 'R-1', owed: 0, currency: 'EUR' } },
+        ],
+        ['stating a credit', { invoice: { number: 'R-1', owed: -10, currency: 'EUR' } }],
         ['written off for all it owes', { writeOffs: [{ kind: 'WRITE_OFF', amount: 59 }] }],
         [
             'written off for all it owes in two entries',
@@ -350,25 +356,21 @@ describe('the operator writes off what an invoice still owes', () => {
 
     for (const shown of [59.01, 58.99, 20, '59', null, undefined, Number.NaN]) {
         test(`not against ${typeof shown === 'string' ? `"${shown}"` : String(shown)} shown, naming what it owes now`, () => {
-            assert.deepEqual(
-                invoiceWriteOffRefusal(state({ writeOffs: [] }), shown),
-                refused(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED, {
-                    number: 'R-1',
-                    owed: 59,
-                }),
-            );
+            assert.deepEqual(invoiceWriteOffRefusal(state({ writeOffs: [] }), shown), {
+                code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED,
+                params: { number: 'R-1', owed: 59, currency: 'EUR' },
+                moneyParams: ['owed'],
+            });
         });
     }
 
     test('not against the whole amount shown once a reversal opened only part of it', () => {
         const reopened = state({ writeOffs: [{ kind: 'WRITE_OFF', amount: 39 }] });
-        assert.deepEqual(
-            invoiceWriteOffRefusal(reopened, 59),
-            refused(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED, {
-                number: 'R-1',
-                owed: 20,
-            }),
-        );
+        assert.deepEqual(invoiceWriteOffRefusal(reopened, 59), {
+            code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED,
+            params: { number: 'R-1', owed: 20, currency: 'EUR' },
+            moneyParams: ['owed'],
+        });
     });
 });
 
@@ -377,7 +379,11 @@ describe('a write-off refused for more than one thing names the first in its ord
     for (const [what, over, shown, code] of [
         [
             'an invoice that owes nothing, before its subscriber',
-            { invoice: { number: 'R-1', owed: 0 }, deletionUnderWay: true, tenantLive: true },
+            {
+                invoice: { number: 'R-1', owed: 0, currency: 'EUR' },
+                deletionUnderWay: true,
+                tenantLive: true,
+            },
             0,
             INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_OWES_NOTHING,
         ],

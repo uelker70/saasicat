@@ -1,4 +1,9 @@
-import { ERROR_MESSAGES_EN, formatErrorMessage } from '@saasicat/core';
+import {
+    ERROR_MESSAGES_EN,
+    formatErrorMessage,
+    moneyInFixedForm,
+    writeMoneyParams,
+} from '@saasicat/core';
 
 import type { PlatformErrorBody, PlatformErrorCode } from '@saasicat/core';
 
@@ -13,16 +18,26 @@ import type { PlatformErrorBody, PlatformErrorCode } from '@saasicat/core';
  * gap, and keeps the fallback text identical to the shipped default by
  * construction.
  *
+ * A refusal that names amounts says which in `moneyParams`, with their
+ * currency in `params.currency` (`SC-UI-033`): the body carries both for a
+ * page to write them as it writes money, and the message names each amount to
+ * the cent with its currency, `19.00 EUR`.
+ *
  * Use it wherever there is no reason to word the message differently from the
  * catalogue:
  *
  *     throw new BadRequestException(codedError(REGISTRATION_ERROR_CODES.OTP_INVALID));
  *     throw new NotFoundException(codedError(BILLING_ERROR_CODES.TENANT_NOT_FOUND, { slug }));
+ *     throw new ConflictException(codedError(code, { number, owed, currency }, ['owed']));
  */
 export function codedError(
     code: PlatformErrorCode,
     params?: Record<string, unknown>,
+    moneyParams?: readonly string[],
 ): PlatformErrorBody {
-    const message = formatErrorMessage(ERROR_MESSAGES_EN[code], params ?? {});
-    return params ? { code, message, params } : { code, message };
+    const named =
+        params && moneyParams ? writeMoneyParams(params, moneyParams, moneyInFixedForm) : params;
+    const message = formatErrorMessage(ERROR_MESSAGES_EN[code], named ?? {});
+    if (!params) return { code, message };
+    return moneyParams ? { code, message, params, moneyParams } : { code, message, params };
 }

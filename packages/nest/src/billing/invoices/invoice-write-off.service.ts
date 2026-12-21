@@ -282,7 +282,11 @@ export class InvoiceWriteOffService implements OnModuleInit {
             const attempts = await this.attemptsOf(chain, tx);
             const state = await this.stateOf(invoice, read.deletionUnderWay, attempts, tx);
             const refusal = invoiceWriteOffRefusal(state, request.shownOwed);
-            if (refusal) throw new ConflictException(codedError(refusal.code, refusal.params));
+            if (refusal) {
+                throw new ConflictException(
+                    codedError(refusal.code, refusal.params, refusal.moneyParams),
+                );
+            }
             const withdrawnCollections = await this.withdrawPlanned(attempts, now, tx);
             const entry = await this.payments.recordWriteOffEntry(
                 {
@@ -318,7 +322,7 @@ export class InvoiceWriteOffService implements OnModuleInit {
         if (owed === null) throw new Error(`Invoice ${invoice.id} is in its chain and not there.`);
         const subscriber = await this.subscribers.requireById(invoice.subscriberId, tx);
         return {
-            invoice: { number: invoice.number, owed },
+            invoice: { number: invoice.number, owed, currency: invoice.currency },
             writeOffs: await this.payments.listWriteOffs([invoice.id], tx),
             deletionUnderWay,
             tenantLive: subscriber.tenantId !== null,

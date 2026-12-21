@@ -20,9 +20,10 @@
 // the only place that decides between a code's sentence, `detail` and a
 // translated fallback.
 
-import { catalogueSentenceFor, writeDayParams } from '@saasicat/core';
+import { catalogueSentenceFor, writeDayParams, writeMoneyParams } from '@saasicat/core';
 
 import { attachCause } from './attach-cause.js';
+import { formatCurrency } from './i18n/currency.js';
 import { formatDay, formatMessage } from './i18n/format.js';
 import type { SaMessages } from './i18n/messages.js';
 
@@ -580,7 +581,9 @@ function statusKey(status: number): Exclude<keyof SaMessages['errors'], 'codes'>
  *
  * Each day a refusal names among its values (`dayParams`) is written as the
  * interface writes days, in `intlLocale` — the platform named the day, in the
- * installation's zone (`SC-ADM-048`).
+ * installation's zone (`SC-ADM-048`). Each amount it names (`moneyParams`) is
+ * written as the interface writes money, in the currency the refusal names
+ * beside it (`SC-UI-033`).
  *
  * `useAsyncAction` and `AdminErrorBanner` call this for you, and a page that
  * reaches the platform through either should not need it. The pages that do
@@ -597,7 +600,12 @@ export function adminErrorMessage(
     const body = asRecord(error.body) ?? {};
     const params = asRecord(body.params);
     const written =
-        params && writeDayParams(params, body.dayParams, (day) => formatDay(day, intlLocale));
+        params &&
+        writeMoneyParams(
+            writeDayParams(params, body.dayParams, (day) => formatDay(day, intlLocale)),
+            body.moneyParams,
+            (amount, currency) => formatCurrency(amount, intlLocale, currency),
+        );
     const worded = catalogueSentenceFor({ code: error.code, ...body, params: written }, msgs.codes);
     if (worded !== null) return worded;
     if (error.detail) return error.detail;

@@ -197,6 +197,12 @@ describe("a write-off behind the application's pipe, or none, is judged by the p
                     [answer.status, answer.body.code, answer.body.params?.owed],
                     [409, INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED, owed],
                 );
+                // SC-UI-033: the page writes the amount it names in the invoice's currency.
+                assert.deepEqual(
+                    [answer.body.params?.currency, answer.body.moneyParams],
+                    ['EUR', ['owed']],
+                );
+                assert.ok(answer.body.message.includes(`owes ${owed.toFixed(2)} EUR now`));
                 assert.deepEqual(installation.payments.writeOffs, []);
             });
         }

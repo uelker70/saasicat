@@ -121,7 +121,7 @@ properties it has while doing it.
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 66      |
-| 15  | Working in the interface                     | `SC-UI-…`    | 32      |
+| 15  | Working in the interface                     | `SC-UI-…`    | 33      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 14      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 829 entries: 🟢 701 stand today, 🟡 18 decided but not yet delivered, ⚪ 0 drafts,
+Of 830 entries: 🟢 702 stand today, 🟡 18 decided but not yet delivered, ⚪ 0 drafts,
 🔵 102 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -266,7 +266,7 @@ Of 829 entries: 🟢 701 stand today, 🟡 18 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 829 requirements. Do not edit by hand:
+Generated from `requirements/` — 830 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -8700,6 +8700,7 @@ _Tested by:_
         - tells a line no reduction was named for that none applies
         - refuses what is blocked, and keeps nothing
         - refuses a reduction for nothing it reaches, one named twice, or one above the lowest price
+        - names the lowest price a reduction exceeds as an amount of the installation’s currency
         - takes a reduction of the whole lowest price
         - refuses when the subscriptions it reaches are not the ones shown
         - lands once where another announcement got there first, and keeps nothing of its own
@@ -13268,6 +13269,7 @@ _Tested by:_
         - each rhythm pays its tax on its own net, and the total is what the charges come to
         - a monthly line does not take a share of the yearly line before it
         - the door holds such a contract to the weighted total, not to the lines counted once
+        - names what the lines add up to and what the contract states as amounts of its currency
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a yearly contract holding a monthly add-on
         - counts the add-on as often as it falls due
@@ -13469,6 +13471,7 @@ _Tested by:_
         - each rhythm pays its tax on its own net, and the total is what the charges come to
         - a monthly line does not take a share of the yearly line before it
         - the door holds such a contract to the weighted total, not to the lines counted once
+        - names what the lines add up to and what the contract states as amounts of its currency
     - an offer and the contract concluded from it
         - the reproduction: lines that came to −0.01 under totals of 0 come to 0
         - over price pairs, with and without a code, the offer and its contract add up
@@ -13505,6 +13508,7 @@ _Tested by:_
     - nothing a contract takes off is negative
         - ${what} resolved below zero is refused, and nothing is stored
         - a discount line that adds money is refused, even where the totals follow it
+        - a discount that adds money is named as an amount of the contract’s currency
         - a discount of exactly zero goes through
         - a promotion stated above 100 % takes the plan and nothing of the add-on, and a code after
           it takes nothing
@@ -14894,12 +14898,15 @@ _Tested by:_
         - is written as its preview showed it, held to the digest of that preview
         - is refused where it ${what}, and nothing is written
         - names the line where it ${what}
+        - names what a line stands at and what was said of it as amounts of the invoice’s currency
+        - names what was said as it was said where it is no amount
         - lowers a held add-on price with its booking, read off its contract line, and leaves the
           plan’s discount
         - keeps a feature withdrawal’s reduction at its amount, read off its contract line, while
           the code shrinks
         - owed for a cent less than all of it, is written
         - is refused where what is left asks for less than nothing, and nothing is written
+        - names what the replacement would ask for as an amount of the invoice’s currency
 - `packages/tax-de/tests/an-invoice-document-is-the-file-german-law-asks-for.test.js`
     - a replacement
         - that took over what was paid for the invoice it replaces › stating it as paid, and the
@@ -15001,6 +15008,7 @@ _Tested by:_
 - `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
     - an invoice of which something stands written off
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
+        - names the amount written off to the cent, with its currency, in the server’s sentence
         - is not cancelled while what a reversal opened again is owed beside it
 - `packages/nest/tests/an-operator-reads-the-invoice-register.test.js`
     - a page of the register
@@ -15906,6 +15914,7 @@ _Tested by:_
         - a refund paid out of a credit is shown with its reference at the gateway
     - a payout the operator records
         - is written against the credit, with its reference and who recorded it, up to what is open
+        - beyond what the credit still owes names what is open as an amount of its currency
         - beyond what the credit still owes is refused, naming what is open, and nothing is written
         - of another subscriber's credit is refused as one that does not exist
         - on a day still to come in the installation’s zone is refused, and today is not
@@ -26885,6 +26894,11 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names an amount
+        - writes the amount as the interface writes money, in the currency the refusal names
+        - in the currency the refusal names, not the interface’s
+        - and only the values it names as amounts
+        - and leaves an amount as it came where the refusal names no currency
     - a transport failure is declared by the client, not read off the class
         - a null dereference is not a connection problem
         - a real fetch failure still says "check your connection"
@@ -26998,6 +27012,11 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names an amount
+        - writes the amount as the interface writes money, in the currency the refusal names
+        - in the currency the refusal names, not the interface’s
+        - and only the values it names as amounts
+        - and leaves an amount as it came where the refusal names no currency
     - a transport failure is declared by the client, not read off the class
         - a null dereference is not a connection problem
         - a real fetch failure still says "check your connection"
@@ -29040,6 +29059,67 @@ _Tested by:_
     - the operator reads every price it keeps as net
         - every shipped language has its word for net
         - ${locale}: ${field} says it is net
+
+<!-- END proof -->
+
+### SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+
+🟢 💰 A refusal that names an amount — what an invoice still owes, what a credit still holds, what a
+line of a contract adds up to — carries the currency beside it and says which of its values are
+amounts, so the page that shows the refusal writes each of them as it writes every other amount, in
+that currency and in the reader's language, and a screen an application builds from the same answer
+can do the same. A count or a limit is a number too and is left as it came. The server's own
+sentence, which a log or a command line reads, names each amount to the cent with its currency
+after it.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-refusal-names-its-amounts.test.js`
+    - the amounts a refusal names
+        - are written by the page in the currency the refusal names, each one it names
+        - and nothing it does not name, though it is a number
+        - leave a named value that is ${what} as it is
+        - are none where the refusal names no currency
+        - are none where the refusal says ${what}
+        - leave the refusal they were read from as it was
+    - an amount as the server’s own sentence names it
+        - ${amount} is ${text}
+        - names the currency it is given
+- `packages/nest/tests/a-contracts-lines-add-up-to-its-totals.test.js`
+    - a contract mixing rhythms
+        - names what the lines add up to and what the contract states as amounts of its currency
+    - nothing a contract takes off is negative
+        - a discount that adds money is named as an amount of the contract’s currency
+- `packages/nest/tests/an-invoice-is-cancelled.test.js`
+    - a cancellation that says what was not owed
+        - names what a line stands at and what was said of it as amounts of the invoice’s currency
+        - names what was said as it was said where it is no amount
+        - names what the replacement would ask for as an amount of the invoice’s currency
+- `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
+    - an invoice of which something stands written off
+        - names the amount written off to the cent, with its currency, in the server’s sentence
+- `packages/nest/tests/an-operator-reads-and-pays-out-a-credit.test.js`
+    - a payout the operator records
+        - beyond what the credit still owes names what is open as an amount of its currency
+- `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
+    - announcing a withdrawal
+        - names the lowest price a reduction exceeds as an amount of the installation’s currency
+- `packages/ui-vue/tests/admin-error.test.js`
+    - a refusal that names an amount
+        - writes the amount as the interface writes money, in the currency the refusal names
+        - in the currency the refusal names, not the interface’s
+        - and only the values it names as amounts
+        - and leaves an amount as it came where the refusal names no currency
+- `packages/ui-vue-tenant/tests/component/a-refusal-amount-is-written-as-the-page-writes-money.test.ts`
+    - a refusal that names an amount
+        - writes it as the application writes money, in the currency the refusal names
+        - hands the application the currency the refusal names
+        - and only the values it names as amounts
+        - a hook that failed with such a refusal says it the same way
 
 <!-- END proof -->
 
@@ -31458,6 +31538,11 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names an amount
+        - writes the amount as the interface writes money, in the currency the refusal names
+        - in the currency the refusal names, not the interface’s
+        - and only the values it names as amounts
+        - and leaves an amount as it came where the refusal names no currency
     - a transport failure is declared by the client, not read off the class
         - a null dereference is not a connection problem
         - a real fetch failure still says "check your connection"

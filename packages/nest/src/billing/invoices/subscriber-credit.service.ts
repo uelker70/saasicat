@@ -78,7 +78,8 @@ export class SubscriberCreditService {
         const subscriber = await this.subscribers.findById(subscriberId);
         if (!subscriber) throw creditNotFound(creditId);
         const own = await this.payments.listCredits(subscriber.id);
-        if (!own.some(({ credit }) => credit.id === creditId)) throw creditNotFound(creditId);
+        const credit = own.find((standing) => standing.credit.id === creditId)?.credit;
+        if (!credit) throw creditNotFound(creditId);
         const today = dayInZone(now, this.zone());
         if (payout.paidOn > today) {
             throw new BadRequestException(
@@ -100,10 +101,11 @@ export class SubscriberCreditService {
         if (recorded.outcome === 'unknown-credit') throw creditNotFound(creditId);
         if (recorded.outcome === 'exceeds-open') {
             throw new ConflictException(
-                codedError(INVOICE_ERROR_CODES.SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT, {
-                    creditId,
-                    open: recorded.open.toFixed(2),
-                }),
+                codedError(
+                    INVOICE_ERROR_CODES.SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT,
+                    { creditId, open: recorded.open, currency: credit.currency },
+                    ['open'],
+                ),
             );
         }
         return {

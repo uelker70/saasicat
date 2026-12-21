@@ -500,7 +500,7 @@ describe('a write-off refused', () => {
         assert.deepEqual(await refused(installation, { shownOwed: invoice.totalGross }), [
             409,
             INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED,
-            { number: invoice.number, owed: less(invoice.totalGross, 20) },
+            { number: invoice.number, owed: less(invoice.totalGross, 20), currency: 'EUR' },
         ]);
     });
 
@@ -517,7 +517,7 @@ describe('a write-off refused', () => {
             assert.deepEqual(await refused(installation, { shownOwed: of(invoice.totalGross) }), [
                 409,
                 INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED,
-                { number: invoice.number, owed: invoice.totalGross },
+                { number: invoice.number, owed: invoice.totalGross, currency: 'EUR' },
             ]);
         });
     }

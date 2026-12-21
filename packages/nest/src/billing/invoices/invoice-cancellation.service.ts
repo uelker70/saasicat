@@ -728,11 +728,16 @@ export class InvoiceCancellationService implements OnModuleInit {
             : null;
         if (writtenOff) {
             throw new ConflictException({
-                ...codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF, {
-                    ...params,
-                    amount: writtenOff.amount,
-                    day: writtenOff.on,
-                }),
+                ...codedError(
+                    INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF,
+                    {
+                        ...params,
+                        amount: writtenOff.amount,
+                        currency: invoice.currency,
+                        day: writtenOff.on,
+                    },
+                    ['amount'],
+                ),
                 dayParams: ['day'],
             });
         }
@@ -767,10 +772,15 @@ export class InvoiceCancellationService implements OnModuleInit {
     ): void {
         if (replacement.totalGross < 0) {
             throw new UnprocessableEntityException(
-                codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT, {
-                    number: cancelled.number,
-                    totalGross: replacement.totalGross,
-                }),
+                codedError(
+                    INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT,
+                    {
+                        number: cancelled.number,
+                        totalGross: replacement.totalGross,
+                        currency: cancelled.currency,
+                    },
+                    ['totalGross'],
+                ),
             );
         }
         const owed = sumToCents(replacement.totalGross, -replacement.paidOnIssue);
@@ -961,9 +971,14 @@ function settledLinesOf(
     const refused = (
         code: keyof typeof INVOICE_ERROR_CODES,
         params: Record<string, number | string>,
+        moneyParams?: readonly string[],
     ) =>
         new UnprocessableEntityException(
-            codedError(INVOICE_ERROR_CODES[code], { number: invoice.number, ...params }),
+            codedError(
+                INVOICE_ERROR_CODES[code],
+                { number: invoice.number, ...params },
+                moneyParams,
+            ),
         );
     const standings = lineStandingsOf(invoice, journal);
     const seen = new Set<number>();
@@ -986,11 +1001,16 @@ function settledLinesOf(
             Math.round(cents) < 0 ||
             Math.round(cents) >= standsAt
         ) {
-            throw refused('SUBSCRIPTION_INVOICE_LINE_OWED_INVALID', {
-                position,
-                owed: asGiven(owed),
-                standsAt: standsAt / 100,
-            });
+            throw refused(
+                'SUBSCRIPTION_INVOICE_LINE_OWED_INVALID',
+                {
+                    position,
+                    owed: asGiven(owed),
+                    standsAt: standsAt / 100,
+                    currency: invoice.currency,
+                },
+                ['owed', 'standsAt'],
+            );
         }
         return { position, owed: Math.round(cents) / 100 };
     });

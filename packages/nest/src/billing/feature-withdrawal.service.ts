@@ -62,6 +62,7 @@ import { readAcrossTenants } from '../admin/read-across-tenants.js';
 import { BUNDLE_REPOSITORY_TOKEN, PLAN_REPOSITORY_TOKEN } from '../catalog/catalog.tokens.js';
 import { actorTagOf } from '../core/web-audit.js';
 import { cancellationHasLanded } from '../entitlement/landed-cancellation.js';
+import { codedError } from '../errors/coded-error.js';
 import { EntitlementService } from '../entitlement/entitlement.service.js';
 import { ENTITLEMENT_SERVICE_TOKEN } from '../entitlement/entitlement.tokens.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
@@ -512,7 +513,11 @@ export class FeatureWithdrawalService {
         if (first) {
             throw new UnprocessableEntityException({ ...first, blockers: preview.blockers });
         }
-        assertReductionsFit(announcement.reductions, preview);
+        assertReductionsFit(
+            announcement.reductions,
+            preview,
+            (await this.catalogs.current()).currency,
+        );
         if (
             !sameSet(
                 preview.reached.map((row) => row.subscriptionId),
@@ -994,10 +999,12 @@ export function featureLabelOf(catalog: PlanCatalog, featureKey: string): string
  * Refuses reductions that name a plan or an add-on in a rhythm the withdrawal
  * does not reach, that are named twice, or that are more than the lowest
  * price among the lines they reduce: a price is reduced to nothing at most.
+ * That price is named in `currency`, the installation's.
  */
 function assertReductionsFit(
     reductions: readonly FeatureWithdrawalReduction[],
     preview: FeatureWithdrawalPreview,
+    currency: string,
 ): void {
     const targets = new Map(
         preview.targets.map((target) => [
@@ -1033,15 +1040,18 @@ function assertReductionsFit(
             });
         }
         if (target.lowestPriceNet !== null && reduction.amountNet > target.lowestPriceNet) {
-            throw new UnprocessableEntityException({
-                code: BILLING_ERROR_CODES.FEATURE_WITHDRAWAL_REDUCTION_EXCEEDS_PRICE,
-                message: `The reduction for ${reduction.key} billed ${reduction.billingCycle} is more than the lowest price it reduces, ${target.lowestPriceNet}.`,
-                params: {
-                    key: reduction.key,
-                    billingCycle: reduction.billingCycle,
-                    price: target.lowestPriceNet,
-                },
-            });
+            throw new UnprocessableEntityException(
+                codedError(
+                    BILLING_ERROR_CODES.FEATURE_WITHDRAWAL_REDUCTION_EXCEEDS_PRICE,
+                    {
+                        key: reduction.key,
+                        billingCycle: reduction.billingCycle,
+                        price: target.lowestPriceNet,
+                        currency,
+                    },
+                    ['price'],
+                ),
+            );
         }
     }
 }

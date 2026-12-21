@@ -30,7 +30,7 @@
             <template v-if="bundles.length > 0">{{ effectiveI18n.shownMayBeOutdated }}</template>
             <template v-else>
                 <strong>{{ effectiveI18n.errorLabel }}:</strong>
-                {{ refusalMessage(error, effectiveI18n, formatDate) }}
+                {{ refusalMessage(error, effectiveI18n, formatDate, formatAmount) }}
             </template>
         </div>
         <div v-if="switchError" class="msb-error" role="alert">{{ switchError }}</div>
@@ -446,7 +446,7 @@ async function submitAdd(): Promise<void> {
         });
         addOpen.value = false;
     } catch (err) {
-        addError.value = refusalMessage(err, effectiveI18n.value, formatDate);
+        addError.value = refusalMessage(err, effectiveI18n.value, formatDate, formatAmount);
     } finally {
         adding.value = false;
     }
@@ -485,7 +485,7 @@ async function onSwitch(b: TenantSubscriptionBundle, bundleVersionId: string): P
             .replace('{bundle}', label)
             .replace('{version}', version);
     } catch (err) {
-        switchError.value = refusalMessage(err, effectiveI18n.value, formatDate);
+        switchError.value = refusalMessage(err, effectiveI18n.value, formatDate, formatAmount);
         await load();
     } finally {
         switchingId.value = null;
@@ -514,7 +514,7 @@ async function onTakeOffer(b: TenantSubscriptionBundle, bundleVersionId: string)
               );
         switchNote.value = said.replace('{bundle}', label).replace('{version}', version);
     } catch (err) {
-        switchError.value = refusalMessage(err, effectiveI18n.value, formatDate);
+        switchError.value = refusalMessage(err, effectiveI18n.value, formatDate, formatAmount);
         await load();
     } finally {
         offeringId.value = null;

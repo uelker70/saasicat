@@ -274,15 +274,18 @@ export interface ReturnRefused {
     standing: SubscriptionReturnTermsShape | null;
 }
 
-/** `err`, a refused return, in the reader's language, each day it names written as a day. */
+/**
+ * `err`, a refused return, in the reader's language, each day it names written
+ * as a day and each amount as money.
+ */
 export function returnRefused(
     err: unknown,
     texts: IssueSentenceI18n,
-    formatDate: (iso: string) => string,
+    { formatDate, formatCurrency }: ReturnFormats,
 ): ReturnRefused {
     const carried = refusalOf(err)?.preview;
     return {
-        sentence: refusalMessage(err, texts, formatDate),
+        sentence: refusalMessage(err, texts, formatDate, formatCurrency),
         blockers: refusalBlockersOf(err),
         standing: isTerms(carried) ? carried : null,
     };

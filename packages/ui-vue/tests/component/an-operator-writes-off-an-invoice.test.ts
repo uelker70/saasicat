@@ -327,7 +327,10 @@ describe('an invoice written off from the subscriber’s record', () => {
                     throw new AdminError({
                         status: 409,
                         code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED,
-                        body: { params: { number: 'R-2026-00412', owed: 19 } },
+                        body: {
+                            params: { number: 'R-2026-00412', owed: 19, currency: 'EUR' },
+                            moneyParams: ['owed'],
+                        },
                     });
                 }
                 return WRITTEN;
@@ -341,7 +344,7 @@ describe('an invoice written off from the subscriber’s record', () => {
         await enterTheCode(CODE);
 
         const shown = dialog().node?.textContent ?? '';
-        expect(shown).toContain('Invoice R-2026-00412 owes 19 now, not what was shown.');
+        expect(shown).toContain('Invoice R-2026-00412 owes €19 now, not what was shown.');
         expect(shown).toContain('To write off€19');
 
         confirmButton().click();

@@ -2522,8 +2522,9 @@ where it is not paid either, written off by an entry of its own.
   tenants has begun or is held, `SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE` while a tenant of the
   subscriber lives, `SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY` while a collection of the
   invoice, or of one it replaced, is on its way at the gateway, and
-  `SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED` with `params.owed` where a payment, a reversal or a
-  cancellation moved what it owes since it was shown. Nothing is written then.
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED` with `params.owed`, an amount of `params.currency`
+  (`moneyParams`, `SC-UI-033`), where a payment, a reversal or a cancellation moved what it owes
+  since it was shown. Nothing is written then.
 - **A cancellation** of an invoice of which something stands written off is refused with
   `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`, naming the amount and the day: whether its tax was
   corrected is the bookkeeping's, and a cancellation would correct it a second time. Cancel a wrong

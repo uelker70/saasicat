@@ -633,6 +633,39 @@ describe('a cancellation that says what was not owed', () => {
         });
     }
 
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('names what a line stands at and what was said of it as amounts of the invoice’s currency', async () => {
+        const installation = await anInvoiceToCollect();
+
+        await assert.rejects(cancel(installation, [{ position: planLine, owed: 49 }]), (error) => {
+            const { params, moneyParams, message } = error.getResponse();
+            assert.deepEqual(
+                [params.owed, params.standsAt, params.currency, moneyParams],
+                [49, 49, 'EUR', ['owed', 'standsAt']],
+            );
+            assert.match(
+                message,
+                /below the 49\.00 EUR it stands at, in whole cents, not 49\.00 EUR\./,
+            );
+            return true;
+        });
+    });
+
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('names what was said as it was said where it is no amount', async () => {
+        const installation = await anInvoiceToCollect();
+
+        await assert.rejects(
+            cancel(installation, [{ position: planLine, owed: '24.5' }]),
+            (error) => {
+                const { params, message } = error.getResponse();
+                assert.equal(params.owed, '"24.5"');
+                assert.ok(message.includes('not "24.5".'), message);
+                return true;
+            },
+        );
+    });
+
     test('lowers a held add-on price with its booking, read off its contract line, and leaves the plan’s discount', async () => {
         const installation = aCollectingInstallation();
         const subscriber = await installation.aSubscriber('t1', {
@@ -770,6 +803,35 @@ describe('a cancellation that says what was not owed', () => {
             INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT,
         ]);
         assert.deepEqual([heldBy(installation), installation.journal.length], before);
+    });
+
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('names what the replacement would ask for as an amount of the invoice’s currency', async () => {
+        const installation = await anInvoiceToCollect();
+        const { invoice } = installation;
+        invoice.lines.push({
+            ...invoice.lines[0],
+            id: 'line-credit',
+            position: 3,
+            chargeId: 'charge-credit',
+            origin: 'credit',
+            amountNet: -30,
+        });
+        installation.journal.push({
+            ...installation.journal.find((entry) => entry.id === invoice.lines[0].chargeId),
+            id: 'charge-credit',
+            origin: 'credit',
+            sourceRef: 'credit-1',
+            amountNet: -30,
+        });
+
+        await assert.rejects(cancel(installation, [{ position: planLine, owed: 5 }]), (error) => {
+            const { params, moneyParams, message } = error.getResponse();
+            assert.equal(typeof params.totalGross, 'number');
+            assert.deepEqual([params.currency, moneyParams], ['EUR', ['totalGross']]);
+            assert.match(message, /less than nothing \(-\d+\.\d\d EUR\)/);
+            return true;
+        });
     });
 });
 

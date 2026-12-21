@@ -90,6 +90,7 @@ export * from './zoned-day.js';
 export * from './zoned-month.js';
 export * from './days-beside-moments.js';
 export * from './day-params.js';
+export * from './money-params.js';
 export * from './usage-days.js';
 export * from './notice-deadline.js';
 export {

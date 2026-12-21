@@ -14,6 +14,7 @@ import type {
 } from '@saasicat/core';
 import { CONTRACT_ERROR_CODES } from '@saasicat/core';
 
+import { codedError } from '../errors/coded-error.js';
 import { isTaxRatePercent } from '../promo/math.js';
 import { contractTotalsOf } from './contract-line-item-money.js';
 
@@ -69,17 +70,18 @@ export function assertLinesAddUp(
         (total) => Math.round(lines[total] * 100) !== Math.round(priceSnapshot[total] * 100),
     );
     if (!field) return;
-    throw new UnprocessableEntityException({
-        code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_LINES_DO_NOT_ADD_UP,
-        message:
-            `The line items of a subscription contract add up to ${lines[field]} for ` +
-            `priceSnapshot.${field}, but the contract states ${priceSnapshot[field]}.`,
-        params: {
-            field: `priceSnapshot.${field}`,
-            lines: lines[field],
-            stated: priceSnapshot[field],
-        },
-    });
+    throw new UnprocessableEntityException(
+        codedError(
+            CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_LINES_DO_NOT_ADD_UP,
+            {
+                field: `priceSnapshot.${field}`,
+                lines: lines[field],
+                stated: priceSnapshot[field],
+                currency: priceSnapshot.currency,
+            },
+            ['lines', 'stated'],
+        ),
+    );
 }
 
 /**
@@ -101,13 +103,13 @@ export function assertNoNegativeDiscount(
         negativeResolvedAmount('promotionSnapshots', data.promotionSnapshots) ??
         negativeResolvedAmount('promoCodeSnapshots', data.promoCodeSnapshots);
     if (!negative) return;
-    throw new UnprocessableEntityException({
-        code: CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_DISCOUNT_NEGATIVE,
-        message:
-            `A subscription contract states a discount of ${negative.amount} at ` +
-            `${negative.field}; a discount takes money off and is never negative.`,
-        params: { field: negative.field, amount: negative.amount },
-    });
+    throw new UnprocessableEntityException(
+        codedError(
+            CONTRACT_ERROR_CODES.SUBSCRIPTION_CONTRACT_DISCOUNT_NEGATIVE,
+            { ...negative, currency: data.priceSnapshot.currency },
+            ['amount'],
+        ),
+    );
 }
 
 function negativeResolvedAmount(

@@ -343,7 +343,12 @@ async function ask(): Promise<void> {
         if (question === latestQuestion) preview.value = answered;
     } catch (err) {
         if (question !== latestQuestion) return;
-        previewError.value = refusalMessage(err, i18n.value, props.formatDate);
+        previewError.value = refusalMessage(
+            err,
+            i18n.value,
+            props.formatDate,
+            props.formatCurrency,
+        );
     } finally {
         if (question === latestQuestion) previewLoading.value = false;
     }
@@ -366,7 +371,10 @@ async function confirm(): Promise<void> {
         emit('returned', returned);
         emit('update:modelValue', false);
     } catch (err) {
-        const refused = returnRefused(err, i18n.value, props.formatDate);
+        const refused = returnRefused(err, i18n.value, {
+            formatDate: props.formatDate,
+            formatCurrency: props.formatCurrency,
+        });
         submitError.value = refused.sentence;
         submitBlockers.value = refused.blockers;
         if (refused.standing) preview.value = refused.standing;

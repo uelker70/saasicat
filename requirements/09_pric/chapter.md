@@ -367,6 +367,7 @@ _Tested by:_
         - each rhythm pays its tax on its own net, and the total is what the charges come to
         - a monthly line does not take a share of the yearly line before it
         - the door holds such a contract to the weighted total, not to the lines counted once
+        - names what the lines add up to and what the contract states as amounts of its currency
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a yearly contract holding a monthly add-on
         - counts the add-on as often as it falls due
@@ -568,6 +569,7 @@ _Tested by:_
         - each rhythm pays its tax on its own net, and the total is what the charges come to
         - a monthly line does not take a share of the yearly line before it
         - the door holds such a contract to the weighted total, not to the lines counted once
+        - names what the lines add up to and what the contract states as amounts of its currency
     - an offer and the contract concluded from it
         - the reproduction: lines that came to −0.01 under totals of 0 come to 0
         - over price pairs, with and without a code, the offer and its contract add up
@@ -604,6 +606,7 @@ _Tested by:_
     - nothing a contract takes off is negative
         - ${what} resolved below zero is refused, and nothing is stored
         - a discount line that adds money is refused, even where the totals follow it
+        - a discount that adds money is named as an amount of the contract’s currency
         - a discount of exactly zero goes through
         - a promotion stated above 100 % takes the plan and nothing of the add-on, and a code after
           it takes nothing
@@ -1993,12 +1996,15 @@ _Tested by:_
         - is written as its preview showed it, held to the digest of that preview
         - is refused where it ${what}, and nothing is written
         - names the line where it ${what}
+        - names what a line stands at and what was said of it as amounts of the invoice’s currency
+        - names what was said as it was said where it is no amount
         - lowers a held add-on price with its booking, read off its contract line, and leaves the
           plan’s discount
         - keeps a feature withdrawal’s reduction at its amount, read off its contract line, while
           the code shrinks
         - owed for a cent less than all of it, is written
         - is refused where what is left asks for less than nothing, and nothing is written
+        - names what the replacement would ask for as an amount of the invoice’s currency
 - `packages/tax-de/tests/an-invoice-document-is-the-file-german-law-asks-for.test.js`
     - a replacement
         - that took over what was paid for the invoice it replaces › stating it as paid, and the
@@ -2100,6 +2106,7 @@ _Tested by:_
 - `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
     - an invoice of which something stands written off
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
+        - names the amount written off to the cent, with its currency, in the server’s sentence
         - is not cancelled while what a reversal opened again is owed beside it
 - `packages/nest/tests/an-operator-reads-the-invoice-register.test.js`
     - a page of the register
@@ -3005,6 +3012,7 @@ _Tested by:_
         - a refund paid out of a credit is shown with its reference at the gateway
     - a payout the operator records
         - is written against the credit, with its reference and who recorded it, up to what is open
+        - beyond what the credit still owes names what is open as an amount of its currency
         - beyond what the credit still owes is refused, naming what is open, and nothing is written
         - of another subscriber's credit is refused as one that does not exist
         - on a day still to come in the installation’s zone is refused, and today is not

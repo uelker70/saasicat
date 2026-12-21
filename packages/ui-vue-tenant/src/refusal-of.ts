@@ -3,6 +3,8 @@ import {
     SUBSCRIBER_ERROR_CODES,
     TAX_ERROR_CODES,
     writeDayParams,
+    writeMoneyParams,
+    type MoneyWriter,
     type ResolvableErrorBody,
 } from '@saasicat/core';
 import { toAdminError, type PlanChangePreviewIssueShape } from '@saasicat/ui-vue';
@@ -53,23 +55,30 @@ export function refusalOf(err: unknown): (ResolvableErrorBody & Record<string, u
 
 /**
  * A refusal in the reader's language, from its code, each day it names written
- * by the application's `formatDate` (`SC-UI-028`): the catalogue's sentence for
- * it, or the server's own where the catalogue does not know the code, as for
- * one of the application's. Anything without a code — the page of a proxy, a
- * validation pipe's list, a connection that broke — is `requestFailed`: what
- * such an answer says is for a developer, and stays on the error.
+ * by the application's `formatDate` (`SC-UI-028`) and each amount by its
+ * `formatCurrency`, which is handed the currency the refusal names
+ * (`SC-UI-033`): the catalogue's sentence for it, or the server's own where the
+ * catalogue does not know the code, as for one of the application's. Anything
+ * without a code — the page of a proxy, a validation pipe's list, a connection
+ * that broke — is `requestFailed`: what such an answer says is for a
+ * developer, and stays on the error.
  */
 export function refusalMessage(
     err: unknown,
     i18n: IssueSentenceI18n,
     formatDate: (iso: string) => string,
+    formatCurrency: MoneyWriter,
 ): string {
     const body = refusalOf(err);
     if (typeof body?.code !== 'string') return i18n.requestFailed;
+    const days = daysWritten(body.params, body.dayParams, formatDate);
     const worded =
         tenantsOwnSentence(body.code, body.params, i18n) ??
         resolveErrorMessage(
-            { ...body, params: daysWritten(body.params, body.dayParams, formatDate) },
+            {
+                ...body,
+                params: days && writeMoneyParams(days, body.moneyParams, formatCurrency),
+            },
             i18n.issueMessages,
         );
     // A code nobody worded resolves to itself, which is not a sentence.
@@ -88,12 +97,13 @@ export function hookFailureMessage(
     err: unknown,
     i18n: IssueSentenceI18n,
     formatDate: (iso: string) => string,
+    formatCurrency: MoneyWriter,
 ): string {
-    if (refusalOf(err) !== null) return refusalMessage(err, i18n, formatDate);
+    if (refusalOf(err) !== null) return refusalMessage(err, i18n, formatDate, formatCurrency);
     const failure = toAdminError(err);
     const saidByTheApplication =
         failure.status === 0 && failure.body === undefined && failure.detail;
-    return saidByTheApplication || refusalMessage(failure, i18n, formatDate);
+    return saidByTheApplication || refusalMessage(failure, i18n, formatDate, formatCurrency);
 }
 
 /**

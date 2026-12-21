@@ -62,6 +62,7 @@ describe('an address with gaps', () => {
                 }),
                 DEFAULT_I18N_DE,
                 formatDate,
+                (amount) => String(amount),
             ),
         ).toBe(
             'Ihre Rechnungsadresse ist noch nicht vollständig. Bitte ergänzen Sie unter „Rechnungsdaten“: Land.',

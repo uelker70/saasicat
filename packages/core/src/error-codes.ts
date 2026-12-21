@@ -1751,4 +1751,10 @@ export interface PlatformErrorBody {
      * formatter (`writeDayParams`, `SC-UI-028`).
      */
     dayParams?: readonly string[];
+    /**
+     * The names in `params` whose values are amounts in the currency
+     * `params.currency` names, which a page writes as it writes money
+     * (`writeMoneyParams`, `SC-UI-033`).
+     */
+    moneyParams?: readonly string[];
 }
