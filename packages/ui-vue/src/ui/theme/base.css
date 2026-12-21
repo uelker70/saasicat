@@ -91,3 +91,18 @@
     white-space: nowrap;
     border: 0;
 }
+
+/* A definition list of figures: each term beside its value, the terms in one
+ * column as wide as the longest. A dialog that states what an action writes
+ * — the amount, what holds afterwards, what it leaves — lists its figures so,
+ * and every such list reads alike. */
+.sa-figure-list {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--sa-space-1) var(--sa-space-3);
+    margin: var(--sa-space-2) 0 0;
+}
+
+.sa-figure-list dd {
+    margin: 0;
+}

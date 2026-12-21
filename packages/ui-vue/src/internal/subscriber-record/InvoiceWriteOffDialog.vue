@@ -8,7 +8,7 @@
         :submit="() => flow.writeOff(draft)"
         @update:model-value="(open: boolean) => !open && flow.close()"
     >
-        <dl class="sa-invoice-write-off__figures">
+        <dl class="sa-figure-list">
             <dt>{{ dialog.amount }}</dt>
             <dd>{{ flow.money(flow.shownOwed.value ?? 0) }}</dd>
             <dt>{{ dialog.after }}</dt>
@@ -71,16 +71,3 @@ watch(
     () => Object.assign(draft, emptyWriteOffDraft()),
 );
 </script>
-
-<style scoped>
-.sa-invoice-write-off__figures {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: var(--sa-space-1) var(--sa-space-3);
-    margin: var(--sa-space-2) 0 0;
-}
-
-.sa-invoice-write-off__figures dd {
-    margin: 0;
-}
-</style>
