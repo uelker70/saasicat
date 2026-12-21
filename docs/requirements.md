@@ -121,7 +121,7 @@ properties it has while doing it.
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
 | 14  | Administration and access to it              | `SC-ADM-…`   | 63      |
-| 15  | Working in the interface                     | `SC-UI-…`    | 31      |
+| 15  | Working in the interface                     | `SC-UI-…`    | 32      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
 | 18  | Language and wording                         | `SC-LANG-…`  | 14      |
@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 822 entries: 🟢 698 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+Of 823 entries: 🟢 699 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
 🔵 99 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -262,7 +262,7 @@ Of 822 entries: 🟢 698 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 822 requirements. Do not edit by hand:
+Generated from `requirements/` — 823 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -28558,6 +28558,27 @@ _Tested by:_
 - `packages/ui-vue-tenant/tests/component/a-tenant-comes-back.test.ts`
     - before confirming, the tenant reads what it comes back on
         - directly above the confirmation, outside what scrolls, and announced
+
+<!-- END proof -->
+
+### SC-UI-032 — Every price the operator keeps reads as net
+
+🟢 💰 A price the operator enters in the administration is a net price, and the field that takes it
+says so in every language the interface ships: a plan version's prices, an add-on's monthly and
+yearly price, and a promotion's fixed amount and intro price. Each of them meets the catalogue's net
+price, and tax is added on the invoice (`SC-PRIC-056`), so a field that named no basis would let an
+operator enter a gross amount and have tax added on top of it.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/ui-vue/tests/the-operator-reads-every-price-it-keeps-as-net.test.js`
+    - the operator reads every price it keeps as net
+        - every shipped language has its word for net
+        - ${locale}: ${field} says it is net
 
 <!-- END proof -->
 
