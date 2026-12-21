@@ -5966,7 +5966,7 @@ carries its period (`SC-AUD-011`). An invoice holds only the charges of the tena
 for; a tenant's users see the invoices of their subscriber, an earlier tenant's joined into it
 included (`SC-ADM-027`, `SC-SEC-020`).
 
-_Source:_ #276 · #334 · #336 (decided 2026-11-01) ·
+_Source:_ #276 · #334 · #336 (decided 2026-11-01) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 <!-- BEGIN proof -->
 
@@ -5997,5 +5997,3 @@ _Tested by:_
         - a failure of one invoice holds up none of the others, and the next run issues it
 
 <!-- END proof -->
-
-`docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
