@@ -2067,6 +2067,14 @@ _Tested by:_
         - the write-off between its turns: a cancellation waits, and neither is aborted
         - the write-off first: a reduction waits to begin, and begins after it
         - a deletion begun after the deletions were read lets no write-off through
+- `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
+    - a join takes back what stands written off of the earlier subscriber
+        - row 30: all of an invoice written off in full
+        - row 31: what was written off of an invoice paid in part, and no more
+        - row 32: what was written off of an invoice a reversal opened again, the reopened part left
+          owed
+        - each such invoice, in the order the join read them
+        - nothing where nothing stands written off, also where a store reads no write-offs
 - `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
     - an invoice written off
         - for all it owes stands written off on the day, for its total
@@ -2096,13 +2104,22 @@ _Tested by:_
         - stops the read, naming its row, ${what}
     - an entry as a store writes it
         - reads back as the entry it was, ${what}
-- `packages/core/tests/money-after-a-write-off-is-read-before-anything-takes-it-back.test.js`
-    - money after a write-off, before anything takes the write-off back
-        - row ${row}: ${what} › is pursued for ${pursued}, below nothing
-        - row ${row}: ${what} › stands written off for what stands written off
+- `packages/core/tests/money-after-a-write-off-takes-it-back.test.js`
+    - money after a write-off takes the write-off back
+        - row ${row}: ${what} › takes back ${takesBack}, what the money brought beyond what was
+          pursued
+        - row ${row}: ${what} › is pursued for nothing once taken back, and takes nothing back again
+        - row ${row}: ${what} › stands as what is left written off, or paid where nothing is
         - row ${row}: ${what} › counts in the account as neither owed nor a credit
         - row ${row}: ${what} › keeps no claim on the subscriber
         - row ${row}: ${what} › is written off no further, as an invoice that owes nothing
+    - what a payment takes back of a write-off, at the cent
+        - of ${gross} with ${written} written off, a payment of ${money} takes back ${expected}
+        - takes back no more than stands written off, where the invoice owes less than nothing
+        - takes back only what still stands written off after an earlier taking back
+        - adds in cents what binary fractions would not
+        - takes nothing back of an invoice whose total is negative and that nothing is written off
+          of
 - `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
     - an invoice of which something stands written off
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written

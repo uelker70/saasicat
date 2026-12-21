@@ -65,6 +65,22 @@ export function stillPursuedOf(owed: number, entries: readonly WriteOffAmount[])
     return (toCents(owed) - toCents(writtenOffOf(entries))) / 100;
 }
 
+/**
+ * What money that settled an invoice takes back of what stands written off of
+ * it: as much as it brought beyond what was still pursued — what the invoice
+ * `owed` after its settlements, the money's included, less what stands
+ * written off after `entries` — and never more than stands written off;
+ * `null` where it brought nothing beyond (`SC-PRIC-125`). What a payment
+ * brings beyond what the invoice owed is a credit of its own and is not
+ * among its settlements, so it takes nothing back.
+ */
+export function takenBackByMoney(owed: number, entries: readonly WriteOffAmount[]): number | null {
+    const writtenOffCents = toCents(writtenOffOf(entries));
+    const beyondCents = writtenOffCents - toCents(owed);
+    const takenBackCents = Math.min(beyondCents, writtenOffCents);
+    return takenBackCents > 0 ? takenBackCents / 100 : null;
+}
+
 /** Each invoice's entries among `entries`, each in the order `entries` holds them. */
 export function writeOffsByInvoice<Entry extends Pick<InvoiceWriteOffRecord, 'invoiceId'>>(
     entries: readonly Entry[],

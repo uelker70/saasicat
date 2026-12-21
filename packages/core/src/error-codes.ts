@@ -1221,6 +1221,22 @@ export const SUBSCRIBER_ERROR_CODES = {
      */
     SUBSCRIBER_JOIN_PREVIEW_CHANGED: 'SUBSCRIBER_JOIN_PREVIEW_CHANGED',
     /**
+     * A join keeps the invoice (`number`) written off and gives no reason, or
+     * one longer than `max` characters or holding what one line cannot, such
+     * as a line break (`SC-ADM-065`).
+     */
+    SUBSCRIBER_JOIN_KEEP_REASON_INVALID: 'SUBSCRIBER_JOIN_KEEP_REASON_INVALID',
+    /**
+     * A join keeps an invoice (`invoiceId`, as given) written off of which
+     * nothing stands written off at the subscriber joined into.
+     */
+    SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE: 'SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE',
+    /**
+     * A join names the invoice (`number`) twice to keep written off: each is
+     * kept once, with one reason.
+     */
+    SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE: 'SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE',
+    /**
      * The subscriber was joined into another: its record stays as it was and
      * takes no change. Carries `customerNumber`, the subscriber's own.
      */

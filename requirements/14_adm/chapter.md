@@ -2323,6 +2323,7 @@ _Tested by:_
         - into a subscriber that still has a live tenant, naming it
         - from a subscriber without a live tenant
         - for a subscriber joined already, either way
+        - as invalid where it keeps written off an invoice of which nothing is, and nothing moves
         - for a subscriber nobody keeps
         - where what it would do changed since the preview, with the preview as it stands
     - a join while the subscriber to join is being reduced to what its documents need
@@ -3767,6 +3768,10 @@ _Tested by:_
         - none where the two can be joined, and a preview asks nothing of the request
         - none where the earlier subscriber is being reduced: its reduction is abandoned for the
           tenant it gains
+- `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
+    - row 35: the digest a join is held to
+        - moves with ${what}
+        - stays whatever order a store reads the invoices in
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - the operator joins a returning customer's subscriber into the one it had
         - the preview puts both side by side and says what moves, is replaced and corrected
@@ -3784,6 +3789,7 @@ _Tested by:_
         - into a subscriber that still has a live tenant, naming it
         - from a subscriber without a live tenant
         - for a subscriber joined already, either way
+        - as invalid where it keeps written off an invoice of which nothing is, and nothing moves
         - for a subscriber nobody keeps
         - where what it would do changed since the preview, with the preview as it stands
     - a subscriber joined
@@ -3871,6 +3877,29 @@ then, and the operator decides about it again. A join is refused, and nothing is
 keeps an invoice without a reason or one that has nothing written off.
 
 _Source:_ #339 (decided 2026-12-15)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
+    - the operator keeps an invoice written off at a join
+        - row 33: with the reason given, trimmed; the others are taken back
+        - row 34: what a reversal opened beside it is not the keeping’s, and stays owed
+        - row 44: one kept at an earlier join is taken back unless it is kept again
+    - row 36: a join that keeps an invoice written off is refused
+        - ${what}, naming the invoice and the longest reason
+        - not for a reason of the longest length
+        - for an invoice of which nothing stands written off, naming it as given
+        - for an invoice named twice, even with the same reason
+        - by the first in the list that does not hold
+        - only after what the operator declared and what the subscribers are
+        - not where it keeps nothing, or each named once with its reason
+- `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
+    - a join is refused
+        - as invalid where it keeps written off an invoice of which nothing is, and nothing moves
+
+<!-- END proof -->
 
 ### SC-ADM-051 — An invoice in the record names its replacement and says where its payment stands
 

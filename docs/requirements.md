@@ -14969,6 +14969,14 @@ _Tested by:_
         - the write-off between its turns: a cancellation waits, and neither is aborted
         - the write-off first: a reduction waits to begin, and begins after it
         - a deletion begun after the deletions were read lets no write-off through
+- `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
+    - a join takes back what stands written off of the earlier subscriber
+        - row 30: all of an invoice written off in full
+        - row 31: what was written off of an invoice paid in part, and no more
+        - row 32: what was written off of an invoice a reversal opened again, the reopened part left
+          owed
+        - each such invoice, in the order the join read them
+        - nothing where nothing stands written off, also where a store reads no write-offs
 - `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
     - an invoice written off
         - for all it owes stands written off on the day, for its total
@@ -14998,13 +15006,22 @@ _Tested by:_
         - stops the read, naming its row, ${what}
     - an entry as a store writes it
         - reads back as the entry it was, ${what}
-- `packages/core/tests/money-after-a-write-off-is-read-before-anything-takes-it-back.test.js`
-    - money after a write-off, before anything takes the write-off back
-        - row ${row}: ${what} › is pursued for ${pursued}, below nothing
-        - row ${row}: ${what} › stands written off for what stands written off
+- `packages/core/tests/money-after-a-write-off-takes-it-back.test.js`
+    - money after a write-off takes the write-off back
+        - row ${row}: ${what} › takes back ${takesBack}, what the money brought beyond what was
+          pursued
+        - row ${row}: ${what} › is pursued for nothing once taken back, and takes nothing back again
+        - row ${row}: ${what} › stands as what is left written off, or paid where nothing is
         - row ${row}: ${what} › counts in the account as neither owed nor a credit
         - row ${row}: ${what} › keeps no claim on the subscriber
         - row ${row}: ${what} › is written off no further, as an invoice that owes nothing
+    - what a payment takes back of a write-off, at the cent
+        - of ${gross} with ${written} written off, a payment of ${money} takes back ${expected}
+        - takes back no more than stands written off, where the invoice owes less than nothing
+        - takes back only what still stands written off after an earlier taking back
+        - adds in cents what binary fractions would not
+        - takes nothing back of an invoice whose total is negative and that nothing is written off
+          of
 - `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
     - an invoice of which something stands written off
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
@@ -24529,6 +24546,7 @@ _Tested by:_
         - into a subscriber that still has a live tenant, naming it
         - from a subscriber without a live tenant
         - for a subscriber joined already, either way
+        - as invalid where it keeps written off an invoice of which nothing is, and nothing moves
         - for a subscriber nobody keeps
         - where what it would do changed since the preview, with the preview as it stands
     - a join while the subscriber to join is being reduced to what its documents need
@@ -25973,6 +25991,10 @@ _Tested by:_
         - none where the two can be joined, and a preview asks nothing of the request
         - none where the earlier subscriber is being reduced: its reduction is abandoned for the
           tenant it gains
+- `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
+    - row 35: the digest a join is held to
+        - moves with ${what}
+        - stays whatever order a store reads the invoices in
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - the operator joins a returning customer's subscriber into the one it had
         - the preview puts both side by side and says what moves, is replaced and corrected
@@ -25990,6 +26012,7 @@ _Tested by:_
         - into a subscriber that still has a live tenant, naming it
         - from a subscriber without a live tenant
         - for a subscriber joined already, either way
+        - as invalid where it keeps written off an invoice of which nothing is, and nothing moves
         - for a subscriber nobody keeps
         - where what it would do changed since the preview, with the preview as it stands
     - a subscriber joined
@@ -26077,6 +26100,29 @@ then, and the operator decides about it again. A join is refused, and nothing is
 keeps an invoice without a reason or one that has nothing written off.
 
 _Source:_ #339 (decided 2026-12-15)
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
+    - the operator keeps an invoice written off at a join
+        - row 33: with the reason given, trimmed; the others are taken back
+        - row 34: what a reversal opened beside it is not the keeping’s, and stays owed
+        - row 44: one kept at an earlier join is taken back unless it is kept again
+    - row 36: a join that keeps an invoice written off is refused
+        - ${what}, naming the invoice and the longest reason
+        - not for a reason of the longest length
+        - for an invoice of which nothing stands written off, naming it as given
+        - for an invoice named twice, even with the same reason
+        - by the first in the list that does not hold
+        - only after what the operator declared and what the subscribers are
+        - not where it keeps nothing, or each named once with its reason
+- `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
+    - a join is refused
+        - as invalid where it keeps written off an invoice of which nothing is, and nothing moves
+
+<!-- END proof -->
 
 ### SC-ADM-051 — An invoice in the record names its replacement and says where its payment stands
 

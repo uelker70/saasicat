@@ -14,7 +14,7 @@ amounts (`moneyParams`, in the currency `params.currency` names), so a
 screen writes them as it writes every other day and amount:
 `writeDayParams` and `writeMoneyParams` from `@saasicat/core` do it.
 
-Generated from `@saasicat/core` — 379 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 382 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -366,6 +366,9 @@ The party a contract is concluded with.
 | `SUBSCRIBER_JOIN_ALREADY_JOINED`             | Subscriber {customerNumber} was joined into another subscriber already; its record names which.                                                                                  |
 | `SUBSCRIBER_JOIN_DELETION_UNDER_WAY`         | A tenant of subscriber {customerNumber} is being deleted. The subscriber can be joined once that deletion has closed.                                                            |
 | `SUBSCRIBER_JOIN_INTO_HAS_LIVE_TENANT`       | Subscriber {customerNumber} still has a live tenant ({tenantId}), and a subscriber has at most one. The link closes when the deletion of that tenant closes.                     |
+| `SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE`         | The join names invoice {number} twice to keep written off. Name each invoice once, with one reason.                                                                              |
+| `SUBSCRIBER_JOIN_KEEP_REASON_INVALID`        | Keeping invoice {number} written off at the join needs a reason of one line and at most {max} characters, which the join's record keeps.                                         |
+| `SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE`       | The join keeps an invoice ({invoiceId}) written off of which nothing stands written off at the earlier subscriber. Look at the join again.                                       |
 | `SUBSCRIBER_JOIN_PREVIEW_CHANGED`            | What the join would do changed since it was shown. Look at it again before joining.                                                                                              |
 | `SUBSCRIBER_JOIN_REASON_REQUIRED`            | Joining a subscriber into the one it had needs a reason.                                                                                                                         |
 | `SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY`        | The details of subscriber {customerNumber} are being reduced to what its documents need. The subscriber can be joined once that has closed, which takes a few minutes as a rule. |

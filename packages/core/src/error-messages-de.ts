@@ -554,6 +554,12 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Die Daten von Vertragspartner {customerNumber} werden gerade auf das reduziert, was seine Belege brauchen. Der Vertragspartner lässt sich zusammenführen, sobald das abgeschlossen ist, in der Regel nach wenigen Minuten.',
     SUBSCRIBER_JOIN_PREVIEW_CHANGED:
         'Was die Zusammenführung bewirken würde, hat sich seit der Anzeige geändert. Bitte vor dem Zusammenführen noch einmal ansehen.',
+    SUBSCRIBER_JOIN_KEEP_REASON_INVALID:
+        'Die Rechnung {number} bei der Zusammenführung ausgebucht zu lassen braucht einen Grund in einer Zeile mit höchstens {max} Zeichen, den der Datensatz der Zusammenführung behält.',
+    SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE:
+        'Die Zusammenführung lässt eine Rechnung ({invoiceId}) ausgebucht, von der beim früheren Vertragspartner nichts ausgebucht ist. Sehen Sie sich die Zusammenführung bitte noch einmal an.',
+    SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE:
+        'Die Zusammenführung nennt die Rechnung {number} zweimal zum Ausgebucht-Lassen. Nennen Sie jede Rechnung bitte einmal, mit einem Grund.',
     SUBSCRIBER_JOINED:
         'Vertragspartner {customerNumber} wurde mit einem anderen zusammengeführt; seine Akte bleibt, wie sie ist, und nimmt keine Änderung mehr an.',
     SUBSCRIBER_TAKEOVER_IS_A_TRANSFER:

@@ -20,6 +20,7 @@ import type {
     SubscriberTenantLinkRecord,
     SubscriberVatIdCheckRecord,
 } from './subscriber.types.js';
+import type { CalendarDay } from './zoned-day.js';
 
 /**
  * Every table that names a subscriber, with the canonical model it holds. A
@@ -78,11 +79,50 @@ export interface SubscriberJoinSide {
     reductionUnderWay: boolean;
 }
 
+/**
+ * An invoice of the subscriber joined into of which something stands written
+ * off, as a join reads it in the turn of its chain (`SC-PRIC-125`).
+ */
+export interface SubscriberJoinWrittenOff {
+    invoiceId: string;
+    number: string;
+    /** ISO 4217, of every amount here. */
+    currency: string;
+    /** What stands written off of it, which the join takes back unless the operator keeps it. */
+    amount: number;
+    /** The day the last of it was written off, in the installation's zone. */
+    on: CalendarDay;
+    /**
+     * What of it is pursued beside what stands written off — what a reversal
+     * opened again after the write-off —, which stays owed either way.
+     */
+    stillOwed: number;
+    /** Where an earlier join kept it written off: the reason given then, and when. */
+    keptBefore: { reason: string; joinedAt: Date } | null;
+}
+
 /** Everything a join is decided from: both sides, and what the subscriber joined holds. */
 export interface SubscriberJoinState {
     from: SubscriberJoinSide;
     into: SubscriberJoinSide;
     moving: SubscriberJoinMoves;
+    /**
+     * Each invoice of `into` of which something stands written off, in the
+     * order a store reads them. A store that reads no write-offs leaves it out,
+     * and the join takes nothing back.
+     */
+    writtenOff?: SubscriberJoinWrittenOff[];
+}
+
+/** An invoice the operator keeps written off at a join, and why (`SC-ADM-065`). */
+export interface SubscriberJoinKeep {
+    invoiceId: string;
+    /**
+     * Why it is not owed again, such as a discharge the debtor was granted.
+     * Judged as a cancellation's reason is (`writtenReasonProblem`), whatever
+     * JSON value arrives.
+     */
+    reason: string;
 }
 
 /** What the operator asks for, and what it declares. */
@@ -103,6 +143,12 @@ export interface SubscriberJoinRequest {
      * no earlier preview.
      */
     previewDigest?: string;
+    /**
+     * The invoices of the earlier subscriber that stay written off, each with
+     * a written reason; every other one with something written off is taken
+     * back by the join.
+     */
+    keepWrittenOff?: readonly SubscriberJoinKeep[];
 }
 
 /** How the check of the VAT id that counts is decided by a join, for the subscriber joined into. */
@@ -148,6 +194,13 @@ export interface SubscriberJoinPlan {
     adoptedVatIdCheckId: string | null;
     /** How many payment methods of the subscriber joined into go out of use: none or one. */
     paymentMethodsOutOfUse: number;
+    /**
+     * Each invoice whose write-off the join takes back, with all that stands
+     * written off of it, in the order the state names them (`SC-PRIC-125`).
+     */
+    takenBack: { invoiceId: string; amount: number }[];
+    /** Each invoice the operator keeps written off, with the reason as it is kept (`SC-ADM-065`). */
+    keptWrittenOff: { invoiceId: string; reason: string }[];
 }
 
 /**

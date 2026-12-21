@@ -541,6 +541,12 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'The details of subscriber {customerNumber} are being reduced to what its documents need. The subscriber can be joined once that has closed, which takes a few minutes as a rule.',
     SUBSCRIBER_JOIN_PREVIEW_CHANGED:
         'What the join would do changed since it was shown. Look at it again before joining.',
+    SUBSCRIBER_JOIN_KEEP_REASON_INVALID:
+        "Keeping invoice {number} written off at the join needs a reason of one line and at most {max} characters, which the join's record keeps.",
+    SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE:
+        'The join keeps an invoice ({invoiceId}) written off of which nothing stands written off at the earlier subscriber. Look at the join again.',
+    SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE:
+        'The join names invoice {number} twice to keep written off. Name each invoice once, with one reason.',
     SUBSCRIBER_JOINED:
         'Subscriber {customerNumber} was joined into another subscriber; its record stays as it was and takes no change.',
     SUBSCRIBER_TAKEOVER_IS_A_TRANSFER:

@@ -401,6 +401,31 @@ describe('a join is refused', () => {
         );
     });
 
+    // @requirement SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
+    test('as invalid where it keeps written off an invoice of which nothing is, and nothing moves', async () => {
+        const admin = await anAdministration();
+        const service = admin.moduleRef.get(SubscriberJoinService, { strict: false });
+
+        await assert.rejects(
+            service.join(
+                admin.idOf('wien'),
+                admin.idOf('fabrikam'),
+                {
+                    kind: 'same-entity',
+                    reason: REASON,
+                    keepWrittenOff: [{ invoiceId: 'inv-9', reason: 'Discharged' }],
+                },
+                ANNA,
+            ),
+            (error) => {
+                refusedWith('SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE', { invoiceId: 'inv-9' })(error);
+                assert.equal(error.getStatus(), 422);
+                return true;
+            },
+        );
+        assert.deepEqual(await admin.joinRepo.listFor([admin.idOf('wien')]), []);
+    });
+
     test('for a subscriber nobody keeps', async () => {
         const admin = await anAdministration();
 
