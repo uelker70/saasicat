@@ -401,6 +401,8 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'The cancellation of invoice {number} needs a reason of one line and at most {max} characters, which both invoices name.',
     SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED:
         'What cancelling invoice {number} writes changed since it was shown. Look at it again before cancelling.',
+    SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED:
+        'Invoice {number} was moved to another subscriber by a join twice while it was being cancelled. Nothing was written; cancel it again.',
     SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF:
         'Of invoice {number}, {amount} is written off ({day}). An invoice written off is not cancelled.',
     SUBSCRIPTION_INVOICE_OWES_NOTHING:

@@ -40,6 +40,22 @@ export function writtenOffOf(entries: readonly WriteOffAmount[]): number {
 }
 
 /**
+ * What stands written off of an invoice after `entries` and the day of the
+ * latest write-off among them, the day it came to be written off as it stands;
+ * `null` where nothing stands written off of it.
+ */
+export function whatStandsWrittenOff(
+    entries: readonly Pick<InvoiceWriteOffRecord, 'kind' | 'amount' | 'day'>[],
+): { amount: number; on: CalendarDay } | null {
+    const amount = writtenOffOf(entries);
+    if (amount <= 0) return null;
+    const on = entries
+        .filter(({ kind }) => kind === 'WRITE_OFF')
+        .reduce((latest, { day }) => (day > latest ? day : latest), '');
+    return { amount, on };
+}
+
+/**
  * What of an invoice is still pursued: what it `owed` after its settlements,
  * less what stands written off of it. Nothing or less where it is paid,
  * written off for all it owes, or brought by money beyond what was pursued.

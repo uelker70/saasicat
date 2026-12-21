@@ -5,7 +5,7 @@
 // Every day is the installation's (`SC-ADM-048`, `SC-UI-028`).
 
 import type { InvoiceSettlementRecord } from './invoice-export.types.js';
-import { stillPursuedOf, writtenOffOf } from './invoice-write-off.js';
+import { stillPursuedOf, whatStandsWrittenOff } from './invoice-write-off.js';
 import type { InvoiceWriteOffRecord } from './invoice-write-off.types.js';
 import { toCents } from './money.js';
 import { isOverdueOn } from './open-items.js';
@@ -216,12 +216,10 @@ function paymentStandingOf(
     const { settlements, writeOffs } = entries;
     const owedBySettlements = owedOn(invoice.totalGross, settlements.map(signedAmountOf));
     const owed = stillPursuedOf(owedBySettlements, writeOffs);
-    const writtenOff = writtenOffOf(writeOffs);
+    const writtenOff = whatStandsWrittenOff(writeOffs);
     // Decided before a reversal is: a reversal opened again what a later
     // write-off took off once more, and nothing of it is pursued.
-    if (owed <= 0 && writtenOff > 0) {
-        return { kind: 'written-off', on: lastWrittenOff(writeOffs), amount: writtenOff };
-    }
+    if (owed <= 0 && writtenOff) return { kind: 'written-off', ...writtenOff };
     // An invoice owes its total before anything settles, so one that owes
     // nothing was brought there by a settlement.
     const paidBy = owed <= 0 ? lastSettling(invoice.totalGross, settlements) : null;
@@ -237,17 +235,6 @@ function paymentStandingOf(
         return { kind: 'reversed', on: dayInZone(last.recordedAt, clock.timeZone), owed, overdue };
     }
     return { kind: 'open', owed, overdue };
-}
-
-/**
- * The day of the last write-off among `writeOffs`: the day the invoice came to
- * be written off as it stands. Only called where something stands written off,
- * so there is one.
- */
-function lastWrittenOff(writeOffs: readonly StandingWriteOff[]): CalendarDay {
-    return writeOffs
-        .filter(({ kind }) => kind === 'WRITE_OFF')
-        .reduce((latest, { day }) => (day > latest ? day : latest), '');
 }
 
 /**

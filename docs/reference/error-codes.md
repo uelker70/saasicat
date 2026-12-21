@@ -9,7 +9,7 @@ interface is in — German and English ship with it —, with the values the
 refusal carries. Renaming or removing a code is a breaking change; rewording
 a message is not.
 
-Generated from `@saasicat/core` — 378 codes. Do not edit by hand:
+Generated from `@saasicat/core` — 379 codes. Do not edit by hand:
 `node scripts/gen-docs/index.mjs --write`.
 
 ## Setup
@@ -306,6 +306,7 @@ Invoices issued from the charge journal.
 | `SUBSCRIPTION_INVOICE_ALREADY_CANCELLED`              | Invoice {number} is cancelled already. Where it was replaced, a mistake on its replacement is corrected by cancelling the replacement.                                                          |
 | `SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED`   | What cancelling invoice {number} writes changed since it was shown. Look at it again before cancelling.                                                                                         |
 | `SUBSCRIPTION_INVOICE_CANCELLATION_REASON_INVALID`    | The cancellation of invoice {number} needs a reason of one line and at most {max} characters, which both invoices name.                                                                         |
+| `SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`  | Invoice {number} was moved to another subscriber by a join twice while it was being cancelled. Nothing was written; cancel it again.                                                            |
 | `SUBSCRIPTION_INVOICE_CHARGE_INVOICED`                | Charge '{chargeId}' already stands on an invoice.                                                                                                                                               |
 | `SUBSCRIPTION_INVOICE_CONTENT_INCOMPLETE`             | The invoice lacks what the tax adapter {adapter} requires of it: {missing}. It is issued once that is supplied.                                                                                 |
 | `SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT`     | Corrected so, the replacement of invoice {number} would ask for less than nothing ({totalGross}). A replacement asks for something, or there is none.                                           |

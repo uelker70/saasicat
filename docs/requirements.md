@@ -14992,6 +14992,10 @@ _Tested by:_
         - stops the read, naming its row, ${what}
     - an entry as a store writes it
         - reads back as the entry it was, ${what}
+- `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
+    - an invoice of which something stands written off
+        - is not cancelled, nor previewed, naming the amount and the day; nothing is written
+        - is not cancelled while what a reversal opened again is owed beside it
 - `packages/nest/tests/an-operator-writes-off-what-an-invoice-owes.test.js`
     - the operator writes off what an invoice still owes
         - as an entry of its own with the day, the amount and the reason, the invoice as it was
@@ -17135,6 +17139,11 @@ _Tested by:_
           entered before: the subscriber is asked to pay it
         - a reversal is followed up in its chain’s turn: read, told and marked on the transaction
           that holds the chain
+- `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
+    - a cancellation whose invoice a join moved before its turn
+        - takes the turn of the subscriber it was moved to, once, and cancels it there
+        - previews it in the turn of the subscriber it was moved to
+        - moved again before the second turn, is refused, and nothing is written
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - an invoice is corrected by a cancellation invoice
         - a database from before ends up with the schema the fragments declare, twice

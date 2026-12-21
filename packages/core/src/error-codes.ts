@@ -974,6 +974,15 @@ export const INVOICE_ERROR_CODES = {
     SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED:
         'SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED',
     /**
+     * A join moved the invoice (`number`) to another subscriber between the
+     * cancellation's read of it and the turn of its account, and once more
+     * after the cancellation had read it again, so the turn of the account it
+     * stands in was not taken. Nothing is written; asked again, the
+     * cancellation is decided for the subscriber it stands with then.
+     */
+    SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED:
+        'SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED',
+    /**
      * The invoice (`number`) has something written off (`amount`, the last of
      * it on `day`), and an invoice written off is not cancelled: whether its
      * tax was corrected is the bookkeeping's, and a cancellation would correct

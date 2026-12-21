@@ -407,6 +407,8 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Die Stornierung der Rechnung {number} braucht einen Grund in einer Zeile mit höchstens {max} Zeichen, den beide Rechnungen nennen.',
     SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED:
         'Was die Stornierung der Rechnung {number} schreibt, hat sich seit der Vorschau geändert. Prüfen Sie sie erneut, bevor Sie stornieren.',
+    SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED:
+        'Die Rechnung {number} wurde während der Stornierung zweimal durch eine Zusammenführung einem anderen Vertragspartner zugeordnet. Es wurde nichts geschrieben; stornieren Sie sie erneut.',
     SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF:
         'Von der Rechnung {number} sind {amount} ausgebucht ({day}). Eine ausgebuchte Rechnung wird nicht storniert.',
     SUBSCRIPTION_INVOICE_OWES_NOTHING:
