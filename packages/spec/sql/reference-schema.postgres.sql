@@ -1180,6 +1180,7 @@ CREATE TABLE "subscriber_joins" (
     "joinedAt" TIMESTAMP(3) NOT NULL,
     "digest" TEXT NOT NULL,
     "moved" JSONB NOT NULL,
+    "keptWriteOffs" JSONB NOT NULL DEFAULT '[]',
 
     CONSTRAINT "subscriber_joins_pkey" PRIMARY KEY ("id")
 );

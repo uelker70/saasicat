@@ -3,7 +3,7 @@
 // 24.
 
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import type { SubscriberCreditRecord } from '@saasicat/core';
 import {
     columnAmountOf,
@@ -15,7 +15,7 @@ import {
     toSubscriberCreditRecord,
 } from '@saasicat/core';
 import type { resolveDb } from './client.js';
-import { correctedStateOf, lockChainOf } from './drizzle-invoice-chain.js';
+import { correctedStateOf, correctedStatesOf, lockChainOf } from './drizzle-invoice-chain.js';
 import {
     subscriberCreditEntries,
     subscriberCredits,
@@ -91,6 +91,40 @@ export async function owedIn(db: Db, invoice: LockedInvoice): Promise<number> {
         settled.map(settledAmountOf),
         await correctedStateOf(db, invoice.id),
     );
+}
+
+/**
+ * What each of `invoiceIds` owes after every settlement against it, in one
+ * read of each table: nothing where it is cancelled or is a cancellation
+ * invoice (`owedByInvoice`). An id that names no invoice is left out.
+ */
+export async function owedByInvoicesIn(
+    db: Db,
+    invoiceIds: readonly string[],
+): Promise<{ invoiceId: string; owed: number }[]> {
+    if (invoiceIds.length === 0) return [];
+    const invoices = await db
+        .select({ id: subscriptionInvoices.id, totalGross: subscriptionInvoices.totalGross })
+        .from(subscriptionInvoices)
+        .where(inArray(subscriptionInvoices.id, [...invoiceIds]));
+    const settled = await db
+        .select({
+            id: subscriptionInvoiceSettlements.id,
+            invoiceId: subscriptionInvoiceSettlements.invoiceId,
+            kind: subscriptionInvoiceSettlements.kind,
+            amount: subscriptionInvoiceSettlements.amount,
+        })
+        .from(subscriptionInvoiceSettlements)
+        .where(inArray(subscriptionInvoiceSettlements.invoiceId, [...invoiceIds]));
+    const correctedState = await correctedStatesOf(db, invoiceIds);
+    return invoices.map((invoice) => ({
+        invoiceId: invoice.id,
+        owed: owedByInvoice(
+            grossOf(invoice),
+            settled.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
+            correctedState(invoice.id),
+        ),
+    }));
 }
 
 /** Holds every credit of the subscriber, in one order, before anything of them is read. */

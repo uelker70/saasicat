@@ -631,6 +631,7 @@ export const subscriberJoins = pgTable('subscriber_joins', {
     joinedAt: ts('joinedAt').notNull(),
     digest: text('digest').notNull(),
     moved: jsonb('moved').notNull(),
+    keptWriteOffs: jsonb('keptWriteOffs').notNull().default([]),
 });
 
 // ---------------------------------------------------------------------------

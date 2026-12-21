@@ -2354,6 +2354,8 @@ _Tested by:_
     - joining subscribers
         - turned on without anywhere to join them, refuses to start, saying so
         - refuses to start beside a database that would let a join leave rows behind
+    - a join takes a write-off back on a day
+        - the installation’s, whatever the server’s, at the moment it is made
 - `packages/ui-vue/tests/component/an-operator-finds-a-subscriber.test.ts`
     - the list of subscribers
         - marks a subscriber joined into another with the one it was joined into
@@ -3772,6 +3774,8 @@ _Tested by:_
     - row 35: the digest a join is held to
         - moves with ${what}
         - stays whatever order a store reads the invoices in
+        - moves with what the subscriber joined brings written off, and stays whatever its order
+        - tells what the earlier subscriber has from what the one joined brings
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - the operator joins a returning customer's subscriber into the one it had
         - the preview puts both side by side and says what moves, is replaced and corrected
@@ -3882,6 +3886,14 @@ _Source:_ #339 (decided 2026-12-15)
 
 _Tested by:_
 
+- `packages/core/tests/a-join-reads-what-stands-written-off.test.js`
+    - row 44: what an earlier join kept written off
+        - carries the reason and the moment of the join that kept it
+        - kept twice: the reason of the later join, whatever order they are read in
+        - none for an invoice a join did not keep, though it kept others
+        - a join that kept nothing is read as keeping nothing
+        - each invoice kept with its reason, read back as written
+        - stops the read at ${what}, naming the join
 - `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
     - the operator keeps an invoice written off at a join
         - row 33: with the reason given, trimmed; the others are taken back

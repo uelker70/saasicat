@@ -365,7 +365,8 @@ export async function assertAWriteOffWaitsForAJoin(ports) {
 
 /**
  * The write-off holds the former customer's account, its entry not written
- * yet: the join waits, and moves the customer back with the entry standing.
+ * yet: the join waits, reads the entry once it stands, and takes it back as it
+ * moves the customer back (`SC-PRIC-125`).
  */
 export async function assertAJoinWaitsForAWriteOff(ports) {
     const month = await anInvoicedMonth(ports);
@@ -380,7 +381,10 @@ export async function assertAJoinWaitsForAWriteOff(ports) {
 
     assert.ifError((await writeOff.outcome).error);
     assert.ifError((await join.outcome).error);
-    assert.deepEqual(await month.entries(), [['WRITE_OFF', month.invoice.totalGross]]);
+    assert.deepEqual(await month.entries(), [
+        ['WRITE_OFF', month.invoice.totalGross],
+        ['TAKEN_BACK', month.invoice.totalGross],
+    ]);
     assert.equal((await ports.subscribers.findById(month.subscriber.id)).tenantId, 't2');
 }
 

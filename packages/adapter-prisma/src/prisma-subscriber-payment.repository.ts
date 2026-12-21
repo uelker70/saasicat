@@ -39,7 +39,6 @@ import {
     invoiceWriteOffColumns,
     isEndedRefund,
     openOfCredit,
-    owedByInvoice,
     paymentSettlement,
     paymentSharesOf,
     payoutEntryColumns,
@@ -68,6 +67,7 @@ import {
     holdCredits,
     lockInvoice,
     openOf,
+    owedByInvoicesIn,
     owedOf,
     readInvoice,
     type PaymentPrisma,
@@ -532,49 +532,11 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
         return invoice ? owedOf(db, invoice) : null;
     }
 
-    async owedByInvoices(
+    owedByInvoices(
         invoiceIds: readonly string[],
         tx?: TransactionContext,
     ): Promise<{ invoiceId: string; owed: number }[]> {
-        if (invoiceIds.length === 0) return [];
-        const db = this.db(tx);
-        const invoices = await db.subscriptionInvoice.findMany({
-            where: { id: { in: [...invoiceIds] } },
-            select: {
-                id: true,
-                subscriberId: true,
-                tenantId: true,
-                totalGross: true,
-                currency: true,
-                chainId: true,
-            },
-        });
-        const settled = await db.subscriptionInvoiceSettlement.findMany({
-            where: { invoiceId: { in: [...invoiceIds] } },
-            select: { id: true, invoiceId: true, kind: true, amount: true },
-        });
-        const corrections = await db.subscriptionInvoiceCancellation.findMany({
-            where: {
-                OR: [
-                    { cancelledInvoiceId: { in: [...invoiceIds] } },
-                    { cancellationInvoiceId: { in: [...invoiceIds] } },
-                ],
-            },
-            select: { cancelledInvoiceId: true, cancellationInvoiceId: true },
-        });
-        const cancelled = new Set(corrections.map((row) => row.cancelledInvoiceId));
-        const cancellations = new Set(corrections.map((row) => row.cancellationInvoiceId));
-        return invoices.map((invoice) => ({
-            invoiceId: invoice.id,
-            owed: owedByInvoice(
-                grossOf(invoice),
-                settled.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
-                {
-                    cancelled: cancelled.has(invoice.id),
-                    isCancellation: cancellations.has(invoice.id),
-                },
-            ),
-        }));
+        return owedByInvoicesIn(this.db(tx), invoiceIds);
     }
 
     async listSettlements(

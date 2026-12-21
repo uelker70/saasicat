@@ -36,6 +36,11 @@ For integrators:
   onto any server, and adopt the changed fragments 20 and 24: the model
   `SubscriptionInvoiceWriteOff`. Do not go back to an older version once
   anything is written off: it would collect the invoice again.
+- Run `1.0-a-join-keeps-what-is-written-off.postgres.sql` after
+  `1.0-a-subscriber-is-joined`, and adopt the changed fragment 27: the column
+  `SubscriberJoin.keptWriteOffs`, which records each invoice a join keeps
+  written off with its reason. It is safe to run twice and skips with a notice
+  where subscribers are not joined.
 - New route `POST admin/invoices/:invoiceId/write-off`, announced as the
   capability `invoices.write-off`; the audit log records
   `SUBSCRIPTION_INVOICE_WRITTEN_OFF`, and
@@ -52,7 +57,12 @@ For integrators:
 - Breaking for a store of your own: `SubscriberPaymentRepository` gains
   `recordWriteOffEntry` and `listWriteOffs`, and its reads of the open items
   and those of `InvoiceCollectionRepository` of what is due or collectable leave
-  out what stands written off. The persistence contract checks both.
+  out what stands written off. `SubscriberJoinRepository.hold` also locks the
+  chains of the earlier subscriber's invoices with something written off and
+  answers `writtenOff` and `writtenOffMoving`, both required; its `join` takes
+  back what the plan names by an entry of each invoice, on the new
+  `SubscriberJoinWrite.joinedOn`, and keeps the rest in `keptWriteOffs`. The
+  persistence contract checks all of it.
 - Breaking for code of your own: `AdminSubscriberInvoice.writeOffs`,
   `AdminInvoiceRegisterRow.writeOffs` — which the register's page now answers
   too, so it offers no cancellation of an invoice written off — and

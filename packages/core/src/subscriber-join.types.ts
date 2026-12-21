@@ -107,11 +107,18 @@ export interface SubscriberJoinState {
     into: SubscriberJoinSide;
     moving: SubscriberJoinMoves;
     /**
-     * Each invoice of `into` of which something stands written off, in the
-     * order a store reads them. A store that reads no write-offs leaves it out,
-     * and the join takes nothing back.
+     * Each invoice of `into` of which something stands written off, by its
+     * number (`subscriberJoinWrittenOffOf`). Empty where the schema keeps no
+     * write-offs, and the join takes nothing back.
      */
-    writtenOff?: SubscriberJoinWrittenOff[];
+    writtenOff: SubscriberJoinWrittenOff[];
+    /**
+     * Each invoice of `from` of which something stands written off, by its
+     * number: one an earlier join kept so, as only a subscriber without a live
+     * tenant has an invoice written off. It moves with the rest and stays
+     * written off; the join takes nothing of it back, and the preview names it.
+     */
+    writtenOffMoving: SubscriberJoinWrittenOff[];
 }
 
 /** An invoice the operator keeps written off at a join, and why (`SC-ADM-065`). */
@@ -214,6 +221,11 @@ export interface SubscriberJoinWrite {
     joinedBy: string;
     /** Taken while both rows are locked, by the platform's clock. */
     joinedAt: Date;
+    /**
+     * The installation's day `joinedAt` falls on: the day each entry that
+     * takes a write-off back carries.
+     */
+    joinedOn: CalendarDay;
     /** The digest of the state the plan was decided from. */
     digest: string;
 }

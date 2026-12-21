@@ -29,6 +29,9 @@ import {
     readCustomLimits,
     subscriberJoinMovedOtherwise,
     subscriberTablesOf,
+    subscriberJoinTakingBack,
+    toSubscriberJoinRecord,
+    subscriberJoinWrittenOffOf,
     tenantLinksInOrder,
     refuseForeignPaymentMethodReference,
     scheduledChangeAfterWrite,
@@ -1613,7 +1616,30 @@ export function createMemoryHarness() {
             for (const table of subscriberTablesOf()) {
                 moving[table] = ownedRowsOf(table, fromSubscriberId).length;
             }
-            return { from, into, moving };
+            const pair = [fromSubscriberId, intoSubscriberId];
+            const invoices = state.invoices.filter(
+                (invoice) =>
+                    pair.includes(invoice.subscriberId) &&
+                    state.writeOffs.some((row) => row.invoiceId === invoice.id),
+            );
+            const reading = {
+                invoices,
+                owed: invoices.map((invoice) => ({
+                    invoiceId: invoice.id,
+                    owed: owedOnInvoice(invoice),
+                })),
+                entries: state.writeOffs
+                    .filter((row) => invoices.some((invoice) => invoice.id === row.invoiceId))
+                    .map((row) => toInvoiceWriteOffRecord(structuredClone(row))),
+                keepings: state.subscriberJoins.map((join) => structuredClone(join)),
+            };
+            return {
+                from,
+                into,
+                moving,
+                writtenOff: subscriberJoinWrittenOffOf(reading, intoSubscriberId),
+                writtenOffMoving: subscriberJoinWrittenOffOf(reading, fromSubscriberId),
+            };
         },
         async join(write) {
             const { plan, joinedAt, joinedBy, reason } = write;
@@ -1694,9 +1720,15 @@ export function createMemoryHarness() {
                 joinedAt,
                 digest: write.digest,
                 moved: structuredClone(plan.moving),
+                keptWriteOffs: structuredClone(plan.keptWrittenOff),
             };
             state.subscriberJoins.push(join);
-            return structuredClone(join);
+            for (const entry of subscriberJoinTakingBack(write, join.id)) {
+                const row = { id: nextId('write-off'), ...invoiceWriteOffColumns(entry) };
+                writeOffAsTheTableKeepsIt(row);
+                state.writeOffs.push(row);
+            }
+            return toSubscriberJoinRecord(structuredClone(join));
         },
         async listFor(subscriberIds) {
             return state.subscriberJoins
@@ -1705,7 +1737,7 @@ export function createMemoryHarness() {
                         subscriberIds.includes(join.fromSubscriberId) ||
                         subscriberIds.includes(join.intoSubscriberId),
                 )
-                .map((join) => structuredClone(join));
+                .map((join) => toSubscriberJoinRecord(structuredClone(join)));
         },
         async protectionProblem() {
             return null;

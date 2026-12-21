@@ -109,6 +109,61 @@ export async function owedOf(db: PaymentPrisma, invoice: LockedInvoice): Promise
     );
 }
 
+/** The part of a client what several invoices owe is read with. */
+export type OwedPrisma = Pick<
+    PaymentPrisma,
+    'subscriptionInvoice' | 'subscriptionInvoiceSettlement' | 'subscriptionInvoiceCancellation'
+>;
+
+/**
+ * What each of `invoiceIds` owes after every settlement against it, in one
+ * read of each table: nothing where it is cancelled or is a cancellation
+ * invoice (`owedByInvoice`). An id that names no invoice is left out.
+ */
+export async function owedByInvoicesIn(
+    db: OwedPrisma,
+    invoiceIds: readonly string[],
+): Promise<{ invoiceId: string; owed: number }[]> {
+    if (invoiceIds.length === 0) return [];
+    const invoices = await db.subscriptionInvoice.findMany({
+        where: { id: { in: [...invoiceIds] } },
+        select: {
+            id: true,
+            subscriberId: true,
+            tenantId: true,
+            totalGross: true,
+            currency: true,
+            chainId: true,
+        },
+    });
+    const settled = await db.subscriptionInvoiceSettlement.findMany({
+        where: { invoiceId: { in: [...invoiceIds] } },
+        select: { id: true, invoiceId: true, kind: true, amount: true },
+    });
+    const corrections = await db.subscriptionInvoiceCancellation.findMany({
+        where: {
+            OR: [
+                { cancelledInvoiceId: { in: [...invoiceIds] } },
+                { cancellationInvoiceId: { in: [...invoiceIds] } },
+            ],
+        },
+        select: { cancelledInvoiceId: true, cancellationInvoiceId: true },
+    });
+    const cancelled = new Set(corrections.map((row) => row.cancelledInvoiceId));
+    const cancellations = new Set(corrections.map((row) => row.cancellationInvoiceId));
+    return invoices.map((invoice) => ({
+        invoiceId: invoice.id,
+        owed: owedByInvoice(
+            grossOf(invoice),
+            settled.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
+            {
+                cancelled: cancelled.has(invoice.id),
+                isCancellation: cancellations.has(invoice.id),
+            },
+        ),
+    }));
+}
+
 /** Holds every credit of the subscriber, in one order, before anything of them is read. */
 export async function holdCredits(db: PaymentPrisma, subscriberId: string): Promise<void> {
     await db.$queryRaw`

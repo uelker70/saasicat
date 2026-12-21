@@ -14,10 +14,13 @@ import {
 import {
     SUBSCRIBER_ERROR_CODES,
     canonicalJson,
+    dayInZone,
+    installationZoneOf,
     planSubscriberJoin,
     subscriberJoinDigestInput,
     subscriberJoinRefusal,
     subscriberSearchTermsOf,
+    type PlanCatalogSettings,
     type RlsBypassPort,
     type SubscriberRecord,
     type SubscriberRepository,
@@ -32,6 +35,7 @@ import {
 
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
 import { readAcrossTenants } from '../admin/read-across-tenants.js';
+import { PLAN_CATALOG_SETTINGS_TOKEN } from '../billing/plan-catalog.module.js';
 import { codedError } from '../errors/coded-error.js';
 import {
     SUBSCRIBER_JOIN_REPOSITORY_TOKEN,
@@ -89,6 +93,12 @@ export class SubscriberJoinService implements OnModuleInit {
         @Optional()
         @Inject(RLS_BYPASS_PORT_TOKEN)
         private readonly rlsBypass: RlsBypassPort | null = null,
+        // The installation's zone, for the day a write-off is taken back on;
+        // optional where a test builds the service without it, which then
+        // counts the platform's default zone.
+        @Optional()
+        @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
+        private readonly settings: Pick<PlanCatalogSettings, 'timeZone'> | null = null,
     ) {}
 
     /**
@@ -184,12 +194,14 @@ export class SubscriberJoinService implements OnModuleInit {
             if (request.previewDigest !== undefined && request.previewDigest !== decision.digest) {
                 return decision;
             }
+            const joinedAt = new Date();
             const join = await this.joins.join(
                 {
                     plan: decision.plan,
                     reason: request.reason.trim(),
                     joinedBy,
-                    joinedAt: new Date(),
+                    joinedAt,
+                    joinedOn: dayInZone(joinedAt, installationZoneOf(this.settings)),
                     digest: decision.digest,
                 },
                 tx,

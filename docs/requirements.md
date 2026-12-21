@@ -14951,7 +14951,7 @@ _Tested by:_
         - a payment first: the write-off waits, and is refused for what the payment settled
         - the write-off first: the payment waits, and its money counts once
         - a join first: the write-off waits, and is refused for the tenant the join gave
-        - the write-off first: the join waits, and the entry stands
+        - the write-off first: the join waits, and takes the entry back
         - a join moving the invoice: the write-off takes the turn of the account it moved to
         - a cancellation first: the write-off waits, and is refused for an invoice cancelled
         - the write-off between its turns: a cancellation waits, and neither is aborted
@@ -14963,12 +14963,25 @@ _Tested by:_
         - a payment first: the write-off waits, and is refused for what the payment settled
         - the write-off first: the payment waits, and its money counts once
         - a join first: the write-off waits, and is refused for the tenant the join gave
-        - the write-off first: the join waits, and the entry stands
+        - the write-off first: the join waits, and takes the entry back
         - a join moving the invoice: the write-off takes the turn of the account it moved to
         - a cancellation first: the write-off waits, and is refused for an invoice cancelled
         - the write-off between its turns: a cancellation waits, and neither is aborted
         - the write-off first: a reduction waits to begin, and begins after it
         - a deletion begun after the deletions were read lets no write-off through
+- `packages/core/tests/a-join-reads-what-stands-written-off.test.js`
+    - what a join reads as written off of a subscriber’s invoices
+        - nothing where no invoice of it holds an entry
+        - rows 30 to 32: each invoice by its number, what stands and what is pursued beside it
+        - one invoice alone, where only it holds an entry
+        - only the invoices of the subscriber asked for
+        - what stands after a taking back in part, and none of an invoice taken back in full
+        - row 10: the day of the latest write-off where it was written off twice
+        - in the order of their numbers whatever a store reads, by code points
+        - refuses to name one whose debt it did not read
+    - whether a join reads what stands written off
+        - where the schema keeps the invoices, what settles and corrects them, and the entries
+        - not where it leaves out ${model}
 - `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
     - a join takes back what stands written off of the earlier subscriber
         - row 30: all of an invoice written off in full
@@ -14976,7 +14989,10 @@ _Tested by:_
         - row 32: what was written off of an invoice a reversal opened again, the reopened part left
           owed
         - each such invoice, in the order the join read them
-        - nothing where nothing stands written off, also where a store reads no write-offs
+        - nothing where nothing stands written off
+    - row 45: what the subscriber joined brings written off
+        - moves with it and stays written off: the join takes nothing of it back
+        - is not the operator’s to keep: naming it refuses the join
 - `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
     - an invoice written off
         - for all it owes stands written off on the day, for its total
@@ -15027,6 +15043,9 @@ _Tested by:_
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
         - names the amount written off to the cent, with its currency, in the server’s sentence
         - is not cancelled while what a reversal opened again is owed beside it
+- `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
+    - a join takes a write-off back on a day
+        - the installation’s, whatever the server’s, at the moment it is made
 - `packages/nest/tests/an-operator-reads-the-invoice-register.test.js`
     - a page of the register
         - names what was written off of each invoice, read outside the tenants’ row-level policy
@@ -24599,6 +24618,8 @@ _Tested by:_
     - joining subscribers
         - turned on without anywhere to join them, refuses to start, saying so
         - refuses to start beside a database that would let a join leave rows behind
+    - a join takes a write-off back on a day
+        - the installation’s, whatever the server’s, at the moment it is made
 - `packages/ui-vue/tests/component/an-operator-finds-a-subscriber.test.ts`
     - the list of subscribers
         - marks a subscriber joined into another with the one it was joined into
@@ -26017,6 +26038,8 @@ _Tested by:_
     - row 35: the digest a join is held to
         - moves with ${what}
         - stays whatever order a store reads the invoices in
+        - moves with what the subscriber joined brings written off, and stays whatever its order
+        - tells what the earlier subscriber has from what the one joined brings
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - the operator joins a returning customer's subscriber into the one it had
         - the preview puts both side by side and says what moves, is replaced and corrected
@@ -26127,6 +26150,14 @@ _Source:_ #339 (decided 2026-12-15)
 
 _Tested by:_
 
+- `packages/core/tests/a-join-reads-what-stands-written-off.test.js`
+    - row 44: what an earlier join kept written off
+        - carries the reason and the moment of the join that kept it
+        - kept twice: the reason of the later join, whatever order they are read in
+        - none for an invoice a join did not keep, though it kept others
+        - a join that kept nothing is read as keeping nothing
+        - each invoice kept with its reason, read back as written
+        - stops the read at ${what}, naming the join
 - `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
     - the operator keeps an invoice written off at a join
         - row 33: with the reason given, trimmed; the others are taken back
@@ -36907,6 +36938,13 @@ _Tested by:_
         - stores a file by one insert, and compares one stored before by its checksum
         - reads a file back as it was archived, and nothing where none is
         - says what would let a kept confirmation change, from the enabled triggers
+- `packages/adapter-drizzle/tests/a-join-takes-its-locks-in-turn.test.js`
+    - a join holds
+        - both subscribers, the chains, the credits and the contracts, then both subscribers again,
+          before it reads
+        - no chain of a written-off invoice and no write-off where the schema keeps none
+        - no lock on a table the schema leaves out
+        - reads the write-offs of the invoices of both subscribers
 - `packages/adapter-drizzle/tests/a-reduction-is-written-in-statements.test.js`
     - a beginning
         - locks the subscriber, asks for a linked tenant, then writes past a reduction already open
@@ -36975,6 +37013,13 @@ _Tested by:_
     - the invoices whose document is archived
         - are read by one statement over the ids asked for, the archived ones only
         - of no invoice asks nothing
+- `packages/adapter-prisma/tests/a-join-takes-its-locks-in-turn.test.js`
+    - a join holds
+        - both subscribers, the chains, the credits and the contracts, then both subscribers again,
+          before it reads
+        - no chain of a written-off invoice and no write-off where the schema keeps none
+        - no lock on a table the schema leaves out
+        - reads the earlier subscriber’s write-offs and those the subscriber joined brings
 - `packages/adapter-prisma/tests/a-reversal-is-written-in-its-payments-turn.test.js`
     - a reversal
         - takes the turn of every invoice its payment settles, in one order, then the credits, then

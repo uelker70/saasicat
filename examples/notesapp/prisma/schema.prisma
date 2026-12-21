@@ -1644,6 +1644,7 @@ model SubscriberJoin {
     joinedAt         DateTime
     digest           String
     moved            Json
+    keptWriteOffs    Json     @default("[]")
 
     from Subscriber @relation("SubscriberJoinFrom", fields: [fromSubscriberId], references: [id], onDelete: Restrict)
     into Subscriber @relation("SubscriberJoinInto", fields: [intoSubscriberId], references: [id], onDelete: Restrict)

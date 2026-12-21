@@ -71,7 +71,7 @@ describe('a write-off takes turns with what else writes the account or the chain
     test('a join first: the write-off waits, and is refused for the tenant the join gave', () =>
         assertAWriteOffWaitsForAJoin(ports()));
 
-    test('the write-off first: the join waits, and the entry stands', () =>
+    test('the write-off first: the join waits, and takes the entry back', () =>
         assertAJoinWaitsForAWriteOff(ports()));
 
     test('a join moving the invoice: the write-off takes the turn of the account it moved to', () =>

@@ -732,6 +732,13 @@ _Tested by:_
         - stores a file by one insert, and compares one stored before by its checksum
         - reads a file back as it was archived, and nothing where none is
         - says what would let a kept confirmation change, from the enabled triggers
+- `packages/adapter-drizzle/tests/a-join-takes-its-locks-in-turn.test.js`
+    - a join holds
+        - both subscribers, the chains, the credits and the contracts, then both subscribers again,
+          before it reads
+        - no chain of a written-off invoice and no write-off where the schema keeps none
+        - no lock on a table the schema leaves out
+        - reads the write-offs of the invoices of both subscribers
 - `packages/adapter-drizzle/tests/a-reduction-is-written-in-statements.test.js`
     - a beginning
         - locks the subscriber, asks for a linked tenant, then writes past a reduction already open
@@ -800,6 +807,13 @@ _Tested by:_
     - the invoices whose document is archived
         - are read by one statement over the ids asked for, the archived ones only
         - of no invoice asks nothing
+- `packages/adapter-prisma/tests/a-join-takes-its-locks-in-turn.test.js`
+    - a join holds
+        - both subscribers, the chains, the credits and the contracts, then both subscribers again,
+          before it reads
+        - no chain of a written-off invoice and no write-off where the schema keeps none
+        - no lock on a table the schema leaves out
+        - reads the earlier subscriber’s write-offs and those the subscriber joined brings
 - `packages/adapter-prisma/tests/a-reversal-is-written-in-its-payments-turn.test.js`
     - a reversal
         - takes the turn of every invoice its payment settles, in one order, then the credits, then

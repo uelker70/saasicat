@@ -39,7 +39,6 @@ import {
     invoiceWriteOffColumns,
     isEndedRefund,
     openOfCredit,
-    owedByInvoice,
     paymentSettlement,
     paymentSharesOf,
     payoutEntryColumns,
@@ -59,11 +58,7 @@ import {
 } from '@saasicat/core';
 import { alias } from 'drizzle-orm/pg-core';
 import { DRIZZLE_DB_TOKEN, resolveDb, type DrizzleClient } from './client.js';
-import {
-    correctedStateOf,
-    correctedStatesOf,
-    standingInvoiceIdOf,
-} from './drizzle-invoice-chain.js';
+import { correctedStateOf, standingInvoiceIdOf } from './drizzle-invoice-chain.js';
 import {
     closeCaseIn,
     closeCasesOf,
@@ -76,6 +71,7 @@ import {
     grossOf,
     holdCredits,
     lockInvoice,
+    owedByInvoicesIn,
     owedIn,
     readInvoice,
 } from './drizzle-subscriber-payment-rows.js';
@@ -548,34 +544,11 @@ export class DrizzleSubscriberPaymentRepository implements SubscriberPaymentRepo
         return invoice ? owedIn(db, invoice) : null;
     }
 
-    async owedByInvoices(
+    owedByInvoices(
         invoiceIds: readonly string[],
         tx?: TransactionContext,
     ): Promise<{ invoiceId: string; owed: number }[]> {
-        if (invoiceIds.length === 0) return [];
-        const db = resolveDb(this.db, tx);
-        const invoices = await db
-            .select({ id: subscriptionInvoices.id, totalGross: subscriptionInvoices.totalGross })
-            .from(subscriptionInvoices)
-            .where(inArray(subscriptionInvoices.id, [...invoiceIds]));
-        const settled = await db
-            .select({
-                id: subscriptionInvoiceSettlements.id,
-                invoiceId: subscriptionInvoiceSettlements.invoiceId,
-                kind: subscriptionInvoiceSettlements.kind,
-                amount: subscriptionInvoiceSettlements.amount,
-            })
-            .from(subscriptionInvoiceSettlements)
-            .where(inArray(subscriptionInvoiceSettlements.invoiceId, [...invoiceIds]));
-        const correctedState = await correctedStatesOf(db, invoiceIds);
-        return invoices.map((invoice) => ({
-            invoiceId: invoice.id,
-            owed: owedByInvoice(
-                grossOf(invoice),
-                settled.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
-                correctedState(invoice.id),
-            ),
-        }));
+        return owedByInvoicesIn(resolveDb(this.db, tx), invoiceIds);
     }
 
     async listSettlements(

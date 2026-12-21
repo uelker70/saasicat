@@ -38,6 +38,23 @@ export function subscriberTablesOf(notAdopted: readonly string[] = []): Subscrib
     );
 }
 
+/**
+ * The models a join reads what stands written off with: the invoices, what
+ * settles and corrects them, and the entries. A schema that leaves one out
+ * keeps no write-off for a join to take back or keep.
+ */
+const WRITE_OFF_MODELS = [
+    'SubscriptionInvoice',
+    'SubscriptionInvoiceSettlement',
+    'SubscriptionInvoiceCancellation',
+    'SubscriptionInvoiceWriteOff',
+] as const;
+
+/** Whether a join reads what stands written off of the subscribers' invoices, given what `notAdopted` leaves out. */
+export function subscriberJoinReadsWriteOffs(notAdopted: readonly string[] = []): boolean {
+    return WRITE_OFF_MODELS.every((model) => !notAdopted.includes(model));
+}
+
 /** The trigger `1.0-a-subscriber-is-joined.postgres.sql` guards `table` with. */
 export function subscriberJoinGuardOf(table: SubscriberOwnedTable): string {
     return `${table}_names_no_joined_subscriber`;
@@ -188,7 +205,7 @@ export function subscriberJoinRefusal(
             tenantId: intoLive.tenantId,
         });
     }
-    return keepRefusal(state.writtenOff ?? [], request?.keepWrittenOff ?? []);
+    return keepRefusal(state.writtenOff, request?.keepWrittenOff ?? []);
 }
 
 /**
@@ -306,7 +323,7 @@ export function planSubscriberJoin(
         // without being given again, and the tenant gives one in its billing
         // area.
         paymentMethodsOutOfUse: state.into.paymentMethodsInUse,
-        takenBack: (state.writtenOff ?? [])
+        takenBack: state.writtenOff
             .filter(({ invoiceId }) => !keep.some((kept) => kept.invoiceId === invoiceId))
             .map(({ invoiceId, amount }) => ({ invoiceId, amount })),
         keptWrittenOff: keep.map(({ invoiceId, reason }) => ({
@@ -328,7 +345,7 @@ function valuesGiven(from: SubscriberRecord): SubscriberIdentityValues {
  * What a join's digest is taken over: everything the decision depends on and
  * the preview shows, in a fixed shape, dates as ISO text. The same state gives
  * the same input; a write to either subscriber, a link, a check, a payment
- * method, one more row to move or a write-off of the earlier subscriber's
+ * method, one more row to move or a write-off of either subscriber's
  * invoices — what stands, what is owed beside it, an earlier keeping —
  * changes it. Write-offs are taken in the order of their invoices' ids, which
  * no store's reading order moves.
@@ -349,19 +366,22 @@ export function subscriberJoinDigestInput(state: SubscriberJoinState): unknown {
         countingVatIdCheckId: each.countingVatIdCheck?.id ?? null,
         paymentMethodsInUse: each.paymentMethodsInUse,
     });
-    const writtenOff = [...(state.writtenOff ?? [])]
-        .sort((a, b) => a.invoiceId.localeCompare(b.invoiceId))
-        .map((each) => ({
-            ...each,
-            keptBefore: each.keptBefore && {
-                reason: each.keptBefore.reason,
-                joinedAt: each.keptBefore.joinedAt.toISOString(),
-            },
-        }));
+    const writeOffs = (each: readonly SubscriberJoinWrittenOff[]) =>
+        [...each]
+            // By code points, which no server's locale reorders.
+            .sort((a, b) => (a.invoiceId < b.invoiceId ? -1 : 1))
+            .map((invoice) => ({
+                ...invoice,
+                keptBefore: invoice.keptBefore && {
+                    reason: invoice.keptBefore.reason,
+                    joinedAt: invoice.keptBefore.joinedAt.toISOString(),
+                },
+            }));
     return {
         from: side(state.from),
         into: side(state.into),
         moving: state.moving,
-        writtenOff,
+        writtenOff: writeOffs(state.writtenOff),
+        writtenOffMoving: writeOffs(state.writtenOffMoving),
     };
 }

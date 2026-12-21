@@ -2049,7 +2049,7 @@ _Tested by:_
         - a payment first: the write-off waits, and is refused for what the payment settled
         - the write-off first: the payment waits, and its money counts once
         - a join first: the write-off waits, and is refused for the tenant the join gave
-        - the write-off first: the join waits, and the entry stands
+        - the write-off first: the join waits, and takes the entry back
         - a join moving the invoice: the write-off takes the turn of the account it moved to
         - a cancellation first: the write-off waits, and is refused for an invoice cancelled
         - the write-off between its turns: a cancellation waits, and neither is aborted
@@ -2061,12 +2061,25 @@ _Tested by:_
         - a payment first: the write-off waits, and is refused for what the payment settled
         - the write-off first: the payment waits, and its money counts once
         - a join first: the write-off waits, and is refused for the tenant the join gave
-        - the write-off first: the join waits, and the entry stands
+        - the write-off first: the join waits, and takes the entry back
         - a join moving the invoice: the write-off takes the turn of the account it moved to
         - a cancellation first: the write-off waits, and is refused for an invoice cancelled
         - the write-off between its turns: a cancellation waits, and neither is aborted
         - the write-off first: a reduction waits to begin, and begins after it
         - a deletion begun after the deletions were read lets no write-off through
+- `packages/core/tests/a-join-reads-what-stands-written-off.test.js`
+    - what a join reads as written off of a subscriber’s invoices
+        - nothing where no invoice of it holds an entry
+        - rows 30 to 32: each invoice by its number, what stands and what is pursued beside it
+        - one invoice alone, where only it holds an entry
+        - only the invoices of the subscriber asked for
+        - what stands after a taking back in part, and none of an invoice taken back in full
+        - row 10: the day of the latest write-off where it was written off twice
+        - in the order of their numbers whatever a store reads, by code points
+        - refuses to name one whose debt it did not read
+    - whether a join reads what stands written off
+        - where the schema keeps the invoices, what settles and corrects them, and the entries
+        - not where it leaves out ${model}
 - `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
     - a join takes back what stands written off of the earlier subscriber
         - row 30: all of an invoice written off in full
@@ -2074,7 +2087,10 @@ _Tested by:_
         - row 32: what was written off of an invoice a reversal opened again, the reopened part left
           owed
         - each such invoice, in the order the join read them
-        - nothing where nothing stands written off, also where a store reads no write-offs
+        - nothing where nothing stands written off
+    - row 45: what the subscriber joined brings written off
+        - moves with it and stays written off: the join takes nothing of it back
+        - is not the operator’s to keep: naming it refuses the join
 - `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
     - an invoice written off
         - for all it owes stands written off on the day, for its total
@@ -2125,6 +2141,9 @@ _Tested by:_
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
         - names the amount written off to the cent, with its currency, in the server’s sentence
         - is not cancelled while what a reversal opened again is owed beside it
+- `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
+    - a join takes a write-off back on a day
+        - the installation’s, whatever the server’s, at the moment it is made
 - `packages/nest/tests/an-operator-reads-the-invoice-register.test.js`
     - a page of the register
         - names what was written off of each invoice, read outside the tenants’ row-level policy

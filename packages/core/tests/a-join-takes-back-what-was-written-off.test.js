@@ -62,13 +62,17 @@ function writtenOffInvoice(invoiceId, number, amount, { stillOwed = 0, keptBefor
     return { invoiceId, number, currency: 'EUR', amount, on: '2026-12-10', stillOwed, keptBefore };
 }
 
-/** Joining K-10577, the customer's new subscriber, into K-10023, which has `writtenOff`. */
-function stateOf(writtenOff, { intoLive = false } = {}) {
+/**
+ * Joining K-10577, the customer's new subscriber, into K-10023, which has
+ * `writtenOff`; K-10577 brings `writtenOffMoving` with it.
+ */
+function stateOf(writtenOff, { intoLive = false, writtenOffMoving = [] } = {}) {
     return {
         from: side('new', 'K-10577', true),
         into: side('old', 'K-10023', intoLive),
         moving: { subscriber_tenants: 1 },
         writtenOff,
+        writtenOffMoving,
     };
 }
 
@@ -102,12 +106,38 @@ describe('a join takes back what stands written off of the earlier subscriber', 
         ]);
     });
 
-    test('nothing where nothing stands written off, also where a store reads no write-offs', () => {
-        const unread = stateOf([]);
-        delete unread.writtenOff;
-
+    test('nothing where nothing stands written off', () => {
         assert.deepEqual(planSubscriberJoin(stateOf([])).takenBack, []);
-        assert.deepEqual(planSubscriberJoin(unread).takenBack, []);
+    });
+});
+
+/** R-2026-00398 of K-10577, kept written off at the join that gave K-10577 its live tenant. */
+const KEPT_MOVING = writtenOffInvoice('inv-8', 'R-2026-00398', 59, {
+    keptBefore: { reason: DISCHARGE, joinedAt: new Date('2026-12-15T09:00:00Z') },
+});
+
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('row 45: what the subscriber joined brings written off', () => {
+    test('moves with it and stays written off: the join takes nothing of it back', () => {
+        const plan = planSubscriberJoin(stateOf([R1], { writtenOffMoving: [KEPT_MOVING] }));
+
+        assert.deepEqual(takenBackOf(plan), [['inv-1', 59]]);
+        assert.deepEqual(plan.keptWrittenOff, []);
+    });
+
+    test('is not the operator’s to keep: naming it refuses the join', () => {
+        const state = stateOf([R1], { writtenOffMoving: [KEPT_MOVING] });
+
+        assert.deepEqual(
+            subscriberJoinRefusal(state, {
+                ...REQUEST,
+                keepWrittenOff: [{ invoiceId: 'inv-8', reason: DISCHARGE }],
+            }),
+            {
+                code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE,
+                params: { invoiceId: 'inv-8' },
+            },
+        );
     });
 });
 
@@ -251,5 +281,27 @@ describe('row 35: the digest a join is held to', () => {
 
     test('stays whatever order a store reads the invoices in', () => {
         assert.equal(digestOf(stateOf([R2, R1])), shown);
+    });
+
+    test('moves with what the subscriber joined brings written off, and stays whatever its order', () => {
+        const other = writtenOffInvoice('inv-7', 'R-2026-00397', 12);
+        const bringing = digestOf(stateOf([R1, R2], { writtenOffMoving: [KEPT_MOVING, other] }));
+
+        assert.notEqual(digestOf(stateOf([R1, R2], { writtenOffMoving: [KEPT_MOVING] })), shown);
+        assert.notEqual(
+            digestOf(stateOf([R1, R2], { writtenOffMoving: [{ ...KEPT_MOVING, amount: 40 }] })),
+            digestOf(stateOf([R1, R2], { writtenOffMoving: [KEPT_MOVING] })),
+        );
+        assert.equal(
+            digestOf(stateOf([R1, R2], { writtenOffMoving: [other, KEPT_MOVING] })),
+            bringing,
+        );
+    });
+
+    test('tells what the earlier subscriber has from what the one joined brings', () => {
+        assert.notEqual(
+            digestOf(stateOf([R1], { writtenOffMoving: [R2] })),
+            digestOf(stateOf([R1, R2])),
+        );
     });
 });

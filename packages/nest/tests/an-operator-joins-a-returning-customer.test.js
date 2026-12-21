@@ -15,13 +15,14 @@ import assert from 'node:assert/strict';
 
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
+import { dayInZone } from '@saasicat/core';
 
 import {
     SubscriberJoinModule,
     SubscriberJoinService,
     SubscriberService,
 } from '../dist/subscriber/index.js';
-import { FakeSubscriberRepository } from '../dist/testing/index.js';
+import { FakeSubscriberJoinRepository, FakeSubscriberRepository } from '../dist/testing/index.js';
 import { RECORD_ROUTE, LIST_ROUTE, aPlatform } from './helpers/operator-subscriber-platform.js';
 import { THIS_INSTALLATION } from './helpers/installation-mark.js';
 import { DAY, ENDED_AT, aDatabase, ended, setUp } from './helpers/tenant-deletion.js';
@@ -903,5 +904,53 @@ describe('joining subscribers', () => {
                 .then((moduleRef) => moduleRef.init()),
             /Joining subscribers cannot start:\n- subscriber_payments lacks its trigger/,
         );
+    });
+});
+
+/**
+ * What a join of a returning customer hands its store, on the installation
+ * whose zone is `timeZone`: two subscribers of Muster GmbH, the earlier one's
+ * tenant gone.
+ */
+async function aWriteIn(timeZone) {
+    const subscribers = new FakeSubscriberRepository();
+    const earlier = await subscribers.createForTenant({
+        tenantId: 't-old',
+        legalName: 'Muster GmbH',
+    });
+    const returning = await subscribers.createForTenant({
+        tenantId: 't-new',
+        legalName: 'Muster GmbH',
+    });
+    subscribers.closeTenantLink(earlier.id, new Date('2026-03-31T00:00:00.000Z'));
+    const joins = new FakeSubscriberJoinRepository(subscribers);
+    const writes = [];
+    const join = joins.join.bind(joins);
+    joins.join = (write, tx) => {
+        writes.push(write);
+        return join(write, tx);
+    };
+    const service = new SubscriberJoinService(
+        joins,
+        { run: (work) => work(undefined) },
+        subscribers,
+        null,
+        { timeZone },
+    );
+    await service.join(returning.id, earlier.id, { kind: 'same-entity', reason: REASON }, ANNA);
+    assert.equal(writes.length, 1, 'the join wrote nothing');
+    return writes[0];
+}
+
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('a join takes a write-off back on a day', () => {
+    test('the installation’s, whatever the server’s, at the moment it is made', async () => {
+        // A day apart at every moment: fourteen hours ahead of UTC, and twelve behind.
+        const ahead = await aWriteIn('Etc/GMT-14');
+        const behind = await aWriteIn('Etc/GMT+12');
+
+        assert.equal(ahead.joinedOn, dayInZone(ahead.joinedAt, 'Etc/GMT-14'));
+        assert.equal(behind.joinedOn, dayInZone(behind.joinedAt, 'Etc/GMT+12'));
+        assert.notEqual(ahead.joinedOn, behind.joinedOn);
     });
 });

@@ -1070,7 +1070,14 @@ export class FakeSubscriberJoinRepository implements SubscriberJoinRepository {
         const from = side(fromSubscriberId);
         const into = side(intoSubscriberId);
         if (!from || !into) return null;
-        return { from, into, moving: this.subscribers.ownedBy(fromSubscriberId) };
+        // No fake here keeps an invoice's write-offs, so none stands to take back.
+        return {
+            from,
+            into,
+            moving: this.subscribers.ownedBy(fromSubscriberId),
+            writtenOff: [],
+            writtenOffMoving: [],
+        };
     }
 
     async join(write: SubscriberJoinWrite): Promise<SubscriberJoinRecord> {

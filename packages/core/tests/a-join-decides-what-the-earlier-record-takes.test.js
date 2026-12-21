@@ -72,6 +72,8 @@ const stateOf = (from, into, overrides = {}) => ({
         ...overrides.into,
     },
     moving: { subscriber_tenants: 1 },
+    writtenOff: [],
+    writtenOffMoving: [],
 });
 
 const ADDRESS = {

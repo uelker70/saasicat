@@ -39,8 +39,11 @@ import type {
     SubscriptionEndPort,
     CreateSubscriberData,
     SubscriberSearch,
+    SubscriberJoinKeep,
+    SubscriberJoinRepository,
     SubscriberJoinState,
     SubscriberJoinWrite,
+    SubscriberJoinWrittenOff,
     ImmediatePlanChangeInput,
     PlanChangeColumns,
     NewContractLineItemData,
@@ -23080,12 +23083,22 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 account.paymentOf(account.attempts[0]!, `pi_${key}`, account.grosses[0]!),
             );
             assert.ok(paid, 'the payment was not recorded');
-            /** The join `planSubscriberJoin` decides from `state`, as the platform writes it. */
-            const writeOf = (state: SubscriberJoinState): SubscriberJoinWrite => ({
-                plan: planSubscriberJoin(state),
+            /**
+             * The join `planSubscriberJoin` decides from `state`, keeping `keep`
+             * written off, as the platform writes it at `joinedAt`, the day in
+             * the installation's zone being `joinedOn`.
+             */
+            const writeOf = (
+                state: SubscriberJoinState,
+                keep: readonly SubscriberJoinKeep[] = [],
+                joinedAt = new Date('2026-11-03T09:00:00.000Z'),
+                joinedOn = joinedAt.toISOString().slice(0, 10),
+            ): SubscriberJoinWrite => ({
+                plan: planSubscriberJoin(state, keep),
                 reason: 'Returning customer, confirmed by phone',
                 joinedBy: 'web:operator@example.com:admin',
-                joinedAt: new Date('2026-11-03T09:00:00.000Z'),
+                joinedAt,
+                joinedOn,
                 digest: 'f'.repeat(64),
             });
             return { joins, subscribers, methods, earlier, returning, account, writeOf };
@@ -23593,6 +23606,282 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 refusedAsJoined,
             );
             assert.deepEqual(await shrinks.listFor(returning.id), []);
+        });
+
+        // -------------------------------------------------------------
+        // A join and what stands written off of the subscribers' invoices
+        // -------------------------------------------------------------
+
+        const DISCHARGE = 'Restschuldbefreiung, AG Köln, 12 IN 345/27';
+
+        /**
+         * A returning customer whose earlier subscriber has four invoices of its
+         * own with entries, as the write-off's matrix has them: the first written
+         * off in full in two entries, the second a later day; the second paid
+         * 20.00 and its rest written off; the third written off in part, its rest
+         * still owed; the fourth written off and taken back in full since. Null
+         * where the adapter lacks a member a join or this fixture needs.
+         */
+        async function aReturningDebtor(t: TestContext, key: string) {
+            const customer = await aReturningCustomer(t, key);
+            if (!customer) return null;
+            const old = await payable(t, `${key}-old`, 4, { subscriberId: customer.earlier.id });
+            if (!old) return null;
+            const { payments, attempts, paymentOf, grosses, ids } = old;
+            await payments.recordPayment(paymentOf(attempts[1]!, `pi_${key}_old`, 5));
+            const entryOf = (
+                invoiceId: string,
+                amount: number,
+                over: Partial<Pick<NewInvoiceWriteOff, 'day' | 'recordedAt'>> = {},
+                cause: typeof WRITE_OFF | typeof BY_A_JOIN = WRITE_OFF,
+            ): NewInvoiceWriteOff => ({
+                invoiceId,
+                amount,
+                day: '2026-12-10',
+                recordedBy: 'operator-1',
+                recordedAt: WRITTEN_OFF_AT,
+                ...over,
+                ...cause,
+            });
+            for (const entry of [
+                entryOf(ids[0]!, 10),
+                entryOf(ids[0]!, sumToCents(grosses[0]!, -10), {
+                    day: '2027-01-05',
+                    recordedAt: writtenOffAfter(1),
+                }),
+                entryOf(ids[1]!, sumToCents(grosses[1]!, -5)),
+                entryOf(ids[2]!, 5),
+                entryOf(ids[3]!, grosses[3]!),
+                entryOf(
+                    ids[3]!,
+                    grosses[3]!,
+                    { day: '2026-12-20', recordedAt: writtenOffAfter(2) },
+                    BY_A_JOIN,
+                ),
+            ]) {
+                const written = await harness.adapter.transactionRunner.run((tx) =>
+                    payments.recordWriteOffEntry(entry, tx),
+                );
+                assert.ok(written, 'an entry was not written');
+            }
+            const numbers: string[] = [];
+            for (const id of ids) {
+                const invoice = await old.invoices.findById(id);
+                assert.ok(invoice, 'an invoice was not issued');
+                numbers.push(invoice.number);
+            }
+            /** What the join reads of the `index`th invoice, as it stands. */
+            const standing = (
+                index: number,
+                amount: number,
+                over: Partial<SubscriberJoinWrittenOff> = {},
+            ): SubscriberJoinWrittenOff => ({
+                invoiceId: ids[index]!,
+                number: numbers[index]!,
+                currency: 'EUR',
+                amount,
+                on: '2026-12-10',
+                stillOwed: 0,
+                keptBefore: null,
+                ...over,
+            });
+            return { ...customer, old, standing };
+        }
+
+        /** The state a join of `from` into `into` holds, read on a transaction of its own. */
+        const heldState = async (
+            joins: SubscriberJoinRepository,
+            from: string,
+            into: string,
+        ): Promise<SubscriberJoinState> => {
+            const state = await harness.adapter.transactionRunner.run((tx) =>
+                joins.hold(from, into, tx),
+            );
+            assert.ok(state, 'a join did not find both subscribers');
+            return state;
+        };
+
+        /**
+         * The entries `joinId` wrote, as a store reads them back, all but their
+         * ids, in the order of `invoiceIds`: written in one moment, a store
+         * lists them by their ids.
+         */
+        const takenBackBy = async (
+            payments: SubscriberPaymentRepository,
+            invoiceIds: readonly string[],
+            joinId: string,
+        ) =>
+            (await payments.listWriteOffs(invoiceIds))
+                .filter((entry) => entry.joinId === joinId)
+                .sort((a, b) => invoiceIds.indexOf(a.invoiceId) - invoiceIds.indexOf(b.invoiceId))
+                .map(({ id: _id, ...entry }) => entry);
+
+        // @requirement SC-PRIC-125
+        test('a join reads nothing written off where no invoice of either subscriber holds an entry', async (t) => {
+            const customer = await aReturningCustomer(t, 'tenant-join-nothing-written-off');
+            if (!customer) return;
+            const { joins, earlier, returning } = customer;
+
+            const state = await heldState(joins, returning.id, earlier.id);
+
+            assert.deepEqual([state.writtenOff, state.writtenOffMoving], [[], []]);
+        });
+
+        // @requirement SC-PRIC-125
+        test('a join reads each invoice of the earlier subscriber with something written off: what stands, its latest day, what is pursued beside it', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-reads-written-off');
+            if (!debtor) return;
+            const { joins, earlier, returning, old, standing } = debtor;
+
+            const state = await heldState(joins, returning.id, earlier.id);
+
+            assert.deepEqual(state.writtenOff, [
+                standing(0, old.grosses[0]!, { on: '2027-01-05' }),
+                standing(1, sumToCents(old.grosses[1]!, -5)),
+                standing(2, 5, { stillOwed: sumToCents(old.grosses[2]!, -5) }),
+            ]);
+            assert.deepEqual(state.writtenOffMoving, [], 'the subscriber joined brings nothing');
+        });
+
+        // @requirement SC-PRIC-125
+        test('a join takes back what stands written off by an entry of each invoice naming it, on its day and by its operator', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-takes-back');
+            if (!debtor) return;
+            const { joins, earlier, returning, old, writeOf } = debtor;
+            // Half past midnight in Berlin: the installation's day is the next one.
+            const at = new Date('2027-03-02T23:30:00.000Z');
+
+            const join = await harness.adapter.transactionRunner.run(async (tx) => {
+                const state = await joins.hold(returning.id, earlier.id, tx);
+                assert.ok(state);
+                return joins.join(writeOf(state, [], at, '2027-03-03'), tx);
+            });
+
+            const byTheJoin = {
+                kind: 'TAKEN_BACK',
+                reason: null,
+                occasion: 'JOINED',
+                joinId: join.id,
+                settlementId: null,
+                day: '2027-03-03',
+                recordedBy: 'web:operator@example.com:admin',
+                recordedAt: at,
+            } as const;
+            assert.deepEqual(await takenBackBy(old.payments, old.ids, join.id), [
+                { ...byTheJoin, invoiceId: old.ids[0], amount: old.grosses[0] },
+                { ...byTheJoin, invoiceId: old.ids[1], amount: sumToCents(old.grosses[1]!, -5) },
+                { ...byTheJoin, invoiceId: old.ids[2], amount: 5 },
+            ]);
+            // Nothing stands written off of them any more: a join after it reads none.
+            assert.deepEqual((await heldState(joins, returning.id, earlier.id)).writtenOff, []);
+        });
+
+        // @requirement SC-ADM-065
+        test('a join keeps written off what the operator keeps, records why, and a later join of the customer reads the latest reason', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-keeps');
+            if (!debtor) return;
+            const { joins, subscribers, earlier, returning, old, standing, writeOf } = debtor;
+            const closeTenantLink = harness.seed.closeTenantLink!.bind(harness.seed);
+            const run = harness.adapter.transactionRunner;
+            /** A join of `from` into the earlier subscriber at `at`, keeping `keep`. */
+            const joined = (from: string, keep: SubscriberJoinKeep[], at: Date) =>
+                run.run(async (tx) => {
+                    const state = await joins.hold(from, earlier.id, tx);
+                    assert.ok(state);
+                    return joins.join(writeOf(state, keep, at), tx);
+                });
+            /** The customer's tenant gone again, and its next sign-up. */
+            const returnsAgain = async (tenantId: string, gone: Date) => {
+                await closeTenantLink(earlier.id, gone);
+                const next = await subscribers.createForTenant(
+                    subscriberFor(tenantId, 'Muster GmbH'),
+                );
+                assert.ok(next, 'a subscriber was not created');
+                return next;
+            };
+            const firstAt = new Date('2027-03-02T10:00:00.000Z');
+            const secondAt = new Date('2027-09-01T10:00:00.000Z');
+
+            const first = await joined(
+                returning.id,
+                [{ invoiceId: old.ids[0]!, reason: DISCHARGE }],
+                firstAt,
+            );
+
+            assert.deepEqual(
+                (await takenBackBy(old.payments, old.ids, first.id)).map(
+                    ({ invoiceId }) => invoiceId,
+                ),
+                [old.ids[1], old.ids[2]],
+                'the join took back what the operator kept, or left one it did not',
+            );
+            const second = await returnsAgain('tenant-join-keeps-again', firstAt);
+            assert.deepEqual((await heldState(joins, second.id, earlier.id)).writtenOff, [
+                standing(0, old.grosses[0]!, {
+                    on: '2027-01-05',
+                    keptBefore: { reason: DISCHARGE, joinedAt: firstAt },
+                }),
+            ]);
+
+            // Kept a second time, for a reason of its own.
+            const again = await joined(
+                second.id,
+                [{ invoiceId: old.ids[0]!, reason: 'Still waived, by agreement' }],
+                secondAt,
+            );
+
+            assert.deepEqual(await takenBackBy(old.payments, old.ids, again.id), []);
+            const third = await returnsAgain('tenant-join-keeps-third', secondAt);
+            assert.deepEqual(
+                (await heldState(joins, third.id, earlier.id)).writtenOff.map(
+                    ({ keptBefore }) => keptBefore,
+                ),
+                [{ reason: 'Still waived, by agreement', joinedAt: secondAt }],
+            );
+        });
+
+        // @requirement SC-PRIC-125
+        test('a join reads what the subscriber joined brings written off, moves it so, and its keeping is read where it went', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-brings-kept');
+            if (!debtor) return;
+            const { joins, subscribers, earlier, returning, old, standing, writeOf } = debtor;
+            const closeTenantLink = harness.seed.closeTenantLink!.bind(harness.seed);
+            const run = harness.adapter.transactionRunner;
+            const keptAt = new Date('2027-03-02T10:00:00.000Z');
+            const kept = standing(0, old.grosses[0]!, {
+                on: '2027-01-05',
+                keptBefore: { reason: DISCHARGE, joinedAt: keptAt },
+            });
+            await run.run(async (tx) => {
+                const state = await joins.hold(returning.id, earlier.id, tx);
+                assert.ok(state);
+                await joins.join(
+                    writeOf(state, [{ invoiceId: old.ids[0]!, reason: DISCHARGE }], keptAt),
+                    tx,
+                );
+            });
+            // An older record of the same customer, its tenant long gone.
+            const oldest = await subscribers.createForTenant(
+                subscriberFor('tenant-join-brings-kept-oldest', 'Muster GmbH'),
+            );
+            assert.ok(oldest, 'a subscriber was not created');
+            await closeTenantLink(oldest.id, new Date('2025-12-31T00:00:00.000Z'));
+
+            const state = await heldState(joins, earlier.id, oldest.id);
+
+            assert.deepEqual(state.writtenOffMoving, [kept]);
+            assert.deepEqual(state.writtenOff, []);
+
+            const join = await run.run((tx) => joins.join(writeOf(state), tx));
+
+            assert.deepEqual(await takenBackBy(old.payments, old.ids, join.id), []);
+            assert.equal((await old.invoices.findById(old.ids[0]!))?.subscriberId, oldest.id);
+            await closeTenantLink(oldest.id, new Date('2027-09-01T00:00:00.000Z'));
+            const next = await subscribers.createForTenant(
+                subscriberFor('tenant-join-brings-kept-next', 'Muster GmbH'),
+            );
+            assert.ok(next, 'a subscriber was not created');
+            assert.deepEqual((await heldState(joins, next.id, oldest.id)).writtenOff, [kept]);
         });
 
         // @requirement SC-PRIV-032
