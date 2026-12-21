@@ -410,9 +410,12 @@ export function collectionStore(
  * settles it lifts it. `paymentMethodChanges` is where a confirmed payment
  * method is told to, as `SubscriberPaymentMethodService` tells it. `marks` is
  * where the installation's mark is kept, unmarked unless a test names one.
+ * `appliedSettings` is the record of the starts, where a test declares a
+ * correction of the issuer.
  */
 export function aCollectingInstallation({
     settings = COLLECTING_SETTINGS,
+    appliedSettings = null,
     failingAuditWrites = 0,
     mail = aMailbox(),
     holds = null,
@@ -420,7 +423,13 @@ export function aCollectingInstallation({
     marks,
 } = {}) {
     const paymentMethods = new MemoryPaymentMethods();
-    const installation = anInvoicingInstallation({ settings, paymentMethods, mail, marks });
+    const installation = anInvoicingInstallation({
+        settings,
+        appliedSettings,
+        paymentMethods,
+        mail,
+        marks,
+    });
     const payments = new MemorySubscriberPayments(
         installation.store.invoices,
         installation.store.cancellations,

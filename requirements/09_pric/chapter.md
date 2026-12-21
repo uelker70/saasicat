@@ -1921,6 +1921,14 @@ _Tested by:_
         - counts a number the record held and no longer holds as not validated, however its check
           went
         - counts the record’s own number as not validated where its check found it invalid
+- `packages/nest/tests/a-replacement-names-the-issuer-of-its-own-day.test.js`
+    - a replacement names the issuer as the file names it on the day it is issued
+        - the same entity moved: the new address and footer on the replacement, the old ones on the
+          cancellation invoice
+        - a correction of the entity declared since: the corrected name on the replacement, the old
+          one on the cancellation invoice
+        - another entity, connected by nothing recorded: the replacement keeps the cancelled
+          invoice’s issuer, and no footer lines
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
     - a reduction on an invoice cancelled in part keeps the amount named for its days
         - reduced by 10 and owed at 29: the 10 stays, April asks 19, and no run moves it
@@ -2332,6 +2340,10 @@ _Tested by:_
         - a block whose name reads as nothing is refused however well it is declared
         - a declaration left in the file after its correction landed changes nothing
         - and it does not license the next change
+- `packages/nest/tests/a-replacement-names-the-issuer-of-its-own-day.test.js`
+    - a replacement names the issuer as the file names it on the day it is issued
+        - a correction of the entity declared since: the corrected name on the replacement, the old
+          one on the cancellation invoice
 - `packages/nest/tests/an-invoice-is-issued.test.js`
     - the parties an invoice names
         - are the subscriber as its record stands and the issuer the file names

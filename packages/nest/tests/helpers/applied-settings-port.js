@@ -50,3 +50,16 @@ export class FakeAppliedSettingsPort {
         return change;
     }
 }
+
+/** A start that recorded the issuer moving from `before` to `after`, declared a correction of it. */
+export function recordedCorrection(noticedOn, before, after, reason) {
+    return {
+        id: `change-${noticedOn}`,
+        noticedAt: new Date(`${noticedOn}T00:00:00.000Z`),
+        source: 'config/saas.yaml',
+        previous: { issuer: before },
+        current: { issuer: { ...after, correctionOf: { legalName: before.legalName, reason } } },
+        acknowledgedAt: null,
+        acknowledgedBy: null,
+    };
+}

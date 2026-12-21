@@ -26,7 +26,7 @@ import {
     invoicingAdapter,
     line,
 } from './helpers/invoice-run.js';
-import { FakeAppliedSettingsPort } from './helpers/applied-settings-port.js';
+import { FakeAppliedSettingsPort, recordedCorrection } from './helpers/applied-settings-port.js';
 import { MAIN_ACCOUNT, MemoryPaymentMethods } from './helpers/payments.js';
 import { TEST_TAX_ADAPTER } from './helpers/tax-adapter.js';
 
@@ -689,19 +689,6 @@ describe('the tax of an invoice', () => {
         );
     });
 });
-
-/** A start that recorded the issuer moving from `before` to `after`, declared a correction of it. */
-function recordedCorrection(noticedOn, before, after, reason) {
-    return {
-        id: `change-${noticedOn}`,
-        noticedAt: new Date(`${noticedOn}T00:00:00.000Z`),
-        source: 'config/saas.yaml',
-        previous: { issuer: before },
-        current: { issuer: { ...after, correctionOf: { legalName: before.legalName, reason } } },
-        acknowledgedAt: null,
-        acknowledgedBy: null,
-    };
-}
 
 /**
  * The issuer an invoice names under a file naming `issuer`, for a contract
