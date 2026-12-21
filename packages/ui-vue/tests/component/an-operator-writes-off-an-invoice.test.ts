@@ -111,7 +111,7 @@ async function mountPage({
     writeOffWith,
 }: {
     capabilities?: Record<string, boolean>;
-    record?: typeof RECORD;
+    record?: typeof RECORD | typeof FORMER_CUSTOMER;
     writeOffWith?: () => unknown;
 } = {}) {
     const calls: Call[] = [];
