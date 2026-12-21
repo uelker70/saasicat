@@ -31,12 +31,14 @@ import {
     assertAJoinWaitsForAConfirmedPaymentMethod,
     assertAJoinWaitsForALatePaymentOfAWriteOff,
     assertAJoinWaitsForAPaymentOfTheReturningCustomer,
+    assertAJoinWaitsForAPayout,
     assertAJoinWaitsForARefund,
     assertAJoinWaitsForAReversal,
     assertAJoinWaitsForAReversalGivenBack,
     assertAJoinWaitsForAWriteOffBetweenItsTurns,
     assertALatePaymentOfAWriteOffWaitsForAJoin,
     assertAPaymentOfTheReturningCustomerWaitsForAJoin,
+    assertAPayoutWaitsForAJoin,
     assertARefundWaitsForAJoin,
     assertAReversalGivenBackWaitsForAJoin,
     assertAReversalWaitsForAJoin,
@@ -112,6 +114,14 @@ describe('a join takes turns with what else writes the rows it moves, against Po
 
     test('the join first: the confirmation waits, and records the payment method at the earlier subscriber', () =>
         assertAConfirmedPaymentMethodWaitsForAJoin(ports(), watch));
+
+    // @requirement SC-PRIC-083 — A credit is paid out by the operator, and never offset against a later invoice
+    test('a payout first: the join waits for the credit', () =>
+        assertAJoinWaitsForAPayout(ports(), watch));
+
+    // @requirement SC-PRIC-083 — A credit is paid out by the operator, and never offset against a later invoice
+    test('the join first: the payout waits, is refused for the subscriber joined, and is recorded from the earlier one', () =>
+        assertAPayoutWaitsForAJoin(ports(), watch));
 });
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns

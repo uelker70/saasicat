@@ -144,6 +144,9 @@ const NO_SUCH_VERSION = '00000000-0000-4000-8000-000000000000';
 /** An id no booking carries. */
 const NO_SUCH_BOOKING = '00000000-0000-4000-8000-000000000001';
 
+/** A subscriber other than the one a credit belongs to, as a payout names it. */
+const ANOTHER_SUBSCRIBER = '00000000-0000-4000-8000-000000000002';
+
 /**
  * The installation's zone a write is made in, where a scenario is not about
  * zones: a window it opens is billed on the UTC day of its start, which the
@@ -12035,6 +12038,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { payments, subscriberId, older } = account;
             const payout = (amount: number, creditId = older.id): NewSubscriberPayout => ({
                 creditId,
+                subscriberId,
                 amount,
                 reference: 'TRF-2026-0042',
                 paidOn: '2026-03-03',
@@ -12079,6 +12083,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { payments, older } = account;
             const payout = (reference: string): NewSubscriberPayout => ({
                 creditId: older.id,
+                subscriberId: older.subscriberId,
                 amount: 40,
                 reference,
                 paidOn: '2026-03-03',
@@ -12096,6 +12101,44 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 'exceeds-open',
                 'recorded',
             ]);
+        });
+
+        // @requirement SC-PRIC-083
+        // @requirement SC-ADM-050
+        test('a payout from the record of a subscriber the credit no longer belongs to writes nothing', async (t) => {
+            const account = await withTwoCredits(t, 'tenant-payout-moved');
+            if (!account) return;
+            const { payments, subscriberId, older } = account;
+            // What a join leaves the record of the subscriber joined: a credit
+            // read there before is the other subscriber's once it is held.
+            const fromAnotherRecord = (
+                amount: number,
+                creditId = older.id,
+            ): NewSubscriberPayout => ({
+                creditId,
+                subscriberId: ANOTHER_SUBSCRIBER,
+                amount,
+                reference: 'TRF-2026-0043',
+                paidOn: '2026-03-03',
+                note: null,
+                recordedBy: 'operator-1',
+                at: new Date('2026-03-03T10:00:00.000Z'),
+            });
+
+            assert.deepEqual(await payments.recordPayout(fromAnotherRecord(40)), {
+                outcome: 'another-subscriber',
+            });
+            assert.deepEqual(
+                await payments.recordPayout(fromAnotherRecord(40.01)),
+                { outcome: 'another-subscriber' },
+                'what the credit still owes was answered to another subscriber',
+            );
+            assert.deepEqual(await payments.recordPayout(fromAnotherRecord(1, NO_SUCH_VERSION)), {
+                outcome: 'unknown-credit',
+            });
+            const [standing] = await payments.listCredits(subscriberId);
+            assert.equal(standing?.open, 40);
+            assert.deepEqual(standing?.entries, []);
         });
 
         // @requirement SC-PRIC-029
@@ -12333,6 +12376,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { payments, subscriberId, brought, invoiceId, recorded } = account;
             await payments.recordPayout({
                 creditId: recorded.credit!.id,
+                subscriberId,
                 amount: 5,
                 reference: 'TRF-1',
                 paidOn: '2026-02-20',
@@ -12986,6 +13030,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             await payments.recordPayout({
                 creditId: recorded.credit!.id,
+                subscriberId: recorded.credit!.subscriberId,
                 amount: 20,
                 reference: 'TRF-1',
                 paidOn: '2026-02-20',
@@ -14806,6 +14851,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const payout = (creditId: string, amount: number) =>
                 payments.recordPayout({
                     creditId,
+                    subscriberId: credits[0]!.subscriberId,
                     amount,
                     reference: 'TRANSFER-1',
                     paidOn: '2026-02-20',

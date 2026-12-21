@@ -13,7 +13,7 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { INVOICE_ERROR_CODES } from '@saasicat/core';
+import { INVOICE_ERROR_CODES, SUBSCRIBER_ERROR_CODES } from '@saasicat/core';
 
 import {
     RecordSubscriberPayoutDto,
@@ -78,7 +78,11 @@ async function twoSubscribersWithCredits() {
     const subscribers = {
         findById: async (id) => {
             if (!id.startsWith('subscriber-')) return null;
-            return { id, tenantId: id === 'subscriber-2' ? null : `tenant-of-${id}` };
+            return {
+                id,
+                customerNumber: `K-${id.slice(-1)}`,
+                tenantId: id === 'subscriber-2' ? null : `tenant-of-${id}`,
+            };
         },
     };
     const store = {
@@ -261,6 +265,30 @@ describe('a payout the operator records', () => {
             refusedAs(404, INVOICE_ERROR_CODES.SUBSCRIBER_CREDIT_NOT_FOUND),
         );
         assert.equal((await payments.listCredits('subscriber-2'))[0].open, 5);
+    });
+
+    // @requirement SC-ADM-050 — A join moves everything in one step, and a subscriber joined is given nothing afterwards
+    test('of a credit a join moved while the payout waited for it is refused for the subscriber joined, and nothing is written', async () => {
+        const { service, payments, ofTheFirst } = await twoSubscribersWithCredits();
+        const [fromPayment] = ofTheFirst;
+        const creditId = fromPayment.credit.id;
+        // The join commits between the read of the record and the hold on the
+        // credit, and gives the credit to the other subscriber.
+        const recordPayout = payments.recordPayout.bind(payments);
+        payments.recordPayout = (payout) => {
+            payments.credits.find((each) => each.id === payout.creditId).subscriberId =
+                'subscriber-2';
+            return recordPayout(payout);
+        };
+
+        await assert.rejects(
+            service.payOut('subscriber-1', creditId, payoutOf(1), 'op'),
+            refusedAs(409, SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOINED, { customerNumber: 'K-1' }),
+        );
+        const moved = (await payments.listCredits('subscriber-2')).find(
+            (standing) => standing.credit.id === creditId,
+        );
+        assert.deepEqual([moved.open, moved.entries], [5, []]);
     });
 
     test('on a day still to come in the installation’s zone is refused, and today is not', async () => {

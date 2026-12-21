@@ -81,8 +81,9 @@ const dispute = (withdrawn, reinstated = 0, at = REVERSED_AT) => ({
     at,
 });
 
-const payoutOf = (creditId, amount) => ({
-    creditId,
+const payoutOf = (credit, amount) => ({
+    creditId: credit.id,
+    subscriberId: credit.subscriberId,
     amount,
     reference: 'TRF-1',
     paidOn: '2026-02-10',
@@ -193,7 +194,7 @@ describe('a reversal', () => {
 
     test('meeting a credit already paid out and going beyond the payment, opens one case', async () => {
         const { client, repo, payment, credit } = await paid();
-        await repo.recordPayout(payoutOf(credit.id, 20));
+        await repo.recordPayout(payoutOf(credit, 20));
 
         const recorded = await repo.recordReversal(dispute(110));
 
@@ -316,7 +317,7 @@ describe('a reversal given back', () => {
 
     test('closes the case it opened first, as SaaSiCat and saying why', async () => {
         const { client, repo, credit } = await paid();
-        await repo.recordPayout(payoutOf(credit.id, 20));
+        await repo.recordPayout(payoutOf(credit, 20));
         await repo.recordReversal(dispute(110));
         client.statements.length = 0;
 

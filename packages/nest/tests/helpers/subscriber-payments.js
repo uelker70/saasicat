@@ -449,19 +449,24 @@ export class MemorySubscriberPayments {
     async recordPayout(payout) {
         const credit = this.credits.find((each) => each.id === payout.creditId);
         if (!credit) return { outcome: 'unknown-credit' };
+        if (credit.subscriberId !== payout.subscriberId) return { outcome: 'another-subscriber' };
         const owed = openOfCredit(
             credit.amount,
             this.entries.filter((each) => each.creditId === credit.id),
         );
         if (toCents(payout.amount) > toCents(owed)) return { outcome: 'exceeds-open', open: owed };
-        const { at, ...rest } = payout;
         const entry = {
             id: this.#id('entry'),
+            creditId: payout.creditId,
             kind: 'PAYOUT',
+            amount: payout.amount,
             refundId: null,
             reversalId: null,
-            ...rest,
-            recordedAt: at,
+            reference: payout.reference,
+            paidOn: payout.paidOn,
+            recordedBy: payout.recordedBy,
+            note: payout.note,
+            recordedAt: payout.at,
         };
         this.entries.push(entry);
         return {

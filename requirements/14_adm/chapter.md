@@ -3853,6 +3853,9 @@ _Tested by:_
         - a payment method confirmed, held before it is recorded: the join waits for the subscriber
         - the join first: the confirmation waits, and records the payment method at the earlier
           subscriber
+        - a payout first: the join waits for the credit
+        - the join first: the payout waits, is refused for the subscriber joined, and is recorded
+          from the earlier one
 - `packages/adapter-drizzle/tests/integration/persistence-contract.integration.test.js`
     - a join says what would let a subscriber joined be given a row
         - names a table whose trigger does not fire, and none where every one does
@@ -3877,6 +3880,9 @@ _Tested by:_
         - a payment method confirmed, held before it is recorded: the join waits for the subscriber
         - the join first: the confirmation waits, and records the payment method at the earlier
           subscriber
+        - a payout first: the join waits for the credit
+        - the join first: the payout waits, is refused for the subscriber joined, and is recorded
+          from the earlier one
 - `packages/adapter-prisma/tests/integration/persistence-contract.integration.test.js`
     - a join says what would let a subscriber joined be given a row
         - names a table whose trigger does not fire, and none where every one does
@@ -3902,6 +3908,10 @@ _Tested by:_
     - joining subscribers
         - turned on without anywhere to join them, refuses to start, saying so
         - refuses to start beside a database that would let a join leave rows behind
+- `packages/nest/tests/an-operator-reads-and-pays-out-a-credit.test.js`
+    - a payout the operator records
+        - of a credit a join moved while the payout waited for it is refused for the subscriber
+          joined, and nothing is written
 - `tests/every-table-that-names-a-subscriber-is-guarded-against-a-join.test.js`
     - the fragments are read: some models name a subscriber
     - every model that names a subscriber is in the list a join moves, under its table

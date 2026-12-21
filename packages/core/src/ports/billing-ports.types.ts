@@ -1601,7 +1601,10 @@ export interface SubscriberPaymentRepository {
     /**
      * Records a payout the operator made outside the gateway against one
      * credit, holding the credit for the transaction; nothing is written where
-     * the credit does not exist or owes less than the payout.
+     * the credit does not exist, belongs to another subscriber than
+     * `payout.subscriberId` once it is held, or owes less than the payout. The
+     * owner is compared under the hold, because a join that held the credit
+     * while this waited for it has moved it to the subscriber joined into.
      */
     recordPayout(
         payout: NewSubscriberPayout,

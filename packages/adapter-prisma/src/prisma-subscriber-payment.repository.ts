@@ -420,6 +420,10 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
                     SELECT "id" FROM "subscriber_credits" WHERE "id" = ${payout.creditId} FOR UPDATE`,
             );
             if (locked.length === 0) return { outcome: 'unknown-credit' };
+            const held = await db.subscriberCredit.findUnique({ where: { id: payout.creditId } });
+            if (held?.subscriberId !== payout.subscriberId) {
+                return { outcome: 'another-subscriber' };
+            }
             const open = await openOf(db, payout.creditId);
             if (toCents(payout.amount) > toCents(open)) return { outcome: 'exceeds-open', open };
             const { paidOn, ...written } = payoutEntryColumns(payout);

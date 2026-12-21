@@ -362,6 +362,11 @@ export type RecordedSubscriberReversal =
 /** A payout the operator made outside the gateway, to record against a credit. */
 export interface NewSubscriberPayout {
     creditId: string;
+    /**
+     * The subscriber whose record the payout is recorded from. The credit
+     * must still be theirs once it is held: a join moves it to another.
+     */
+    subscriberId: string;
     amount: number;
     /** The transfer's reference, which the operator's bank statement names. */
     reference: string;
@@ -376,6 +381,8 @@ export interface NewSubscriberPayout {
 export type RecordedSubscriberPayout =
     | { outcome: 'recorded'; entry: SubscriberCreditEntryRecord; open: number }
     | { outcome: 'unknown-credit' }
+    /** The credit belongs to another subscriber than the payout names; nothing is written. */
+    | { outcome: 'another-subscriber' }
     /** More than the credit still owes; nothing is written. */
     | { outcome: 'exceeds-open'; open: number };
 

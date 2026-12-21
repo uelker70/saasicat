@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import {
     INVOICE_ERROR_CODES,
+    SUBSCRIBER_ERROR_CODES,
     dayInZone,
     type AdminSubscriberCredit,
     type AdminSubscriberCreditEntry,
@@ -66,7 +67,11 @@ export class SubscriberCreditService {
      * subscriber. Refused where the credit is another subscriber's — the
      * record reaches only its own —, where the day it left is still to come in
      * the installation's zone, and where it exceeds what the credit still
-     * owes; nothing is written then.
+     * owes; nothing is written then. Where the subscriber was joined into
+     * another while the payout waited for the credit, the credit is the other
+     * one's by then, and the payout is refused as every change of a subscriber
+     * joined is (`SUBSCRIBER_JOINED`): the operator records it from the
+     * record of the subscriber the customer now stands under.
      */
     async payOut(
         subscriberId: string,
@@ -91,6 +96,7 @@ export class SubscriberCreditService {
         }
         const recorded = await this.payments.recordPayout({
             creditId,
+            subscriberId: subscriber.id,
             amount: payout.amount,
             reference: payout.reference.trim(),
             paidOn: payout.paidOn,
@@ -99,6 +105,15 @@ export class SubscriberCreditService {
             at: now,
         });
         if (recorded.outcome === 'unknown-credit') throw creditNotFound(creditId);
+        // The credit was this subscriber's when it was read above, and only a
+        // join gives a credit to another subscriber.
+        if (recorded.outcome === 'another-subscriber') {
+            throw new ConflictException(
+                codedError(SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOINED, {
+                    customerNumber: subscriber.customerNumber,
+                }),
+            );
+        }
         if (recorded.outcome === 'exceeds-open') {
             throw new ConflictException(
                 codedError(

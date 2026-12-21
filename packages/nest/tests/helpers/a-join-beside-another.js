@@ -2,8 +2,8 @@
 // beside what else writes the rows it moves at the same moment: a payment the
 // gateway reports, for the returning customer's invoice or for the earlier
 // one's written off; a refund; a reversal and the gateway giving it back; a
-// change of contract; the cancellation of an invoice; a write-off; and a
-// payment method the gateway confirms. Each
+// change of contract; the cancellation of an invoice; a write-off; a payment
+// method the gateway confirms; and a payout the operator records. Each
 // race is run in both orders, the first one in the order that hurts: the other
 // party takes the rows it locks before it names the subscriber, and is held
 // there until the join is seen waiting. No side is aborted, the join is made
@@ -20,7 +20,11 @@ import assert from 'node:assert/strict';
 
 import { toCents } from '@saasicat/core';
 
-import { InvoicePaymentService, WriteOffTakingBackService } from '../../dist/billing/index.js';
+import {
+    InvoicePaymentService,
+    SubscriberCreditService,
+    WriteOffTakingBackService,
+} from '../../dist/billing/index.js';
 import {
     PaymentGatewayRegistry,
     SubscriberPaymentMethodService,
@@ -36,6 +40,7 @@ import {
     aReturningSubscriber,
     anInvoicedMonth,
     joinOver,
+    refusalOf,
     stoppedAtTheSecondTurn,
 } from './a-write-off-beside-another.js';
 import { standard } from './an-invoiced-account.js';
@@ -806,5 +811,79 @@ export async function assertAConfirmedPaymentMethodWaitsForAJoin(ports, watch) {
     assertJoinedOnce(join, counted);
     assertNotAborted(other, 'the confirmation');
     await assertConfirmedAt(ports, side.into.id, other);
+    await assertEverythingAt(watch, side.into.id);
+}
+
+/** The day the payout left, in the installation's zone. */
+const PAID_ON = '2026-04-22';
+
+/**
+ * The payout of ten the operator records against `creditId` from the record
+ * of `subscriberId`, as the route records it.
+ */
+const aPayoutOf = (ports, subscriberId, creditId) =>
+    new SubscriberCreditService(ports.payments, ports.invoices, ports.subscribers, SETTINGS).payOut(
+        subscriberId,
+        creditId,
+        { amount: 10, reference: 'TRF-2026-0042', paidOn: PAID_ON, note: null },
+        'anna',
+    );
+
+/** The returning customer's credit of ten, by its id. */
+async function theCreditOf(ports, side) {
+    const [standing] = await ports.payments.listCredits(side.from.id);
+    return standing.credit.id;
+}
+
+/** A payout holds the credit: the join waits for it, and moves the credit paid out. */
+export async function assertAJoinWaitsForAPayout(ports, watch) {
+    const side = await aReturnWithACredit(ports);
+    const creditId = await theCreditOf(ports, side);
+
+    const { other, join, counted } = await aJoinBehindAGate({
+        ports,
+        watch,
+        side,
+        table: 'subscriber_credit_entries',
+        first: () => aPayoutOf(ports, side.from.id, creditId),
+        what: 'the payout',
+    });
+
+    assertNotAborted(other, 'the payout');
+    assertJoinedOnce(join, counted);
+    assert.deepEqual(await openCreditsOf(ports, side.into.id), [0]);
+    await assertEverythingAt(watch, side.into.id);
+}
+
+/**
+ * The join first: the payout recorded from the returning customer's record
+ * waits for the credit, finds it the earlier subscriber's, and is refused for
+ * the subscriber joined, writing nothing; recorded again from the earlier
+ * subscriber's record, it pays the credit out.
+ */
+export async function assertAPayoutWaitsForAJoin(ports, watch) {
+    const side = await aReturnWithACredit(ports);
+    const creditId = await theCreditOf(ports, side);
+
+    const { other, join, counted } = await aJoinFirst({
+        ports,
+        watch,
+        side,
+        second: () => aPayoutOf(ports, side.from.id, creditId),
+        what: 'the payout',
+    });
+
+    assertJoinedOnce(join, counted);
+    assert.deepEqual(refusalOf(other), [
+        409,
+        'SUBSCRIBER_JOINED',
+        { customerNumber: side.from.customerNumber },
+    ]);
+    assert.deepEqual(await openCreditsOf(ports, side.into.id), [10]);
+    assertNotAborted(
+        await followed(aPayoutOf(ports, side.into.id, creditId)).outcome,
+        'the payout recorded again',
+    );
+    assert.deepEqual(await openCreditsOf(ports, side.into.id), [0]);
     await assertEverythingAt(watch, side.into.id);
 }

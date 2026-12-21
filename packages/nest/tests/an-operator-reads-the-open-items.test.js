@@ -310,6 +310,7 @@ describe('the open credits', () => {
         await pay(second, 105, 2);
         await payments.recordPayout({
             creditId: earlier.id,
+            subscriberId: earlier.subscriberId,
             amount: 10,
             reference: 'TRF-1',
             paidOn: '2026-02-12',

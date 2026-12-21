@@ -4638,6 +4638,9 @@ export function createMemoryHarness() {
                 .flat()
                 .filter((each) => each.credit.id === payout.creditId);
             if (!standing) return { outcome: 'unknown-credit' };
+            if (standing.credit.subscriberId !== payout.subscriberId) {
+                return { outcome: 'another-subscriber' };
+            }
             if (centsOf(payout.amount) > centsOf(standing.open)) {
                 return { outcome: 'exceeds-open', open: standing.open };
             }

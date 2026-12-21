@@ -432,6 +432,9 @@ export class DrizzleSubscriberPaymentRepository implements SubscriberPaymentRepo
                 .where(eq(subscriberCredits.id, payout.creditId))
                 .for('update');
             if (!credit) return { outcome: 'unknown-credit' };
+            if (credit.subscriberId !== payout.subscriberId) {
+                return { outcome: 'another-subscriber' };
+            }
             const entries = await db
                 .select()
                 .from(subscriberCreditEntries)

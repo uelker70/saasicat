@@ -66,7 +66,15 @@ For integrators:
   `SubscriberPaymentMethodRepository.completeSetup` holds the subscriber before
   it writes the setup, so a payment method confirmed beside a join waits for it
   instead of ending in a deadlock; the shipped adapters' own suites race the two
-  against PostgreSQL.
+  against PostgreSQL. `SubscriberPaymentRepository.recordPayout` takes the
+  subscriber whose record the payout is recorded from,
+  `NewSubscriberPayout.subscriberId`, required, and answers
+  `another-subscriber`, writing nothing, where the credit belongs to another
+  once it is held.
+- A payout recorded from the record of a subscriber that a join moved the
+  credit away from while the payout waited for it is refused with
+  `409 SUBSCRIBER_JOINED` and writes nothing; it was recorded against the other
+  subscriber's credit, under the record it came from.
 - Breaking for code of your own: `AdminSubscriberInvoice.writeOffs`,
   `AdminInvoiceRegisterRow.writeOffs` — which the register's page now answers
   too, so it offers no cancellation of an invoice written off — and
