@@ -63,6 +63,10 @@ For integrators:
   back what the plan names by an entry of each invoice, on the new
   `SubscriberJoinWrite.joinedOn`, and keeps the rest in `keptWriteOffs`. The
   persistence contract checks all of it.
+  `SubscriberPaymentMethodRepository.completeSetup` holds the subscriber before
+  it writes the setup, so a payment method confirmed beside a join waits for it
+  instead of ending in a deadlock; the shipped adapters' own suites race the two
+  against PostgreSQL.
 - Breaking for code of your own: `AdminSubscriberInvoice.writeOffs`,
   `AdminInvoiceRegisterRow.writeOffs` — which the register's page now answers
   too, so it offers no cancellation of an invoice written off — and

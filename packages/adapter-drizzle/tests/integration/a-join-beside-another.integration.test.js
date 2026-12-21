@@ -13,6 +13,7 @@ import {
     DrizzleInvoiceCollectionRepository,
     DrizzleSubscriberJoinRepository,
     DrizzleSubscriberLedgerRepository,
+    DrizzleSubscriberPaymentMethodRepository,
     DrizzleSubscriberPaymentRepository,
     DrizzleSubscriberRepository,
     DrizzleSubscriberShrinkRepository,
@@ -24,8 +25,10 @@ import {
 import {
     assertACancellationWaitsForAJoin,
     assertAChangeOfContractWaitsForAJoin,
+    assertAConfirmedPaymentMethodWaitsForAJoin,
     assertAJoinWaitsForACancellationBetweenItsTurns,
     assertAJoinWaitsForAChangeOfContract,
+    assertAJoinWaitsForAConfirmedPaymentMethod,
     assertAJoinWaitsForALatePaymentOfAWriteOff,
     assertAJoinWaitsForAPaymentOfTheReturningCustomer,
     assertAJoinWaitsForARefund,
@@ -53,6 +56,7 @@ const ports = () => ({
     subscribers: new DrizzleSubscriberRepository(db),
     invoices: new DrizzleSubscriptionInvoiceRepository(db),
     payments: new DrizzleSubscriberPaymentRepository(db),
+    methods: new DrizzleSubscriberPaymentMethodRepository(db),
     collections: new DrizzleInvoiceCollectionRepository(db),
     joins: new DrizzleSubscriberJoinRepository(db),
     shrinks: new DrizzleSubscriberShrinkRepository(db),
@@ -102,6 +106,12 @@ describe('a join takes turns with what else writes the rows it moves, against Po
 
     test('the join first: the cancellation waits, and makes its turn again at the earlier subscriber', () =>
         assertACancellationWaitsForAJoin(ports(), watch));
+
+    test('a payment method confirmed, held before it is recorded: the join waits for the subscriber', () =>
+        assertAJoinWaitsForAConfirmedPaymentMethod(ports(), watch));
+
+    test('the join first: the confirmation waits, and records the payment method at the earlier subscriber', () =>
+        assertAConfirmedPaymentMethodWaitsForAJoin(ports(), watch));
 });
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns

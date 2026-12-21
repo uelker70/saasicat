@@ -2,7 +2,8 @@
 // beside what else writes the rows it moves at the same moment: a payment the
 // gateway reports, for the returning customer's invoice or for the earlier
 // one's written off; a refund; a reversal and the gateway giving it back; a
-// change of contract; the cancellation of an invoice; and a write-off. Each
+// change of contract; the cancellation of an invoice; a write-off; and a
+// payment method the gateway confirms. Each
 // race is run in both orders, the first one in the order that hurts: the other
 // party takes the rows it locks before it names the subscriber, and is held
 // there until the join is seen waiting. No side is aborted, the join is made
@@ -20,7 +21,11 @@ import assert from 'node:assert/strict';
 import { toCents } from '@saasicat/core';
 
 import { InvoicePaymentService, WriteOffTakingBackService } from '../../dist/billing/index.js';
-import { PaymentGatewayRegistry } from '../../dist/payments/index.js';
+import {
+    PaymentGatewayRegistry,
+    SubscriberPaymentMethodService,
+} from '../../dist/payments/index.js';
+import { SubscriberService } from '../../dist/subscriber/index.js';
 import { SubscriptionContractService } from '../../dist/subscription-contract/index.js';
 import {
     AT,
@@ -35,7 +40,7 @@ import {
 } from './a-write-off-beside-another.js';
 import { standard } from './an-invoiced-account.js';
 import { refundReported, reversalReported } from './money-events.js';
-import { MAIN_ACCOUNT, ScriptedGateway } from './payments.js';
+import { MAIN_ACCOUNT, ScriptedGateway, confirmation } from './payments.js';
 import { followed, stoppedBefore, untilStopped } from './two-at-one-lock.js';
 
 /** The tables whose rows a join moves that the races below write beside it. */
@@ -47,6 +52,8 @@ const MOVED = [
     'subscriber_credits',
     'subscriber_refunds',
     'subscriber_reversals',
+    'subscriber_payment_methods',
+    'subscriber_payment_method_setups',
 ];
 
 /** What the guard of a join answers a row written for a subscriber joined with. */
@@ -689,4 +696,115 @@ export async function assertAJoinWaitsForAWriteOffBetweenItsTurns(ports, watch) 
         ]),
     );
     assert.equal(await ports.payments.owedBy(side.month.invoice.id), gross);
+}
+
+/** The session of the gateway's form the returning customer opened for a new payment method. */
+const SESSION = 'cs_change_1';
+
+/** The reference of the payment method the gateway confirms on that form. */
+const CONFIRMED_REF = 'pm_card_new';
+
+/**
+ * `event`, the gateway's confirmation of a payment method, handled as its
+ * callback handles it — on a transaction of its own, through `methods` —, and
+ * what the handler answered.
+ */
+function confirmed(ports, methods, event) {
+    let handler;
+    const callbacks = {
+        handleSetupsOf: (_kind, registered) => {
+            handler = registered;
+        },
+    };
+    new SubscriberPaymentMethodService(
+        methods,
+        new SubscriberService(ports.subscribers, SETTINGS, null, ports.joins),
+        new PaymentGatewayRegistry(SETTINGS, { [MAIN_ACCOUNT]: new ScriptedGateway('stripe') }),
+        callbacks,
+    ).onModuleInit();
+    return ports.transactions.run((tx) =>
+        handler.confirmed(event, {
+            tx,
+            gatewayAccount: MAIN_ACCOUNT,
+            provider: 'stripe',
+            afterCommit: () => {},
+        }),
+    );
+}
+
+/**
+ * The returning customer opened the gateway's form for a new payment method;
+ * `confirmedOver` is the gateway's confirmation of it, over `methods`.
+ */
+async function aReturnWithAPaymentMethodOnItsWay(ports) {
+    const side = await aReturnWithAnInvoice(ports);
+    await ports.methods.recordSetup({
+        subscriberId: side.from.id,
+        gatewayAccount: MAIN_ACCOUNT,
+        sessionRef: SESSION,
+        customerRef: 'cus_1',
+        startedAt: LEFT,
+    });
+    const event = confirmation({
+        eventId: 'evt_confirmed',
+        sessionRef: SESSION,
+        subject: { kind: 'subscriber', subscriberId: side.from.id },
+        paymentMethodRef: CONFIRMED_REF,
+        occurredAt: AT,
+    });
+    return { ...side, confirmedOver: (methods) => confirmed(ports, methods, event) };
+}
+
+/** That the payment method confirmed is the one in use at `subscriberId`, and the confirmation took effect. */
+async function assertConfirmedAt(ports, subscriberId, outcome) {
+    assert.equal(outcome.value, 'took-effect');
+    const inUse = await ports.methods.findActive(subscriberId);
+    assert.equal(inUse?.paymentMethodRef, CONFIRMED_REF);
+}
+
+/**
+ * The gateway's confirmation of a payment method holds the subscriber its
+ * session names and completes the setup, and is held before it records the
+ * payment method: the join waits for the subscriber, and moves what the
+ * confirmation recorded. Were the confirmation to take the setup before the
+ * subscriber, each would hold what the other waits for.
+ */
+export async function assertAJoinWaitsForAConfirmedPaymentMethod(ports, watch) {
+    const side = await aReturnWithAPaymentMethodOnItsWay(ports);
+    const recording = stoppedBefore(ports.methods, 'recordConfirmed');
+
+    const { other, join, counted } = await aJoinBehindAStop({
+        ports,
+        watch,
+        side,
+        stop: recording,
+        first: side.confirmedOver(recording.port),
+    });
+
+    assertNotAborted(other, 'the confirmation');
+    assertJoinedOnce(join, counted);
+    await assertConfirmedAt(ports, side.into.id, other);
+    await assertEverythingAt(watch, side.into.id);
+}
+
+/**
+ * The join first: the confirmation waits for the subscriber its session
+ * names, finds the setup moved, and records the payment method at the earlier
+ * subscriber.
+ */
+export async function assertAConfirmedPaymentMethodWaitsForAJoin(ports, watch) {
+    const side = await aReturnWithAPaymentMethodOnItsWay(ports);
+
+    const { other, join, counted } = await aJoinFirst({
+        ports,
+        watch,
+        side,
+        second: () => side.confirmedOver(ports.methods),
+        what: 'the confirmation',
+    });
+
+    assertJoinedOnce(join, counted);
+    assertNotAborted(other, 'the confirmation');
+    await assertConfirmedAt(ports, side.into.id, other);
+    await assertEverythingAt(watch, side.into.id);
 }

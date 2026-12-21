@@ -256,17 +256,23 @@ export class PrismaSubscriberPaymentMethodRepository implements SubscriberPaymen
         completedAt: Date,
         tx?: TransactionContext,
     ): Promise<boolean> {
-        // One conditional write: of two confirmations for one setup, the second
-        // finds `completedAt` set and changes nothing.
-        const { count } = await this.db(tx).subscriberPaymentMethodSetup.updateMany({
-            where: {
-                gatewayAccount: match.gatewayAccount,
-                sessionRef: match.sessionRef,
-                subscriberId: match.subscriberId,
-                completedAt: null,
-            },
-            data: { completedAt },
+        return this.inTransaction(tx, async (db) => {
+            // The subscriber before its setup, as `recordConfirmed` after this
+            // and a join hold them: a join that holds the subscriber is waited
+            // for here, and moves the setup before this one looks for it.
+            await db.$queryRaw`SELECT "id" FROM "subscribers" WHERE "id" = ${match.subscriberId} FOR UPDATE`;
+            // One conditional write: of two confirmations for one setup, the
+            // second finds `completedAt` set and changes nothing.
+            const { count } = await db.subscriberPaymentMethodSetup.updateMany({
+                where: {
+                    gatewayAccount: match.gatewayAccount,
+                    sessionRef: match.sessionRef,
+                    subscriberId: match.subscriberId,
+                    completedAt: null,
+                },
+                data: { completedAt },
+            });
+            return count === 1;
         });
-        return count === 1;
     }
 }

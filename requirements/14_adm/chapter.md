@@ -3850,6 +3850,9 @@ _Tested by:_
           subscriber made again
         - a cancellation between its turns: the join waits at the account, and neither is aborted
         - the join first: the cancellation waits, and makes its turn again at the earlier subscriber
+        - a payment method confirmed, held before it is recorded: the join waits for the subscriber
+        - the join first: the confirmation waits, and records the payment method at the earlier
+          subscriber
 - `packages/adapter-drizzle/tests/integration/persistence-contract.integration.test.js`
     - a join says what would let a subscriber joined be given a row
         - names a table whose trigger does not fire, and none where every one does
@@ -3871,6 +3874,9 @@ _Tested by:_
           subscriber made again
         - a cancellation between its turns: the join waits at the account, and neither is aborted
         - the join first: the cancellation waits, and makes its turn again at the earlier subscriber
+        - a payment method confirmed, held before it is recorded: the join waits for the subscriber
+        - the join first: the confirmation waits, and records the payment method at the earlier
+          subscriber
 - `packages/adapter-prisma/tests/integration/persistence-contract.integration.test.js`
     - a join says what would let a subscriber joined be given a row
         - names a table whose trigger does not fire, and none where every one does

@@ -199,9 +199,9 @@ export class SubscriberPaymentMethodService implements OnModuleInit {
             );
         const first = await this.subscribers.currentIdOf(named);
         if (await complete(first)) return first;
-        // A join that held the setup while this waited for it has moved it by
-        // the time the wait ends: whom the session's subscriber belongs to is
-        // read once more, now that the join is committed.
+        // A join that held the subscriber while this waited for it has moved
+        // the setup by the time the wait ends: whom the session's subscriber
+        // belongs to is read once more, now that the join is committed.
         const now = await this.subscribers.currentIdOf(named);
         if (now !== first && (await complete(now))) return now;
         return null;

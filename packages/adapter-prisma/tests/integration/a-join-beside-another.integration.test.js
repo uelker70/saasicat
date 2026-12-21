@@ -15,6 +15,7 @@ import {
     PrismaInvoiceCollectionRepository,
     PrismaSubscriberJoinRepository,
     PrismaSubscriberLedgerRepository,
+    PrismaSubscriberPaymentMethodRepository,
     PrismaSubscriberPaymentRepository,
     PrismaSubscriberRepository,
     PrismaSubscriberShrinkRepository,
@@ -26,8 +27,10 @@ import {
 import {
     assertACancellationWaitsForAJoin,
     assertAChangeOfContractWaitsForAJoin,
+    assertAConfirmedPaymentMethodWaitsForAJoin,
     assertAJoinWaitsForACancellationBetweenItsTurns,
     assertAJoinWaitsForAChangeOfContract,
+    assertAJoinWaitsForAConfirmedPaymentMethod,
     assertAJoinWaitsForALatePaymentOfAWriteOff,
     assertAJoinWaitsForAPaymentOfTheReturningCustomer,
     assertAJoinWaitsForARefund,
@@ -56,6 +59,7 @@ const ports = () => ({
     subscribers: new PrismaSubscriberRepository(prisma),
     invoices: new PrismaSubscriptionInvoiceRepository(prisma),
     payments: new PrismaSubscriberPaymentRepository(prisma),
+    methods: new PrismaSubscriberPaymentMethodRepository(prisma),
     collections: new PrismaInvoiceCollectionRepository(prisma),
     joins: new PrismaSubscriberJoinRepository(prisma),
     shrinks: new PrismaSubscriberShrinkRepository(prisma),
@@ -104,6 +108,12 @@ describe('a join takes turns with what else writes the rows it moves, against Po
 
     test('the join first: the cancellation waits, and makes its turn again at the earlier subscriber', () =>
         assertACancellationWaitsForAJoin(ports(), watch));
+
+    test('a payment method confirmed, held before it is recorded: the join waits for the subscriber', () =>
+        assertAJoinWaitsForAConfirmedPaymentMethod(ports(), watch));
+
+    test('the join first: the confirmation waits, and records the payment method at the earlier subscriber', () =>
+        assertAConfirmedPaymentMethodWaitsForAJoin(ports(), watch));
 });
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
