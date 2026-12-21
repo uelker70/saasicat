@@ -2,11 +2,11 @@
 // invoices it is offered at, what the operator may say of each line, and the
 // request an operator's input makes.
 //
-// The platform refuses a cancellation invoice and an invoice cancelled
-// already with codes of their own; the page offers neither, so the operator
-// is not sent into a dialog that can only end in a refusal. Everything else
-// that refuses one — a document not archived, an invoice stating a credit —
-// is the preview's to say.
+// The platform refuses a cancellation invoice, an invoice cancelled already
+// and one of which something stands written off with codes of their own; the
+// page offers none of them, so the operator is not sent into a dialog that can
+// only end in a refusal. Everything else that refuses one — a document not
+// archived, an invoice stating a credit — is the preview's to say.
 
 import {
     INVOICE_SUBSCRIBER_DETAILS,
@@ -15,13 +15,21 @@ import {
     type InvoiceCancellationRequest,
     type InvoiceLineOwed,
     type InvoiceSubscriberDetail,
+    whatStandsWrittenOff,
 } from '@saasicat/core';
 
-/** Whether `invoice` stands and is no cancellation invoice, so it can be cancelled. */
+/**
+ * Whether `invoice` stands, is no cancellation invoice and has nothing written
+ * off of it, so it can be cancelled.
+ */
 export function isCancellable(
-    invoice: Pick<AdminSubscriberInvoice, 'correction' | 'cancelledBy'>,
+    invoice: Pick<AdminSubscriberInvoice, 'correction' | 'cancelledBy' | 'writeOffs'>,
 ): boolean {
-    return invoice.cancelledBy === null && invoice.correction?.kind !== 'cancellation';
+    return (
+        invoice.cancelledBy === null &&
+        invoice.correction?.kind !== 'cancellation' &&
+        whatStandsWrittenOff(invoice.writeOffs) === null
+    );
 }
 
 /** What the operator says of a line: owed in full, not owed, or owed in part. */

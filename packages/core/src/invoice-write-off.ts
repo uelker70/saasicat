@@ -18,6 +18,7 @@ import {
     INVOICE_WRITE_OFF_KINDS,
     INVOICE_WRITE_OFF_OCCASIONS,
     RESTORING_WRITE_OFF_KINDS,
+    type AdminInvoiceWriteOff,
     type InvoiceWriteOffCause,
     type InvoiceWriteOffRecord,
     type NewInvoiceWriteOff,
@@ -62,6 +63,31 @@ export function whatStandsWrittenOff(
  */
 export function stillPursuedOf(owed: number, entries: readonly WriteOffAmount[]): number {
     return (toCents(owed) - toCents(writtenOffOf(entries))) / 100;
+}
+
+/** Each invoice's entries among `entries`, each in the order `entries` holds them. */
+export function writeOffsByInvoice<Entry extends Pick<InvoiceWriteOffRecord, 'invoiceId'>>(
+    entries: readonly Entry[],
+): Map<string, Entry[]> {
+    const byInvoice = new Map<string, Entry[]>();
+    for (const entry of entries) {
+        const known = byInvoice.get(entry.invoiceId) ?? [];
+        known.push(entry);
+        byInvoice.set(entry.invoiceId, known);
+    }
+    return byInvoice;
+}
+
+/** An entry as the operator's record and register list it beside its invoice. */
+export function adminInvoiceWriteOffOf({
+    id,
+    kind,
+    amount,
+    day,
+    reason,
+    occasion,
+}: AdminInvoiceWriteOff): AdminInvoiceWriteOff {
+    return { id, kind, amount, day, reason, occasion };
 }
 
 /** What the write-off of an invoice is decided on, read in the turn of its chain. */

@@ -2284,7 +2284,9 @@ and over the whole span, a cancellation invoice counting with its own sign in th
 issued: the figures a tax advisor asks for, without opening one record after another.
 
 - **The page**, `GET admin/invoices?from=YYYY-MM&until=YYYY-MM`, answers fifty invoices and `next`,
-  the invoice the following page continues after (`after=`).
+  the invoice the following page continues after (`after=`). Each invoice carries its `writeOffs`
+  as the subscriber's record lists them, so the page offers no cancellation of one of which
+  something stands written off ([Writing off an invoice](#writing-off-an-invoice)).
 - **The sums**, `GET admin/invoice-totals?from=YYYY-MM&until=YYYY-MM`, answer each month and the
   span, per currency, treatment and rate. Months reversed or more than twelve are refused with
   `422` and `SUBSCRIPTION_INVOICE_REGISTER_RANGE_REVERSED` or
@@ -2293,7 +2295,7 @@ issued: the figures a tax advisor asks for, without opening one record after ano
 Both are served and announced as the invoices' documents are, under `invoices.read`, and read past
 the tenants' row-level policy like every operator route. They read the invoice repository's
 `listIssued` and `listIssuedAmounts`, which the shipped adapters implement and the persistence
-contract holds.
+contract holds, and the page `listWriteOffs` of the payment repository where payments are recorded.
 
 ### The export for a tax advisor
 

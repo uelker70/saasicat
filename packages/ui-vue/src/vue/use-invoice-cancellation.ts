@@ -69,12 +69,12 @@ function changedPreviewOf(err: unknown): AdminInvoiceCancellationPlan | null {
 
 /**
  * What a cancellation needs of the invoice it is opened on: its id and number,
- * what it corrects and what cancelled it — a row of the subscriber's record
- * and one of the register alike.
+ * what it corrects, what cancelled it and what was written off of it — a row
+ * of the subscriber's record and one of the register alike.
  */
 export type CancellableInvoice = Pick<
     AdminSubscriberInvoice,
-    'id' | 'number' | 'correction' | 'cancelledBy'
+    'id' | 'number' | 'correction' | 'cancelledBy' | 'writeOffs'
 >;
 
 /** The invoice operations a cancellation calls, already bound to the shell's client. */

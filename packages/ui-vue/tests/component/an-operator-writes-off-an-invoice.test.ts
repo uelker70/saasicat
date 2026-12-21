@@ -210,6 +210,20 @@ describe('the invoices in the record of a former customer', () => {
         );
     });
 
+    test('offer no cancellation of an invoice of which something stands written off', async () => {
+        const { wrapper } = await mountPage({
+            capabilities: { ...WRITING_OFF, 'invoices.cancel': true },
+        });
+
+        const cancelled = (number: string) =>
+            wrapper.find(`button[aria-label="Cancel invoice ${number}"]`).exists();
+        expect(['R-2026-00412', 'R-2026-00411', 'R-2026-00410'].map(cancelled)).toEqual([
+            true,
+            false,
+            false,
+        ]);
+    });
+
     // @requirement SC-ADM-064 — Writing off an invoice takes the second factor, a written reason and the amount shown
     test('offer no write-off while a tenant of the subscriber lives', async () => {
         const { wrapper } = await mountPage({ record: RECORD });

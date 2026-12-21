@@ -15002,6 +15002,9 @@ _Tested by:_
     - an invoice of which something stands written off
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
         - is not cancelled while what a reversal opened again is owed beside it
+- `packages/nest/tests/an-operator-reads-the-invoice-register.test.js`
+    - a page of the register
+        - names what was written off of each invoice, read outside the tenants’ row-level policy
 - `packages/nest/tests/an-operator-writes-off-what-an-invoice-owes.test.js`
     - the operator writes off what an invoice still owes
         - as an entry of its own with the day, the amount and the reason, the invoice as it was
@@ -15036,14 +15039,21 @@ _Tested by:_
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, and runs
           through
+- `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
+    - a cancellation beside what is written off
+        - ${what}: ${offered ? 'offered' : 'not offered'}
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
     - the entries the record lists beside an invoice
         - each, the earliest first: a write-off with its reason, a taking back with what caused it
         - none beside an invoice nothing of which was ever written off
+- `packages/ui-vue/tests/component/an-operator-reads-the-invoice-register.test.ts`
+    - the register of invoices
+        - offers no cancelling of an invoice of which something stands written off
 - `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
     - the invoices in the record of a former customer
         - list beside each what was written off and why, and offer a write-off only where something
           is owed
+        - offer no cancellation of an invoice of which something stands written off
         - offer no write-off while a tenant of the subscriber lives
         - offer no write-off where the platform does not serve it
 - `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
@@ -25291,6 +25301,7 @@ _Tested by:_
           then number
         - names each invoice’s subscriber as it names itself, the way into its record, and its
           amounts
+        - names what was written off of each invoice, read outside the tenants’ row-level policy
         - names an invoice issued in a test operation as one, and one issued live as live
         - says whose document is archived, and which cancellation invoice cancelled an invoice,
           however much later
@@ -25319,6 +25330,7 @@ _Tested by:_
           download, and one issued live as before
         - says so where no invoice was issued in the months
         - offers cancelling where an invoice stands and the platform serves it, and nowhere else
+        - offers no cancelling of an invoice of which something stands written off
     - an invoice cancelled from the register
         - reads the subscriber’s record each time the dialog opens, for the same subscriber too
         - reads its subscriber’s record for the dialog, is confirmed behind the second factor, and

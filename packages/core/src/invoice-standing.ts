@@ -5,7 +5,7 @@
 // Every day is the installation's (`SC-ADM-048`, `SC-UI-028`).
 
 import type { InvoiceSettlementRecord } from './invoice-export.types.js';
-import { stillPursuedOf, whatStandsWrittenOff } from './invoice-write-off.js';
+import { stillPursuedOf, whatStandsWrittenOff, writeOffsByInvoice } from './invoice-write-off.js';
 import type { InvoiceWriteOffRecord } from './invoice-write-off.types.js';
 import { toCents } from './money.js';
 import { isOverdueOn } from './open-items.js';
@@ -141,19 +141,6 @@ function correctionsByInvoice(
 }
 
 type Settlement = InvoiceStandingSource['settlements'][number];
-
-/** Each invoice's entries that wrote off or took back part of what it owes. */
-function writeOffsByInvoice(
-    writeOffs: readonly StandingWriteOff[],
-): Map<string, StandingWriteOff[]> {
-    const byInvoice = new Map<string, StandingWriteOff[]>();
-    for (const writeOff of writeOffs) {
-        const known = byInvoice.get(writeOff.invoiceId) ?? [];
-        known.push(writeOff);
-        byInvoice.set(writeOff.invoiceId, known);
-    }
-    return byInvoice;
-}
 
 /**
  * Each invoice's settlements, the first recorded first. Those recorded at one

@@ -3109,6 +3109,7 @@ _Tested by:_
           then number
         - names each invoice’s subscriber as it names itself, the way into its record, and its
           amounts
+        - names what was written off of each invoice, read outside the tenants’ row-level policy
         - names an invoice issued in a test operation as one, and one issued live as live
         - says whose document is archived, and which cancellation invoice cancelled an invoice,
           however much later
@@ -3137,6 +3138,7 @@ _Tested by:_
           download, and one issued live as before
         - says so where no invoice was issued in the months
         - offers cancelling where an invoice stands and the platform serves it, and nowhere else
+        - offers no cancelling of an invoice of which something stands written off
     - an invoice cancelled from the register
         - reads the subscriber’s record each time the dialog opens, for the same subscriber too
         - reads its subscriber’s record for the dialog, is confirmed behind the second factor, and

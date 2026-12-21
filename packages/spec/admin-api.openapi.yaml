@@ -6222,6 +6222,7 @@ components:
                     totalGross,
                     documentArchived,
                     cancelledBy,
+                    writeOffs,
                 ]
             properties:
                 id: { type: string }
@@ -6269,6 +6270,15 @@ components:
                     properties:
                         invoiceId: { type: string }
                         number: { type: string }
+                writeOffs:
+                    type: array
+                    description: >-
+                        Each entry that wrote off part of what it owes or took
+                        part of that back, the earliest first, as the
+                        subscriber's record lists them; empty where nothing was
+                        ever written off. One of which something stands written
+                        off is not cancelled.
+                    items: { $ref: '#/components/schemas/AdminInvoiceWriteOff' }
 
         AdminInvoiceRegisterPage:
             type: object

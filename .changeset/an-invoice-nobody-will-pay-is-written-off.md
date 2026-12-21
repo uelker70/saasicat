@@ -42,7 +42,9 @@ For integrators:
   `recordWriteOffEntry` and `listWriteOffs`, and its reads of the open items
   and those of `InvoiceCollectionRepository` of what is due or collectable leave
   out what stands written off. The persistence contract checks both.
-- Breaking for code of your own: `AdminSubscriberInvoice.writeOffs` and
+- Breaking for code of your own: `AdminSubscriberInvoice.writeOffs`,
+  `AdminInvoiceRegisterRow.writeOffs` — which the register's page now answers
+  too, so it offers no cancellation of an invoice written off — and
   `InvoiceStandingSource.writeOffs` are required, an invoice's `payment` has
   the new kind `written-off`, and `owed` in the subscriber's record is what is
   still pursued.

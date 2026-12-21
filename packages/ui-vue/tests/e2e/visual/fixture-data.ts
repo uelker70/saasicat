@@ -2269,6 +2269,7 @@ const INVOICE_REGISTER_ROW = {
     documentArchived: true,
     correction: null,
     cancelledBy: null,
+    writeOffs: [],
 };
 const CANCELLED_IN_THE_REGISTER = {
     invoiceId: 'inv-124',

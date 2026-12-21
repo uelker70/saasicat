@@ -8,19 +8,20 @@
 import { ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
     INVOICE_ERROR_CODES,
+    adminInvoiceWriteOffOf,
     dayInZone,
     installationZoneOf,
     stillPursuedOf,
     type AdminReconciliationCase,
     type AdminReconciliationCases,
     type AdminSubscriberPayments,
-    type InvoiceWriteOffRecord,
     type PlanCatalogSettings,
     type ReconciliationCaseState,
     type SubscriberPaymentRepository,
     type SubscriberReconciliationCaseRecord,
     type SubscriberRepository,
     type SubscriptionInvoiceRepository,
+    writeOffsByInvoice,
 } from '@saasicat/core';
 
 import { codedError } from '../../errors/coded-error.js';
@@ -131,7 +132,7 @@ export class SubscriberReconciliationService {
                 (each) => [each.invoiceId, each.owed],
             ),
         );
-        const entries = entriesByInvoice(writeOffs);
+        const entries = writeOffsByInvoice(writeOffs);
         const open = await this.payments.listCases(
             { state: 'open', subscriberId: subscriber.id },
             { limit: RECONCILIATION_PAGE_SIZE },
@@ -148,16 +149,7 @@ export class SubscriberReconciliationService {
                     owed.get(invoice.id) ?? invoice.totalGross,
                     entries.get(invoice.id) ?? [],
                 ),
-                writeOffs: (entries.get(invoice.id) ?? []).map(
-                    ({ id, kind, amount, day, reason, occasion }) => ({
-                        id,
-                        kind,
-                        amount,
-                        day,
-                        reason,
-                        occasion,
-                    }),
-                ),
+                writeOffs: (entries.get(invoice.id) ?? []).map(adminInvoiceWriteOffOf),
                 correction: invoice.correction
                     ? { kind: invoice.correction.kind, of: invoice.correction.of }
                     : null,
@@ -210,17 +202,6 @@ export class SubscriberReconciliationService {
         }
         return views;
     }
-}
-
-/** Each invoice's entries, in the order they were read: the earliest first. */
-function entriesByInvoice(
-    writeOffs: readonly InvoiceWriteOffRecord[],
-): Map<string, InvoiceWriteOffRecord[]> {
-    const byInvoice = new Map<string, InvoiceWriteOffRecord[]>();
-    for (const entry of writeOffs) {
-        byInvoice.set(entry.invoiceId, [...(byInvoice.get(entry.invoiceId) ?? []), entry]);
-    }
-    return byInvoice;
 }
 
 /** `read`, asked once per id however often it is called with it. */

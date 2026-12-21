@@ -8,6 +8,7 @@ import type {
     SubscriptionInvoiceCorrection,
     SubscriptionInvoiceRecord,
 } from './subscription-invoice.types.js';
+import type { AdminInvoiceWriteOff } from './invoice-write-off.types.js';
 import type { TaxTreatmentKind } from './tax.types.js';
 import type { CalendarDay } from './zoned-day.js';
 
@@ -103,6 +104,13 @@ export interface AdminInvoiceRegisterRow {
     /** Whether its document is archived; until then it is neither sent nor cancelled. */
     documentArchived: boolean;
     cancelledBy: { invoiceId: string; number: string } | null;
+    /**
+     * Each entry that wrote off part of what it owes or took part of that
+     * back, the earliest first, as the subscriber's record lists them; empty
+     * where nothing was ever written off. One of which something stands
+     * written off is not cancelled (`SC-PRIC-125`).
+     */
+    writeOffs: AdminInvoiceWriteOff[];
 }
 
 /** A page of the register as the operator reads it, and the invoice the next one continues after. */
