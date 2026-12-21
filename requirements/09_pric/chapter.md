@@ -2145,6 +2145,13 @@ _Tested by:_
           is owed
         - offer no write-off while a tenant of the subscriber lives
         - offer no write-off where the platform does not serve it
+- `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
+    - an invoice of a former notes app customer written off on PostgreSQL
+        - keeps the subscriber while the invoice is owed
+        - is written off with its reason on the installation’s day, and the invoice stays as it was
+          issued
+        - is refused a second time, as an invoice that owes nothing
+        - lets the next run reduce the subscriber, which keeps the entry and its reason
 
 <!-- END proof -->
 

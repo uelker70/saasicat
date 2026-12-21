@@ -485,6 +485,13 @@ _Tested by:_
           its payment method and the recipient of its notice
         - keeps its commercial record, and each document the address it was delivered to
         - says in its record what was forgotten, in numbers, and the next run finds nothing to do
+- `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
+    - an invoice of a former notes app customer written off on PostgreSQL
+        - keeps the subscriber while the invoice is owed
+        - is written off with its reason on the installation’s day, and the invoice stays as it was
+          issued
+        - is refused a second time, as an invoice that owes nothing
+        - lets the next run reduce the subscriber, which keeps the entry and its reason
 
 <!-- END proof -->
 

@@ -1,0 +1,55 @@
+---
+'@saasicat/core': minor
+'@saasicat/nest': minor
+'@saasicat/adapter-prisma': minor
+'@saasicat/adapter-drizzle': minor
+'@saasicat/persistence-testing': minor
+'@saasicat/spec': minor
+'@saasicat/ui-vue': minor
+'@saasicat/ui-vue-tenant': minor
+---
+
+An invoice nobody will pay is written off
+
+A tenant deleted with an invoice of 59.00 unpaid left its subscriber's invoice
+email, address and card kept for that invoice, and the invoice among the open
+items; the only way to close it was to cancel it, which says it was wrong. Now
+the operator writes off what such an invoice still owes from the subscriber's
+record, once the subscriber has no live tenant, with the second factor, a
+written reason and the amount the record showed (`SC-PRIC-125`, `SC-ADM-064`).
+The invoice stays as it was issued; the write-off is an entry of its own with
+the day, the amount and the reason. What stands written off is no longer
+collected, offered for payment, counted among the open items or held against
+the subscriber's data, and such an invoice is not cancelled. The record lists
+each entry beside its invoice, and the dialog names the amount, what holds
+afterwards and any credit the subscriber still holds open.
+
+For integrators:
+
+- Run `1.0-an-invoice-is-written-off.postgres.sql` before this release goes
+  onto any server, and adopt the changed fragments 20 and 24: the model
+  `SubscriptionInvoiceWriteOff`. Do not go back to an older version once
+  anything is written off: it would collect the invoice again.
+- New route `POST admin/invoices/:invoiceId/write-off`, announced as the
+  capability `invoices.write-off`; the audit log records
+  `SUBSCRIPTION_INVOICE_WRITTEN_OFF`.
+- New codes, with their sentences in German and English:
+  `SUBSCRIPTION_INVOICE_OWES_NOTHING`, the five
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_…` refusals,
+  `SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF` for a cancellation of an invoice written
+  off, and `SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`.
+- Breaking for a store of your own: `SubscriberPaymentRepository` gains
+  `recordWriteOffEntry` and `listWriteOffs`, and its reads of the open items
+  and those of `InvoiceCollectionRepository` of what is due or collectable leave
+  out what stands written off. The persistence contract checks both.
+- Breaking for code of your own: `AdminSubscriberInvoice.writeOffs` and
+  `InvoiceStandingSource.writeOffs` are required, an invoice's `payment` has
+  the new kind `written-off`, and `owed` in the subscriber's record is what is
+  still pursued.
+- Breaking for a catalogue you write whole: `InvoicePaymentMessages` in
+  `@saasicat/ui-vue` gains `paymentWrittenOff`, and `TenantPlanSectionI18n` in
+  `@saasicat/ui-vue-tenant` gains `invoicePaymentWrittenOff`.
+- `SC-PRIV-032` supersedes `SC-PRIV-028`, `SC-ADM-066` supersedes `SC-ADM-044`,
+  and `SC-PRIC-126` supersedes `SC-PRIC-118`.
+
+The steps: "An invoice nobody will pay is written off" in the upgrade guide.

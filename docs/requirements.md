@@ -15046,6 +15046,13 @@ _Tested by:_
           is owed
         - offer no write-off while a tenant of the subscriber lives
         - offer no write-off where the platform does not serve it
+- `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
+    - an invoice of a former notes app customer written off on PostgreSQL
+        - keeps the subscriber while the invoice is owed
+        - is written off with its reason on the installation’s day, and the invoice stays as it was
+          issued
+        - is refused a second time, as an invoice that owes nothing
+        - lets the next run reduce the subscriber, which keeps the entry and its reason
 
 <!-- END proof -->
 
@@ -32757,6 +32764,13 @@ _Tested by:_
           its payment method and the recipient of its notice
         - keeps its commercial record, and each document the address it was delivered to
         - says in its record what was forgotten, in numbers, and the next run finds nothing to do
+- `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
+    - an invoice of a former notes app customer written off on PostgreSQL
+        - keeps the subscriber while the invoice is owed
+        - is written off with its reason on the installation’s day, and the invoice stays as it was
+          issued
+        - is refused a second time, as an invoice that owes nothing
+        - lets the next run reduce the subscriber, which keeps the entry and its reason
 
 <!-- END proof -->
 
@@ -37643,6 +37657,13 @@ _Tested by:_
         - takes the tenant's own rows and leaves the subscriber's commercial record whole, and what
           the platform keeps of the tenant
         - erasing the tenant again is done, and changes nothing
+- `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
+    - an invoice of a former notes app customer written off on PostgreSQL
+        - keeps the subscriber while the invoice is owed
+        - is written off with its reason on the installation’s day, and the invoice stays as it was
+          issued
+        - is refused a second time, as an invoice that owes nothing
+        - lets the next run reduce the subscriber, which keeps the entry and its reason
 - `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
     - the operator of the notes app at its command line, on PostgreSQL
         - deletes a tenant before its day: shown first, then with the code, and never without it

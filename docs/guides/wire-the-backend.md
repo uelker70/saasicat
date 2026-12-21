@@ -2060,7 +2060,9 @@ what each needs of tenant billing, and the manifest announces it only there:
   contracts and the contract register** (`contracts.read`), where its `confirmations` are wired too;
 - **a subscriber's account** (`charges.read`), where the charge journal is kept;
 - **its credits and their payout, the open items and the cases to reconcile** (`credits.read`,
-  `payments.read`, `reconciliation.read`), where invoices are collected and their payments recorded;
+  `payments.read`, `reconciliation.read`), where invoices are collected and their payments recorded,
+  and **the write-off of what an invoice still owes** (`invoices.write-off`) where invoices are
+  issued there too;
 - **the subscribers page and each subscriber's record** (`subscribers.read`), where subscribers are
   kept.
 
@@ -2466,6 +2468,72 @@ invoice, and collects that invoice like any other. An invoice that takes a rest 
 like any other too, line by line: say there that the amount is not owed, and it stays waived. The
 credit itself stays the operator's to pay out and is never set off against that invoice
 (`SC-PRIC-083`).
+
+### Writing off an invoice
+
+A cancellation says an invoice was wrong; an invoice its subscriber will not pay is right and cannot
+be collected. Once the subscriber has no live tenant, the operator writes off what such an invoice
+still owes (`SC-PRIC-125`, `SC-ADM-064`). The invoice stays as it was issued — the claim stands in
+law, the operator only stops pursuing it —, and the write-off is an entry of its own in
+`subscription_invoice_write_offs`, with the installation's day, the amount and the reason. An entry
+is never changed or removed.
+
+An invoice R-2026-00412 over 59.00, of which 20.00 was paid by direct debit:
+
+| what happens                                     | owed after settlements | written off | still pursued |
+| ------------------------------------------------ | ---------------------- | ----------- | ------------- |
+| the operator writes it off                       | 39.00                  | 39.00       | 0.00          |
+| the bank takes the 20.00 back                    | 59.00                  | 39.00       | 20.00         |
+| the operator writes off what the reversal opened | 59.00                  | 59.00       | 0.00          |
+
+What is still pursued is what every list reads that asks what an invoice owes: it is not collected,
+not offered for payment, not among the open items (`SC-ADM-066`), not overdue, and keeps no claim
+on the subscriber's data (`SC-PRIV-032`), so the next quarter-hourly run may reduce the subscriber
+([What the subscriber keeps afterwards](#what-the-subscriber-keeps-afterwards)). A reversal of a
+payment made before the write-off opens again what it took back, and that is owed, collected and,
+where it is not paid either, written off by an entry of its own.
+
+- **The record**, `GET admin/subscribers/:id/payments`, answers each invoice's `owed` as what is
+  still pursued — the amount a write-off is confirmed against — and its `writeOffs`, each entry
+  with `kind`, `amount`, `day`, `reason` and `occasion`, the earliest first. Its `payment` reads
+  `{ kind: 'written-off', on, amount }` where nothing else of it is still owed.
+- **The write-off**, `POST admin/invoices/:invoiceId/write-off`, asks for the second factor
+  (`x-mfa-code`) and takes `reason` — one line of at most `INVOICE_WRITE_OFF_REASON_MAX_LENGTH`
+  characters, judged as a cancellation's is — and `shownOwed`, what the record
+  showed the invoice owes. It judges both itself, behind a pipe as without one; `WriteOffInvoiceDto`
+  declares both fields, so a `ValidationPipe` with `whitelist` keeps them. It takes the turn of the
+  subscriber's account and of the invoice's chain, as a cancellation does, and withdraws a
+  collection of the chain that was only planned. The answer names the invoice, the entry and how
+  many planned collections were withdrawn; the audit log records `SUBSCRIPTION_INVOICE_WRITTEN_OFF`
+  with the number, the amount, the day, the reason and that count. The manifest announces the route
+  as `invoices.write-off`, where invoices are issued and their payments recorded.
+- **What refuses it**, each with a sentence in the [error codes](../reference/error-codes.md):
+  `422 SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID`; and with `409`, in this order,
+  `SUBSCRIPTION_INVOICE_OWES_NOTHING` for an invoice paid, cancelled, a cancellation invoice, one
+  that states a credit or one written off for all it owes,
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY` while the deletion of one of the subscriber's
+  tenants has begun or is held, `SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE` while a tenant of the
+  subscriber lives, `SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY` while a collection of the
+  invoice, or of one it replaced, is on its way at the gateway, and
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED` with `params.owed` where a payment, a reversal or a
+  cancellation moved what it owes since it was shown. Nothing is written then.
+- **A cancellation** of an invoice of which something stands written off is refused with
+  `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`, naming the amount and the day: whether its tax was
+  corrected is the bookkeeping's, and a cancellation would correct it a second time. Cancel a wrong
+  invoice before writing it off.
+- **In the subscriber's record** of the shipped administration, each invoice lists its entries
+  beside its payment, and one that still owes something offers the write-off while no tenant of
+  the subscriber lives. The dialog names the amount, what holds afterwards and any credit the
+  subscriber still holds open — a write-off does not offset it, and paying it out stays the
+  operator's —, and asks for the reason and then the second factor. Where the amount moved, it
+  shows what the invoice owes now and is confirmed against that. Nothing to wire beyond the route.
+  There is no command for it: a write-off follows a deletion, one invoice at a time, from the
+  record.
+
+An application that wires `TenantBillingModule` itself mounts the route with
+`InvoiceWriteOffModule.forRoot({ guards, imports })` from `@saasicat/nest/billing`, as it mounts the
+cancellation's; `InvoiceWriteOffService` needs the transaction runner the contracts are written on
+and refuses to start without it.
 
 ### Collecting an invoice
 
@@ -3816,8 +3884,9 @@ halted over the commercial record is resumed on the command line alone,
 
 The deletion of a tenant leaves its subscriber's commercial record whole, and with it the
 subscriber's invoice email, its address and its payment methods — for as long as something is still
-left between the subscriber and you, and no longer (`SC-PRIV-028`). A claim is left while a charge
-is not yet on an invoice, while an invoice is open or still to be refunded, while a credit is still
+left between the subscriber and you, and no longer (`SC-PRIV-032`). A claim is left while a charge
+is not yet on an invoice, while an invoice still owes something that is not
+[written off](#writing-off-an-invoice) or is still to be refunded, while a credit is still
 to be paid out or a refund of it is not yet settled at the gateway, and while a payment can still be
 reversed: each payment holds until the end of its own period, counted from the day it was recorded
 by `payments.reversalDays` as the setting stood that day, so an older direct debit holds after a

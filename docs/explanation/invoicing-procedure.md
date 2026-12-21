@@ -132,6 +132,22 @@ before confirming, and the audit log names it.
 **What your installation decides.** Who may cancel: the operators your administration lets in, whom
 the manifest offers `invoices.cancel`, and who holds a second factor.
 
+**Written off, not corrected.** An invoice its subscriber will not pay is right, and cancelling it
+would say otherwise. Once the subscriber has no live tenant, the operator writes off what such an
+invoice still owes, from the subscriber's record, with the second factor, a written reason and the
+amount the record showed (`SC-PRIC-125`, `SC-ADM-064`). The invoice stays as it was issued — the
+claim stands in law, only its pursuit ends — and the write-off is an entry of its own with the day in
+the installation's zone, the amount and the reason; an entry is never changed or removed. What
+stands written off is no longer collected, offered for payment or counted among the open items, and
+keeps no claim on the subscriber's data (`SC-PRIV-032`). While any of it stands written off, the
+invoice is not cancelled: whether and when its tax is corrected is your bookkeeping's to decide, and
+a cancellation would correct it a second time. The audit log records
+`SUBSCRIPTION_INVOICE_WRITTEN_OFF` with the operator, the amount and the reason, and the subscriber's
+record lists each entry beside the invoice.
+
+Who may write off: the operators whom the manifest offers `invoices.write-off`, and who hold a
+second factor.
+
 ## 4. Archived
 
 **What SaaSiCat does.** Once issued, an invoice is rendered from what it records and nothing else,

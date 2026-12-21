@@ -7700,6 +7700,81 @@ do, unless your application concludes checkout offers for tenants that come back
 - **Requirement identifiers** you wrote down: `SC-PRIC-120`, `SC-PRIC-121`, `SC-PRIC-123` and
   `SC-PRIC-124` are new, and `SC-PRIC-122` supersedes `SC-PRIC-111`.
 
+### An invoice nobody will pay is written off
+
+A tenant was deleted with an invoice of 59.00 unpaid. Its subscriber kept its invoice email, its
+address and its card for as long as the invoice stood open, the invoice stood among the open items,
+and the only way to close it was to cancel it, which says the invoice was wrong. Now the operator
+writes off what such an invoice still owes, once the subscriber has no live tenant: an entry of its
+own with the day, the amount and the reason, the invoice left as it was issued (`SC-PRIC-125`,
+`SC-ADM-064`). What stands written off is no longer collected, offered for payment, counted among
+the open items or held against the subscriber's data, and an invoice of which something stands
+written off is not cancelled. How it works:
+[Writing off an invoice](wire-the-backend.md#writing-off-an-invoice).
+
+| before                                                       | after                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prisma-fragments/24-subscriber-payments.prisma`             | `+ SubscriptionInvoiceWriteOff`, with its relations on `SubscriptionInvoice` (`20-subscription-invoice.prisma`) and `SubscriptionInvoiceSettlement`                                                                                                                                                                  |
+| `SubscriberPaymentRepository`                                | `+ recordWriteOffEntry(entry, tx)`, `+ listWriteOffs(invoiceIds, tx?)`, both required; `listOpenInvoices` and `openItemTotals` read what is still pursued; `owedBy` and `owedByInvoices` still read what money can settle                                                                                            |
+| `InvoiceCollectionRepository`                                | `listDue`, `listCollectableAgain` and the amount `startAttempt` and `plan` read are what is still pursued                                                                                                                                                                                                            |
+| `POST admin/invoices/:invoiceId/write-off`                   | new, with the second factor; announced as `invoices.write-off`                                                                                                                                                                                                                                                       |
+| `GET admin/subscribers/:id/payments`                         | `owed` is what is still pursued; `+ writeOffs` on every invoice                                                                                                                                                                                                                                                      |
+| `AdminSubscriberInvoice` (`@saasicat/core`)                  | `+ writeOffs: AdminInvoiceWriteOff[]`, required                                                                                                                                                                                                                                                                      |
+| `InvoicePaymentStanding` (`@saasicat/core`)                  | `+ { kind: 'written-off'; on; amount }`, which the tenant's invoices carry too                                                                                                                                                                                                                                       |
+| `InvoiceStandingSource` (`@saasicat/core`)                   | `+ writeOffs`, required                                                                                                                                                                                                                                                                                              |
+| a cancellation of an invoice something stands written off of | `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF` with the amount and the day                                                                                                                                                                                                                                                |
+| a cancellation whose invoice moved twice under it            | `409 SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`                                                                                                                                                                                                                                                             |
+| `PlatformErrorCode`                                          | `+ SUBSCRIPTION_INVOICE_OWES_NOTHING`, `SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID`, `…_TENANT_LIVE`, `…_DELETION_UNDER_WAY`, `…_COLLECTION_UNDER_WAY`, `…_AMOUNT_MOVED`, `SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`, `SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`, with their sentences in German and English |
+| the audit log                                                | `+ SUBSCRIPTION_INVOICE_WRITTEN_OFF`                                                                                                                                                                                                                                                                                 |
+| `InvoicePaymentMessages` (`@saasicat/ui-vue`)                | `+ paymentWrittenOff`, required                                                                                                                                                                                                                                                                                      |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)          | `+ invoicePaymentWrittenOff`, required                                                                                                                                                                                                                                                                               |
+
+1. **Adopt the changed `prisma-fragments/20-subscription-invoice.prisma` and
+   `24-subscriber-payments.prisma`** — the model `SubscriptionInvoiceWriteOff` and its relations —
+   and run the migration once, after `1.0-a-payment-is-recorded` and before `db push` where you use
+   one:
+
+    ```bash
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-an-invoice-is-written-off.postgres.sql
+    ```
+
+    It adds the table, empty, with its keys and checks, in one transaction, is safe to run twice, and
+    skips with a notice where invoices are not collected. Run it **before** this release goes onto
+    any server: the release reads the table whenever it asks what an invoice still owes.
+    `saasicat schema check` names `SubscriptionInvoiceWriteOff` as not adopted until it is there.
+
+2. **Where you implement `SubscriberPaymentRepository` or `InvoiceCollectionRepository`
+   yourself**, add `recordWriteOffEntry` and `listWriteOffs` as their doc comments in
+   `@saasicat/core` say, and let the reads above ask what is still pursued: the invoice's total less
+   its settlements less what stands written off, a `TAKEN_BACK` entry counting against a
+   `WRITE_OFF`. An invoice is due, listed and summed only where that is above nothing. `owedBy`
+   stays what money can still settle. A class that extends a shipped adapter has all of it.
+3. **Where code of yours switches over `payment.kind`** of an invoice's standing, the operator's or
+   the tenant's, add `written-off`: nothing of the invoice is pursued, and `amount` stood written
+   off on `on`. A `switch` the compiler checks for exhaustiveness names it.
+4. **Where code of yours builds an `AdminSubscriberInvoice` or an `InvoiceStandingSource`**, give
+   it `writeOffs`, `[]` where there are none.
+5. **Where you write one of the catalogues above whole**, add the new key; the compiler names it.
+6. **Where code of yours cancels invoices** outside the shipped administration, handle
+   `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF` — cancel a wrong invoice before writing it off — and
+   `409 SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`, which asks to try again.
+
+- **An older version does not read the table**: it collects an invoice written off, lists it as open
+  and keeps its subscriber's data for it. Write nothing off until every instance runs this version,
+  and do not go back to an older one once anything is written off.
+- **What this release does not yet do**: a subscriber that comes back by a join, and money the
+  gateway brings after a write-off, take nothing back; the export for the tax advisor does not list
+  the entries yet. Money brought afterwards still settles the invoice, which then owes less than
+  stands written off of it, and nothing reads that as owed or as a credit.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 2: each entry written,
+  read back and refused as the table refuses it, and the reads above leaving out what stands written
+  off. The races of a write-off against what else holds its account or chain run against
+  PostgreSQL in the shipped adapters' own suites, not in the contract.
+- **Requirement identifiers** you wrote down: `SC-PRIC-125`, `SC-ADM-064` and `SC-ADM-065` are new,
+  and `SC-PRIC-126` supersedes `SC-PRIC-118`, `SC-ADM-066` supersedes `SC-ADM-044`, and
+  `SC-PRIV-032` supersedes `SC-PRIV-028`.
+- **No codemod step**: the migration, your stores and your own pages are yours to change.
+
 ### A cancellation lands in the period it finds
 
 A tenant cancelled on 10 June, the last day of its period, in the second your job renewed the period
