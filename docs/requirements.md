@@ -14945,6 +14945,13 @@ _Source:_ #339 (decided 2026-12-15) · #276
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes what stands written off, against PostgreSQL
+        - a late payment of what stands written off first: the join waits for the chain, and takes
+          nothing back
+        - the join first: the late payment waits, and settles what the join took back
+        - a second write-off between its turns: the join waits at the account, and takes both
+          entries back
 - `packages/adapter-drizzle/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -14957,6 +14964,13 @@ _Tested by:_
         - the write-off between its turns: a cancellation waits, and neither is aborted
         - the write-off first: a reduction waits to begin, and begins after it
         - a deletion begun after the deletions were read lets no write-off through
+- `packages/adapter-prisma/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes what stands written off, against PostgreSQL
+        - a late payment of what stands written off first: the join waits for the chain, and takes
+          nothing back
+        - the join first: the late payment waits, and settles what the join took back
+        - a second write-off between its turns: the join waits at the account, and takes both
+          entries back
 - `packages/adapter-prisma/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -26096,9 +26110,45 @@ _Source:_ #335 (decided 2026-10-25 and 2026-10-28) · #276
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes the rows it moves, against PostgreSQL
+        - a payment of the returning customer first: the join waits for the chain
+        - the join first: the payment waits, and is recorded at the earlier subscriber
+        - a refund first: the join waits for the credits
+        - the join first: the refund waits, is refused, and lands at the earlier subscriber
+          delivered again
+        - a reversal first: the join waits for the chain
+        - the join first: the reversal waits, is refused, and lands at the earlier subscriber
+          delivered again
+        - a reversal given back first: the join waits for the chain
+        - the join first: the giving back waits, is refused, and lands at the earlier subscriber
+          delivered again
+        - a change of contract between its writes: the join waits for the contract
+        - the join first: the change of contract waits, is refused, and is written at the earlier
+          subscriber made again
+        - a cancellation between its turns: the join waits at the account, and neither is aborted
+        - the join first: the cancellation waits, and makes its turn again at the earlier subscriber
 - `packages/adapter-drizzle/tests/integration/persistence-contract.integration.test.js`
     - a join says what would let a subscriber joined be given a row
         - names a table whose trigger does not fire, and none where every one does
+- `packages/adapter-prisma/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes the rows it moves, against PostgreSQL
+        - a payment of the returning customer first: the join waits for the chain
+        - the join first: the payment waits, and is recorded at the earlier subscriber
+        - a refund first: the join waits for the credits
+        - the join first: the refund waits, is refused, and lands at the earlier subscriber
+          delivered again
+        - a reversal first: the join waits for the chain
+        - the join first: the reversal waits, is refused, and lands at the earlier subscriber
+          delivered again
+        - a reversal given back first: the join waits for the chain
+        - the join first: the giving back waits, is refused, and lands at the earlier subscriber
+          delivered again
+        - a change of contract between its writes: the join waits for the contract
+        - the join first: the change of contract waits, is refused, and is written at the earlier
+          subscriber made again
+        - a cancellation between its turns: the join waits at the account, and neither is aborted
+        - the join first: the cancellation waits, and makes its turn again at the earlier subscriber
 - `packages/adapter-prisma/tests/integration/persistence-contract.integration.test.js`
     - a join says what would let a subscriber joined be given a row
         - names a table whose trigger does not fire, and none where every one does

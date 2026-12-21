@@ -33,19 +33,19 @@ import { ADDRESS, INVOICING_SETTINGS, ISSUER, invoicingAdapter } from './invoice
 import { MAIN_ACCOUNT, ScriptedGateway, paymentsCatalog } from './payments.js';
 import { assertWaits, followed, stoppedBefore, untilStopped } from './two-at-one-lock.js';
 
-const SETTINGS = { ...INVOICING_SETTINGS, payments: paymentsCatalog().payments };
-const LEFT = on('04-10');
-const AT = on('04-22');
+export const SETTINGS = { ...INVOICING_SETTINGS, payments: paymentsCatalog().payments };
+export const LEFT = on('04-10');
+export const AT = on('04-22');
 const REASON = 'Insolvency proceedings closed without assets';
 const OPERATOR = 'anna';
-const CONTACT = { ...ADDRESS, invoiceEmail: 'billing@example.com' };
+export const CONTACT = { ...ADDRESS, invoiceEmail: 'billing@example.com' };
 
 /**
  * April charged at 49 to the subscriber of `tenantId`, invoiced and its
  * document archived, over `ports`. `former` unlinks the tenant afterwards,
  * so the invoice is a former customer's and may be written off.
  */
-async function anInvoicedMonth(ports, { former = true } = {}) {
+export async function anInvoicedMonth(ports, { former = true } = {}) {
     const { transactions, ledger, contracts, invoices } = ports;
     const taxes = new TaxTreatments(SETTINGS, invoicingAdapter());
     const subscribers = new SubscriberService(ports.subscribers, SETTINGS, taxes);
@@ -84,8 +84,12 @@ async function anInvoicedMonth(ports, { former = true } = {}) {
         subscribers,
         subscriber,
         invoice,
-        /** The write-off of the invoice, over the ports `over` names instead of the adapter's. */
-        writeOffOver: (over = {}) =>
+        account,
+        /**
+         * The write-off of the invoice, over the ports `over` names instead of
+         * the adapter's, confirmed against `shownOwed`.
+         */
+        writeOffOver: (over = {}, shownOwed = invoice.totalGross) =>
             new InvoiceWriteOffService(
                 over.invoices ?? invoices,
                 over.ledger ?? ledger,
@@ -96,11 +100,11 @@ async function anInvoicedMonth(ports, { former = true } = {}) {
                 transactions,
                 ports.deletions,
                 null,
-            ).writeOff(invoice.id, { reason: REASON, shownOwed: invoice.totalGross }, OPERATOR, AT),
-        /** Its cancellation in full, over a ledger of the test's. */
-        cancellationOver: (journal) =>
+            ).writeOff(invoice.id, { reason: REASON, shownOwed }, OPERATOR, AT),
+        /** Its cancellation in full, over a ledger of the test's and the invoices `over` names. */
+        cancellationOver: (journal, over = {}) =>
             new InvoiceCancellationService(
-                invoices,
+                over.invoices ?? invoices,
                 journal,
                 subscribers,
                 issuing,
@@ -145,7 +149,7 @@ async function archived(invoices, invoice) {
 }
 
 /** `[status, code, params]` of what `outcome` was refused with; fails where it was not. */
-function refusalOf({ error }) {
+export function refusalOf({ error }) {
     assert.ok(error, 'it was not refused');
     const body = error.getResponse?.();
     if (!body) throw error;
@@ -157,7 +161,11 @@ function refusalOf({ error }) {
  * of its success records over `collections`: what the gateway's callback runs,
  * in a transaction of its own.
  */
-async function aLateSuccess(ports, month) {
+export async function aLateSuccess(
+    ports,
+    month,
+    { paymentRef = 'pi_1', amount = month.invoice.totalGross } = {},
+) {
     const attempt = await ports.collections.startAttempt({
         invoiceId: month.invoice.id,
         gatewayAccount: MAIN_ACCOUNT,
@@ -170,12 +178,12 @@ async function aLateSuccess(ports, month) {
         at: LEFT,
     });
     assert.ok(attempt, 'the attempt was not started');
-    const failed = { status: 'failed', paymentRef: 'pi_1', reason: 'other', gatewayCode: null };
+    const failed = { status: 'failed', paymentRef, reason: 'other', gatewayCode: null };
     assert.equal(await ports.collections.recordOutcome(attempt.id, failed, LEFT), true);
     const succeeded = {
         status: 'succeeded',
-        paymentRef: 'pi_1',
-        amountCents: toCents(month.invoice.totalGross),
+        paymentRef,
+        amountCents: toCents(amount),
         currency: 'EUR',
     };
     const gateways = new PaymentGatewayRegistry(SETTINGS, {
@@ -193,7 +201,7 @@ async function aLateSuccess(ports, month) {
 }
 
 /** What the invoice owes and how often it was paid, the money of each payment counted once. */
-async function moneyOf(ports, month) {
+export async function moneyOf(ports, month) {
     const payments = await ports.payments.listBySubscriber(month.subscriber.id);
     return {
         owed: await ports.payments.owedBy(month.invoice.id),
@@ -202,7 +210,7 @@ async function moneyOf(ports, month) {
 }
 
 /** The ports' ledger and invoices, the write-off stopped where it asks for its second turn. */
-function stoppedAtTheSecondTurn(ports) {
+export function stoppedAtTheSecondTurn(ports) {
     const reached = Promise.withResolvers();
     const released = Promise.withResolvers();
     let turns = 0;
@@ -253,7 +261,7 @@ function accountsHeld(ledger) {
 }
 
 /** The join of the subscriber of `fromId` into the one of `intoId`, over `joins`. */
-const joinOver = (ports, joins, fromId, intoId) =>
+export const joinOver = (ports, joins, fromId, intoId) =>
     new SubscriberJoinService(joins, ports.transactions, ports.subscribers).join(
         fromId,
         intoId,
@@ -262,7 +270,7 @@ const joinOver = (ports, joins, fromId, intoId) =>
     );
 
 /** The returning customer's new subscriber, with the live tenant the join gives the former one. */
-const aReturningSubscriber = (month) =>
+export const aReturningSubscriber = (month) =>
     month.subscribers.createForTenant('t2', { legalName: 'Fahrschule Weber', ...CONTACT });
 
 /**
