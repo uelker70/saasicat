@@ -24689,6 +24689,17 @@ _Tested by:_
         - a record joined into another says where everything went, leads there, and takes no
           correction
         - the earlier record names the subscribers joined into it, leading to each
+    - a join names what was written off, and the operator may keep an invoice written off
+        - names no invoice written off where there is none
+        - one invoice is owed again by default, named with its amount and day, and the join keeps
+          nothing
+        - keeping one written off asks for its reason at the field, and sends it
+        - one an earlier join kept comes kept, with the reason and the day of then, and what it owes
+          beside it
+        - what this subscriber brings kept written off is only named
+        - each invoice is a group of its own, named for a screen reader
+        - a preview that changed before the join is shown anew, keeping what was chosen, and the
+          join goes with its digest
 - `packages/ui-vue/tests/use-subscriber-join.test.js`
     - useSubscriberJoin
         - is offered only where the manifest announces joins
@@ -26357,6 +26368,37 @@ _Tested by:_
         - is not cancelled
         - reaches the tenant as one with nothing to pay, and no answer to it names the amount, the
           day or why
+- `packages/ui-vue/tests/a-join-keeps-what-the-operator-keeps-written-off.test.js`
+    - what the dialog chooses for each invoice written off
+        - none where nothing is written off
+        - one never kept is owed again by default, and the join keeps nothing
+        - one an earlier join kept is kept by default, with the reason given then
+        - a preview shown anew keeps what was chosen for an invoice it still names, drops the rest,
+          and offers a new one by default
+    - an invoice kept written off needs a reason of one line
+        - ${JSON.stringify(reason.slice(0, 20))}… is ${problem}, and nothing is sent
+        - one of the longest length is sent, trimmed
+        - one owed again asks for none, whatever its field held
+        - the field says why, in both languages
+    - an invoice written off, in words
+        - names its number, the amount in its currency and the day
+        - names what it owes beside it and the day and reason an earlier join kept it
+    - a join refused because its preview changed
+        - carries the preview as it stands now
+        - hands the dialog the preview as it stands now, and says so in words
+        - passes any other refusal on as it came, and shows nothing anew
+- `packages/ui-vue/tests/component/an-operator-joins-a-returning-customer.test.ts`
+    - a join names what was written off, and the operator may keep an invoice written off
+        - names no invoice written off where there is none
+        - one invoice is owed again by default, named with its amount and day, and the join keeps
+          nothing
+        - keeping one written off asks for its reason at the field, and sends it
+        - one an earlier join kept comes kept, with the reason and the day of then, and what it owes
+          beside it
+        - what this subscriber brings kept written off is only named
+        - each invoice is a group of its own, named for a screen reader
+        - a preview that changed before the join is shown anew, keeping what was chosen, and the
+          join goes with its digest
 - `examples/notesapp/tests/the-notes-app-cli-marks-its-installation.test.mjs`
     - the notes app's command line
         - joins subscribers keeping an invoice written off, as often as the option is given

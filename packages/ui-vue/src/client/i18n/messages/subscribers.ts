@@ -580,6 +580,29 @@ export const subscribersMessages = defineMessages(
             },
             sameEntity:
                 'Beide sind dieselbe Rechtsperson. Mir ist bewusst, dass die Zusammenführung nicht rückgängig gemacht werden kann.',
+            writtenOff: {
+                heading: 'Ausgebuchte Rechnungen',
+                intro: 'Mit der Zusammenführung lebt jede dieser Rechnungen wieder auf: Sie wird wieder geschuldet und mit dem Zahlungsmittel in Gebrauch eingezogen, und bis zur Zahlung kann der Mandant nur lesen. Eine Rechnung, die nicht mehr verfolgt werden soll, lassen Sie mit Grund ausgebucht.',
+                invoice: 'Rechnung {number}: {amount} ausgebucht am {day}',
+                stillOwed: 'Daneben offen und in jedem Fall geschuldet: {amount}',
+                keptBefore: 'Bei der Zusammenführung am {day} ausgebucht gelassen: {reason}',
+                choice: 'Was mit Rechnung {number} geschieht',
+                takeBack: 'Lebt wieder auf',
+                keep: 'Ausgebucht lassen',
+                reason: 'Grund für das Ausgebucht-Lassen',
+                reasonHint:
+                    'Eine Zeile. Der Datensatz der Zusammenführung und das Audit-Protokoll behalten ihn; schreiben Sie keine Personendaten über das Nötige hinaus.',
+                reasonProblem: {
+                    missing: 'Geben Sie einen Grund an, damit die Rechnung ausgebucht bleibt.',
+                    'too-long': 'Der Grund hat höchstens {max} Zeichen.',
+                    'not-one-line': 'Der Grund steht in einer Zeile, ohne Tabulator.',
+                },
+                moving: 'Bleibt ausgebucht und geht mit über',
+                movingIntro:
+                    'Diese Rechnungen dieses Vertragspartners wurden bei einer früheren Zusammenführung ausgebucht gelassen; sie gehen unverändert mit über.',
+            },
+            previewChanged:
+                'Seit der Vorschau hat sich etwas geändert, etwa wurde eine Rechnung ausgebucht. Die Vorschau zeigt jetzt, was die Zusammenführung bewirkt – bitte erneut prüfen.',
             submit: 'Zusammenführen',
             mfa: 'Vertragspartner zusammenführen. TOTP-Code eingeben.',
             joined: 'Zusammengeführt in {customerNumber}.',
@@ -1174,6 +1197,29 @@ export const subscribersMessages = defineMessages(
             },
             sameEntity:
                 'Both are one legal entity. I understand that joining them cannot be undone.',
+            writtenOff: {
+                heading: 'Invoices written off',
+                intro: 'With the join, each of these invoices is owed again: it is collected with the payment method in use, and the tenant can only read until it is paid. Keep an invoice that is no longer to be pursued written off, with a reason.',
+                invoice: 'Invoice {number}: {amount} written off on {day}',
+                stillOwed: 'Owed beside it, in any case: {amount}',
+                keptBefore: 'Kept written off at the join on {day}: {reason}',
+                choice: 'What happens to invoice {number}',
+                takeBack: 'Is owed again',
+                keep: 'Keep written off',
+                reason: 'Reason to keep it written off',
+                reasonHint:
+                    "One line. The join's record and the audit log keep it; write no personal data beyond what is needed.",
+                reasonProblem: {
+                    missing: 'Give a reason to keep the invoice written off.',
+                    'too-long': 'The reason has at most {max} characters.',
+                    'not-one-line': 'The reason is one line, without a tab.',
+                },
+                moving: 'Staying written off, and moving with the rest',
+                movingIntro:
+                    'These invoices of this subscriber were kept written off at an earlier join; they move as they are.',
+            },
+            previewChanged:
+                'Something changed since the preview, such as an invoice written off. The preview now shows what the join does — please check it again.',
             submit: 'Join',
             mfa: 'Join the subscribers. Enter the TOTP code.',
             joined: 'Joined into {customerNumber}.',

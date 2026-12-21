@@ -30,6 +30,7 @@ import type {
     AdminWrittenOffInvoice,
     InvoiceCancellationRequest,
     InvoiceWriteOffRequest,
+    SubscriberJoinKeep,
 } from '@saasicat/core';
 
 import { mfaHeader } from '../mfa-header.js';
@@ -42,6 +43,11 @@ export interface SubscriberJoinInput {
     reason: string;
     /** The digest of the preview the operator was shown; the join is refused where it changed. */
     previewDigest: string;
+    /**
+     * The invoices of the earlier subscriber that stay written off, each with
+     * a reason; every other one with something written off is taken back.
+     */
+    keepWrittenOff: SubscriberJoinKeep[];
 }
 
 /**

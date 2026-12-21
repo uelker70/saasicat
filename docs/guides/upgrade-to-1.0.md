@@ -7724,6 +7724,9 @@ written off is not cancelled. How it works:
 | `POST admin/subscribers/:id/join`                                                                           | `+ keepWrittenOff: { invoiceId, reason }[]`, judged by the join; `422 SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE`, `…_KEEP_INVOICE_TWICE`, `…_KEEP_REASON_INVALID`                                                                                                                                                         |
 | `AdminSubscriberJoinPreview` (`@saasicat/core`), `POST admin/subscribers/:id/join/preview`                  | `+ writtenOff`, `+ writtenOffMoving`: `AdminSubscriberJoinWrittenOff[]`, required                                                                                                                                                                                                                                    |
 | `<app> subscribers join` (`@saasicat/cli`)                                                                  | `+ --keep-written-off <number>="<reason>"`, repeated for several; the preview names each invoice written off and whether the join takes it back or keeps it                                                                                                                                                          |
+| `SubscriberJoinInput` (`@saasicat/ui-vue`), `subscribersResource.join`                                      | `+ keepWrittenOff: SubscriberJoinKeep[]`, required: `[]` keeps nothing written off                                                                                                                                                                                                                                   |
+| `SubscriberJoin.join` (`useSubscriberJoin`, `@saasicat/ui-vue`)                                             | `+ shown?: (preview) => void`, handed the preview `SUBSCRIBER_JOIN_PREVIEW_CHANGED` carries; it rejects saying so                                                                                                                                                                                                    |
+| `SaMessages` (`@saasicat/ui-vue`)                                                                           | `+ subscribers.join.writtenOff`, `+ subscribers.join.previewChanged`, required                                                                                                                                                                                                                                       |
 | `SubscriberJoinOutcome` (`@saasicat/nest`)                                                                  | `+ joinedOn`, the installation's day of the join                                                                                                                                                                                                                                                                     |
 | `InvoiceCollectionRepository`                                                                               | `listDue`, `listCollectableAgain` and the amount `startAttempt` and `plan` read are what is still pursued                                                                                                                                                                                                            |
 | `POST admin/invoices/:invoiceId/write-off`                                                                  | new, with the second factor; announced as `invoices.write-off`                                                                                                                                                                                                                                                       |
@@ -7776,15 +7779,17 @@ written off is not cancelled. How it works:
    paid, not that anything was waived — the answer holds nothing a page could say more with.
 4. **Where code of yours builds an `AdminSubscriberInvoice`, an `AdminInvoiceRegisterRow` or an
    `InvoiceStandingSource`**, give it `writeOffs`, `[]` where there are none.
-5. **Where you write one of the catalogues above whole**, add the new key; the compiler names it.
+5. **Where you write one of the catalogues above whole**, add the new keys; the compiler names
+   them.
 6. **Where code of yours joins subscribers** outside the shipped routes and command, pass the
    operator's `keepWrittenOff` on to `SubscriberJoinService.join` and write the entries
    `subscriberJoinAuditsOf(outcome)` answers once the join resolved; where it builds or reads an
    `AdminSubscriberJoinPreview`, add `writtenOff` and `writtenOffMoving`, `[]` where there are none.
    A dialog of yours offers to keep each invoice of `writtenOff` written off, preselected where
-   `keptBefore` names an earlier join's reason. A script that runs `<app> subscribers join --apply`
-   takes every invoice written off back unless it adds `--keep-written-off <number>="<reason>"` for
-   each one to keep.
+   `keptBefore` names an earlier join's reason; the shipped dialog does, and code of yours that
+   calls `subscribersResource.join` gives `keepWrittenOff`, `[]` to keep nothing. A script that
+   runs `<app> subscribers join --apply` takes every invoice written off back unless it adds
+   `--keep-written-off <number>="<reason>"` for each one to keep.
 7. **Where code of yours cancels invoices** outside the shipped administration, handle
    `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF` — cancel a wrong invoice before writing it off — and
    `409 SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`, which asks to try again.

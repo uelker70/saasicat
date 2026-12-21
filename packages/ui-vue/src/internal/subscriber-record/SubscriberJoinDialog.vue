@@ -84,6 +84,8 @@
                 </p>
             </section>
 
+            <SubscriberJoinWrittenOff v-model:choices="choices" :preview="preview" />
+
             <AdminField :label="msg.subscriber.reason" :hint="msg.subscriber.reasonHint" required>
                 <q-input
                     v-model="reason"
@@ -114,6 +116,11 @@ import AdminFormDialog from '../../ui/overlay/AdminFormDialog.vue';
 import AdminField from '../../ui/page/AdminField.vue';
 import type { SubscriberJoin } from '../../vue/use-subscriber-join.js';
 import { useSaMessages } from '../../vue/use-super-admin-i18n.js';
+import {
+    joinKeepWrittenOffOf,
+    joinWrittenOffChoicesOf,
+    type JoinWrittenOffChoice,
+} from '../../client/subscriber-join-written-off.js';
 import { REASON_MAX_LENGTH } from './subscriber-corrections.js';
 import {
     addressLineOf,
@@ -123,13 +130,17 @@ import {
     joinPaymentMethodNoteOf,
     type JoinChange,
 } from './subscriber-join.js';
+import SubscriberJoinWrittenOff from './SubscriberJoinWrittenOff.vue';
 
 // Joining the subscriber on screen — the one with the live tenant — into the
 // earlier subscriber of the same legal entity (`SC-ADM-027`). The operator
 // finds the earlier one among those without a live tenant, sees both side by
 // side with what moves and what changes, gives a reason and declares both one
 // legal entity; nothing can be sent before all of that, and the join is held to
-// the preview shown.
+// the preview shown. Each invoice written off is owed again unless the
+// operator keeps it written off with a reason (`SC-ADM-065`); where the
+// preview changed before the join, the dialog shows it anew and keeps what
+// was chosen for the invoices it still names.
 
 const props = defineProps<{
     modelValue: boolean;
@@ -149,6 +160,7 @@ const preview = ref<AdminSubscriberJoinPreview | null>(null);
 const previewError = ref<unknown>(null);
 const reason = ref('');
 const sameEntity = ref(false);
+const choices = ref<JoinWrittenOffChoice[]>([]);
 
 watch(
     () => props.modelValue,
@@ -163,6 +175,7 @@ watch(
         previewError.value = null;
         reason.value = '';
         sameEntity.value = false;
+        choices.value = [];
     },
     { immediate: true },
 );
@@ -188,8 +201,10 @@ async function choose(intoSubscriberId: string): Promise<void> {
     preview.value = null;
     previewError.value = null;
     sameEntity.value = false;
+    choices.value = [];
     try {
         preview.value = await props.join.preview(intoSubscriberId);
+        choices.value = joinWrittenOffChoicesOf(preview.value);
     } catch (error) {
         previewError.value = error;
     }
@@ -268,12 +283,21 @@ const paymentMethodNote = computed(() =>
 );
 
 const input = computed(() =>
-    joinInputOf(preview.value, { reason: reason.value, sameEntity: sameEntity.value }),
+    joinInputOf(preview.value, {
+        reason: reason.value,
+        sameEntity: sameEntity.value,
+        keepWrittenOff: joinKeepWrittenOffOf(choices.value),
+    }),
 );
+
+function showAnew(changed: AdminSubscriberJoinPreview): void {
+    preview.value = changed;
+    choices.value = joinWrittenOffChoicesOf(changed, choices.value);
+}
 
 function onSubmit(): Promise<unknown> {
     // Disabled until there is one; the guard keeps the type honest.
-    return input.value ? props.join.join(input.value) : Promise.resolve(null);
+    return input.value ? props.join.join(input.value, showAnew) : Promise.resolve(null);
 }
 </script>
 

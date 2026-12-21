@@ -108,17 +108,24 @@ export function joinChangesOf(preview: AdminSubscriberJoinPreview): JoinChange[]
 
 /**
  * The join the form describes, or `null` while it describes none: no preview
- * yet, no reason, or the operator has not declared both one legal entity.
+ * yet, no reason, an invoice kept written off without a reason of one line
+ * (`keepWrittenOff` is `null`, `joinKeepWrittenOffOf`), or the operator has not
+ * declared both one legal entity.
  */
 export function joinInputOf(
     preview: AdminSubscriberJoinPreview | null,
-    form: { reason: string; sameEntity: boolean },
+    form: {
+        reason: string;
+        sameEntity: boolean;
+        keepWrittenOff: SubscriberJoinInput['keepWrittenOff'] | null;
+    },
 ): SubscriberJoinInput | null {
     const reason = form.reason.trim();
-    if (!preview || reason === '' || !form.sameEntity) return null;
+    if (!preview || reason === '' || !form.sameEntity || !form.keepWrittenOff) return null;
     return {
         intoSubscriberId: preview.into.subscriber.id,
         reason,
         previewDigest: preview.digest,
+        keepWrittenOff: form.keepWrittenOff,
     };
 }

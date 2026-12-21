@@ -92,21 +92,27 @@ For integrators:
   passes where `subscriberJoins` is on.
 - `POST admin/subscribers/:id/join` takes `keepWrittenOff`, a list of
   `{ invoiceId, reason }` the join judges itself, also without a
-  `ValidationPipe`. Breaking for code of your own:
-  `AdminSubscriberJoinPreview` — the preview, also the one
-  `SUBSCRIBER_JOIN_PREVIEW_CHANGED` carries — has `writtenOff` and
-  `writtenOffMoving`, both required (`AdminSubscriberJoinWrittenOff`), and
-  `SubscriberJoinOutcome` has `joinedOn`. The audit log's `SUBSCRIBER_JOINED`
-  names `keptWrittenOff`, each with the invoice's number and the reason, and a
-  join records `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` with the occasion
-  `JOINED`, the day and the join for each invoice it takes back;
-  `subscriberJoinAuditsOf` from `@saasicat/nest` builds those entries for a
-  join made outside the shipped routes and command. `<app> subscribers join`
-  takes `--keep-written-off <number>="<reason>"`, repeated for several: a
-  script that joins with `--apply` takes every invoice written off back unless
-  it names the ones to keep. `SaaSiCatModule` exports `SubscriberJoinService`
-  where `subscriberJoins` is on, so a command line that imports it can register
-  `subscribers join`; it could not before.
+  `ValidationPipe`. Breaking for code of your own: `AdminSubscriberJoinPreview`
+  — the preview, also the one `SUBSCRIBER_JOIN_PREVIEW_CHANGED` carries — has
+  `writtenOff` and `writtenOffMoving`, both required
+  (`AdminSubscriberJoinWrittenOff`), and `SubscriberJoinOutcome` has `joinedOn`.
+  The audit log's `SUBSCRIBER_JOINED` names `keptWrittenOff`, each with the
+  invoice's number and the reason, and a join records
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` with the occasion `JOINED`, the
+  day and the join for each invoice it takes back; `subscriberJoinAuditsOf` from
+  `@saasicat/nest` builds those entries for a join made outside the shipped
+  routes and command. `<app> subscribers join` takes
+  `--keep-written-off <number>="<reason>"`, repeated for several: a script that
+  joins with `--apply` takes every invoice written off back unless it names the
+  ones to keep. The join's dialog in `@saasicat/ui-vue` offers each invoice owed
+  again or kept written off with a reason, one kept at an earlier join kept
+  again with the reason given then, and shows a preview that changed before the
+  join anew; breaking for code of your own: `SubscriberJoinInput` has
+  `keepWrittenOff`, required, `SubscriberJoin.join` takes the optional `shown`,
+  and a catalogue you write whole gains `subscribers.join.writtenOff` and
+  `subscribers.join.previewChanged`. `SaaSiCatModule` exports
+  `SubscriberJoinService` where `subscriberJoins` is on, so a command line that
+  imports it can register `subscribers join`; it could not before.
 - Breaking for code of your own: `AdminSubscriberInvoice.writeOffs`,
   `AdminInvoiceRegisterRow.writeOffs` — which the register's page now answers
   too, so it offers no cancellation of an invoice written off — and
