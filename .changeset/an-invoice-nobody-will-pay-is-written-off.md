@@ -42,6 +42,19 @@ and by direct debit after its announcement, even where that payment method was
 entered before what last opened the invoice was decided, and the tenant is
 read-only until it is paid; one kept written off asks nothing of the tenant.
 
+The export for the tax advisor holds one file more, `write-offs.csv`, after
+`settlements.csv`, and `export.json` the same rows as `writeOffs`: every entry
+written off of an invoice of the months or taken back, recorded by the moment
+the export is as of, after the months ended too, with its amount in the
+invoice's currency, its day, the moment it was recorded, the operator's reason
+for a write-off, and for a taking back its occasion, `PAID` with the settlement
+whose money took it back or `JOINED` with the join. Who wrote an entry is not in
+it; the audit log keeps that. The manifest counts the entries in
+`counts.writeOffs`, the audit log's `SUBSCRIPTION_INVOICES_EXPORTED` records the
+count beside the others, and `<app> invoices export` prints it. An export as of
+a moment before an entry does not hold it and repeats, byte for byte, the
+archive taken then.
+
 For integrators:
 
 - Run `1.0-an-invoice-is-written-off.postgres.sql` before this release goes
@@ -124,6 +137,13 @@ For integrators:
 - Breaking for a catalogue you write whole: `InvoicePaymentMessages` in
   `@saasicat/ui-vue` gains `paymentWrittenOff`, and `TenantPlanSectionI18n` in
   `@saasicat/ui-vue-tenant` gains `invoicePaymentNothingToPay`.
+- Breaking for code of your own that reads the export: `InvoiceExport` and
+  `invoice-export.schema.json` have `writeOffs` (`InvoiceExportWriteOffRow`),
+  `InvoiceExportManifest.counts` has `writeOffs`, and `InvoiceExportSource`,
+  which `invoiceExportOf` reads, has `writeOffs`, all required. The
+  `formatVersion` stays `1`: no column changed what it means, but a schema of an
+  earlier release refuses the new key, so validate an export against the schema
+  of the release that wrote it, and find a file by its name in the manifest.
 - `SC-PRIV-032` supersedes `SC-PRIV-028`, `SC-ADM-066` supersedes `SC-ADM-044`,
   `SC-ADM-067` supersedes `SC-ADM-051`, and `SC-PRIC-126` supersedes
   `SC-PRIC-118`.

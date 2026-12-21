@@ -2313,9 +2313,10 @@ contract holds, and the page `listWriteOffs` of the payment repository where pay
 
 The same months are handed to a tax advisor as one ZIP, as of a moment (`SC-ADM-043`,
 `SC-ADM-047`): the invoices issued by then, their lines with tax treatment and rate, and the
-settlements recorded against each by then, after the months ended too, each with the moment it was
-recorded. A later moment shows what was recorded since beside it — a payment confirmed or an invoice
-cancelled after the months ended —, and the same moment shows the same rows every time.
+settlements and the entries of what was written off or taken back (`SC-PRIC-125`) recorded against
+each by then, after the months ended too, each with the moment it was recorded. A later moment shows
+what was recorded since beside it — a payment confirmed, an invoice written off or cancelled after
+the months ended —, and the same moment shows the same rows every time.
 
 - **From the invoices page**, the "Export" button asks for the moment, a day and time on the
   installation's clock, and the language of the tables, and downloads the archive.
@@ -2332,25 +2333,36 @@ refused as the register refuses them. A time the clock shows twice, the night it
 first showing — the moment asked for and the latest one alike, so the moment the manifest names, asked
 for again, is the same instant; a time the clock skips is the moment it jumps to.
 
-The archive holds `invoices.csv`, `lines.csv` and `settlements.csv`, `export.json` with the same
-rows, and last `manifest.json`, which names the months, the moment, the time zone, the language and
-the size and SHA-256 of every file before it. `export.json` and the manifest follow
-`invoice-export.schema.json` in `@saasicat/spec`; each invoice names the operation it was issued
-in, `test` or `live`, in the column after its kind, so that a tax advisor can tell a test invoice,
-which is no invoice for VAT purposes, from a real one. The CSV is UTF-8 with a byte order mark and
-CRLF line endings; `de` separates by `;` with a decimal comma, `en` by `,` with a decimal point, and
-a text cell a spreadsheet would read as a formula is prefixed with `'`. The files are stored, not
-compressed, and dated the moment the export is as of, so the same months as of the same moment in
-the same language are the same bytes: two hand-overs are compared by the archive's SHA-256. The
-audit log records each export under the operator with the months, the moment and that SHA-256
-(`SUBSCRIPTION_INVOICES_EXPORTED`) before the archive is handed over, and where the log cannot
-record it the route answers with that failure instead of the archive. It is a read, so it asks for
-no second factor.
+The archive holds `invoices.csv`, `lines.csv`, `settlements.csv` and `write-offs.csv`, `export.json`
+with the same rows, and last `manifest.json`, which names the months, the moment, the time zone, the
+language, how many rows each table holds and the size and SHA-256 of every file before it.
+`export.json` and the manifest follow `invoice-export.schema.json` in `@saasicat/spec`; each invoice
+names the operation it was issued in, `test` or `live`, in the column after its kind, so that a tax
+advisor can tell a test invoice, which is no invoice for VAT purposes, from a real one. The CSV is
+UTF-8 with a byte order mark and CRLF line endings; `de` separates by `;` with a decimal comma, `en`
+by `,` with a decimal point, and a text cell a spreadsheet would read as a formula is prefixed with
+`'`. The files are stored, not compressed, and dated the moment the export is as of, so the same
+months as of the same moment in the same language are the same bytes: two hand-overs are compared by
+the archive's SHA-256. The audit log records each export under the operator with the months, the
+moment and that SHA-256 (`SUBSCRIPTION_INVOICES_EXPORTED`) before the archive is handed over, and
+where the log cannot record it the route answers with that failure instead of the archive. It is a
+read, so it asks for no second factor.
+
+`write-offs.csv` holds its header and a row per entry, and only its header where nothing was written
+off: `entryId`; the invoice, by `invoiceId` and `invoiceNumber`; `kind`, where `WRITE_OFF` stops
+pursuing `amount` of the invoice and `TAKEN_BACK` pursues it again; `amount` in the invoice's
+`currency`; the installation's `day` it was written on and `recordedAt`; the operator's `reason` for
+a write-off; and for a taking back its `occasion`, `PAID` with the `settlementId` of the money that
+went beyond what the invoice still owed, as `settlements.csv` names it, or `JOINED` with the
+`joinId` of the join that gave the subscriber a live tenant again. Who wrote an entry is the audit
+log's, not the export's. The invoice itself stays as it was issued: whether and when its tax is
+corrected is the bookkeeping's to decide, and the occasion tells it whether money came in (`PAID`)
+or the customer only returned (`JOINED`).
 
 It is served and announced as the register is, and reads past the tenants' row-level policy. It
 reads the invoice repository's `listIssued`, `listCancellations` and `findDocuments` and the payment
-repository's `listSettlements`, which the shipped adapters implement and the persistence contract
-holds.
+repository's `listSettlements` and `listWriteOffs`, a read each per page of invoices, which the
+shipped adapters implement and the persistence contract holds.
 
 ### The open items
 

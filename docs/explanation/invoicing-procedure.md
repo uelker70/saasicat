@@ -142,8 +142,9 @@ stands written off is no longer collected, offered for payment or counted among 
 keeps no claim on the subscriber's data (`SC-PRIV-032`). While any of it stands written off, the
 invoice is not cancelled: whether and when its tax is corrected is your bookkeeping's to decide, and
 a cancellation would correct it a second time. The audit log records
-`SUBSCRIPTION_INVOICE_WRITTEN_OFF` with the operator, the amount and the reason, and the subscriber's
-record lists each entry beside the invoice.
+`SUBSCRIPTION_INVOICE_WRITTEN_OFF` with the operator, the amount and the reason, the subscriber's
+record lists each entry beside the invoice, and the export for the tax advisor lists each entry, and
+each that takes one back, beside the invoice's settlements (section 5).
 
 Who may write off: the operators whom the manifest offers `invoices.write-off`, and who hold a
 second factor.
@@ -190,10 +191,13 @@ checksum, never a new rendering; a file that no longer matches is not handed out
 installation (`SC-ADM-048`).
 
 For an auditor's or a tax advisor's access to the data (_Datenzugriff_), the register is exported as
-of a stated moment: one ZIP with the invoices, their lines and what settled each, in CSV and JSON,
-with a manifest naming the period, the moment and the checksum of every file, whose bytes repeat for
-the same period and moment (`SC-ADM-043`, `SC-ADM-047`) — from the administration or with `<app>
-invoices export`. Each export is recorded as `SUBSCRIPTION_INVOICES_EXPORTED`, and every
+of a stated moment: one ZIP with the invoices, their lines, what settled each and what was written
+off of each or taken back (`SC-PRIC-125`), in CSV and JSON, with a manifest naming the period, the
+moment and the checksum of every file, whose bytes repeat for the same period and moment
+(`SC-ADM-043`, `SC-ADM-047`) — from the administration or with `<app> invoices export`. An entry
+taken back names its occasion: money the gateway brought (`PAID`, with the settlement) or the
+customer's return by a join (`JOINED`), which brings no money; when the tax is corrected for either
+is your bookkeeping's to decide. Each export is recorded as `SUBSCRIPTION_INVOICES_EXPORTED`, and every
 administrative action records who did it, from where and when (`SC-AUD-001`).
 
 The subscriber receives each invoice by mail with its file (`SC-PRIC-094`).
