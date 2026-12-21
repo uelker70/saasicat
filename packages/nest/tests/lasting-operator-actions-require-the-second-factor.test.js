@@ -38,6 +38,8 @@ const LASTING = [
     'POST admin/feature-withdrawals/:id/lift',
     // An issued invoice cancelled and replaced under new numbers (`SC-ADM-019`).
     'POST admin/invoices/:invoiceId/cancellation',
+    // What an invoice still owes no longer pursued, for good (`SC-ADM-064`).
+    'POST admin/invoices/:invoiceId/write-off',
     // Every tenant locked out at once, and let back in (`SC-ADM-029`).
     'POST admin/maintenance/lock',
     'POST admin/maintenance/unlock',

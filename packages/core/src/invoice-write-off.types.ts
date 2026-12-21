@@ -112,3 +112,12 @@ export type AdminInvoiceWriteOff = Pick<
     InvoiceWriteOffRecord,
     'id' | 'kind' | 'amount' | 'day' | 'reason' | 'occasion'
 >;
+
+/** What the operator's write-off answers: the invoice it was written for and the entry. */
+export interface AdminWrittenOffInvoice {
+    invoiceId: string;
+    number: string;
+    entry: AdminInvoiceWriteOff;
+    /** The collections of the invoice's chain that were planned and are not made. */
+    withdrawnCollections: number;
+}

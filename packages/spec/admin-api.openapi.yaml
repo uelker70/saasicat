@@ -1154,6 +1154,64 @@ paths:
                 '422':
                     description: As the preview. Nothing is written, and no number is drawn.
 
+    /invoices/{invoiceId}/write-off:
+        parameters:
+            - name: invoiceId
+              in: path
+              required: true
+              description: The invoice's id
+              schema: { type: string }
+        post:
+            tags: [subscriptions]
+            summary: Write off what an invoice of a former customer still owes
+            description: >-
+                Served where the platform shows tenants and records what the
+                collections bring; the manifest announces it as
+                `invoices.write-off`. Writes, in one transaction and in the turn
+                of the subscriber's account and then of the invoice's chain, an
+                entry for what the invoice still owes, with the day in the
+                installation's zone and the reason, and withdraws a collection
+                of its chain only planned. The invoice itself stays as it was
+                issued. Confirmed against `shownOwed`, the amount the record
+                showed (`owed` of `GET subscribers/{id}/payments`). The audit
+                log records the operator, the amount and the reason
+                (`SUBSCRIPTION_INVOICE_WRITTEN_OFF`).
+            x-mfa-required: true
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/AdminInvoiceWriteOffRequest' }
+            responses:
+                '200':
+                    description: What the write-off wrote
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/AdminWrittenOffInvoice' }
+                '404':
+                    description: No invoice under this id (`SUBSCRIPTION_INVOICE_NOT_FOUND`)
+                '409':
+                    description: >-
+                        The invoice owes nothing that is still pursued
+                        (`SUBSCRIPTION_INVOICE_OWES_NOTHING`); the deletion of a
+                        tenant of its subscriber has begun and is not complete
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY`); its
+                        subscriber has a live tenant
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE`); a
+                        collection of it or of an invoice it replaced is on its
+                        way (`SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY`);
+                        or it owes another amount than `shownOwed`, which the
+                        refusal names as `owed`
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED`). Asked in
+                        that order; nothing is written.
+                '422':
+                    description: >-
+                        No reason, or one that is not one line within its bound
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID`, naming
+                        `max`). Judged by the platform whether or not the
+                        application installs a `ValidationPipe`; nothing is
+                        written.
+
     /tenants/{slug}/subscriber:
         parameters:
             - $ref: '#/components/parameters/TenantSlug'
@@ -5544,6 +5602,35 @@ components:
                     description: >-
                         Whether its document is archived, and can be downloaded
                         at `GET admin/invoices/:id/document`.
+
+        AdminInvoiceWriteOffRequest:
+            type: object
+            required: [reason, shownOwed]
+            properties:
+                reason:
+                    type: string
+                    description: >-
+                        Why the invoice is no longer pursued: one line, trimmed,
+                        at most `INVOICE_WRITE_OFF_REASON_MAX_LENGTH` characters.
+                        The entry and the audit log keep it.
+                shownOwed:
+                    type: number
+                    description: >-
+                        What the invoice owed as the record showed it, in its
+                        currency; anything but that amount to the cent is
+                        refused with what it owes now.
+
+        AdminWrittenOffInvoice:
+            type: object
+            required: [invoiceId, number, entry, withdrawnCollections]
+            properties:
+                invoiceId: { type: string }
+                number: { type: string }
+                entry: { $ref: '#/components/schemas/AdminInvoiceWriteOff' }
+                withdrawnCollections:
+                    type: integer
+                    minimum: 0
+                    description: The collections of the invoice's chain only planned, withdrawn with it.
 
         AdminInvoiceWriteOff:
             type: object

@@ -2,10 +2,12 @@ import type { DynamicModule } from '@nestjs/common';
 
 import { InvoiceCancellationModule } from '../../billing/invoices/invoice-cancellation.module.js';
 import { InvoiceDocumentModule } from '../../billing/invoices/invoice-document.module.js';
+import { InvoiceWriteOffModule } from '../../billing/invoices/invoice-write-off.module.js';
 import type { SaaSiCatModuleOptions } from '../module-options.js';
 
 import { adminResourceGuards } from './admin-resources.js';
 import { optionsOf, type CompositionContext } from './context.js';
+import { servesSubscriberCredits } from './subscriber-credits.js';
 
 /**
  * Whether the operator is offered an invoice's document and its cancellation:
@@ -32,8 +34,19 @@ export function servesContractConfirmations(options: SaaSiCatModuleOptions): boo
 }
 
 /**
- * The operator's download of an invoice's archived document, and the
- * cancellation of an issued invoice with its preview.
+ * Whether the operator is offered the write-off of what an invoice still owes
+ * beside its cancellation: where, besides, what the collections bring is
+ * recorded, since only that records what an invoice still owes. The route and
+ * the capability that announces it both ask this.
+ */
+export function servesInvoiceWriteOffs(options: SaaSiCatModuleOptions): boolean {
+    return servesInvoiceDocuments(options) && servesSubscriberCredits(options);
+}
+
+/**
+ * The operator's download of an invoice's archived document, the
+ * cancellation of an issued invoice with its preview, and the write-off of
+ * what an invoice still owes where payments are recorded.
  *
  * Runs after `composeAdminResources` and `composeTenantBilling`, and imports
  * the modules they built rather than building its own: the invoices, the
@@ -60,5 +73,13 @@ export function composeInvoiceDocuments(ctx: CompositionContext): DynamicModule[
             guards,
             imports: [adminResourcesModule, tenantBillingModule, ...applicationImports],
         }),
+        ...(servesInvoiceWriteOffs(ctx.options)
+            ? [
+                  InvoiceWriteOffModule.forRoot({
+                      guards,
+                      imports: [adminResourcesModule, tenantBillingModule, ...applicationImports],
+                  }),
+              ]
+            : []),
     ];
 }

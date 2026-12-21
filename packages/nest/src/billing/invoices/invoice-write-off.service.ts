@@ -66,11 +66,52 @@ import {
 } from './invoice-collection.tokens.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
 
+/** The audit action a write-off is recorded under (`SC-ADM-064`). */
+export const INVOICE_WRITTEN_OFF_AUDIT_ACTION = 'SUBSCRIPTION_INVOICE_WRITTEN_OFF';
+
+/**
+ * The audit entry of a write-off: the invoice by its number and the tenant it
+ * was for, what was written off on which day, the operator's reason, and how
+ * many of its collections that were only planned were withdrawn with it.
+ */
+export function invoiceWriteOffAudit(written: WrittenOffInvoice): {
+    entity: 'SubscriptionInvoice';
+    entityId: string;
+    action: typeof INVOICE_WRITTEN_OFF_AUDIT_ACTION;
+    changes: {
+        tenantId: string;
+        number: string;
+        entryId: string;
+        amount: number;
+        currency: string;
+        day: string;
+        reason: string;
+        withdrawnCollections: number;
+    };
+} {
+    const { invoice, entry } = written;
+    return {
+        entity: 'SubscriptionInvoice',
+        entityId: invoice.id,
+        action: INVOICE_WRITTEN_OFF_AUDIT_ACTION,
+        changes: {
+            tenantId: invoice.tenantId,
+            number: invoice.number,
+            entryId: entry.id,
+            amount: entry.amount,
+            currency: invoice.currency,
+            day: entry.day,
+            reason: entry.reason,
+            withdrawnCollections: written.withdrawnCollections,
+        },
+    };
+}
+
 /** What a write-off wrote. */
 export interface WrittenOffInvoice {
     /** The invoice as it was issued, which the write-off leaves as it is. */
     invoice: SubscriptionInvoiceRecord;
-    entry: InvoiceWriteOffRecord;
+    entry: Extract<InvoiceWriteOffRecord, { kind: 'WRITE_OFF' }>;
     /** The collections of the invoice's chain that were planned and are not made. */
     withdrawnCollections: number;
 }
@@ -259,7 +300,9 @@ export class InvoiceWriteOffService implements OnModuleInit {
                 tx,
             );
             // Only a taking back names what may have taken back already.
-            if (!entry) throw new Error(`The write-off of ${invoice.number} was not written.`);
+            if (entry?.kind !== 'WRITE_OFF') {
+                throw new Error(`The write-off of ${invoice.number} was not written.`);
+            }
             return { written: { invoice, entry, withdrawnCollections } };
         });
     }

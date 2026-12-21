@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 829 entries: 🟢 700 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
+Of 829 entries: 🟢 701 stand today, 🟡 18 decided but not yet delivered, ⚪ 0 drafts,
 🔵 102 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -152,7 +152,6 @@ Of 829 entries: 🟢 700 stand today, 🟡 19 decided but not yet delivered, ⚪
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
 [SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
 [SC-ADM-065](#sc-adm-065--a-join-names-what-was-written-off-and-the-operator-may-keep-an-invoice-written-off),
-[SC-ADM-064](#sc-adm-064--writing-off-an-invoice-takes-the-second-factor-a-written-reason-and-the-amount-shown),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
@@ -22553,6 +22552,11 @@ _Tested by:_
 - `packages/nest/tests/an-operator-sees-a-tenants-subscriber.test.js`
     - where the view is served
         - without ${without}, neither the routes nor the capabilities exist
+- `packages/nest/tests/an-operator-writes-off-an-invoice-over-the-route.test.js`
+    - where the write-off is served
+        - beside the cancellation where payments are recorded, announced with its audit action
+        - nowhere payments are not recorded, nor announced there
+        - nowhere the administration shows no tenants
 - `packages/nest/tests/maintenance-is-wired-where-it-is-turned-on.test.js`
     - the screen the administration offers
         - one that does not, does not — so the screen is not offered
@@ -26170,7 +26174,7 @@ _Tested by:_
 
 ### SC-ADM-064 — Writing off an invoice takes the second factor, a written reason and the amount shown
 
-🟡 _(Decided, not yet delivered.)_ 🔒 The operator writes off what an invoice still owes from the
+🟢 🔒 The operator writes off what an invoice still owes from the
 subscriber's record, with the second factor and a reason judged as a cancellation's is
 (`SC-ADM-059`), whether or not the application installs a `ValidationPipe`. The record shows what
 the invoice still owes, and the write-off is confirmed against that amount: where a payment, a
@@ -26210,6 +26214,23 @@ _Tested by:_
         - not against the whole amount shown once a reversal opened only part of it
     - a write-off refused for more than one thing names the first in its order
         - what
+- `packages/nest/tests/an-operator-writes-off-an-invoice-over-the-route.test.js`
+    - what an operator gives a write-off
+        - with ${why} is left to the write-off, which settles it
+    - a write-off behind the application's pipe, or none, is judged by the platform alone
+        - ${behind}, takes a reason at its bound, trimmed, and the amount shown to the cent
+        - ${behind}, refuses a reason ${why} with the platform's own answer, writing nothing
+        - ${behind}, refuses the amount shown ${why} with what the invoice owes now
+        - ${behind}, refuses an invoice it does not hold, another installation's, as none, writing
+          nothing
+        - behind the pipe, refuses a field it does not declare, writing nothing
+        - without a pipe, leaves a field it does not declare unread: what is written off is what is
+          owed
+    - the write-off route
+        - writes it off and records it under the operator, with the amount, the day, the reason and
+          the collection withdrawn
+        - records nothing where the write-off is refused
+        - writes off and records inside the bypass of the tenants' row-level policy
 - `packages/nest/tests/an-operator-writes-off-what-an-invoice-owes.test.js`
     - the operator writes off what an invoice still owes
         - as an entry of its own with the day, the amount and the reason, the invoice as it was
@@ -32116,6 +32137,9 @@ _Tested by:_
     - the operator's figures, behind a tenant policy
         - the plan list counts the tenants on each plan
         - the dashboard reads subscriptions, promo codes and the audit trail
+- `packages/nest/tests/an-operator-writes-off-an-invoice-over-the-route.test.js`
+    - the write-off route
+        - writes off and records inside the bypass of the tenants' row-level policy
 - `packages/nest/tests/maintenance-is-wired-where-it-is-turned-on.test.js`
     - the platform’s own scheduled jobs
         - the promotional code sweep runs under the RLS bypass, every step of it

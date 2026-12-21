@@ -397,6 +397,11 @@ _Tested by:_
 - `packages/nest/tests/an-operator-sees-a-tenants-subscriber.test.js`
     - where the view is served
         - without ${without}, neither the routes nor the capabilities exist
+- `packages/nest/tests/an-operator-writes-off-an-invoice-over-the-route.test.js`
+    - where the write-off is served
+        - beside the cancellation where payments are recorded, announced with its audit action
+        - nowhere payments are not recorded, nor announced there
+        - nowhere the administration shows no tenants
 - `packages/nest/tests/maintenance-is-wired-where-it-is-turned-on.test.js`
     - the screen the administration offers
         - one that does not, does not — so the screen is not offered
@@ -4014,7 +4019,7 @@ _Tested by:_
 
 ### SC-ADM-064 — Writing off an invoice takes the second factor, a written reason and the amount shown
 
-🟡 _(Decided, not yet delivered.)_ 🔒 The operator writes off what an invoice still owes from the
+🟢 🔒 The operator writes off what an invoice still owes from the
 subscriber's record, with the second factor and a reason judged as a cancellation's is
 (`SC-ADM-059`), whether or not the application installs a `ValidationPipe`. The record shows what
 the invoice still owes, and the write-off is confirmed against that amount: where a payment, a
@@ -4054,6 +4059,23 @@ _Tested by:_
         - not against the whole amount shown once a reversal opened only part of it
     - a write-off refused for more than one thing names the first in its order
         - what
+- `packages/nest/tests/an-operator-writes-off-an-invoice-over-the-route.test.js`
+    - what an operator gives a write-off
+        - with ${why} is left to the write-off, which settles it
+    - a write-off behind the application's pipe, or none, is judged by the platform alone
+        - ${behind}, takes a reason at its bound, trimmed, and the amount shown to the cent
+        - ${behind}, refuses a reason ${why} with the platform's own answer, writing nothing
+        - ${behind}, refuses the amount shown ${why} with what the invoice owes now
+        - ${behind}, refuses an invoice it does not hold, another installation's, as none, writing
+          nothing
+        - behind the pipe, refuses a field it does not declare, writing nothing
+        - without a pipe, leaves a field it does not declare unread: what is written off is what is
+          owed
+    - the write-off route
+        - writes it off and records it under the operator, with the amount, the day, the reason and
+          the collection withdrawn
+        - records nothing where the write-off is refused
+        - writes off and records inside the bypass of the tenants' row-level policy
 - `packages/nest/tests/an-operator-writes-off-what-an-invoice-owes.test.js`
     - the operator writes off what an invoice still owes
         - as an entry of its own with the day, the amount and the reason, the invoice as it was

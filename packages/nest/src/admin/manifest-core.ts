@@ -362,6 +362,11 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
                 severity: 'high',
             },
             {
+                key: 'SUBSCRIPTION_INVOICE_WRITTEN_OFF',
+                label: 'What an invoice still owed written off, for the reason given; the invoice stands as issued',
+                severity: 'high',
+            },
+            {
                 key: 'SUBSCRIPTION_INVOICES_EXPORTED',
                 label: 'Invoices of a span of months exported as of a moment, with the SHA-256 of the archive handed over',
                 severity: 'medium',
