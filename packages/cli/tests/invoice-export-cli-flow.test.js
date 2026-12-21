@@ -38,7 +38,7 @@ const ARCHIVE = {
             encoding: 'UTF-8, with a byte order mark',
             lineEnding: 'CRLF',
         },
-        counts: { invoices: 120, lines: 130, settlements: 118 },
+        counts: { invoices: 120, lines: 130, settlements: 118, writeOffs: 3 },
         files: [],
     },
 };
@@ -124,6 +124,7 @@ describe('an export the command writes', () => {
                     invoices: 120,
                     lines: 130,
                     settlements: 118,
+                    writeOffs: 3,
                 },
             },
         ]);
@@ -223,7 +224,7 @@ describe('the command', () => {
             [
                 `Wrote ${join(out, FILE_NAME)}: the invoices of 2026-01 to 2026-12 as of ` +
                     '2027-01-15T10:00:00 (Europe/Berlin).',
-                'Invoices 120, lines 130, settlements 118; 11 bytes.',
+                'Invoices 120, lines 130, settlements 118, write-offs 3; 11 bytes.',
                 `SHA-256 ${'a'.repeat(64)}`,
                 '',
             ].join('\n'),

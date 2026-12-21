@@ -1,13 +1,15 @@
 // The export of the invoice register for a tax advisor (`SC-ADM-043`): the
 // invoices of a span of months as of a stated moment, their lines with their tax
-// treatment and rate, and the settlements against each, every one with the
-// moment it was recorded. One model, from which the CSV tables and `export.json`
+// treatment and rate, the settlements against each and the entries of what was
+// written off of each or taken back (`SC-PRIC-125`), every one with the moment
+// it was recorded. One model, from which the CSV tables and `export.json`
 // are both written, so the two cannot disagree.
 // Wire format: @saasicat/spec/schemas/invoice-export.schema.json, from which the
 // model, its rows and the manifest are generated.
 
 import type { SubscriptionInvoiceDocumentRecord } from './invoice-document.types.js';
 import type { RegisteredInvoice } from './invoice-register.types.js';
+import type { InvoiceWriteOffRecord } from './invoice-write-off.types.js';
 import type { InvoiceSettlementKind } from './subscriber-payment-mapping.js';
 import type { SubscriptionInvoiceCancellationRecord } from './subscription-invoice.types.js';
 
@@ -17,6 +19,7 @@ export type {
     InvoiceExportLineRow,
     InvoiceExportManifest,
     InvoiceExportSettlementRow,
+    InvoiceExportWriteOffRow,
 } from './generated/invoice-export.gen.js';
 
 /** The shape `export.json` and the CSV tables have; raised when a column changes meaning. */
@@ -65,6 +68,8 @@ export interface InvoiceExportSource {
     cancellations: SubscriptionInvoiceCancellationRecord[];
     /** Every settlement against any of them, whenever recorded. */
     settlements: InvoiceSettlementRecord[];
+    /** Every entry written off of any of them or taken back, whenever recorded. */
+    writeOffs: InvoiceWriteOffRecord[];
     /** The documents of those that have one, archived or not. */
     documents: SubscriptionInvoiceDocumentRecord[];
 }

@@ -2109,6 +2109,24 @@ _Tested by:_
     - row 45: what the subscriber joined brings written off
         - moves with it and stays written off: the join takes nothing of it back
         - is not the operator’s to keep: naming it refuses the join
+- `packages/core/tests/an-export-is-what-was-recorded-by-its-moment.test.js`
+    - the schema an export is published under
+        - names the kinds and occasions of the entries core writes, no more, and never who wrote one
+    - what an export holds of what was written off
+        - as of a moment before an entry is what an export taken then held, row for row and byte for
+          byte
+        - holds an entry recorded ${when}: ${held ? 'yes' : 'no'}
+        - writes each kind and occasion with what it names, and never who wrote it
+        - names the day an entry was written on, as it was recorded, not the day its moment falls on
+          now
+        - holds the entries of the invoices of the months, written after the months ended too, and
+          none of an invoice outside them
+        - holds no entry of an invoice of the months issued after the moment
+        - lists the entries by invoice, then by when each was recorded, then by id, however the
+          store handed them
+        - in ${locale}, with nothing written off, is a table of its header alone
+        - write a reason as every text cell: a formula defused, a separator and a quote quoted
+        - are counted in the manifest
 - `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
     - an invoice written off
         - for all it owes stands written off on the day, for its total
@@ -2159,6 +2177,14 @@ _Tested by:_
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
         - names the amount written off to the cent, with its currency, in the server’s sentence
         - is not cancelled while what a reversal opened again is owed beside it
+- `packages/nest/tests/an-operator-exports-the-invoice-register.test.js`
+    - what an export holds of what was written off
+        - holds each entry recorded by the moment, by its invoice and when it was recorded, and
+          never who wrote it
+        - is the same archive, byte for byte, asked for as of a moment before an entry recorded
+          since
+        - holds an entry recorded ${when} five minutes before the request, where no moment is asked
+          for: ${held ? 'yes' : 'no'}
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - a join takes a write-off back on a day
         - the installation’s, whatever the server’s, at the moment it is made

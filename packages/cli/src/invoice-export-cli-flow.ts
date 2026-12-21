@@ -119,7 +119,8 @@ export class InvoiceExportCliFlow {
             `Wrote ${exported.path}: the invoices of ${manifest.period.from} to ` +
                 `${manifest.period.until} as of ${manifest.asOfLocal} (${manifest.timeZone}).`,
             `Invoices ${manifest.counts.invoices}, lines ${manifest.counts.lines}, ` +
-                `settlements ${manifest.counts.settlements}; ${exported.bytes} bytes.`,
+                `settlements ${manifest.counts.settlements}, ` +
+                `write-offs ${manifest.counts.writeOffs}; ${exported.bytes} bytes.`,
             `SHA-256 ${exported.sha256}`,
         ].join('\n');
     }

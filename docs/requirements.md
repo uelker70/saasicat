@@ -15011,6 +15011,24 @@ _Tested by:_
     - row 45: what the subscriber joined brings written off
         - moves with it and stays written off: the join takes nothing of it back
         - is not the operator’s to keep: naming it refuses the join
+- `packages/core/tests/an-export-is-what-was-recorded-by-its-moment.test.js`
+    - the schema an export is published under
+        - names the kinds and occasions of the entries core writes, no more, and never who wrote one
+    - what an export holds of what was written off
+        - as of a moment before an entry is what an export taken then held, row for row and byte for
+          byte
+        - holds an entry recorded ${when}: ${held ? 'yes' : 'no'}
+        - writes each kind and occasion with what it names, and never who wrote it
+        - names the day an entry was written on, as it was recorded, not the day its moment falls on
+          now
+        - holds the entries of the invoices of the months, written after the months ended too, and
+          none of an invoice outside them
+        - holds no entry of an invoice of the months issued after the moment
+        - lists the entries by invoice, then by when each was recorded, then by id, however the
+          store handed them
+        - in ${locale}, with nothing written off, is a table of its header alone
+        - write a reason as every text cell: a formula defused, a separator and a quote quoted
+        - are counted in the manifest
 - `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
     - an invoice written off
         - for all it owes stands written off on the day, for its total
@@ -15061,6 +15079,14 @@ _Tested by:_
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
         - names the amount written off to the cent, with its currency, in the server’s sentence
         - is not cancelled while what a reversal opened again is owed beside it
+- `packages/nest/tests/an-operator-exports-the-invoice-register.test.js`
+    - what an export holds of what was written off
+        - holds each entry recorded by the moment, by its invoice and when it was recorded, and
+          never who wrote it
+        - is the same archive, byte for byte, asked for as of a moment before an entry recorded
+          since
+        - holds an entry recorded ${when} five minutes before the request, where no moment is asked
+          for: ${held ? 'yes' : 'no'}
 - `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
     - a join takes a write-off back on a day
         - the installation’s, whatever the server’s, at the moment it is made
@@ -25544,6 +25570,7 @@ _Tested by:_
     - the schema an export is published under
         - names the tax treatments, settlement kinds and languages core writes, no more
         - names the operations an installation issues its invoices in, no more
+        - names the kinds and occasions of the entries core writes, no more, and never who wrote one
         - names the format version core writes, in the export and in its manifest
         - takes a day and a month in the shapes core reads them
     - an export as of a moment
@@ -25566,7 +25593,7 @@ _Tested by:_
         - carry the payment each settles from and the reversal it records
         - stop the read where the store did not bring a settlement’s payment or reversal
     - the files an export is written to
-        - are the three tables and export.json, in that order
+        - are the four tables and export.json, in that order
         - in ${locale}: separated by ${delimiter}, amounts as ${amount}, a byte order mark first and
           CRLF after each row
         - defuse a text cell a spreadsheet would read as a formula, and quote what holds a
@@ -25578,12 +25605,28 @@ _Tested by:_
           file as measured
         - are archived under the period, the moment and the language, with nothing a file system
           refuses
+    - what an export holds of what was written off
+        - as of a moment before an entry is what an export taken then held, row for row and byte for
+          byte
+        - holds an entry recorded ${when}: ${held ? 'yes' : 'no'}
+        - writes each kind and occasion with what it names, and never who wrote it
+        - names the day an entry was written on, as it was recorded, not the day its moment falls on
+          now
+        - holds the entries of the invoices of the months, written after the months ended too, and
+          none of an invoice outside them
+        - holds no entry of an invoice of the months issued after the moment
+        - lists the entries by invoice, then by when each was recorded, then by id, however the
+          store handed them
+        - in ${locale}, with nothing written off, is a table of its header alone
+        - write a reason as every text cell: a formula defused, a separator and a quote quoted
+        - are counted in the manifest
 - `packages/nest/tests/an-operator-exports-the-invoice-register.test.js`
     - an export as of a moment
         - is the same archive, byte for byte, asked for again after more was recorded
         - in another language writes other tables from the same export.json
         - lists the settlements recorded by then, each with the payment the gateway reported
-        - holds every invoice of the months, however many reads they take
+        - holds every invoice of the months and what was written off of each, however many reads
+          they take
         - is read outside the tenants' row-level policy, every read of it
 
 <!-- END proof -->
@@ -25901,10 +25944,11 @@ _Tested by:_
     - the schema an export is published under
         - names the tax treatments, settlement kinds and languages core writes, no more
         - names the operations an installation issues its invoices in, no more
+        - names the kinds and occasions of the entries core writes, no more, and never who wrote one
         - names the format version core writes, in the export and in its manifest
         - takes a day and a month in the shapes core reads them
     - the files an export is written to
-        - are the three tables and export.json, in that order
+        - are the four tables and export.json, in that order
         - in ${locale}: separated by ${delimiter}, amounts as ${amount}, a byte order mark first and
           CRLF after each row
         - defuse a text cell a spreadsheet would read as a formula, and quote what holds a
@@ -25918,7 +25962,7 @@ _Tested by:_
           refuses
 - `packages/nest/tests/an-operator-exports-the-invoice-register.test.js`
     - the archive an export is handed over as
-        - holds the three tables, export.json and the manifest last, each stored and named with its
+        - holds the four tables, export.json and the manifest last, each stored and named with its
           size and SHA-256
         - is written as the schema @saasicat/spec publishes it says, export.json and manifest.json
           alike
@@ -25930,8 +25974,16 @@ _Tested by:_
         - is the same archive, byte for byte, asked for again after more was recorded
         - in another language writes other tables from the same export.json
         - lists the settlements recorded by then, each with the payment the gateway reported
-        - holds every invoice of the months, however many reads they take
+        - holds every invoice of the months and what was written off of each, however many reads
+          they take
         - is read outside the tenants' row-level policy, every read of it
+    - what an export holds of what was written off
+        - holds each entry recorded by the moment, by its invoice and when it was recorded, and
+          never who wrote it
+        - is the same archive, byte for byte, asked for as of a moment before an entry recorded
+          since
+        - holds an entry recorded ${when} five minutes before the request, where no moment is asked
+          for: ${held ? 'yes' : 'no'}
     - the audit log
         - that cannot record the export refuses it, and nothing is handed over
         - records who took which archive: the months, the moment, the language, what it holds and

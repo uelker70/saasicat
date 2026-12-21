@@ -898,10 +898,12 @@ paths:
             description: >-
                 Served and announced as `/invoices` is, for the same months: the
                 invoices issued in them by the moment asked for, their lines with
-                tax treatment and rate, and the settlements recorded against each
-                by then — after the months ended too —, as one ZIP (`SC-ADM-043`).
-                It holds `invoices.csv`, `lines.csv`, `settlements.csv`,
-                `export.json` and, last, `manifest.json`, which names every
+                tax treatment and rate, and the settlements and the entries of
+                what was written off or taken back (`SC-PRIC-125`) recorded
+                against each by then — after the months ended too —, as one ZIP
+                (`SC-ADM-043`). It holds `invoices.csv`, `lines.csv`,
+                `settlements.csv`, `write-offs.csv`, `export.json` and, last,
+                `manifest.json`, which names every
                 file's size and SHA-256; `export.json` and the manifest follow
                 `invoice-export.schema.json` in `@saasicat/spec`. The files are
                 stored, not compressed, and dated the moment the export is as of,

@@ -2,7 +2,7 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://saasicat.dev/schemas/invoice-export.schema.json",
     "title": "InvoiceExport",
-    "description": "The export of the invoice register for a tax advisor, as `export.json` in the archive holds it: the invoices issued in a span of months as of a stated moment, their lines with their tax treatment and rate, and the settlements against each with the moment it was recorded. As of a moment means: the invoices issued by then, the settlements and cancellations recorded by then — after the period ended too — and a document's checksum where the archive had confirmed it by then. The same months as of the same moment give the same rows. The CSV tables of the archive hold the same rows, column for column; `manifest.json` follows `#/$defs/InvoiceExportManifest`.",
+    "description": "The export of the invoice register for a tax advisor, as `export.json` in the archive holds it: the invoices issued in a span of months as of a stated moment, their lines with their tax treatment and rate, the settlements against each and the entries of what was written off of each or taken back, each with the moment it was recorded. As of a moment means: the invoices issued by then, the settlements, the entries and the cancellations recorded by then — after the period ended too — and a document's checksum where the archive had confirmed it by then. The same months as of the same moment give the same rows. The CSV tables of the archive hold the same rows, column for column; `manifest.json` follows `#/$defs/InvoiceExportManifest`.",
     "type": "object",
     "required": [
         "formatVersion",
@@ -12,7 +12,8 @@
         "timeZone",
         "invoices",
         "lines",
-        "settlements"
+        "settlements",
+        "writeOffs"
     ],
     "additionalProperties": false,
     "properties": {
@@ -49,6 +50,11 @@
             "description": "In the order of their invoices, each invoice's by when it was recorded.",
             "type": "array",
             "items": { "$ref": "#/$defs/InvoiceExportSettlementRow" }
+        },
+        "writeOffs": {
+            "description": "In the order of their invoices, each invoice's by when it was recorded.",
+            "type": "array",
+            "items": { "$ref": "#/$defs/InvoiceExportWriteOffRow" }
         }
     },
     "$defs": {
@@ -78,6 +84,16 @@
             "description": "What a settlement does to what its invoice owes. PAYMENT settles it; REVERSAL opens it again for what a reversal took back; REINSTATEMENT settles it again for what a reversal gave back; MOVED_OUT takes a payment's share off an invoice its cancellation cancelled; MOVED_IN puts it on the replacement.",
             "type": "string",
             "enum": ["PAYMENT", "REVERSAL", "REINSTATEMENT", "MOVED_OUT", "MOVED_IN"]
+        },
+        "InvoiceExportWriteOffKind": {
+            "description": "What an entry does to what its invoice is pursued for. WRITE_OFF stops pursuing part of what the invoice owes; TAKEN_BACK pursues part of what was written off again. The invoice itself is left as it was issued, and whether and when its tax is corrected is the bookkeeping's to decide.",
+            "type": "string",
+            "enum": ["WRITE_OFF", "TAKEN_BACK"]
+        },
+        "InvoiceExportWriteOffOccasion": {
+            "description": "Why a write-off was taken back. JOINED: its subscriber has a live tenant again by a join, which brings no money; PAID: the gateway brought money for the invoice beyond what it still owed, which the settlement it names records.",
+            "type": "string",
+            "enum": ["JOINED", "PAID"]
         },
         "InvoiceExportInvoiceRow": {
             "description": "One invoice as the export lists it, with the parties as the invoice names them.",
@@ -289,6 +305,65 @@
                 }
             }
         },
+        "InvoiceExportWriteOffRow": {
+            "description": "One entry against an invoice of what is no longer pursued of it, or of what is pursued again, as the export lists it. Who wrote it is the audit log's, not the export's.",
+            "type": "object",
+            "required": [
+                "entryId",
+                "invoiceId",
+                "invoiceNumber",
+                "kind",
+                "amount",
+                "currency",
+                "day",
+                "recordedAt",
+                "reason",
+                "occasion",
+                "settlementId",
+                "joinId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+                "entryId": { "type": "string" },
+                "invoiceId": { "type": "string" },
+                "invoiceNumber": { "type": "string" },
+                "kind": { "$ref": "#/$defs/InvoiceExportWriteOffKind" },
+                "amount": {
+                    "description": "Above nothing; what it does to what the invoice is pursued for is its kind's.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                },
+                "currency": { "description": "The invoice's, ISO 4217.", "type": "string" },
+                "day": {
+                    "description": "The installation's day it was written on, as it was recorded then.",
+                    "$ref": "#/$defs/InvoiceExportDay"
+                },
+                "recordedAt": {
+                    "description": "When it was recorded, ISO 8601 in UTC.",
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "reason": {
+                    "description": "Why the operator stopped pursuing it, as written; null for an entry that takes a write-off back.",
+                    "type": ["string", "null"]
+                },
+                "occasion": {
+                    "description": "Why a write-off was taken back; null for a write-off.",
+                    "anyOf": [
+                        { "$ref": "#/$defs/InvoiceExportWriteOffOccasion" },
+                        { "type": "null" }
+                    ]
+                },
+                "settlementId": {
+                    "description": "The settlement whose money took the write-off back, as `settlements.csv` names it; null unless the occasion is PAID.",
+                    "type": ["string", "null"]
+                },
+                "joinId": {
+                    "description": "The join that took the write-off back; null unless the occasion is JOINED.",
+                    "type": ["string", "null"]
+                }
+            }
+        },
         "InvoiceExportDay": {
             "description": "A calendar day in the installation's time zone, `YYYY-MM-DD`.",
             "type": "string",
@@ -336,12 +411,13 @@
                 },
                 "counts": {
                     "type": "object",
-                    "required": ["invoices", "lines", "settlements"],
+                    "required": ["invoices", "lines", "settlements", "writeOffs"],
                     "additionalProperties": false,
                     "properties": {
                         "invoices": { "type": "integer", "minimum": 0 },
                         "lines": { "type": "integer", "minimum": 0 },
-                        "settlements": { "type": "integer", "minimum": 0 }
+                        "settlements": { "type": "integer", "minimum": 0 },
+                        "writeOffs": { "type": "integer", "minimum": 0 }
                     }
                 },
                 "files": {

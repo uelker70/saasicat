@@ -19,9 +19,17 @@ export type InvoiceExportTaxTreatment =
  */
 export type InvoiceExportSettlementKind =
     'PAYMENT' | 'REVERSAL' | 'REINSTATEMENT' | 'MOVED_OUT' | 'MOVED_IN';
+/**
+ * What an entry does to what its invoice is pursued for. WRITE_OFF stops pursuing part of what the invoice owes; TAKEN_BACK pursues part of what was written off again. The invoice itself is left as it was issued, and whether and when its tax is corrected is the bookkeeping's to decide.
+ */
+export type InvoiceExportWriteOffKind = 'WRITE_OFF' | 'TAKEN_BACK';
+/**
+ * Why a write-off was taken back. JOINED: its subscriber has a live tenant again by a join, which brings no money; PAID: the gateway brought money for the invoice beyond what it still owed, which the settlement it names records.
+ */
+export type InvoiceExportWriteOffOccasion = 'JOINED' | 'PAID';
 
 /**
- * The export of the invoice register for a tax advisor, as `export.json` in the archive holds it: the invoices issued in a span of months as of a stated moment, their lines with their tax treatment and rate, and the settlements against each with the moment it was recorded. As of a moment means: the invoices issued by then, the settlements and cancellations recorded by then — after the period ended too — and a document's checksum where the archive had confirmed it by then. The same months as of the same moment give the same rows. The CSV tables of the archive hold the same rows, column for column; `manifest.json` follows `#/$defs/InvoiceExportManifest`.
+ * The export of the invoice register for a tax advisor, as `export.json` in the archive holds it: the invoices issued in a span of months as of a stated moment, their lines with their tax treatment and rate, the settlements against each and the entries of what was written off of each or taken back, each with the moment it was recorded. As of a moment means: the invoices issued by then, the settlements, the entries and the cancellations recorded by then — after the period ended too — and a document's checksum where the archive had confirmed it by then. The same months as of the same moment give the same rows. The CSV tables of the archive hold the same rows, column for column; `manifest.json` follows `#/$defs/InvoiceExportManifest`.
  */
 export interface InvoiceExport {
     /**
@@ -53,6 +61,10 @@ export interface InvoiceExport {
      * In the order of their invoices, each invoice's by when it was recorded.
      */
     settlements: InvoiceExportSettlementRow[];
+    /**
+     * In the order of their invoices, each invoice's by when it was recorded.
+     */
+    writeOffs: InvoiceExportWriteOffRow[];
 }
 /**
  * The months the export covers, both included, `YYYY-MM`: the invoices issued on their days.
@@ -209,6 +221,47 @@ export interface InvoiceExportSettlementRow {
      */
     cancellationOf: string | null;
 }
+/**
+ * One entry against an invoice of what is no longer pursued of it, or of what is pursued again, as the export lists it. Who wrote it is the audit log's, not the export's.
+ */
+export interface InvoiceExportWriteOffRow {
+    entryId: string;
+    invoiceId: string;
+    invoiceNumber: string;
+    kind: InvoiceExportWriteOffKind;
+    /**
+     * Above nothing; what it does to what the invoice is pursued for is its kind's.
+     */
+    amount: number;
+    /**
+     * The invoice's, ISO 4217.
+     */
+    currency: string;
+    /**
+     * A calendar day in the installation's time zone, `YYYY-MM-DD`.
+     */
+    day: string;
+    /**
+     * When it was recorded, ISO 8601 in UTC.
+     */
+    recordedAt: string;
+    /**
+     * Why the operator stopped pursuing it, as written; null for an entry that takes a write-off back.
+     */
+    reason: string | null;
+    /**
+     * Why a write-off was taken back; null for a write-off.
+     */
+    occasion: InvoiceExportWriteOffOccasion | null;
+    /**
+     * The settlement whose money took the write-off back, as `settlements.csv` names it; null unless the occasion is PAID.
+     */
+    settlementId: string | null;
+    /**
+     * The join that took the write-off back; null unless the occasion is JOINED.
+     */
+    joinId: string | null;
+}
 
 /**
  * What `manifest.json`, the archive's last file, holds: the export, how its CSV is written, and the size and SHA-256 of every file before it.
@@ -233,6 +286,7 @@ export interface InvoiceExportManifest {
         invoices: number;
         lines: number;
         settlements: number;
+        writeOffs: number;
     };
     /**
      * Every file before the manifest, in the order the archive holds them.
