@@ -56,6 +56,7 @@ export * from './version-sale.js';
 export * from './version-retirement.js';
 export * from './invoice-cancellation.js';
 export * from './invoice-standing.js';
+export * from './invoice-write-off.js';
 export * from './tenant-deletion-lines.js';
 export * from './tenant-deletion-by-operator.js';
 export * from './subscriber-shrink-lines.js';

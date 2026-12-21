@@ -258,6 +258,14 @@ export const subscribersMessages = defineMessages(
             paymentToBeRefundedPart: 'Wird erstattet: {open} von {total}',
             paymentRefunded: 'Erstattet am {day}',
             paymentWrittenOff: '{amount} ausgebucht am {day}',
+            entryWrittenOff: '{amount} ausgebucht am {day}: {reason}',
+            entryTakenBack: '{amount} wieder eingebucht am {day}, {occasion}',
+            writeOffEntries: 'Einträge zu Rechnung {number}',
+            occasion: { JOINED: 'Rückkehr', PAID: 'Zahlung' },
+            writeOff: 'Ausbuchen',
+            writeOffInvoice: 'Rechnung {number} ausbuchen',
+            mfaWriteOff: 'Rechnung {number} ausbuchen. TOTP-Code eingeben.',
+            writtenOff: '{amount} von Rechnung {number} ausgebucht.',
             cancel: 'Stornieren',
             cancelInvoice: 'Rechnung {number} stornieren',
             download: 'Herunterladen',
@@ -331,6 +339,23 @@ export const subscribersMessages = defineMessages(
                 submit: 'Stornieren',
                 previewChanged:
                     'Seit der Vorschau hat sich etwas geändert, etwa ist eine Zahlung eingegangen. Die Vorschau zeigt jetzt, was die Stornierung schreibt – bitte erneut prüfen.',
+            },
+            writeOffDialog: {
+                subtitle:
+                    'Die Rechnung bleibt, wie sie ausgestellt wurde; rechtlich besteht die Forderung weiter. Ausgebucht wird, was sie noch schuldet, als eigener Eintrag mit Tag, Betrag und Grund.',
+                amount: 'Wird ausgebucht',
+                after: 'Danach',
+                afterText:
+                    'Der Betrag wird nicht mehr eingezogen, steht nicht unter den offenen Posten und hält die Daten des Kunden nicht mehr fest; ein nur geplanter Einzug wird zurückgezogen. Der Kunde erhält keine Nachricht. Was eine Rückbuchung später wieder öffnet, ist offen und wird mit eigenem Eintrag ausgebucht.',
+                openCredit: 'Offenes Guthaben',
+                openCreditText:
+                    '{amount}. Das Ausbuchen verrechnet es nicht; ob es ausgezahlt wird, entscheiden Sie.',
+                wrongInvoice:
+                    'Stimmt die Rechnung nicht, stornieren Sie sie, statt sie auszubuchen: Eine ausgebuchte Rechnung wird nicht storniert.',
+                reason: 'Grund',
+                reasonHint:
+                    'Eine Zeile. Er bleibt als Beleg bei der Rechnung, auch wenn die Daten des Kunden gelöscht werden; schreiben Sie keine Personendaten über das Nötige hinaus.',
+                submit: 'Ausbuchen',
             },
         },
         contracts: {
@@ -828,6 +853,14 @@ export const subscribersMessages = defineMessages(
             paymentToBeRefundedPart: 'To be refunded: {open} of {total}',
             paymentRefunded: 'Refunded on {day}',
             paymentWrittenOff: '{amount} written off on {day}',
+            entryWrittenOff: '{amount} written off on {day}: {reason}',
+            entryTakenBack: '{amount} taken back on {day}, {occasion}',
+            writeOffEntries: 'Entries of invoice {number}',
+            occasion: { JOINED: 'by a return', PAID: 'by a payment' },
+            writeOff: 'Write off',
+            writeOffInvoice: 'Write off invoice {number}',
+            mfaWriteOff: 'Write off invoice {number}. Enter the TOTP code.',
+            writtenOff: '{amount} of invoice {number} written off.',
             cancel: 'Cancel',
             cancelInvoice: 'Cancel invoice {number}',
             download: 'Download',
@@ -901,6 +934,23 @@ export const subscribersMessages = defineMessages(
                 submit: 'Cancel invoice',
                 previewChanged:
                     'Something changed since the preview — a payment came in, for instance. The preview now shows what the cancellation writes; check it again.',
+            },
+            writeOffDialog: {
+                subtitle:
+                    'The invoice stays as it was issued; the claim stands in law. What it still owes is written off, as an entry of its own with its day, amount and reason.',
+                amount: 'To write off',
+                after: 'Afterwards',
+                afterText:
+                    "The amount is no longer collected, counted among the open items or held against the customer's data; a collection only planned is withdrawn. The customer is told nothing. What a reversal opens again later is owed, and written off by an entry of its own.",
+                openCredit: 'Open credit',
+                openCreditText:
+                    '{amount}. Writing off does not offset it; whether it is paid out is your decision.',
+                wrongInvoice:
+                    'If the invoice is wrong, cancel it instead of writing it off: an invoice written off is not cancelled.',
+                reason: 'Reason',
+                reasonHint:
+                    "One line. It stays with the invoice as a record, also once the customer's data is deleted; write no personal data beyond what is needed.",
+                submit: 'Write off',
             },
         },
         contracts: {

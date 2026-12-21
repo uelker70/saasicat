@@ -2015,6 +2015,7 @@ const tenantInvoice = (number: string, overrides: Partial<AdminSubscriberInvoice
     totalGross: 117.81,
     currency: 'EUR',
     owed: 0,
+    writeOffs: [],
     correction: null,
     cancelledBy: null,
     documentArchived: true,

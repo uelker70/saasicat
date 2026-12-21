@@ -870,6 +870,15 @@ _Tested by:_
           invoices read again
         - goes back to what was entered, the preview discarded
         - refused because what it writes changed, shows the new preview to confirm again
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - an invoice written off from the subscriber’s record
+        - names the invoice, the amount, what holds afterwards and the credit held open, and asks
+          for a reason first
+        - gives its reason an accessible name and description
+        - is confirmed behind the second factor against the amount shown, announced, and the
+          invoices read again
+        - refused because the amount moved, says so, shows what it owes now and confirms against
+          that
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"
@@ -1594,6 +1603,11 @@ _Tested by:_
         - what the first opening showed is not there while the second asks
     - deleting the tenant
         - what changed since is shown in place of it, and the kind and the reason stay
+- `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
+    - writing off an invoice
+        - is confirmed behind the second factor against the amount shown, announced, and read again
+        - refused because the amount moved shows what the invoice owes now, and nothing else
+        - confirmed again after such a refusal, is confirmed against the new amount
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - names the invoice, and previews nothing before a reason is given
@@ -1614,6 +1628,12 @@ _Tested by:_
     - opened again
         - it is empty, and asks the server anew
         - another tenant under the same page has the dialog of neither
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - an invoice written off from the subscriber’s record
+        - is confirmed behind the second factor against the amount shown, announced, and the
+          invoices read again
+        - refused because the amount moved, says so, shows what it owes now and confirms against
+          that
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"

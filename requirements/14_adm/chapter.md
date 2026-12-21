@@ -423,6 +423,11 @@ _Tested by:_
         - ${what}: ${offer ?? 'not offered'}
         - it follows where the deletion stands
         - where it is not offered it does not open either
+- `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
+    - where writing off is offered
+        - ${what}: ${offered ? 'at an invoice that owes' : 'nowhere'}
+        - not while the subscriber has a live tenant
+        - not at an invoice that owes nothing still pursued
 - `packages/ui-vue/tests/app-served-resources.test.js`
     - pilotsResource — the paths a consumer already serves
         - ${c.op} calls ${c.method} ${c.url}
@@ -478,6 +483,9 @@ _Tested by:_
         - beside bookings the replacement cannot run for, says both apart
     - a deleted add-on
         - reads "Deleted", in its row and in the status filter
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - the invoices in the record of a former customer
+        - offer no write-off where the platform does not serve it
 - `packages/ui-vue/tests/component/lists-mark-a-held-back-subscriber.test.ts`
     - the tenant list
         - marks the tenants held back, each with its reason, and asks once for the page
@@ -4112,5 +4120,43 @@ _Tested by:_
         - lists the entry beside it, with its day, amount and reason, and owes nothing
         - lists no entry beside an invoice nothing of which was written off
         - shows what a reversal opened again, and a write-off of it is confirmed against that amount
+- `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
+    - the invoices a write-off is offered at
+        - ${what}: ${offered ? 'offered' : 'not offered'}
+    - the request what the operator entered makes
+        - the reason trimmed, confirmed against the amount shown
+        - with ${what}: ${askable ? 'asked' : 'not asked yet'}
+    - the amount a refusal says the invoice owes now
+        - is read where the amount moved since it was shown
+        - is not read from ${what}
+    - the subscribers descriptor
+        - writes off with the second factor and the amount shown, the invoice escaped
+    - where writing off is offered
+        - not while the subscriber has a live tenant
+        - not at an invoice that owes nothing still pursued
+    - writing off an invoice
+        - shows what the record showed it owes, and the credit held open in its currency
+        - asks nothing of an input that gives no reason
+        - asks nothing while no dialog is open
+        - is confirmed behind the second factor against the amount shown, announced, and read again
+        - stepped back from at the second factor writes nothing off, and the dialog stays
+        - refused because the amount moved shows what the invoice owes now, and nothing else
+        - confirmed again after such a refusal, is confirmed against the new amount
+        - refused otherwise rejects with the refusal, and keeps the amount shown
+        - for the invoice it was confirmed on, though another is opened during the second factor,
+          which stays open
+        - refused for an invoice no longer on screen leaves the amount of the one on screen
+        - closed, shows nothing and forgets the amount
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - the invoices in the record of a former customer
+        - offer no write-off while a tenant of the subscriber lives
+    - an invoice written off from the subscriber’s record
+        - names the invoice, the amount, what holds afterwards and the credit held open, and asks
+          for a reason first
+        - gives its reason an accessible name and description
+        - is confirmed behind the second factor against the amount shown, announced, and the
+          invoices read again
+        - refused because the amount moved, says so, shows what it owes now and confirms against
+          that
 
 <!-- END proof -->

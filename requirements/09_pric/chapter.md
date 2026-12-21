@@ -2125,6 +2125,16 @@ _Tested by:_
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, and runs
           through
+- `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
+    - the entries the record lists beside an invoice
+        - each, the earliest first: a write-off with its reason, a taking back with what caused it
+        - none beside an invoice nothing of which was ever written off
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - the invoices in the record of a former customer
+        - list beside each what was written off and why, and offer a write-off only where something
+          is owed
+        - offer no write-off while a tenant of the subscriber lives
+        - offer no write-off where the platform does not serve it
 
 <!-- END proof -->
 
