@@ -267,7 +267,7 @@ describe('an invoice of a former notes app customer written off on PostgreSQL', 
         );
 
         assert.deepEqual(
-            [written.number, written.entry.amount, written.entry.day, written.entry.reason],
+            [written.invoice.number, written.entry.amount, written.entry.day, written.entry.reason],
             ['RE-2026-00001', 11.9, '2026-12-10', REASON],
         );
         const invoice = await prisma.subscriptionInvoice.findUniqueOrThrow({
