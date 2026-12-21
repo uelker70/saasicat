@@ -256,3 +256,89 @@ describe('the tenant’s list of an invoice written off', () => {
         );
     });
 });
+
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('money after a write-off, before anything takes the write-off back', () => {
+    clockFrom(FIRST_RUN);
+
+    /**
+     * The 20 paid by card reversed, written off in turn, and given back by the
+     * bank afterwards: the invoice owes less after its settlements than stands
+     * written off of it, by 20.
+     */
+    async function givenBackAfterAWriteOff() {
+        const installation = await partlyPaidAndWrittenOff();
+        await theTwentyReversed(installation);
+        await writeOffsOver(installation).writeOff(
+            installation.invoice.id,
+            { reason: 'The administrator took the payment back.', shownOwed: 20 },
+            OPERATOR,
+            A_DAY_LATER,
+        );
+        const [paid] = installation.collections.attempts;
+        await installation.callbacks.handle(
+            MAIN_ACCOUNT,
+            signedCallback(
+                reversalReported('evt_r2', paid.attemptKey, {
+                    reversalRef: 'du_1',
+                    paymentRef: 'pi_1',
+                    withdrawnCents: 2000,
+                    reinstatedCents: 2000,
+                }),
+            ),
+        );
+        return installation;
+    }
+
+    test('is read by the record as written off, owing below nothing, and offers nothing to write off', async () => {
+        const installation = await givenBackAfterAWriteOff();
+        const { invoice } = installation;
+
+        const listed = await inTheRecord(installation, invoice);
+
+        assert.deepEqual(
+            [listed.owed, listed.payment],
+            [-20, { kind: 'written-off', on: '2026-03-21', amount: invoice.totalGross }],
+        );
+        await assert.rejects(
+            () =>
+                writeOffsOver(installation).writeOff(
+                    invoice.id,
+                    { reason: REASON, shownOwed: listed.owed },
+                    OPERATOR,
+                    A_DAY_LATER,
+                ),
+            (error) => error.getResponse().code === 'SUBSCRIPTION_INVOICE_OWES_NOTHING',
+        );
+    });
+
+    test('holds no claim on the subscriber, and the tenant reads it as nothing owed', async () => {
+        const installation = await givenBackAfterAWriteOff();
+        const { invoice, payments, store } = installation;
+        const reading = new SubscriberClaimsReadingService(
+            installation.subscriberRepository,
+            { holdsSomethingToForget: async () => true },
+            null,
+            store,
+            payments,
+            COLLECTING_SETTINGS,
+        );
+        const tenants = new TenantInvoiceService(
+            { findByTenantId: async () => ({ id: invoice.subscriberId }) },
+            store,
+            null,
+            payments,
+            null,
+            null,
+            COLLECTING_SETTINGS,
+        );
+
+        const read = await reading.read(invoice.subscriberId, A_DAY_LATER);
+        const { balances } = await tenants.accountOf('t1');
+
+        assert.deepEqual(
+            [read.claims.filter((claim) => claim.kind === 'invoice-owed'), balances],
+            [[], []],
+        );
+    });
+});

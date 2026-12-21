@@ -14991,6 +14991,13 @@ _Tested by:_
         - stops the read, naming its row, ${what}
     - an entry as a store writes it
         - reads back as the entry it was, ${what}
+- `packages/core/tests/money-after-a-write-off-is-read-before-anything-takes-it-back.test.js`
+    - money after a write-off, before anything takes the write-off back
+        - row ${row}: ${what} › is pursued for ${pursued}, below nothing
+        - row ${row}: ${what} › stands written off for what stands written off
+        - row ${row}: ${what} › counts in the account as neither owed nor a credit
+        - row ${row}: ${what} › keeps no claim on the subscriber
+        - row ${row}: ${what} › is written off no further, as an invoice that owes nothing
 - `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
     - an invoice of which something stands written off
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
@@ -15008,6 +15015,9 @@ _Tested by:_
 - `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
     - the tenant’s list of an invoice written off
         - says nothing is to pay for it, and counts it among nothing owed
+    - money after a write-off, before anything takes the write-off back
+        - is read by the record as written off, owing below nothing, and offers nothing to write off
+        - holds no claim on the subscriber, and the tenant reads it as nothing owed
 - `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
     - what stands written off of an invoice
         - is left out of what a reversal tells the subscriber is owed again
