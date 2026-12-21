@@ -717,7 +717,8 @@ describe('what the gateway reports about money', () => {
 
     test('is handled inside the RLS bypass: its transaction, and what is written after it', async () => {
         const installation = await anAttemptOnItsWay();
-        const { gateways, collections, payments, eventLog, attempt, made } = installation;
+        const { gateways, collections, payments, takingBack, eventLog, attempt, made } =
+            installation;
         let inside = 0;
         const seen = [];
         const rlsBypass = {
@@ -741,7 +742,7 @@ describe('what the gateway reports about money', () => {
             new RollbackRunner([payments, eventLog]),
             rlsBypass,
         );
-        new InvoicePaymentService(collections, watched, gateways, callbacks, null, {
+        new InvoicePaymentService(collections, watched, takingBack, gateways, callbacks, null, {
             log: async (entry) => seen.push([entry.action, inside > 0]),
         }).onModuleInit();
 
@@ -770,8 +771,8 @@ describe('what the gateway reports about money', () => {
     });
 
     test('is not taken without the payments whose callbacks report it, and says so', async () => {
-        const { collections, payments } = await anInvoiceToCollect();
-        const alone = new InvoicePaymentService(collections, payments);
+        const { collections, payments, takingBack } = await anInvoiceToCollect();
+        const alone = new InvoicePaymentService(collections, payments, takingBack);
 
         assert.throws(() => alone.onModuleInit(), /needs PaymentsModule/);
     });

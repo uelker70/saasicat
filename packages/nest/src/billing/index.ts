@@ -299,6 +299,7 @@ export {
     InvoicePaymentService,
     type RecordedCollectionOutcome,
 } from './invoices/invoice-payment.service.js';
+export { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
 export {
     SubscriberCreditService,
     type RecordedPayout,

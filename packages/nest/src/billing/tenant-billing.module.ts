@@ -162,6 +162,7 @@ import { InvoiceExportService } from './invoices/invoice-export.service.js';
 import { InvoiceRegisterService } from './invoices/invoice-register.service.js';
 import { InvoiceCollectionService } from './invoices/invoice-collection.service.js';
 import { InvoicePaymentService } from './invoices/invoice-payment.service.js';
+import { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
 import { SubscriberCreditService } from './invoices/subscriber-credit.service.js';
 import { InvoiceWriteOffService } from './invoices/invoice-write-off.service.js';
 import { SubscriberReconciliationService } from './invoices/subscriber-reconciliation.service.js';
@@ -1057,6 +1058,7 @@ export class TenantBillingModule {
                           OpenItemsService,
                           OverdueInvoiceService,
                           InvoiceWriteOffService,
+                          WriteOffTakingBackService,
                       ]
                     : []),
                 ...(invoices.includeCron === false ? [] : [SubscriptionInvoiceCron]),
@@ -1350,6 +1352,7 @@ export class TenantBillingModule {
                           OpenItemsService,
                           OverdueInvoiceService,
                           InvoiceWriteOffService,
+                          WriteOffTakingBackService,
                       ]
                     : []),
                 ...(versionNotices ? [VersionNoticeService] : []),

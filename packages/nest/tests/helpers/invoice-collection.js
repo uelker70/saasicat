@@ -28,6 +28,7 @@ import {
     InvoiceCollectionService,
     InvoicePaymentService,
     OverdueInvoiceService,
+    WriteOffTakingBackService,
 } from '../../dist/billing/index.js';
 import { PaymentCallbackService, PaymentGatewayRegistry } from '../../dist/payments/index.js';
 import { FakeTransactionRunner } from '../../dist/testing/index.js';
@@ -456,9 +457,11 @@ export function aCollectingInstallation({
         null,
         holds,
     );
+    const takingBack = new WriteOffTakingBackService(installation.store, payments, settings);
     const money = new InvoicePaymentService(
         collections,
         payments,
+        takingBack,
         gateways,
         callbacks,
         null,
@@ -537,6 +540,7 @@ export function aCollectingInstallation({
         eventLog,
         callbacks,
         money,
+        takingBack,
         overdue,
         collections,
         notices,

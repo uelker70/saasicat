@@ -367,6 +367,11 @@ export const PLATFORM_CORE_MANIFEST_CONTRIBUTION: ManifestContribution = {
                 severity: 'high',
             },
             {
+                key: 'SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK',
+                label: 'What was written off of an invoice taken back: money the gateway brought went beyond what it still owed',
+                severity: 'medium',
+            },
+            {
                 key: 'SUBSCRIPTION_INVOICES_EXPORTED',
                 label: 'Invoices of a span of months exported as of a moment, with the SHA-256 of the archive handed over',
                 severity: 'medium',

@@ -22,6 +22,7 @@ import {
     InvoiceWriteOffService,
     SubscriptionInvoiceService,
     TaxTreatments,
+    WriteOffTakingBackService,
 } from '../../dist/billing/index.js';
 import { PaymentGatewayRegistry } from '../../dist/payments/index.js';
 import { SubscriberJoinService, SubscriberService } from '../../dist/subscriber/index.js';
@@ -182,11 +183,12 @@ async function aLateSuccess(ports, month) {
     });
     return (collections) =>
         ports.transactions.run((tx) =>
-            new InvoicePaymentService(collections, ports.payments, gateways).recordOutcome(
-                attempt,
-                succeeded,
-                tx,
-            ),
+            new InvoicePaymentService(
+                collections,
+                ports.payments,
+                new WriteOffTakingBackService(ports.invoices, ports.payments, SETTINGS),
+                gateways,
+            ).recordOutcome(attempt, succeeded, tx),
         );
 }
 
@@ -313,7 +315,8 @@ export async function assertAWriteOffWaitsForAPayment(ports) {
 
 /**
  * The write-off holds the turns, its entry not written yet: the late success
- * waits, and its money settles the invoice once, beside the entry.
+ * waits, its money settles the invoice once, and takes back what the entry
+ * wrote off, reading it on the payment's own transaction.
  */
 export async function assertAPaymentWaitsForAWriteOff(ports) {
     const month = await anInvoicedMonth(ports);
@@ -328,7 +331,10 @@ export async function assertAPaymentWaitsForAWriteOff(ports) {
 
     assert.ifError((await writeOff.outcome).error);
     assert.ifError((await payment.outcome).error);
-    assert.deepEqual(await month.entries(), [['WRITE_OFF', month.invoice.totalGross]]);
+    assert.deepEqual(await month.entries(), [
+        ['WRITE_OFF', month.invoice.totalGross],
+        ['TAKEN_BACK', month.invoice.totalGross],
+    ]);
     assert.deepEqual(await moneyOf(ports, month), { owed: 0, paid: [month.invoice.totalGross] });
 }
 

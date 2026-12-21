@@ -19,12 +19,16 @@ record, once the subscriber has no live tenant, with the second factor, a
 written reason and the amount the record showed (`SC-PRIC-125`, `SC-ADM-064`).
 The invoice stays as it was issued; the write-off is an entry of its own with
 the day, the amount and the reason. What stands written off is no longer
-collected, offered for payment, counted among the open items or held against
-the subscriber's data, and such an invoice is not cancelled. The tenant's list
-reads it as one for which there is nothing to pay, naming no amount, day or
-reason: the claim stands in law, and no waiver is explained. The record lists
-each entry beside its invoice, and the dialog names the amount, what holds
-afterwards and any credit the subscriber still holds open.
+collected, offered for payment, counted among the open items or held against the
+subscriber's data, and such an invoice is not cancelled. Money the gateway
+brings for it afterwards — a late payment, a reversal it gives back — settles it
+as far as it owes, and what goes beyond what is still pursued takes the
+write-off back by an entry naming that settlement, never more than stands
+written off: nothing is pursued below nothing. The tenant's list reads it as one
+for which there is nothing to pay, naming no amount, day or reason: the claim
+stands in law, and no waiver is explained. The record lists each entry beside
+its invoice, and the dialog names the amount, what holds afterwards and any
+credit the subscriber still holds open.
 
 For integrators:
 
@@ -34,12 +38,17 @@ For integrators:
   anything is written off: it would collect the invoice again.
 - New route `POST admin/invoices/:invoiceId/write-off`, announced as the
   capability `invoices.write-off`; the audit log records
-  `SUBSCRIPTION_INVOICE_WRITTEN_OFF`.
+  `SUBSCRIPTION_INVOICE_WRITTEN_OFF`, and
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` where money takes a write-off
+  back.
 - New codes, with their sentences in German and English:
   `SUBSCRIPTION_INVOICE_OWES_NOTHING`, the five
   `SUBSCRIPTION_INVOICE_WRITE_OFF_…` refusals,
   `SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF` for a cancellation of an invoice written
-  off, and `SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`.
+  off, `SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`, and for a join
+  that keeps an invoice written off `SUBSCRIBER_JOIN_KEEP_REASON_INVALID`,
+  `SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE` and
+  `SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE`.
 - Breaking for a store of your own: `SubscriberPaymentRepository` gains
   `recordWriteOffEntry` and `listWriteOffs`, and its reads of the open items
   and those of `InvoiceCollectionRepository` of what is due or collectable leave

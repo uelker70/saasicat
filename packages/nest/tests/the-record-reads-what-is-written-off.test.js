@@ -262,13 +262,13 @@ describe('the tenant’s list of an invoice written off', () => {
 });
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
-describe('money after a write-off, before anything takes the write-off back', () => {
+describe('money given back after a write-off, beyond what is still pursued', () => {
     clockFrom(FIRST_RUN);
 
     /**
      * The 20 paid by card reversed, written off in turn, and given back by the
-     * bank afterwards: the invoice owes less after its settlements than stands
-     * written off of it, by 20.
+     * bank afterwards: the invoice owes less after its settlements than stood
+     * written off of it, by 20, which the giving back took back.
      */
     async function givenBackAfterAWriteOff() {
         const installation = await partlyPaidAndWrittenOff();
@@ -294,7 +294,7 @@ describe('money after a write-off, before anything takes the write-off back', ()
         return installation;
     }
 
-    test('is read by the record as written off, owing below nothing, and offers nothing to write off', async () => {
+    test('is read by the record as written off for what it did not bring, owing nothing, and offers nothing to write off', async () => {
         const installation = await givenBackAfterAWriteOff();
         const { invoice } = installation;
 
@@ -302,7 +302,14 @@ describe('money after a write-off, before anything takes the write-off back', ()
 
         assert.deepEqual(
             [listed.owed, listed.payment],
-            [-20, { kind: 'written-off', on: '2026-03-21', amount: invoice.totalGross }],
+            [
+                0,
+                {
+                    kind: 'written-off',
+                    on: '2026-03-21',
+                    amount: less(invoice.totalGross, 20),
+                },
+            ],
         );
         await assert.rejects(
             () =>

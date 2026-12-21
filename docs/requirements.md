@@ -15040,12 +15040,34 @@ _Tested by:_
         - of one subscriber leaves another subscriber’s invoice, live tenant and deletion alone
         - takes the turn of the subscriber’s account before the turn of the invoice’s chain, on one
           transaction
+- `packages/nest/tests/money-after-a-write-off-takes-it-back.test.js`
+    - a payment reported after a write-off
+        - row 14: of part of it takes back as much, naming its settlement, on the day it arrived
+        - row 15: of all of it takes back all of it, and the invoice is paid
+        - row 16: beyond all of it takes back all of it, and only the rest is a credit
+        - is audited once its transaction committed, with the invoice, the amount and the settlement
+        - whose transaction fails after the taking back is not audited
+        - reported twice takes back once, and is audited once
+        - takes back nothing of an invoice nothing is written off of
+        - for an invoice cancelled since takes back of the replacement it settles
+        - whose taking back cannot be written leaves the payment unrecorded, so the gateway reports
+          it again
+    - a reversal the gateway gives back after a write-off
+        - row 12: takes nothing back where what it opened is still owed
+        - row 13: takes back what it brings where that was written off too, naming its settlement
+        - row 17: beyond what is still pursued takes back only what goes beyond it
+        - in two parts takes back each part once, each naming its own settlement
+        - in a part given back after another names its own settlement, not the earlier one
+        - reported twice takes back once
+    - row 18: a payment that took a write-off back, reversed in turn
+        - opens the invoice again for all of it, which is written off anew
 - `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
     - the tenant’s list of an invoice written off
         - says nothing is to pay for it, names neither amount nor day nor the write-off, and counts
           it among nothing owed
-    - money after a write-off, before anything takes the write-off back
-        - is read by the record as written off, owing below nothing, and offers nothing to write off
+    - money given back after a write-off, beyond what is still pursued
+        - is read by the record as written off for what it did not bring, owing nothing, and offers
+          nothing to write off
         - holds no claim on the subscriber, and the tenant reads it as nothing owed
 - `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
     - what stands written off of an invoice
