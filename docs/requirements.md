@@ -15194,6 +15194,10 @@ _Tested by:_
         - offer no cancellation of an invoice of which something stands written off
         - offer no write-off while a tenant of the subscriber lives
         - offer no write-off where the platform does not serve it
+- `examples/notesapp/tests/integration/a-returning-customer-is-asked-for-what-was-written-off.integration.test.mjs`
+    - a customer of the notes app comes back after its invoice was written off, on PostgreSQL
+        - joined as it stands, the invoice is owed again and collected with the card it brought
+        - joined with the invoice kept written off, nothing is asked of it, and it is not told why
 - `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
     - an invoice of a former notes app customer written off on PostgreSQL
         - keeps the subscriber while the invoice is owed
@@ -26491,6 +26495,10 @@ _Tested by:_
         - each invoice is a group of its own, named for a screen reader
         - a preview that changed before the join is shown anew, keeping what was chosen, and the
           join goes with its digest
+- `examples/notesapp/tests/integration/a-returning-customer-is-asked-for-what-was-written-off.integration.test.mjs`
+    - a customer of the notes app comes back after its invoice was written off, on PostgreSQL
+        - joined as it stands, the invoice is owed again and collected with the card it brought
+        - joined with the invoice kept written off, nothing is asked of it, and it is not told why
 - `examples/notesapp/tests/the-notes-app-cli-marks-its-installation.test.mjs`
     - the notes app's command line
         - joins subscribers keeping an invoice written off, as often as the option is given
@@ -38226,6 +38234,10 @@ _Tested by:_
     - the vite config reads the ports from the file, not from the shell
     - ${variable}: the config fallback equals the compose default
     - .env.example documents the same defaults it tells people to override
+- `examples/notesapp/tests/integration/a-returning-customer-is-asked-for-what-was-written-off.integration.test.mjs`
+    - a customer of the notes app comes back after its invoice was written off, on PostgreSQL
+        - joined as it stands, the invoice is owed again and collected with the card it brought
+        - joined with the invoice kept written off, nothing is asked of it, and it is not told why
 - `examples/notesapp/tests/integration/a-subscriber-is-reduced-once-nothing-is-left.integration.test.mjs`
     - a former customer of the notes app on PostgreSQL
         - keeps everything to the last moment its payment can be reversed, and the record names the

@@ -4146,6 +4146,10 @@ _Tested by:_
         - each invoice is a group of its own, named for a screen reader
         - a preview that changed before the join is shown anew, keeping what was chosen, and the
           join goes with its digest
+- `examples/notesapp/tests/integration/a-returning-customer-is-asked-for-what-was-written-off.integration.test.mjs`
+    - a customer of the notes app comes back after its invoice was written off, on PostgreSQL
+        - joined as it stands, the invoice is owed again and collected with the card it brought
+        - joined with the invoice kept written off, nothing is asked of it, and it is not told why
 - `examples/notesapp/tests/the-notes-app-cli-marks-its-installation.test.mjs`
     - the notes app's command line
         - joins subscribers keeping an invoice written off, as often as the option is given

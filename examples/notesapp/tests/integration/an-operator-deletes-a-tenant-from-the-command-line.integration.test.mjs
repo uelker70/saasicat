@@ -30,6 +30,7 @@ import {
     buildAndSeed,
     databaseUrl,
 } from './helpers/the-notes-apps-database.mjs';
+import { startThePlatform } from './helpers/the-notes-apps-platform.mjs';
 
 const require = createRequire(import.meta.url);
 const { PrismaClient } = require('@prisma/client');
@@ -77,29 +78,12 @@ const digestIn = (stdout) => stdout.split(' --preview ')[1].split(' ')[0];
  * options and environment, as its seed starts one.
  */
 async function theDeletionRunAt(now) {
-    const outside = Object.fromEntries(
-        Object.keys(ENVIRONMENT).map((key) => [key, process.env[key]]),
-    );
-    Object.assign(process.env, ENVIRONMENT);
-    const { NestFactory } = require('@nestjs/core');
-    const startedIn = process.cwd();
-    // The options read `config/saas.yaml` relative to the directory the
-    // application starts in.
-    process.chdir(NOTESAPP_ROOT);
-    const platform = await NestFactory.createApplicationContext(
-        require('../../dist/seed.module.js').SeedModule,
-        { logger: ['error'] },
-    ).finally(() => process.chdir(startedIn));
+    const platform = await startThePlatform();
     try {
-        // The app is compiled to CommonJS: the run is the class its `require` loads.
         const { TenantDeletionService } = require('@saasicat/nest/billing');
-        return await platform.get(TenantDeletionService, { strict: false }).deleteDue(now);
+        return await platform.get(TenantDeletionService).deleteDue(now);
     } finally {
         await platform.close();
-        for (const [key, value] of Object.entries(outside)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
     }
 }
 

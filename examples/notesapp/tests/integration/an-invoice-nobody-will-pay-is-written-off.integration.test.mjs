@@ -44,6 +44,8 @@ import {
     SubscriberShrinkService,
 } from '@saasicat/nest/billing';
 
+import { aFormerCustomerWhoNeverPaid } from './helpers/a-former-customer.mjs';
+
 const require = createRequire(import.meta.url);
 const { PrismaClient } = require('@prisma/client');
 
@@ -73,86 +75,11 @@ function prismaCli(args) {
 
 const INSTALLATION = 'notes-prod';
 const SETTINGS = { timeZone: 'Europe/Berlin' };
-const GONE = 'tenant-gone';
 const ISSUED = new Date('2026-10-01T09:00:00.000Z');
 /** 10:00 in Berlin on 10 December, when the operator writes the invoice off. */
 const WRITTEN_OFF_AT = new Date('2026-12-10T09:00:00.000Z');
 const INVOICE_ID = 'invoice-unpaid';
 const REASON = 'Insolvency proceedings opened, AG Köln, 12 IN 345/27.';
-
-/**
- * The subscriber of a tenant deleted since, with its contact data, the card it
- * was to pay by, and one invoice over 11.90 nothing was ever paid of.
- * Answers the subscriber's id.
- */
-async function aFormerCustomerWhoNeverPaid(prisma) {
-    const subscriber = await prisma.subscriber.create({
-        data: {
-            legalName: 'Ehemals GmbH',
-            addressLine1: 'Hauptstraße 1',
-            postalCode: '10115',
-            city: 'Berlin',
-            country: 'DE',
-            invoiceEmail: 'billing@ehemals.example',
-            tenants: { create: [{ tenantId: GONE, linkedAt: ISSUED, unlinkedAt: ISSUED }] },
-        },
-    });
-    const owned = { subscriberId: subscriber.id, tenantId: GONE };
-    await prisma.subscriberPaymentMethod.create({
-        data: {
-            subscriberId: subscriber.id,
-            gatewayAccount: 'main',
-            provider: 'dev',
-            customerRef: 'cus_ehemals',
-            paymentMethodRef: 'pm_ehemals',
-            type: 'card',
-            last4: '4242',
-            confirmedAt: ISSUED,
-        },
-    });
-    const contract = await prisma.subscriptionContract.create({
-        data: {
-            ...owned,
-            subscriberSnapshot: { legalName: 'Ehemals GmbH' },
-            cancellationNoticeDays: 14,
-            agreedAt: ISSUED,
-            effectiveFrom: ISSUED,
-            priceSnapshot: { currency: 'EUR', totalNet: 10 },
-        },
-    });
-    await prisma.subscriptionInvoice.create({
-        data: {
-            ...owned,
-            id: INVOICE_ID,
-            chainId: INVOICE_ID,
-            number: 'RE-2026-00001',
-            numberPrefix: 'RE',
-            numberYear: 2026,
-            numberSequence: 1,
-            subscriptionId: `sub-${GONE}`,
-            contractId: contract.id,
-            issuedAt: ISSUED,
-            issueDate: ISSUED,
-            dueDate: ISSUED,
-            servicePeriodFrom: ISSUED,
-            servicePeriodUntil: ISSUED,
-            currency: 'EUR',
-            issuerParty: { legalName: 'Notes Ltd' },
-            subscriberParty: { legalName: 'Ehemals GmbH', customerNumber: 'K-10001' },
-            taxTreatment: {
-                kind: 'standard',
-                rate: 19,
-                note: null,
-                adapter: { name: 'test', version: '1' },
-            },
-            taxes: [{ rate: 19, net: 10, tax: 1.9 }],
-            totalNet: '10.00',
-            totalTax: '1.90',
-            totalGross: '11.90',
-        },
-    });
-    return subscriber.id;
-}
 
 describe('an invoice of a former notes app customer written off on PostgreSQL', () => {
     let prisma;
@@ -225,7 +152,11 @@ describe('an invoice of a former notes app customer written off on PostgreSQL', 
         await prisma.$executeRaw`CREATE SCHEMA public`;
         prismaCli(['db', 'push', '--skip-generate']);
         prismaCli(['db', 'execute', '--file', CONSTRAINTS]);
-        subscriberId = await aFormerCustomerWhoNeverPaid(prisma);
+        subscriberId = await aFormerCustomerWhoNeverPaid(prisma, {
+            tenantId: 'tenant-gone',
+            invoice: { id: INVOICE_ID, sequence: 1 },
+            issued: ISSUED,
+        });
         await new PrismaInstallationMarkRepository(prisma).markIfUnmarked({
             identifier: INSTALLATION,
             markedAt: ISSUED,
@@ -303,7 +234,7 @@ describe('an invoice of a former notes app customer written off on PostgreSQL', 
         });
 
         assert.deepEqual(asked, [
-            { customerRef: 'cus_ehemals', paymentMethodRefs: ['pm_ehemals'] },
+            { customerRef: 'cus_tenant-gone', paymentMethodRefs: ['pm_tenant-gone'] },
         ]);
         const kept = await prisma.subscriber.findUniqueOrThrow({ where: { id: subscriberId } });
         assert.deepEqual([kept.invoiceEmail, kept.addressLine1], [null, null]);
