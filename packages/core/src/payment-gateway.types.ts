@@ -267,7 +267,10 @@ export type CollectionOutcome =
       }
     | {
           status: 'failed';
-          /** `null` where the gateway refused before it created anything. */
+          /**
+           * `null` where the gateway refused before it created anything, and
+           * where a page ran out without a payment.
+           */
           paymentRef: string | null;
           reason: CollectionFailureReason;
           /** The gateway's own code for the reason, for the operator. */
@@ -350,7 +353,13 @@ export interface OpenInvoicePaymentPageInput {
 export interface OpenedInvoicePaymentPage {
     /** The gateway's reference to the page, unique within its account. */
     readonly pageRef: string;
-    /** The page, where the person is sent; `https:`. */
+    /**
+     * The page, where the person is sent. An adapter that takes a means of
+     * payment there answers an `https:` address, and throws where its provider
+     * answers another: only it knows whether anything is entered on the page.
+     * The development gateway takes none, and sends the person back to the
+     * application, which may run on `http://localhost`.
+     */
     readonly url: string;
     /** The first moment nobody can pay on it any more. */
     readonly payableUntil: Date;

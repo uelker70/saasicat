@@ -15861,6 +15861,17 @@ _Tested by:_
         - that withdrew nothing yet, an inquiry, is no reversal
         - of a payment SaaSiCat did not collect, or of none, is not its to act on
         - moving money in another currency than it disputes is refused, so Stripe delivers it again
+- `packages/payment-stripe/tests/an-invoice-is-paid-on-stripes-page.test.js`
+    - what Stripe reports about a payment on the page
+        - ${status} by ${paidWith} is reported for the page, without asking about its session
+        - ${name} while the page is open is no outcome
+        - a second card that pays after one was refused is reported as the payment
+        - a payment that arrives between the two reads is reported, not the refusal before it
+        - a direct debit the bank refused, on a page that is over, failed with its reason
+        - a page that ran out is reported as failed, with no payment made on it
+        - an intent Stripe lists no session for ends no page, and fails no delivery
+        - a collection's refusal is reported without asking about a session
+        - the end of its session needs nothing: the page is asked about
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - a payment is recorded, and a credit paid out
         - a database from before ends up with the schema the fragments declare, twice
@@ -16087,6 +16098,9 @@ _Tested by:_
         - is read again from Stripe with its payment intent, whatever the event carried
         - of a payment SaaSiCat did not collect, or of none, is not its to act on
         - in a state Stripe does not document is refused, so Stripe delivers it again
+- `packages/payment-stripe/tests/an-invoice-is-paid-on-stripes-page.test.js`
+    - money paid on the page that goes back
+        - a refund names the page's key
 - `packages/ui-vue/tests/component/an-operator-pays-out-a-credit.test.ts`
     - the subscriber's record shows its credits
         - where each comes from, what was paid out and what is open, the oldest first
@@ -16218,6 +16232,9 @@ _Tested by:_
         - that withdrew nothing yet, an inquiry, is no reversal
         - of a payment SaaSiCat did not collect, or of none, is not its to act on
         - moving money in another currency than it disputes is refused, so Stripe delivers it again
+- `packages/payment-stripe/tests/an-invoice-is-paid-on-stripes-page.test.js`
+    - money paid on the page that goes back
+        - a chargeback names the page's key
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - a payment is recorded, and a credit paid out
         - a database the first version of it left gains the reversals and the cases, twice
