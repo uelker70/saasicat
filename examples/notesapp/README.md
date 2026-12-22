@@ -54,14 +54,14 @@ Every one of these ports is a default you can move: copy `.env.example` to
 `DB_HOST_PORT`. Only the host side changes — the containers keep their internal
 ports, so the admin still reaches the API and no other file needs editing.
 
-The backend container applies `prisma db push` and seeds the demo data on every
-start; both are idempotent. The seed writes a subscription only where its tenant
-has none, and activates it through the platform — its add-ons, its first
-contract, its first charges — as an application does; a subscription that
-exists keeps its plan, its add-ons and its contracts. Set `SEED_ON_START=false`
-to keep the rest of the data you changed through the UI as well. nginx serves
-the admin and proxies `/api` to the backend, so both share an origin and the
-backend needs no CORS configuration.
+The backend container brings the database up to the schema and seeds the demo
+data on every start; both are idempotent. The seed writes a subscription only
+where its tenant has none, and activates it through the platform — its add-ons,
+its first contract, its first charges — as an application does; a subscription
+that exists keeps its plan, its add-ons and its contracts. Set
+`SEED_ON_START=false` to keep the rest of the data you changed through the UI as
+well. nginx serves the admin and proxies `/api` to the backend, so both share an
+origin and the backend needs no CORS configuration.
 
 ## Run it locally
 
@@ -76,7 +76,7 @@ docker run --rm -d --name notesapp-pg -p 5432:5432 -e POSTGRES_PASSWORD=test pos
 cd examples/notesapp
 cp .env.example .env
 export DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres
-pnpm run db:push     # apply prisma/schema.prisma
+pnpm run db:prepare  # the schema, and the triggers and constraints `db push` cannot create
 pnpm run db:seed     # demo tenants, SuperAdmin admin@notesapp.example / demo, its otpauth URI
 pnpm start           # http://localhost:3000/api/v1
 

@@ -53,7 +53,7 @@ Where it stops:
    and run `@saasicat/spec/sql/1.0-maintenance-windows-are-kept.postgres.sql` once, before
    `db push` where you use one. The file creates the partial unique index that allows at most one
    open window; `db push` does not know that index, so apply `constraints.postgres.sql` after it,
-   as `examples/notesapp/docker-entrypoint.sh` does.
+   as `examples/notesapp/prepare-database.sh` does.
 2. **The module.** Set `maintenance: true` in `SaaSiCatModule.forRoot`. Both shipped adapters
    provide `persistence.core.maintenanceWindows`. With another persistence, pass
    `maintenance: { windows }`.

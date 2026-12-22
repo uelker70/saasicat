@@ -1156,7 +1156,7 @@ refuses a change that would drop a column holding data — `Use the --accept-dat
 is right to: it cannot know whether those rows still matter. Do not add the flag; it would arm every
 future schema change to discard data without being asked. Run the migration, which checks the rows
 first, and `db push` then has nothing destructive left to do.
-`examples/notesapp/docker-entrypoint.sh` does exactly that, in that order.
+`examples/notesapp/prepare-database.sh` does exactly that, in that order.
 
 It opens a transaction and starts with a guard: if those tables between them hold rows under more
 than one project key, it **stops and names which table held which** rather than merging rows nobody
