@@ -186,7 +186,8 @@ export class InvoicePaymentPageInquiry {
             `The gateway of '${page.gatewayAccount}' does not say what became of payment page ` +
                 `${page.attemptKey}, which could be paid on until ` +
                 `${page.payableUntil.toISOString()}. It counts as ended, and its invoice can be ` +
-                'paid another way; a payment on it reported later is recorded all the same.',
+                'paid another way. Money that arrives by it later is recorded all the same; a ' +
+                'payment reported as on its way does not keep the invoice from being collected.',
         );
         return true;
     }

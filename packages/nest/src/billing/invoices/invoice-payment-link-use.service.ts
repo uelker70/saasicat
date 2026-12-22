@@ -203,8 +203,9 @@ export class InvoicePaymentLinkUseService {
      * Follows the link whose token has `digest` to its end. While the
      * application is locked for maintenance nothing but the lock is read, and
      * nothing is written (`SC-OPS-018`): it is asked before the link is read,
-     * before each decision, and once the gateway answered, which may take long
-     * enough for the lock to begin meanwhile.
+     * before each decision, whenever a page somebody else has opened is looked
+     * at, and once the gateway answered, which may take long enough for the lock
+     * to begin meanwhile.
      */
     private async lead(digest: string | null): Promise<Destination> {
         if (await this.isLocked()) return UNAVAILABLE;
@@ -386,11 +387,13 @@ export class InvoicePaymentLinkUseService {
     /**
      * Whether what somebody else is having the gateway open was answered while it
      * was waited for, however it was: that is decided on. Looked at outside every
-     * transaction, so nobody who writes the page waits for this.
+     * transaction, so nobody who writes the page waits for this, and not at all
+     * once the application is locked, which the wait is long enough for.
      */
     private async wasOpened({ attemptKey }: InvoicePaymentPageRecord): Promise<boolean> {
         for (let waited = 0; waited < PAYMENT_PAGE_OPEN_TIMEOUT_MS; waited += LOOKED_AT_EVERY_MS) {
             await pause(LOOKED_AT_EVERY_MS);
+            if (await this.isLocked()) return false;
             const page = await this.across(() => this.links.findPageByKey(attemptKey));
             if (page?.status !== 'OPENING') return true;
         }

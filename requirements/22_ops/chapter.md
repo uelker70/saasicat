@@ -1009,6 +1009,8 @@ _Tested by:_
     - a payment link followed while the application is locked for maintenance
         - says to try again, and reads nothing but the lock
         - decides no further once the lock begins
+        - reads nothing any more where the lock begins while it waits for another process to open
+          its page
         - leads to its page while a window is only announced
         - writes nothing where the lock began before the gateway ${what}, and opens another page
           after it

@@ -1016,6 +1016,34 @@ describe('a payment link followed while the application is locked for maintenanc
         assert.deepEqual([answers, statusesOf(at)], [[], ['OPEN']]);
     });
 
+    test('reads nothing any more where the lock begins while it waits for another process to open its page', async (t) => {
+        t.after(() => mock.timers.reset());
+        mock.timers.reset();
+        timersFrom(SENT_AT);
+        const at = await aLinkMailed();
+        await aPageOf(at, at.invoice, 'OPENING');
+        const lock = { held: false, isLocked: async () => lock.held };
+        const readWhileLocked = [];
+        const links = new Proxy(at.pages, {
+            get(store, name) {
+                if (typeof store[name] !== 'function') return store[name];
+                return (...args) => {
+                    if (lock.held) readWhileLocked.push(name);
+                    return store[name](...args);
+                };
+            },
+        });
+
+        const use = linkUsesOver(at, { links, maintenance: lock }).follow(at.token);
+        await elapse(1000);
+        lock.held = true;
+        await elapse(1000);
+
+        assert.deepEqual(readWhileLocked, []);
+        assert.equal(await use, returnedWith('unavailable'));
+        assert.deepEqual(statusesOf(at), ['OPENING']);
+    });
+
     test('leads to its page while a window is only announced', async () => {
         const at = await aLinkMailed();
         const maintenance = new MaintenanceService(new FakeMaintenanceWindowPort());
