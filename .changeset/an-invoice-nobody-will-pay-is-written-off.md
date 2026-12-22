@@ -70,8 +70,9 @@ off" in the upgrade guide:
   those of `InvoiceCollectionRepository` of what is due or collectable, leave
   out what stands written off; `recordPayout` takes
   `NewSubscriberPayout.subscriberId` and may answer `another-subscriber`.
-  `SubscriberJoinRepository.hold` answers `writtenOff` and `writtenOffMoving`,
-  and `join` writes what the join takes back and keeps.
+  `SubscriberJoinRepository.hold` takes its locks in the order the guide names
+  and answers `writtenOff` and `writtenOffMoving`, and `join` writes what the
+  join takes back and keeps.
   `SubscriberPaymentMethodRepository.completeSetup` holds the subscriber first.
   The persistence contract checks the entries, the reads, the payout and the
   join.
@@ -103,8 +104,10 @@ Fixed:
 - `SaaSiCatModule` exports `SubscriberJoinService` where `subscriberJoins` is
   on, so a command line that imports the module can register `subscribers join`;
   it could not before.
-- A payment method confirmed while its subscriber was being joined could end in
-  a deadlock with the join. It now waits for the join.
+- A payment, a reversal, a refund, a change of contract or a confirmed payment
+  method running beside a join of the same subscriber could end in a deadlock,
+  one of the two aborted with an unexplained database error. One now waits for
+  the other.
 - A payout recorded from the record of a subscriber joined into another is
   refused with `409 SUBSCRIBER_JOINED` and writes nothing. It was recorded
   against the other subscriber's credit where the join came in between, and
