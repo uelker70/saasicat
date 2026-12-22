@@ -23,7 +23,12 @@ import {
     VersionSwitchService,
 } from '../dist/billing/index.js';
 import { SaaSiCatModule } from '../dist/platform/index.js';
-import { GUARDS, answersEverything, bootable } from './helpers/operator-routes.js';
+import {
+    GUARDS,
+    answersEverything,
+    bootable,
+    withoutPaymentLinks,
+} from './helpers/operator-routes.js';
 import { bookingLockOver } from './helpers/subscription-bundle-routes.js';
 import { entitlementsGranting } from './helpers/subscription-fixtures.js';
 import {
@@ -485,7 +490,7 @@ describe('POST billing/version-offer/accept', () => {
     });
 
     test("switches the caller's own tenant and records who did it", async () => {
-        const options = bootable();
+        const options = withoutPaymentLinks(bootable());
         const { catalog } = options.persistence;
         const reads = {
             ...repositoryWith([BOUND], IMPROVEMENT),

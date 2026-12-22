@@ -297,6 +297,11 @@ export {
     type SentPaymentLink,
 } from './invoices/invoice-payment-link.service.js';
 export {
+    InvoicePaymentLinkUseService,
+    PAYMENT_LINK_ANSWER_TIMEOUT_MS,
+} from './invoices/invoice-payment-link-use.service.js';
+export { InvoicePaymentLinkController } from './invoices/invoice-payment-link.controller.js';
+export {
     InvoicePaymentLinkModule,
     type InvoicePaymentLinkModuleOptions,
 } from './invoices/invoice-payment-link.module.js';

@@ -21,10 +21,13 @@ wires once and what an operator does on the day.
 
 Every request is refused with `503`, the code `MAINTENANCE`, a `Retry-After` header and the
 announced end. The refusal happens in a global guard that SaaSiCat registers ahead of its own
-feature guard, so a refused request has read nothing but the lock. Four things get through:
+feature guard, so a refused request has read nothing but the lock. Five things get through:
 
 - the administration, so the operator who locked the application can come back and unlock it;
 - `GET /public/maintenance`, the status a tenant's page reads;
+- the address a payment link leads to, where the application mails them. It reads nothing but the
+  lock and sends whoever follows the link to your return page with `state=unavailable`, so a person
+  who came to pay reads your page and not a refusal;
 - a route the application marks with `@AllowDuringMaintenance()`, such as a health probe;
 - a platform administrator whose sign-in the application has already established. This lets the
   operator try the new version before letting tenants in.

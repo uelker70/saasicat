@@ -128,12 +128,12 @@ properties it has while doing it.
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 22      |
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 32      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
-| 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
+| 22  | Repeating an operation safely                | `SC-OPS-…`   | 18      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 838 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
-🔵 108 superseded, 🔴 8 withdrawn.
+Of 839 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
+🔵 109 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -262,6 +262,7 @@ Of 838 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪
 [SC-PRIV-023](#sc-priv-023--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-AUD-012](#sc-aud-012--a-contract-carries-both-parties-as-they-were-when-it-was-concluded),
 [SC-AUD-015](#sc-aud-015--an-archived-invoice-is-checked-against-the-checksum-recorded-when-it-was-rendered),
+[SC-OPS-013](#sc-ops-013--while-the-lock-holds-no-tenant-request-reaches-the-application),
 [SC-COMP-023](#sc-comp-023--an-installation-that-books-add-ons-does-not-start-on-a-store-that-cannot-lock)
 
 🔴 **Withdrawn** — [SC-SCOPE-004](#sc-scope-004--saasicat-does-not-take-payments),
@@ -273,7 +274,7 @@ Of 838 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 838 requirements. Do not edit by hand:
+Generated from `requirements/` — 839 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -22976,11 +22977,10 @@ _Tested by:_
     - where the list and the record are served
         - beside the subscriber view, its page announced under the same capability
 - `packages/nest/tests/an-operator-mails-a-payment-link-over-the-route.test.js`
-    - where the mailing of a payment link is served
+    - where the mailing of a payment link is served, and the route the link leads to
         - with the block, the mail and the links of ${linksOf}, announced with its audit action
-        - nowhere without ${without}, nor announced there
-        - nowhere without the mail
-        - nowhere the administration shows no tenants
+        - nowhere without the block, nor announced there
+        - with the block and without ${without}, the start is refused and names it
 - `packages/nest/tests/an-operator-reads-and-pays-out-a-credit.test.js`
     - the manifest
         - announces the credits and the payout where they are served, and neither where they are not
@@ -27170,6 +27170,12 @@ _Tested by:_
         - a join moving the invoice: the sending takes the turn of the account it moved to
         - a payment first: the sending waits, and is refused for what the payment settled
         - a second link waits for the first, and is mailed beside it
+        - a second use of a link waits for the first, and both lead to its page
+        - five uses of a link at once open one page
+        - a payment first: the use waits, and says that the invoice is paid
+        - a join first: the use waits, and leads to no page
+        - the use first: the sending of another link waits, and is mailed
+        - the sending of another link first: the use waits, and leads to its page
 - `packages/adapter-prisma/tests/integration/a-payment-link-beside-another.integration.test.js`
     - a payment link takes turns with what else writes the account or the chain, against PostgreSQL
         - a join first: the sending waits, and is refused for the tenant the join gave
@@ -27177,6 +27183,12 @@ _Tested by:_
         - a join moving the invoice: the sending takes the turn of the account it moved to
         - a payment first: the sending waits, and is refused for what the payment settled
         - a second link waits for the first, and is mailed beside it
+        - a second use of a link waits for the first, and both lead to its page
+        - five uses of a link at once open one page
+        - a payment first: the use waits, and says that the invoice is paid
+        - a join first: the use waits, and leads to no page
+        - the use first: the sending of another link waits, and is mailed
+        - the sending of another link first: the use waits, and leads to its page
 - `packages/core/tests/a-payment-link-is-mailed.test.js`
     - a payment link can be used
         - ${what}: through ${usableThrough}
@@ -27192,6 +27204,53 @@ _Tested by:_
         - where neither a cancellation nor the record names an address
         - for an invoice in a currency the gateway accounts do not take, naming both
         - for the first reason in a fixed order, where more than one holds
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed
+        - has the gateway open a page for what is owed, and leads there
+        - partly paid, for what is still owed
+        - written off in part, for what a reversal opened again
+        - a hundred times while its page can be paid on, asks the gateway for nothing more
+        - beside another of the same invoice, leads to the one page
+        - leads to a page of its own invoice, whatever another subscriber owes
+        - decides in the turn of the account and then of the chain, and has the gateway open the
+          page outside it
+    - a payment link followed by two at the same moment
+        - ${who}, opens one page, and leads both there
+        - in one process, holds one turn of the invoice for a hundred of them
+        - is told to try again where the page the other opens is refused
+    - a payment link followed once the time of its page is over
+        - leads to another page once the gateway said that nobody paid
+        - says that the invoice is paid where the gateway knows of a payment nobody reported
+        - leads to the same page where the gateway still takes a payment on it
+        - says to try again where the gateway does not say, and asks it once a minute
+        - leads to another page where the gateway has not said for seven days
+    - a page that did not open
+        - since it ${how}, leads to the return page, and is asked for again a minute later
+        - since the process that asked for it is gone, is given up for another
+    - a page the gateway opened after something else became of it leads nobody there
+        - its opening given up and another page open: to that one
+        - and a payment made on it all the same is recorded, once, and settles the invoice
+        - a payment on it reported first: to the return page, the invoice paid
+        - ${what}: to the return page
+    - a payment link that leads to no page
+        - says that a payment made on a page is on its way
+        - says that a payment is on its way while a collection is ${status}
+        - says that the invoice is paid, once a payment on its page arrived
+        - ${what}, says that it does not pay
+        - for the invoice that cancels another, says that it does not pay
+        - for an invoice cancelled beside its open page, says that it does not pay
+        - while a deletion of its subscriber’s tenant is under way, says that it does not pay
+        - for an invoice in another currency than the installation’s, says that it does not pay
+        - is still used a millisecond before its end
+        - is told apart from a return page’s own query and fragment
+    - a payment link followed whose own page is open already
+        - ${who}, still leads there, and to none once it is over
+    - a payment link for an invoice that replaced another
+        - says that a payment on the other’s page is on its way
+        - leads to neither while the other’s page is ${status}
+        - leads to a page of its own once the gateway said that the other’s is over
+        - leads to neither where the gateway still takes a payment on the other’s
+        - leads to its own page while one of the other is open beside it
 - `packages/nest/tests/an-operator-mails-a-payment-link-over-the-route.test.js`
     - the route a payment link is mailed by
         - ${behind}, answers the link with its last day, and records it under the operator
@@ -27201,11 +27260,10 @@ _Tested by:_
         - answers a mail that did not go out with 502, and records the link it wrote as not
           delivered
         - refuses ${who}, mailing nothing
-    - where the mailing of a payment link is served
+    - where the mailing of a payment link is served, and the route the link leads to
         - with the block, the mail and the links of ${linksOf}, announced with its audit action
-        - nowhere without ${without}, nor announced there
-        - nowhere without the mail
-        - nowhere the administration shows no tenants
+        - nowhere without the block, nor announced there
+        - with the block and without ${without}, the start is refused and names it
 - `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
     - the operator mails a link for an invoice its deleted tenant left open
         - to the invoice email the subscriber keeps, with what is open and the last day it can be
@@ -33229,6 +33287,14 @@ _Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 
 
 _Tested by:_
 
+- `packages/adapter-prisma/tests/integration/rls-bypass.integration.test.js`
+    - under a forced tenant policy a payment link is used by whoever has it
+        - leads to the page of a former customer’s invoice, and to none without the bypass
+        - sees the live tenant the policy would hide, and leads to no page
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed under a tenant policy
+        - is found and leads to its page, whoever is signed in
+        - reads as one nobody was sent without the bypass
 - `packages/nest/tests/a-tenant-reads-its-invoices.test.js`
     - a tenant's invoices
         - are its subscriber’s, the newest first, each as the list shows it
@@ -33343,6 +33409,17 @@ _Tested by:_
 - `packages/core/tests/a-payment-link-row-becomes-a-record.test.js`
     - a payment link as it is written
         - takes ${what} for no digest, and does not repeat it
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed is answered in time
+        - where the gateway does not answer, and its page is given up
+        - where a page another process has opened is answered by nobody
+        - where the database does not answer, and the next use asks it again
+        - where what it is decided on never settles
+    - what is no token anybody was sent
+        - ${what}: does not pay, and nothing is read
+        - ${what}: does not pay, one row looked for and no turn taken
+    - the token of a payment link followed
+        - reaches neither the gateway nor what is kept, and what goes wrong is logged without it
 - `packages/nest/tests/a-payment-link-is-kept-to-the-message-that-carries-it.test.js`
     - the token of a payment link
         - is in nothing the platform keeps, logs or answers where the mail went out
@@ -33354,6 +33431,16 @@ _Tested by:_
 - `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
     - the operator mails a link for an invoice its deleted tenant left open
         - with a token of 256 random bits below the configured address, kept as its digest alone
+- `packages/nest/tests/the-route-a-payment-link-leads-to.test.js`
+    - the route a payment link leads to, on ${platform.name}
+        - answers ${method} with a redirect to the gateway’s page, kept by no cache and naming no
+          referrer
+        - answers every link that does not pay alike, to the last header
+        - answers what goes wrong with the return page as well
+        - takes nothing of the request but the token
+        - leads there where the application wraps every answer
+    - the route a payment link leads to, in the whole platform on ${platform.name}
+        - answers somebody nobody signed in
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - a payment link is mailed for an invoice
         - a database without the checks that holds a token is refused, with a sentence that does not
@@ -37001,19 +37088,40 @@ _Tested by:_
 
 ### SC-OPS-013 — While the lock holds, no tenant request reaches the application
 
-🟢 Every request is refused with `503`, the code `MAINTENANCE`, a `Retry-After` and the announced
-end, before SaaSiCat's own checks read anything. Four things pass: the administration, the
-maintenance status the tenant's pages read, a route the application marks as available during
-maintenance — its health and readiness probes, say — and a platform administrator whose sign-in the
-application has already established, so the operator can try the new version before letting tenants
-back in. A payment provider's callback is refused like any other request and retried by the
-provider, so that no write races the migration. SaaSiCat's own scheduled jobs skip their run while
-the lock holds, and the application's ask `isLocked()` before theirs. Where it stops: the command
-line does not go through HTTP and is not held; a guard the application registered globally before
-SaaSiCat's runs first, so an authentication that reads its session from the database still does;
-and a version starting inside the window runs its own start-up as usual.
+🔵 _(Superseded on 2026-12-22 by `SC-OPS-018`.)_ Every request is refused with `503`, the code
+`MAINTENANCE`, a `Retry-After` and the announced end, before SaaSiCat's own checks read anything.
+Four things pass: the administration, the maintenance status the tenant's pages read, a route the
+application marks as available during maintenance — its health and readiness probes, say — and a
+platform administrator whose sign-in the application has already established, so the operator can
+try the new version before letting tenants back in. A payment provider's callback is refused like
+any other request and retried by the provider, so that no write races the migration. SaaSiCat's own
+scheduled jobs skip their run while the lock holds, and the application's ask `isLocked()` before
+theirs. Where it stops: the command line does not go through HTTP and is not held; a guard the
+application registered globally before SaaSiCat's runs first, so an authentication that reads its
+session from the database still does; and a version starting inside the window runs its own start-up
+as usual.
 
 _Source:_ #329
+
+### SC-OPS-018 — While the lock holds, neither a tenant's request nor a payment link reaches the application
+
+🟢 Every request is refused with `503`, the code `MAINTENANCE`, a `Retry-After` and the announced
+end, before SaaSiCat's own checks read anything. Five things pass: the administration; the
+maintenance status the tenant's pages read; the address a payment link leads to (`SC-ADM-069`),
+which reads nothing but the lock and sends whoever follows the link to the installation's return
+page, told to try again later; a route the application marks as available during maintenance — its
+health and readiness probes, say; and a platform administrator whose sign-in the application has
+already established, so the operator can try the new version before letting tenants back in. A
+payment provider's callback is refused like any other request and retried by the provider, so that
+no write races the migration. SaaSiCat's own scheduled jobs skip their run while the lock holds, and
+the application's ask `isLocked()` before theirs. Where it stops: the command line does not go
+through HTTP and is not held; a guard the application registered globally before SaaSiCat's runs
+first, so an authentication that reads its session from the database still does; a link already
+being followed when the lock begins may have read its invoice, but is decided no further, and what
+the gateway answers from then on is not written until the lock is over and somebody asks again; and
+a version starting inside the window runs its own start-up as usual.
+
+_Source:_ #329, #339
 
 <!-- BEGIN proof -->
 
@@ -37033,6 +37141,11 @@ _Tested by:_
           tenants in
         - while the lock holds › past its announced end it says so, and asks the client back in a
           minute
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed while the application is locked for maintenance
+        - says to try again, and reads nothing but the lock
+        - decides no further once the lock begins
+        - leads to its page while a window is only announced
 - `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
     - while the application is locked for maintenance
         - the operator begins the deletion, and it is carried out once the lock is gone
@@ -37047,7 +37160,11 @@ _Tested by:_
     - the routes a maintenance lock lets through
         - the graph mounts the administration, the tenant routes and the status route
         - every controller of the administration passes
-        - no other controller does, except the status a tenant’s page reads
+        - no other controller does, except the status a tenant’s page reads and where a payment link
+          leads
+- `packages/nest/tests/the-route-a-payment-link-leads-to.test.js`
+    - the route a payment link leads to, in the whole platform on ${platform.name}
+        - sends them to the return page while the application is locked for maintenance
 
 <!-- END proof -->
 

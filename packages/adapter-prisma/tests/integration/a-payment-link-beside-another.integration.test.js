@@ -1,4 +1,4 @@
-// The mailing of a payment link beside what else holds the subscriber's account
+// The mailing and the use of a payment link beside what else holds the subscriber's account
 // or the invoice's chain at the same moment (`SC-ADM-069`) — against PostgreSQL,
 // through this adapter. That each waits for the turn the other holds, and
 // decides on what the other wrote, only a database shows.
@@ -28,6 +28,14 @@ import {
     assertAPaymentLinkWaitsForAPayment,
     assertASecondPaymentLinkWaitsForTheFirst,
 } from '../../../nest/tests/helpers/a-payment-link-beside-another.js';
+import {
+    assertAPaymentLinkWaitsForTheUseOfAnother,
+    assertASecondUseOfALinkWaitsForTheFirst,
+    assertAUseOfALinkWaitsForAJoin,
+    assertAUseOfALinkWaitsForAPayment,
+    assertAUseOfALinkWaitsForTheMailingOfAnother,
+    assertManyUsesOfALinkOpenOnePage,
+} from '../../../nest/tests/helpers/a-payment-link-followed-beside-another.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
 
 testDatabaseUrl();
@@ -67,4 +75,22 @@ describe('a payment link takes turns with what else writes the account or the ch
 
     test('a second link waits for the first, and is mailed beside it', () =>
         assertASecondPaymentLinkWaitsForTheFirst(ports()));
+
+    test('a second use of a link waits for the first, and both lead to its page', () =>
+        assertASecondUseOfALinkWaitsForTheFirst(ports()));
+
+    test('five uses of a link at once open one page', () =>
+        assertManyUsesOfALinkOpenOnePage(ports()));
+
+    test('a payment first: the use waits, and says that the invoice is paid', () =>
+        assertAUseOfALinkWaitsForAPayment(ports()));
+
+    test('a join first: the use waits, and leads to no page', () =>
+        assertAUseOfALinkWaitsForAJoin(ports()));
+
+    test('the use first: the sending of another link waits, and is mailed', () =>
+        assertAPaymentLinkWaitsForTheUseOfAnother(ports()));
+
+    test('the sending of another link first: the use waits, and leads to its page', () =>
+        assertAUseOfALinkWaitsForTheMailingOfAnother(ports()));
 });

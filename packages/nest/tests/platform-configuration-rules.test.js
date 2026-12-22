@@ -429,6 +429,17 @@ describe('every rule can actually fail', () => {
             },
             adapters: CORE_ADAPTERS,
         },
+        // Where a payment link leads, with nothing that mails or serves one.
+        {
+            options: {
+                planCatalog: {
+                    ...MINIMAL_CATALOG,
+                    payments: { accounts: {}, invoicePaymentLink: {} },
+                },
+                controller: { guards: [] },
+            },
+            adapters: CORE_ADAPTERS,
+        },
         // A declaration of who delivers the tenant's export naming anybody but the application.
         {
             options: {

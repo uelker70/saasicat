@@ -22,6 +22,7 @@ import {
     INVOICE_PAYMENT_LINK_SENT_AUDIT_ACTION,
     InvoicePaymentLinkModule,
     InvoicePaymentLinkService,
+    InvoicePaymentLinkUseService,
 } from '../dist/billing/index.js';
 import { AdminManifestService, SaaSiCatModule } from '../dist/platform/index.js';
 import { FIRST_RUN, clockFrom, quietLog } from './helpers/invoice-collection.js';
@@ -58,10 +59,17 @@ async function overHttp(t, installation, { user = OPERATOR, pipe = true } = {}) 
                     send: (invoiceId, sentBy) => service.send(invoiceId, sentBy, SENT_AT),
                 },
             },
+            // The public route a link leads to is mounted beside the operator's.
+            { provide: InvoicePaymentLinkUseService, useValue: {} },
             { provide: RLS_BYPASS_PORT_TOKEN, useValue: { runWithBypass: (work) => work() } },
             { provide: AdminAuditService, useValue: { log: async (entry) => audited.push(entry) } },
         ],
-        exports: [InvoicePaymentLinkService, RLS_BYPASS_PORT_TOKEN, AdminAuditService],
+        exports: [
+            InvoicePaymentLinkService,
+            InvoicePaymentLinkUseService,
+            RLS_BYPASS_PORT_TOKEN,
+            AdminAuditService,
+        ],
     })(LinkServices);
     const moduleRef = await Test.createTestingModule({
         imports: [
@@ -229,8 +237,11 @@ describe('the route a payment link is mailed by', () => {
 
 // @requirement SC-ADM-015 — The administration only offers what the application actually has
 // @requirement SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
-describe('where the mailing of a payment link is served', () => {
-    const ROUTE = 'POST admin/invoices/:invoiceId/payment-link';
+describe('where the mailing of a payment link is served, and the route the link leads to', () => {
+    const ROUTES = [
+        'POST admin/invoices/:invoiceId/payment-link',
+        'GET public/payment-links/:token',
+    ];
 
     /** The whole platform with everything a link needs, but for what `without` names. */
     function platform({ without = null, linksOf = 'persistence' } = {}) {
@@ -259,7 +270,9 @@ describe('where the mailing of a payment link is served', () => {
         controllersIn(SaaSiCatModule.forRoot(options))
             .flatMap(handlersOf)
             .map((handler) => handler.route)
-            .filter((route) => route === ROUTE);
+            .filter((route) => ROUTES.includes(route))
+            .toSorted()
+            .toReversed();
 
     async function manifestOf(options) {
         const moduleRef = await Test.createTestingModule({
@@ -276,7 +289,7 @@ describe('where the mailing of a payment link is served', () => {
         test(`with the block, the mail and the links of ${linksOf}, announced with its audit action`, async () => {
             const manifest = await manifestOf(platform({ linksOf }));
 
-            assert.deepEqual(servedBy(platform({ linksOf })), [ROUTE]);
+            assert.deepEqual(servedBy(platform({ linksOf })), ROUTES);
             assert.equal(manifest.capabilities[INVOICE_PAYMENT_LINK_CAPABILITY], true);
             assert.ok(
                 manifest.audit.actions.some(
@@ -287,20 +300,41 @@ describe('where the mailing of a payment link is served', () => {
         });
     }
 
-    for (const without of ['the block', 'the links', 'the payments']) {
-        test(`nowhere without ${without}, nor announced there`, async () => {
-            const manifest = await manifestOf(platform({ without }));
+    test('nowhere without the block, nor announced there', async () => {
+        const manifest = await manifestOf(platform({ without: 'the block' }));
 
-            assert.deepEqual(servedBy(platform({ without })), []);
-            assert.equal(manifest.capabilities[INVOICE_PAYMENT_LINK_CAPABILITY], undefined);
-        });
+        assert.deepEqual(servedBy(platform({ without: 'the block' })), []);
+        assert.equal(manifest.capabilities[INVOICE_PAYMENT_LINK_CAPABILITY], undefined);
+    });
+
+    /** Why the platform does not start with `options`, about the payment link. */
+    function refusalOf(options) {
+        try {
+            SaaSiCatModule.forRoot(options);
+        } catch (error) {
+            const [, about] = error.message.split('[payments.requires-what-a-payment-link-needs]');
+            assert.ok(about, `refused for something else: ${error.message}`);
+            return about.split('\n')[0];
+        }
+        throw new Error('it was not refused');
     }
 
-    test('nowhere without the mail', () => {
-        assert.deepEqual(servedBy(platform({ without: 'the mail' })), []);
-    });
+    for (const [without, option, options] of [
+        ['the links', 'persistence.entitlement.invoicePaymentLinkRepository'],
+        ['the payments', 'persistence.entitlement.subscriberPaymentRepository'],
+        ['the mail', 'tenantBilling.chargeJournal.invoices.mail'],
+        [
+            'the administration’s tenants',
+            'adminResources',
+            () => ({ ...platform(), adminResources: false }),
+        ],
+    ]) {
+        test(`with the block and without ${without}, the start is refused and names it`, () => {
+            const refusal = refusalOf(options?.() ?? platform({ without }));
 
-    test('nowhere the administration shows no tenants', () => {
-        assert.deepEqual(servedBy({ ...platform(), adminResources: false }), []);
-    });
+            assert.match(refusal, /config\/saas\.yaml#payments\.invoicePaymentLink/);
+            const [, missing] = refusal.split('is not wired: ');
+            assert.ok(missing.includes(option), refusal);
+        });
+    }
 });

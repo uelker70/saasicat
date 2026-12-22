@@ -41,6 +41,11 @@ export function withoutMailSecrets(error: unknown, secrets: MailSecrets): Error 
     return kept;
 }
 
+/** `error` as `withoutMailSecrets` cleans it, of the token of a payment link alone. */
+export function withoutPaymentLinkToken(error: unknown, token: string): Error {
+    return withoutMailSecrets(error, { token, address: '' });
+}
+
 function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }

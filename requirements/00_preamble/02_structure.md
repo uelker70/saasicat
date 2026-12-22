@@ -96,12 +96,12 @@ properties it has while doing it.
 | 19  | Security and keeping tenants apart           | `SC-SEC-…`   | 22      |
 | 20  | What is kept, and what is never written down | `SC-PRIV-…`  | 32      |
 | 21  | Answering the question afterwards            | `SC-AUD-…`   | 25      |
-| 22  | Repeating an operation safely                | `SC-OPS-…`   | 17      |
+| 22  | Repeating an operation safely                | `SC-OPS-…`   | 18      |
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 838 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
-🔵 108 superseded, 🔴 8 withdrawn.
+Of 839 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
+🔵 109 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -230,6 +230,7 @@ Of 838 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪
 [SC-PRIV-023](#sc-priv-023--a-tenants-deletion-leaves-a-record-with-the-subscriber-that-names-no-person),
 [SC-AUD-012](#sc-aud-012--a-contract-carries-both-parties-as-they-were-when-it-was-concluded),
 [SC-AUD-015](#sc-aud-015--an-archived-invoice-is-checked-against-the-checksum-recorded-when-it-was-rendered),
+[SC-OPS-013](#sc-ops-013--while-the-lock-holds-no-tenant-request-reaches-the-application),
 [SC-COMP-023](#sc-comp-023--an-installation-that-books-add-ons-does-not-start-on-a-store-that-cannot-lock)
 
 🔴 **Withdrawn** — [SC-SCOPE-004](#sc-scope-004--saasicat-does-not-take-payments),

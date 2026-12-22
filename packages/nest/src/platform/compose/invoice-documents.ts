@@ -45,23 +45,43 @@ export function servesInvoiceWriteOffs(options: SaaSiCatModuleOptions): boolean 
 }
 
 /**
- * Whether the operator is offered to mail a payment link: where an invoice can be
- * written off, and besides, the application mails invoices, somewhere the links
- * are kept, and `config/saas.yaml` says where one leads. The route and the
- * capability that announces it both ask this; anything of it missing, neither is
- * there (`SC-ADM-069`).
+ * What an application has to wire for the operator to mail a payment link, by
+ * the option each is given in, and whether it is there: everything the write-off
+ * beside it needs (`servesInvoiceWriteOffs`), the application's invoice mail, and
+ * somewhere the links are kept.
+ */
+export function partsOfPaymentLinks(options: SaaSiCatModuleOptions): Record<string, boolean> {
+    const invoices = optionsOf(options.tenantBilling).chargeJournal?.invoices;
+    const stores = options.persistence?.entitlement;
+    const wiring = 'tenantBilling.chargeJournal.invoices';
+    return {
+        adminResources: Boolean(options.adminResources),
+        [wiring]: Boolean(invoices),
+        [`${wiring}.collections`]: Boolean(invoices?.collections),
+        [`${wiring}.payments or persistence.entitlement.subscriberPaymentRepository`]: Boolean(
+            invoices?.payments ?? stores?.subscriberPaymentRepository,
+        ),
+        [`${wiring}.mail`]: Boolean(invoices?.mail),
+        [`${wiring}.paymentLinks or persistence.entitlement.invoicePaymentLinkRepository`]: Boolean(
+            invoices?.paymentLinks ?? stores?.invoicePaymentLinkRepository,
+        ),
+    };
+}
+
+/**
+ * Whether payment links are served: where `config/saas.yaml` says where one
+ * leads. Everything else they need is there then, or the start was refused
+ * (`payments.requires-what-a-payment-link-needs`). The operator's route, the
+ * public one a link leads to and the capability that announces them all ask
+ * this (`SC-ADM-069`).
  */
 export function servesInvoicePaymentLinks({
     options,
     catalog,
-    persistence,
-}: Pick<CompositionContext, 'options' | 'catalog' | 'persistence'>): boolean {
-    const invoices = optionsOf(options.tenantBilling).chargeJournal?.invoices;
-    return Boolean(
-        servesInvoiceWriteOffs(options) &&
-        invoices?.mail &&
-        (invoices.paymentLinks ?? persistence?.entitlement?.invoicePaymentLinkRepository) &&
-        catalog.payments?.invoicePaymentLink,
+}: Pick<CompositionContext, 'options' | 'catalog'>): boolean {
+    return (
+        Boolean(catalog.payments?.invoicePaymentLink) &&
+        Object.values(partsOfPaymentLinks(options)).every(Boolean)
     );
 }
 

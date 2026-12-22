@@ -52,6 +52,13 @@ export interface InvoicePaymentPageState {
  */
 export type PaymentLinkReturnState = 'paid' | 'pending' | 'not-payable' | 'unavailable';
 
+/**
+ * Everything the installation's return page reads as `state` from its query:
+ * what a link that led to no page says, and where the gateway sends a person
+ * from its page — `completed` once they paid, `cancelled` where they left it.
+ */
+export type PaymentReturnState = PaymentLinkReturnState | 'completed' | 'cancelled';
+
 /** What following a payment link does. */
 export type InvoicePaymentPageVerdict =
     /** The person is sent to this page. */
@@ -69,6 +76,11 @@ export type InvoicePaymentPageVerdict =
      */
     | { kind: 'ask'; pageId: string }
     | { kind: 'state'; state: PaymentLinkReturnState };
+
+/** Whether a link that can be used until `usableUntil` still leads anywhere at `now`. */
+export function isUsablePaymentLink(usableUntil: Date, now: Date): boolean {
+    return now < usableUntil;
+}
 
 /**
  * Whether money for the invoice is on its way: a collection, or a payment made
@@ -131,7 +143,9 @@ export function mayAskAboutPage(
  */
 export function pageVerdict(state: InvoicePaymentPageState, now: Date): InvoicePaymentPageVerdict {
     const { invoice, pages } = state;
-    if (now >= state.linkUsableUntil || invoice.cancelled) return leadsTo('not-payable');
+    if (!isUsablePaymentLink(state.linkUsableUntil, now) || invoice.cancelled) {
+        return leadsTo('not-payable');
+    }
     if (invoice.owed <= 0) return leadsTo('paid');
     const amount = stillPursuedOf(invoice.owed, state.writeOffs);
     if (amount <= 0) return leadsTo('not-payable');

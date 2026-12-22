@@ -165,6 +165,7 @@ import { InvoiceExportService } from './invoices/invoice-export.service.js';
 import { InvoiceRegisterService } from './invoices/invoice-register.service.js';
 import { InvoiceCollectionService } from './invoices/invoice-collection.service.js';
 import { InvoicePaymentLinkService } from './invoices/invoice-payment-link.service.js';
+import { InvoicePaymentLinkUseService } from './invoices/invoice-payment-link-use.service.js';
 import { InvoicePaymentPageInquiry } from './invoices/invoice-payment-page-inquiry.js';
 import { InvoicePaymentService } from './invoices/invoice-payment.service.js';
 import { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
@@ -1115,7 +1116,9 @@ export class TenantBillingModule {
                           InvoicePaymentPageInquiry,
                       ]
                     : []),
-                ...(sendsPaymentLinks(options) ? [InvoicePaymentLinkService] : []),
+                ...(sendsPaymentLinks(options)
+                    ? [InvoicePaymentLinkService, InvoicePaymentLinkUseService]
+                    : []),
                 ...(invoices.includeCron === false ? [] : [SubscriptionInvoiceCron]),
             );
         }
@@ -1410,7 +1413,9 @@ export class TenantBillingModule {
                           WriteOffTakingBackService,
                       ]
                     : []),
-                ...(sendsPaymentLinks(options) ? [InvoicePaymentLinkService] : []),
+                ...(sendsPaymentLinks(options)
+                    ? [InvoicePaymentLinkService, InvoicePaymentLinkUseService]
+                    : []),
                 ...(versionNotices ? [VersionNoticeService] : []),
                 ...(hasBookings ? [BundleVersionOfferService, BundleVersionSwitchService] : []),
                 ...(versionNotices && hasBookings

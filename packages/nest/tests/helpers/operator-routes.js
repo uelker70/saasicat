@@ -190,12 +190,18 @@ export function everythingOnOptions(guards = [SignedInGuard]) {
     };
 }
 
+/** `options` whose file says of no payment link where it leads, so none is served. */
+export function withoutPaymentLinks(options) {
+    const { invoicePaymentLink: _link, ...payments } = options.planCatalog.payments;
+    return { ...options, planCatalog: { ...options.planCatalog, payments } };
+}
+
 /**
- * `options` without invoices: neither the block in the file nor the wiring, so
+ * `options` without invoices: neither the blocks in the file nor the wiring, so
  * nothing that serves only beside invoices is composed.
  */
 export function withoutInvoicing(options) {
-    const { invoicing: _invoicing, ...planCatalog } = options.planCatalog;
+    const { invoicing: _invoicing, ...planCatalog } = withoutPaymentLinks(options).planCatalog;
     const { invoices: _invoices, ...chargeJournal } = options.tenantBilling.chargeJournal;
     return {
         ...options,

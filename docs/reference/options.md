@@ -9,7 +9,7 @@ A failing boot names each rule by id and links back to this page.
 This file is generated from `PLATFORM_RULES` in
 `@saasicat/nest/platform`. Change the rule, not the page.
 
-There are 42 rules, in 18 areas.
+There are 43 rules, in 18 areas.
 
 ## core
 
@@ -275,6 +275,20 @@ them come from one persistence bundle.
 
 Payments is enabled, and config/saas.yaml has no `payments` block naming the
 gateway accounts the bound gateways belong to.
+
+### payments.requires-what-a-payment-link-needs
+
+Config/saas.yaml#payments.invoicePaymentLink says where a payment link leads,
+and what sends and serves the links is not wired: adminResources,
+tenantBilling.chargeJournal.invoices,
+tenantBilling.chargeJournal.invoices.collections,
+tenantBilling.chargeJournal.invoices.payments or
+persistence.entitlement.subscriberPaymentRepository,
+tenantBilling.chargeJournal.invoices.mail,
+tenantBilling.chargeJournal.invoices.paymentLinks or
+persistence.entitlement.invoicePaymentLinkRepository. Wire it, or take the block
+out of the file: the operator would be offered no link, and nothing would say
+why.
 
 ## tax
 

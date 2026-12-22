@@ -35,7 +35,7 @@ const OPERATOR = 'anna';
  * A month invoiced, `sendOver(over)`, which mails a link for it over the ports
  * `over` names instead of the adapter's, and `mailed`, whom each was mailed to.
  */
-async function aMonthToMailALinkFor(ports, { former = true } = {}) {
+export async function aMonthToMailALinkFor(ports, { former = true } = {}) {
     const month = await anInvoicedMonth(ports, { former });
     const mailed = [];
     return {

@@ -98,6 +98,14 @@ export class ScriptedGateway {
          * `open`, or an error to throw. One nothing is said of is still open.
          */
         this.pageAnswers = new Map();
+        /** Every page asked for, as it was sent. */
+        this.pagesOpened = [];
+        /**
+         * The answers the next pages asked for get, in turn: what differs from
+         * a page open for a day, an error — the gateway refused —, `hanging`,
+         * or a promise of one of them. Without one, the page opens.
+         */
+        this.openings = [];
         /** Every question about a page, as it was asked. */
         this.askedPages = [];
         /** The customers forgotten, and the answers the next calls to forget get, in turn. */
@@ -131,6 +139,20 @@ export class ScriptedGateway {
     async findCollection(input) {
         this.asked.push(structuredClone(input));
         return this.held.get(input.attemptKey) ?? null;
+    }
+
+    async openInvoicePaymentPage(input) {
+        this.pagesOpened.push(structuredClone(input));
+        const pageRef = `cs_page_${this.pagesOpened.length}`;
+        const answer = await this.openings.shift();
+        if (answer === hanging) return new Promise(() => {});
+        if (answer instanceof Error) throw answer;
+        return {
+            pageRef,
+            url: `https://gateway.example/pay/${pageRef}`,
+            payableUntil: new Date(Date.now() + 24 * 60 * 60_000),
+            ...answer,
+        };
     }
 
     async findInvoicePaymentPage(input) {

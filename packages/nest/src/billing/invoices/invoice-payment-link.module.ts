@@ -22,6 +22,7 @@ import { UseRouteGuards } from '../../admin/use-route-guards.decorator.js';
 import { WebAuditLogger } from '../../core/web-audit.js';
 import { codedError } from '../../errors/coded-error.js';
 import { AllowDuringMaintenance } from '../../maintenance/allow-during-maintenance.js';
+import { InvoicePaymentLinkController } from './invoice-payment-link.controller.js';
 import {
     InvoicePaymentLinkService,
     invoicePaymentLinkAudit,
@@ -31,8 +32,9 @@ export interface InvoicePaymentLinkModuleOptions {
     /** The same chain the tenant routes of the administration run behind. */
     guards: Array<Type<CanActivate>>;
     /**
-     * Must bring `InvoicePaymentLinkService` into scope — the module that
-     * already provides it, passed as the very object the application imports.
+     * Must bring `InvoicePaymentLinkService` and `InvoicePaymentLinkUseService`
+     * into scope — the module that already provides them, passed as the very
+     * object the application imports.
      * The `RlsBypassPort` has to be visible too; `SaaSiCatModule` provides it
      * globally.
      */
@@ -97,9 +99,10 @@ function buildInvoicePaymentLinkController(guards: Array<Type<CanActivate>>): Ty
 
 /**
  * The operator's sending of a payment link, reached by the invoice's own id: its
- * tenant is deleted. Mounted where `config/saas.yaml#payments.invoicePaymentLink`
- * says where a link leads, and the application's mail and the store of the links
- * are given.
+ * tenant is deleted; and the public route a mailed link leads to, which none of
+ * `guards` is in front of. Mounted together, so no link is mailed that leads
+ * nowhere: where `config/saas.yaml#payments.invoicePaymentLink` says where a link
+ * leads, and the application's mail and the store of the links are given.
  */
 @Module({})
 export class InvoicePaymentLinkModule {
@@ -108,7 +111,10 @@ export class InvoicePaymentLinkModule {
             module: InvoicePaymentLinkModule,
             imports: options.imports,
             providers: [WebAuditLogger],
-            controllers: [buildInvoicePaymentLinkController(options.guards)],
+            controllers: [
+                buildInvoicePaymentLinkController(options.guards),
+                InvoicePaymentLinkController,
+            ],
         };
     }
 }

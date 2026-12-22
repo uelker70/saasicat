@@ -93,6 +93,15 @@ export async function anInvoiceWithAPage({
     };
 }
 
+/** Everything handed to a logger from here on in this test, stacks included, in place of the output. */
+export function anyLineLogged() {
+    const logged = [];
+    for (const level of ['log', 'warn', 'error', 'debug', 'verbose', 'fatal']) {
+        mock.method(Logger.prototype, level, (...handed) => logged.push(handed.map(String)));
+    }
+    return logged;
+}
+
 /** Every line logged from here on in this test, in place of the output. */
 export function recordedLog() {
     const lines = [];

@@ -169,7 +169,7 @@ for (const platform of PLATFORMS) {
         const get = (path, role) =>
             fetch(`${base}${path}`, { headers: role ? { 'x-role': role } : {} });
 
-        // @requirement SC-OPS-013 — While the lock holds, no tenant request reaches the application
+        // @requirement SC-OPS-018 — While the lock holds, neither a tenant's request nor a payment link reaches the application
         test('without a lock a tenant request goes through, and its entitlements are read', async () => {
             const response = await get('/notes', 'TENANT_ADMIN');
             assert.equal(response.status, 200);
@@ -189,7 +189,7 @@ for (const platform of PLATFORMS) {
             await maintenance.cancel(window.id, OPERATOR);
         });
 
-        // @requirement SC-OPS-013 — While the lock holds, no tenant request reaches the application
+        // @requirement SC-OPS-018 — While the lock holds, neither a tenant's request nor a payment link reaches the application
         describe('while the lock holds', () => {
             before(async () => {
                 await maintenance.lock({ endsAt: inMinutes(30), message: 'Migrating' }, OPERATOR);

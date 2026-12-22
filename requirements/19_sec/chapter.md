@@ -712,6 +712,14 @@ _Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 
 
 _Tested by:_
 
+- `packages/adapter-prisma/tests/integration/rls-bypass.integration.test.js`
+    - under a forced tenant policy a payment link is used by whoever has it
+        - leads to the page of a former customer’s invoice, and to none without the bypass
+        - sees the live tenant the policy would hide, and leads to no page
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed under a tenant policy
+        - is found and leads to its page, whoever is signed in
+        - reads as one nobody was sent without the bypass
 - `packages/nest/tests/a-tenant-reads-its-invoices.test.js`
     - a tenant's invoices
         - are its subscriber’s, the newest first, each as the list shows it
@@ -826,6 +834,17 @@ _Tested by:_
 - `packages/core/tests/a-payment-link-row-becomes-a-record.test.js`
     - a payment link as it is written
         - takes ${what} for no digest, and does not repeat it
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed is answered in time
+        - where the gateway does not answer, and its page is given up
+        - where a page another process has opened is answered by nobody
+        - where the database does not answer, and the next use asks it again
+        - where what it is decided on never settles
+    - what is no token anybody was sent
+        - ${what}: does not pay, and nothing is read
+        - ${what}: does not pay, one row looked for and no turn taken
+    - the token of a payment link followed
+        - reaches neither the gateway nor what is kept, and what goes wrong is logged without it
 - `packages/nest/tests/a-payment-link-is-kept-to-the-message-that-carries-it.test.js`
     - the token of a payment link
         - is in nothing the platform keeps, logs or answers where the mail went out
@@ -837,6 +856,16 @@ _Tested by:_
 - `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
     - the operator mails a link for an invoice its deleted tenant left open
         - with a token of 256 random bits below the configured address, kept as its digest alone
+- `packages/nest/tests/the-route-a-payment-link-leads-to.test.js`
+    - the route a payment link leads to, on ${platform.name}
+        - answers ${method} with a redirect to the gateway’s page, kept by no cache and naming no
+          referrer
+        - answers every link that does not pay alike, to the last header
+        - answers what goes wrong with the return page as well
+        - takes nothing of the request but the token
+        - leads there where the application wraps every answer
+    - the route a payment link leads to, in the whole platform on ${platform.name}
+        - answers somebody nobody signed in
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - a payment link is mailed for an invoice
         - a database without the checks that holds a token is refused, with a sentence that does not

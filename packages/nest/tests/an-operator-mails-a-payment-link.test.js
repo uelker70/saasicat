@@ -31,6 +31,7 @@ import {
     anInvoiceLeftOpen,
     digestOf,
     paymentLinksOver,
+    replaced,
     tokenIn,
 } from './helpers/invoice-payment-links.js';
 import { OPERATOR, REASON, WRITTEN_OFF_AT, writeOffsOver } from './helpers/invoice-write-offs.js';
@@ -57,17 +58,6 @@ const mailedLinks = ({ notices }) =>
     [...notices.rows.values()]
         .filter((row) => row.kind === 'invoice-payment-link')
         .map((row) => [row.subject, row.deliveredAt !== null]);
-
-/** `invoice` cancelled and replaced while its subscriber was still a customer, `request` naming what else. */
-const replaced = (request) => async (at) => {
-    const { replacement } = await at.cancellation.cancel(
-        at.invoice.id,
-        { reason: 'The billing address was wrong.', ...request },
-        OPERATOR,
-        new Date('2026-03-05T09:00:00.000Z'),
-    );
-    at.replacement = replacement;
-};
 
 /** 20 of the invoice paid by card, by `collect` before the deletion. */
 const twentyPaid = async (at) => {

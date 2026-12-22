@@ -9,10 +9,10 @@
 
 import { afterEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Logger } from '@nestjs/common';
 
 import { InvoicePaymentLinkModule, PAYMENT_LINK_MAIL_TIMEOUT_MS } from '../dist/billing/index.js';
 import { FIRST_RUN, clockFrom } from './helpers/invoice-collection.js';
+import { anyLineLogged } from './helpers/invoice-paid-on-a-page.js';
 import {
     SENT_AT,
     anInvoiceLeftOpen,
@@ -21,15 +21,6 @@ import {
     tokenIn,
 } from './helpers/invoice-payment-links.js';
 import { OPERATOR } from './helpers/invoice-write-offs.js';
-
-/** Everything handed to a logger from here on, in place of the output. */
-function everythingLogged() {
-    const logged = [];
-    for (const level of ['log', 'warn', 'error', 'debug', 'verbose', 'fatal']) {
-        mock.method(Logger.prototype, level, (...handed) => logged.push(handed.map(String)));
-    }
-    return logged;
-}
 
 /**
  * One link sent over the route, through a mail that ends as `answer` makes it
@@ -45,7 +36,7 @@ async function sentThrough(answer = () => {}) {
         },
     };
     const installation = await anInvoiceLeftOpen();
-    const logged = everythingLogged();
+    const logged = anyLineLogged();
     const audited = [];
     const service = paymentLinksOver(installation, { mail });
     const [Controller] = InvoicePaymentLinkModule.forRoot({ guards: [], imports: [] }).controllers;

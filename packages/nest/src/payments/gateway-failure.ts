@@ -33,11 +33,6 @@ export async function openGatewayForm(
  * that refuses the account's keys answers 401 — and its wording describes the
  * installation's setup. So it stays on the server, where the operator can find
  * the request at the provider by its id.
- *
- * Its message and stack go in only where no status says the provider's server
- * wrote the error: then it is the adapter's own, and the stack says where it
- * broke. With a status both stay out, since the stack's first line repeats the
- * message.
  */
 export function gatewayFailure(
     account: string,
@@ -45,10 +40,28 @@ export function gatewayFailure(
     error: unknown,
     logger: Logger,
 ): BadGatewayException {
+    logGatewayFailure(account, what, error, logger);
+    return new BadGatewayException(codedError(PAYMENT_ERROR_CODES.PAYMENT_GATEWAY_FAILED));
+}
+
+/**
+ * Logs what a gateway threw, for the operator to find the request at the
+ * provider by.
+ *
+ * Its message and stack go in only where no status says the provider's server
+ * wrote the error: then it is the adapter's own, and the stack says where it
+ * broke. With a status both stay out, since the stack's first line repeats the
+ * message.
+ */
+export function logGatewayFailure(
+    account: string,
+    what: string,
+    error: unknown,
+    logger: Logger,
+): void {
     const line = `The payment gateway of account '${account}' ${what}: ${describeFailure(error)}`;
     if (isAdaptersOwn(error)) logger.error(line, error.stack);
     else logger.error(line);
-    return new BadGatewayException(codedError(PAYMENT_ERROR_CODES.PAYMENT_GATEWAY_FAILED));
 }
 
 /** Whether no status marks the error as written by the provider's server. */

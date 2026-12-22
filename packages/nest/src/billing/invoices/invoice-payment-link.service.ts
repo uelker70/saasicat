@@ -14,7 +14,6 @@
 // Platform-wide: the invoice is a former customer's, read and written inside
 // `RlsBypassPort`.
 
-import { createHash, randomBytes } from 'node:crypto';
 import { ConflictException, Inject, Injectable, Optional } from '@nestjs/common';
 import {
     INVOICE_ERROR_CODES,
@@ -61,6 +60,7 @@ import { addressGivenFor } from './invoice-delivery-address.js';
 import { INVOICE_MAIL_PORT_TOKEN } from './invoice-document.tokens.js';
 import { inTurnOfTheInvoice, type InvoiceInTurn } from './invoice-in-turn.js';
 import { withoutMailSecrets } from './mail-failure.js';
+import { newPaymentLinkToken, paymentLinkDigestOf } from './payment-link-token.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
 
 /** The audit action the sending of a payment link is recorded under (`SC-ADM-069`). */
@@ -73,9 +73,6 @@ export const INVOICE_PAYMENT_LINK_SENT_AUDIT_ACTION = 'SUBSCRIPTION_INVOICE_PAYM
  * answer that comes later is still recorded.
  */
 export const PAYMENT_LINK_MAIL_TIMEOUT_MS = 30_000;
-
-/** The bytes of a token: 256 random bits. */
-const TOKEN_BYTES = 32;
 
 /** What the sending of a link came to. */
 export interface SentPaymentLink {
@@ -180,7 +177,7 @@ export class InvoicePaymentLinkService {
     send(invoiceId: string, sentBy: string, now: Date = new Date()): Promise<SentPaymentLink> {
         const address = this.addressOfTheRoute();
         return readAcrossTenants(this.rlsBypass, async () => {
-            const token = randomBytes(TOKEN_BYTES).toString('base64url');
+            const token = newPaymentLinkToken();
             const written = await inTurnOfTheInvoice(
                 {
                     invoices: this.invoices,
@@ -193,7 +190,7 @@ export class InvoicePaymentLinkService {
                 this.runner(),
                 invoiceId,
                 INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE,
-                (turn) => this.write(turn, digestOf(token), sentBy, now),
+                (turn) => this.write(turn, paymentLinkDigestOf(token), sentBy, now),
             );
             const delivered = await this.mailed(written, token, `${address}/${token}`);
             return { ...written.sent, delivered };
@@ -294,9 +291,4 @@ export class InvoicePaymentLinkService {
         }
         return this.transactions;
     }
-}
-
-/** All that is kept of a token: its SHA-256, lower-case hex. */
-function digestOf(token: string): string {
-    return createHash('sha256').update(token).digest('hex');
 }

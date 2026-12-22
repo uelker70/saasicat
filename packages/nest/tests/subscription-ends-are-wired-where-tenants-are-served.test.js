@@ -44,6 +44,7 @@ import {
     controllersIn,
     everythingOnOptions,
     handlersOf,
+    withoutPaymentLinks,
 } from './helpers/operator-routes.js';
 import { usageRecord } from './helpers/subscription-fixtures.js';
 import { T1, aHaltedDeletion, accepting, theRecord } from './helpers/halted-deletion.js';
@@ -563,7 +564,9 @@ describe("the application's stores a tenant is erased from, which the ends canno
             await moduleRef.close();
         }
 
-        const { tenantBilling: _off, ...options } = bootable(withEnds(undefined));
+        const { tenantBilling: _off, ...options } = withoutPaymentLinks(
+            bootable(withEnds(undefined)),
+        );
         const holds = new FakeTenantAccessHoldRepository();
         options.persistence.core.tenantAccessHolds = holds;
         options.persistence.core.rlsBypass = { runWithBypass: (work) => work() };
@@ -672,7 +675,9 @@ describe("the application's stores a tenant is erased from, which the ends canno
         assert.throws(() => run.onModuleInit(), /no `listByIds`: .*due for deletion is a pilot/);
         await moduleRef.close();
 
-        const { tenantBilling: _off, ...options } = bootable(withEnds(undefined));
+        const { tenantBilling: _off, ...options } = withoutPaymentLinks(
+            bootable(withEnds(undefined)),
+        );
         const without = await Test.createTestingModule({
             imports: [SaaSiCatModule.forRoot(options)],
         }).compile();

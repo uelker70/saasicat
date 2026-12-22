@@ -379,11 +379,10 @@ _Tested by:_
     - where the list and the record are served
         - beside the subscriber view, its page announced under the same capability
 - `packages/nest/tests/an-operator-mails-a-payment-link-over-the-route.test.js`
-    - where the mailing of a payment link is served
+    - where the mailing of a payment link is served, and the route the link leads to
         - with the block, the mail and the links of ${linksOf}, announced with its audit action
-        - nowhere without ${without}, nor announced there
-        - nowhere without the mail
-        - nowhere the administration shows no tenants
+        - nowhere without the block, nor announced there
+        - with the block and without ${without}, the start is refused and names it
 - `packages/nest/tests/an-operator-reads-and-pays-out-a-credit.test.js`
     - the manifest
         - announces the credits and the payout where they are served, and neither where they are not
@@ -4573,6 +4572,12 @@ _Tested by:_
         - a join moving the invoice: the sending takes the turn of the account it moved to
         - a payment first: the sending waits, and is refused for what the payment settled
         - a second link waits for the first, and is mailed beside it
+        - a second use of a link waits for the first, and both lead to its page
+        - five uses of a link at once open one page
+        - a payment first: the use waits, and says that the invoice is paid
+        - a join first: the use waits, and leads to no page
+        - the use first: the sending of another link waits, and is mailed
+        - the sending of another link first: the use waits, and leads to its page
 - `packages/adapter-prisma/tests/integration/a-payment-link-beside-another.integration.test.js`
     - a payment link takes turns with what else writes the account or the chain, against PostgreSQL
         - a join first: the sending waits, and is refused for the tenant the join gave
@@ -4580,6 +4585,12 @@ _Tested by:_
         - a join moving the invoice: the sending takes the turn of the account it moved to
         - a payment first: the sending waits, and is refused for what the payment settled
         - a second link waits for the first, and is mailed beside it
+        - a second use of a link waits for the first, and both lead to its page
+        - five uses of a link at once open one page
+        - a payment first: the use waits, and says that the invoice is paid
+        - a join first: the use waits, and leads to no page
+        - the use first: the sending of another link waits, and is mailed
+        - the sending of another link first: the use waits, and leads to its page
 - `packages/core/tests/a-payment-link-is-mailed.test.js`
     - a payment link can be used
         - ${what}: through ${usableThrough}
@@ -4595,6 +4606,53 @@ _Tested by:_
         - where neither a cancellation nor the record names an address
         - for an invoice in a currency the gateway accounts do not take, naming both
         - for the first reason in a fixed order, where more than one holds
+- `packages/nest/tests/a-payment-link-is-followed.test.js`
+    - a payment link followed
+        - has the gateway open a page for what is owed, and leads there
+        - partly paid, for what is still owed
+        - written off in part, for what a reversal opened again
+        - a hundred times while its page can be paid on, asks the gateway for nothing more
+        - beside another of the same invoice, leads to the one page
+        - leads to a page of its own invoice, whatever another subscriber owes
+        - decides in the turn of the account and then of the chain, and has the gateway open the
+          page outside it
+    - a payment link followed by two at the same moment
+        - ${who}, opens one page, and leads both there
+        - in one process, holds one turn of the invoice for a hundred of them
+        - is told to try again where the page the other opens is refused
+    - a payment link followed once the time of its page is over
+        - leads to another page once the gateway said that nobody paid
+        - says that the invoice is paid where the gateway knows of a payment nobody reported
+        - leads to the same page where the gateway still takes a payment on it
+        - says to try again where the gateway does not say, and asks it once a minute
+        - leads to another page where the gateway has not said for seven days
+    - a page that did not open
+        - since it ${how}, leads to the return page, and is asked for again a minute later
+        - since the process that asked for it is gone, is given up for another
+    - a page the gateway opened after something else became of it leads nobody there
+        - its opening given up and another page open: to that one
+        - and a payment made on it all the same is recorded, once, and settles the invoice
+        - a payment on it reported first: to the return page, the invoice paid
+        - ${what}: to the return page
+    - a payment link that leads to no page
+        - says that a payment made on a page is on its way
+        - says that a payment is on its way while a collection is ${status}
+        - says that the invoice is paid, once a payment on its page arrived
+        - ${what}, says that it does not pay
+        - for the invoice that cancels another, says that it does not pay
+        - for an invoice cancelled beside its open page, says that it does not pay
+        - while a deletion of its subscriber’s tenant is under way, says that it does not pay
+        - for an invoice in another currency than the installation’s, says that it does not pay
+        - is still used a millisecond before its end
+        - is told apart from a return page’s own query and fragment
+    - a payment link followed whose own page is open already
+        - ${who}, still leads there, and to none once it is over
+    - a payment link for an invoice that replaced another
+        - says that a payment on the other’s page is on its way
+        - leads to neither while the other’s page is ${status}
+        - leads to a page of its own once the gateway said that the other’s is over
+        - leads to neither where the gateway still takes a payment on the other’s
+        - leads to its own page while one of the other is open beside it
 - `packages/nest/tests/an-operator-mails-a-payment-link-over-the-route.test.js`
     - the route a payment link is mailed by
         - ${behind}, answers the link with its last day, and records it under the operator
@@ -4604,11 +4662,10 @@ _Tested by:_
         - answers a mail that did not go out with 502, and records the link it wrote as not
           delivered
         - refuses ${who}, mailing nothing
-    - where the mailing of a payment link is served
+    - where the mailing of a payment link is served, and the route the link leads to
         - with the block, the mail and the links of ${linksOf}, announced with its audit action
-        - nowhere without ${without}, nor announced there
-        - nowhere without the mail
-        - nowhere the administration shows no tenants
+        - nowhere without the block, nor announced there
+        - with the block and without ${without}, the start is refused and names it
 - `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
     - the operator mails a link for an invoice its deleted tenant left open
         - to the invoice email the subscriber keeps, with what is open and the last day it can be

@@ -4,12 +4,13 @@
 // Registered as a global guard, before the platform's feature guard, so that a
 // refused request reads nothing but the lock: a guard that asked for a tenant's
 // entitlements first would read the tables a migration is changing, and answer
-// with whatever that migration left half done (`SC-OPS-013`).
+// with whatever that migration left half done (`SC-OPS-018`).
 //
 // What passes:
 //
 //   - a route marked `@AllowDuringMaintenance()` — the administration, the
-//     status a tenant's page reads, and the application's own probes;
+//     status a tenant's page reads, the address a payment link leads to, which
+//     asks for the lock itself, and the application's own probes;
 //   - a platform administrator whose sign-in the application has already
 //     established, so the operator can try the new version before unlocking.
 //     Only where authentication ran before this guard: with authentication on
@@ -34,6 +35,7 @@ import {
     maintenanceWindowStatusOf,
 } from '@saasicat/core';
 
+import { setResponseHeader, type ResponseWithHeaders } from '../core/response-header.js';
 import { codedError } from '../errors/coded-error.js';
 import { isAllowedDuringMaintenance } from './allow-during-maintenance.js';
 import { MaintenanceService } from './maintenance.service.js';
@@ -42,20 +44,9 @@ interface RequestWithUser {
     user?: { platformRole?: string; role?: string };
 }
 
-/** Express's response and Fastify's reply both say `header(name, value)`. */
-interface ResponseLike {
-    header?: (name: string, value: string) => unknown;
-    setHeader?: (name: string, value: string) => unknown;
-}
-
 /** The same pair, in the same order, as `SuperAdminGuard` reads it. */
 function isPlatformAdministrator(user: RequestWithUser['user']): boolean {
     return (user?.platformRole ?? user?.role) === 'SUPER_ADMIN';
-}
-
-function setHeader(response: ResponseLike, name: string, value: string): void {
-    if (typeof response.header === 'function') response.header(name, value);
-    else if (typeof response.setHeader === 'function') response.setHeader(name, value);
 }
 
 @Injectable()
@@ -76,8 +67,8 @@ export class MaintenanceGuard implements CanActivate {
         if (isPlatformAdministrator(http.getRequest<RequestWithUser>().user)) return true;
 
         const now = new Date();
-        setHeader(
-            http.getResponse<ResponseLike>(),
+        setResponseHeader(
+            http.getResponse<ResponseWithHeaders>(),
             'Retry-After',
             String(maintenanceRetryAfterSeconds(open, now)),
         );

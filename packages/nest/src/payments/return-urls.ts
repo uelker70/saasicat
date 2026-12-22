@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { PAYMENT_ERROR_CODES } from '@saasicat/core';
+import { PAYMENT_ERROR_CODES, type PaymentReturnState } from '@saasicat/core';
 
 import { codedError } from '../errors/coded-error.js';
 
@@ -31,6 +31,17 @@ export function refuseForeignReturnUrls(
             );
         }
     }
+}
+
+/**
+ * `returnUrl`, the installation's return page, told `state` in its query. Set
+ * there rather than appended: the address may have a query of its own, and that
+ * of a page behind a hash router ends in a fragment.
+ */
+export function returnUrlSaying(returnUrl: string, state: PaymentReturnState): string {
+    const url = new URL(returnUrl);
+    url.searchParams.set('state', state);
+    return url.href;
 }
 
 /** The origin of `url`, or `null` for text that is no URL. */
