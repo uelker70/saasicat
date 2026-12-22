@@ -1,5 +1,654 @@
 # @saasicat/nest
 
+## 1.0.0-rc.37
+
+### Minor Changes
+
+- 75b0cbb: A cancellation lands in the period it finds
+
+    A tenant that cancelled on 10 June, the last day of its period, in the second
+    the period was renewed was charged 10 June to 10 July and lost its access on
+    10 June all the same. A tenant's cancellation is now written under the lock on
+    its subscription, while the subscription, its running add-ons and its contracts
+    are still as it was decided on. Where a renewal, a checkout offer or a change of
+    plan came in between, it is decided again: a page that showed 10 June asks the
+    tenant again with 10 July, and nothing is recorded until it confirms that
+    (`SC-CANC-040`). Where the cancellation comes first, the renewal waits for it
+    and nothing from the day it lands on is charged.
+
+    For integrators:
+
+    - Breaking for a store of your own, and for an override of a shipped one:
+      `TenantSubscriptionWritePort.cancelSubscription` takes `tx?` as its last
+      argument and writes and reads on it. One that writes beside it waits for its
+      caller's own lock, and no tenant can cancel. The compiler does not name a
+      method that leaves it off; the persistence contract does.
+    - A `SubscriptionRepository` of your own answers `trialEndsAt` and
+      `minimumTermUntil` on its records, so that a trial or a commitment moved while
+      a cancellation is decided is seen.
+    - Breaking where you construct `SubscriptionCancellationService` by hand: it
+      takes no `EntitlementService` any more, and a `BookingLock` as its last
+      argument.
+    - `POST billing/cancel` may answer `409 SUBSCRIPTION_CHANGED` where the
+      subscription does not hold still.
+
+- 5a989d5: A cancelled invoice takes back what was credited or set off of its period
+
+    The unused rest of a period may stand on another invoice than the period
+    itself: credited where the subscription or an add-on ended at once, or set off
+    against the year an upgrade opened. Cancelling the period's invoice left that
+    rest as it was, so the customer got the period back and kept the credit of it.
+    The cancellation now takes back what it leaves the rest too high by
+    (`SC-PRIC-119`), in its own transaction and without waiting for a later run:
+
+    - April at 49, ended at once on 20 April, was credited 17.97. Cancelled in
+      full, the April cost the customer −17.97; it now costs nothing. Cancelled to
+      29, it takes back 7.33, and 10.64 of the credit stays.
+    - April at 49, replaced on 16 April by a year at 990, set off 24.50 and charged
+      965.50. With the April invoice cancelled in full, the year now asks for the
+      24.50 as well: 990 for the year, where it was 965.50.
+    - A return inside a paid period and an add-on that ended at once follow the
+      same rule, and a replacement cancelled again takes back its own part.
+    - The reductions of a withdrawn feature move in the same step. They used to
+      wait for the account's next run, which after an end need not come.
+
+    The cancellation's preview names each amount as `accountMoves`, the dialog
+    shows them before the second factor and `<app> invoices cancel` prints them;
+    the audit log records them. The next invoice run issues them, everything under
+    one contract on one invoice. Such an invoice is cancelled like any other:
+    what the operator says there is not owed stays waived.
+
+    A run of the account and a cancellation of one subscriber take turns, so a
+    rest credited while the invoice is being cancelled is credited at what the
+    period still costs, or taken back.
+
+    - Breaking for a `SubscriberLedgerRepository` of your own: it implements
+      `holdAccount(subscriberId, tx)`, which locks the subscriber's row until the
+      transaction ends. The shipped adapters do, and the persistence contract
+      checks it.
+    - `SubscriberChargeService.recordDueCharges` takes that lock in a transaction
+      of its own: call it outside a transaction of yours that holds the
+      subscriber's row.
+    - New: the charge origin `restTakenBack`, `accountMoves` and `accountEntries`
+      in the preview and the answer of a cancellation, `AdminAccountMove` and
+      `movedChargeIdOf` in `@saasicat/core`.
+
+    A cancellation made before this version is not corrected afterwards. The
+    upgrade guide says what a store of your own does, in "A cancelled invoice takes
+    back what was credited or set off of its period".
+
+- b763467: A contract ends where its subscription ends, whichever end is written last
+
+    A tenant cancelled for the end of the month while the operator ended the same
+    subscription at once. Where the cancellation ended the contract after the end
+    at once had, it put the contract's end back: the subscription ended today, its
+    contract at the end of the month. An end the application moved later
+    was pulled back the same way.
+
+    The platform now ends a contract where the subscription ends as it stands when
+    the contract is written (`SC-CANC-018`). It reads the end under the lock on the
+    subscription that a booking and a change of plan take, and ends the contract
+    in force then on the same transaction. A cancellation, an end at once and the
+    end of a trial each write their end into the subscription first, and that
+    write waits for the lock, so the contract takes whichever end is written last.
+
+    - `SubscriptionContractRepository.terminate` takes an optional `tx` as its last
+      argument. A store of your own runs the write on it; both shipped adapters do,
+      and the persistence contract checks it.
+    - `ContractFreezePort.endOnCancellation` reads the end from the subscription.
+      Where you call it yourself, write the end into the subscription first.
+    - `new SubscriptionContractFreezeService(…)` takes a `BookingLock` as its last
+      argument, which Nest injects.
+    - `terminate` still moves an end earlier or later, so a route of your own that
+      moves the end later keeps doing so.
+
+    The upgrade guide says what to do, in "A contract ends where its subscription
+    ends, whichever end is written last".
+
+- 4933672: A former customer pays an invoice left open through a mailed link
+
+    A tenant deleted with an invoice of 59.00 unpaid left nobody who could pay it:
+    the billing area was gone with the tenant, and the card on file could be long
+    out of use. Now the operator mails the subscriber a link, and whoever follows it
+    pays the invoice on a page of the payment gateway, without an account
+    (`SC-ADM-069`).
+
+    What you get, once `config/saas.yaml` names `payments.invoicePaymentLink`:
+
+    - **The operator** finds "Send payment link" in the subscriber's record, at each
+      invoice that still owes something once no tenant of the subscriber lives. The
+      link can be used through the 14th day after it was sent. The record lists each
+      link and whether its mail was handed on, and each page with what became of it.
+    - **The customer** pays what is still open, by the methods your account offers.
+      A link that cannot be paid by right now leads to a page of your application
+      instead, told in `state` why there is nothing to do: the invoice is paid, a
+      payment is on its way, the link does not pay, or to try again later.
+    - **The payment** is recorded once, as a collected one is, with the credit, the
+      write-off taken back and the reversal it can bring. While a page can be paid
+      on, nothing collects the invoice beside it, and a tenant paying now is told
+      so.
+    - **Writing off** waits for the customer's way to pay: an invoice is not written
+      off while a link that was mailed can be used, a page can be paid on or a
+      payment made on one is on its way. Each refusal says until when, where that is
+      known.
+
+    What it asks of you: the block with the address of the platform's route and of
+    your return page, a mail for the notice kind `invoice-payment-link`, the return
+    page, and keeping the route out of your access logs. The guide "Wire the
+    backend" says each under "A link a former customer pays by", and the notes app
+    has all of them. Leave the block out, and no link is offered or served.
+
+    Migrations, before this release goes onto any server, in this order and whether
+    or not you send links; both are safe to run twice:
+
+    1. `1.0-an-invoice-is-paid-on-a-page.postgres.sql`, with the changed fragments
+       20 and 24 — the model `SubscriptionInvoicePaymentPage` and the column
+       `SubscriberPayment.paymentPageId`;
+    2. `1.0-a-payment-link-is-mailed.postgres.sql` — the model
+       `SubscriptionInvoicePaymentLink`.
+
+    Until every instance runs this release, cancel no invoice, write none off and
+    send no payment link, and do not go back to an older one once an invoice was
+    cancelled or written off or a payment link was sent. After a link was sent, an
+    older release answers nothing at its address, records no payment made on a page
+    still open at the gateway, and cannot read the notice recorded for the link.
+
+    New, and nothing to do for it: the routes
+    `POST admin/invoices/:invoiceId/payment-link`, announced as
+    `invoices.payment-link`, and `GET public/payment-links/:token`; the audit action
+    `SUBSCRIPTION_INVOICE_PAYMENT_LINK_SENT`; `PaymentReturnState`;
+    `useInvoicePaymentLink`; `refresh` on what `useAsyncData` returns, which loads
+    again and keeps what was loaded where that fails; `InvoicePaymentLinkModule` for
+    an application that wires tenant billing by hand; and
+    `DevPaymentGateway.payPage`, which pays a page in development.
+    `@saasicat/payment-stripe` opens the pages as Stripe Checkout sessions and needs
+    no further permission or event than collecting does. Once a page was opened,
+    keep its gateway account in `config/saas.yaml` until the page is settled: the
+    start is refused without it, as for a collection.
+
+    Breaking; the numbers are the steps of "A former customer pays an invoice
+    through a mailed link" in the upgrade guide:
+
+    - A gateway of your own (2): `PaymentGateway` gains `openInvoicePaymentPage` and
+      `findInvoicePaymentPage`, and a `CollectionOutcome` that succeeded or is
+      pending names `paymentMethodType`.
+    - Code that reads payments (3, 4): `collectionId` is `null` for a payment made
+      on a page, which `paymentPageId` names; `SubscriberPaymentRecord` and
+      `NewSubscriberPayment` are types and no longer interfaces.
+    - Your `InvoiceMailPort.tell` (5): `notice` is `InvoiceMailNotice`, with the new
+      kind, and `paymentMethodType` of a `CollectionReversedNotice` may be `null`.
+    - Code that builds these types (6, 7): `paymentLinks` and `paymentPages` on
+      `AdminSubscriberInvoice` and `payableOnPage` on `TenantPaymentStarted` are
+      required.
+    - A catalogue you write whole (7): new keys under `subscribers.payments` in
+      `SaMessages`, and `accountPayPageOpen` in `TenantPlanSectionI18n`.
+    - A persistence harness of your own (4): `invoicePaymentLinkRepository`, or the
+      gap `invoicePaymentLinks` declared.
+
+    `SC-PRIC-127` supersedes `SC-PRIC-099`, `SC-PRIC-128` supersedes `SC-PRIC-100`,
+    `SC-PRIC-129` supersedes `SC-PRIC-102`, `SC-SEC-022` supersedes `SC-SEC-020`,
+    and `SC-OPS-018` supersedes `SC-OPS-013`.
+
+- 24116ef: A pilot and a suspended tenant are no longer deleted on their deletion day, and
+  the operator deletes a tenant by hand
+
+    **Your tenants:** the platform now holds the deletion of a tenant whose
+    subscription is a pilot, or may be one because the `SubscriptionUsagePort` does
+    not answer for it, and of one the operator suspended, on the day and after it,
+    for as long as that lasts (`SC-PRIV-030`). It begins nothing, says so in the
+    server log once a day, reminds the tenant of nothing and tells it no day
+    (`SC-CANC-037`, `SC-CANC-038`); a held pilot can still come back after the day
+    (`SC-CANC-039`). Once the hold falls away after the day, the next run deletes
+    the tenant without another reminder. A suspension your application keeps
+    itself holds nothing: only the platform's suspension does. On the first run
+    after the upgrade, every pilot and suspended tenant past its day stays; decide
+    for each whether it goes.
+
+    **New:** the operator deletes a tenant whose subscription ended before its day
+    for a legal reason, or after it where only the platform holds it, from the
+    tenant's page or with `tenants delete-now` — the name typed, a kind and a
+    reason, the second factor (`SC-ADM-019`, `SC-ADM-061`). With
+    `tenants resume-deletion` a deletion goes on that a run halted over a lost
+    commercial record, any loss accepted in writing (`SC-PRIV-031`). The
+    subscriber's record names who moved a deletion off its day and why
+    (`SC-PRIV-029`, `SC-ADM-063`). The users page keeps the confirming button of a
+    password reset or a deactivation disabled until a reason is written; a confirm
+    port of your own reads that from `UiConfirmPrompt.required`, `isWrittenAnswer()`
+    is the rule, and a blank reason it lets through is refused with a notice
+    (`SC-ADM-020`).
+
+    **What you do** (each step, with its file and reason, in the upgrade guide's
+    section "A pilot and a suspended tenant are not deleted on their day"): run
+    `1.0-the-deletion-record-says-what-moved-its-day.postgres.sql` and adopt
+    fragments 29 and 33; give ports of your own
+    `SubscriptionEndPort.recordDeletionHeld`, `TenantDeletionRecordPort.resume` and
+    `SubscriptionUsagePort.listByIds`, which the start now requires; register the
+    two commands; complete exhaustive `switch`es over the new halts and refusal;
+    pass `transactionRunner` to a hand-wired `TenantAccessModule`.
+
+    **Breaking:** `returnDeletionLiftedUndated` is gone from `TenantPlanSectionI18n`
+    (`@saasicat/ui-vue-tenant`). `AdminConfirmDialog` (`@saasicat/ui-vue`) compares
+    the typed name as the server does, passes it to `confirm`, stays open where
+    `confirm` resolves `null` and disables confirming for `confirm: null`. A
+    platform command refused with a code and the status `503` exits with 4 instead
+    of being thrown on. `user reset-password`, `user deactivate` and
+    `user reassign-admin` refuse a `--reason` of nothing but blanks as they refuse
+    none (`SC-ADM-020`).
+
+- 997d2c4: A refusal names its amounts in their currency
+
+    A refusal that named an amount carried it as a bare number, so the
+    administration said a line of an invoice is owed "below the 19 it stands at" —
+    no currency, and not written the way the page writes every other amount. Such a
+    refusal now carries its currency in `params.currency` and names its amounts in
+    `moneyParams`, beside `dayParams`; the administration and the tenant's pages
+    write each of them as they write money, in that currency (`SC-UI-033`). The
+    server's own sentence names each amount to the cent with its currency:
+    `19.00 EUR`.
+
+    For integrators:
+
+    - The codes that name an amount: `SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`,
+      `SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED`,
+      `SUBSCRIPTION_INVOICE_LINE_OWED_INVALID`,
+      `SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT`,
+      `SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT`,
+      `FEATURE_WITHDRAWAL_REDUCTION_EXCEEDS_PRICE`,
+      `SUBSCRIPTION_CONTRACT_LINES_DO_NOT_ADD_UP` and
+      `SUBSCRIPTION_CONTRACT_DISCOUNT_NEGATIVE`. A screen of your own writes them
+      with `writeMoneyParams` from `@saasicat/core`.
+    - Breaking: `params.open` of `SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT` is a number
+      instead of the text `'5.00'`, and `refusalMessage`, `hookFailureMessage` and
+      `returnRefused` in `@saasicat/ui-vue-tenant` require your `formatCurrency`.
+
+    Step 8 of "An invoice nobody will pay is written off" in the upgrade guide.
+
+- 75b0cbb: A retirement leaves out who has no contract
+
+    An active subscription without a contract was told "your plan costs 52 from 1
+    January" when its version was retired, and on that date the platform wrote a
+    contract nobody had agreed to and charged it. A retirement of a plan version or
+    of an add-on version now leaves such a subscription out and shows it to the
+    operator with the reason, "without a contract in force or ahead" (`SC-SUB-055`).
+    The moves ask again on the date, as does the run that makes an add-on's switch
+    taken for the end of its term: with no contract in force nothing is moved,
+    written or charged, the audit log says `no-contract` once, and the first run
+    after a contract is in force makes the step (`SC-BUN-092`). A trial is told and
+    moved as before.
+
+    For integrators:
+
+    - `RetirementSkipReason` and `BundleRetirementSkipReason` have a new member,
+      `no-contract`. A page of your own that words every reason needs a sentence for
+      it, and does not compile without one.
+    - Breaking only where you construct `VersionRetirementService`,
+      `BundleVersionRetirementService` or one of the two reminder services by hand:
+      without a `ContractsUnderRetirementService` as their last argument they reach
+      every running subscription, as before. Nest injects it.
+    - `SubscriptionContractFilter` has `tenantIds`: the contracts of those tenants
+      alone. The preview and the announcement read the contracts of the tenants on
+      the version with it. A `list` of your own that ignores it answers correctly
+      and reads every running contract of the installation; the persistence
+      contract checks it.
+    - `ContractChangeTerms` and `SuccessorOptions` have `onlyAsSuccessor`: the
+      contract succeeds the one in force or is not written, refused with the new
+      code `SUBSCRIPTION_CONTRACT_NONE_TO_SUCCEED`. The moves, the add-on runs and
+      the journal pass it, so a contract that ends while a run writes its own leaves
+      the step undone. A `ContractFreezePort` of your own receives it and has to
+      honour it.
+
+- bf9d5cb: A returning tenant reads what its first invoice asks
+
+    A tenant that had paid 49.00 for October, ended on the 14th and came back on the
+    15th on a plan at 59.00 read 59.00 and was invoiced 32.13. The dialog it
+    subscribes again in now says what is due today, 32.13, and why: the unused rest
+    of the period already charged, 26.87 for 17 of 31 days, is set off
+    (`SC-PRIC-120`). With the tax decided it names the gross as well, 38.23 at 19 %,
+    which is the total of that invoice (`SC-PRIC-122`).
+
+    - A lower plan or a shorter rhythm waits for the period already charged to end,
+      as a plan change to it does, and the tenant is told from which day every plan
+      is open again (`SC-PRIC-121`). Before, 7.87 of that rest was lost on a plan at
+      19.00 without a word. Where the old plan is no longer sold, every plan is open,
+      and the dialog names the amount that lapses before the tenant confirms.
+    - Where the amount moved since the page showed it, at midnight for instance, the
+      return is refused and the dialog shows the new amount to confirm. The amount
+      compared is charged in the same step, so an operator cancelling the old
+      invoice at that moment cannot come between the two.
+    - A price reduction that counted for days after the return is charged again for
+      those days on an invoice of its own. The dialog, the checkout offer and the
+      preview of a plan change into a longer rhythm name that amount, and the plan
+      change what is left of a discount, credited the same way (`SC-PRIC-124`).
+    - A tenant that subscribes again after its subscription ended no longer gets
+      what was left of a discount code of the ended subscription: neither off a new
+      year, nor month by month where the new subscription began at the moment the old
+      one ended. A discount of the new agreement applies as before, and a change of
+      plan keeps the code (`SC-PRIC-123`).
+    - A discount on a first invoice takes off at most what the rest set off leaves;
+      before, the invoice could fall below nothing.
+    - A change from one plan that is not marketed to another starts at once where the
+      other stands later in the catalogue. Before, it counted as a lower plan and
+      waited for the end of the term.
+    - On a phone the tenant's dialogs take the whole window, so that everything a
+      button agrees to stays in view beside it.
+
+    For integrators:
+
+    - Breaking: `CheckoutOfferService.conclude` and `addOnsBesideFor` may refuse with
+      `409 TENANT_RETURN_CHARGED_PERIOD_RUNS` for a tenant whose subscription ended
+      inside a period already charged. The figures `addOnsBesideFor` answers count
+      the first period from the moment the contract takes effect; open that window
+      in `within`.
+    - Breaking for a store of your own, and for an override of a shipped one:
+      `SubscriptionBundleRepository.listBySubscription`,
+      `SubscriptionNoticeRepository.listForSubscription` and
+      `FeatureWithdrawalRepository.list` take `tx?` and read on it. The compiler does
+      not name a method that leaves it off.
+    - Breaking for a catalogue written whole: seven keys in `TenantPlanSectionI18n`,
+      two in `PlanChangeWizardI18n`, and the sentences of the two new codes.
+    - New: `dueNet`, `proration`, `earlierContractNet` and `dueGross` in the preview
+      of a return, `expectedDueNet` in its confirmation, `proration` and
+      `earlierContractNet` in the answer of `addOnsBesideFor`, and
+      `earlierContractNet` in the preview of a plan change.
+
+    The upgrade guide lists every step, in "A returning tenant reads what its first
+    invoice asks".
+
+- 75b0cbb: A subscription's end is written into the contract that runs
+
+    A tenant cancelled in the second an operator carried a renamed feature into its
+    contract, or a withdrawn feature reduced a line of it. The end went into the
+    contract just replaced, and its successor ran on without one: the tenant could
+    not subscribe again after its end, nor be deleted, until an operator ended that
+    contract. An end is now written only into a contract that runs, and the
+    successor is ended in its stead (`SC-CANC-041`) — one that began after the
+    subscription had ended ends as it began, and the register and the subscriber's
+    record show it as never in force: "Never in force — its subscription ended
+    before it began". A change of plan or of an add-on that read the subscription
+    before its cancellation writes a contract that ends with it, too.
+
+    For integrators:
+
+    - Breaking for a `SubscriptionContractRepository` of your own: `terminate` ends
+      only an `active` or `scheduled` contract, with the condition in its write, and
+      refuses any other with `subscriptionContractClosed`, new in `@saasicat/core`.
+      The persistence contract checks it.
+    - `SubscriptionContractService.terminate` refuses a contract replaced after it
+      read it with `409 SUBSCRIPTION_CONTRACT_CHANGED` (`params.contractId`,
+      `params.status`), nothing written: read again which contract runs and end
+      that one. One closed before the read, or ended another way since, is still
+      `409 SUBSCRIPTION_CONTRACT_ALREADY_CLOSED`, with its status.
+    - `SubscriptionContractService.terminateAsRead` answers `null`, with nothing
+      written, where the contract was closed since it was read.
+    - `SubscriptionContractService.endAsItBegins` ends a contract at its start,
+      `terminated`, for a successor its subscription ended before; `terminate` still
+      refuses an end at or before the start with `422`.
+
+- 997d2c4: An invoice nobody will pay is written off
+
+    A tenant deleted with an invoice of 59.00 unpaid left its subscriber's invoice
+    email, address and card kept for that invoice, and the invoice among the open
+    items; the only way to close it was to cancel it, which says it was wrong. Now
+    the operator writes off what such an invoice still owes (`SC-PRIC-125`).
+
+    What the operator gets:
+
+    - **Writing off**, from the subscriber's record, once the subscriber has no live
+      tenant: with the second factor, a reason of one line and the amount the record
+      showed (`SC-ADM-064`). The invoice stays as it was issued; the write-off is an
+      entry of its own with the day, the amount and the reason. What stands written
+      off is no longer collected, offered for payment, counted among the open items
+      or held against the subscriber's data, and such an invoice is not cancelled.
+    - **Money that comes after all** — a late payment, a reversal the gateway gives
+      back — settles the invoice as far as it owes, and what goes beyond what is
+      still pursued takes that much of the write-off back.
+    - **A customer who returns**: the join's preview names each invoice written off
+      with its amount, its day, what is owed beside it and the reason an earlier
+      join kept it so. The join takes each back unless the operator keeps it written
+      off with a reason (`SC-ADM-065`), in the dialog or with
+      `<app> subscribers join … --keep-written-off <number>="<reason>"`. An invoice
+      taken back is collected with the payment method the customer brought, and the
+      tenant is read-only until it is paid.
+    - **What the customer reads**: an invoice written off for all it owes is one for
+      which there is nothing to pay. No amount, day or reason is named, since the
+      claim stands in law and no waiver is explained.
+    - **The export for the tax advisor** holds one file more, `write-offs.csv`, and
+      `export.json` the same rows as `writeOffs`: every entry written off or taken
+      back, recorded by the moment the export is as of (`SC-ADM-068`).
+
+    Migrations, before this release goes onto any server, in this order; both are
+    safe to run twice:
+
+    1. `1.0-an-invoice-is-written-off.postgres.sql`, with the changed fragments 20
+       and 24 — the model `SubscriptionInvoiceWriteOff`;
+    2. `1.0-a-subscriber-join-keeps-what-is-written-off.postgres.sql`, where you
+       join subscribers, with the changed fragment 27 — the column
+       `SubscriberJoin.keptWriteOffs`.
+
+    Write nothing off until every instance runs this release, and do not go back to
+    an older one once anything is written off: it would collect the invoice again.
+
+    New, and nothing to do for it: the route
+    `POST admin/invoices/:invoiceId/write-off`, announced as `invoices.write-off`,
+    which answers `502 PAYMENT_GATEWAY_FAILED` where the gateway does not say what
+    became of a page the invoice could be paid on;
+    `keepWrittenOff` on `POST admin/subscribers/:id/join`; the audit actions
+    `SUBSCRIPTION_INVOICE_WRITTEN_OFF` and
+    `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK`; and the codes that refuse a
+    write-off, a cancellation of an invoice written off and a list of invoices to
+    keep that a join cannot follow, with their sentences in German and English.
+
+    Breaking; the numbers are the steps of "An invoice nobody will pay is written
+    off" in the upgrade guide:
+
+    - A store of your own (2): `SubscriberPaymentRepository` gains
+      `recordWriteOffEntry` and `listWriteOffs`; its reads of the open items, and
+      those of `InvoiceCollectionRepository` of what is due or collectable, leave
+      out what stands written off; `recordPayout` takes
+      `NewSubscriberPayout.subscriberId` and may answer `another-subscriber`.
+      `SubscriberJoinRepository.hold` takes its locks in the order the guide names
+      and answers `writtenOff` and `writtenOffMoving`, and `join` writes what the
+      join takes back and keeps.
+      `SubscriberPaymentMethodRepository.completeSetup` holds the subscriber first.
+      The persistence contract checks the entries, the reads, the payout and the
+      join.
+    - Code that reads an invoice's `payment` (3): the new kind `written-off` in the
+      operator's record and `nothing-to-pay` in the tenant's list
+      (`TenantInvoicePaymentStanding`). `owed` in the subscriber's record is what is
+      still pursued.
+    - Code that builds these types (4, 6): `writeOffs` is required on
+      `AdminSubscriberInvoice`, `AdminInvoiceRegisterRow` and
+      `InvoiceStandingSource`, `writtenOff` and `writtenOffMoving` on
+      `AdminSubscriberJoinPreview`, `joinedOn` on `SubscriberJoinOutcome`, and
+      `keepWrittenOff` on `SubscriberJoinInput` in `@saasicat/ui-vue`.
+    - A catalogue you write whole (5): new keys under `subscribers.payments` and
+      `subscribers.join`, `paymentWrittenOff` in `InvoicePaymentMessages`, and
+      `invoicePaymentNothingToPay` in `TenantPlanSectionI18n`.
+    - Code that reads the new preview out of a refused join (6):
+      `409 SUBSCRIBER_JOIN_PREVIEW_CHANGED` carries it as `preview` beside `code`, as
+      every other refusal of a changed preview does, and no longer in `params`. The
+      type of that body is `AdminSubscriberJoinPreviewChanged` in `@saasicat/core`.
+    - A script that joins with `--apply` (6) takes every invoice written off back
+      unless it names the ones to keep.
+    - Code that cancels invoices (7): `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`, and
+      `409 SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED` where joins moved the
+      invoice twice while it was cancelled.
+    - Code that reads the export (9): `writeOffs` in `InvoiceExport`,
+      `InvoiceExportSource`, `InvoiceExportManifest.counts` and
+      `invoice-export.schema.json`. `formatVersion` stays `1`, but a schema of an
+      earlier release refuses the new key, so validate an export against the schema
+      of the release that wrote it.
+
+    Fixed:
+
+    - `SaaSiCatModule` exports `SubscriberJoinService` where `subscriberJoins` is
+      on, so a command line that imports the module can register `subscribers join`;
+      it could not before.
+    - A payment, a reversal, a refund, a change of contract or a confirmed payment
+      method running beside a join of the same subscriber could end in a deadlock,
+      one of the two aborted with an unexplained database error. One now waits for
+      the other.
+    - A payout recorded from the record of a subscriber joined into another is
+      refused with `409 SUBSCRIBER_JOINED` and writes nothing. It was recorded
+      against the other subscriber's credit where the join came in between, and
+      refused as one of a credit that does not exist where the join came first.
+      `TenantBillingModule.forRoot` takes the optional `subscriberJoinRepository`
+      for it, which `SaaSiCatModule` passes.
+    - A direct debit was held back for good, with
+      `SUBSCRIPTION_INVOICE_FAILURE_NOT_TOLD`, behind an earlier failure of the
+      invoice that nobody was told of because a late payment had settled it by then,
+      once that payment was reversed. It is now announced and collected.
+
+    `SC-PRIC-126` supersedes `SC-PRIC-118`, `SC-ADM-066` supersedes `SC-ADM-044`,
+    `SC-ADM-067` supersedes `SC-ADM-051`, `SC-ADM-068` supersedes `SC-ADM-047`, and
+    `SC-PRIV-032` supersedes `SC-PRIV-028`.
+
+### Patch Changes
+
+- 5b8cdf3: A tenant whose add-on holds its usage can move to another plan
+
+    The preview of a plan change held today's usage against the limits of the target
+    plan alone and forgot the add-ons that run on beside it. A tenant on a plan with
+    25 GB who had booked 250 GB more and used 100 GB was told to delete files before
+    it could take a larger plan with 25 GB, and the change was refused with
+    `400 PLAN_CHANGE_BLOCKED` (`QUOTA_OVER_TARGET`); the page also listed the
+    features of that add-on as lost. Taking a newer plan version that lowers a
+    quota was refused the same way.
+
+    Usage is now held against what the tenant has once the change has taken effect
+    (`SC-CHG-035`): the plan version it binds, the add-ons still running that day,
+    each in the version it runs on then, and special limits. The preview, the plan
+    change, the activation at onboarding and the version switch ask the same
+    calculation the contract of the change is written from.
+
+    - `limitsCheck.<quota>.targetMax` of the preview is that number, and
+      `featuresLost` names what neither the plan nor such an add-on grants. The
+      plan's own quotas stay in `target.plan.quotas`. A page that shows
+      `limitsCheck` needs no change.
+    - Special limits are counted as well. A tenant whose special limit is higher
+      than the target plan's is no longer refused; one whose special limit is lower
+      is held to it.
+    - An add-on cancelled for the day of a scheduled change or before does not
+      count.
+    - Two more refusals are gone. A change of rhythm, or an activation on the plan
+      already booked, is no longer refused for usage above the limits of today; the
+      preview still shows it as `exceeded`. A newer version that takes a feature
+      away is no longer refused for usage above a quota it leaves as it is or
+      raises.
+    - A change of rhythm no longer carries the warning `FEATURE_LOST` or
+      `FEATURES_LOST`. Where an add-on ends by the day it takes effect,
+      `featuresLost` and `targetMax` show what is left then.
+    - `QUOTA_OVER_TARGET` reads "exceeds the limit of … you would have on the …
+      plan", because the limit is no longer the plan's alone. Its code and its
+      values are the same; a translation of your own keeps working.
+    - The calculation is `EntitlementService.computeLimitsAfter`, which is public
+      with its parameter type `ChangeOfThePlan`. A stand-in for the entitlement
+      service in your own tests has to answer it as well once it serves
+      `GET billing/plan-change-preview`, a plan change or a version switch.
+
+- fd66f77: The unused rest of a period is set off once, at what the period still costs
+
+    A plan period of its own that opens inside one already charged — an upgrade
+    into a longer rhythm, or a return while the period already charged still
+    runs — is charged its price less the unused rest of that period
+    (`SC-PRIC-116`). Three things went wrong with that rest, and are fixed:
+
+    - It was set off more than once. Where a month at 59 opened on 15 November
+      inside a year charged at 490, the year's rest was set off against every
+      month after the first as well, until it ran out: eleven months cost 96.52
+      instead of 649. The period a change replaces now ends where the change opens
+      its own, and every period after the first is charged in full.
+    - It was taken at the list price. A month at 49 that a code took 9.80 off,
+      charged at 39.20, set off 24.50 for its last 15 of 30 days rather than
+      19.60. Upgrades into a longer rhythm from a discounted period now cost the
+      new period less the rest of what that period was charged: 990 − 19.60 =
+      970.40, where it was 965.50. The preview of the change asks the journal for
+      the rest, so it quotes the same figure (`SC-PRIC-117`). Its
+      `proration.remainderNet` is that rest, so it is no longer `currentPriceNet`
+      prorated over `daysRemainingInPeriod`. A reduction for a withdrawn feature
+      ends where the new period opens and gives back what it took off the days
+      after, so those days are set off at what they cost without it: a month at
+      49 reduced in full and upgraded on its 16th day into a year at 490 sets off
+      24.50 and costs 465.50, 490 with the month.
+    - It was set off even where nothing of it was owed: a month whose invoice was
+      cancelled, in whole or in part, or whose rest an end at once while a feature
+      was withdrawn had credited already. A cancellation now reduces the rest, and
+      a rest credited once is not set off again. The credit of an end at once
+      takes its rest the same way, so it no longer credits what a cancelled
+      invoice took back. Where the cancelled invoice carried a discount, its
+      correction is counted once: a return to a month at 49 with 9.80 off,
+      cancelled in full, set off 9.80 of it and now sets off nothing.
+
+    A reduction while a feature is withdrawn is the amount named for the days
+    without the feature (`SC-PRIC-073`), and a cancellation now leaves it at that
+    amount (`SC-PRIC-118`, which supersedes `SC-PRIC-095`). A month at 49 reduced
+    by 10 and cancelled to 29 shrank the reduction with the 49 to 5.92 and asked
+    23.08 on the replacement; it now keeps the 10 and asks 19. The reduction falls
+    only as far as the period, after its other discounts, no longer covers it:
+    reduced by 49 and cancelled to 29 it falls to 29, cancelled in full to
+    nothing. `DiscountReduces` in `@saasicat/core` takes `keepsItsAmount` for such
+    a reduction, and the platform's cancellation sets it from the contract line.
+
+    Every path that reads the reduction afterwards reads it as the cancellation
+    left it, and holds it to what the period still costs:
+
+    - An upgrade into a year at 990 from a November reduced in full and cancelled
+      in full gave the reduction back again: 1,014.50 in all, now 990. Its preview
+      quotes the same.
+    - An end at once on 16 April after the same cancellation asked 24.50 for a
+      month owed nothing, and now asks nothing.
+    - A withdrawal lifted on 16 April from a month reduced in full and cancelled
+      to 29 asked 24.50 and now asks the 14.50 its last fifteen days cost at 29.
+    - A month cancelled in full before the withdrawal took effect was credited 10
+      for its days without the feature; it is now credited nothing.
+    - A reduction credited on an invoice of its own is not on the invoice the
+      cancellation corrects, so it stayed standing: April at 49, reduced by 10 from
+      the 16th and credited 5, then cancelled in full, kept a credit of 5. The next
+      run now takes it back, and does so each time the period comes to cost less:
+      the same April cancelled to 8 and its replacement cancelled to nothing gave
+      back 1 of the 5 and kept a credit of 4; it now gives back the 4 as well.
+    - The same holds where the feature's return was already announced: April at
+      49, reduced in full from the 10th with the return set for the 25th, credited
+      24.50 and then cancelled in full, kept the credit until the 25th and took it
+      back then as though the feature had returned. The next run now takes it back
+      at once. Credited 34.30 for all 21 days before the return was announced, it
+      keeps the days from the 25th until that day, as far as the period still
+      covers them: cancelled to 29, it gives back 14 at once and 5.80 on the 25th.
+    - A reduction no longer grows after a cancellation that took back another
+      discount on the same invoice, and no period is taken below nothing. It grows
+      again each time the period comes to cost more: a reduction of 60 on April at
+      49, upgraded on the 11th to 59 and on the 21st to 69, grew with the first
+      upgrade only and asked 3.33; it now asks nothing.
+
+    A reduction that moves more than once from the same day writes each further
+    move under its key followed by `#` and a number, `<key>#1` and on, so that each
+    move is an entry of its own. Code of your own that reads the journal's discount
+    entries by `sourceRef` reads these with the reduction.
+
+    A return after an end at once no longer gives the reduction back the days whose
+    rest the end credited: October at 49 reduced in full, ended at once on 12
+    October and back on the 15th at 59, cost 54.26 in all, a credit of 4.74 too
+    much; it now costs 59.
+
+    Charges already written stay as they are; the journal is append-only, and the
+    periods after them are charged by the rule above. `computeNewPeriodCharge`
+    takes an optional `remainderNet`, the rest as the account sets it off.
+
+- Updated dependencies [75b0cbb]
+- Updated dependencies [5a989d5]
+- Updated dependencies [5b8cdf3]
+- Updated dependencies [b763467]
+- Updated dependencies [4933672]
+- Updated dependencies [fd66f77]
+- Updated dependencies [24116ef]
+- Updated dependencies [997d2c4]
+- Updated dependencies [75b0cbb]
+- Updated dependencies [bf9d5cb]
+- Updated dependencies [75b0cbb]
+- Updated dependencies [997d2c4]
+    - @saasicat/core@1.0.0-rc.37
+    - @saasicat/spec@1.0.0-rc.37
+
 ## 1.0.0-rc.36
 
 ### Minor Changes

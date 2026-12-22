@@ -1,5 +1,23 @@
 # @saasicat/invoice-zugferd
 
+## 1.0.0-rc.37
+
+### Patch Changes
+
+- Updated dependencies [75b0cbb]
+- Updated dependencies [5a989d5]
+- Updated dependencies [5b8cdf3]
+- Updated dependencies [b763467]
+- Updated dependencies [4933672]
+- Updated dependencies [fd66f77]
+- Updated dependencies [24116ef]
+- Updated dependencies [997d2c4]
+- Updated dependencies [75b0cbb]
+- Updated dependencies [bf9d5cb]
+- Updated dependencies [75b0cbb]
+- Updated dependencies [997d2c4]
+    - @saasicat/core@1.0.0-rc.37
+
 ## 1.0.0-rc.36
 
 ### Patch Changes
