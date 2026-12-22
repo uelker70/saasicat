@@ -889,6 +889,7 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+        - refused ${what}: the record shows the payment, and the dialog offers nothing to confirm
         - refused with ${code} says why and until when, and keeps the dialog and its reason
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
@@ -1621,8 +1622,11 @@ _Tested by:_
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
     - writing off an invoice
         - is confirmed behind the second factor against the amount shown, announced, and read again
-        - refused because the amount moved shows what the invoice owes now, and nothing else
+        - refused because the amount moved shows what the invoice owes now, where the record cannot
+          be read again
         - confirmed again after such a refusal, is confirmed against the new amount
+        - refused ${what}, has the record read again once and is confirmed against what it reads
+        - refused for an invoice that ${what}, can be confirmed no more, and asks nothing
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - names the invoice, and previews nothing before a reason is given
@@ -1653,6 +1657,7 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+        - refused ${what}: the record shows the payment, and the dialog offers nothing to confirm
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"

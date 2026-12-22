@@ -3,8 +3,8 @@
 // the amount a refusal names, the credit the subscriber still holds beside it,
 // each entry the record lists beside the invoice, the request of the
 // subscribers descriptor, and the flow — the amount shown confirmed behind the
-// second factor, and a new amount put in place of the one shown where the
-// server says it moved.
+// second factor, the record read again once after every answer, and what the
+// invoice owes since put in place of the amount shown after a refusal.
 //
 // The path is the one `@saasicat/nest` serves
 // (`POST /admin/invoices/{invoiceId}/write-off`);
@@ -15,7 +15,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ref } from 'vue';
-import { INVOICE_ERROR_CODES } from '@saasicat/core';
+import { INVOICE_ERROR_CODES, PAYMENT_ERROR_CODES } from '@saasicat/core';
 
 import {
     AdminError,
@@ -310,7 +310,9 @@ const BOTH = serving({ 'payments.read': true, 'invoices.write-off': true });
 /**
  * The write-off in a subscriber's record, every call recorded: it answers
  * `WRITTEN` or throws what `failWith` hands it in turn, and the second factor
- * is answered as `code` after `whilePrompted` has run.
+ * is answered as `code` after `whilePrompted` has run. `readsAgain` is the
+ * invoice as the record reads it after an answer, and `tenantReturns` whether
+ * it then reads a live tenant.
  */
 function writeOffOf({
     manifest = BOTH,
@@ -319,11 +321,15 @@ function writeOffOf({
     failWith = [],
     code = '123456',
     whilePrompted,
+    readsAgain,
+    tenantReturns = false,
 } = {}) {
     const calls = [];
     const notices = [];
     const reloads = [];
     const failures = [...failWith];
+    const live = ref(liveTenant);
+    const read = ref(undefined);
     const invoices = {
         writeOffInvoice: async (invoiceId, request, mfaCode) => {
             calls.push(['write-off', invoiceId, request, mfaCode]);
@@ -343,9 +349,15 @@ function writeOffOf({
     const flow = useInvoiceWriteOff(ref(manifest), invoices, {
         notify: (kind, message) => notices.push([kind, message]),
         mfa,
-        liveTenant: () => liveTenant,
+        liveTenant: () => live.value,
         credits: () => credits,
-        onWrittenOff: async () => reloads.push('reloaded'),
+        invoice: (id) => (read.value?.id === id ? read.value : undefined),
+        onAnswered: async () => {
+            await Promise.resolve();
+            reloads.push('reloaded');
+            read.value = readsAgain;
+            live.value = liveTenant || tenantReturns;
+        },
     });
     return { flow, calls, notices, reloads };
 }
@@ -449,7 +461,7 @@ describe('writing off an invoice', () => {
     });
 
     // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
-    test('refused because the amount moved shows what the invoice owes now, and nothing else', async () => {
+    test('refused because the amount moved shows what the invoice owes now, where the record cannot be read again', async () => {
         const refusal = amountMoved({ number: 'R-2026-00412', owed: 19 });
         const { flow, notices, reloads } = writeOffOf({ failWith: [refusal] });
         flow.open(invoiceOf());
@@ -457,7 +469,7 @@ describe('writing off an invoice', () => {
         await assert.rejects(() => flow.writeOff(DRAFT), refusal);
 
         assert.deepEqual([flow.target.value?.id, flow.shownOwed.value], ['invoice-412', 19]);
-        assert.deepEqual([notices, reloads], [[], []]);
+        assert.deepEqual([notices, reloads], [[], ['reloaded']]);
     });
 
     // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
@@ -472,6 +484,73 @@ describe('writing off an invoice', () => {
 
         assert.equal(calls.at(-1)[2].shownOwed, 19);
     });
+
+    for (const [what, failure] of [
+        ['because the amount moved', amountMoved({ number: 'R-2026-00412', owed: 19 })],
+        [
+            'while a page can still be paid on',
+            new AdminError({
+                status: 409,
+                code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN,
+                body: { params: { number: 'R-2026-00412' } },
+            }),
+        ],
+        [
+            'because the gateway did not answer',
+            new AdminError({
+                status: 502,
+                code: PAYMENT_ERROR_CODES.PAYMENT_GATEWAY_FAILED,
+                body: {},
+            }),
+        ],
+        ['by an answer that never came', new Error('offline')],
+    ]) {
+        // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
+        // @requirement SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
+        test(`refused ${what}, has the record read again once and is confirmed against what it reads`, async () => {
+            const { flow, calls, reloads } = writeOffOf({
+                failWith: [failure],
+                readsAgain: invoiceOf({ owed: 9 }),
+            });
+            flow.open(invoiceOf());
+
+            await assert.rejects(() => flow.writeOff(DRAFT), failure);
+
+            assert.deepEqual(reloads, ['reloaded']);
+            assert.deepEqual(
+                [flow.target.value?.id, flow.shownOwed.value, flow.confirmable.value],
+                ['invoice-412', 9, true],
+            );
+            await flow.writeOff(DRAFT);
+            assert.equal(calls.at(-1)[2].shownOwed, 9);
+        });
+    }
+
+    for (const [what, after] of [
+        ['owes nothing any more', { readsAgain: invoiceOf({ owed: 0 }) }],
+        ['was paid beyond what it owed', { readsAgain: invoiceOf({ owed: -20 }) }],
+        [
+            'has a subscriber with a live tenant again',
+            { readsAgain: invoiceOf(), tenantReturns: true },
+        ],
+    ]) {
+        // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
+        test(`refused for an invoice that ${what}, can be confirmed no more, and asks nothing`, async () => {
+            const { flow, calls } = writeOffOf({ failWith: [new Error('offline')], ...after });
+            flow.open(invoiceOf());
+            assert.equal(flow.confirmable.value, true);
+            await assert.rejects(() => flow.writeOff(DRAFT));
+            const asked = calls.length;
+
+            assert.equal(await flow.writeOff(DRAFT), null);
+
+            assert.equal(calls.length, asked);
+            assert.deepEqual(
+                [flow.target.value?.id, flow.confirmable.value],
+                ['invoice-412', false],
+            );
+        });
+    }
 
     test('refused otherwise rejects with the refusal, and keeps the amount shown', async () => {
         const refusal = new AdminError({
@@ -503,6 +582,7 @@ describe('writing off an invoice', () => {
         const { flow } = writeOffOf({
             failWith: [amountMoved({ number: 'R-2026-00412', owed: 19 })],
             whilePrompted: (opened) => opened.open(other),
+            readsAgain: invoiceOf({ owed: 19 }),
         });
         flow.open(invoiceOf());
 

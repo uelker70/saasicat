@@ -27111,8 +27111,11 @@ _Tested by:_
         - asks nothing while no dialog is open
         - is confirmed behind the second factor against the amount shown, announced, and read again
         - stepped back from at the second factor writes nothing off, and the dialog stays
-        - refused because the amount moved shows what the invoice owes now, and nothing else
+        - refused because the amount moved shows what the invoice owes now, where the record cannot
+          be read again
         - confirmed again after such a refusal, is confirmed against the new amount
+        - refused ${what}, has the record read again once and is confirmed against what it reads
+        - refused for an invoice that ${what}, can be confirmed no more, and asks nothing
         - refused otherwise rejects with the refusal, and keeps the amount shown
         - for the invoice it was confirmed on, though another is opened during the second factor,
           which stays open
@@ -27129,6 +27132,7 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+        - refused ${what}: the record shows the payment, and the dialog offers nothing to confirm
         - refused with ${code} says why and until when, and keeps the dialog and its reason
 
 <!-- END proof -->
@@ -27426,6 +27430,9 @@ _Tested by:_
           reads none
         - closed and opened again, no longer says that a link was not sent
         - a link not sent is told by its code alone
+- `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
+    - writing off an invoice
+        - refused ${what}, has the record read again once and is confirmed against what it reads
 - `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
     - where the record offers to send a payment link
         - at an invoice that owes, and at no other
@@ -27449,6 +27456,7 @@ _Tested by:_
         - is asked for in a dialog named by its heading
 - `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
     - an invoice written off from the subscriber’s record
+        - refused ${what}: the record shows the payment, and the dialog offers nothing to confirm
         - refused with ${code} says why and until when, and keeps the dialog and its reason
 - `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
     - a former customer of the notes app pays through a mailed link, on PostgreSQL
@@ -28346,6 +28354,7 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+        - refused ${what}: the record shows the payment, and the dialog offers nothing to confirm
         - refused with ${code} says why and until when, and keeps the dialog and its reason
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
@@ -29078,8 +29087,11 @@ _Tested by:_
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
     - writing off an invoice
         - is confirmed behind the second factor against the amount shown, announced, and read again
-        - refused because the amount moved shows what the invoice owes now, and nothing else
+        - refused because the amount moved shows what the invoice owes now, where the record cannot
+          be read again
         - confirmed again after such a refusal, is confirmed against the new amount
+        - refused ${what}, has the record read again once and is confirmed against what it reads
+        - refused for an invoice that ${what}, can be confirmed no more, and asks nothing
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - names the invoice, and previews nothing before a reason is given
@@ -29110,6 +29122,7 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+        - refused ${what}: the record shows the payment, and the dialog offers nothing to confirm
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"

@@ -282,26 +282,29 @@ const cancellation = useInvoiceCancellation(servedBy, subscribers, {
     mfa,
     onCancelled: () => Promise.all([payments.reload(), credits.reload()]),
 });
-// What is written off keeps no claim on the subscriber's data, so what it
-// still keeps is read again with the invoices.
+// What a write-off or a payment link is answered with, a refusal too, can come
+// with news of the invoice: a payment the platform recorded on asking the
+// gateway, and with it a credit; a tenant or a deletion that stands in the way;
+// and a claim that no longer keeps the subscriber's data.
+const invoicePorts = {
+    liveTenant: () => hasLiveTenant.value,
+    invoice: (id: string) => payments.data.value?.invoices.find((invoice) => invoice.id === id),
+    onAnswered: () =>
+        Promise.all([
+            record.reload(),
+            deletions.reload(),
+            payments.reload(),
+            credits.reload(),
+            shrink.reload(),
+        ]),
+};
 const writeOff = useInvoiceWriteOff(servedBy, subscribers, {
+    ...invoicePorts,
     notify,
     mfa,
-    liveTenant: () => hasLiveTenant.value,
     credits: () => credits.data.value,
-    onWrittenOff: () => Promise.all([payments.reload(), shrink.reload()]),
 });
-
-// What stands in the way of a link is in one of these: a tenant, its deletion, a
-// payment or a page of the invoice; and what is paid no longer keeps the
-// subscriber's data.
-const paymentLink = useInvoicePaymentLink(servedBy, subscribers, {
-    notify,
-    liveTenant: () => hasLiveTenant.value,
-    invoice: (id) => payments.data.value?.invoices.find((invoice) => invoice.id === id),
-    onAnswered: () =>
-        Promise.all([record.reload(), deletions.reload(), payments.reload(), shrink.reload()]),
-});
+const paymentLink = useInvoicePaymentLink(servedBy, subscribers, { ...invoicePorts, notify });
 
 const { intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();

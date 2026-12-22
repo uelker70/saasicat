@@ -2,8 +2,9 @@
 // and taken back, and writes off what an invoice still owes once no tenant of
 // the subscriber lives: the amount it is confirmed against, what holds
 // afterwards, the credit still held open and the reason, behind the second
-// factor. A refusal that names a new amount shows it, and the next confirmation
-// is made against it.
+// factor. The record is read again after every answer; a refusal shows what the
+// invoice owes since, and the next confirmation is made against that, or none is
+// offered where nothing is left to write off.
 //
 // Mounted through a router, the way an app mounts the page, against a stubbed
 // registry: the test says what the server answers and reads what the operator
@@ -107,16 +108,20 @@ afterEach(() => {
 });
 
 type Call = [string, ...unknown[]];
+type Payments = { invoices: ReturnType<typeof invoice>[]; openCases: never[] };
 
 async function mountPage({
     capabilities = WRITING_OFF,
     record = FORMER_CUSTOMER,
     payments = PAYMENTS,
+    readsAgain = payments,
     writeOffWith,
 }: {
     capabilities?: Record<string, boolean>;
     record?: typeof RECORD | typeof FORMER_CUSTOMER;
-    payments?: { invoices: ReturnType<typeof invoice>[]; openCases: never[] };
+    payments?: Payments;
+    /** What the payments read from the second time on. */
+    readsAgain?: Payments;
     writeOffWith?: () => unknown;
 } = {}) {
     const calls: Call[] = [];
@@ -128,8 +133,9 @@ async function mountPage({
         subscribers: {
             record: async () => record,
             payments: async (...args: unknown[]) => {
+                const isFirst = calls.every(([what]) => what !== 'payments');
                 calls.push(['payments', ...args]);
-                return payments;
+                return isFirst ? payments : readsAgain;
             },
             credits: async () => ({
                 credits: [
@@ -325,6 +331,7 @@ describe('an invoice written off from the subscriber’s record', () => {
     test('refused because the amount moved, says so, shows what it owes now and confirms against that', async () => {
         let refusals = 1;
         const { wrapper, calls } = await mountPage({
+            readsAgain: { ...PAYMENTS, invoices: [invoice('R-2026-00412', { owed: 19 })] },
             writeOffWith: () => {
                 if (refusals-- > 0) {
                     throw new AdminError({
@@ -360,6 +367,64 @@ describe('an invoice written off from the subscriber’s record', () => {
         expect(document.querySelector('.sa-dialog')).toBeNull();
     });
 
+    for (const [what, status, code, said] of [
+        [
+            'because a payment was found',
+            409,
+            INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_OWES_NOTHING,
+            'Invoice R-2026-00412 owes nothing that is still pursued',
+        ],
+        [
+            'because the gateway did not answer, a payment recorded before',
+            502,
+            PAYMENT_ERROR_CODES.PAYMENT_GATEWAY_FAILED,
+            'The payment provider did not answer as expected.',
+        ],
+    ] satisfies [string, number, string, string][]) {
+        // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
+        // @requirement SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
+        test(`refused ${what}: the record shows the payment, and the dialog offers nothing to confirm`, async () => {
+            const { wrapper, calls } = await mountPage({
+                readsAgain: {
+                    invoices: [
+                        invoice('R-2026-00412', { payment: { kind: 'paid', on: '2026-12-22' } }),
+                    ],
+                    openCases: [],
+                },
+                writeOffWith: () => {
+                    throw new AdminError({
+                        status,
+                        code,
+                        body: { code, params: { number: 'R-2026-00412' } },
+                    });
+                },
+            });
+            await writeOffAt(wrapper, 'R-2026-00412').trigger('click');
+            await settle();
+            await typeInto('Reason', REASON);
+
+            confirmButton().click();
+            await enterTheCode(CODE);
+
+            const shown = dialog().node?.textContent ?? '';
+            expect(shown).toContain(said);
+            expect(shown).toContain('To write off€0');
+            expect(shown).toContain('This invoice cannot be written off now.');
+            expect(confirmButton().disabled).toBe(true);
+            expect(invoiceRows(wrapper)).toEqual([
+                ['R-2026-00412', '€0', 'Paid on 2026-12-22', false],
+            ]);
+            expect(calls.filter(([asked]) => asked === 'payments')).toHaveLength(2);
+            expect(calls.filter(([asked]) => asked === 'write-off')).toHaveLength(1);
+
+            dialog().node?.querySelector<HTMLButtonElement>('.sa-dialog__actions button')?.click();
+            await new Promise((resolve) => setTimeout(resolve, 700));
+
+            expect(document.querySelector('.sa-dialog')).toBeNull();
+            expect(document.activeElement).toBe(wrapper.get('#sa-subscriber-invoices').element);
+        });
+    }
+
     for (const [code, status, params, said] of [
         [
             INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE,
@@ -388,7 +453,7 @@ describe('an invoice written off from the subscriber’s record', () => {
     ] satisfies [string, number, Record<string, string>, string][]) {
         // @requirement SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
         test(`refused with ${code} says why and until when, and keeps the dialog and its reason`, async () => {
-            const { wrapper } = await mountPage({
+            const { wrapper, calls } = await mountPage({
                 writeOffWith: () => {
                     throw new AdminError({
                         status,
@@ -410,6 +475,9 @@ describe('an invoice written off from the subscriber’s record', () => {
 
             expect(dialog().node?.textContent).toContain(said);
             expect(fieldOf('Reason').value).toBe(REASON);
+            expect(dialog().node?.textContent).toContain('To write off€39');
+            expect(confirmButton().disabled).toBe(false);
+            expect(calls.filter(([what]) => what === 'payments')).toHaveLength(2);
         });
     }
 });

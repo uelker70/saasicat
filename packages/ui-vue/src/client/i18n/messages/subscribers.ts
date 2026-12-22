@@ -411,6 +411,7 @@ export const subscribersMessages = defineMessages(
                 reasonHint:
                     'Eine Zeile. Er bleibt als Beleg bei der Rechnung, auch wenn die Daten des Kunden gelöscht werden; schreiben Sie keine Personendaten über das Nötige hinaus.',
                 submit: 'Ausbuchen',
+                notNow: 'Diese Rechnung lässt sich jetzt nicht ausbuchen. Die Akte wurde neu gelesen und zeigt den aktuellen Stand.',
             },
         },
         contracts: {
@@ -1083,6 +1084,7 @@ export const subscribersMessages = defineMessages(
                 reasonHint:
                     "One line. It stays with the invoice as a record, also once the customer's data is deleted; write no personal data beyond what is needed.",
                 submit: 'Write off',
+                notNow: 'This invoice cannot be written off now. The record was read again and shows where it stands.',
             },
         },
         contracts: {

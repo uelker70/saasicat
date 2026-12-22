@@ -142,7 +142,7 @@
             @hidden="returnFocus"
         />
         <InvoicePaymentWaysDialog :invoice="allWays" @close="allWaysOf = null" />
-        <InvoiceWriteOffDialog :flow="writeOff" />
+        <InvoiceWriteOffDialog :flow="writeOff" @hidden="returnFocus" />
     </AdminSection>
 </template>
 
