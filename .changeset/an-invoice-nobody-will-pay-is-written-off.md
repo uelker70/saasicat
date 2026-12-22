@@ -118,6 +118,10 @@ Fixed:
   refused as one of a credit that does not exist where the join came first.
   `TenantBillingModule.forRoot` takes the optional `subscriberJoinRepository`
   for it, which `SaaSiCatModule` passes.
+- A direct debit was held back for good, with
+  `SUBSCRIPTION_INVOICE_FAILURE_NOT_TOLD`, behind an earlier failure of the
+  invoice that nobody was told of because a late payment had settled it by then,
+  once that payment was reversed. It is now announced and collected.
 
 `SC-PRIC-126` supersedes `SC-PRIC-118`, `SC-ADM-066` supersedes `SC-ADM-044`,
 `SC-ADM-067` supersedes `SC-ADM-051`, `SC-ADM-068` supersedes `SC-ADM-047`, and
