@@ -8,12 +8,13 @@
 A refusal names its amounts in their currency
 
 A refusal that named an amount carried it as a bare number, so the
-administration said "Invoice R-2026-00412 owes 19 now" — no currency, and not
-written the way the page writes every other amount. Such a refusal now carries
-its currency in `params.currency` and names its amounts in `moneyParams`, beside
-`dayParams`; the administration and the tenant's pages write each of them as
-they write money, in that currency (`SC-UI-033`). The server's own sentence names
-each amount to the cent with its currency: `19.00 EUR`.
+administration said a line of an invoice is owed "below the 19 it stands at" —
+no currency, and not written the way the page writes every other amount. Such a
+refusal now carries its currency in `params.currency` and names its amounts in
+`moneyParams`, beside `dayParams`; the administration and the tenant's pages
+write each of them as they write money, in that currency (`SC-UI-033`). The
+server's own sentence names each amount to the cent with its currency:
+`19.00 EUR`.
 
 For integrators:
 
@@ -28,6 +29,6 @@ For integrators:
   with `writeMoneyParams` from `@saasicat/core`.
 - Breaking: `params.open` of `SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT` is a number
   instead of the text `'5.00'`, and `refusalMessage`, `hookFailureMessage` and
-  `returnRefused` in `@saasicat/ui-vue-tenant` take your `formatCurrency`.
+  `returnRefused` in `@saasicat/ui-vue-tenant` require your `formatCurrency`.
 
-The steps: "An invoice nobody will pay is written off" in the upgrade guide.
+Step 8 of "An invoice nobody will pay is written off" in the upgrade guide.
