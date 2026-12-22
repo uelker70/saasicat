@@ -9,7 +9,10 @@
 import 'reflect-metadata';
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
 
 import { NotesContractFreezeSource } from '../dist/saas/notes-contract-freeze-source.js';
@@ -193,9 +196,9 @@ describe("the notes app's contract freeze source", () => {
 const PDF = new TextEncoder().encode('%PDF-1.7 the confidential body of the file');
 const ADDRESS = 'billing@acme.example';
 
-/** The mail port with a log that keeps what is written to it. */
-function mailLog() {
-    const port = new NotesInvoiceMailLog();
+/** The mail port, with its `outbox` where one is named and a log that keeps what is written to it. */
+function mailLog(outbox) {
+    const port = new NotesInvoiceMailLog(outbox);
     const logged = [];
     port.logger = new Logger('test');
     port.logger.log = (line) => logged.push(line);
@@ -290,6 +293,55 @@ describe("the notes app's invoice mail", () => {
         assert.match(logged[0], /collection-failed/);
         assert.match(logged[0], /NOTES-2026-000001/);
         assertCarriesNeitherContentNorAddress(logged[0]);
+    });
+});
+
+/** A payment link of which 11.90 of an invoice over 31.90 is open, whose address ends in a token. */
+const PAYMENT_LINK = {
+    kind: 'invoice-payment-link',
+    invoiceNumber: 'NOTES-2026-000001',
+    subscriberId: 'sub-k1',
+    amount: 31.9,
+    owed: 11.9,
+    currency: 'EUR',
+    linkId: 'link-1',
+    usableThrough: '2026-10-15',
+    url: 'http://localhost:8080/api/v1/public/payment-links/the-token-of-the-link',
+};
+
+// @requirement SC-SEC-021 — A payment link reveals nothing but where it leads
+describe("the notes app's payment link", () => {
+    /** What one line of the log says once the link was handed on through `port`. */
+    async function lineOnceTold({ port, logged }) {
+        await port.tell({ notice: PAYMENT_LINK, to: ADDRESS });
+        assert.equal(logged.length, 1);
+        return logged[0];
+    }
+
+    test('is logged by its number and its last day, and never by its address', async () => {
+        const line = await lineOnceTold(mailLog());
+
+        assert.match(line, /Payment link link-1 for invoice NOTES-2026-000001/);
+        assert.match(line, /2026-10-15/);
+        assert.doesNotMatch(line, /the-token|public\/payment-links|http/);
+        assertCarriesNeitherContentNorAddress(line);
+    });
+
+    test('is written as its message where an outbox is named, and the log does not say more', async () => {
+        const outbox = await mkdtemp(join(tmpdir(), 'notesapp-outbox-'));
+        try {
+            const line = await lineOnceTold(mailLog(outbox));
+
+            assert.deepEqual(await readdir(outbox), ['link-1.txt']);
+            const message = await readFile(join(outbox, 'link-1.txt'), 'utf8');
+            assert.ok(message.split('\n').includes(PAYMENT_LINK.url), message);
+            assert.match(message, /11\.90 EUR/);
+            assert.doesNotMatch(message, /31\.90/);
+            assert.match(message, /2026-10-15/);
+            assert.doesNotMatch(line, /the-token/);
+        } finally {
+            await rm(outbox, { recursive: true });
+        }
     });
 });
 

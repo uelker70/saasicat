@@ -51,6 +51,9 @@ services:
             #   docker compose -f examples/notesapp/docker-compose.yml exec backend \
             #       node dist/cli/main.js installation mark notesapp-compose --as admin@notesapp.example
             SAASICAT_INSTALLATION: notesapp-compose
+            # Where the message that carries a payment link is written, since the
+            # demo sends no e-mail (README, "Be paid by a former customer").
+            NOTESAPP_OUTBOX: var/outbox
             PORT: '3000'
             # Set to false to keep data you changed through the UI across restarts.
             SEED_ON_START: 'true'

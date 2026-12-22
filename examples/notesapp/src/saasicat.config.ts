@@ -5,13 +5,13 @@ import {
 } from '@saasicat/adapter-prisma';
 import { contractConfirmationRenderer, zugferdInvoiceRenderer } from '@saasicat/invoice-zugferd';
 import { loadPlanCatalogFromFile } from '@saasicat/nest/billing';
-import { DevPaymentGateway } from '@saasicat/nest/payments';
 import { aesGcmSecretSealer, defineSaaSiCat } from '@saasicat/nest/platform';
 import { germanTaxAdapterFactory } from '@saasicat/tax-de';
 
 import { DemoAuthGuard } from './auth/demo-auth.guard';
 import { DemoAuthModule } from './auth/demo-auth.module';
 import { DemoPasswordHasher } from './auth/demo-password.hasher';
+import { DEMO_PAYMENT_ACCOUNT, DEMO_PAYMENT_GATEWAY } from './payments/demo-payment-gateway';
 import { PrismaModule } from './prisma/prisma.module';
 import { PrismaService } from './prisma/prisma.service';
 import { NOTES_FEATURE_UI_REGISTRY } from './saas/feature-ui-registry';
@@ -175,8 +175,10 @@ export const NOTES_SAASICAT_CONFIG = defineSaaSiCat({
                 archive: entitlement.subscriptionInvoiceArchive!,
                 // Where an invoice leaves for the subscriber. The
                 // notes app writes it to its log; a real app
-                // sends it as an e-mail.
-                mail: new NotesInvoiceMailLog(),
+                // sends it as an e-mail. The message that carries a payment
+                // link is kept in the folder `NOTESAPP_OUTBOX` names, where
+                // it names one: the demo's stand-in for the mailbox it went to.
+                mail: new NotesInvoiceMailLog(process.env.NOTESAPP_OUTBOX || null),
                 // Every contract is confirmed to the subscriber,
                 // with the terms; the record and the archive of
                 // the confirmations come from the bundle.
@@ -195,7 +197,7 @@ export const NOTES_SAASICAT_CONFIG = defineSaaSiCat({
     // which the tenant's administrator holds unless
     // `tenantBilling.billingPermissionGuards` says otherwise.
     payments: {
-        gateways: { dev: new DevPaymentGateway() },
+        gateways: { [DEMO_PAYMENT_ACCOUNT]: DEMO_PAYMENT_GATEWAY },
     },
     // The factory of the tax adapter `config/saas.yaml#tax` names;
     // what the operator declares to it, such as `smallBusiness`,

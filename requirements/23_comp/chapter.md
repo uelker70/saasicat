@@ -1649,6 +1649,10 @@ _Tested by:_
     - the vite config reads the ports from the file, not from the shell
     - ${variable}: the config fallback equals the compose default
     - .env.example documents the same defaults it tells people to override
+- `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
+    - a former customer of the notes app pays through a mailed link, on PostgreSQL
+        - is sent the link, pays on the page it leads to, and reads afterwards that it is paid
+        - cannot pay on a page the gateway does not hold
 - `examples/notesapp/tests/integration/a-returning-customer-is-asked-for-what-was-written-off.integration.test.mjs`
     - a customer of the notes app comes back after its invoice was written off, on PostgreSQL
         - joined as it stands, the invoice is owed again and collected with the card it brought
@@ -1735,8 +1739,16 @@ _Tested by:_
         - writes a contract's confirmation with each file it attaches
         - names a test invoice and a test confirmation as tests, and a live one as neither
         - writes a notice about collecting an invoice by its kind and invoice
+    - the notes app's payment link
+        - is logged by its number and its last day, and never by its address
+        - is written as its message where an outbox is named, and the log does not say more
     - the notes app with invoices on
         - passes the start checks of invoicing and composes the invoice run
+- `examples/notesapp/tests/the-payment-return-page-says-what-a-link-came-to.test.mjs`
+    - the payment return page
+        - says something of its own for every state
+        - says that an invoice is paid only where it is
+        - sends whoever opens it with ${JSON.stringify(state)} to the link in the mail
 - `examples/notesapp/tests/the-seed-activates-its-subscriptions.test.mjs`
     - the seed's activation of a subscription
         - books the add-ons in the window, freezes the contract from its start, then charges

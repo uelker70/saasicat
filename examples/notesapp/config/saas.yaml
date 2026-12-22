@@ -154,6 +154,16 @@ payments:
     returnUrlOrigins:
         - http://localhost:8080
         - http://localhost:9200
+    # A former customer pays an invoice left open through a link the operator
+    # mails (the subscriber's record, "Send payment link"). `url` is where the
+    # platform's own route `public/payment-links` is reached from outside: here
+    # through the web app's nginx, which passes `/api` on to the backend.
+    # `returnUrl` is a page of the application's, at one of the origins above,
+    # which says what `state` in its query means: `web/src/pages/PaymentReturnPage.vue`.
+    # Leave the block out, and nobody is offered to send a link.
+    invoicePaymentLink:
+        url: http://localhost:8080/api/v1/public/payment-links
+        returnUrl: http://localhost:8080/payment-return
     # How many calendar days a payment by each method can still be taken back,
     # counted from the day it was recorded: a deleted tenant's subscriber keeps
     # its contact data and payment methods until its last payment is past this.

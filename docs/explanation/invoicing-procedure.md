@@ -217,8 +217,16 @@ The payment gateway an invoice is collected through, and where what it brings is
 Whether an invoice can also be paid on a page of the gateway, which a link the operator mails leads
 to: the link's address and the page whoever followed it ends on, `payments.invoicePaymentLink`, and
 where the links and the pages are recorded, `InvoicePaymentLinkRepository`. While such a page can be
-paid, or a payment made on it is on its way, the invoice is not collected otherwise; the payment is
-recorded as a collected one is, naming the page instead of a collection.
+paid, or a payment made on it is on its way, the invoice is not collected otherwise.
+
+A payment made that way is a payment and not a document (_Beleg_): it settles the invoice that was
+issued, which keeps its number, its date and its file, and nothing is issued for it. It is recorded
+once, as a collected one is, naming the page instead of a collection, and stands with the others in
+`settlements.csv` of the export. The link and the page state no amount to book and are not exported;
+who sent a link, when, for which invoice and through which day is in the audit log as
+`SUBSCRIPTION_INVOICE_PAYMENT_LINK_SENT` (`SC-ADM-069`). Which operators may send one, the manifest
+says with `invoices.payment-link`.
+
 How many days a payment by each method can still be returned or charged back, which SaaSiCat cannot
 observe and which keeps a subscriber's contact data after its tenant is deleted:
 `payments.reversalDays`.

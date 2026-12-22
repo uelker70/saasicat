@@ -878,5 +878,12 @@ _Tested by:_
         - a database without the checks that holds a token is refused, with a sentence that does not
           repeat it
         - a link that keeps ${what} is refused ${ground}
+- `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
+    - a former customer of the notes app pays through a mailed link, on PostgreSQL
+        - is sent the link, pays on the page it leads to, and reads afterwards that it is paid
+- `examples/notesapp/tests/the-notes-app-issues-invoices.test.mjs`
+    - the notes app's payment link
+        - is logged by its number and its last day, and never by its address
+        - is written as its message where an outbox is named, and the log does not say more
 
 <!-- END proof -->

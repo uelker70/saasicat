@@ -7,6 +7,7 @@ import { SaaSiCatModule } from '@saasicat/nest/platform';
 import { DemoAuthModule } from './auth/demo-auth.module';
 import { HealthController } from './health.controller';
 import { NotesModule } from './notes/notes.module';
+import { DemoPaymentPageController } from './payments/demo-payment-page.controller';
 import { PrismaModule } from './prisma/prisma.module';
 import { NotesAdminModule } from './saas/notesapp-admin.module';
 import { NOTES_SAASICAT_CONFIG } from './saasicat.config';
@@ -28,7 +29,7 @@ import { NOTES_SAASICAT_CONFIG } from './saasicat.config';
         // Manifest contribution + KPI endpoints for the SuperAdmin UI.
         NotesAdminModule,
     ],
-    controllers: [HealthController],
+    controllers: [HealthController, DemoPaymentPageController],
     providers: [
         // Maps LimitExceededError from @EnforceQuota to HTTP 402 + quota payload.
         { provide: APP_FILTER, useClass: LimitExceededFilter },

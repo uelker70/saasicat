@@ -4850,5 +4850,9 @@ _Tested by:_
 - `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
     - an invoice written off from the subscriber’s record
         - refused with ${code} says why and until when, and keeps the dialog and its reason
+- `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
+    - a former customer of the notes app pays through a mailed link, on PostgreSQL
+        - is sent the link, pays on the page it leads to, and reads afterwards that it is paid
+        - cannot pay on a page the gateway does not hold
 
 <!-- END proof -->

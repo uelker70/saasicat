@@ -172,8 +172,9 @@ export class DevPaymentGateway implements PaymentGateway {
 
     /**
      * A page this process does not hold — it was opened before a restart — is
-     * `ended`: nobody can pay on it any more, and the next use of its link opens
-     * another.
+     * `ended`: nobody can pay on it any more. The platform asks only once the
+     * page's time is over, so until then the link goes on leading to it, and
+     * only a use after that opens another.
      */
     async findInvoicePaymentPage(
         input: FindInvoicePaymentPageInput,

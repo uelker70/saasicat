@@ -913,6 +913,10 @@ payments:
             methods: [card, sepa_debit]
 ```
 
+One block more, `invoicePaymentLink`, lets a former customer pay an invoice left open through a link
+the operator mails; what it asks for is under
+[A link a former customer pays by](#a-link-a-former-customer-pays-by).
+
 A website that offers the plans needs this before anybody reaches a form, so the public catalogue
 carries it: `GET /public/marketing-catalog` answers `newPaymentMethods` with whether one is taken
 here at all and the methods that form offers, derived from the block above rather than written a
@@ -1076,6 +1080,10 @@ What `payments` mounts and asks of the application:
   and let a global authentication guard return early for `isSaaSiCatPublicRoute(reflector,
 context)`. A callback that does not verify is refused with `PAYMENT_CALLBACK_REJECTED`, and one
   for an account the file does not name with `PAYMENT_GATEWAY_ACCOUNT_UNKNOWN`.
+- **`GET ${globalPrefix}/public/payment-links/<token>`** — where a mailed payment link leads, with
+  `payments.invoicePaymentLink` named. It is public as the webhook is, for a former customer has no
+  sign-in, and answers every link with a redirect
+  ([A link a former customer pays by](#a-link-a-former-customer-pays-by)).
 - **One transaction per callback.** The event is claimed in `PaymentEventLog`, unique per account,
   and what it changes is written on the same transaction. A failure rolls both back, and the
   gateway's retry is handled; a delivery that arrives again after a commit is a duplicate and
@@ -2570,10 +2578,20 @@ No route takes a write-off back by hand.
   `SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY` while the deletion of one of the subscriber's
   tenants has begun or is held, `SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE` while a tenant of the
   subscriber lives, `SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY` while a collection of the
-  invoice, or of one it replaced, is on its way at the gateway, and
+  invoice, or of one it replaced, is on its way at the gateway,
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY` while a payment made on a page of one of
+  these invoices is on its way, `SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE` while a payment link of
+  the invoice whose mail was handed on can be used, `params.through` naming its last day,
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN` while a page of one of these invoices can be paid on,
+  `params.until` naming the moment to try again, and
   `SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED` with `params.owed`, an amount of `params.currency`
   (`moneyParams`, `SC-UI-033`), where a payment, a reversal or a cancellation moved what it owes
-  since it was shown. Nothing is written then.
+  since it was shown. Nothing is written off then. Where the time of a page is over, the gateway is
+  first asked what became of it; one that does not say refuses the write-off with
+  `502 PAYMENT_GATEWAY_FAILED`, until the page has been over for seven days and counts as ended. The
+  three codes about links and pages apply wherever `chargeJournal.invoices.paymentLinks` is wired: take
+  the block `payments.invoicePaymentLink` out of the file, and a link already mailed leads nowhere any
+  more, but keeps its invoice from being written off through its last day.
 - **A cancellation** of an invoice of which something stands written off is refused with
   `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`, naming the amount and the day: whether its tax was
   corrected is the bookkeeping's, and a cancellation would correct it a second time. Cancel a wrong
@@ -2654,7 +2672,9 @@ payment method in use can still pay it, which the subscriber starts in the billi
 `replace-payment-method`, that it cannot. A failure and a reversal notice carry `readOnlyFrom`, the
 day the tenant is read-only from until the invoice is paid, or `null` where what follows collects it
 by its due date. Word them as you word the invoice — say the read-only day plainly; each is sent
-once, and one the port rejects is tried again by the next run.
+once, and one the port rejects is tried again by the next run. Where payment links are sent, the port
+is handed one kind more, `invoice-payment-link`
+([its message](#a-link-a-former-customer-pays-by)).
 
 ### What a collection brings, and what the subscriber is owed
 
@@ -2771,6 +2791,151 @@ it there.
 
 One installation is the range of exactly one issuer, and an issuer keeps one range: a second
 application issuing for the same issuer is not supported.
+
+### A link a former customer pays by
+
+A tenant was deleted with an invoice of 59.00 unpaid. Its billing area went with it, and the card on
+file has expired: the customer would pay, and has nowhere to. The operator opens the subscriber's
+record, chooses "Send payment link" at the invoice, and the customer gets a mail with a link that
+leads to a page of your payment gateway, where they pay without an account (`SC-ADM-069`). You enter
+one block, word one mail and build one page. Without the block nobody is offered to send a link, and
+the route it would lead to is not there.
+
+```yaml
+payments:
+    newPaymentMethods: main
+    returnUrlOrigins: [https://app.example.com]
+    invoicePaymentLink:
+        # Where the platform's route is reached from outside. The token is added to its end.
+        url: https://app.example.com/api/v1/public/payment-links
+        # A page of yours, at one of the origins above.
+        returnUrl: https://app.example.com/payment-return
+    # … reversalDays and accounts as before
+```
+
+**What the start asks for.** It is refused, with a sentence naming the key, unless:
+
+- `url` is an `https:` address — `http:` only on `localhost` and `127.0.0.1` — that ends with
+  `/public/payment-links` behind your global prefix, with no slash after it and no query, fragment
+  or credentials;
+- `returnUrl` is at an origin `returnUrlOrigins` names; a query and a fragment of its own are
+  kept, and `state` goes into the query, before the fragment: behind a hash router, read it from
+  `location.search`;
+- `newPaymentMethods` names an account: the pages open there, and offer the `methods` it lists;
+- `adminResources` and `chargeJournal.invoices` are wired, the latter with `mail`, `collections`, the
+  payments and the payment links. The last two come from the persistence bundle, where your schema has
+  the models of `prisma-fragments/24-subscriber-payments.prisma`
+  ([What a collection brings](#what-a-collection-brings-and-what-the-subscriber-is-owed) names the
+  migrations).
+
+Two things no start can check. `url` has to reach this application through your proxy: open
+`<url>/test` in a browser, and you land on your return page with `state=not-payable`. And the
+gateway's webhook has to be subscribed to the events of a payment, as for a collection.
+
+**What the operator does.** The subscriber's record offers the link at each invoice that still owes
+something, once no tenant of the subscriber lives. It can be used through the 14th day after it was
+sent, in the installation's zone, and as often as needed until the invoice is paid; a second link
+leaves the first one working. The record lists each link with its last day and whether its mail was
+handed on, and each page opened with what became of it. The manifest announces the route,
+`POST admin/invoices/:invoiceId/payment-link`, as `invoices.payment-link`, and the audit log records
+`SUBSCRIPTION_INVOICE_PAYMENT_LINK_SENT` with the invoice's number, the link's id, its last day and
+whether it was delivered. No second factor is asked: a link moves no money and binds nobody.
+
+- **What refuses it**, with `409` and nothing written: `SUBSCRIPTION_INVOICE_OWES_NOTHING`,
+  `SUBSCRIPTION_INVOICE_PAYMENT_LINK_DELETION_UNDER_WAY`, `…_TENANT_LIVE` — that customer pays in its
+  billing area —, `…_PAYMENT_UNDER_WAY`, `…_NO_ADDRESS` where neither the cancellation that issued
+  the invoice nor the subscriber's record names an address, and `…_CURRENCY` for an invoice in
+  another currency than the installation's.
+- **A mail that was not handed on** — your port rejected it, or took longer than 30 seconds — answers
+  `502 PAYMENT_LINK_NOT_SENT`. No run sends it again, since the platform keeps only a digest of
+  the link: the operator sends a new one. After the 30 seconds only the waiting ends. The mail may
+  still arrive; then both links work until their last day, and lead to the same page.
+
+**The mail you word.** `InvoiceMailPort.tell({ notice, to })` is handed an `InvoicePaymentLinkNotice`:
+
+| field                     | what it says                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `kind`                    | `invoice-payment-link`                                                                  |
+| `invoiceNumber`, `amount` | the invoice and its total, in `currency`                                                |
+| `owed`                    | what is still open; ask for this, which is less than `amount` where part of it was paid |
+| `usableThrough`           | the last day the link can be used                                                       |
+| `url`                     | the link, whole                                                                         |
+| `linkId`                  | the link's number in the audit log and the record: the one to write to a log            |
+
+Whoever holds `url` can use it, so it goes into the message and nowhere else: not into a log, an error
+report or an outbox table of yours. Say so to the reader, name the last day, and link to no page behind
+a sign-in, since they have none any more. Switch off your mail provider's click tracking for this
+message, which would send the link through the provider's servers. `to` is the invoice email of the
+subscriber, or the address given when a cancellation issued this invoice.
+
+**The page you build.** The customer ends on `returnUrl` with `state` in its query, one of the six of
+`PaymentReturnState` in `@saasicat/core`. Whoever arrives has no sign-in, so the page needs none:
+
+| `state`       | when                                                              | what the page can say                                                                         |
+| ------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `completed`   | they came back from the gateway's page after paying               | Thank you. We record your payment once it is confirmed; a direct debit can take several days. |
+| `cancelled`   | they left the gateway's page                                      | You left the payment page. The link in our mail leads back to it.                             |
+| `paid`        | the invoice owes nothing any more                                 | This invoice is paid. There is nothing left to do.                                            |
+| `pending`     | a payment or a collection of it is on its way                     | A payment is on its way. Please do not pay again.                                             |
+| `not-payable` | the link leads to nothing that can be paid                        | Nothing can be paid with this link. Write to us if you think an invoice is still open.        |
+| `unavailable` | not now: the gateway did not answer, or the application is locked | The payment page cannot be opened right now. Please try the link again later.                 |
+
+- **`completed` does not mean paid.** It says that somebody came back from the gateway's page. Anyone
+  can type the address with any `state`, and the invoice is settled by the gateway's callback alone:
+  show a text, and change nothing on it.
+- **`not-payable` has no reason to show.** A link that ran out, one that never existed, an invoice
+  cancelled or written off and a customer whose tenant is back are answered alike, so that trying
+  addresses tells nobody anything.
+- **`unavailable` does not say that nothing was paid**, so do not write that.
+- **Keep the page outside of `MaintenanceGate`**, and let it ask your backend for nothing: a link is
+  answered while the application is locked, and the page is then what the customer sees.
+
+The notes app has the page and its texts, for the six states and for whoever opens it without one:
+[`PaymentReturnPage.vue`](../../examples/notesapp/web/src/pages/PaymentReturnPage.vue) and
+[`payment-return.ts`](../../examples/notesapp/web/src/payment-return.ts).
+
+**Keep the token out of your access logs.** SaaSiCat stores a digest of the token and writes the token
+to no log, but it is the last part of the path, and a proxy, a load balancer, a tracing agent or a
+request logger of your application writes paths down. Whoever reads one there can use the link until
+its last day: see the invoice's number and what it asks for on the gateway's page, and pay it. Leave
+the route out of each of them; with nginx, out of the error log too, which names the path of a request
+the application did not answer:
+
+```nginx
+location ^~ /api/v1/public/payment-links/ {
+    access_log off;
+    error_log /dev/null;
+    proxy_pass http://backend:3000;
+}
+```
+
+**What else to know.**
+
+- **How often a link may be followed** is not limited per sender: a rate limit is your proxy's, which
+  knows whom a request comes from. The platform opens one page per invoice at a time, asks the gateway
+  at most once a minute about one, and looks no link up for an address that holds no token.
+- **A program that checks the links of a mail** follows this one as a person does, and a page is then
+  open at the gateway before anybody read the mail. It costs nothing and is paid by whoever comes next.
+- **An answer can take up to 50 seconds** where the gateway is slow. Give the route a proxy timeout
+  above that, or the customer reads the proxy's error page.
+- **A very small amount** is refused by some gateways: Stripe opens no page below its minimum for the
+  currency. The customer is told `unavailable`, the record shows the page as "Could not be opened",
+  and only your log names the gateway's reason. Such a rest is one to write off.
+- **While a link can be used**, its invoice is not written off
+  ([Writing off an invoice](#writing-off-an-invoice)); while a page can be paid on, it is not collected
+  ([What a collection brings](#what-a-collection-brings-and-what-the-subscriber-is-owed)).
+- **A customer who comes back** pays in the billing area again: a link leads to `not-payable` then,
+  unless a page for the invoice is still open, which it goes on leading to.
+- **In development** `DevPaymentGateway` has no page to show and leads to your return page with
+  `state=cancelled&dev_page=…`. Its `payPage(ref)` pays it, on the instance you bound, and answers the
+  callback to send to the webhook route. The notes app puts a button on it
+  ([Be paid by a former customer](../../examples/notesapp/README.md#be-paid-by-a-former-customer)).
+  It keeps its pages in memory: one opened before a restart can no longer be paid, and the link
+  leads to it until its 24 hours are over, and to a new one after that.
+
+An application that wires `TenantBillingModule` itself mounts both routes with
+`InvoicePaymentLinkModule.forRoot({ guards, imports })` from `@saasicat/nest/billing`; `guards` stand
+before the operator's route only.
 
 ### An invoice unpaid on its due date
 
