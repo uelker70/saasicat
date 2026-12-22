@@ -1522,7 +1522,7 @@ _Source:_ #276 · #339 (decided 2026-11-17) · `docs/explanation/adr/0012-the-su
 
 ### SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 
-🟡 _(Decided, not yet delivered.)_ 🔒 SaaSiCat decides the state, and records it with every reason
+🟢 🔒 SaaSiCat decides the state, and records it with every reason
 that holds, such as an ended subscription (`SC-CANC-027`), an invoice unpaid on its due date
 (`SC-PRIC-104`), a suspension or a deletion under way; the strictest of them applies, a deletion
 under way before a suspension and a suspension before read-only, and ending one reason lifts only
@@ -1730,6 +1730,9 @@ _Tested by:_
           nothing
         - a row without a state falls back to isActive
         - other actions are not the state’s to decide
+- `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
+    - a former customer of the notes app pays through a mailed link, on PostgreSQL
+        - is sent the link, pays on the page it leads to, and reads afterwards that it is paid
 
 <!-- END proof -->
 
@@ -4552,7 +4555,7 @@ _Tested by:_
 
 ### SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
 
-🟡 _(Decided, not yet delivered.)_ 💰 From the subscriber's record, for an invoice that still owes
+🟢 💰 From the subscriber's record, for an invoice that still owes
 something not written off (`SC-PRIC-125`) and is neither cancelled nor a cancellation invoice, while
 the subscriber has no live tenant and none of its tenants' deletions is under way, and while no
 payment of the invoice, or of one it replaced, is on its way, the operator has SaaSiCat mail a link
@@ -4725,7 +4728,8 @@ _Tested by:_
         - to the last moment of that day, and is from the next one on
         - to the last day of the link usable longest, where several were mailed
         - whatever is mailed for the invoice of another subscriber
-        - while the link of an invoice it replaced, which leads nowhere, does not count
+        - while the link of an invoice it replaced, which leads nowhere, does not count, its mail on
+          record or not
     - a payment link nobody was mailed keeps no invoice from being written off
         - its mail having failed
         - its mail still on its way, and does once it went out
@@ -4843,6 +4847,7 @@ _Tested by:_
           reads none
         - says why the record could not be read again, and reads it where the operator asks for it
         - closed and opened again, no longer says that a link was not sent
+        - opened for another invoice without being closed, does not say that its link was not sent
         - a link not sent is told by its code alone
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
     - writing off an invoice

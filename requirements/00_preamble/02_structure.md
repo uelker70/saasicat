@@ -100,7 +100,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 839 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
+Of 839 entries: 🟢 707 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 109 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -117,10 +117,6 @@ Of 839 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪
 [SC-PRIC-042](#sc-pric-042--an-invoice-is-issued-in-the-format-its-tax-adapter-requires),
 [SC-PRIC-043](#sc-pric-043--a-change-to-a-subscribers-tax-origin-applies-from-its-next-invoice),
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
-[SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
-[SC-ADM-069](#sc-adm-069--the-operator-mails-a-payment-link-for-an-invoice-its-deleted-tenant-left-open),
-[SC-SEC-022](#sc-sec-022--what-crosses-the-tenant-policy-is-named-a-tenants-reach-only-its-subscriber-and-itself),
-[SC-SEC-021](#sc-sec-021--a-payment-link-reveals-nothing-but-where-it-leads),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),

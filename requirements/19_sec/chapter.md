@@ -672,7 +672,7 @@ _Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 
 
 ### SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Everything is scoped to a tenant except what is named here. The
+🟢 🔒 Everything is scoped to a tenant except what is named here. The
 operator's administration acts on behalf of the platform rather than of a tenant, the platform-wide
 counts it needs included. The platform's own work that serves no single tenant reads across them
 too: a scheduled run, and a gateway's callback, which arrives without a session (`SC-SEC-014`). A
@@ -812,7 +812,7 @@ _Tested by:_
 
 ### SC-SEC-021 — A payment link reveals nothing but where it leads
 
-🟡 _(Decided, not yet delivered.)_ 🔒 A payment link (`SC-ADM-069`) carries a token of 256 random
+🟢 🔒 A payment link (`SC-ADM-069`) carries a token of 256 random
 bits, and the platform keeps only its SHA-256 digest: the token is in no record, notice, audit entry
 or log line SaaSiCat writes and is never handed to the gateway, so not even a copy of the database
 rebuilds a link. Using it needs no sign-in and always answers with a redirect: to the gateway's page
@@ -858,6 +858,7 @@ _Tested by:_
         - stands in a text kept whole to its bound, and cut off beyond it
         - leaves no part of itself where the text is cut off within it
         - leaves no part of the recipient where the text is cut off within the address
+        - leaves no part of the recipient where a token left out before it draws the cut nearer
         - is out of a text of megabytes, of which no more is read than is kept
         - is not said to be tried again: no run sends it
 - `packages/nest/tests/an-operator-mails-a-payment-link.test.js`

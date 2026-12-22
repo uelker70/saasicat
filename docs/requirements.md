@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 839 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪ 0 drafts,
+Of 839 entries: 🟢 707 stand today, 🟡 15 decided but not yet delivered, ⚪ 0 drafts,
 🔵 109 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -149,10 +149,6 @@ Of 839 entries: 🟢 703 stand today, 🟡 19 decided but not yet delivered, ⚪
 [SC-PRIC-042](#sc-pric-042--an-invoice-is-issued-in-the-format-its-tax-adapter-requires),
 [SC-PRIC-043](#sc-pric-043--a-change-to-a-subscribers-tax-origin-applies-from-its-next-invoice),
 [SC-REG-021](#sc-reg-021--a-payment-confirmation-is-verified-before-anything-is-created-from-it),
-[SC-ADM-062](#sc-adm-062--a-suspended-tenant-cannot-act-a-read-only-one-writes-only-to-pay-leave-or-return),
-[SC-ADM-069](#sc-adm-069--the-operator-mails-a-payment-link-for-an-invoice-its-deleted-tenant-left-open),
-[SC-SEC-022](#sc-sec-022--what-crosses-the-tenant-policy-is-named-a-tenants-reach-only-its-subscriber-and-itself),
-[SC-SEC-021](#sc-sec-021--a-payment-link-reveals-nothing-but-where-it-leads),
 [SC-AUD-010](#sc-aud-010--a-charge-names-where-it-came-from-and-which-agreement-line-it-belongs-to)
 
 🔵 **Superseded** — [SC-PLAN-027](#sc-plan-027--the-catalogue-every-price-and-every-booking-name-the-same-version-at-the-same-moment),
@@ -24122,7 +24118,7 @@ _Source:_ #276 · #339 (decided 2026-11-17) · `docs/explanation/adr/0012-the-su
 
 ### SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
 
-🟡 _(Decided, not yet delivered.)_ 🔒 SaaSiCat decides the state, and records it with every reason
+🟢 🔒 SaaSiCat decides the state, and records it with every reason
 that holds, such as an ended subscription (`SC-CANC-027`), an invoice unpaid on its due date
 (`SC-PRIC-104`), a suspension or a deletion under way; the strictest of them applies, a deletion
 under way before a suspension and a suspension before read-only, and ending one reason lifts only
@@ -24330,6 +24326,9 @@ _Tested by:_
           nothing
         - a row without a state falls back to isActive
         - other actions are not the state’s to decide
+- `examples/notesapp/tests/integration/a-former-customer-pays-through-a-mailed-link.integration.test.mjs`
+    - a former customer of the notes app pays through a mailed link, on PostgreSQL
+        - is sent the link, pays on the page it leads to, and reads afterwards that it is paid
 
 <!-- END proof -->
 
@@ -27152,7 +27151,7 @@ _Tested by:_
 
 ### SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
 
-🟡 _(Decided, not yet delivered.)_ 💰 From the subscriber's record, for an invoice that still owes
+🟢 💰 From the subscriber's record, for an invoice that still owes
 something not written off (`SC-PRIC-125`) and is neither cancelled nor a cancellation invoice, while
 the subscriber has no live tenant and none of its tenants' deletions is under way, and while no
 payment of the invoice, or of one it replaced, is on its way, the operator has SaaSiCat mail a link
@@ -27325,7 +27324,8 @@ _Tested by:_
         - to the last moment of that day, and is from the next one on
         - to the last day of the link usable longest, where several were mailed
         - whatever is mailed for the invoice of another subscriber
-        - while the link of an invoice it replaced, which leads nowhere, does not count
+        - while the link of an invoice it replaced, which leads nowhere, does not count, its mail on
+          record or not
     - a payment link nobody was mailed keeps no invoice from being written off
         - its mail having failed
         - its mail still on its way, and does once it went out
@@ -27443,6 +27443,7 @@ _Tested by:_
           reads none
         - says why the record could not be read again, and reads it where the operator asks for it
         - closed and opened again, no longer says that a link was not sent
+        - opened for another invoice without being closed, does not say that its link was not sent
         - a link not sent is told by its code alone
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
     - writing off an invoice
@@ -33477,7 +33478,7 @@ _Source:_ `docs/explanation/data-model.md` · #336 (decided 2026-11-02) · #512 
 
 ### SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
 
-🟡 _(Decided, not yet delivered.)_ 🔒 Everything is scoped to a tenant except what is named here. The
+🟢 🔒 Everything is scoped to a tenant except what is named here. The
 operator's administration acts on behalf of the platform rather than of a tenant, the platform-wide
 counts it needs included. The platform's own work that serves no single tenant reads across them
 too: a scheduled run, and a gateway's callback, which arrives without a session (`SC-SEC-014`). A
@@ -33617,7 +33618,7 @@ _Tested by:_
 
 ### SC-SEC-021 — A payment link reveals nothing but where it leads
 
-🟡 _(Decided, not yet delivered.)_ 🔒 A payment link (`SC-ADM-069`) carries a token of 256 random
+🟢 🔒 A payment link (`SC-ADM-069`) carries a token of 256 random
 bits, and the platform keeps only its SHA-256 digest: the token is in no record, notice, audit entry
 or log line SaaSiCat writes and is never handed to the gateway, so not even a copy of the database
 rebuilds a link. Using it needs no sign-in and always answers with a redirect: to the gateway's page
@@ -33663,6 +33664,7 @@ _Tested by:_
         - stands in a text kept whole to its bound, and cut off beyond it
         - leaves no part of itself where the text is cut off within it
         - leaves no part of the recipient where the text is cut off within the address
+        - leaves no part of the recipient where a token left out before it draws the cut nearer
         - is out of a text of megabytes, of which no more is read than is kept
         - is not said to be tried again: no run sends it
 - `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
