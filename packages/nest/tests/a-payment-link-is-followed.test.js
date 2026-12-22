@@ -993,4 +993,102 @@ describe('a payment link followed while the application is locked for maintenanc
 
         assert.equal(await linkUsesOver(at, { maintenance }).follow(at.token), PAGE(1));
     });
+
+    /**
+     * The lock beginning while the gateway of `at` is asked by `method`, as
+     * whoever locks the application does not wait for that; `kept` is what was
+     * written until then.
+     */
+    function lockedWhileAsked(at, method) {
+        const { gateway } = at;
+        const answer = gateway[method].bind(gateway);
+        const lock = { held: false, isLocked: async () => lock.held, kept: null };
+        gateway[method] = (input) => {
+            lock.held = true;
+            lock.kept = writtenIn(at);
+            return answer(input);
+        };
+        lock.lift = () => {
+            lock.held = false;
+            gateway[method] = answer;
+        };
+        return lock;
+    }
+
+    /** What is kept of the pages, the payments and what is told of them. */
+    const writtenIn = ({ pages, payments, audits }) =>
+        structuredClone([pages.snapshot(), payments.snapshot(), audits]);
+
+    for (const [what, answer] of [
+        ['opened the page', []],
+        ['refused to open it', [providerRefusal()]],
+    ]) {
+        test(`writes nothing where the lock began before the gateway ${what}, and opens another page after it`, async () => {
+            quietLog();
+            const at = await aLinkMailed();
+            at.gateway.openings.push(...answer);
+            const lock = lockedWhileAsked(at, 'openInvoicePaymentPage');
+            const uses = linkUsesOver(at, { maintenance: lock });
+
+            assert.equal(await uses.follow(at.token), returnedWith('unavailable'));
+            assert.deepEqual(writtenIn(at), lock.kept);
+            assert.deepEqual(statusesOf(at), ['OPENING']);
+
+            lock.lift();
+            clockAt(later(PAYMENT_PAGE_OPENING_LEASE_MS + 1));
+            assert.equal(await uses.follow(at.token), PAGE(2));
+            assert.deepEqual(statusesOf(at), ['FAILED', 'OPEN']);
+        });
+    }
+
+    for (const [what, overFor, answerOf, led, status] of [
+        [
+            'of a payment on its page',
+            0,
+            ({ invoice }) => paidByCard('pi_unreported', toCents(invoice.totalGross)),
+            returnedWith('paid'),
+            'PAID',
+        ],
+        ['that nobody paid on its page', 0, () => ({ status: 'ended' }), PAGE(2), 'ENDED'],
+        [
+            'nothing for the seventh day',
+            PAYMENT_PAGE_GIVEN_UP_AFTER_MS,
+            () => new Error('the gateway is down'),
+            PAGE(2),
+            'ENDED',
+        ],
+    ]) {
+        test(`writes nothing where the lock began before the gateway said ${what}, and does after it`, async () => {
+            quietLog();
+            const at = await aLinkMailed();
+            await at.follow();
+            at.gateway.pageAnswers.set('cs_page_1', answerOf(at));
+            clockAt(later(DAY_MS + overFor));
+            const lock = lockedWhileAsked(at, 'findInvoicePaymentPage');
+            const uses = linkUsesOver(at, { maintenance: lock });
+
+            assert.equal(await uses.follow(at.token), returnedWith('unavailable'));
+            assert.deepEqual(writtenIn(at), lock.kept);
+            assert.deepEqual(statusesOf(at), ['OPEN']);
+
+            lock.lift();
+            clockAt(later(DAY_MS + overFor + PAYMENT_PAGE_ASK_INTERVAL_MS));
+            assert.equal(await uses.follow(at.token), led);
+            assert.equal(statusesOf(at)[0], status);
+        });
+    }
+
+    test('while the operator, who works then, still has the gateway asked and writes off', async () => {
+        const at = await aLinkMailed();
+        await at.follow();
+        at.gateway.pageAnswers.set('cs_page_1', { status: 'ended' });
+        clockAt(later(DAY_MS));
+        const maintenance = { isLocked: async () => true };
+
+        const { entry } = await writtenOff(at);
+        const led = await linkUsesOver(at, { maintenance }).follow(at.token);
+
+        assert.equal(entry.amount, at.invoice.totalGross);
+        assert.deepEqual([led, statusesOf(at)], [returnedWith('unavailable'), ['ENDED']]);
+    });
 });

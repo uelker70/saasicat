@@ -201,9 +201,10 @@ export class InvoicePaymentLinkUseService {
 
     /**
      * Follows the link whose token has `digest` to its end. While the
-     * application is locked for maintenance nothing but the lock is read
-     * (`SC-OPS-018`): it is asked before the link is read and before each
-     * decision.
+     * application is locked for maintenance nothing but the lock is read, and
+     * nothing is written (`SC-OPS-018`): it is asked before the link is read,
+     * before each decision, and once the gateway answered, which may take long
+     * enough for the lock to begin meanwhile.
      */
     private async lead(digest: string | null): Promise<Destination> {
         if (await this.isLocked()) return UNAVAILABLE;
@@ -216,9 +217,10 @@ export class InvoicePaymentLinkUseService {
             const step = await this.decide(link, foundOpen);
             if (step.kind === 'leads-to') return step.destination;
             if (step.kind === 'open') {
-                await this.open(step.page, step.invoiceNumber);
+                if (!(await this.open(step.page, step.invoiceNumber))) return UNAVAILABLE;
             } else if (step.kind === 'ask') {
-                const { kind } = await this.inquiry.ask(step.page);
+                const { kind } = await this.inquiry.ask(step.page, this.mayWrite);
+                if (kind === 'held-back') return UNAVAILABLE;
                 if (kind === 'open') foundOpen = step.page.id;
             } else if (!(await this.wasOpened(step.page))) {
                 return UNAVAILABLE;
@@ -319,21 +321,26 @@ export class InvoicePaymentLinkUseService {
     }
 
     /**
-     * Has the gateway open `page` and records what it answered. Where the page
-     * is `OPENING` no more once it did, nobody is sent to what it opened.
+     * Has the gateway open `page` and records what it answered; `false`, and
+     * nothing recorded, where the application was locked meanwhile: the page
+     * stays `OPENING` until its opening counts as given up. Where the page is
+     * `OPENING` no more once the gateway answered, nobody is sent to what it
+     * opened.
      */
-    private async open(page: InvoicePaymentPageRecord, invoiceNumber: string): Promise<void> {
+    private async open(page: InvoicePaymentPageRecord, invoiceNumber: string): Promise<boolean> {
         const opened = await this.openedByTheGateway(page, invoiceNumber);
+        if (!(await this.mayWrite())) return false;
         if (opened === null) {
             await this.across(() => this.links.recordFailed(page.id, new Date()));
-            return;
+            return true;
         }
-        if (await this.across(() => this.links.recordOpened(page.id, opened))) return;
+        if (await this.across(() => this.links.recordOpened(page.id, opened))) return true;
         this.logger.warn(
             `The gateway of '${page.gatewayAccount}' opened payment page ${page.attemptKey} after ` +
                 'its opening was given up or a payment on it was reported. Nobody is sent there; ' +
                 'a payment made on it is recorded all the same.',
         );
+        return true;
     }
 
     /** Where the gateway opened `page`; `null`, and logged, where it did not say so in time. */
@@ -384,6 +391,9 @@ export class InvoicePaymentLinkUseService {
         }
         return false;
     }
+
+    /** Whether a use of a link may write: never while the application is locked. */
+    private readonly mayWrite = async (): Promise<boolean> => !(await this.isLocked());
 
     private isLocked(): Promise<boolean> {
         return this.maintenance?.isLocked() ?? Promise.resolve(false);

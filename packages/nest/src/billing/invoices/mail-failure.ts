@@ -20,6 +20,16 @@ const TOKEN_PART_LENGTH = 8;
 /** How deep a chain of causes is followed; one that is its own cause has no end. */
 const CAUSES_FOLLOWED = 5;
 
+/**
+ * How many characters of a message, and of a stack with its causes, are kept.
+ * What a server answers has no bound of its own, each character is compared with
+ * the whole token, and nobody reads a log line of megabytes.
+ */
+const TEXT_KEPT_LENGTH = 10_000;
+
+/** Stands at the end of a text that was longer. */
+const CUT_OFF = ' [cut off]';
+
 /** What of a message must not be kept once it could not be handed on. */
 export interface MailSecrets {
     /** The token of the payment link it carried. */
@@ -32,8 +42,9 @@ export interface MailSecrets {
  * `error` as it can be logged: a new error with the message and the stack of
  * `error` and, in that stack, those of its causes, all without the token —
  * whole, in part, or written as a URL or a mail body writes it — and without
- * the address. Everything else an error carries, such as the message a mail
- * client could not send, is left behind.
+ * the address. A text longer than `TEXT_KEPT_LENGTH` is cut off there.
+ * Everything else an error carries, such as the message a mail client could not
+ * send, is left behind.
  */
 export function withoutMailSecrets(error: unknown, secrets: MailSecrets): Error {
     const kept = new Error(withoutSecrets(messageOf(error), secrets));
@@ -63,9 +74,20 @@ function stackWithCauses(error: unknown): string {
     return stacks.join('\nCaused by: ');
 }
 
+/**
+ * `text` without `secrets`, cut off beyond `TEXT_KEPT_LENGTH`. It is cut before
+ * it is cleaned, so the work has a bound, and an address the cut runs through is
+ * no longer found: a margin as long as an address is written goes along, and is
+ * cut off again afterwards with whatever part of one it ends on.
+ */
 function withoutSecrets(text: string, { token, address }: MailSecrets): string {
-    const kept = [token, ...inBase64(token)].reduce(withoutToken, text);
-    return withoutAddress(withoutAddress(kept, address), encodeURIComponent(address));
+    const writtenAddress = encodeURIComponent(address);
+    const margin = Math.max(address.length, writtenAddress.length, TOKEN_PART_LENGTH);
+    const isCut = text.length > TEXT_KEPT_LENGTH;
+    const read = isCut ? text.slice(0, TEXT_KEPT_LENGTH + margin) : text;
+    const withoutTheToken = [token, ...inBase64(token)].reduce(withoutToken, read);
+    const kept = withoutAddress(withoutAddress(withoutTheToken, address), writtenAddress);
+    return isCut ? `${kept.slice(0, -margin)}${CUT_OFF}` : kept;
 }
 
 /**

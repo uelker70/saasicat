@@ -45,8 +45,15 @@ export type PaymentPageInquiry =
     | { kind: 'recorded' }
     /** Not asked: there is nothing to ask about it, or it was asked about a moment ago. */
     | { kind: 'not-asked' }
+    /** Whoever asked may write nothing now, so nothing was recorded of it. */
+    | { kind: 'held-back' }
     /** The gateway did not say. */
     | { kind: 'unanswered'; error: unknown };
+
+/** A page as the gateway opened it, which nobody is known to have paid on. */
+type OpenPageRecord = Extract<InvoicePaymentPageRecord, { status: 'OPEN' }>;
+
+const ALWAYS = (): Promise<boolean> => Promise.resolve(true);
 
 @Injectable()
 export class InvoicePaymentPageInquiry {
@@ -97,9 +104,7 @@ export class InvoicePaymentPageInquiry {
 
     /** `ask` about the page `attemptKey` names. */
     async askByKey(attemptKey: string): Promise<PaymentPageInquiry> {
-        const page = await readAcrossTenants(this.rlsBypass, () =>
-            this.pages.findPageByKey(attemptKey),
-        );
+        const page = await this.across(() => this.pages.findPageByKey(attemptKey));
         return page ? this.ask(page) : { kind: 'not-asked' };
     }
 
@@ -109,51 +114,73 @@ export class InvoicePaymentPageInquiry {
      * it is, so nobody was sent there. A gateway that does not answer leaves
      * the page as it is, for the next one to ask, until the page's time has
      * been over for `PAYMENT_PAGE_GIVEN_UP_AFTER_MS`. Never called inside a
-     * transaction: the gateway is asked.
+     * transaction: the gateway is asked, and outside the bypass of the tenant
+     * policy, which only what is read and written here needs.
+     *
+     * `mayWrite` is asked before anything is written, and again once the
+     * gateway answered, which may take as long as
+     * `PAYMENT_PAGE_OPEN_TIMEOUT_MS`. Whoever is held to the maintenance lock
+     * says there whether it holds; an operator, who works while it does, does
+     * not. What is not recorded then is found out by whoever asks next.
      */
-    ask(page: InvoicePaymentPageRecord): Promise<PaymentPageInquiry> {
-        return readAcrossTenants(this.rlsBypass, async () => {
-            const now = new Date();
-            if (isAbandonedPage(page, now)) {
-                await this.pages.recordFailed(page.id, now);
-                return { kind: 'recorded' };
-            }
-            if (page.status !== 'OPEN' && page.status !== 'PENDING') return { kind: 'not-asked' };
-            if (!mayAskAboutPage(page, now)) return { kind: 'not-asked' };
-            if (!(await this.pages.recordAsked(page.id, page.askedAt, now))) {
-                return { kind: 'not-asked' };
-            }
-            let answer: InvoicePaymentPageOutcome;
-            try {
-                answer = await withTimeout(() => this.answerOf(page), PAYMENT_PAGE_OPEN_TIMEOUT_MS);
-            } catch (error) {
-                if (await this.giveUp(page, now)) return { kind: 'recorded' };
-                this.logger.error(
-                    `The gateway of '${page.gatewayAccount}' did not say what became of payment ` +
-                        `page ${page.attemptKey}; it is asked again.`,
-                    error instanceof Error ? error.stack : String(error),
-                );
-                return { kind: 'unanswered', error };
-            }
-            if (answer.status === 'open') return { kind: 'open' };
-            const outcome = answer;
+    async ask(
+        page: InvoicePaymentPageRecord,
+        mayWrite: () => Promise<boolean> = ALWAYS,
+    ): Promise<PaymentPageInquiry> {
+        const now = new Date();
+        const isAbandoned = isAbandonedPage(page, now);
+        if (!isAbandoned && !isToAskAbout(page, now)) return { kind: 'not-asked' };
+        if (!(await mayWrite())) return { kind: 'held-back' };
+        if (isAbandoned) {
+            await this.across(() => this.pages.recordFailed(page.id, now));
+            return { kind: 'recorded' };
+        }
+        if (!(await this.across(() => this.pages.recordAsked(page.id, page.askedAt, now)))) {
+            return { kind: 'not-asked' };
+        }
+        let answer: InvoicePaymentPageOutcome;
+        try {
+            answer = await withTimeout(() => this.answerOf(page), PAYMENT_PAGE_OPEN_TIMEOUT_MS);
+        } catch (error) {
+            return this.unanswered(page, error, now, mayWrite);
+        }
+        if (answer.status === 'open') return { kind: 'open' };
+        if (!(await mayWrite())) return { kind: 'held-back' };
+        const outcome = answer;
+        await this.across(async () => {
             const recorded = await this.runner().run((tx) =>
                 this.payments.recordPageOutcome(page, outcome, tx),
             );
             await this.payments.reportPageOutcome(page, outcome, recorded);
-            return { kind: 'recorded' };
         });
+        return { kind: 'recorded' };
+    }
+
+    /** What asking about `page` came to where its gateway threw `error` or did not answer in time. */
+    private async unanswered(
+        page: InvoicePaymentPageRecord,
+        error: unknown,
+        now: Date,
+        mayWrite: () => Promise<boolean>,
+    ): Promise<PaymentPageInquiry> {
+        if (isToGiveUp(page, now)) {
+            if (!(await mayWrite())) return { kind: 'held-back' };
+            if (await this.across(() => this.giveUp(page))) return { kind: 'recorded' };
+        }
+        this.logger.error(
+            `The gateway of '${page.gatewayAccount}' did not say what became of payment ` +
+                `page ${page.attemptKey}; it is asked again.`,
+            error instanceof Error ? error.stack : String(error),
+        );
+        return { kind: 'unanswered', error };
     }
 
     /**
-     * Ends `page` where its gateway did not say what became of it and its time
+     * Ends `page`, whose gateway did not say what became of it and whose time
      * has been over for long enough, and returns whether it did. One a payment
      * was reported on while the gateway was asked is that report's.
      */
-    private async giveUp(page: InvoicePaymentPageRecord, now: Date): Promise<boolean> {
-        if (page.status !== 'OPEN') return false;
-        const overFor = now.getTime() - page.payableUntil.getTime();
-        if (overFor < PAYMENT_PAGE_GIVEN_UP_AFTER_MS) return false;
+    private async giveUp(page: OpenPageRecord): Promise<boolean> {
         const ended = await this.runner().run(async (tx) => {
             const current = await this.pages.findPageByKey(page.attemptKey, tx);
             if (current?.status !== 'OPEN') return false;
@@ -215,10 +242,28 @@ export class InvoicePaymentPageInquiry {
         });
     }
 
+    private across<T>(work: () => Promise<T>): Promise<T> {
+        return readAcrossTenants(this.rlsBypass, work);
+    }
+
     private runner(): TransactionRunner {
         if (!this.transactions) {
             throw new Error('Asking about payment pages started without what records the answers.');
         }
         return this.transactions;
     }
+}
+
+/** Whether the gateway knows something of `page` that is not recorded yet, and may be asked at `now`. */
+function isToAskAbout(page: InvoicePaymentPageRecord, now: Date): boolean {
+    return (page.status === 'OPEN' || page.status === 'PENDING') && mayAskAboutPage(page, now);
+}
+
+/**
+ * Whether the time of `page` has been over for so long that it counts as ended
+ * where its gateway still does not say what became of it.
+ */
+function isToGiveUp(page: InvoicePaymentPageRecord, now: Date): page is OpenPageRecord {
+    if (page.status !== 'OPEN') return false;
+    return now.getTime() - page.payableUntil.getTime() >= PAYMENT_PAGE_GIVEN_UP_AFTER_MS;
 }

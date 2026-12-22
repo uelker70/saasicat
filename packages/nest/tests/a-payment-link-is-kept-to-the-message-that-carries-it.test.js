@@ -225,6 +225,65 @@ describe('the token of a payment link', () => {
         assert.ok(!text.toLowerCase().includes('billing%40t1.example'), text);
     });
 
+    /** How many characters of what the mail said are kept, and what stands behind them. */
+    const KEPT = 10_000;
+    const CUT_OFF = ' [cut off]';
+
+    /** What is logged of a failure whose stack is `stackOf` the message and nothing else. */
+    async function loggedOf(stackOf) {
+        const { token, logged } = await sentThrough((message) => {
+            const error = new Error('rejected');
+            error.stack = stackOf(message);
+            throw error;
+        });
+        const text = logged.flat().find((each) => each.startsWith('x'));
+        assert.ok(text, 'the premise: the stack is logged');
+        return { token, text };
+    }
+
+    test('stands in a text kept whole to its bound, and cut off beyond it', async () => {
+        const atTheBound = await loggedOf(() => 'x'.repeat(KEPT));
+        const beyond = await loggedOf(() => 'x'.repeat(KEPT + 1));
+
+        assert.equal(atTheBound.text, 'x'.repeat(KEPT));
+        assert.equal(beyond.text, `${'x'.repeat(KEPT)}${CUT_OFF}`);
+    });
+
+    test('leaves no part of itself where the text is cut off within it', async () => {
+        for (let from = KEPT - 50; from <= KEPT + 30; from += 5) {
+            const { token, text } = await loggedOf(
+                (message) => `${'x'.repeat(from)}${tokenIn(message)}${'x'.repeat(100)}`,
+            );
+
+            assert.equal(holds(text, token), false, `from ${from}: ${text.slice(from - 5)}`);
+            assert.ok(text.length <= KEPT + CUT_OFF.length);
+        }
+    });
+
+    test('leaves no part of the recipient where the text is cut off within the address', async () => {
+        for (const written of [(to) => to, encodeURIComponent]) {
+            for (let from = KEPT - 25; from <= KEPT + 25; from += 1) {
+                const { text } = await loggedOf(
+                    ({ to }) => `${'x'.repeat(from)}${written(to)}${'x'.repeat(100)}`,
+                );
+
+                // `billing@…` is the only one of them all with a `b`.
+                assert.ok(!text.includes('b'), `from ${from}: ${text.slice(from - 5)}`);
+            }
+        }
+    });
+
+    test('is out of a text of megabytes, of which no more is read than is kept', async () => {
+        const { token, text } = await loggedOf(({ to, notice }) =>
+            `x ${notice.url} <${to}> `.repeat(50_000),
+        );
+
+        assert.equal(holds(text, token), false);
+        assert.ok(!text.includes('billing@'), text.slice(-200));
+        assert.ok(text.length <= KEPT + CUT_OFF.length);
+        assert.ok(text.endsWith(CUT_OFF));
+    });
+
     test('is not said to be tried again: no run sends it', async () => {
         const { logged } = await sentThrough(() => {
             throw new Error('the mail server refused the message');

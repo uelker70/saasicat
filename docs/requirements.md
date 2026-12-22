@@ -33504,6 +33504,10 @@ _Tested by:_
         - is nowhere where the mail refuses the message with the link ${how}
         - is nowhere where the mail refuses the message after the operator was answered
         - leaves the reason the mail gave readable, the recipient out of it
+        - stands in a text kept whole to its bound, and cut off beyond it
+        - leaves no part of itself where the text is cut off within it
+        - leaves no part of the recipient where the text is cut off within the address
+        - is out of a text of megabytes, of which no more is read than is kept
         - is not said to be tried again: no run sends it
 - `packages/nest/tests/an-operator-mails-a-payment-link.test.js`
     - the operator mails a link for an invoice its deleted tenant left open
@@ -37223,6 +37227,10 @@ _Tested by:_
         - says to try again, and reads nothing but the lock
         - decides no further once the lock begins
         - leads to its page while a window is only announced
+        - writes nothing where the lock began before the gateway ${what}, and opens another page
+          after it
+        - writes nothing where the lock began before the gateway said ${what}, and does after it
+        - while the operator, who works then, still has the gateway asked and writes off
 - `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
     - while the application is locked for maintenance
         - the operator begins the deletion, and it is carried out once the lock is gone

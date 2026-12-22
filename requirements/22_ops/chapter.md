@@ -1010,6 +1010,10 @@ _Tested by:_
         - says to try again, and reads nothing but the lock
         - decides no further once the lock begins
         - leads to its page while a window is only announced
+        - writes nothing where the lock began before the gateway ${what}, and opens another page
+          after it
+        - writes nothing where the lock began before the gateway said ${what}, and does after it
+        - while the operator, who works then, still has the gateway asked and writes off
 - `packages/nest/tests/an-operator-deletes-a-tenant-through-the-administration.test.js`
     - while the application is locked for maintenance
         - the operator begins the deletion, and it is carried out once the lock is gone

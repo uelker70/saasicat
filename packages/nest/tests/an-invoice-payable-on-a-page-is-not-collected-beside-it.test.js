@@ -431,20 +431,27 @@ describe('a page whose time is over and of which nothing was reported', () => {
         clockAt(PAGE_OVER);
         const bypass = new AsyncLocalStorage();
         // What a policy does to a statement no tenant was selected for.
-        const underPolicy = new Proxy(pages, {
-            get:
-                (port, method) =>
-                (...args) => {
-                    assert.ok(
-                        bypass.getStore(),
-                        `${String(method)} was hidden by the tenant policy`,
-                    );
-                    return port[method](...args);
-                },
-        });
+        const underPolicy = (target) =>
+            new Proxy(target, {
+                get:
+                    (port, method) =>
+                    (...args) => {
+                        assert.ok(
+                            bypass.getStore(),
+                            `${String(method)} was hidden by the tenant policy`,
+                        );
+                        return port[method](...args);
+                    },
+            });
+        const askedInside = [];
+        const answer = gateway.findInvoicePaymentPage.bind(gateway);
+        gateway.findInvoicePaymentPage = (input) => {
+            askedInside.push(bypass.getStore() === true);
+            return answer(input);
+        };
         const inquiry = new InvoicePaymentPageInquiry(
-            underPolicy,
-            money,
+            underPolicy(pages),
+            underPolicy(money),
             gateways,
             new FakeTransactionRunner(),
             { runWithBypass: (work) => bypass.run(true, work) },
@@ -456,7 +463,23 @@ describe('a page whose time is over and of which nothing was reported', () => {
         clockAt(after(PAGE_OVER, { minutes: 1 }));
         assert.equal((await inquiry.askByKey(page.attemptKey)).kind, 'recorded');
         assert.equal((await pageNow()).status, 'ENDED');
+        // What a gateway's adapter does while it waits is held to the policy.
+        assert.deepEqual(askedInside, [false, false]);
     });
+
+    for (const status of ['OPEN', 'OPENING']) {
+        test(`is neither asked about nor given up while ${status} for whoever may write nothing, and is for anybody else`, async () => {
+            const { gateway, inquiry, page, pageNow } = await anInvoiceWithAPage({ status });
+            if (status === 'OPEN') gateway.pageAnswers.set(page.pageRef, ENDED);
+            clockAt(PAGE_OVER);
+
+            assert.deepEqual(await inquiry.ask(page, async () => false), { kind: 'held-back' });
+            assert.deepEqual([await pageNow(), gateway.askedPages], [page, []]);
+
+            assert.deepEqual(await inquiry.ask(page), { kind: 'recorded' });
+            assert.equal((await pageNow()).status, status === 'OPEN' ? 'ENDED' : 'FAILED');
+        });
+    }
 
     test('two runs at the same moment ask about once', async () => {
         quietLog();
