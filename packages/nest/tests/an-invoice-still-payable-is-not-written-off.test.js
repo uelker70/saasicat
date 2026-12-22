@@ -370,7 +370,7 @@ describe('the gateway is asked about a page whose time is over before the invoic
 
     test('and not where something else keeps it from being written off', async () => {
         const live = await aPageThatRanOut({ status: 'ended' });
-        await live.subscriberRepository.linkTenant(live.subscriber.id, 't2');
+        live.subscriberRepository.linkTenant(live.subscriber.id, 't2');
         const linked = await aPageThatRanOut({ status: 'ended' });
         await sent(linked);
 

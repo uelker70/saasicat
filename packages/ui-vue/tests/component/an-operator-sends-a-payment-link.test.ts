@@ -185,7 +185,7 @@ async function confirm(): Promise<void> {
 /** Lets the dialog's leaving transition end, after which it gives focus back. */
 const dialogGone = () => new Promise((resolve) => setTimeout(resolve, 700));
 
-const refusal = (code: string, status = 409, params: Record<string, unknown> = {}) =>
+const refusal = (code: string, status = 409, params: Record<string, string | number> = {}) =>
     new AdminError({
         status,
         code,
