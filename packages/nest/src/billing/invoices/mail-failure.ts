@@ -91,19 +91,21 @@ function stackWithCauses(error: unknown): string {
 }
 
 /**
- * `text` without `secrets`, cut off beyond `TEXT_KEPT_LENGTH`. It is cut before
- * it is cleaned, so the work has a bound, and an address the cut runs through is
- * no longer found: a margin as long as an address is written goes along, and is
- * cut off again afterwards with whatever part of one it ends on.
+ * `text` without `secrets`, cut off beyond `TEXT_KEPT_LENGTH`. A longer text is
+ * cut before it is cleaned, so the work has a bound, and an address that cut
+ * runs through is no longer found: a margin as long as an address is written is
+ * read as well, and left out afterwards with whatever part of one it ends on.
  */
 function withoutSecrets(text: string, { token, address }: MailSecrets): string {
     const writtenAddress = encodeURIComponent(address);
     const margin = Math.max(address.length, writtenAddress.length, TOKEN_PART_LENGTH);
-    const isCut = text.length > TEXT_KEPT_LENGTH;
-    const read = isCut ? text.slice(0, TEXT_KEPT_LENGTH + margin) : text;
+    const read = text.slice(0, TEXT_KEPT_LENGTH + margin);
+    const isReadWhole = read.length === text.length;
     const withoutTheToken = [token, ...inBase64(token)].reduce(withoutToken, read);
-    const kept = withoutAddress(withoutAddress(withoutTheToken, address), writtenAddress);
-    return isCut ? `${kept.slice(0, -margin)}${CUT_OFF}` : kept;
+    const cleaned = withoutAddress(withoutAddress(withoutTheToken, address), writtenAddress);
+    const kept = isReadWhole ? cleaned : cleaned.slice(0, -margin);
+    if (isReadWhole && kept.length <= TEXT_KEPT_LENGTH) return kept;
+    return `${kept.slice(0, TEXT_KEPT_LENGTH)}${CUT_OFF}`;
 }
 
 /**

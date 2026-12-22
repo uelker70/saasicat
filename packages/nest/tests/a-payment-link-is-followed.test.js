@@ -580,7 +580,16 @@ describe('a page the gateway opened after something else became of it leads nobo
             'paid',
         ],
         ['the invoice cancelled', cancelled, undefined, 'not-payable'],
-        ['the invoice written off', writtenOff, undefined, 'not-payable'],
+        [
+            // Not before: a page being opened keeps the invoice from being written off.
+            'its opening given up and the invoice written off',
+            (at) => {
+                clockAt(later(PAYMENT_PAGE_OPENING_LEASE_MS));
+                return writtenOff(at);
+            },
+            undefined,
+            'not-payable',
+        ],
     ]) {
         test(`${what}: to the return page`, async () => {
             quietLog();
@@ -998,7 +1007,9 @@ describe('a payment link followed while the application is locked for maintenanc
 
     test('decides no further once the lock begins', async () => {
         const at = await aLinkMailed();
-        const answers = [false, false, true];
+        // Before the link is read, before its page is decided on, once the gateway
+        // opened that page, and before the next decision.
+        const answers = [false, false, false, true];
         const uses = linkUsesOver(at, { maintenance: { isLocked: async () => answers.shift() } });
 
         assert.equal(await uses.follow(at.token), returnedWith('unavailable'));
