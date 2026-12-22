@@ -13,6 +13,7 @@ import type {
     PaymentGatewayEvent,
     PaymentMethodSetupSession,
     PaymentMethodSetupSubject,
+    PaymentMethodType,
     StartPaymentMethodSetupInput,
 } from '@saasicat/core';
 import { PAYMENT_METHOD_TYPES, PaymentCallbackRejectedError } from '@saasicat/core';
@@ -512,6 +513,14 @@ export class StripePaymentGateway implements PaymentGateway {
         return null;
     }
 
+    async openInvoicePaymentPage(): Promise<never> {
+        throw new Error('StripePaymentGateway opens no page to pay an invoice on.');
+    }
+
+    async findInvoicePaymentPage(): Promise<never> {
+        throw new Error('StripePaymentGateway opens no page to pay an invoice on.');
+    }
+
     /**
      * Each payment method that is still this customer's is detached, then the
      * customer is deleted: Stripe's deletion says nothing of the payment
@@ -695,9 +704,14 @@ function outcomeOf(intent: Stripe.PaymentIntent): CollectionOutcome {
                 paymentRef: intent.id,
                 amountCents: intent.amount_received,
                 currency: intent.currency.toUpperCase(),
+                paymentMethodType: paidWith(intent),
             };
         case 'processing':
-            return { status: 'pending', paymentRef: intent.id };
+            return {
+                status: 'pending',
+                paymentRef: intent.id,
+                paymentMethodType: paidWith(intent),
+            };
         case 'requires_payment_method': {
             const code = failureCodeOf(intent);
             return {
@@ -728,6 +742,15 @@ function outcomeOf(intent: Stripe.PaymentIntent): CollectionOutcome {
                     'session with automatic capture does not stand in.',
             );
     }
+}
+
+/**
+ * What the intent is paid with, as its latest charge says; `null` for a kind
+ * SaaSiCat does not keep.
+ */
+function paidWith(intent: Stripe.PaymentIntent): PaymentMethodType | null {
+    const type = expanded<Stripe.Charge>(intent.latest_charge)?.payment_method_details?.type;
+    return PAYMENT_METHOD_TYPES.find((known) => known === type) ?? null;
 }
 
 /**

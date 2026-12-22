@@ -157,6 +157,55 @@ describe('a payment row', () => {
     });
 });
 
+describe('what brought a payment', () => {
+    const payment = {
+        invoiceId: 'invoice-1',
+        gatewayAccount: 'stripe-main',
+        provider: 'stripe',
+        gatewayRef: 'pi_1',
+        amount: 58.31,
+        currency: 'EUR',
+        at: AT,
+        reversibleUntil: AT,
+    };
+    const invoice = { subscriberId: 'subscriber-1', tenantId: 'tenant-1' };
+    const row = (source) => ({
+        ...subscriberPaymentColumns({ ...payment, collectionId: 'collection-1' }, invoice),
+        id: 'p-1',
+        ...source,
+    });
+    const sourceIn = (source) => {
+        const { collectionId, paymentPageId } = toSubscriberPaymentRecord(row(source));
+        return { collectionId, paymentPageId };
+    };
+
+    test('reads back as the attempt or as the page', () => {
+        const attempt = { collectionId: 'collection-1', paymentPageId: null };
+        assert.deepEqual(sourceIn(attempt), attempt);
+        assert.deepEqual(sourceIn({ collectionId: 'collection-1' }), attempt);
+        const page = { collectionId: null, paymentPageId: 'page-1' };
+        assert.deepEqual(sourceIn(page), page);
+    });
+
+    test('refuses a row that names both, or neither', () => {
+        assert.throws(
+            () => sourceIn({ collectionId: 'collection-1', paymentPageId: 'page-1' }),
+            /subscriber_payments row 'p-1' names both/,
+        );
+        assert.throws(
+            () => sourceIn({ collectionId: null, paymentPageId: null }),
+            /subscriber_payments row 'p-1' names neither/,
+        );
+    });
+
+    test('refuses to write a payment on a page as one that names nothing', () => {
+        assert.throws(
+            () => subscriberPaymentColumns({ ...payment, paymentPageId: 'page-1' }, invoice),
+            /was made on page page-1, which subscriber_payments has no column for/,
+        );
+    });
+});
+
 describe('a settlement row', () => {
     test('a payment and a reinstatement take their amount off what the invoice owes', () => {
         assert.equal(settledAmountOf({ id: 's-1', kind: 'PAYMENT', amount: '58.31' }), 58.31);

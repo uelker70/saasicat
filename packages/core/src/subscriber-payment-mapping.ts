@@ -22,6 +22,7 @@ import type {
     SubscriberCreditOrigin,
     SubscriberCreditRecord,
     SubscriberPaymentRecord,
+    SubscriberPaymentSource,
     SubscriberRefundRecord,
     SubscriberRefundStatus,
     SubscriberReversalRecord,
@@ -103,7 +104,9 @@ export interface CanonicalSubscriberPaymentRow {
     subscriberId: string;
     tenantId: string;
     invoiceId: string;
-    collectionId: string;
+    collectionId: string | null;
+    /** Absent where the store holds no pages, and every payment names its attempt. */
+    paymentPageId?: string | null;
     gatewayAccount: string;
     provider: string;
     gatewayRef: string;
@@ -121,7 +124,7 @@ export function toSubscriberPaymentRecord(
         subscriberId: row.subscriberId,
         tenantId: row.tenantId,
         invoiceId: row.invoiceId,
-        collectionId: row.collectionId,
+        ...broughtBy(row),
         gatewayAccount: row.gatewayAccount,
         provider: row.provider,
         gatewayRef: row.gatewayRef,
@@ -132,11 +135,39 @@ export function toSubscriberPaymentRecord(
     };
 }
 
-/** The columns a payment is written with, for the subscriber its invoice names. */
+/**
+ * What brought the payment a row holds: its attempt or its page. A row that
+ * names both or neither is money nobody can say the origin of, and stops the
+ * read.
+ */
+function broughtBy(row: CanonicalSubscriberPaymentRow): SubscriberPaymentSource {
+    const { collectionId, paymentPageId = null } = row;
+    if (collectionId !== null && paymentPageId === null) return { collectionId, paymentPageId };
+    if (collectionId === null && paymentPageId !== null) return { collectionId, paymentPageId };
+    throw new Error(
+        `${PAYMENTS} row '${row.id}' names ${collectionId === null ? 'neither' : 'both'} the ` +
+            'attempt that collected it and the page it was made on; a payment has one of them.',
+    );
+}
+
+/**
+ * The columns a payment is written with, for the subscriber its invoice names.
+ * Refuses a payment made on a page: the canonical schema has no column for the
+ * page, and written without it the payment would name nothing that brought it.
+ */
 export function subscriberPaymentColumns(
     payment: NewSubscriberPayment,
     invoice: { subscriberId: string; tenantId: string },
-): Omit<CanonicalSubscriberPaymentRow, 'id' | 'amount'> & { amount: string } {
+): Omit<CanonicalSubscriberPaymentRow, 'id' | 'amount' | 'collectionId' | 'paymentPageId'> & {
+    amount: string;
+    collectionId: string;
+} {
+    if (typeof payment.collectionId !== 'string') {
+        throw new Error(
+            `Payment ${payment.gatewayRef} at '${payment.gatewayAccount}' was made on page ` +
+                `${payment.paymentPageId}, which ${PAYMENTS} has no column for.`,
+        );
+    }
     return {
         subscriberId: invoice.subscriberId,
         tenantId: invoice.tenantId,

@@ -16,6 +16,14 @@ export function reply(status, body) {
     return { [REPLY]: true, status, body };
 }
 
+/** The charge a payment intent was paid with, as Stripe expands it: by `type`, in its words. */
+export const chargeBy = (type) => ({
+    id: 'ch_1',
+    object: 'charge',
+    failure_code: null,
+    payment_method_details: { type },
+});
+
 /**
  * Starts a server answering the routes given as `{ 'POST /v1/customers': body }`,
  * where a body is either an object, a `reply`, or a function of the recorded

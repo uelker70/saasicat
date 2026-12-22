@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import Stripe from 'stripe';
 
 import { StripePaymentGateway } from '../dist/index.js';
-import { fakeStripe, reply } from './support/fake-stripe.js';
+import { chargeBy, fakeStripe, reply } from './support/fake-stripe.js';
 
 const KEY = 'saasicat:collect:invoice-1:1';
 
@@ -85,7 +85,9 @@ async function gatewayOver(routes) {
 
 describe('an invoice is collected off session', () => {
     test('as a payment intent confirmed for the payment method it announced, under the attempt key', async () => {
-        const ctx = await gatewayOver({ 'POST /v1/payment_intents': intent('succeeded') });
+        const ctx = await gatewayOver({
+            'POST /v1/payment_intents': intent('succeeded', { latest_charge: chargeBy('card') }),
+        });
 
         const outcome = await ctx.gateway.collect(BY_CARD);
 
@@ -94,6 +96,7 @@ describe('an invoice is collected off session', () => {
             paymentRef: 'pi_1',
             amountCents: 5831,
             currency: 'EUR',
+            paymentMethodType: 'card',
         });
         const [request] = ctx.requests;
         assert.equal(request.headers['idempotency-key'], KEY);
@@ -113,11 +116,19 @@ describe('an invoice is collected off session', () => {
     });
 
     test('a direct debit is on its way until the bank settles it', async () => {
-        const ctx = await gatewayOver({ 'POST /v1/payment_intents': intent('processing') });
+        const ctx = await gatewayOver({
+            'POST /v1/payment_intents': intent('processing', {
+                latest_charge: chargeBy('sepa_debit'),
+            }),
+        });
 
         const outcome = await ctx.gateway.collect(BY_DEBIT);
 
-        assert.deepEqual(outcome, { status: 'pending', paymentRef: 'pi_1' });
+        assert.deepEqual(outcome, {
+            status: 'pending',
+            paymentRef: 'pi_1',
+            paymentMethodType: 'sepa_debit',
+        });
         assert.equal(ctx.requests[0].body['payment_method_types[0]'], 'sepa_debit');
     });
 
@@ -351,7 +362,11 @@ describe('what became of an attempt is asked of Stripe', () => {
 
         const found = await ctx.gateway.findCollection(ASKED);
 
-        assert.deepEqual(found, { status: 'pending', paymentRef: 'pi_1' });
+        assert.deepEqual(found, {
+            status: 'pending',
+            paymentRef: 'pi_1',
+            paymentMethodType: null,
+        });
         const [request] = ctx.requests;
         assert.equal(request.query.customer, 'cus_1');
         assert.equal(

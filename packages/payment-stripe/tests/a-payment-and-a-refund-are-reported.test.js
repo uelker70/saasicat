@@ -14,7 +14,7 @@ import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { StripePaymentGateway } from '../dist/index.js';
-import { fakeStripe, signedCallback } from './support/fake-stripe.js';
+import { chargeBy, fakeStripe, signedCallback } from './support/fake-stripe.js';
 
 const WEBHOOK_SECRET = 'whsec_test_reports';
 const KEY = 'saasicat:collect:invoice-1:1';
@@ -79,7 +79,8 @@ const read = (ctx, stripeEvent) =>
 
 describe('what became of a payment intent', () => {
     test('a success is reported with what Stripe received, for the attempt its key names', async () => {
-        const ctx = await gatewayOver({ 'GET /v1/payment_intents/pi_1': intent('succeeded') });
+        const paid = intent('succeeded', { latest_charge: chargeBy('card') });
+        const ctx = await gatewayOver({ 'GET /v1/payment_intents/pi_1': paid });
 
         const reported = await read(ctx, event('payment_intent.succeeded', intent('succeeded')));
 
@@ -93,12 +94,31 @@ describe('what became of a payment intent', () => {
                 paymentRef: 'pi_1',
                 amountCents: 5831,
                 currency: 'EUR',
+                paymentMethodType: 'card',
             },
         });
         assert.deepEqual(
             ctx.requests.map((request) => [request.method, request.path, request.query]),
             [['GET', '/v1/payment_intents/pi_1', { 'expand[0]': 'latest_charge' }]],
         );
+    });
+
+    test('it says what was paid with, and names none SaaSiCat does not know', async () => {
+        for (const [charge, paymentMethodType] of [
+            [chargeBy('card'), 'card'],
+            [chargeBy('sepa_debit'), 'sepa_debit'],
+            [chargeBy('klarna'), null],
+            [null, null],
+        ]) {
+            for (const status of ['succeeded', 'processing']) {
+                const paid = intent(status, { latest_charge: charge });
+                const ctx = await gatewayOver({ 'GET /v1/payment_intents/pi_1': paid });
+
+                const reported = await read(ctx, event(`payment_intent.${status}`, paid));
+
+                assert.equal(reported.outcome.paymentMethodType, paymentMethodType);
+            }
+        }
     });
 
     test('an event delivered late reports the intent as it stands now', async () => {

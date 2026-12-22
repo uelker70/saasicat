@@ -185,6 +185,7 @@ export async function aLateSuccess(
         paymentRef,
         amountCents: toCents(amount),
         currency: 'EUR',
+        paymentMethodType: 'card',
     };
     const gateways = new PaymentGatewayRegistry(SETTINGS, {
         [MAIN_ACCOUNT]: new ScriptedGateway('stripe'),

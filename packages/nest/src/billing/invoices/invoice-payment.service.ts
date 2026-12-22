@@ -571,7 +571,9 @@ export class InvoicePaymentService
             ...withdrawal.uncovered.map((each) => each.paymentId),
         ])) {
             const payment = await this.payments.findPaymentById(paymentId, tx);
-            if (payment) attempts.add(payment.collectionId);
+            // A payment made on a page has no attempt to mark: what opened again
+            // is sent another link, not collected.
+            if (payment?.collectionId) attempts.add(payment.collectionId);
         }
         for (const invoiceId of opened) {
             for (const attempt of await this.collections.listByInvoice(invoiceId, tx)) {

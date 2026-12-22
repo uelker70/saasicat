@@ -105,6 +105,7 @@ export class ScriptedGateway {
             paymentRef: `pi_${this.collections.length}`,
             amountCents: input.amountCents,
             currency: input.currency,
+            paymentMethodType: input.type,
         };
         if (answer === hanging) return new Promise(() => {});
         if (answer instanceof Error) throw answer;

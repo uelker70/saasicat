@@ -15845,6 +15845,7 @@ _Tested by:_
 - `packages/payment-stripe/tests/a-payment-and-a-refund-are-reported.test.js`
     - what became of a payment intent
         - a success is reported with what Stripe received, for the attempt its key names
+        - it says what was paid with, and names none SaaSiCat does not know
         - an event delivered late reports the intent as it stands now
         - a debit on its way, and a failure with its reason, are reported as they stand
         - an intent SaaSiCat did not create is not its to act on
@@ -16032,6 +16033,10 @@ _Tested by:_
         - is written for the subscriber its invoice names, with the amount as written
         - reads back from either adapter’s amount
         - refuses an amount that is none
+    - what brought a payment
+        - reads back as the attempt or as the page
+        - refuses a row that names both, or neither
+        - refuses to write a payment on a page as one that names nothing
     - a settlement row
         - a payment and a reinstatement take their amount off what the invoice owes
         - a reversal adds its amount back to what the invoice owes

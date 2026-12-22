@@ -115,6 +115,7 @@ export class DevPaymentGateway implements PaymentGateway {
             paymentRef: `dev_pi_${randomUUID()}`,
             amountCents: input.amountCents,
             currency: input.currency,
+            paymentMethodType: input.type,
         };
         this.collections.set(input.attemptKey, outcome);
         return outcome;
@@ -122,6 +123,14 @@ export class DevPaymentGateway implements PaymentGateway {
 
     async findCollection(input: FindCollectionInput): Promise<CollectionOutcome | null> {
         return this.collections.get(input.attemptKey) ?? null;
+    }
+
+    async openInvoicePaymentPage(): Promise<never> {
+        throw new Error('DevPaymentGateway opens no page to pay an invoice on.');
+    }
+
+    async findInvoicePaymentPage(): Promise<never> {
+        throw new Error('DevPaymentGateway opens no page to pay an invoice on.');
     }
 
     async forgetCustomer(): Promise<void> {

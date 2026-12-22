@@ -10070,7 +10070,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await collections.startAttempt(attemptOf(invoiceId!)), null);
             await collections.recordOutcome(
                 first!.id,
-                { status: 'pending', paymentRef: 'pi_1' },
+                { status: 'pending', paymentRef: 'pi_1', paymentMethodType: 'card' },
                 STARTED_AT,
             );
             assert.equal(await collections.startAttempt(attemptOf(invoiceId!)), null);
@@ -10098,7 +10098,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const second = await collections.submitPlanned(planned!.id, STARTED_AT);
             await collections.recordOutcome(
                 second!.id,
-                { status: 'succeeded', paymentRef: 'pi_2', amountCents: 2368, currency: 'EUR' },
+                {
+                    status: 'succeeded',
+                    paymentRef: 'pi_2',
+                    amountCents: 2368,
+                    currency: 'EUR',
+                    paymentMethodType: 'card',
+                },
                 STARTED_AT,
             );
             assert.equal(await collections.plan(planOf(invoiceId!, { after: 2 })), null);
@@ -10205,7 +10211,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(
                 await collections.recordOutcome(
                     attempt!.id,
-                    { status: 'pending', paymentRef: 'pi_1' },
+                    { status: 'pending', paymentRef: 'pi_1', paymentMethodType: 'card' },
                     STARTED_AT,
                 ),
                 true,
@@ -10226,7 +10232,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(
                 await collections.recordOutcome(
                     attempt!.id,
-                    { status: 'pending', paymentRef: 'pi_1' },
+                    { status: 'pending', paymentRef: 'pi_1', paymentMethodType: 'card' },
                     new Date('2026-02-08T05:00:00.000Z'),
                 ),
                 false,
@@ -10257,12 +10263,18 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
             await collections.recordOutcome(
                 pending!.id,
-                { status: 'pending', paymentRef: 'pi_1' },
+                { status: 'pending', paymentRef: 'pi_1', paymentMethodType: 'card' },
                 STARTED_AT,
             );
             await collections.recordOutcome(
                 settled!.id,
-                { status: 'succeeded', paymentRef: 'pi_3', amountCents: 2368, currency: 'EUR' },
+                {
+                    status: 'succeeded',
+                    paymentRef: 'pi_3',
+                    amountCents: 2368,
+                    currency: 'EUR',
+                    paymentMethodType: 'card',
+                },
                 STARTED_AT,
             );
 
@@ -10292,7 +10304,13 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const settled = await collections.startAttempt(byDebit(first!));
             await collections.recordOutcome(
                 settled!.id,
-                { status: 'succeeded', paymentRef: 'pi_1', amountCents: 2368, currency: 'EUR' },
+                {
+                    status: 'succeeded',
+                    paymentRef: 'pi_1',
+                    amountCents: 2368,
+                    currency: 'EUR',
+                    paymentMethodType: 'sepa_debit',
+                },
                 STARTED_AT,
             );
             const failed = await collections.startAttempt(byDebit(fifth!));
@@ -10300,7 +10318,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const pending = await collections.startAttempt(attemptOf(second!));
             await collections.recordOutcome(
                 pending!.id,
-                { status: 'pending', paymentRef: 'pi_2' },
+                { status: 'pending', paymentRef: 'pi_2', paymentMethodType: 'card' },
                 STARTED_AT,
             );
             await collections.startAttempt(attemptOf(third!));
@@ -10324,12 +10342,18 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
             await collections.recordOutcome(
                 pending!.id,
-                { status: 'pending', paymentRef: 'pi_2' },
+                { status: 'pending', paymentRef: 'pi_2', paymentMethodType: 'card' },
                 STARTED_AT,
             );
             await collections.recordOutcome(
                 settled!.id,
-                { status: 'succeeded', paymentRef: 'pi_3', amountCents: 2368, currency: 'EUR' },
+                {
+                    status: 'succeeded',
+                    paymentRef: 'pi_3',
+                    amountCents: 2368,
+                    currency: 'EUR',
+                    paymentMethodType: 'card',
+                },
                 STARTED_AT,
             );
             const later = new Date(STARTED_AT.getTime() + 1);
@@ -11294,7 +11318,9 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 attempt: InvoiceCollectionRecord,
                 gatewayRef: string,
                 amount: number,
-                overrides: Partial<NewSubscriberPayment> = {},
+                overrides: Partial<
+                    Omit<NewSubscriberPayment, 'collectionId' | 'paymentPageId'>
+                > = {},
             ): NewSubscriberPayment => ({
                 invoiceId: attempt.invoiceId,
                 collectionId: attempt.id,
@@ -12169,6 +12195,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 paymentRef: 'pi_1',
                 amountCents: 2368,
                 currency: 'EUR',
+                paymentMethodType: 'card' as const,
             };
             assert.equal(await collections.recordOutcome(first!.id, success, PAID_AT), true);
             assert.equal(await collections.recordOutcome(first!.id, success, PAID_AT), false);
@@ -12194,6 +12221,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 paymentRef: 'pi_1',
                 amountCents: 2368,
                 currency: 'EUR',
+                paymentMethodType: 'card' as const,
             };
             assert.equal(await collections.recordOutcome(first!.id, success, PAID_AT), false);
 
@@ -12252,6 +12280,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     paymentRef,
                     amountCents: Math.round(brought * 100),
                     currency: 'EUR',
+                    paymentMethodType: 'card',
                 },
                 PAID_AT,
             );
@@ -12901,6 +12930,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 paymentRef: 'pi_late',
                 amountCents: Math.round(grosses[0]! * 100),
                 currency: 'EUR',
+                paymentMethodType: 'card' as const,
             };
             assert.equal(await collections.recordOutcome(second.id, success, PAID_AT), false);
             await payments.recordPayment(paymentOf(second, 'pi_late', grosses[0]!));
@@ -13654,6 +13684,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                     paymentRef: 'pi_paid',
                     amountCents: Math.round(grosses[0]! * 100),
                     currency: 'EUR',
+                    paymentMethodType: 'card',
                 },
                 PAID_AT,
             );

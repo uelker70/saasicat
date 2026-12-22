@@ -1,5 +1,5 @@
 // What money moved between a subscriber and the operator, as the gateway
-// reports it: a payment collected for an invoice and what it settles there, a
+// reports it: a payment for an invoice and what it settles there, a
 // credit where the subscriber is owed money, what pays a credit out — a refund
 // the operator makes in the gateway, or a payout outside it —, and what the
 // gateway takes back from the operator — a returned direct debit or a
@@ -16,16 +16,33 @@
 import type { SubscriberReconciliationCaseRecord } from './subscriber-reconciliation.types.js';
 import type { CalendarDay } from './zoned-day.js';
 
+/**
+ * What brought a payment: an attempt of the platform's that collected it, or
+ * the page the gateway opened for its invoice, which somebody paid on — one of
+ * them, and never both.
+ */
+export type SubscriberPaymentSource =
+    | {
+          /** The attempt that collected it. */
+          collectionId: string;
+          paymentPageId: null;
+      }
+    | {
+          collectionId: null;
+          /** The page it was made on (`InvoicePaymentPageRecord`). */
+          paymentPageId: string;
+      };
+
 /** A payment the gateway confirmed for an invoice, as a store reads it back. */
-export interface SubscriberPaymentRecord {
+export type SubscriberPaymentRecord = SubscriberPaymentDetails & SubscriberPaymentSource;
+
+interface SubscriberPaymentDetails {
     id: string;
     subscriberId: string;
     /** The tenant the invoice was for, as a trace. */
     tenantId: string;
-    /** The invoice it was collected for. */
+    /** The invoice it was collected for, or made for on its page. */
     invoiceId: string;
-    /** The attempt that collected it. */
-    collectionId: string;
     /** The account in `config/saas.yaml#payments.accounts` it was collected at. */
     gatewayAccount: string;
     provider: string;
@@ -45,10 +62,15 @@ export interface SubscriberPaymentRecord {
     reversibleUntil: Date;
 }
 
-/** A payment to record: what the gateway reported for an attempt. */
-export interface NewSubscriberPayment {
+/** A payment to record: what the gateway reported for an attempt, or for a page. */
+export type NewSubscriberPayment = NewSubscriberPaymentDetails &
+    (
+        | { collectionId: string; paymentPageId?: null }
+        | { collectionId?: null; paymentPageId: string }
+    );
+
+interface NewSubscriberPaymentDetails {
     invoiceId: string;
-    collectionId: string;
     gatewayAccount: string;
     provider: string;
     gatewayRef: string;
