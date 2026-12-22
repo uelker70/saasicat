@@ -308,7 +308,7 @@ describe('an invoice a join took back', () => {
 // before it. One followed up while its invoice stood written off is told to
 // nobody, and there is nothing to wait for once the join takes it back.
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
-// @requirement SC-PRIC-100 — A subscriber pays what is open now
+// @requirement SC-PRIC-128 — A subscriber pays what is open now, except what a page can still pay
 describe('an invoice a join took back whose direct debit failed before it was written off', () => {
     /** The day the invoice announced, and the bank's answer once the tenant is gone. */
     const COLLECTED = new Date('2026-02-15T05:00:00.000Z');
@@ -428,7 +428,7 @@ describe('an invoice a join took back whose direct debit failed before it was wr
 
 // The rule for an invoice never written off is as it was: a payment method
 // entered before the invoice's last reversal was decided does not start the
-// payment again, and the customer pays it now (`SC-PRIC-099`).
+// payment again, and the customer pays it now (`SC-PRIC-127`).
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 describe('an old invoice of the earlier subscriber, never written off', () => {
     clockFrom(FIRST_RUN);

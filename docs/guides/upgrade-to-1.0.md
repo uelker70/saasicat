@@ -2040,7 +2040,7 @@ collected yet; collecting follows in this release line.
     It adds `payment` and `collectionDate` to `subscription_invoices`, both nullable; take the two
     fields of `prisma-fragments/20-subscription-invoice.prisma` into your schema as well. An invoice
     issued before records no payment method and stays due on the day it states. It is collected
-    once its subscriber has a payment method in use and it still owes something (`SC-PRIC-099`) —
+    once its subscriber has a payment method in use and it still owes something (`SC-PRIC-127`) —
     from the first quarter-hourly run after the upgrade where the subscriber has one already.
     Nothing in SaaSiCat records a payment made outside it, so an invoice settled that way counts as
     owed and is collected as well. The file does nothing on a second run, nor without the table.
@@ -2076,7 +2076,7 @@ Where you adopted [invoices](#an-invoice-is-issued-from-the-charge-journal) and 
 names `payments`: an invoice that announced how it is paid
 ([above](#an-invoice-says-how-it-is-paid)) is collected through the gateway account its payment
 method is held at, as the fourth step of the quarter-hourly run, once it was mailed — by card at
-once, by direct debit from the collection date it announced (`SC-PRIC-099`). A collection that fails
+once, by direct debit from the collection date it announced (`SC-PRIC-127`). A collection that fails
 is told to the subscriber and, where its reason can pass and that falls by the due date, tried once
 more; past the due date the subscriber starts it again — paying now, or entering a payment method,
 which collects it (`SC-PRIC-101`).
@@ -2189,7 +2189,7 @@ gateway or a transfer recorded on the tenant's page (`SC-PRIC-083`).
 Where payments are [recorded](#a-payment-is-recorded-and-a-credit-paid-out): a direct debit the
 bank returned and a chargeback are recorded as reversals that take back what the payment brought,
 the credit it left first and then what it settled of its invoice (`SC-PRIC-084`); the subscriber
-is told, and the invoice is collected again only with another payment method (`SC-PRIC-102`); a
+is told, and the invoice is collected again only with another payment method (`SC-PRIC-129`); a
 dispute won takes its reversal back, and what was paid meanwhile becomes a credit (`SC-PRIC-086`).
 What the gateway reports and no credit matches is a case the operator closes with a note
 (`SC-ADM-033`).
@@ -4416,7 +4416,7 @@ adopt it:
   once its subscriber has one in use and the invoice still owes something, so the quarter-hourly
   run collects what a confirmation did not reach. The shipped adapters do; an adapter of your own
   follows, and the persistence contract checks it.
-- **Nothing is collected past the due date of the platform's own** (`SC-PRIC-101`, `SC-PRIC-102`):
+- **Nothing is collected past the due date of the platform's own** (`SC-PRIC-101`, `SC-PRIC-129`):
   a second card charge only where it falls by the due date, a refused direct debit not announced
   again, and a payment method in use after a reversal only where it reaches the account by then.
   Past it the subscriber pays now or enters a payment method. What was planned before the upgrade is
@@ -7871,21 +7871,22 @@ platform keeps each page beside the invoice's collections, records what is paid 
 what it collects (`SC-PRIC-029`), and collects nothing beside it. How it works: [What a collection
 brings](wire-the-backend.md#what-a-collection-brings-and-what-the-subscriber-is-owed).
 
-| before                                                                                           | after                                                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prisma-fragments/24-subscriber-payments.prisma`                                                 | `+ SubscriptionInvoicePaymentPage`, with its relation on `SubscriptionInvoice` (`20-subscription-invoice.prisma`); `SubscriberPayment.collectionId` may be empty, `+ paymentPageId` |
-| `PaymentGateway` (`@saasicat/core`)                                                              | `+ openInvoicePaymentPage(input)`, `+ findInvoicePaymentPage(input)`, both required                                                                                                 |
-| `CollectionOutcome` (`@saasicat/core`), of `collect`, `findCollection` and `collection-reported` | `succeeded` and `pending` `+ paymentMethodType: PaymentMethodType \| null`, required                                                                                                |
-| `NewSubscriberPayment`, `SubscriberPaymentRecord` (`@saasicat/core`)                             | a `type`, where they were an `interface`: `collectionId` or `paymentPageId`, exactly one of them; the record reads the other as `null`                                              |
-| `persistence.entitlement`                                                                        | `+ invoicePaymentLinkRepository`, optional; the shipped adapters bind it where the schema has the model                                                                             |
-| `tenantBilling.chargeJournal.invoices`                                                           | `+ paymentLinks`, optional; `SaaSiCatModule` takes the bundle's                                                                                                                     |
-| `INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN`, `InvoicePaymentPageInquiry` (`@saasicat/nest/billing`)  | new                                                                                                                                                                                 |
-| `TenantPaymentStarted` (`@saasicat/core`), `POST billing/account/pay`                            | `+ payableOnPage`, required: the invoices left to a page they can still be paid on                                                                                                  |
-| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                              | `+ accountPayPageOpen`, required                                                                                                                                                    |
-| `reversalDaysOf` (`@saasicat/core`)                                                              | takes `null` for a method SaaSiCat does not know, and answers the longest period                                                                                                    |
-| the audit log                                                                                    | `SUBSCRIPTION_INVOICE_PAYMENT_RECORDED` and `SUBSCRIPTION_INVOICE_COLLECTION_FAILED` name `page` in place of `attempt` where the payment was made on a page                         |
-| the start, where a page is not settled and its account is no longer in `config/saas.yaml`        | refused, naming the account, as for a collection                                                                                                                                    |
-| `PersistenceContractHarness` (`@saasicat/persistence-testing`)                                   | `+ invoicePaymentLinkRepository`, or the gap `invoicePaymentLinks` declared                                                                                                         |
+| before                                                                                           | after                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prisma-fragments/24-subscriber-payments.prisma`                                                 | `+ SubscriptionInvoicePaymentPage`, with its relation on `SubscriptionInvoice` (`20-subscription-invoice.prisma`); `SubscriberPayment.collectionId` may be empty, `+ paymentPageId`                                              |
+| `PaymentGateway` (`@saasicat/core`)                                                              | `+ openInvoicePaymentPage(input)`, `+ findInvoicePaymentPage(input)`, both required                                                                                                                                              |
+| `CollectionOutcome` (`@saasicat/core`), of `collect`, `findCollection` and `collection-reported` | `succeeded` and `pending` `+ paymentMethodType: PaymentMethodType \| null`, required                                                                                                                                             |
+| `NewSubscriberPayment`, `SubscriberPaymentRecord` (`@saasicat/core`)                             | a `type`, where they were an `interface`: `collectionId` or `paymentPageId`, exactly one of them; the record reads the other as `null`                                                                                           |
+| `persistence.entitlement`                                                                        | `+ invoicePaymentLinkRepository`, optional; the shipped adapters bind it where the schema has the model                                                                                                                          |
+| `tenantBilling.chargeJournal.invoices`                                                           | `+ paymentLinks`, optional; `SaaSiCatModule` takes the bundle's                                                                                                                                                                  |
+| `INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN`, `InvoicePaymentPageInquiry` (`@saasicat/nest/billing`)  | new                                                                                                                                                                                                                              |
+| `TenantPaymentStarted` (`@saasicat/core`), `POST billing/account/pay`                            | `+ payableOnPage`, required: the invoices left to a page they can still be paid on                                                                                                                                               |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                              | `+ accountPayPageOpen`, required                                                                                                                                                                                                 |
+| `CollectionReversedNotice` (`@saasicat/core`), which `InvoiceMailPort.tell` sends                | `paymentMethodType: PaymentMethodType \| null`: `null` where a payment on a page was made in a way SaaSiCat does not know; sent for a payment on a page that is taken back as well, once, where the subscriber has a live tenant |
+| `reversalDaysOf` (`@saasicat/core`)                                                              | takes `null` for a method SaaSiCat does not know, and answers the longest period                                                                                                                                                 |
+| the audit log                                                                                    | `SUBSCRIPTION_INVOICE_PAYMENT_RECORDED` and `SUBSCRIPTION_INVOICE_COLLECTION_FAILED` name `page` in place of `attempt` where the payment was made on a page                                                                      |
+| the start, where a page is not settled and its account is no longer in `config/saas.yaml`        | refused, naming the account, as for a collection                                                                                                                                                                                 |
+| `PersistenceContractHarness` (`@saasicat/persistence-testing`)                                   | `+ invoicePaymentLinkRepository`, or the gap `invoicePaymentLinks` declared                                                                                                                                                      |
 
 1. **Adopt the changed fragments** `prisma-fragments/20-subscription-invoice.prisma` and
    `24-subscriber-payments.prisma`, and run the migration before `db push` where you use one, after
@@ -7922,10 +7923,18 @@ brings](wire-the-backend.md#what-a-collection-brings-and-what-the-subscriber-is-
    tenant, where `payableOnPage` is above nothing, that the invoice can still be paid on the page
    open for it, and here again once that page is over.
 
+6. **Where your `InvoiceMailPort.tell` words how a reversed payment was made**, read
+   `paymentMethodType` of a `CollectionReversedNotice` as `PaymentMethodType | null` and leave the
+   method out of the sentence where it is `null`. The compiler names a `switch` or a lookup that
+   covers the known methods only; a template that prints the value does not fail and would write
+   `null`.
+
 - **An older version cannot read a payment made on a page**: it expects the attempt every payment
   named. Every instance runs this version before the first page is opened, and there is no going
   back to an older one once a payment was made on one.
-- **No codemod step**: the migration, your gateway and your stores are yours to change.
+- **Requirement identifiers** you wrote down: `SC-PRIC-127` supersedes `SC-PRIC-099`,
+  `SC-PRIC-128` supersedes `SC-PRIC-100`, and `SC-PRIC-129` supersedes `SC-PRIC-102`.
+- **No codemod step**: the migration, your gateway, your stores and your mail are yours to change.
 
 ### A cancellation lands in the period it finds
 

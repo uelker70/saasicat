@@ -16,9 +16,12 @@
 // page after it, everywhere, so none of them waits for the other in a circle.
 //
 // The key the gateway keeps with the money says which of the two brought it
-// (`isInvoicePaymentPageKey`). A payment that fails on a page, or is taken back
-// after it was made on one, is told to nobody: nothing was collected from the
-// subscriber, and what the operator does next is another link.
+// (`isInvoicePaymentPageKey`). A payment that fails on a page is told to
+// nobody: nothing was collected from the subscriber, and whoever paid was there.
+// One that is taken back after it was made on one opens its invoice again, and
+// what the subscriber is told of it is recorded on the transaction that records
+// the reversal (`afterAPagePaymentWasTakenBack`), since no attempt is left
+// behind for a run to find.
 //
 // Money beyond what an invoice is still pursued for, after part of it was
 // written off, takes the write-off back on the same transaction
@@ -126,6 +129,23 @@ interface ReportedFor {
     status: string;
     broughtBy: BroughtBy;
 }
+
+/** A payment made on a page, taken back so that an invoice is open again. */
+export interface PagePaymentTakenBack {
+    /** The invoice the page was opened for; the one open again stands in its chain. */
+    invoiceId: string;
+    /** The key of the page, which a payment on it is told by. */
+    attemptKey: string;
+    paymentId: string;
+    /** When the reversal was recorded. */
+    at: Date;
+}
+
+/** Decides, on the transaction of the reversal, what follows a payment made on a page and taken back. */
+export type PagePaymentTakenBackListener = (
+    takenBack: PagePaymentTakenBack,
+    context: Pick<PaymentEventContext, 'tx' | 'afterCommit'>,
+) => Promise<void>;
 
 /** What a payment is recorded with beside what the gateway said of it. */
 type PaidFor = {
@@ -263,6 +283,7 @@ export class InvoicePaymentService
     implements PaymentMoneyEventHandler, OnModuleInit, OnApplicationBootstrap
 {
     private readonly logger = new Logger(InvoicePaymentService.name);
+    private pagePaymentTakenBack: PagePaymentTakenBackListener | null = null;
 
     constructor(
         @Inject(INVOICE_COLLECTION_REPOSITORY_TOKEN)
@@ -311,6 +332,16 @@ export class InvoicePaymentService
             );
         }
         this.callbacks.handleMoneyWith(this);
+    }
+
+    /**
+     * Has `listener` decide what follows a payment made on a page and taken
+     * back, in the transaction that records the reversal: told and recorded
+     * stand or fall together. The collection of invoices registers itself here,
+     * since it depends on this service.
+     */
+    afterAPagePaymentWasTakenBack(listener: PagePaymentTakenBackListener): void {
+        this.pagePaymentTakenBack = listener;
     }
 
     /**
@@ -683,7 +714,8 @@ export class InvoicePaymentService
      * — or the gateway giving it back, recorded against the payment it takes
      * back. Where it opens the payment's invoice again, the attempt that
      * collected it is marked reversed in the same transaction, so the invoice
-     * is collected anew only with another payment method (`SC-PRIC-102`); where
+     * is collected anew only with another payment method (`SC-PRIC-129`), and
+     * what follows a payment made on a page is decided there as well; where
      * the gateway gives it back, what that brings beyond what an invoice is
      * still pursued for takes its write-off back, also in that transaction. A
      * payment of SaaSiCat's that is not recorded yet is answered with an
@@ -718,7 +750,20 @@ export class InvoicePaymentService
         }
         if (recorded.outcome === 'unchanged') return 'nothing-to-do';
         if (recorded.withdrawal) {
-            await this.markWhatOpened(recorded.reversal, recorded.withdrawal, at, context.tx);
+            const opened = await this.markWhatOpened(
+                recorded.reversal,
+                recorded.withdrawal,
+                at,
+                context.tx,
+            );
+            if (opened && holder.kind === 'page') {
+                await this.followPagePaymentTakenBack(
+                    holder.page,
+                    recorded.reversal.paymentId,
+                    at,
+                    context,
+                );
+            }
         }
         const takenBack = recorded.reinstatement
             ? await this.takingBack.takeBackWhatAGivingBackBrought(
@@ -738,28 +783,27 @@ export class InvoicePaymentService
      * attempts whose payments the lifted covers stood for, and every attempt of
      * that invoice that succeeded: none of them settles it any more, and one
      * that succeeded would keep every other attempt from being made
-     * (`SC-PRIC-102`, `SC-PRIC-090`).
+     * (`SC-PRIC-129`, `SC-PRIC-090`). Returns whether an invoice was opened.
      */
     private async markWhatOpened(
         reversal: SubscriberReversalRecord,
         withdrawal: ReversalWithdrawal,
         at: Date,
         tx: TransactionContext,
-    ): Promise<void> {
+    ): Promise<boolean> {
         const opened = new Set(
             [...withdrawal.invoices, ...withdrawal.uncovered.flatMap((each) => each.invoices)].map(
                 (part) => part.invoiceId,
             ),
         );
-        if (opened.size === 0) return;
+        if (opened.size === 0) return false;
         const attempts = new Set<string>();
         for (const paymentId of new Set([
             reversal.paymentId,
             ...withdrawal.uncovered.map((each) => each.paymentId),
         ])) {
             const payment = await this.payments.findPaymentById(paymentId, tx);
-            // A payment made on a page has no attempt to mark: what opened again
-            // is sent another link, not collected.
+            // A payment made on a page has no attempt to mark.
             if (payment?.collectionId) attempts.add(payment.collectionId);
         }
         for (const invoiceId of opened) {
@@ -768,6 +812,24 @@ export class InvoicePaymentService
             }
         }
         for (const id of attempts) await this.collections.markReversed(id, at, tx);
+        return true;
+    }
+
+    private async followPagePaymentTakenBack(
+        page: InvoicePaymentPageRecord,
+        paymentId: string,
+        at: Date,
+        context: PaymentEventContext,
+    ): Promise<void> {
+        const { invoiceId, attemptKey } = page;
+        if (!this.pagePaymentTakenBack) {
+            this.logger.warn(
+                `[${GATEWAY}] The payment made on ${nameOf(attemptKey)} was taken back, and nothing ` +
+                    'is wired that tells the subscriber: their invoice is open again.',
+            );
+            return;
+        }
+        await this.pagePaymentTakenBack({ invoiceId, attemptKey, paymentId, at }, context);
     }
 
     /**
@@ -798,8 +860,12 @@ export class InvoicePaymentService
      * as one entered at the join (`SC-PRIC-125`). A write-off taken back by
      * money is not, since that money settled what it took back.
      */
-    async takenBackByAJoinAfter(invoiceId: string, since: Date): Promise<boolean> {
-        const entries = await this.payments.listWriteOffs([invoiceId]);
+    async takenBackByAJoinAfter(
+        invoiceId: string,
+        since: Date,
+        tx?: TransactionContext,
+    ): Promise<boolean> {
+        const entries = await this.payments.listWriteOffs([invoiceId], tx);
         return entries.some(
             (entry) =>
                 entry.kind === 'TAKEN_BACK' &&
@@ -811,17 +877,37 @@ export class InvoicePaymentService
     /**
      * When a payment made on a page was last taken back from one of
      * `invoiceIds`, the invoices of one chain; `null` where none was. No attempt
-     * is reversed by it, so nothing else says that the subscriber has to act.
+     * is reversed by it, so no attempt says that the invoice was opened again.
      */
-    async pagePaymentTakenBackAt(invoiceIds: readonly string[]): Promise<Date | null> {
+    async pagePaymentTakenBackAt(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<Date | null> {
         let last: Date | null = null;
-        for (const settlement of await this.payments.listSettlements(invoiceIds)) {
+        for (const settlement of await this.payments.listSettlements(invoiceIds, tx)) {
             if (settlement.kind !== 'REVERSAL') continue;
             if (last && settlement.recordedAt <= last) continue;
-            const payment = await this.payments.findPaymentById(settlement.payment.id);
+            const payment = await this.payments.findPaymentById(settlement.payment.id, tx);
             if (payment?.paymentPageId) last = settlement.recordedAt;
         }
         return last;
+    }
+
+    /**
+     * Whether the payment `paymentId` had opened one of `invoiceIds` before
+     * `at`: a reversal that grows opens more of what it opened first.
+     */
+    async wasTakenBackBefore(
+        paymentId: string,
+        invoiceIds: readonly string[],
+        at: Date,
+        tx: TransactionContext,
+    ): Promise<boolean> {
+        const settlements = await this.payments.listSettlements(invoiceIds, tx);
+        return settlements.some(
+            (each) =>
+                each.kind === 'REVERSAL' && each.payment.id === paymentId && each.recordedAt < at,
+        );
     }
 
     /** What is still pursued of the invoice, `null` where it does not exist. */

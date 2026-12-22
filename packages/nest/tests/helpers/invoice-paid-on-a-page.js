@@ -63,8 +63,17 @@ export async function aPageOf({ pages }, invoice, status = 'OPEN') {
  * `status`, and `reported(outcome)`, which delivers what the gateway says of
  * the page to the callback route.
  */
-export async function anInvoiceWithAPage({ method = 'card', status = 'OPEN', holds } = {}) {
-    const installation = await anInvoiceToCollect(method, { holds, keepsPages: true });
+export async function anInvoiceWithAPage({
+    method = 'card',
+    status = 'OPEN',
+    holds,
+    paymentMethodChanges,
+} = {}) {
+    const installation = await anInvoiceToCollect(method, {
+        holds,
+        keepsPages: true,
+        paymentMethodChanges,
+    });
     const page = await aPageOf(installation, installation.invoice, status);
     let events = 0;
     const deliver = (event, account = MAIN_ACCOUNT) =>

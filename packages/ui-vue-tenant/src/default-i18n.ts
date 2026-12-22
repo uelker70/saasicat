@@ -515,7 +515,7 @@ export interface TenantPlanSectionI18n extends TaxNoteI18n, IssueSentenceI18n {
     /** Where nothing is open and nothing is owed to the subscriber. */
     accountNothingOpen: string;
     accountLoadFailed: string;
-    /** Pays every invoice still open now, with the payment method in use (`SC-PRIC-100`). */
+    /** Pays every invoice still open now, with the payment method in use (`SC-PRIC-128`). */
     accountPayNow: string;
     /**
      * Beside it, before the user pays: when the account opens again, by card

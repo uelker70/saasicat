@@ -229,7 +229,7 @@ describe('a former customer’s invoice the operator wrote off', () => {
     }
 
     // Before the invoice's due date the platform collects of its own, after it nothing.
-    // @requirement SC-PRIC-102 — A reversal is told, with read-only, and its payment method collects nothing again
+    // @requirement SC-PRIC-129 — A reversal is told once, and what it was paid with collects nothing again
     for (const [when, left, writtenOffAt] of [
         ['before', '2026-02-02T09:00:00.000Z', '2026-02-03T09:00:00.000Z'],
         ['after', '2026-03-10T09:00:00.000Z', '2026-03-20T09:00:00.000Z'],

@@ -381,7 +381,7 @@ describe('an invoice a reason names', () => {
     });
 });
 
-// @requirement SC-PRIC-100 — A subscriber pays what is open now
+// @requirement SC-PRIC-128 — A subscriber pays what is open now, except what a page can still pay
 describe('the day a direct debit paid now is collected on, beside the account', () => {
     // Half past midnight in Berlin on 10 November: the installation's day, not UTC's.
     const AFTER_MIDNIGHT_IN_BERLIN = new Date('2026-11-09T23:30:00.000Z');

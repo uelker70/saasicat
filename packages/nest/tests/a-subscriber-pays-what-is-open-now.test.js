@@ -1,13 +1,13 @@
 // A subscriber pays every invoice still open at once, with the payment method
 // in use, and a payment method the subscriber enters does the same
-// (`SC-PRIC-099`, `SC-PRIC-100`): a card is charged now, a direct debit is
+// (`SC-PRIC-127`, `SC-PRIC-128`): a card is charged now, a direct debit is
 // announced and collected the lead time after.
 //
 // Every case runs over the collecting installation in memory: the invoice of
 // February is issued on 1 February and due on 15 February, and a card is
 // charged at the first run.
 
-// @requirement SC-PRIC-100 — A subscriber pays what is open now
+// @requirement SC-PRIC-128 — A subscriber pays what is open now, except what a page can still pay
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';

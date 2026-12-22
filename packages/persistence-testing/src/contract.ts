@@ -9959,7 +9959,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             return { ...account, collections, ids };
         }
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         // @requirement SC-PRIC-028
         test('an invoice is due once it was mailed: by card at once, by direct debit from the day it announced, until it has an attempt', async (t) => {
             const account = await collectable(t, 'tenant-collect-due', [
@@ -9988,7 +9988,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await due('2026-02-15'), [byDebit!]);
         });
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('an invoice issued without a payment method is due once its subscriber has one in use, mailed, until it has an attempt', async (t) => {
             const account = await collectable(t, 'tenant-collect-entered', [
                 { payment: null },
@@ -10422,7 +10422,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         });
 
         // @requirement SC-PRIC-101
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('an attempt is planned for its day with nothing sent, keeps the invoice from another, and is taken up as sent by one run', async (t) => {
             const account = await collectable(t, 'tenant-collect-plan');
             if (!account) return;
@@ -10581,7 +10581,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await collections.announce(sent!.id, '2026-03-01', announcedAt), false);
         });
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('a planned attempt is withdrawn once, is never sent, and the invoice can be planned again', async (t) => {
             const account = await collectable(t, 'tenant-collect-withdraw');
             if (!account) return;
@@ -10628,7 +10628,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(first.length, 1);
         });
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('the invoices another payment method can collect are those whose last attempt failed and was followed up, or was withdrawn, and no others', async (t) => {
             const account = await collectable(t, 'tenant-collect-again', [{}, {}, {}, {}, {}, {}]);
             if (!account) return;
@@ -12857,7 +12857,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-102
+        // @requirement SC-PRIC-129
         test('a reversed attempt frees its invoice for another payment method once it is followed up', async (t) => {
             const account = await paidOnce(t, 'tenant-reversal-again');
             if (!account) return;
@@ -12888,7 +12888,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(planned?.attempt, 2);
         });
 
-        // @requirement SC-PRIC-102
+        // @requirement SC-PRIC-129
         test('an attempt that failed before its payment arrived is marked reversed and followed up again, one on its way is not', async (t) => {
             const account = await payable(t, 'tenant-reversal-not-succeeded');
             if (!account) return;
@@ -12910,7 +12910,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await collections.markReversed(first!.id, REVERSED_AT), false, 'twice');
         });
 
-        // @requirement SC-PRIC-102
+        // @requirement SC-PRIC-129
         test('an invoice is collected again with no payment method one of its payments was reversed on, once every reversal was followed up', async (t) => {
             const account = await payable(t, 'tenant-reversal-late');
             if (!account) return;
@@ -14257,7 +14257,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(chain?.cancellations, []);
         });
 
-        // @requirement SC-PRIC-099
+        // @requirement SC-PRIC-127
         test('a replacement the moved payment settles is not due, though issued without a payment method and one is in use', async (t) => {
             const account = await payable(t, 'tenant-due-replacements', 2);
             if (!account) return;
@@ -14895,7 +14895,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         });
 
         // @requirement SC-PRIC-036
-        // @requirement SC-PRIC-102
+        // @requirement SC-PRIC-129
         test('nothing of a chain is collected again with a payment method one of its payments was reversed on', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-reversed-method');
             if (!account) return;

@@ -54,7 +54,7 @@ export class TenantInvoiceListQuery {
  * `GET billing/invoices`, `GET billing/invoices/:id/document`,
  * `GET billing/contracts` and `GET billing/contracts/:id/confirmation`;
  * paying what the account owes now, `POST billing/account/pay`
- * (`SC-PRIC-100`); and the tenant's state as a user who holds the permission
+ * (`SC-PRIC-128`); and the tenant's state as a user who holds the permission
  * reads it, `GET billing/account/access` (`SC-ADM-054`), which
  * `GET billing/access` also answers them. The tenant is the
  * session's; a document is the file archived when it was issued, never
@@ -89,7 +89,7 @@ export class TenantInvoicesController {
 
     /**
      * Pays every invoice still open now, with the payment method in use
-     * (`SC-PRIC-100`) — the payment a read-only tenant may still start
+     * (`SC-PRIC-128`) — the payment a read-only tenant may still start
      * (`SC-ADM-062`).
      */
     @Post('account/pay')

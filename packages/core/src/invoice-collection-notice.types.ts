@@ -1,7 +1,7 @@
 // What a subscriber is told about collecting an invoice: that a collection
 // failed and what follows, the day a direct debit is collected when it is
 // announced again, and that a payment was reversed and its invoice is open
-// again (`SC-PRIC-028`, `SC-PRIC-101`, `SC-PRIC-102`).
+// again (`SC-PRIC-028`, `SC-PRIC-101`, `SC-PRIC-129`).
 //
 // Unlike a notice about a subscription's plan, which goes to the tenant's
 // administrators, these go to the subscriber's invoice email — where the
@@ -19,7 +19,7 @@ export type CollectionFailureNext =
     | { readonly action: 'announced-again' }
     /**
      * Nothing is tried again; the payment method in use can pay it, and the
-     * subscriber starts that in the billing area (`SC-PRIC-100`) — or enters
+     * subscriber starts that in the billing area (`SC-PRIC-128`) — or enters
      * another one.
      */
     | { readonly action: 'pay-now' }
@@ -76,7 +76,7 @@ export type CollectionReversedNext =
     /**
      * Nothing is collected of its own; the payment method now in use, which
      * replaced the reversed one, can pay it, and the subscriber starts that in
-     * the billing area (`SC-PRIC-100`).
+     * the billing area (`SC-PRIC-128`).
      */
     | { readonly action: 'pay-now' }
     /** Nothing is collected until the subscriber replaces the payment method. */
@@ -84,13 +84,17 @@ export type CollectionReversedNext =
 
 /**
  * A payment was reversed — a direct debit the bank returned, a chargeback —
- * and its invoice is open again. Told once per reversed attempt; nothing is
- * collected again with the payment method the payment was made with.
+ * and its invoice is open again. Told once per reversed attempt, and once per
+ * page an invoice was paid on; nothing is collected again with the payment
+ * method the payment was made with.
  */
 export interface CollectionReversedNotice extends CollectionNoticeInvoice {
     readonly kind: 'collection-reversed';
-    /** How the reversed payment was made. */
-    readonly paymentMethodType: PaymentMethodType;
+    /**
+     * How the reversed payment was made; `null` for one made on a page at the
+     * gateway in a way SaaSiCat does not know.
+     */
+    readonly paymentMethodType: PaymentMethodType | null;
     /** What the invoice owes again, of `currency`. */
     readonly owed: number;
     readonly next: CollectionReversedNext;

@@ -1,4 +1,4 @@
-// @requirement SC-PRIC-100 — A subscriber pays what is open now
+// @requirement SC-PRIC-128 — A subscriber pays what is open now, except what a page can still pay
 
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';

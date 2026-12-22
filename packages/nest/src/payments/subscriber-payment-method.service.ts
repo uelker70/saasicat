@@ -44,7 +44,7 @@ export class SubscriberPaymentMethodService implements OnModuleInit {
     /**
      * Told of every payment method a subscriber confirmed, once the
      * transaction that records it committed, and not waited for. Registered
-     * by the invoices, which collect what is open with it (`SC-PRIC-099`),
+     * by the invoices, which collect what is open with it (`SC-PRIC-127`),
      * rather than injected: payments are composed before them and know
      * nothing of invoices.
      */
@@ -161,7 +161,7 @@ export class SubscriberPaymentMethodService implements OnModuleInit {
                 // callback, and what follows can take a charge or a mail per
                 // open invoice. A redelivery would find the claim taken and
                 // change nothing; what a listener does not finish, the
-                // quarter-hourly collection takes up (`SC-PRIC-099`).
+                // quarter-hourly collection takes up (`SC-PRIC-127`).
                 void listener(subscriberId).catch((error: unknown) => {
                     const reason = error instanceof Error ? error.message : String(error);
                     this.logger.warn(

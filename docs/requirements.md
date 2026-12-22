@@ -115,7 +115,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 126     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 129     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 832 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪ 0 drafts,
-🔵 104 superseded, 🔴 8 withdrawn.
+Of 835 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪ 0 drafts,
+🔵 107 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -213,6 +213,9 @@ Of 832 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪
 [SC-PRIC-079](#sc-pric-079--an-invoice-is-collected-once-it-has-reached-the-subscriber),
 [SC-PRIC-080](#sc-pric-080--a-failed-collection-is-tried-once-more-and-the-subscriber-is-told-of-every-failure),
 [SC-PRIC-082](#sc-pric-082--an-invoice-is-collected-as-it-or-an-announcement-after-it-says),
+[SC-PRIC-099](#sc-pric-099--an-invoice-is-collected-as-it-says-and-an-entered-payment-method-collects-it),
+[SC-PRIC-100](#sc-pric-100--a-subscriber-pays-what-is-open-now),
+[SC-PRIC-102](#sc-pric-102--a-reversal-is-told-with-read-only-and-its-payment-method-collects-nothing-again),
 [SC-PRIC-035](#sc-pric-035--an-invoice-left-unpaid-past-its-grace-period-makes-the-tenant-read-only),
 [SC-PRIC-081](#sc-pric-081--an-invoice-left-unpaid-past-its-grace-period-makes-the-tenant-read-only),
 [SC-PRIC-098](#sc-pric-098--an-invoice-unpaid-on-its-due-date-makes-the-tenant-read-only-until-it-is-paid),
@@ -266,7 +269,7 @@ Of 832 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 832 requirements. Do not edit by hand:
+Generated from `requirements/` — 835 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -14931,7 +14934,7 @@ owed, collected and, where it is not paid either, written off by an entry of its
 taken back by an entry with the day, the amount and why: in full once the subscriber has a live
 tenant again by a join (`SC-ADM-027`), whose preview names each such invoice, unless the operator
 keeps one written off there with a written reason (`SC-ADM-065`), such as a discharge the debtor was
-granted; the invoice is then collected with the payment method in use (`SC-PRIC-099`) and holds the
+granted; the invoice is then collected with the payment method in use (`SC-PRIC-127`) and holds the
 tenant back as any unpaid invoice does (`SC-PRIC-104`). And as far as money the gateway brings for
 the invoice afterwards — a dispute won (`SC-PRIC-086`), a payment reported late — goes beyond what
 the invoice still owed, that money settles what was written off rather than becoming a credit. The
@@ -16198,7 +16201,7 @@ operator to reconcile. A credit the gateway can no longer refund — its own ref
 passed, or the account at the provider refunds no more — is paid out by the operator outside the
 gateway, such as by bank transfer, and the operator records that payout with its reference against
 the credit (`SC-PRIC-083`); SaaSiCat still initiates nothing. What follows a reversal is
-`SC-PRIC-102`'s, and a reversal the gateway takes back is `SC-PRIC-086`'s.
+`SC-PRIC-129`'s, and a reversal the gateway takes back is `SC-PRIC-086`'s.
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md` · #333
 
@@ -16280,7 +16283,7 @@ _Tested by:_
 - `packages/nest/tests/what-becomes-of-a-page-is-recorded.test.js`
     - money given back of a payment made on a page
         - as a refund is taken from the credit it left
-        - as a reversal opens the invoice again, leaves the page as paid, and is told to nobody
+        - as a reversal opens the invoice again, once, and leaves the page as paid
         - as a reversal opens what was paid of an invoice whose rest is written off, and leaves that
           so
         - of a payment not recorded yet is refused, and recorded when it is delivered again
@@ -16474,7 +16477,7 @@ leaves an invoice owing — itself, or through a cover it lifted —, every atte
 that succeeded is marked reversed beside the attempt whose payment was taken back: none of them
 settles the invoice any more, and one that succeeded would keep every other attempt from being
 made. Its payment method collects that invoice no more either, even where its payment was paid out
-rather than reversed (`SC-PRIC-102`), and the subscriber is told once.
+rather than reversed (`SC-PRIC-129`), and the subscriber is told once.
 
 _Source:_ #333 (decided 2026-10-15) · #334
 
@@ -16731,6 +16734,27 @@ _Source:_ #333 (decided 2026-10-13 and 2026-10-14) · #276
 
 ### SC-PRIC-099 — An invoice is collected as it says, and an entered payment method collects it
 
+🔵 _(Superseded on 2026-12-22 by `SC-PRIC-127`.)_ 💰 An invoice that names the payment method it is
+collected with (`SC-PRIC-028`) is collected through the gateway account that payment method is held
+at once it was handed to the mail: by card at once, by direct debit from the collection date it
+announced. Where the subscriber's payment method in use is another than the invoice named, the
+invoice is collected with the one in use: a card at once, a direct debit from the date a new
+announcement names (`SC-PRIC-028`). A direct debit whose invoice reached the subscriber less than
+the lead time before the date it announced is announced again rather than collected early. A payment
+method the subscriber enters collects every invoice still open that was handed to the subscriber —
+one that could not be collected (`SC-PRIC-101`) and one issued while no payment method was in use
+included — as the invoice says: from the day it named, or at once where that day has passed, so
+replacing a payment method early brings no payment forward; paying now is what does (`SC-PRIC-100`).
+An invoice whose collection is on its way is left to it, and a payment method a payment was taken
+back on collects nothing again (`SC-PRIC-102`). Without a payment method in use nothing is
+collected, and the operator is shown why. Collecting is the fourth step of the quarter-hourly run
+that issues, archives and mails invoices, so nothing is collected before the subscriber was sent
+what it is collected for.
+
+_Source:_ #333 (decided 2026-10-13 and 2026-10-14) · #276 · #337 (decided 2026-11-09)
+
+### SC-PRIC-127 — An invoice is collected as it says, and no other way while a page can still pay it
+
 🟢 💰 An invoice that names the payment method it is collected with (`SC-PRIC-028`) is collected
 through the gateway account that payment method is held at once it was handed to the mail: by card
 at once, by direct debit from the collection date it announced. Where the subscriber's payment
@@ -16741,13 +16765,17 @@ announced again rather than collected early. A payment method the subscriber ent
 invoice still open that was handed to the subscriber — one that could not be collected
 (`SC-PRIC-101`) and one issued while no payment method was in use included — as the invoice says:
 from the day it named, or at once where that day has passed, so replacing a payment method early
-brings no payment forward; paying now is what does (`SC-PRIC-100`). An invoice whose collection is
-on its way is left to it, and a payment method a payment was taken back on collects nothing again
-(`SC-PRIC-102`). Without a payment method in use nothing is collected, and the operator is shown
-why. Collecting is the fourth step of the quarter-hourly run that issues, archives and mails
-invoices, so nothing is collected before the subscriber was sent what it is collected for.
+brings no payment forward; paying now is what does (`SC-PRIC-128`). An invoice whose collection is
+on its way is left to it. An invoice that can be paid on a page at the gateway, or whose payment
+there is on its way, is collected no other way until that page is over, and neither is an invoice it
+replaced or one that replaces it, since a payment on the page settles whichever of them stands: a
+collection whose day comes meanwhile, and one with a payment method entered meanwhile, wait until
+then. A payment method a payment was taken back on collects nothing again (`SC-PRIC-129`). Without a
+payment method in use nothing is collected, and the operator is shown why. Collecting is the fourth
+step of the quarter-hourly run that issues, archives and mails invoices, so nothing is collected
+before the subscriber was sent what it is collected for.
 
-_Source:_ #333 (decided 2026-10-13 and 2026-10-14) · #276 · #337 (decided 2026-11-09)
+_Source:_ #333 (decided 2026-10-13 and 2026-10-14) · #276 · #337 (decided 2026-11-09) · #339
 
 <!-- BEGIN proof -->
 
@@ -16795,6 +16823,7 @@ _Tested by:_
         - decides and tells what follows a failure only once the page is over
         - announces no direct debit planned before the page was opened, until the page is over
         - collects no replacement of a cancelled invoice while a page of the cancelled one is open
+        - collects with a payment method entered meanwhile only once the page is over
         - collects nothing where a page is opened after it looked and before it charged
 - `packages/nest/tests/invoices-start-only-as-configured.test.js`
     - the payment methods invoices are collected with
@@ -16804,6 +16833,24 @@ _Tested by:_
 
 ### SC-PRIC-100 — A subscriber pays what is open now
 
+🔵 _(Superseded on 2026-12-22 by `SC-PRIC-128`.)_ 💰 A user of the tenant holding the billing
+permission (`SC-UI-023`) can pay every invoice still open at once with the payment method in use,
+read-only included (`SC-ADM-062`), from the account that shows what is open (`SC-PRIC-049`): a card
+is charged at once, and the tenant is let go once the payment is there (`SC-PRIC-104`); a direct
+debit is announced and collected the lead time after (`SC-PRIC-028`), and the tenant stays read-only
+until the bank confirms it. Before paying, the user is told that a card opens the account again at
+once and a direct debit only once it is collected and the bank confirms it, with the day a direct
+debit announced then is collected on — the lead time this installation sets, not a fixed span;
+afterwards, what was set going — paid, on its way, announced, refused, or that a payment method has
+to be entered or replaced first. A card charge planned for a later day gives way to paying now; a
+direct debit already announced with the payment method in use keeps the day the subscriber was told
+and is not announced again; an invoice whose collection is on its way is not collected twice; and a
+payment method a payment was taken back on collects nothing again (`SC-PRIC-102`).
+
+_Source:_ #337 (decided 2026-11-09)
+
+### SC-PRIC-128 — A subscriber pays what is open now, except what a page can still pay
+
 🟢 💰 A user of the tenant holding the billing permission (`SC-UI-023`) can pay every invoice still
 open at once with the payment method in use, read-only included (`SC-ADM-062`), from the account
 that shows what is open (`SC-PRIC-049`): a card is charged at once, and the tenant is let go once
@@ -16812,13 +16859,15 @@ the payment is there (`SC-PRIC-104`); a direct debit is announced and collected 
 is told that a card opens the account again at once and a direct debit only once it is collected and
 the bank confirms it, with the day a direct debit announced then is collected on — the lead time
 this installation sets, not a fixed span; afterwards, what was set going — paid, on its way,
-announced, refused, or that a payment method has to be entered or replaced first. A card charge
-planned for a later day gives way to paying now; a direct debit already announced with the payment
-method in use keeps the day the subscriber was told and is not announced again; an invoice whose
-collection is on its way is not collected twice; and a payment method a payment was taken back on
-collects nothing again (`SC-PRIC-102`).
+announced, refused, or that a payment method has to be entered or replaced first. An invoice that
+can still be paid on a page at the gateway (`SC-PRIC-127`) is not charged beside it, and the user is
+told that a page is still open for it; one whose payment there is on its way counts as on its way. A
+card charge planned for a later day gives way to paying now; a direct debit already announced with
+the payment method in use keeps the day the subscriber was told and is not announced again; an
+invoice whose collection is on its way is not collected twice; and a payment method a payment was
+taken back on collects nothing again (`SC-PRIC-129`).
 
-_Source:_ #337 (decided 2026-11-09)
+_Source:_ #337 (decided 2026-11-09) · #339
 
 <!-- BEGIN proof -->
 
@@ -16893,7 +16942,7 @@ short, or a refusal that gives no cause — the same payment method once more, a
 after the failure; and a payment method the subscriber entered before the failure was learned, at
 once. A refused direct debit, learned days after the day it was collected, is therefore not
 announced again. Otherwise nothing is collected until the subscriber starts it — paying now
-(`SC-PRIC-100`) or entering a payment method (`SC-PRIC-099`) — and the notice says which helps: to
+(`SC-PRIC-128`) or entering a payment method (`SC-PRIC-127`) — and the notice says which helps: to
 pay now where the payment method in use can still pay it, or to replace it where it cannot. Where
 nothing that follows reaches the account by the due date, and unpaid invoices hold their tenant
 back, the notice names the day the tenant is read-only from until the invoice is paid
@@ -17073,30 +17122,90 @@ _Tested by:_
 
 ### SC-PRIC-102 — A reversal is told, with read-only, and its payment method collects nothing again
 
-🟢 💰 A reversal that opens an invoice again is told to the subscriber at the invoice email, once:
-which invoice is open again and by how much, and what follows. Nothing is collected again with the
-payment method the reversed payment was made with — a direct debit collected again within the
-weeks a bank honours a return without question comes back the same way, and charging a card again
-after a chargeback counts against the operator. Another payment method already in use collects the
-invoice of its own only where that reaches the account on or before the due date (`SC-PRIC-101`);
-otherwise the notice asks the subscriber to pay now with it (`SC-PRIC-100`), or, where none can, to
-replace the payment method, which then collects it (`SC-PRIC-099`). Where nothing reaches the
-account by the due date, and unpaid invoices hold their tenant back, the notice names the day the
-tenant is read-only from until the invoice is paid — the due date, or the day the reversal was
-learned where that is later (`SC-PRIC-104`). A reversal that only shrinks a credit opens nothing and
-tells nobody. An invoice left open is unpaid like any other.
+🔵 _(Superseded on 2026-12-22 by `SC-PRIC-129`.)_ 💰 A reversal that opens an invoice again is told
+to the subscriber at the invoice email, once: which invoice is open again and by how much, and
+what follows. Nothing is collected again with the payment method the reversed payment was made
+with — a direct debit collected again within the weeks a bank honours a return without question
+comes back the same way, and charging a card again after a chargeback counts against the operator.
+Another payment method already in use collects the invoice of its own only where that reaches the
+account on or before the due date (`SC-PRIC-101`); otherwise the notice asks the subscriber to pay
+now with it (`SC-PRIC-100`), or, where none can, to replace the payment method, which then
+collects it (`SC-PRIC-099`). Where nothing reaches the account by the due date, and unpaid
+invoices hold their tenant back, the notice names the day the tenant is read-only from until the
+invoice is paid — the due date, or the day the reversal was learned where that is later
+(`SC-PRIC-104`). A reversal that only shrinks a credit opens nothing and tells nobody. An invoice
+left open is unpaid like any other.
 
 _Source:_ #333 (decided 2026-10-14) · #337 (decided 2026-11-09)
+
+### SC-PRIC-129 — A reversal is told once, and what it was paid with collects nothing again
+
+🟢 💰 A reversal that opens an invoice again is told to the subscriber at the invoice email, once:
+which invoice is open again and by how much, and what follows. Nothing is collected again with the
+payment method the reversed payment was made with — a direct debit collected again within the weeks
+a bank honours a return without question comes back the same way, and charging a card again after a
+chargeback counts against the operator. Another payment method already in use collects the invoice
+of its own only where that reaches the account on or before the due date (`SC-PRIC-101`); otherwise
+the notice asks the subscriber to pay now with it (`SC-PRIC-128`), or, where none can, to replace
+the payment method, which then collects it (`SC-PRIC-127`). A payment made on a page at the gateway
+and taken back is told to a subscriber who has a live tenant, and to nobody where the tenant is
+deleted: there is no billing area left to pay in. SaaSiCat does not know that the payment method in
+use is another than the one paid with there, so it collects nothing of that invoice of its own with
+a payment method entered before the payment was taken back; paying now, a payment method entered
+after it — one a returning customer brought counts as entered then (`SC-PRIC-125`) — or a new
+payment link does. Where nothing reaches the account by the due date, and unpaid invoices hold their
+tenant back, the notice names the day the tenant is read-only from until the invoice is paid — the
+due date, or the day the reversal was learned where that is later (`SC-PRIC-104`). A reversal that
+only shrinks a credit opens nothing and tells nobody. An invoice left open is unpaid like any other.
+
+_Source:_ #333 (decided 2026-10-14) · #337 (decided 2026-11-09) · #339
 
 <!-- BEGIN proof -->
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page and taken back is told with the reversal, against PostgreSQL
+        - a second report waits for the first, and the subscriber is told once
+        - a reversal undone leaves nothing to tell, and is told where it is delivered again
+        - a customer whose tenant is deleted is told nothing
+- `packages/adapter-prisma/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page and taken back is told with the reversal, against PostgreSQL
+        - a second report waits for the first, and the subscriber is told once
+        - a reversal undone leaves nothing to tell, and is told where it is delivered again
+        - a customer whose tenant is deleted is told nothing
 - `packages/core/tests/a-reversal-takes-a-payment-back.test.js`
     - a recorded collection-reversed notice
         - reads back as it was recorded
+        - reads what a page was paid with as `null` where SaaSiCat does not know it, and stops where
+          none is named
         - recorded before it named the day the tenant is read-only from, reads as naming none
         - with what follows unknown, or without what it owes, stops the read
+- `packages/nest/tests/a-page-payment-taken-back-is-told.test.js`
+    - a payment made on a page and taken back
+        - is told once to the subscriber of a live tenant, however often it is reported
+        - names the day it was learned as the read-only day where the due date has passed
+        - is told to nobody where the tenant is deleted
+        - says what it was made with (${type ?? 'unknown to SaaSiCat'}), not the payment method in
+          use
+        - asks for a payment method where none is in use
+        - asks for another payment method where the one in use was refused for good
+        - names what is owed again where only a part was taken back, and the rest later tells
+          nothing more
+        - names only what is still pursued, and is told to nobody where that is nothing
+        - that a credit covers is told to nobody, until what covered it is taken back
+        - that covered another page’s payment tells the two once
+        - is told about the invoice that stands, where the one the page was for is cancelled since
+        - is told where the mail fails at first, by the run after it
+        - is said in the log where nothing is wired that tells, and is recorded all the same
+    - what else stood for an invoice whose payment on a page is taken back
+        - a collection planned before is withdrawn, not sent${deleted ? ', the tenant deleted' : ''}
+        - a failure not followed up yet is told by the reversal, and plans nothing
+        - an attempt that succeeded beside it is followed up with it, so nobody is told a second
+          time
+        - a direct debit the subscriber starts is announced only once the reversal is told
+        - a direct debit the subscriber started since stays planned where more is taken back
+        - a reversal of another invoice holds no direct debit back
 - `packages/nest/tests/a-reversal-reopens-an-invoice.test.js`
     - after a reversal opened an invoice again
         - the subscriber is told once, asked to replace the payment method, and nothing is collected
@@ -17142,7 +17251,7 @@ _Tested by:_
 method, they are told beforehand that a new card is charged at once for what is due, and that a new
 direct debit is collected no earlier than the day the lead time this installation sets puts after
 today (`SC-PRIC-028`) — that day named — so that whoever has to pay before an invoice's due date
-can choose the card (`SC-PRIC-104`, `SC-PRIC-099`). A direct debit entered after an invoice was
+can choose the card (`SC-PRIC-104`, `SC-PRIC-127`). A direct debit entered after an invoice was
 issued is collected then even where that falls after its due date, and the tenant is read-only from
 the due date until it is paid; the notice before replacing is what says so in advance.
 
@@ -24005,7 +24114,7 @@ held to the state, except once the tenant is being deleted (`SC-PRIV-018`), so s
 stay possible on a suspended tenant; that access requires the second factor and is recorded.
 Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
 invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
-now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
+now (`SC-PRIC-128`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-032`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
 add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
@@ -24458,7 +24567,7 @@ state a session of theirs is in, a suspension and a deletion under way included:
 words a refused request uses for it, and beneath it every reason, the oldest first, each with the
 day it began in the installation's days. A sign-in the state refuses says why itself. An invoice
 unpaid on its due date is named by its number only to a user holding the billing permission
-(`SC-UI-023`), who can pay it there while the tenant is read-only (`SC-PRIC-100`) and is told before
+(`SC-UI-023`), who can pay it there while the tenant is read-only (`SC-PRIC-128`) and is told before
 paying when the account opens again; every other user is told who can pay it. The operator's note on
 a suspension stays with the operator (`SC-ADM-053`). Of the routes the access check guards, those
 that answer the state are the only ones a suspension lets the tenant's users through, and they

@@ -1,13 +1,16 @@
 // A payment made on a page at the gateway, beside what else holds the turn of
 // the invoice's chain at the same moment: the same payment reported twice, the
 // operator's write-off, the cancellation of the invoice; and a page opened
-// beside a tenant who pays now, or the run that collects. Each waits for the
+// beside a tenant who pays now, or the run that collects; and the payment taken
+// back, reported twice. Each waits for the
 // turn the other holds and decides on what the other wrote, and the row of the
 // page is written last, so none of them holds what the other waits for. Run over
 // both shipped adapters against PostgreSQL, since only a database shows that
-// they wait.
+// they wait. Only a database shows either that what the subscriber is told of a
+// payment taken back is written with the reversal, or not at all.
 //
-// `ports` is what `a-write-off-beside-another.js` takes, and `links`.
+// `ports` is what `a-write-off-beside-another.js` takes, and `links`; where a
+// payment is taken back, `notices` as well.
 
 import assert from 'node:assert/strict';
 
@@ -28,6 +31,7 @@ import {
     moneyOf,
     refusalOf,
 } from './a-write-off-beside-another.js';
+import { reversalReported } from './money-events.js';
 import { MAIN_ACCOUNT, ScriptedGateway } from './payments.js';
 import { assertWaits, followed, stoppedBefore, untilStopped } from './two-at-one-lock.js';
 
@@ -82,12 +86,13 @@ const gatewaysOf = (gateway = new ScriptedGateway('stripe')) =>
  * `reportOver(links)`, which records the payment made on it: what the
  * gateway's callback runs, in a transaction of its own.
  */
-async function aMonthPaidOnAPage(ports) {
-    const month = await anInvoicedMonth(ports);
+async function aMonthPaidOnAPage(ports, { former = true } = {}) {
+    const month = await anInvoicedMonth(ports, { former });
     const page = await ports.transactions.run((tx) => ports.links.openPage(newPageOf(month), tx));
     assert.equal(await opened(ports, page), true);
     return {
         ...month,
+        page,
         reportOver: (links = ports.links) => {
             const money = moneyServiceOver(ports, links, gatewaysOf());
             return ports.transactions.run((tx) => money.recordPageOutcome(page, paidOn(month), tx));
@@ -333,3 +338,115 @@ export const assertTheRunWaitsForAPageBeingOpened = (ports) =>
 
 export const assertAPageWaitsForTheRun = (ports) =>
     assertAPageWaitsForACharge(ports, 'startAttempt', run);
+
+/**
+ * A month paid on a page, by the customer of a live tenant or by a `former`
+ * one, and `takenBackOver(notices)`, which records that the gateway took the
+ * payment back: what its callback runs, in a transaction of its own, `beforeCommit`
+ * being the last thing in it.
+ */
+async function aPagePaymentToTakeBack(ports, { former = false } = {}) {
+    const month = await aMonthPaidOnAPage(ports, { former });
+    await month.reportOver();
+    const event = reversalReported('evt_d1', month.page.attemptKey, {
+        reversalRef: 'du_1',
+        paymentRef: 'pi_page',
+        withdrawnCents: toCents(month.invoice.totalGross),
+    });
+    return {
+        ...month,
+        takenBackOver: (notices = ports.notices, beforeCommit = async () => {}) => {
+            const gateways = gatewaysOf();
+            const money = moneyServiceOver(ports, ports.links, gateways);
+            new InvoiceCollectionService(
+                ports.collections,
+                ports.invoices,
+                SETTINGS,
+                gateways,
+                EVERYBODY_BY_CARD,
+                null,
+                null,
+                notices,
+                { tell: async () => {} },
+                month.subscribers,
+                money,
+                ports.transactions,
+                null,
+                null,
+                new InvoicePaymentPageInquiry(
+                    ports.links,
+                    money,
+                    gateways,
+                    ports.transactions,
+                    null,
+                ),
+            ).onModuleInit();
+            return ports.transactions.run(async (tx) => {
+                const effect = await money.reversalReported(event, {
+                    tx,
+                    gatewayAccount: MAIN_ACCOUNT,
+                    provider: 'stripe',
+                    afterCommit: () => {},
+                });
+                await beforeCommit();
+                return effect;
+            });
+        },
+        /** What the subscriber is to be told, by the key it is told once by. */
+        toTell: async () =>
+            (await ports.notices.listForSubscription(month.invoice.subscriptionId)).map(
+                ({ kind, subject, content }) => [kind, subject, content.owed],
+            ),
+        owed: () => ports.payments.owedBy(month.invoice.id),
+    };
+}
+
+/**
+ * The first report holds the chain, the notice not written yet: the second
+ * waits, finds the payment taken back, and the subscriber is told once.
+ */
+export async function assertASecondReversalWaitsAndIsToldOnce(ports) {
+    const month = await aPagePaymentToTakeBack(ports);
+    const telling = stoppedBefore(ports.notices, 'record');
+
+    const first = followed(month.takenBackOver(telling.port));
+    await untilStopped(telling, first);
+    const second = followed(month.takenBackOver());
+    // Let through either way, or its transaction would stay open.
+    await assertWaits(second, 'the second report').finally(telling.goOn);
+
+    assert.deepEqual(
+        [await first.outcome, await second.outcome],
+        [{ value: 'took-effect' }, { value: 'nothing-to-do' }],
+    );
+    const { totalGross } = month.invoice;
+    assert.equal(await month.owed(), totalGross);
+    assert.deepEqual(await month.toTell(), [
+        ['collection-reversed', month.page.attemptKey, totalGross],
+    ]);
+}
+
+/** Undone, the reversal leaves no notice behind; delivered again, it is recorded with it. */
+export async function assertAReversalAndItsNoticeStandOrFallTogether(ports) {
+    const month = await aPagePaymentToTakeBack(ports);
+
+    await assert.rejects(
+        month.takenBackOver(ports.notices, () => Promise.reject(new Error('undone'))),
+        /undone/,
+    );
+    assert.deepEqual([await month.owed(), await month.toTell()], [0, []]);
+
+    await month.takenBackOver();
+    assert.equal(await month.owed(), month.invoice.totalGross);
+    assert.equal((await month.toTell()).length, 1);
+}
+
+/** A customer whose tenant is deleted has no billing area to be sent to. */
+export async function assertAFormerCustomerIsToldNothingOfAReversal(ports) {
+    const month = await aPagePaymentToTakeBack(ports, { former: true });
+
+    await month.takenBackOver();
+
+    assert.equal(await month.owed(), month.invoice.totalGross);
+    assert.deepEqual(await month.toTell(), []);
+}

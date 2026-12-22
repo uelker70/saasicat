@@ -83,7 +83,7 @@ properties it has while doing it.
 | 6   | Changing a plan                              | `SC-CHG-…`   | 35      |
 | 7   | Cancelling                                   | `SC-CANC-…`  | 41      |
 | 8   | Trials, pilots and negotiated arrangements   | `SC-SPEC-…`  | 13      |
-| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 126     |
+| 9   | Prices, proration, tax and money             | `SC-PRIC-…`  | 129     |
 | 10  | What a tenant may do at runtime              | `SC-ENTL-…`  | 27      |
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
@@ -100,8 +100,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 832 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪ 0 drafts,
-🔵 104 superseded, 🔴 8 withdrawn.
+Of 835 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪ 0 drafts,
+🔵 107 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -181,6 +181,9 @@ Of 832 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪
 [SC-PRIC-079](#sc-pric-079--an-invoice-is-collected-once-it-has-reached-the-subscriber),
 [SC-PRIC-080](#sc-pric-080--a-failed-collection-is-tried-once-more-and-the-subscriber-is-told-of-every-failure),
 [SC-PRIC-082](#sc-pric-082--an-invoice-is-collected-as-it-or-an-announcement-after-it-says),
+[SC-PRIC-099](#sc-pric-099--an-invoice-is-collected-as-it-says-and-an-entered-payment-method-collects-it),
+[SC-PRIC-100](#sc-pric-100--a-subscriber-pays-what-is-open-now),
+[SC-PRIC-102](#sc-pric-102--a-reversal-is-told-with-read-only-and-its-payment-method-collects-nothing-again),
 [SC-PRIC-035](#sc-pric-035--an-invoice-left-unpaid-past-its-grace-period-makes-the-tenant-read-only),
 [SC-PRIC-081](#sc-pric-081--an-invoice-left-unpaid-past-its-grace-period-makes-the-tenant-read-only),
 [SC-PRIC-098](#sc-pric-098--an-invoice-unpaid-on-its-due-date-makes-the-tenant-read-only-until-it-is-paid),

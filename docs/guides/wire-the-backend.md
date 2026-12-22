@@ -2208,16 +2208,16 @@ today is collected on, the lead time `invoicing.directDebitLeadDays` sets after 
 installation's zone, which is what paying now by direct debit waits for.
 
 **The tenant pays what is open now** at `POST /billing/account/pay`, behind the same guards
-(`SC-PRIC-100`): every invoice that still owes something and was handed to the subscriber is
+(`SC-PRIC-128`): every invoice that still owes something and was handed to the subscriber is
 collected at once with the payment method in use — a card charged now, a direct debit announced and
 collected the lead time after. An invoice whose collection is on its way is left to it, one that can
 still be paid on a page opened for it at the gateway is left to that page, a direct debit already
 announced with the payment method in use keeps the day the subscriber was told, and a payment method
-a payment was taken back on collects nothing again (`SC-PRIC-102`). The answer,
+a payment was taken back on collects nothing again (`SC-PRIC-129`). The answer,
 `TenantPaymentStarted`, counts what was set going and what was left alone — `payableOnPage`, the
 invoices with a page open —, so a page can say what follows. A payment method
 the subscriber confirms in the gateway's form collects what is open too, but as each invoice says:
-from the day it named, or at once where that day has passed (`SC-PRIC-099`).
+from the day it named, or at once where that day has passed (`SC-PRIC-127`).
 `InvoiceCollectionService` registers with `SubscriberPaymentMethodService` at the start, and is
 told of each confirmation once it is recorded; what that does not reach — a collection that failed,
 an invoice handed to the mail only later — the quarter-hourly run takes up, since it reads an
@@ -2596,7 +2596,7 @@ and refuses to start without it.
 
 Where `config/saas.yaml` names `payments`, an invoice that announced how it is paid is collected
 through the gateway account its payment method is held at, as the fourth step of the quarter-hourly
-run — after it was mailed (`SC-PRIC-099`): by card at once, by direct debit from the collection date
+run — after it was mailed (`SC-PRIC-127`): by card at once, by direct debit from the collection date
 it announced. Adopt `prisma-fragments/23-subscription-invoice-collection.prisma` with the
 `collections` back-relation it names on `SubscriptionInvoice`, run
 `sql/1.0-an-invoice-is-collected.postgres.sql` once before `db push`, and pass
@@ -2639,21 +2639,22 @@ stamps every hold.
   cause — the same card seven days after the failure, and a payment method the subscriber entered
   before the failure was learned, at once. A refused direct debit, learned after the day it was
   collected, is not announced again. Otherwise the subscriber starts it — paying now, or entering a
-  payment method, which collects at once (`SC-PRIC-099`) —, and the notice says which helps and,
+  payment method, which collects at once (`SC-PRIC-127`) —, and the notice says which helps and,
   where unpaid invoices hold tenants back, from which day the tenant is read-only until it is paid.
 
 **What the subscriber is told** goes through `InvoiceMailPort.tell({ notice, to })`, beside
 `deliver`: a `CollectionFailedNotice` — the invoice, the amount, the reason, and what follows, as
-`next.action` `charged-again` with the day, `announced-again`, `pay-now` or
-`replace-payment-method` —, a `CollectionAnnouncedNotice` with the amount, `collectOn`, the mandate
-reference and the account's last four digits, or a `CollectionReversedNotice` — the invoice open
-again after a reversal, what it owes, and `next.action` `collected-with-payment-method-in-use`,
-`pay-now` or `replace-payment-method`. `pay-now` means the payment method in use can still pay it,
-which the subscriber starts in the billing area; `replace-payment-method`, that it cannot. A failure
-and a reversal notice carry `readOnlyFrom`, the day the tenant is read-only from until the invoice is
-paid, or `null` where what follows collects it by its due date. Word them as you word the invoice —
-say the read-only day plainly; each is sent once, and one the port rejects is tried again by the
-next run.
+`next.action` `charged-again` with the day, `announced-again`, `pay-now` or `replace-payment-method`
+—, a `CollectionAnnouncedNotice` with the amount, `collectOn`, the mandate reference and the
+account's last four digits, or a `CollectionReversedNotice` — the invoice open again after a
+reversal, what it owes, and `next.action` `collected-with-payment-method-in-use`, `pay-now` or
+`replace-payment-method`. Its `paymentMethodType` is `null` where the payment was made on a page at
+the gateway in a way SaaSiCat does not know: leave it out of the sentence then. `pay-now` means the
+payment method in use can still pay it, which the subscriber starts in the billing area;
+`replace-payment-method`, that it cannot. A failure and a reversal notice carry `readOnlyFrom`, the
+day the tenant is read-only from until the invoice is paid, or `null` where what follows collects it
+by its due date. Word them as you word the invoice — say the read-only day plainly; each is sent
+once, and one the port rejects is tried again by the next run.
 
 ### What a collection brings, and what the subscriber is owed
 
@@ -2698,7 +2699,7 @@ two, adds them to a database that has the payments; `SaaSiCatModule` takes
   late: once no other attempt of the invoice is on its way the next run tells the subscriber, and
   the invoice is collected again only with a payment method none of its payments was reversed on —
   of its own only by the due date, and otherwise once the subscriber pays now or enters one
-  (`SC-PRIC-102`); an attempt of it that succeeded is marked `REVERSED` as well, since it would
+  (`SC-PRIC-129`); an attempt of it that succeeded is marked `REVERSED` as well, since it would
   keep every other attempt from being made, and its payment method then collects that invoice no
   more either, even where its own payment was not reversed (`SC-PRIC-090`). A dispute
   won takes the reversal back part for part, and what the invoice no longer owes — the subscriber
@@ -2708,10 +2709,13 @@ two, adds them to a database that has the payments; `SaaSiCatModule` takes
   with the credit it leaves and the write-off it takes back. Its reversal period is that of what the
   payer paid with there; for a method SaaSiCat does not know it is the longest one
   `payments.reversalDays` names, and the log says so. A refund and a reversal of it are recorded
-  alike. Where the payment comes to nothing or is taken back, the platform tells nobody and collects
-  nothing of its own with a payment method that was in use before: nothing was collected from the
-  subscriber. The audit entries name the page by its number, `page`, where a collection's name its
-  `attempt`.
+  alike. Where the payment comes to nothing, the platform tells nobody: nothing was collected from the
+  subscriber. Where it is taken back, a subscriber with a live tenant is told once, by the next run,
+  with the `CollectionReversedNotice` a reversed collection has; its `next.action` is `pay-now` or
+  `replace-payment-method`, since the platform collects nothing of its own with a payment method
+  that was in use before, and withdraws a collection it had planned. One whose tenant is deleted is
+  told nothing: there is no billing area to send them to (`SC-PRIC-129`). The audit entries name the
+  page by its number, `page`, where a collection's name its `attempt`.
 - **While an invoice can be paid on a page**, or a payment there is on its way, neither the run nor
   paying now collects it, nor an invoice that replaced it, and what would follow a failure or a
   reversal of it waits: collected beside the page, it would be paid twice. The run asks the gateway

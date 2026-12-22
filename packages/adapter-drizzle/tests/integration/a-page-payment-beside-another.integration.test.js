@@ -17,16 +17,20 @@ import {
     DrizzleSubscriberRepository,
     DrizzleSubscriptionContractRepository,
     DrizzleSubscriptionInvoiceRepository,
+    DrizzleSubscriptionNoticeRepository,
     DrizzleTenantDeletionRepository,
     DrizzleTransactionRunner,
 } from '../../dist/index.js';
 import {
     assertACancellationWaitsForAPagePayment,
+    assertAFormerCustomerIsToldNothingOfAReversal,
     assertAPagePaymentWaitsForACancellation,
     assertAPagePaymentWaitsForAWriteOff,
     assertAPageWaitsForATenantPayingNow,
     assertAPageWaitsForTheRun,
+    assertAReversalAndItsNoticeStandOrFallTogether,
     assertASecondReportOfAPaymentWaitsForTheFirst,
+    assertASecondReversalWaitsAndIsToldOnce,
     assertAWriteOffWaitsForAPagePayment,
     assertPayingNowWaitsForAPageBeingOpened,
     assertTheRunWaitsForAPageBeingOpened,
@@ -46,11 +50,14 @@ const ports = () => ({
     collections: new DrizzleInvoiceCollectionRepository(db),
     links: new DrizzleInvoicePaymentLinkRepository(db),
     deletions: new DrizzleTenantDeletionRepository(db),
+    notices: new DrizzleSubscriptionNoticeRepository(db),
 });
 
 // Every entry, contract, invoice, payment and deletion refers to its subscriber.
 const emptied = () =>
-    pool.query('TRUNCATE subscribers, subscription_invoices, subscription_contracts CASCADE');
+    pool.query(
+        'TRUNCATE subscribers, subscription_invoices, subscription_contracts, subscription_notices CASCADE',
+    );
 
 // @requirement SC-PRIC-029 — A payment is recorded against its invoice once the gateway has confirmed it
 describe('a payment made on a page takes turns with what else writes the chain, against PostgreSQL', () => {
@@ -84,4 +91,18 @@ describe('a payment made on a page takes turns with what else writes the chain, 
 
     test('the run first: the page waits, and finds its first collection on its way', () =>
         assertAPageWaitsForTheRun(ports()));
+});
+
+// @requirement SC-PRIC-129 — A reversal is told once, and what it was paid with collects nothing again
+describe('a payment made on a page and taken back is told with the reversal, against PostgreSQL', () => {
+    beforeEach(emptied);
+
+    test('a second report waits for the first, and the subscriber is told once', () =>
+        assertASecondReversalWaitsAndIsToldOnce(ports()));
+
+    test('a reversal undone leaves nothing to tell, and is told where it is delivered again', () =>
+        assertAReversalAndItsNoticeStandOrFallTogether(ports()));
+
+    test('a customer whose tenant is deleted is told nothing', () =>
+        assertAFormerCustomerIsToldNothingOfAReversal(ports()));
 });

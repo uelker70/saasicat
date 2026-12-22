@@ -65,10 +65,10 @@ export interface SubscriptionNoticeKey {
      * `<booking id>@<moment>`: a booking ends once. For `collection-failed`,
      * the key of the attempt that failed; for `collection-announced`, the key
      * of the attempt announced; for `collection-reversed`, the key of the
-     * attempt whose payment was reversed: each is told once. For
-     * `deletion-reminder`, the id of the end and the lead time,
-     * `deletionReminderSubjectOf`'s `<end id>:<days>`: an end is reminded once
-     * per lead time.
+     * attempt whose payment was reversed, or of the page it was made on: each
+     * is told once. For `deletion-reminder`, the id of the end and the lead
+     * time, `deletionReminderSubjectOf`'s `<end id>:<days>`: an end is reminded
+     * once per lead time.
      */
     readonly subject: string;
 }

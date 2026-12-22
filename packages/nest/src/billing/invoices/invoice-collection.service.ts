@@ -1,6 +1,6 @@
 // The run that collects the invoices that announced how they are paid, and
 // decides what follows when a collection fails or its payment is reversed
-// (`SC-PRIC-101`, `SC-PRIC-099`, `SC-PRIC-102`).
+// (`SC-PRIC-101`, `SC-PRIC-127`, `SC-PRIC-129`).
 //
 // It first takes on the attempts that are not settled: one whose answer was
 // lost is asked about at the gateway, and sent again as the same request under
@@ -30,7 +30,10 @@
 // invoice again is followed up as well, once no other attempt of the invoice
 // is on its way: the subscriber's notice is recorded, and nothing of the
 // invoice is planned again with a payment method one of its payments was
-// reversed on. An invoice whose last attempt failed or was reversed and was
+// reversed on. A payment made on a page that is taken back leaves no attempt to
+// follow up: its notice is recorded with the reversal, on the callback's
+// transaction, for a subscriber who has a live tenant, and a run sends it. An
+// invoice whose last attempt failed or was reversed and was
 // followed up is planned again with another payment method the subscriber
 // entered since, or with one in use that reaches the account by the due date;
 // one whose last plan was withdrawn for a replacement, with that.
@@ -71,6 +74,7 @@ import {
     dayInZone,
     directDebitLeadDaysOf,
     isChargedAgain,
+    isInvoicePaymentPageKey,
     isRetryableCollectionFailure,
     isStartedByThePlatform,
     plannedCollectionReaches,
@@ -127,6 +131,7 @@ import {
     PAYMENT_TRANSACTION_RUNNER_TOKEN,
     SUBSCRIBER_PAYMENT_METHOD_REPOSITORY_TOKEN,
 } from '../../payments/payments.tokens.js';
+import type { PaymentEventContext } from '../../payments/payment-callback.service.js';
 import { SubscriberPaymentMethodService } from '../../payments/subscriber-payment-method.service.js';
 import { SubscriberService } from '../../subscriber/subscriber.service.js';
 import {
@@ -141,7 +146,7 @@ import { addressGivenFor } from './invoice-delivery-address.js';
 import { INVOICE_MAIL_PORT_TOKEN } from './invoice-document.tokens.js';
 import { INVOICE_COLLECTION_REPOSITORY_TOKEN } from './invoice-collection.tokens.js';
 import { InvoicePaymentPageInquiry } from './invoice-payment-page-inquiry.js';
-import { InvoicePaymentService } from './invoice-payment.service.js';
+import { InvoicePaymentService, type PagePaymentTakenBack } from './invoice-payment.service.js';
 import { OverdueInvoiceService } from './overdue-invoice.service.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
 
@@ -199,12 +204,19 @@ type PlannedBecause =
     | 'retry'
     /** The payment method in use is another than the invoice named, or than the one tried. */
     | 'payment-method-replaced'
-    /** The invoice named no payment method, and the subscriber entered one since (`SC-PRIC-099`). */
+    /** The invoice named no payment method, and the subscriber entered one since (`SC-PRIC-127`). */
     | 'payment-method-entered'
     /** The invoice reached the subscriber less than the lead time before its direct debit's day. */
     | 'announced-too-late'
-    /** The subscriber paid now (`SC-PRIC-100`). */
+    /** The subscriber paid now (`SC-PRIC-128`). */
     | 'started-by-subscriber';
+
+/**
+ * Why a planned attempt was withdrawn: a payment settled the invoice since it
+ * was planned, its payment method was replaced, or the subscriber paid now
+ * instead.
+ */
+type WithdrawnBecause = 'paid' | 'payment-method-replaced' | 'started-by-subscriber';
 
 /**
  * Who started collecting what is open: a user of `tenantId` paying now, or a
@@ -246,11 +258,7 @@ type CollectionAudit =
               number: string;
               attempt: number;
               paymentMethodId: string;
-              /**
-               * The invoice owes nothing any more, its payment method was
-               * replaced, or the subscriber paid now instead.
-               */
-              because: 'paid' | 'payment-method-replaced' | 'started-by-subscriber';
+              because: WithdrawnBecause;
           };
       }
     | {
@@ -376,10 +384,13 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         this.paymentMethodChanges?.afterConfirming((subscriberId) =>
             this.collectOpenNow(subscriberId, { by: 'payment-method-entered' }),
         );
+        this.payments?.afterAPagePaymentWasTakenBack((takenBack, context) =>
+            this.followPagePaymentTakenBack(takenBack, context),
+        );
     }
 
     /**
-     * Pays now what the tenant's subscriber owes (`SC-PRIC-100`): every
+     * Pays now what the tenant's subscriber owes (`SC-PRIC-128`): every
      * invoice still open, collected as `collectOpenNow` says. A tenant without
      * a subscriber has nothing to pay.
      */
@@ -392,7 +403,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
     /**
      * Collects every invoice of `subscriberId` that still owes something with
      * the payment method in use: what paying now does, and what a payment
-     * method the subscriber enters does (`SC-PRIC-099`, `SC-PRIC-100`) — an
+     * method the subscriber enters does (`SC-PRIC-127`, `SC-PRIC-128`) — an
      * invoice issued while none was in use included. Paying now collects at
      * once: a card is charged now, a direct debit announced and collected the
      * lead time after. A payment method entered collects as the invoice says:
@@ -405,7 +416,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * subscriber was told; one that somebody can pay on a page opened for it,
      * or whose payment there is on its way; and one a payment was taken back on
      * with this payment method, which is not collected with it again
-     * (`SC-PRIC-102`). Any other collection planned for a later day gives way.
+     * (`SC-PRIC-129`). Any other collection planned for a later day gives way.
      */
     private async collectOpenNow(
         subscriberId: string,
@@ -487,19 +498,30 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         pass: CollectionPass,
     ): Promise<void> {
         if (!(await this.collections.withdraw(planned.id, new Date()))) return;
+        await this.auditWithdrawn(
+            planned,
+            because === 'started-by-subscriber' ? because : 'payment-method-replaced',
+            pass.actingIn,
+        );
+    }
+
+    private async auditWithdrawn(
+        attempt: InvoiceCollectionRecord,
+        because: WithdrawnBecause,
+        actingIn?: string,
+    ): Promise<void> {
         await this.writeAudit(
-            invoice.id,
+            attempt.invoiceId,
             {
                 action: 'SUBSCRIPTION_INVOICE_COLLECTION_WITHDRAWN',
                 changes: {
-                    number: invoice.number,
-                    attempt: planned.attempt,
-                    paymentMethodId: planned.paymentMethodId,
-                    because:
-                        because === 'started-by-subscriber' ? because : 'payment-method-replaced',
+                    number: attempt.invoiceNumber,
+                    attempt: attempt.attempt,
+                    paymentMethodId: attempt.paymentMethodId,
+                    because,
                 },
             },
-            pass.actingIn,
+            actingIn,
         );
     }
 
@@ -643,22 +665,22 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * Whether a payment made on a page of the invoice's chain was taken back
      * and `method` was in use before: what was paid with is not known here, so
      * nothing says that `method` is another, and the platform collects no
-     * reversed payment again of its own (`SC-PRIC-102`). The subscriber pays
+     * reversed payment again of its own (`SC-PRIC-129`). The subscriber pays
      * now, or enters a payment method, or the operator sends another link.
      */
     private async leftToTheSubscriber(
         invoice: SubscriptionInvoiceRecord,
+        chain: readonly SubscriptionInvoiceRecord[],
         method: SubscriberPaymentMethodRecord,
+        tx?: TransactionContext,
     ): Promise<boolean> {
         if (!this.pages) return false;
         const { payments } = this.recording();
-        const takenBackAt = await payments.pagePaymentTakenBackAt(
-            idsOf(await this.chainOf(invoice)),
-        );
+        const takenBackAt = await payments.pagePaymentTakenBackAt(idsOf(chain), tx);
         return (
             takenBackAt !== null &&
             method.confirmedAt <= takenBackAt &&
-            !(await payments.takenBackByAJoinAfter(invoice.id, takenBackAt))
+            !(await payments.takenBackByAJoinAfter(invoice.id, takenBackAt, tx))
         );
     }
 
@@ -669,7 +691,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * issued without a payment method, once the subscriber entered one: what
      * the confirmation of it collects at once is collected here where that
      * did not happen, its collection having failed or the invoice reaching
-     * the mail only later (`SC-PRIC-099`).
+     * the mail only later (`SC-PRIC-127`).
      */
     private async collectOne(
         invoiceId: string,
@@ -687,7 +709,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
             await this.recordWaiting(invoice, noPaymentMethod(invoice), run);
             return;
         }
-        if (await this.leftToTheSubscriber(invoice, method)) return;
+        if (await this.leftToTheSubscriber(invoice, await this.chainOf(invoice), method)) return;
         if (!invoice.payment) {
             // Only with one the subscriber entered since the invoice was last
             // opened: issued without one, or settled on issue and opened again
@@ -781,7 +803,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * The invoice open again is the one that stands in the chain of the
      * attempt's: the replacement, where the invoice it collected was cancelled
      * since and the reversal opened the replacement by the payment's share
-     * (`SC-PRIC-102`).
+     * (`SC-PRIC-129`).
      */
     private async followUpReversal(
         reversed: InvoiceCollectionRecord,
@@ -856,6 +878,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         const planned =
             usable &&
             method.id !== ofChain.at(-1)?.paymentMethodId &&
+            !(await this.leftToTheSubscriber(invoice, chain.invoices, method, tx)) &&
             this.reachesByTheDueDate(method, invoice, today)
                 ? await this.collections.plan(
                       planRequestOf(
@@ -880,21 +903,97 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
                   : { action: 'replace-payment-method' },
             readOnlyFrom: collectedOfItsOwn ? null : this.readOnlyFrom(invoice, today),
         };
-        await this.notices!.record(
-            [
-                {
-                    tenantId: invoice.tenantId,
-                    subscriptionId: invoice.subscriptionId,
-                    kind: 'collection-reversed',
-                    subject: reversed.attemptKey,
-                    content: notice,
-                },
-            ],
-            new Date(),
-            tx,
-        );
+        await this.recordReversedNotice(notice, reversed.attemptKey, new Date(), tx);
         await this.collections.markFollowedUp(reversed.id, new Date(), tx);
         return planned ? { invoice, attempt: planned } : null;
+    }
+
+    /**
+     * Decides, on the transaction of the reversal and in the chain's turn it
+     * holds, what follows a payment made on a page and taken back: records what
+     * the subscriber is told, once per page, for a run to send. Nothing of the
+     * invoice is collected of its own (`leftToTheSubscriber`), so the notice
+     * asks for a payment now, or for a payment method that can make one. A
+     * subscriber without a live tenant is told nothing: there is no billing
+     * area to pay in, and the operator sends them a link. Nor is anybody where
+     * nothing of the invoice that stands in the chain is still pursued.
+     */
+    private async followPagePaymentTakenBack(
+        { invoiceId, attemptKey, paymentId, at }: PagePaymentTakenBack,
+        { tx, afterCommit }: Pick<PaymentEventContext, 'tx' | 'afterCommit'>,
+    ): Promise<void> {
+        const { payments } = this.recording();
+        const chain = await this.invoices.holdChain(invoiceId, tx);
+        if (!chain) throw new Error(`Invoice ${invoiceId} does not exist.`);
+        const invoice = standingInvoiceOf(chain);
+        const owed = invoice ? await payments.owed(invoice.id, tx) : 0;
+        if (!invoice || owed <= 0) return;
+        const attempts: InvoiceCollectionRecord[] = [];
+        for (const each of chain.invoices) {
+            attempts.push(...(await this.collections.listByInvoice(each.id, tx)));
+        }
+        if (!(await payments.wasTakenBackBefore(paymentId, idsOf(chain.invoices), at, tx))) {
+            const withdrawn = await this.closeWhatThePageSettled(attempts, at, tx);
+            for (const attempt of withdrawn) {
+                afterCommit(() => this.auditWithdrawn(attempt, 'paid'));
+            }
+        }
+        const subscriber = await this.subscribers!.requireById(invoice.subscriberId, tx);
+        if (subscriber.tenantId === null) return;
+        const page = await this.pages!.byKey(attemptKey, tx);
+        const method = await this.paymentMethods!.findActive(invoice.subscriberId, tx);
+        const notice: CollectionReversedNotice = {
+            kind: 'collection-reversed',
+            ...aboutInvoice(invoice),
+            paymentMethodType: page?.paymentMethodType ?? null,
+            owed,
+            next: {
+                action:
+                    method !== null && canPayWith(method, attempts)
+                        ? 'pay-now'
+                        : 'replace-payment-method',
+            },
+            readOnlyFrom: this.readOnlyFrom(invoice, dayInZone(at, this.timeZone())),
+        };
+        await this.recordReversedNotice(notice, attemptKey, at, tx);
+    }
+
+    /**
+     * Closes, of the invoice's `attempts`, those the payment on the page had
+     * settled and no run came to since: a planned one is withdrawn, and a
+     * failure or a reversal needs no following up of its own, since the
+     * page's reversal tells what is open. Left standing, they would collect of
+     * their own, or tell the subscriber a second time. Returns those withdrawn.
+     */
+    private async closeWhatThePageSettled(
+        attempts: readonly InvoiceCollectionRecord[],
+        at: Date,
+        tx: TransactionContext,
+    ): Promise<InvoiceCollectionRecord[]> {
+        const withdrawn: InvoiceCollectionRecord[] = [];
+        for (const attempt of attempts) {
+            if (attempt.status === 'SCHEDULED') {
+                if (await this.collections.withdraw(attempt.id, at, tx)) withdrawn.push(attempt);
+            } else if (attempt.status === 'FAILED' || attempt.status === 'REVERSED') {
+                await this.collections.markFollowedUp(attempt.id, at, tx);
+            }
+        }
+        return withdrawn;
+    }
+
+    /** Records the notice of a payment taken back, by the `key` of the attempt or the page it was made by. */
+    private async recordReversedNotice(
+        notice: CollectionReversedNotice,
+        key: string,
+        at: Date,
+        tx: TransactionContext,
+    ): Promise<void> {
+        const { tenantId, subscriptionId, kind } = notice;
+        await this.notices!.record(
+            [{ tenantId, subscriptionId, kind, subject: key, content: notice }],
+            at,
+            tx,
+        );
     }
 
     /**
@@ -1037,7 +1136,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
             return;
         }
         if (await this.isPayableOnAPage(invoice)) return;
-        if (await this.leftToTheSubscriber(invoice, method)) return;
+        if (await this.leftToTheSubscriber(invoice, await this.chainOf(invoice), method)) return;
         if (
             !enteredAfter(method, last) &&
             !(await this.joinedBackAfter(invoice, last)) &&
@@ -1115,7 +1214,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         );
     }
 
-    /** Whether the subscriber can pay `invoice` now with the payment method in use (`SC-PRIC-100`). */
+    /** Whether the subscriber can pay `invoice` now with the payment method in use (`SC-PRIC-128`). */
     private async canPayNow(invoice: SubscriptionInvoiceRecord): Promise<boolean> {
         const method = await this.paymentMethods!.findActive(invoice.subscriberId);
         return (
@@ -1240,17 +1339,9 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         const paid = !(await this.recording().payments.owes(invoice.id));
         if (paid || method?.id !== attempt.paymentMethodId) {
             if (!(await this.collections.withdraw(id, new Date()))) return;
-            await this.writeAudit(
-                invoice.id,
-                {
-                    action: 'SUBSCRIPTION_INVOICE_COLLECTION_WITHDRAWN',
-                    changes: {
-                        number: invoice.number,
-                        attempt: attempt.attempt,
-                        paymentMethodId: attempt.paymentMethodId,
-                        because: paid ? 'paid' : 'payment-method-replaced',
-                    },
-                },
+            await this.auditWithdrawn(
+                attempt,
+                paid ? 'paid' : 'payment-method-replaced',
                 run.actingIn,
             );
             return;
@@ -1299,13 +1390,15 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         // notice recorded between the two reads is among what was told.
         const attempts = await this.collections.listByInvoice(invoice.id);
         const told = await this.notices!.listForSubscription(invoice.subscriptionId);
-        const untold = untoldFailure(attempts, told);
+        const untold =
+            untoldFailure(attempts, told)?.attemptKey ??
+            (await this.untoldPagePayment(invoice, told));
         if (untold) {
             await this.recordWaiting(
                 invoice,
                 {
                     code: INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_FAILURE_NOT_TOLD,
-                    params: { attemptKey: untold.attemptKey },
+                    params: { attemptKey: untold },
                 },
                 run,
             );
@@ -1337,6 +1430,29 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         if (!sent?.deliveredAt) return;
         const collectOn = toCollectionAnnouncedNotice(sent.content, sent.id).collectOn;
         await this.recordAnnounced(attempt, invoice, collectOn, sent.deliveredAt, run);
+    }
+
+    /**
+     * The key of the page whose payment was taken back from an invoice of the
+     * chain, where the subscriber is still to be told of it; `null` where there
+     * is none. As with a reversed attempt, no direct debit is announced before.
+     */
+    private async untoldPagePayment(
+        invoice: SubscriptionInvoiceRecord,
+        told: readonly SubscriptionNoticeRecord[],
+    ): Promise<string | null> {
+        const untold = told.filter(
+            (record) =>
+                record.kind === 'collection-reversed' &&
+                record.deliveredAt === null &&
+                isInvoicePaymentPageKey(record.subject),
+        );
+        if (untold.length === 0) return null;
+        const chain = idsOf(await this.chainOf(invoice));
+        const ofChain = untold.find((record) =>
+            chain.includes(toCollectionReversedNotice(record.content, record.id).invoiceId),
+        );
+        return ofChain?.subject ?? null;
     }
 
     private async recordAnnounced(
@@ -1671,7 +1787,7 @@ function unsettledBefore(at: Date): { submittedBefore: Date; pendingBefore: Date
 
 /**
  * The payment methods a payment of the invoice was reversed on: none of them
- * collects the invoice again (`SC-PRIC-102`).
+ * collects the invoice again (`SC-PRIC-129`).
  */
 function reversedOn(attempts: readonly InvoiceCollectionRecord[]): Set<string> {
     return new Set(
@@ -1903,7 +2019,7 @@ function canPayWith(
 
 /**
  * Whether the subscriber entered `method` after what followed `last` was
- * decided — starting the payment again (`SC-PRIC-099`) — or `last` is a plan
+ * decided — starting the payment again (`SC-PRIC-127`) — or `last` is a plan
  * withdrawn for it.
  */
 function enteredAfter(

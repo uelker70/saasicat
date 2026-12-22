@@ -34,7 +34,7 @@ export interface TenantAccount {
      * The day a direct debit announced today is collected on, the notice
      * period this installation sets after today (`SC-PRIC-028`): what paying
      * now by direct debit waits for, before the bank can confirm it
-     * (`SC-PRIC-100`).
+     * (`SC-PRIC-128`).
      */
     directDebitCollectedOn: CalendarDay;
 }
@@ -91,7 +91,7 @@ export function tenantAccountOf(
 
 /**
  * What paying now set going for the tenant's subscriber, counted over the
- * invoices still open (`SC-PRIC-100`): what a page tells the user afterwards.
+ * invoices still open (`SC-PRIC-128`): what a page tells the user afterwards.
  */
 export interface TenantPaymentStarted {
     /** Whether a payment method is in use; without one nothing was started. */
@@ -116,6 +116,6 @@ export interface TenantPaymentStarted {
     refused: number;
     /** Not started yet, such as a direct debit whose mandate reference is missing. */
     waiting: number;
-    /** Not handed to the subscriber yet, so collected as it says once it is (`SC-PRIC-099`). */
+    /** Not handed to the subscriber yet, so collected as it says once it is (`SC-PRIC-127`). */
     notSentYet: number;
 }

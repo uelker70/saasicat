@@ -76,6 +76,11 @@ class NoticeFields {
         return value === null || value === undefined ? null : this.day(name);
     }
 
+    /** One of `allowed`, or `null` where the field is `null`; one that is absent is refused. */
+    oneOfOrNull<T extends string>(allowed: readonly T[], name: string): T | null {
+        return this.value(name) === null ? null : this.oneOf(allowed, name);
+    }
+
     oneOf<T extends string>(allowed: readonly T[], name: string): T {
         return oneOf(allowed, this.text(name), this.where(name));
     }
@@ -133,7 +138,7 @@ export function toCollectionReversedNotice(content: unknown, id: string): Collec
     return {
         kind: fields.oneOf(['collection-reversed'], 'kind'),
         ...fields.invoice(),
-        paymentMethodType: fields.oneOf(PAYMENT_METHOD_TYPES, 'paymentMethodType'),
+        paymentMethodType: fields.oneOfOrNull(PAYMENT_METHOD_TYPES, 'paymentMethodType'),
         owed: fields.amount('owed'),
         next: { action: fields.nested('next').oneOf(AFTER_REVERSAL_ACTIONS, 'action') },
         readOnlyFrom: fields.dayOrNone('readOnlyFrom'),

@@ -2,7 +2,8 @@
 // it is recorded like a collected one — once, whatever the page stood at, for
 // the method it was made with, taking back what was written off —, a refund and
 // a reversal of it reach it by the page's key, and a payment that comes to
-// nothing leaves the invoice open and is told to nobody.
+// nothing leaves the invoice open and is told to nobody. What the subscriber is
+// told of a reversal: `a-page-payment-taken-back-is-told.test.js`.
 //
 // Over an installation in memory whose pages, attempts and payments are kept as
 // the persistence contract holds both adapters to keep them, and the callback
@@ -459,19 +460,17 @@ describe('money given back of a payment made on a page', () => {
         );
     });
 
-    test('as a reversal opens the invoice again, leaves the page as paid, and is told to nobody', async () => {
+    test('as a reversal opens the invoice again, once, and leaves the page as paid', async () => {
         quietLog();
-        const { deliver, reversal, pageNow, payments, audits, notices, mail, invoice, collect } =
+        const { deliver, reversal, pageNow, payments, audits, invoice } =
             await anInvoicePaidOnAPage();
 
         await deliver(reversal('evt_d1'));
         await deliver(reversal('evt_d2'));
-        await collect(clockAt(after(FIRST_RUN, { minutes: 15 })));
 
         assert.equal(await payments.owedBy(invoice.id), invoice.totalGross);
         assert.equal((await pageNow()).status, 'PAID');
         assert.equal(entriesOf(audits, 'SUBSCRIBER_REVERSAL_RECORDED').length, 1);
-        assert.deepEqual([mail.told, notices.rows.size], [[], 0]);
     });
 
     test('as a reversal opens what was paid of an invoice whose rest is written off, and leaves that so', async () => {

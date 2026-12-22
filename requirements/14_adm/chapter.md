@@ -1521,7 +1521,7 @@ held to the state, except once the tenant is being deleted (`SC-PRIV-018`), so s
 stay possible on a suspended tenant; that access requires the second factor and is recorded.
 Read-only stops at three kinds of write. One is starting a payment: while one of the subscriber's
 invoices is open, a user of the tenant holding the billing permission (`SC-UI-023`) can still pay it
-now (`SC-PRIC-100`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
+now (`SC-PRIC-128`) and replace the payment method (`SC-PRIC-030`), because the claim outlives the
 subscription (`SC-PRIV-032`) and nobody else can pay it. The second is leaving: the tenant's
 administrator can still declare the cancellation of its subscription (`SC-CANC-001`), cancel an
 add-on (`SC-BUN-073`), and end either at once while a feature it holds is withdrawn (`SC-CANC-024`,
@@ -1974,7 +1974,7 @@ state a session of theirs is in, a suspension and a deletion under way included:
 words a refused request uses for it, and beneath it every reason, the oldest first, each with the
 day it began in the installation's days. A sign-in the state refuses says why itself. An invoice
 unpaid on its due date is named by its number only to a user holding the billing permission
-(`SC-UI-023`), who can pay it there while the tenant is read-only (`SC-PRIC-100`) and is told before
+(`SC-UI-023`), who can pay it there while the tenant is read-only (`SC-PRIC-128`) and is told before
 paying when the account opens again; every other user is told who can pay it. The operator's note on
 a suspension stays with the operator (`SC-ADM-053`). Of the routes the access check guards, those
 that answer the state are the only ones a suspension lets the tenant's users through, and they

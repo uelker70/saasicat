@@ -798,7 +798,7 @@ export interface TenantBillingModuleOptions {
              * gateway are kept — `persistence.entitlement.invoiceCollectionRepository`.
              * Required where `config/saas.yaml` names `payments`: the invoices
              * then announce how they are collected, and the quarter-hourly run
-             * collects them (`SC-PRIC-099`). Needs `PaymentsModule`, and
+             * collects them (`SC-PRIC-127`). Needs `PaymentsModule`, and
              * `notices.record`, where what the subscriber is told about
              * collecting an invoice — a failure, and a direct debit announced
              * again — is recorded with the other notices, so each is sent once

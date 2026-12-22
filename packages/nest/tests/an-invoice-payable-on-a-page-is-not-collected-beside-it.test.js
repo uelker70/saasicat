@@ -70,7 +70,7 @@ const runAt = (installation, at) => installation.collect(clockAt(at));
 
 const statusesOf = ({ collections }) => collections.attempts.map((each) => each.status);
 
-// @requirement SC-PRIC-099 — An invoice is collected as it says, and an entered payment method collects it
+// @requirement SC-PRIC-127 — An invoice is collected as it says, and no other way while a page can still pay it
 describe('the run, beside a page the invoice can be paid on', () => {
     clockFrom(FIRST_RUN);
 
@@ -216,6 +216,29 @@ describe('the run, beside a page the invoice can be paid on', () => {
 
         assert.deepEqual(installation.collections.attempts, []);
         assert.deepEqual(countedIn(answer), { paymentMethod: true, payableOnPage: 1 });
+    });
+
+    test('collects with a payment method entered meanwhile only once the page is over', async () => {
+        quietLog();
+        let confirmed;
+        const installation = await anInvoiceWithAPage({
+            paymentMethodChanges: { afterConfirming: (listener) => (confirmed = listener) },
+        });
+        const { invoice, page, gateway, paymentMethods } = installation;
+        await paymentMethods.recordConfirmed(
+            paymentMethodOf(invoice.subscriberId, 'card', { paymentMethodRef: 'pm_entered' }),
+        );
+
+        await confirmed(invoice.subscriberId);
+        await runAt(installation, after(FIRST_RUN, { minutes: 15 }));
+        assert.deepEqual(installation.collections.attempts, [], 'collected beside the page');
+
+        gateway.pageAnswers.set(page.pageRef, ENDED);
+        await runAt(installation, PAGE_OVER);
+        assert.deepEqual(
+            gateway.collections.map((each) => each.paymentMethodRef),
+            ['pm_entered'],
+        );
     });
 
     test('collects nothing where a page is opened after it looked and before it charged', async () => {
@@ -491,7 +514,7 @@ describe('a page whose time is over and of which nothing was reported', () => {
     });
 });
 
-// @requirement SC-PRIC-100 — A subscriber pays what is open now
+// @requirement SC-PRIC-128 — A subscriber pays what is open now, except what a page can still pay
 describe('a tenant that pays now, beside a page the invoice can be paid on', () => {
     clockFrom(FIRST_RUN);
 
@@ -543,7 +566,7 @@ describe('a tenant that pays now, beside a page the invoice can be paid on', () 
     });
 });
 
-// @requirement SC-PRIC-102 — A reversal is told, with read-only, and its payment method collects nothing again
+// @requirement SC-PRIC-129 — A reversal is told once, and what it was paid with collects nothing again
 describe('an invoice whose payment on a page was taken back', () => {
     clockFrom(FIRST_RUN);
 

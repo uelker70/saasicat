@@ -1,4 +1,4 @@
-// What a tenant reads before and after paying now (`SC-PRIC-100`). Before, when
+// What a tenant reads before and after paying now (`SC-PRIC-128`). Before, when
 // the account opens again; after, one sentence for what was set going, the one
 // that asks something of them first — no payment method, a refusal, a payment
 // method not ready — before the ones that only report.

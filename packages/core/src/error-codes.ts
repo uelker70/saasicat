@@ -1048,7 +1048,7 @@ export const INVOICE_ERROR_CODES = {
     SUBSCRIPTION_INVOICE_MANDATE_MISSING: 'SUBSCRIPTION_INVOICE_MANDATE_MISSING',
     /**
      * The subscriber (`subscriberId`) has no payment method in use, so the
-     * invoice is not collected until one is (`SC-PRIC-099`).
+     * invoice is not collected until one is (`SC-PRIC-127`).
      */
     SUBSCRIPTION_INVOICE_NO_PAYMENT_METHOD: 'SUBSCRIPTION_INVOICE_NO_PAYMENT_METHOD',
     /**

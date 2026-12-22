@@ -90,6 +90,11 @@ export class InvoicePaymentPageInquiry {
         );
     }
 
+    /** The page `attemptKey` names, read on the caller's `tx`. */
+    byKey(attemptKey: string, tx: TransactionContext): Promise<InvoicePaymentPageRecord | null> {
+        return this.pages.findPageByKey(attemptKey, tx);
+    }
+
     /** `ask` about the page `attemptKey` names. */
     async askByKey(attemptKey: string): Promise<PaymentPageInquiry> {
         const page = await readAcrossTenants(this.rlsBypass, () =>

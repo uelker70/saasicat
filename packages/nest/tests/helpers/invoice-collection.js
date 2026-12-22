@@ -96,9 +96,15 @@ export function quietLog() {
  */
 export async function anInvoiceToCollect(
     method = 'card',
-    { mailedAt = ISSUED, mail, holds, marks, keepsPages } = {},
+    { mailedAt = ISSUED, mail, holds, marks, keepsPages, paymentMethodChanges } = {},
 ) {
-    const installation = aCollectingInstallation({ mail, holds, marks, keepsPages });
+    const installation = aCollectingInstallation({
+        mail,
+        holds,
+        marks,
+        keepsPages,
+        paymentMethodChanges,
+    });
     const paying = await installation.aPayingSubscriber('t1', method);
     const invoice = await installation.anInvoiceMailed(paying.subscriber.id, ISSUED, mailedAt);
     return { ...installation, ...paying, invoice };
@@ -497,6 +503,8 @@ export function aCollectingInstallation({
         overdue,
         inquiry,
     );
+    // What a reversal opens reaches the collection as the start wires it.
+    collection.onModuleInit();
     // Corrects an issued invoice: the journal as the ledger reads it, and the
     // platform's transaction, which the invoices in memory need none of.
     let counterEntries = 0;
