@@ -2312,7 +2312,7 @@ contract holds, and the page `listWriteOffs` of the payment repository where pay
 ### The export for a tax advisor
 
 The same months are handed to a tax advisor as one ZIP, as of a moment (`SC-ADM-043`,
-`SC-ADM-047`): the invoices issued by then, their lines with tax treatment and rate, and the
+`SC-ADM-068`): the invoices issued by then, their lines with tax treatment and rate, and the
 settlements and the entries of what was written off or taken back (`SC-PRIC-125`) recorded against
 each by then, after the months ended too, each with the moment it was recorded. A later moment shows
 what was recorded since beside it — a payment confirmed, an invoice written off or cancelled after

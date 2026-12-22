@@ -120,7 +120,7 @@ properties it has while doing it.
 | 11  | Promotional codes                            | `SC-PROMO-…` | 32      |
 | 12  | Self-registration                            | `SC-REG-…`   | 23      |
 | 13  | The public catalogue, checkout and contracts | `SC-MKT-…`   | 35      |
-| 14  | Administration and access to it              | `SC-ADM-…`   | 67      |
+| 14  | Administration and access to it              | `SC-ADM-…`   | 68      |
 | 15  | Working in the interface                     | `SC-UI-…`    | 33      |
 | 16  | Configuring and running an installation      | `SC-CFG-…`   | 39      |
 | 17  | Accessibility                                | `SC-A11Y-…`  | 12      |
@@ -132,8 +132,8 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 831 entries: 🟢 703 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
-🔵 103 superseded, 🔴 8 withdrawn.
+Of 832 entries: 🟢 703 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+🔵 104 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
 [SC-PLAN-007](#sc-plan-007--publishing-says-what-changed),
@@ -240,6 +240,7 @@ Of 831 entries: 🟢 703 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-033](#sc-adm-033--the-operator-reconciles-what-no-credit-matched-and-closes-each-case-with-a-note),
 [SC-ADM-034](#sc-adm-034--each-invoice-on-the-tenant-page-says-what-it-corrects-and-what-cancelled-it),
 [SC-ADM-044](#sc-adm-044--an-operator-lists-what-subscribers-still-owe-and-are-still-owed-across-every-tenant),
+[SC-ADM-047](#sc-adm-047--the-invoice-registers-export-is-one-archive-whose-bytes-repeat),
 [SC-ADM-051](#sc-adm-051--an-invoice-in-the-record-names-its-replacement-and-says-where-its-payment-stands),
 [SC-CFG-034](#sc-cfg-034--an-installation-whose-plans-live-in-the-database-reads-its-settings-from-the-file),
 [SC-CFG-026](#sc-cfg-026--the-record-of-the-applied-configuration-is-a-mirror-never-a-source),
@@ -266,7 +267,7 @@ Of 831 entries: 🟢 703 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-ADM-006](#sc-adm-006--two-actions-require-a-written-reason-before-they-run),
 [SC-ADM-013](#sc-adm-013--a-tenant-facing-action-that-costs-money-requires-the-tenants-own-administrator)
 
-Generated from `requirements/` — 831 requirements. Do not edit by hand:
+Generated from `requirements/` — 832 requirements. Do not edit by hand:
 `node scripts/requirements/index.mjs --write`.
 
 ## 1. The product and its boundary
@@ -25885,28 +25886,54 @@ _Tested by:_
 
 ### SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
 
-🟢 💰 The export (`SC-ADM-043`) covers the months the register reads (`SC-ADM-042`), at most
-twelve, as of a moment on the installation's clock: five minutes before it is asked for unless the
-operator names an earlier one. A later one is refused with a sentence naming the latest it may be,
-because a store stamps what it records when the writing begins, and what was still being written
-would otherwise join an export already handed over. It holds the invoices issued by then, a
-cancellation invoice in the month of its date; the settlements recorded against them by then, after
-the months ended too; a cancellation where recorded by then; and a document's checksum where
-archived by then, and otherwise none. It is one ZIP: a table of the invoices, one of their lines and
-one of the settlements — in German with semicolons and decimal commas or in English with commas and
-points, a byte order mark first and CRLF after each row, a text cell a spreadsheet would read as a
-formula defused —, `export.json` with the same rows following a schema `@saasicat/spec` publishes,
-and last a manifest naming the months, the moment, the time zone, the language and the size and
-SHA-256 of each file before it. The files are stored uncompressed, each dated the moment the export
-is as of, so the same months as of the same moment in the same language are the same bytes, and two
-hand-overs are compared by the archive's SHA-256, which the audit log records with who took it,
-when, the months and the moment. It is taken from the invoices page or with
-`<app> invoices export`, which writes into the directory named or the current one and refuses to
-write over a file of the same name. It is a read, so it asks for no second factor, only the platform
-administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level policy the way the
-administration does (`SC-SEC-020`).
+🔵 _(Superseded on 2026-12-22 by `SC-ADM-068`.)_ 💰 The export (`SC-ADM-043`) covers the months the
+register reads (`SC-ADM-042`), at most twelve, as of a moment on the installation's clock: five
+minutes before it is asked for unless the operator names an earlier one. A later one is refused with
+a sentence naming the latest it may be, because a store stamps what it records when the writing
+begins, and what was still being written would otherwise join an export already handed over. It
+holds the invoices issued by then, a cancellation invoice in the month of its date; the settlements
+recorded against them by then, after the months ended too; a cancellation where recorded by then;
+and a document's checksum where archived by then, and otherwise none. It is one ZIP: a table of the
+invoices, one of their lines and one of the settlements — in German with semicolons and decimal
+commas or in English with commas and points, a byte order mark first and CRLF after each row, a text
+cell a spreadsheet would read as a formula defused —, `export.json` with the same rows following a
+schema `@saasicat/spec` publishes, and last a manifest naming the months, the moment, the time zone,
+the language and the size and SHA-256 of each file before it. The files are stored uncompressed,
+each dated the moment the export is as of, so the same months as of the same moment in the same
+language are the same bytes, and two hand-overs are compared by the archive's SHA-256, which the
+audit log records with who took it, when, the months and the moment. It is taken from the invoices
+page or with `<app> invoices export`, which writes into the directory named or the current one and
+refuses to write over a file of the same name. It is a read, so it asks for no second factor, only
+the platform administrator reaches it (`SC-ADM-001`), and it reads past the tenants' row-level
+policy the way the administration does (`SC-SEC-020`).
 
 _Source:_ #335 (decided 2026-10-27) · #276
+
+### SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
+
+🟢 💰 The export (`SC-ADM-043`) covers the months the register reads (`SC-ADM-042`), at most twelve,
+as of a moment on the installation's clock: five minutes before it is asked for unless the operator
+names an earlier one. A later one is refused with a sentence naming the latest it may be, because a
+store stamps what it records when the writing begins, and what was still being written would
+otherwise join an export already handed over. It holds the invoices issued by then, a cancellation
+invoice in the month of its date; the settlements recorded against them by then, after the months
+ended too; what was written off of them and taken back (`SC-PRIC-125`), each entry recorded by then,
+after the months ended too, but not who wrote it; a cancellation where recorded by then; and a
+document's checksum where archived by then, and otherwise none. It is one ZIP: a table of the
+invoices, one of their lines, one of the settlements and one of what was written off and taken back
+— in German with semicolons and decimal commas or in English with commas and points, a byte order
+mark first and CRLF after each row, a text cell a spreadsheet would read as a formula defused —,
+`export.json` with the same rows following a schema `@saasicat/spec` publishes, and last a manifest
+naming the months, the moment, the time zone, the language and the size and SHA-256 of each file
+before it. The files are stored uncompressed, each dated the moment the export is as of, so the same
+months as of the same moment in the same language are the same bytes, and two hand-overs are
+compared by the archive's SHA-256, which the audit log records with who took it, when, the months
+and the moment. It is taken from the invoices page or with `<app> invoices export`, which writes
+into the directory named or the current one and refuses to write over a file of the same name. It is
+a read, so it asks for no second factor, only the platform administrator reaches it (`SC-ADM-001`),
+and it reads past the tenants' row-level policy the way the administration does (`SC-SEC-020`).
+
+_Source:_ #335 (decided 2026-10-27) · #339 (decided 2026-12-15) · #276
 
 <!-- BEGIN proof -->
 
@@ -25960,6 +25987,21 @@ _Tested by:_
           file as measured
         - are archived under the period, the moment and the language, with nothing a file system
           refuses
+    - what an export holds of what was written off
+        - as of a moment before an entry is what an export taken then held, row for row and byte for
+          byte
+        - holds an entry recorded ${when}: ${held ? 'yes' : 'no'}
+        - writes each kind and occasion with what it names, and never who wrote it
+        - names the day an entry was written on, as it was recorded, not the day its moment falls on
+          now
+        - holds the entries of the invoices of the months, written after the months ended too, and
+          none of an invoice outside them
+        - holds no entry of an invoice of the months issued after the moment
+        - lists the entries by invoice, then by when each was recorded, then by id, however the
+          store handed them
+        - in ${locale}, with nothing written off, is a table of its header alone
+        - write a reason as every text cell: a formula defused, a separator and a quote quoted
+        - are counted in the manifest
 - `packages/nest/tests/an-operator-exports-the-invoice-register.test.js`
     - the archive an export is handed over as
         - holds the four tables, export.json and the manifest last, each stored and named with its

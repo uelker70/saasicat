@@ -165,7 +165,7 @@ const exportOf = (source, asOf = '2026-10-27T12:00:00.000Z') =>
         source: { writeOffs: [], ...source },
     });
 
-// @requirement SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 describe('the moment an export is as of', () => {
     const now = at('2026-10-27T13:00:00.700Z');
 
@@ -271,7 +271,7 @@ describe('the moment an export is as of', () => {
 // The types are generated from the schema, so a kind the schema lacks fails the
 // build; one it has beyond what core writes would pass it and let a reader's
 // validation accept a value no export holds.
-// @requirement SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 describe('the schema an export is published under', () => {
     const schema = JSON.parse(
         readFileSync(
@@ -748,7 +748,7 @@ describe('the settlements a store reads for an export', () => {
     });
 });
 
-// @requirement SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 describe('the files an export is written to', () => {
     const awkward = invoiceOf('i-1', 'AHP-2026-000001', '2026-07-01T05:00:00.000Z', {
         net: 1234.5,
@@ -916,6 +916,7 @@ describe('the files an export is written to', () => {
 
 // Row 26 of the plan's matrix: an export as of a moment before an entry does not
 // hold it, and holds what it held when it was taken at that moment.
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 describe('what an export holds of what was written off', () => {
     const july = invoiceOf('i-1', 'AHP-2026-000001', '2026-07-01T05:00:00.000Z');

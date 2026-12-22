@@ -5,7 +5,7 @@
 // Asked through the platform as an application composes it, so what is asserted
 // is what the route serves, in the frame it runs in.
 
-// @requirement SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -194,7 +194,7 @@ For an auditor's or a tax advisor's access to the data (_Datenzugriff_), the reg
 of a stated moment: one ZIP with the invoices, their lines, what settled each and what was written
 off of each or taken back (`SC-PRIC-125`), in CSV and JSON, with a manifest naming the period, the
 moment and the checksum of every file, whose bytes repeat for the same period and moment
-(`SC-ADM-043`, `SC-ADM-047`) — from the administration or with `<app> invoices export`. An entry
+(`SC-ADM-043`, `SC-ADM-068`) — from the administration or with `<app> invoices export`. An entry
 taken back names its occasion: money the gateway brought (`PAID`, with the settlement) or the
 customer's return by a join (`JOINED`), which brings no money; when the tax is corrected for either
 is your bookkeeping's to decide. Each export is recorded as `SUBSCRIPTION_INVOICES_EXPORTED`, and every
