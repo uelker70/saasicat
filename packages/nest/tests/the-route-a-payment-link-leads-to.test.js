@@ -135,7 +135,8 @@ for (const platform of PLATFORMS) {
             const asked = await overHttp(t, pristine, { platform });
             const answers = {
                 'a token nobody was sent': await asked('A'.repeat(43)),
-                'no token': await asked('invoice-1'),
+                'a token that is none': await asked('invoice-1'),
+                'no token': await asked(''),
             };
             for (const [what, become] of [
                 [

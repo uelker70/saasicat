@@ -241,6 +241,7 @@ describe('where the mailing of a payment link is served, and the route the link 
     const ROUTES = [
         'POST admin/invoices/:invoiceId/payment-link',
         'GET public/payment-links/:token',
+        'GET public/payment-links',
     ];
 
     /** The whole platform with everything a link needs, but for what `without` names. */
