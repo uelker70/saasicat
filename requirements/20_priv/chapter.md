@@ -351,6 +351,10 @@ _Tested by:_
         - keeps the longest period the installation names, and the log names the key
         - is never given a shorter period than another method’s
         - keeps the longest period known where the installation names none at all
+- `packages/nest/tests/a-reversal-after-the-reduction-opens-what-was-paid.test.js`
+    - a payment taken back after its subscriber was reduced
+        - opens what it settled alone, writes to nobody and collects nothing
+        - is written off by the operator as an entry of its own beside the earlier one
 - `packages/nest/tests/a-subscriber-is-reduced-once-no-claim-is-left.test.js`
     - a subscriber with whom nothing is left
         - is reduced by one run: at the gateway first, then its contact, its payment methods and the

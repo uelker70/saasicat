@@ -2169,6 +2169,10 @@ _Tested by:_
         - adds in cents what binary fractions would not
         - takes nothing back of an invoice whose total is negative and that nothing is written off
           of
+- `packages/nest/tests/a-reversal-after-the-reduction-opens-what-was-paid.test.js`
+    - a payment taken back after its subscriber was reduced
+        - opens what it settled alone, writes to nobody and collects nothing
+        - is written off by the operator as an entry of its own beside the earlier one
 - `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
     - an invoice of which something stands written off
         - is not cancelled, nor previewed, naming the amount and the day; nothing is written
@@ -2219,6 +2223,9 @@ _Tested by:_
         - reported twice takes back once
     - a payment that took a write-off back, reversed in turn
         - opens the invoice again for all of it, which is written off anew
+    - a credit of another invoice beside a write-off
+        - is paid out by the operator, and the write-off stands as it was made
+        - is refunded in the gateway, more than it was, and the write-off stands as it was made
 - `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
     - the tenant’s list of an invoice written off
         - says nothing is to pay for it, names neither amount nor day nor the write-off, and counts
@@ -2265,6 +2272,10 @@ _Tested by:_
         - in all but a cent leaves the cent for the tenant paying now to wait for
         - in full lifts the reason its invoice holds the tenant back for
         - in part lifts nothing: what is still pursued holds the tenant back
+    - a former customer’s invoice the operator wrote off
+        - is owed only for the part its payment’s reversal opened ${when} the due date, which no run
+          collects with the reversed card
+        - still sends the notice of a failure recorded before the write-off, once
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - what of an invoice is written off is recorded as entries
         - a database from before ends up with the schema the fragments declare, twice
@@ -4047,6 +4058,9 @@ _Tested by:_
     - the payment methods invoices are collected with
         - refuse the start where the invoices are collected and nothing records what the subscriber
           is told
+- `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
+    - a former customer’s invoice the operator wrote off
+        - still sends the notice of a failure recorded before the write-off, once
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - an invoice is collected through its payment gateway
         - a table without the columns of a planned attempt is brought to the shape the fragments

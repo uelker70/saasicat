@@ -14,10 +14,11 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toCents } from '@saasicat/core';
 
-import { SubscriberReconciliationService } from '../dist/billing/index.js';
+import { SubscriberCreditService, SubscriberReconciliationService } from '../dist/billing/index.js';
 import {
     COLLECTING_SETTINGS,
     FIRST_RUN,
+    after,
     clockAt,
     clockFrom,
     entriesOf,
@@ -30,7 +31,12 @@ import {
     anInvoiceOfAFormerCustomer,
     writeOffsOver,
 } from './helpers/invoice-write-offs.js';
-import { collectionReported, reversalReported, succeeded } from './helpers/money-events.js';
+import {
+    collectionReported,
+    refundReported,
+    reversalReported,
+    succeeded,
+} from './helpers/money-events.js';
 import { MAIN_ACCOUNT, signedCallback } from './helpers/payments.js';
 
 /** Ten o'clock in Berlin on 28 March, when the money arrives late. */
@@ -486,5 +492,98 @@ describe('a payment that took a write-off back, reversed in turn', () => {
             ['TAKEN_BACK', invoice.totalGross, 'PAID'],
             ['WRITE_OFF', invoice.totalGross, null],
         ]);
+    });
+});
+
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('a credit of another invoice beside a write-off', () => {
+    clockFrom(FIRST_RUN);
+
+    /**
+     * `t1`'s February invoice paid with 11 beyond what it owed, which stand as
+     * a credit; its March invoice declined, and written off once `t1` was not
+     * live any more. `invoice` is the one written off.
+     */
+    async function aCreditBesideAWriteOff() {
+        quietLog();
+        const installation = await anInvoiceOfAFormerCustomer('card', async (at) => {
+            at.gateway.answers.push(succeeded(at.invoice, 'pi_1', at.invoice.totalGross + 11));
+            await at.collect(FIRST_RUN);
+            const march = new Date('2026-02-28T23:00:00.000Z');
+            const period = { periodStart: march, periodEnd: new Date('2026-03-31T22:00:00.000Z') };
+            at.charge(at.contract, 'plan', period);
+            const issuedAt = clockAt(after(march, { minutes: 300 }));
+            await at.run(issuedAt);
+            at.second = at.store.invoices.at(-1);
+            at.mailed(at.second.id, issuedAt);
+            at.gateway.answers.push(failedAs('pi_2'));
+            await at.collect(clockAt(after(issuedAt, { days: 5 })));
+        });
+        const { invoice: paid, second, payments } = installation;
+        assert.notEqual(second.id, paid.id, 'the premise: two invoices');
+        await writtenOff(installation, second);
+        const [credit] = await payments.listCredits(second.subscriberId);
+        assert.equal(credit.open, 11, 'the premise: a credit of the first');
+        return { ...installation, paid, invoice: second, credit: credit.credit };
+    }
+
+    /** The write-off as it was made: all of the invoice, nothing of it owed. */
+    async function standsAsWritten(installation) {
+        const { invoice } = installation;
+        assert.deepEqual(await entriesAgainst(installation, invoice), [
+            ['WRITE_OFF', invoice.totalGross, null],
+        ]);
+        assert.deepEqual(await inTheRecord(installation, invoice), {
+            owed: 0,
+            payment: { kind: 'written-off', on: '2026-03-20', amount: invoice.totalGross },
+        });
+        assert.deepEqual(entriesOf(installation.audits, TAKEN_BACK), []);
+    }
+
+    test('is paid out by the operator, and the write-off stands as it was made', async () => {
+        const installation = await aCreditBesideAWriteOff();
+        const { invoice, payments, credit, store, subscriberRepository } = installation;
+        clockAt(LATE);
+
+        await new SubscriberCreditService(
+            payments,
+            store,
+            subscriberRepository,
+            COLLECTING_SETTINGS,
+        ).payOut(
+            invoice.subscriberId,
+            credit.id,
+            { amount: 11, reference: 'TRF-1', paidOn: LATE_DAY, note: null },
+            OPERATOR,
+            LATE,
+        );
+
+        assert.equal((await payments.listCredits(invoice.subscriberId))[0].open, 0);
+        await standsAsWritten(installation);
+    });
+
+    test('is refunded in the gateway, more than it was, and the write-off stands as it was made', async () => {
+        const installation = await aCreditBesideAWriteOff();
+        const { invoice, payments, collections } = installation;
+        clockAt(LATE);
+
+        await installation.callbacks.handle(
+            MAIN_ACCOUNT,
+            signedCallback(
+                refundReported('evt_refund', collections.attempts[0].attemptKey, {
+                    refundRef: 're_1',
+                    paymentRef: 'pi_1',
+                    amountCents: 1500,
+                }),
+            ),
+        );
+
+        assert.equal((await payments.listCredits(invoice.subscriberId))[0].open, 0);
+        const cases = await payments.listCases({ state: 'open' }, { limit: 10 });
+        assert.deepEqual(
+            cases.map((each) => [each.kind, each.amount]),
+            [['REFUND_UNMATCHED', 4]],
+        );
+        await standsAsWritten(installation);
     });
 });

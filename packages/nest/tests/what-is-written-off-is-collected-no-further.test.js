@@ -28,6 +28,8 @@ import {
     clockFrom,
     quietLog,
 } from './helpers/invoice-collection.js';
+import { aMailbox } from './helpers/invoice-documents.js';
+import { OPERATOR, REASON, writeOffsOver } from './helpers/invoice-write-offs.js';
 import { collectionReported, reversalReported, succeeded } from './helpers/money-events.js';
 import { MAIN_ACCOUNT, signedCallback } from './helpers/payments.js';
 
@@ -204,5 +206,96 @@ describe('what stands written off of an invoice', () => {
         );
 
         assert.equal(lifted, 0);
+    });
+});
+
+// The write-off as the operator makes it, of an invoice whose subscriber is
+// live for no tenant any more.
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('a former customer’s invoice the operator wrote off', () => {
+    clockFrom(FIRST_RUN);
+
+    /** All that is still pursued of the invoice written off at `at`, 20 March unless told otherwise. */
+    async function writtenOffByTheOperator(installation, at = WRITTEN_OFF_AT) {
+        const { invoice, payments } = installation;
+        clockAt(at);
+        await writeOffsOver(installation).writeOff(
+            invoice.id,
+            { reason: REASON, shownOwed: payments.pursuedBy(invoice.id) },
+            OPERATOR,
+            at,
+        );
+    }
+
+    // Before the invoice's due date the platform collects of its own, after it nothing.
+    // @requirement SC-PRIC-102 — A reversal is told, with read-only, and its payment method collects nothing again
+    for (const [when, left, writtenOffAt] of [
+        ['before', '2026-02-02T09:00:00.000Z', '2026-02-03T09:00:00.000Z'],
+        ['after', '2026-03-10T09:00:00.000Z', '2026-03-20T09:00:00.000Z'],
+    ]) {
+        test(`is owed only for the part its payment’s reversal opened ${when} the due date, which no run collects with the reversed card`, async () => {
+            quietLog();
+            const installation = await anInvoiceToCollect('card');
+            const { invoice, gateway, collections, payments, subscriberRepository } = installation;
+            gateway.answers.push(succeeded(invoice, 'pi_1', 20));
+            await installation.collect(FIRST_RUN);
+            await subscriberRepository.unlinkTenant('t1', new Date(left));
+            const at = new Date(writtenOffAt);
+            await writtenOffByTheOperator(installation, at);
+            await delivering(installation)(
+                reversalReported('evt_r1', collections.attempts[0].attemptKey, {
+                    reversalRef: 'du_1',
+                    paymentRef: 'pi_1',
+                    withdrawnCents: 2000,
+                }),
+            );
+
+            for (const days of [1, 2, 30]) {
+                await installation.collect(clockAt(after(at, { days })));
+            }
+
+            assert.deepEqual(
+                [payments.stillOwes(invoice.id), payments.pursuedBy(invoice.id)],
+                [true, 20],
+            );
+            assert.deepEqual(
+                toldOf(installation, 'collection-reversed').map((notice) => notice.owed),
+                [20],
+            );
+            assert.deepEqual(
+                collections.attempts.map((each) => each.status),
+                ['REVERSED'],
+            );
+            assert.equal(gateway.collections.length, 1, 'collected with the reversed card');
+        });
+    }
+
+    // @requirement SC-PRIC-101 — After a failure, nothing is tried past the due date, and read-only is told
+    test('still sends the notice of a failure recorded before the write-off, once', async () => {
+        quietLog();
+        const mail = aMailbox({ tellFailures: 1, tellFailing: 'collection-failed' });
+        const installation = await anInvoiceToCollect('card', { mail });
+        installation.gateway.answers.push({
+            status: 'failed',
+            reason: 'payment-method-unusable',
+            gatewayCode: 'stolen_card',
+        });
+        await installation.collect(FIRST_RUN);
+        assert.ok(installation.collections.attempts[0].followedUpAt, 'the premise: recorded');
+        assert.deepEqual(mail.told, [], 'the premise: not delivered');
+        await installation.subscriberRepository.unlinkTenant(
+            't1',
+            new Date('2026-03-10T09:00:00.000Z'),
+        );
+        await writtenOffByTheOperator(installation);
+
+        for (const minutes of [15, 30]) {
+            await installation.collect(clockAt(after(WRITTEN_OFF_AT, { minutes })));
+        }
+
+        assert.deepEqual(
+            mail.told.map((each) => [each.notice.kind, each.notice.invoiceNumber]),
+            [['collection-failed', installation.invoice.number]],
+        );
     });
 });
