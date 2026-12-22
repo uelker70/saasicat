@@ -15839,6 +15839,7 @@ _Tested by:_
         - the payment first: a write-off waits, and is refused for what the payment settled
         - a write-off once the page ended: a payment there waits, and takes the entry back
         - a payment nobody reported: a write-off has it recorded first, and is refused for it
+        - a payment on its way first: giving the page up waits, and leaves it to the payment
         - the payment first: a cancellation waits, and what was paid is a credit
         - a cancellation first: the payment waits, and is a credit
         - a page being opened: paying now waits, and charges nothing beside it
@@ -15851,6 +15852,7 @@ _Tested by:_
         - the payment first: a write-off waits, and is refused for what the payment settled
         - a write-off once the page ended: a payment there waits, and takes the entry back
         - a payment nobody reported: a write-off has it recorded first, and is refused for it
+        - a payment on its way first: giving the page up waits, and leaves it to the payment
         - the payment first: a cancellation waits, and what was paid is a credit
         - a cancellation first: the payment waits, and is a credit
         - a page being opened: paying now waits, and charges nothing beside it

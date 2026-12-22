@@ -14,7 +14,7 @@
 
 import assert from 'node:assert/strict';
 
-import { INVOICE_ERROR_CODES, toCents } from '@saasicat/core';
+import { INVOICE_ERROR_CODES, PAYMENT_PAGE_GIVEN_UP_AFTER_MS, toCents } from '@saasicat/core';
 
 import {
     InvoiceCollectionService,
@@ -214,6 +214,54 @@ export async function assertAWriteOffRecordsAPaymentNobodyReportedFirst(ports) {
     assert.deepEqual(await month.entries(), []);
     assert.deepEqual(await moneyOf(ports, month), { owed: 0, paid: [month.invoice.totalGross] });
     assert.equal(await month.pageStatus(), 'PAID');
+}
+
+/**
+ * A direct debit is reported while the gateway is asked for the last time what
+ * became of the page, and not committed yet when the page is given up: the page
+ * is the payment's, and keeps the invoice from being collected beside it.
+ */
+export async function assertAPageIsNotGivenUpOverAPaymentOnItsWay(ports) {
+    const month = await aMonthPaidOnAPage(ports, {
+        payableUntil: new Date(Date.now() - PAYMENT_PAGE_GIVEN_UP_AFTER_MS),
+    });
+    const gateway = new ScriptedGateway('stripe');
+    const gateways = gatewaysOf(gateway);
+    const money = moneyServiceOver(ports, ports.links, gateways);
+    const inquiry = new InvoicePaymentPageInquiry(
+        ports.links,
+        money,
+        gateways,
+        ports.transactions,
+        null,
+    );
+    const page = await ports.links.findPageByKey(month.page.attemptKey);
+    const debit = { status: 'pending', paymentRef: 'pi_page', paymentMethodType: 'sepa_debit' };
+    const committing = Promise.withResolvers();
+    let report;
+    gateway.findInvoicePaymentPage = async () => {
+        const written = Promise.withResolvers();
+        report = followed(
+            ports.transactions.run(async (tx) => {
+                const { settled } = await money.recordPageOutcome(page, debit, tx);
+                written.resolve();
+                await committing.promise;
+                return settled;
+            }),
+        );
+        await written.promise;
+        throw new Error('no such page');
+    };
+
+    const inquired = followed(inquiry.ask(page));
+    // Let through either way, or its transaction would stay open.
+    await assertWaits(inquired, 'giving the page up').finally(committing.resolve);
+
+    const { value, error } = await inquired.outcome;
+    assert.ifError(error);
+    assert.deepEqual(await report.outcome, { value: true });
+    assert.equal(value.kind, 'unanswered');
+    assert.equal(await month.pageStatus(), 'PENDING');
 }
 
 /** What a cancellation reads where invoices are collected, so what was paid moves. */

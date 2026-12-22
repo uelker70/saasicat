@@ -25,6 +25,7 @@ import {
     assertACancellationWaitsForAPagePayment,
     assertAFormerCustomerIsToldNothingOfAReversal,
     assertAPagePaymentWaitsForACancellation,
+    assertAPageIsNotGivenUpOverAPaymentOnItsWay,
     assertAPagePaymentWaitsForAWriteOff,
     assertAPageWaitsForATenantPayingNow,
     assertAPageWaitsForTheRun,
@@ -74,6 +75,9 @@ describe('a payment made on a page takes turns with what else writes the chain, 
     // @requirement SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
     test('a payment nobody reported: a write-off has it recorded first, and is refused for it', () =>
         assertAWriteOffRecordsAPaymentNobodyReportedFirst(ports()));
+
+    test('a payment on its way first: giving the page up waits, and leaves it to the payment', () =>
+        assertAPageIsNotGivenUpOverAPaymentOnItsWay(ports()));
 
     test('the payment first: a cancellation waits, and what was paid is a credit', () =>
         assertACancellationWaitsForAPagePayment(ports()));

@@ -168,6 +168,14 @@ export class PrismaInvoicePaymentLinkRepository implements InvoicePaymentLinkRep
         return count === 1;
     }
 
+    async recordGivenUp(id: string, at: Date, tx?: TransactionContext): Promise<boolean> {
+        const { count } = await this.db(tx).subscriptionInvoicePaymentPage.updateMany({
+            where: { id, status: 'OPEN' },
+            data: { status: 'ENDED', resolvedAt: at },
+        });
+        return count === 1;
+    }
+
     async resolvePage(
         id: string,
         resolution: InvoicePaymentPageResolution,

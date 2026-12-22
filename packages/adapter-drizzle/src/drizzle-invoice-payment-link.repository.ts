@@ -168,6 +168,15 @@ export class DrizzleInvoicePaymentLinkRepository implements InvoicePaymentLinkRe
         return written.length === 1;
     }
 
+    async recordGivenUp(id: string, at: Date, tx?: TransactionContext): Promise<boolean> {
+        const written = await resolveDb(this.db, tx)
+            .update(pages)
+            .set({ status: 'ENDED', resolvedAt: at })
+            .where(standingIn(id, ['OPEN']))
+            .returning({ id: pages.id });
+        return written.length === 1;
+    }
+
     async resolvePage(
         id: string,
         resolution: InvoicePaymentPageResolution,

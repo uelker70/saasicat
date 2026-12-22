@@ -1636,6 +1636,15 @@ export interface InvoicePaymentLinkRepository {
     ): Promise<boolean>;
 
     /**
+     * Ends at `at` a page whose gateway did not say what became of it, and
+     * returns `true`; `false`, writing nothing, where it is not `OPEN` any more.
+     * Nobody said that it ended, so unlike an end the gateway reports
+     * (`resolvePage`) this one leaves a page whose payment is on its way, one
+     * reported in the same moment included, as it is.
+     */
+    recordGivenUp(id: string, at: Date, tx?: TransactionContext): Promise<boolean>;
+
+    /**
      * Records at `at` what became of a page, and returns `true`; `false`,
      * writing nothing, where that is no change: nothing takes a page back from
      * `PAID`, while a payment turns every other status into it — the money

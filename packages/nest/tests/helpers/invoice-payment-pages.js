@@ -107,6 +107,10 @@ export class MemoryInvoicePaymentPages {
         return this.#change(page, ASKABLE_PAYMENT_PAGE_STATUSES, { askedAt: at });
     }
 
+    async recordGivenUp(id, at) {
+        return this.#change(this.#byId(id), ['OPEN'], { status: 'ENDED', resolvedAt: at });
+    }
+
     async resolvePage(id, resolution, at) {
         return this.#change(
             this.#byId(id),

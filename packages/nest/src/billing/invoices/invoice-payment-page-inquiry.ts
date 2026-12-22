@@ -181,12 +181,7 @@ export class InvoicePaymentPageInquiry {
      * was reported on while the gateway was asked is that report's.
      */
     private async giveUp(page: OpenPageRecord): Promise<boolean> {
-        const ended = await this.runner().run(async (tx) => {
-            const current = await this.pages.findPageByKey(page.attemptKey, tx);
-            if (current?.status !== 'OPEN') return false;
-            return (await this.payments.recordPageOutcome(page, { status: 'ended' }, tx)).settled;
-        });
-        if (!ended) return false;
+        if (!(await this.pages.recordGivenUp(page.id, new Date()))) return false;
         this.logger.warn(
             `The gateway of '${page.gatewayAccount}' does not say what became of payment page ` +
                 `${page.attemptKey}, which could be paid on until ` +

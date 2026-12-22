@@ -4532,6 +4532,9 @@ export function createMemoryHarness() {
             if (!page || page.askedAt?.getTime() !== lastAskedAt?.getTime()) return false;
             return changePage(id, ASKABLE_PAYMENT_PAGE_STATUSES, { askedAt: at });
         },
+        async recordGivenUp(id, at) {
+            return changePage(id, ['OPEN'], { status: 'ENDED', resolvedAt: at });
+        },
         async resolvePage(id, resolution, at) {
             return changePage(
                 id,

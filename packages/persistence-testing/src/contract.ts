@@ -13787,6 +13787,39 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await links.recordAsked(page.id, pageAfter(5), pageAfter(7)), false);
         });
 
+        test('a page its gateway never says anything of is given up while it is open, and never otherwise', async (t) => {
+            const account = await pageable(t, 'tenant-page-given-up');
+            if (!account) return;
+            const { links, opening } = account;
+            const page = await opening();
+            assert.equal(await links.recordGivenUp(page.id, pageAfter(1)), false, 'OPENING');
+            await links.recordOpened(page.id, addressOf('cs_1'));
+            const open = await links.findPageByKey(page.attemptKey);
+
+            assert.equal(await links.recordGivenUp(page.id, pageAfter(2)), true);
+            assert.equal(await links.recordGivenUp(page.id, pageAfter(3)), false, 'ENDED');
+
+            assert.deepEqual(await links.findPageByKey(page.attemptKey), {
+                ...open,
+                status: 'ENDED',
+                resolvedAt: pageAfter(2),
+            });
+        });
+
+        for (const status of ['PENDING', 'PAID', 'FAILED'] as const) {
+            test(`a page that is ${status} is not given up`, async (t) => {
+                const account = await pageable(t, 'tenant-page-not-given-up');
+                if (!account) return;
+                const page = await account.opening();
+                await INTO[status](account, page.id, 'cs_1');
+                const before = await account.links.findPageByKey(page.attemptKey);
+
+                assert.equal(await account.links.recordGivenUp(page.id, pageAfter(5)), false);
+
+                assert.deepEqual(await account.links.findPageByKey(page.attemptKey), before);
+            });
+        }
+
         const RESOLUTIONS: [string, InvoicePaymentPageResolution, InvoicePaymentPageStatus[]][] = [
             [
                 'a payment on its way',
