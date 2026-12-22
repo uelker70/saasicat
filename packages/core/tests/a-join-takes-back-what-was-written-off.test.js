@@ -213,6 +213,21 @@ describe('a join that keeps an invoice written off is refused', () => {
         });
     });
 
+    for (const [what, keep, invoiceId] of [
+        ['one keeping, well-formed', { invoiceId: 'inv-1', reason: DISCHARGE }, 'inv-1'],
+        ['an object naming no invoice', {}, 'undefined'],
+        ['a text', 'inv-1', 'inv-1'],
+        ['a number', 7, '7'],
+        ['false', false, 'false'],
+    ]) {
+        test(`for ${what} given instead of a list, naming what was given`, () => {
+            assert.deepEqual(refusalKeeping(keep), {
+                code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE,
+                params: { invoiceId },
+            });
+        });
+    }
+
     test('for an invoice named twice, even with the same reason', () => {
         const twice = { invoiceId: 'inv-1', reason: DISCHARGE };
 

@@ -215,26 +215,26 @@ export function subscriberJoinRefusal(
  * named before, or one without a reason of one line (`SC-ADM-065`). `keep`
  * is judged as whatever JSON value arrives, since the platform cannot assume
  * a pipe that would: nothing, or `null`, keeps nothing; anything that is not a
- * list of objects naming an invoice names none the join knows, and is refused
- * as such — read as keeping nothing, it would take back what the operator
- * meant to keep.
+ * list — a single keeping, however well-formed, included — and any entry that
+ * is no object names no invoice the join knows, and is refused as such: read
+ * as keeping nothing, it would take back what the operator meant to keep.
  */
 function keepRefusal(
     writtenOff: readonly SubscriberJoinWrittenOff[],
     keep: unknown,
 ): SubscriberJoinRefusal | null {
     if (keep === undefined || keep === null) return null;
-    const entries: readonly unknown[] = Array.isArray(keep) ? keep : [keep];
+    const unknown = (given: unknown): SubscriberJoinRefusal => ({
+        code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE,
+        params: { invoiceId: String(isKeepShaped(given) ? given.invoiceId : given) },
+    });
+    if (!Array.isArray(keep)) return unknown(keep);
+    const entries: readonly unknown[] = keep;
     const named = new Set<string>();
     for (const entry of entries) {
         const given = isKeepShaped(entry) ? entry : null;
         const invoice = given && writtenOff.find((each) => each.invoiceId === given.invoiceId);
-        if (!given || !invoice) {
-            return {
-                code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE,
-                params: { invoiceId: String(given ? given.invoiceId : entry) },
-            };
-        }
+        if (!given || !invoice) return unknown(entry);
         if (named.has(invoice.invoiceId)) {
             return {
                 code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE,

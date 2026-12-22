@@ -448,6 +448,12 @@ describe('a join that keeps an invoice written off is refused as invalid, and no
             'SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE',
             { invoiceId: '7' },
         ],
+        [
+            'given one keeping, well-formed, for a list',
+            { invoiceId: 'inv-412', reason: DISCHARGE },
+            'SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE',
+            { invoiceId: 'inv-412' },
+        ],
     ];
     for (const [where, keepWrittenOff, code, params] of cases) {
         test(where, async () => {
