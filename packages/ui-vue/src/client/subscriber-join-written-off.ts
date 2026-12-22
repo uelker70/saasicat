@@ -17,6 +17,7 @@ import {
     writtenReasonOf,
     writtenReasonProblem,
     type AdminSubscriberJoinPreview,
+    type AdminSubscriberJoinPreviewChanged,
     type AdminSubscriberJoinWrittenOff,
     type CalendarDay,
     type SubscriberJoinKeep,
@@ -78,9 +79,10 @@ export function joinKeepWrittenOffOf(
 export function changedJoinPreviewOf(err: unknown): AdminSubscriberJoinPreview | null {
     const failure = toAdminError(err);
     if (failure.code !== SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_PREVIEW_CHANGED) return null;
-    // SAFETY: the platform refuses with this code beside the preview it
-    // computed for the same request, under `preview`, where its route gives one.
-    const body = failure.body as { preview?: AdminSubscriberJoinPreview } | undefined;
+    // SAFETY: the route refuses a join with this code beside the preview it
+    // computed for the same request, in the shape core gives both sides; a
+    // body without one is read as carrying none.
+    const body = failure.body as Partial<AdminSubscriberJoinPreviewChanged> | undefined;
     return body?.preview ?? null;
 }
 

@@ -88,6 +88,10 @@ off" in the upgrade guide:
 - A catalogue you write whole (5): new keys under `subscribers.payments` and
   `subscribers.join`, `paymentWrittenOff` in `InvoicePaymentMessages`, and
   `invoicePaymentNothingToPay` in `TenantPlanSectionI18n`.
+- Code that reads the new preview out of a refused join (6):
+  `409 SUBSCRIBER_JOIN_PREVIEW_CHANGED` carries it as `preview` beside `code`, as
+  every other refusal of a changed preview does, and no longer in `params`. The
+  type of that body is `AdminSubscriberJoinPreviewChanged` in `@saasicat/core`.
 - A script that joins with `--apply` (6) takes every invoice written off back
   unless it names the ones to keep.
 - Code that cancels invoices (7): `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`, and

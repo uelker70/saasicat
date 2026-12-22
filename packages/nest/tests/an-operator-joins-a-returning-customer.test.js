@@ -312,7 +312,7 @@ describe('a join whose preview changed', () => {
         await assert.rejects(joining, (error) => {
             refusedWith('SUBSCRIBER_JOIN_PREVIEW_CHANGED')(error);
             assert.equal(error.getStatus(), 409);
-            assert.notEqual(error.getResponse().params.preview.digest, 'shown-before');
+            assert.notEqual(error.getResponse().preview.digest, 'shown-before');
             return true;
         });
         assert.deepEqual(shown, [{ open: false, method: 'listTenantLinks', bypassed: true }]);
@@ -449,7 +449,7 @@ describe('a join is refused', () => {
             admin.join('wien', 'fabrikam', { previewDigest: shown.digest }),
             (error) => {
                 refusedWith('SUBSCRIBER_JOIN_PREVIEW_CHANGED')(error);
-                const { preview } = error.getResponse().params;
+                const { preview } = error.getResponse();
                 assert.notEqual(preview.digest, shown.digest);
                 assert.deepEqual(
                     preview.replaced.find((each) => each.field === 'invoiceEmail')?.next,

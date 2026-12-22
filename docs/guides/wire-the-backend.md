@@ -1369,7 +1369,7 @@ The operator joins in the subscriber's record, announced as `subscribers.join`: 
 admin/subscribers/:id/join/preview` with `intoSubscriberId` shows both side by side, what moves and
 what the earlier record takes, and `POST admin/subscribers/:id/join` with `kind: 'same-entity'`, a
 `reason` and the preview's `previewDigest` joins them, behind the second factor — refused with
-`SUBSCRIBER_JOIN_PREVIEW_CHANGED` and the new preview where anything changed since. The preview
+`SUBSCRIBER_JOIN_PREVIEW_CHANGED` and the new `preview` where anything changed since. The preview
 names each invoice of the earlier subscriber with something written off in `writtenOff` — its
 number, the amount, the day, what is owed beside it, and the reason an earlier join kept it so —
 and each one the subscriber joined brings kept written off in `writtenOffMoving`, which moves as it

@@ -10,6 +10,7 @@
 // earlier one in one transaction; from stays as an empty record that names the
 // subscriber it was joined into. A join is not undone.
 
+import type { PlatformErrorBody } from './error-codes.js';
 import type {
     AdminSubscriberDetails,
     AdminSubscriberTenant,
@@ -292,6 +293,17 @@ export interface AdminSubscriberJoinPreview {
      */
     writtenOffMoving: AdminSubscriberJoinWrittenOff[];
     digest: string;
+}
+
+/**
+ * The body a join is refused with where what it would do changed since the
+ * preview it names (`409 SUBSCRIBER_JOIN_PREVIEW_CHANGED`): the preview as it
+ * stands now, beside the code as every refusal of a changed preview carries it.
+ */
+export interface AdminSubscriberJoinPreviewChanged<
+    Preview = AdminSubscriberJoinPreview,
+> extends PlatformErrorBody {
+    preview: Preview;
 }
 
 /** A join as a record names it: the other subscriber, and who joined them, when and why. */

@@ -1544,12 +1544,14 @@ paths:
                         Either was joined already, a deletion of either's tenant
                         is under way, the subscriber has no live tenant, the
                         earlier one still has one, or what the join would do
-                        changed since the preview — with the preview as it now
-                        stands (`SUBSCRIBER_JOIN_ALREADY_JOINED`,
+                        changed since the preview `previewDigest` names
+                        (`SUBSCRIBER_JOIN_ALREADY_JOINED`,
                         `SUBSCRIBER_JOIN_DELETION_UNDER_WAY`,
                         `SUBSCRIBER_JOIN_WITHOUT_LIVE_TENANT`,
                         `SUBSCRIBER_JOIN_INTO_HAS_LIVE_TENANT`,
-                        `SUBSCRIBER_JOIN_PREVIEW_CHANGED`)
+                        `SUBSCRIBER_JOIN_PREVIEW_CHANGED`). The last carries the
+                        preview as it now stands beside its code, under
+                        `preview`
                 '422':
                     description: >-
                         No reason, another legal entity declared, into itself, or

@@ -2379,7 +2379,7 @@ _Tested by:_
         - what this subscriber brings kept written off is only named
         - each invoice is a group of its own, named for a screen reader
         - a preview that changed before the join is shown anew, keeping what was chosen, and the
-          join goes with its digest
+          join goes with its digest and is made
 - `packages/ui-vue/tests/use-subscriber-join.test.js`
     - useSubscriberJoin
         - is offered only where the manifest announces joins
@@ -3886,6 +3886,9 @@ _Tested by:_
         - a record joined into another says where everything went, leads there, and takes no
           correction
         - the earlier record names the subscribers joined into it, leading to each
+- `tests/a-changed-join-preview-reaches-the-dialog.test.js`
+    - the preview a refused join carries
+        - is read by the dialog where the platform puts it
 
 <!-- END proof -->
 
@@ -4145,7 +4148,7 @@ _Tested by:_
         - what this subscriber brings kept written off is only named
         - each invoice is a group of its own, named for a screen reader
         - a preview that changed before the join is shown anew, keeping what was chosen, and the
-          join goes with its digest
+          join goes with its digest and is made
 - `examples/notesapp/tests/integration/a-returning-customer-is-asked-for-what-was-written-off.integration.test.mjs`
     - a customer of the notes app comes back after its invoice was written off, on PostgreSQL
         - joined as it stands, the invoice is owed again and collected with the card it brought

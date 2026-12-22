@@ -289,7 +289,8 @@ describe('a join of a subscriber with something written off', () => {
 
         await assert.rejects(admin.join({ previewDigest: shown.digest }), (error) => {
             refusedAs(409, 'SUBSCRIBER_JOIN_PREVIEW_CHANGED')(error);
-            const { preview } = error.getResponse().params;
+            const { preview, params } = error.getResponse();
+            assert.equal(params, undefined, 'the sentence names no value');
             assert.notEqual(preview.digest, shown.digest);
             assert.deepEqual(
                 preview.writtenOff.map(({ number }) => number),

@@ -1217,7 +1217,8 @@ export const SUBSCRIBER_ERROR_CODES = {
     SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY: 'SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY',
     /**
      * What the join would do changed since the preview the operator confirmed.
-     * Carries the new `preview`.
+     * Carries the new one beside the code, under `preview`
+     * (`AdminSubscriberJoinPreviewChanged`).
      */
     SUBSCRIBER_JOIN_PREVIEW_CHANGED: 'SUBSCRIBER_JOIN_PREVIEW_CHANGED',
     /**

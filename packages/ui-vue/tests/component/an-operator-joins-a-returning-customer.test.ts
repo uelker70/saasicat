@@ -7,7 +7,11 @@
 // @requirement SC-ADM-027 — An operator joins a returning customer's new tenant to the subscriber it had
 
 import { afterEach, describe, expect, test } from 'vitest';
-import type { AdminSubscriberJoinPreview, AdminSubscriberRecord } from '@saasicat/core';
+import type {
+    AdminSubscriberJoinPreview,
+    AdminSubscriberJoinPreviewChanged,
+    AdminSubscriberRecord,
+} from '@saasicat/core';
 
 import { AdminError } from '../../src/client/admin-error.js';
 import type { SubscriberJoinInput } from '../../src/client/resources/subscribers.resource.js';
@@ -505,21 +509,23 @@ describe('a join names what was written off, and the operator may keep an invoic
         expect(heading?.textContent).toBe('Invoices written off');
     });
 
-    test('a preview that changed before the join is shown anew, keeping what was chosen, and the join goes with its digest', async () => {
+    test('a preview that changed before the join is shown anew, keeping what was chosen, and the join goes with its digest and is made', async () => {
         const changed = {
             ...PREVIEW,
             writtenOff: [R412, { ...R412, invoiceId: 'inv-414', number: 'R-2026-00414' }],
             digest: 'b'.repeat(64),
         };
-        const { calls } = await previewOpen({ ...PREVIEW, writtenOff: [R412] }, [
+        const body: AdminSubscriberJoinPreviewChanged = {
+            code: 'SUBSCRIBER_JOIN_PREVIEW_CHANGED',
+            message: 'What the join would do changed since it was shown.',
+            preview: changed,
+        };
+        // R-2026-00413 was paid since, and R-2026-00414 written off.
+        const { calls, router } = await previewOpen({ ...PREVIEW, writtenOff: [R412, R413] }, [
             new AdminError({
                 status: 409,
-                code: 'SUBSCRIBER_JOIN_PREVIEW_CHANGED',
-                body: {
-                    code: 'SUBSCRIBER_JOIN_PREVIEW_CHANGED',
-                    message: 'What the join would do changed since it was shown.',
-                    preview: changed,
-                },
+                code: body.code,
+                body,
                 url: '/api/v1/admin/subscribers/s-1/join',
                 method: 'POST',
             }),
@@ -538,9 +544,12 @@ describe('a join names what was written off, and the operator may keep an invoic
             'Something changed since the preview, such as an invoice written off.',
         );
         expect(text).not.toContain('SUBSCRIBER_JOIN_PREVIEW_CHANGED');
-        expect(
-            radioOf(invoiceGroup('R-2026-00412'), 'Keep written off').getAttribute('aria-checked'),
-        ).toBe('true');
+        expect(text).not.toContain('R-2026-00413');
+        const kept = invoiceGroup('R-2026-00412');
+        expect(radioOf(kept, 'Keep written off').getAttribute('aria-checked')).toBe('true');
+        expect(kept.querySelector<HTMLInputElement>('.sa-field input')?.value).toBe(
+            'Settled in court',
+        );
         expect(
             radioOf(invoiceGroup('R-2026-00414'), 'Is owed again').getAttribute('aria-checked'),
         ).toBe('true');
@@ -552,5 +561,6 @@ describe('a join names what was written off, and the operator may keep an invoic
             previewDigest: changed.digest,
             keepWrittenOff: [{ invoiceId: 'inv-412', reason: 'Settled in court' }],
         });
+        expect(router.currentRoute.value.path).toBe('/admin/subscribers/s-old');
     });
 });

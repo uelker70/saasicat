@@ -20,6 +20,7 @@ import {
     subscriberJoinDigestInput,
     subscriberJoinRefusal,
     subscriberSearchTermsOf,
+    type AdminSubscriberJoinPreviewChanged,
     type PlanCatalogSettings,
     type RlsBypassPort,
     type SubscriberRecord,
@@ -161,8 +162,8 @@ export class SubscriberJoinService implements OnModuleInit {
      * Joins the two, refused where they cannot be joined or where what the join
      * would do is not what the preview `request.previewDigest` names showed —
      * with the preview as it stands now, as `present` shows it, where it is
-     * given. `joinedBy` is who joins them, as an actor tag the audit log would
-     * write.
+     * given, under `preview` beside the code. `joinedBy` is who joins them, as
+     * an actor tag the audit log would write.
      */
     join(
         fromSubscriberId: string,
@@ -179,12 +180,13 @@ export class SubscriberJoinService implements OnModuleInit {
             // The transaction that decided it is over: `present` reads the
             // subscribers as the operator is shown them, on connections of its
             // own, and would wait for or be refused beside the locks it held.
-            throw new ConflictException(
-                codedError(
-                    SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_PREVIEW_CHANGED,
-                    present ? { preview: await present(outcome) } : undefined,
-                ),
-            );
+            const refusal = codedError(SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_PREVIEW_CHANGED);
+            if (!present) throw new ConflictException(refusal);
+            const changed: AdminSubscriberJoinPreviewChanged<unknown> = {
+                ...refusal,
+                preview: await present(outcome),
+            };
+            throw new ConflictException(changed);
         });
     }
 
