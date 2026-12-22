@@ -33,7 +33,6 @@ import {
     type SubscriberJoinState,
     type TransactionRunner,
     type CalendarDay,
-    type SubscriberJoinKeep,
     type SubscriberJoinMoves,
 } from '@saasicat/core';
 
@@ -212,8 +211,11 @@ export class SubscriberJoinService implements OnModuleInit {
     }
 
     /**
-     * The join made, or — nothing written — the decision it would have been
-     * made from, where that is not the one `request.previewDigest` names.
+     * The join made, or — nothing written — what a join would do now, where
+     * that is not what the preview `request.previewDigest` names showed. That
+     * is asked before what the operator keeps written off is judged: the
+     * choice was made on the preview shown, and one of an invoice paid since is
+     * answered with the preview as it stands rather than refused as unknown.
      */
     private joined(
         fromSubscriberId: string,
@@ -223,26 +225,29 @@ export class SubscriberJoinService implements OnModuleInit {
     ): Promise<SubscriberJoinOutcome | SubscriberJoinDecision> {
         return this.runner.run(async (tx) => {
             const state = await this.held(fromSubscriberId, intoSubscriberId, tx);
+            const { keepWrittenOff, ...declared } = request;
+            refuse(subscriberJoinRefusal(state, declared));
+            const standing = decisionOf(state);
+            if (request.previewDigest !== undefined && request.previewDigest !== standing.digest) {
+                return standing;
+            }
             refuse(subscriberJoinRefusal(state, request));
             // Judged by the refusal: a list of keepings, each naming an invoice once.
-            const decision = decisionOf(state, request.keepWrittenOff ?? []);
-            if (request.previewDigest !== undefined && request.previewDigest !== decision.digest) {
-                return decision;
-            }
+            const plan = planSubscriberJoin(state, keepWrittenOff ?? []);
             const joinedAt = new Date();
             const joinedOn = dayInZone(joinedAt, installationZoneOf(this.settings));
             const join = await this.joins.join(
                 {
-                    plan: decision.plan,
+                    plan,
                     reason: request.reason.trim(),
                     joinedBy,
                     joinedAt,
                     joinedOn,
-                    digest: decision.digest,
+                    digest: standing.digest,
                 },
                 tx,
             );
-            return { ...decision, join, joinedOn };
+            return { ...standing, plan, join, joinedOn };
         });
     }
 
@@ -283,18 +288,16 @@ export class SubscriberJoinService implements OnModuleInit {
 }
 
 /**
- * The plan, keeping `keep` written off, and the digest of the state it was
- * decided from. The digest leaves `keep` out: it holds the join to what the
- * operator was shown, and the operator chooses what to keep after seeing it.
+ * What a join of `state` would do that keeps nothing written off, and the
+ * digest of the state. The digest holds the join to what the operator was
+ * shown and takes in nothing of what they keep, which they choose after
+ * seeing it.
  */
-function decisionOf(
-    state: SubscriberJoinState,
-    keep: readonly SubscriberJoinKeep[] = [],
-): SubscriberJoinDecision {
+function decisionOf(state: SubscriberJoinState): SubscriberJoinDecision {
     const digest = createHash('sha256')
         .update(canonicalJson(subscriberJoinDigestInput(state)))
         .digest('hex');
-    return { state, plan: planSubscriberJoin(state, keep), digest };
+    return { state, plan: planSubscriberJoin(state), digest };
 }
 
 /**

@@ -300,6 +300,79 @@ describe('a join of a subscriber with something written off', () => {
         });
         await assertNothingWritten(admin);
     });
+
+    test('is refused with the preview as it stands where an invoice the operator keeps was paid after the preview', async () => {
+        const admin = await anAdministration();
+        const shown = await admin.preview();
+        // R-2026-00412 is paid in full between the preview and the join.
+        admin.reading.into = FABRIKAM_WRITTEN_OFF.slice(1);
+
+        await assert.rejects(
+            admin.join({
+                previewDigest: shown.digest,
+                keepWrittenOff: [{ invoiceId: 'inv-412', reason: DISCHARGE }],
+            }),
+            (error) => {
+                refusedAs(409, 'SUBSCRIBER_JOIN_PREVIEW_CHANGED')(error);
+                assert.deepEqual(
+                    error.getResponse().preview.writtenOff.map(({ number }) => number),
+                    ['R-2026-00413', 'R-2026-00414'],
+                );
+                return true;
+            },
+        );
+        await assertNothingWritten(admin);
+    });
+
+    test('is refused with the preview as it stands before what it keeps is judged, whatever that is', async () => {
+        for (const keepWrittenOff of [
+            [null],
+            'inv-412',
+            { invoiceId: 'inv-412', reason: DISCHARGE },
+            [{ invoiceId: 'inv-412' }],
+        ]) {
+            const admin = await anAdministration();
+
+            await assert.rejects(
+                admin.join({ previewDigest: 'shown-before', keepWrittenOff }),
+                refusedAs(409, 'SUBSCRIBER_JOIN_PREVIEW_CHANGED'),
+                JSON.stringify(keepWrittenOff),
+            );
+            await assertNothingWritten(admin);
+        }
+    });
+
+    test('is refused for what it keeps where nothing changed since the preview', async () => {
+        const admin = await anAdministration();
+        const { digest } = await admin.preview();
+
+        await assert.rejects(
+            admin.join({
+                previewDigest: digest,
+                keepWrittenOff: [{ invoiceId: 'inv-9', reason: DISCHARGE }],
+            }),
+            refusedAs(422, 'SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE', { invoiceId: 'inv-9' }),
+        );
+        await assertNothingWritten(admin);
+    });
+
+    test('is refused for its reason and for what the subscribers are before either', async () => {
+        const admin = await anAdministration();
+        const { digest } = await admin.preview();
+        const keepWrittenOff = [{ invoiceId: 'inv-9', reason: DISCHARGE }];
+
+        await assert.rejects(
+            admin.join({ previewDigest: 'shown-before', reason: ' ', keepWrittenOff }),
+            refusedAs(422, 'SUBSCRIBER_JOIN_REASON_REQUIRED'),
+        );
+        await admin.join({ previewDigest: digest });
+
+        await assert.rejects(
+            admin.join({ previewDigest: digest, keepWrittenOff }),
+            refusedAs(409, 'SUBSCRIBER_JOIN_ALREADY_JOINED'),
+        );
+        assert.equal(admin.writes.length, 1);
+    });
 });
 
 // @requirement SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off

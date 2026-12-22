@@ -4086,6 +4086,11 @@ _Tested by:_
         - keeps every one the operator keeps, and takes back nothing then
         - is refused where a write-off moved after the preview, with the preview as it stands, and
           nothing is written
+        - is refused with the preview as it stands where an invoice the operator keeps was paid
+          after the preview
+        - is refused with the preview as it stands before what it keeps is judged, whatever that is
+        - is refused for what it keeps where nothing changed since the preview
+        - is refused for its reason and for what the subscribers are before either
     - a join that keeps an invoice written off is refused as invalid, and nothing is written
         - where
         - without a join reason that is text, as without one

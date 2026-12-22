@@ -1551,7 +1551,8 @@ paths:
                         `SUBSCRIBER_JOIN_INTO_HAS_LIVE_TENANT`,
                         `SUBSCRIBER_JOIN_PREVIEW_CHANGED`). The last carries the
                         preview as it now stands beside its code, under
-                        `preview`
+                        `preview`, and is answered before what
+                        `keepWrittenOff` names is judged
                 '422':
                     description: >-
                         No reason, another legal entity declared, into itself, or
