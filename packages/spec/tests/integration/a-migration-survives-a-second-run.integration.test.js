@@ -61,7 +61,8 @@ function migrations() {
 /** Columns and indexes, as one comparable string. */
 async function fingerprint(client) {
     const columns = await client.query(
-        `SELECT table_name, column_name, data_type, column_default
+        `SELECT table_name, column_name, data_type, column_default, is_nullable,
+                character_maximum_length, numeric_precision, numeric_scale, datetime_precision
            FROM information_schema.columns
           WHERE table_schema = current_schema()
           ORDER BY table_name, column_name`,
