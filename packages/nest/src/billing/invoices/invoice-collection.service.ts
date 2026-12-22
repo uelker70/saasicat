@@ -93,7 +93,6 @@ import {
     type InvoiceCollectionRecord,
     type InvoiceCollectionRepository,
     type InvoiceMailPort,
-    type InvoicePaymentPageRecord,
     type PlannedInvoiceCollection,
     type PaymentMethodType,
     type PlanCatalogSettings,
@@ -443,7 +442,8 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
                     started.onTheirWay += 1;
                     continue;
                 }
-                const page = await this.pageBeside(invoice);
+                const page =
+                    (await this.pages?.liveBeside(idsOf(await this.chainOf(invoice)))) ?? null;
                 if (page) {
                     if (page.status === 'PENDING') started.onTheirWay += 1;
                     else started.payableOnPage += 1;
@@ -610,16 +610,14 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
     }
 
     /**
-     * The page `invoice`, or another invoice of its chain, can be paid on, or
-     * whose payment there is on its way; `null` where nothing would be paid
-     * twice by collecting. Of the chain, since a payment on the page of an
-     * invoice cancelled since settles the replacement.
+     * Whether `invoice`, or another invoice of its chain, can be paid on a
+     * page, or a payment there is on its way, so that collecting could pay it
+     * twice. Of the chain, since a payment on the page of an invoice cancelled
+     * since settles the replacement.
      */
-    private async pageBeside(
-        invoice: SubscriptionInvoiceRecord,
-    ): Promise<InvoicePaymentPageRecord | null> {
-        if (!this.pages) return null;
-        return this.pages.liveBeside(idsOf(await this.chainOf(invoice)));
+    private async isPayableOnAPage(invoice: SubscriptionInvoiceRecord): Promise<boolean> {
+        if (!this.pages) return false;
+        return this.pages.isLiveBeside(idsOf(await this.chainOf(invoice)));
     }
 
     /**
@@ -679,7 +677,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         run: InvoiceCollectionRun,
     ): Promise<void> {
         const invoice = await this.invoiceOf(invoiceId);
-        if (await this.pageBeside(invoice)) return;
+        if (await this.isPayableOnAPage(invoice)) return;
         const document = await this.invoices.findDocument(invoiceId);
         if (!document) {
             throw new Error(`Invoice ${invoiceId} is due for collection and has no mail.`);
@@ -932,7 +930,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         const invoice = await this.invoiceOf(failed.invoiceId);
         // Somebody may still pay it on a page: what follows is decided, and
         // told, once the page is over.
-        if (await this.pageBeside(invoice)) return;
+        if (await this.isPayableOnAPage(invoice)) return;
         const next = await this.attemptAfter(invoice, failed, today, run);
         // Not settled yet: followed up again once the replacement is planned.
         if (next === undefined) return;
@@ -1038,7 +1036,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         if (!method || method.id === last.paymentMethodId || reversedOn(attempts).has(method.id)) {
             return;
         }
-        if (await this.pageBeside(invoice)) return;
+        if (await this.isPayableOnAPage(invoice)) return;
         if (await this.leftToTheSubscriber(invoice, method)) return;
         if (
             !enteredAfter(method, last) &&
@@ -1257,7 +1255,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
             );
             return;
         }
-        if (await this.pageBeside(invoice)) return;
+        if (await this.isPayableOnAPage(invoice)) return;
         if (attempt.paymentMethodType === 'sepa_debit' && attempt.announcedAt === null) {
             await this.announce(attempt, invoice, method, today, run);
             return;

@@ -15838,6 +15838,8 @@ _Tested by:_
         - a cancellation first: the payment waits, and is a credit
         - a page being opened: paying now waits, and charges nothing beside it
         - paying now first: the page waits, and finds the charge on its way
+        - a page being opened: the run waits, and collects nothing beside it
+        - the run first: the page waits, and finds its first collection on its way
 - `packages/adapter-prisma/tests/integration/a-page-payment-beside-another.integration.test.js`
     - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
         - a second report of the payment waits for the first, and records nothing
@@ -15847,6 +15849,8 @@ _Tested by:_
         - a cancellation first: the payment waits, and is a credit
         - a page being opened: paying now waits, and charges nothing beside it
         - paying now first: the page waits, and finds the charge on its way
+        - a page being opened: the run waits, and collects nothing beside it
+        - the run first: the page waits, and finds its first collection on its way
 - `packages/nest/tests/a-payment-is-recorded-and-a-credit-paid-out.test.js`
     - a payment the gateway confirmed
         - is recorded against its invoice by the run that collected it, settling what it owes, and
@@ -15876,6 +15880,8 @@ _Tested by:_
         - settles its invoice, names the page and no attempt, and is audited once, without the
           address of the page
         - is recorded once where the page stood ${status}, and reported again changes nothing
+        - that ran out is recorded, and leaves the page opened after it as it stands
+        - with a second card after one was refused is recorded, the page open all the while
         - reported twice at the same moment is recorded once
         - of more than the invoice still owes leaves the rest as a credit
         - takes back what was written off of the invoice, as a collected one does
@@ -16784,6 +16790,7 @@ _Tested by:_
     - the run, beside a page the invoice can be paid on
         - collects nothing while the page is ${status}
         - collects the invoice once the page is ${status}
+        - collects the invoice once a direct debit made on the page was refused
         - sends a direct debit whose day has come only once the page is over
         - decides and tells what follows a failure only once the page is over
         - announces no direct debit planned before the page was opened, until the page is over
@@ -32955,6 +32962,9 @@ _Tested by:_
         - serve the tenant of the session, and refuse a request that carries none
         - hand a document out as an attachment under its archived name
         - take an invoice to page after only as an id of bounded length
+- `packages/nest/tests/an-invoice-payable-on-a-page-is-not-collected-beside-it.test.js`
+    - a page whose time is over and of which nothing was reported
+        - is asked about past the policy that keeps tenants apart, whoever asks
 - `packages/nest/tests/an-operator-counts-past-the-tenant-policy.test.js`
     - a plan version subscribers are on, behind a tenant policy
         - stays locked against editing
@@ -33456,6 +33466,7 @@ _Tested by:_
 - `packages/nest/tests/what-becomes-of-a-page-is-recorded.test.js`
     - the reversal period of a payment made on a page
         - is that of what was paid with (${type}), not of the payment method in use
+        - begins when a direct debit arrives, not when it was made
         - is the longest there is where SaaSiCat does not know what was paid with, and the log says
           so
         - of a collection stays that of the payment method it was collected with

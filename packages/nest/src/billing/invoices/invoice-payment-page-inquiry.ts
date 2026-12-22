@@ -3,8 +3,8 @@
 // a payment's report can be lost; while such a page counts as live its invoice
 // is collected no other way, so somebody has to ask (`PaymentGateway`
 // `findInvoicePaymentPage`): the quarter-hourly run about every page whose time
-// is over and every one with a payment on its way, and whoever needs one page's
-// answer now.
+// is over and every one with a payment on its way, as often as it asks about a
+// collection, and whoever needs one page's answer now.
 //
 // The gateway is asked outside every transaction, once per page and
 // `PAYMENT_PAGE_ASK_INTERVAL_MS`, whoever asks. What it answers is recorded as
@@ -13,7 +13,8 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
-    PAYMENT_PAGE_ASK_INTERVAL_MS,
+    INVOICE_COLLECTION_ASK_EVERY_MS,
+    PAYMENT_PAGE_GIVEN_UP_AFTER_MS,
     PAYMENT_PAGE_OPENING_LEASE_MS,
     PAYMENT_PAGE_OPEN_TIMEOUT_MS,
     isAbandonedPage,
@@ -83,7 +84,7 @@ export class InvoicePaymentPageInquiry {
             {
                 now,
                 openedBefore: ago(PAYMENT_PAGE_OPENING_LEASE_MS),
-                askedBefore: ago(PAYMENT_PAGE_ASK_INTERVAL_MS),
+                askedBefore: ago(INVOICE_COLLECTION_ASK_EVERY_MS),
             },
             page,
         );
@@ -101,7 +102,8 @@ export class InvoicePaymentPageInquiry {
      * Finds out what became of `page` and records it. A page whose opening
      * nobody awaits any more is given up without asking: no answer named where
      * it is, so nobody was sent there. A gateway that does not answer leaves
-     * the page as it is, for the next one to ask. Never called inside a
+     * the page as it is, for the next one to ask, until the page's time has
+     * been over for `PAYMENT_PAGE_GIVEN_UP_AFTER_MS`. Never called inside a
      * transaction: the gateway is asked.
      */
     ask(page: InvoicePaymentPageRecord): Promise<PaymentPageInquiry> {
@@ -120,6 +122,7 @@ export class InvoicePaymentPageInquiry {
             try {
                 answer = await withTimeout(() => this.answerOf(page), PAYMENT_PAGE_OPEN_TIMEOUT_MS);
             } catch (error) {
+                if (await this.giveUp(page, now)) return { kind: 'recorded' };
                 this.logger.error(
                     `The gateway of '${page.gatewayAccount}' did not say what became of payment ` +
                         `page ${page.attemptKey}; it is asked again.`,
@@ -135,6 +138,30 @@ export class InvoicePaymentPageInquiry {
             await this.payments.reportPageOutcome(page, outcome, recorded);
             return { kind: 'recorded' };
         });
+    }
+
+    /**
+     * Ends `page` where its gateway did not say what became of it and its time
+     * has been over for long enough, and returns whether it did. One a payment
+     * was reported on while the gateway was asked is that report's.
+     */
+    private async giveUp(page: InvoicePaymentPageRecord, now: Date): Promise<boolean> {
+        if (page.status !== 'OPEN') return false;
+        const overFor = now.getTime() - page.payableUntil.getTime();
+        if (overFor < PAYMENT_PAGE_GIVEN_UP_AFTER_MS) return false;
+        const ended = await this.runner().run(async (tx) => {
+            const current = await this.pages.findPageByKey(page.attemptKey, tx);
+            if (current?.status !== 'OPEN') return false;
+            return (await this.payments.recordPageOutcome(page, { status: 'ended' }, tx)).settled;
+        });
+        if (!ended) return false;
+        this.logger.warn(
+            `The gateway of '${page.gatewayAccount}' does not say what became of payment page ` +
+                `${page.attemptKey}, which could be paid on until ` +
+                `${page.payableUntil.toISOString()}. It counts as ended, and its invoice can be ` +
+                'paid another way; a payment on it reported later is recorded all the same.',
+        );
+        return true;
     }
 
     /**
@@ -156,8 +183,11 @@ export class InvoicePaymentPageInquiry {
         return livePageOf(asked ? await this.pages.listPages(invoiceIds) : pages, now);
     }
 
-    /** `liveBeside` as it reads on `tx`, asking nobody: for whoever holds the invoices' turn. */
-    async isLiveBeside(invoiceIds: readonly string[], tx: TransactionContext): Promise<boolean> {
+    /**
+     * Whether `liveBeside` finds one, asking nobody: for whoever holds the
+     * invoices' turn, on its `tx`, and for the run, which asked already.
+     */
+    async isLiveBeside(invoiceIds: readonly string[], tx?: TransactionContext): Promise<boolean> {
         return livePageOf(await this.pages.listPages(invoiceIds, tx), new Date()) !== null;
     }
 

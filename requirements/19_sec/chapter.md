@@ -697,6 +697,9 @@ _Tested by:_
         - serve the tenant of the session, and refuse a request that carries none
         - hand a document out as an attachment under its archived name
         - take an invoice to page after only as an id of bounded length
+- `packages/nest/tests/an-invoice-payable-on-a-page-is-not-collected-beside-it.test.js`
+    - a page whose time is over and of which nothing was reported
+        - is asked about past the policy that keeps tenants apart, whoever asks
 - `packages/nest/tests/an-operator-counts-past-the-tenant-policy.test.js`
     - a plan version subscribers are on, behind a tenant policy
         - stays locked against editing

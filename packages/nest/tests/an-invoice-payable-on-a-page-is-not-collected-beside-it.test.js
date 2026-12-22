@@ -10,8 +10,10 @@
 
 import { afterEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { toCents } from '@saasicat/core';
 
+import { InvoicePaymentPageInquiry } from '../dist/billing/index.js';
 import { PaymentCallbackService } from '../dist/payments/index.js';
 import { FakeTenantAccessHoldRepository, FakeTransactionRunner } from '../dist/testing/index.js';
 import {
@@ -46,6 +48,10 @@ afterEach(() => mock.restoreAll());
 /** The first run after the page of `anInvoiceWithAPage` can no longer be paid on. */
 const PAGE_OVER = after(FIRST_RUN, { days: 1 });
 const NEXT_RUN = after(PAGE_OVER, { minutes: 15 });
+/** The first run that asks again about a page `PAGE_OVER` asked about. */
+const AN_HOUR_ON = after(PAGE_OVER, { minutes: 60 });
+/** When the page of `anInvoiceWithAPage` stops counting as open though nobody says what became of it. */
+const GIVEN_UP = after(PAGE_OVER, { days: 7 });
 /** 09:00 in Berlin on the day the February invoice is collected by direct debit, and due. */
 const DEBIT_DAY = new Date('2026-02-15T08:00:00.000Z');
 
@@ -90,6 +96,27 @@ describe('the run, beside a page the invoice can be paid on', () => {
             assert.deepEqual(statusesOf(installation), ['SUCCEEDED']);
         });
     }
+
+    test('collects the invoice once a direct debit made on the page was refused', async () => {
+        quietLog();
+        const installation = await anInvoiceWithAPage();
+        const { reported, pageNow, payments, invoice } = installation;
+        await reported({
+            status: 'pending',
+            paymentRef: 'pi_page',
+            paymentMethodType: 'sepa_debit',
+        });
+        await runAt(installation, FIRST_RUN);
+        assert.deepEqual(installation.collections.attempts, [], 'collected beside the debit');
+
+        await reported({ ...REFUSED_FOR_NOW, paymentRef: 'pi_page' });
+        await runAt(installation, after(FIRST_RUN, { minutes: 15 }));
+
+        const { status, paymentRef } = await pageNow();
+        assert.deepEqual([status, paymentRef], ['ENDED', 'pi_page']);
+        assert.deepEqual(statusesOf(installation), ['SUCCEEDED']);
+        assert.equal(await payments.owedBy(invoice.id), 0);
+    });
 
     test('sends a direct debit whose day has come only once the page is over', async () => {
         quietLog();
@@ -248,7 +275,7 @@ describe('a page whose time is over and of which nothing was reported', () => {
         ['still open', { status: 'open' }],
         ['of nothing, since the gateway does not answer', new Error('503')],
     ]) {
-        test(`is ${what}: nothing is collected, and the next run asks again`, async () => {
+        test(`is ${what}: nothing is collected, and the run an hour later asks again`, async () => {
             const log = recordedLog();
             const installation = await anInvoiceWithAPage();
             const { gateway, page, pageNow } = installation;
@@ -260,23 +287,152 @@ describe('a page whose time is over and of which nothing was reported', () => {
             assert.equal(gateway.askedPages.length, 1);
 
             gateway.pageAnswers.set(page.pageRef, ENDED);
-            await runAt(installation, NEXT_RUN);
+            await runAt(installation, AN_HOUR_ON);
             assert.deepEqual(statusesOf(installation), ['SUCCEEDED']);
             assert.ok(!log.join('\n').includes(PAGE_URL));
         });
     }
 
-    test('is asked about once a minute, whoever asks', async () => {
+    test('is asked about once an hour by the run', async () => {
         quietLog();
         const installation = await anInvoiceWithAPage();
         const { gateway } = installation;
 
         await runAt(installation, PAGE_OVER);
-        await runAt(installation, new Date(PAGE_OVER.getTime() + 59_999));
+        await runAt(installation, NEXT_RUN);
+        await runAt(installation, new Date(AN_HOUR_ON.getTime() - 1));
         assert.equal(gateway.askedPages.length, 1);
 
-        await runAt(installation, after(PAGE_OVER, { minutes: 1 }));
+        await runAt(installation, AN_HOUR_ON);
         assert.equal(gateway.askedPages.length, 2);
+    });
+
+    test('is asked about once a minute by a tenant that pays now', async () => {
+        quietLog();
+        const installation = await anInvoiceWithAPage();
+        const { gateway, collection } = installation;
+        const payNowAt = (at) => collection.payNow('t1', clockAt(at));
+
+        await payNowAt(PAGE_OVER);
+        await payNowAt(new Date(PAGE_OVER.getTime() + 59_999));
+        assert.equal(gateway.askedPages.length, 1);
+
+        await payNowAt(after(PAGE_OVER, { minutes: 1 }));
+        assert.equal(gateway.askedPages.length, 2);
+    });
+
+    describe('though its gateway never says', () => {
+        /** An installation whose gateway knows nothing of the page, and what it logs. */
+        async function aPageNobodyKnows(options) {
+            const log = recordedLog();
+            const installation = await anInvoiceWithAPage(options);
+            installation.gateway.pageAnswers.set(
+                installation.page.pageRef,
+                new Error('no such page'),
+            );
+            return { ...installation, log };
+        }
+
+        test('counts as open for seven days and not longer, and the log says so', async () => {
+            const installation = await aPageNobodyKnows();
+            const { pageNow, page, log } = installation;
+
+            await runAt(installation, new Date(GIVEN_UP.getTime() - 1));
+            assert.equal((await pageNow()).status, 'OPEN');
+            assert.deepEqual(installation.collections.attempts, []);
+
+            await runAt(installation, new Date(GIVEN_UP.getTime() + 60 * 60_000));
+
+            const { status, paymentRef } = await pageNow();
+            assert.deepEqual([status, paymentRef], ['ENDED', null]);
+            assert.deepEqual(statusesOf(installation), ['SUCCEEDED']);
+            assert.ok(
+                log.some((line) => line.startsWith('warn') && line.includes(page.attemptKey)),
+                log.join('\n'),
+            );
+        });
+
+        test('is over to the moment seven days on', async () => {
+            const { inquiry, page, pageNow } = await aPageNobodyKnows();
+            clockAt(GIVEN_UP);
+
+            assert.equal((await inquiry.askByKey(page.attemptKey)).kind, 'recorded');
+
+            assert.equal((await pageNow()).status, 'ENDED');
+        });
+
+        test('takes a payment reported later still', async () => {
+            const installation = await aPageNobodyKnows();
+            const { inquiry, page, pageNow, reported, payments, invoice } = installation;
+            clockAt(GIVEN_UP);
+            await inquiry.askByKey(page.attemptKey);
+
+            await reported(paidByCard('pi_page', toCents(invoice.totalGross)));
+
+            assert.equal((await pageNow()).status, 'PAID');
+            assert.equal(await payments.owedBy(invoice.id), 0);
+        });
+
+        test('is never given up with a payment on its way there', async () => {
+            const installation = await aPageNobodyKnows({ status: 'PENDING' });
+
+            await runAt(installation, after(GIVEN_UP, { days: 30 }));
+
+            assert.equal((await installation.pageNow()).status, 'PENDING');
+            assert.deepEqual(installation.collections.attempts, []);
+        });
+
+        test('is left to the payment reported on it while the gateway was asked', async () => {
+            const { gateway, inquiry, page, pageNow, reported } = await aPageNobodyKnows();
+            clockAt(GIVEN_UP);
+            gateway.findInvoicePaymentPage = async () => {
+                await reported({
+                    status: 'pending',
+                    paymentRef: 'pi_page',
+                    paymentMethodType: 'sepa_debit',
+                });
+                throw new Error('no such page');
+            };
+
+            assert.equal((await inquiry.askByKey(page.attemptKey)).kind, 'unanswered');
+
+            assert.equal((await pageNow()).status, 'PENDING');
+        });
+    });
+
+    // @requirement SC-SEC-020 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself
+    test('is asked about past the policy that keeps tenants apart, whoever asks', async () => {
+        quietLog();
+        const { gateway, gateways, money, pages, page, pageNow } = await anInvoiceWithAPage();
+        gateway.pageAnswers.set(page.pageRef, { status: 'open' });
+        clockAt(PAGE_OVER);
+        const bypass = new AsyncLocalStorage();
+        // What a policy does to a statement no tenant was selected for.
+        const underPolicy = new Proxy(pages, {
+            get:
+                (port, method) =>
+                (...args) => {
+                    assert.ok(
+                        bypass.getStore(),
+                        `${String(method)} was hidden by the tenant policy`,
+                    );
+                    return port[method](...args);
+                },
+        });
+        const inquiry = new InvoicePaymentPageInquiry(
+            underPolicy,
+            money,
+            gateways,
+            new FakeTransactionRunner(),
+            { runWithBypass: (work) => bypass.run(true, work) },
+        );
+
+        assert.equal((await inquiry.ask(page)).kind, 'open');
+
+        gateway.pageAnswers.set(page.pageRef, ENDED);
+        clockAt(after(PAGE_OVER, { minutes: 1 }));
+        assert.equal((await inquiry.askByKey(page.attemptKey)).kind, 'recorded');
+        assert.equal((await pageNow()).status, 'ENDED');
     });
 
     test('two runs at the same moment ask about once', async () => {

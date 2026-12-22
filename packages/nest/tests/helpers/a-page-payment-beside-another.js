@@ -1,10 +1,11 @@
 // A payment made on a page at the gateway, beside what else holds the turn of
 // the invoice's chain at the same moment: the same payment reported twice, the
 // operator's write-off, the cancellation of the invoice; and a page opened
-// beside a tenant who pays now. Each waits for the turn the other holds and
-// decides on what the other wrote, and the row of the page is written last, so
-// none of them holds what the other waits for. Run over both shipped adapters
-// against PostgreSQL, since only a database shows that they wait.
+// beside a tenant who pays now, or the run that collects. Each waits for the
+// turn the other holds and decides on what the other wrote, and the row of the
+// page is written last, so none of them holds what the other waits for. Run over
+// both shipped adapters against PostgreSQL, since only a database shows that
+// they wait.
 //
 // `ports` is what `a-write-off-beside-another.js` takes, and `links`.
 
@@ -211,53 +212,68 @@ export async function assertAPagePaymentWaitsForACancellation(ports) {
     await assertPaidAndCancelled(ports, month);
 }
 
-/** A month invoiced and mailed to a tenant with a card in use, who pays now over `collections`. */
-async function aTenantPayingNow(ports) {
-    const month = await anInvoicedMonth(ports, { former: false });
+/** The payment methods of a store in which every subscriber pays by one card. */
+const EVERYBODY_BY_CARD = {
+    findActive: async (subscriberId) => ({
+        id: 'pm-1',
+        subscriberId,
+        status: 'ACTIVE',
+        gatewayAccount: MAIN_ACCOUNT,
+        provider: 'stripe',
+        customerRef: 'cus_1',
+        paymentMethodRef: 'pm_card_1',
+        type: 'card',
+        brand: 'visa',
+        last4: '4242',
+        expiryMonth: 12,
+        expiryYear: 2029,
+        country: 'DE',
+        bankCode: null,
+        mandateReference: null,
+        confirmedAt: LEFT,
+    }),
+};
+
+/**
+ * A month invoiced and mailed to a tenant with a card in use, whose invoice the
+ * tenant pays now, or the run collects as it announced, over `collections`.
+ */
+async function aTenantPayingByCard(ports) {
+    const month = await anInvoicedMonth(ports, {
+        former: false,
+        paymentMethods: EVERYBODY_BY_CARD,
+    });
     const { id } = month.invoice;
     assert.equal(await ports.invoices.claimDelivery(id, LEFT, LEFT), true);
     const mailed = { claimedAt: LEFT, at: LEFT, to: 'billing@example.com' };
     assert.equal(await ports.invoices.markDelivered(id, mailed), true);
-    const card = {
-        id: 'pm-1',
-        subscriberId: month.subscriber.id,
-        gatewayAccount: MAIN_ACCOUNT,
-        customerRef: 'cus_1',
-        paymentMethodRef: 'pm_card_1',
-        type: 'card',
-        mandateReference: null,
-        confirmedAt: LEFT,
-    };
     const gateway = new ScriptedGateway('stripe');
     const gateways = gatewaysOf(gateway);
     const money = moneyServiceOver(ports, ports.links, gateways);
+    const collectingOver = (collections) =>
+        new InvoiceCollectionService(
+            collections,
+            ports.invoices,
+            SETTINGS,
+            gateways,
+            EVERYBODY_BY_CARD,
+            null,
+            null,
+            { listUndelivered: async () => [] },
+            null,
+            month.subscribers,
+            money,
+            ports.transactions,
+            null,
+            null,
+            new InvoicePaymentPageInquiry(ports.links, money, gateways, ports.transactions, null),
+        );
     return {
         ...month,
         gateway,
         payNowOver: (collections = ports.collections) =>
-            new InvoiceCollectionService(
-                collections,
-                ports.invoices,
-                SETTINGS,
-                gateways,
-                { findActive: async () => card },
-                null,
-                null,
-                null,
-                null,
-                month.subscribers,
-                money,
-                ports.transactions,
-                null,
-                null,
-                new InvoicePaymentPageInquiry(
-                    ports.links,
-                    money,
-                    gateways,
-                    ports.transactions,
-                    null,
-                ),
-            ).payNow('t1', AT),
+            collectingOver(collections).payNow('t1', AT),
+        runOver: (collections = ports.collections) => collectingOver(collections).collectDue(AT),
         /** Opens a page in the chain's turn, unless an attempt is on its way: `null` then. */
         openPageOver: (links = ports.links) =>
             ports.transactions.run(async (tx) => {
@@ -269,36 +285,51 @@ async function aTenantPayingNow(ports) {
     };
 }
 
-/** The page is being opened: paying now waits, and charges nothing beside it. */
-export async function assertPayingNowWaitsForAPageBeingOpened(ports) {
-    const month = await aTenantPayingNow(ports);
+/** The page is being opened: `charge` waits, and charges nothing beside it. */
+async function assertAChargeWaitsForAPageBeingOpened(ports, charge, what) {
+    const month = await aTenantPayingByCard(ports);
     const opening = stoppedBefore(ports.links, 'openPage');
 
     const page = followed(month.openPageOver(opening.port));
     await untilStopped(opening, page);
-    const paying = followed(month.payNowOver());
+    const charging = followed(charge(month));
     // Let through either way, or its transaction would stay open.
-    await assertWaits(paying, 'paying now').finally(opening.goOn);
+    await assertWaits(charging, what).finally(opening.goOn);
 
     assert.ok((await page.outcome).value, 'the page was not opened');
-    assert.ifError((await paying.outcome).error);
+    assert.ifError((await charging.outcome).error);
     assert.deepEqual(month.gateway.collections, []);
 }
 
-/** Paying now is about to charge: the page waits to be opened, and is not. */
-export async function assertAPageWaitsForATenantPayingNow(ports) {
-    const month = await aTenantPayingNow(ports);
-    const charging = stoppedBefore(ports.collections, 'submitPlanned');
+/** `charge` is about to send the attempt that `method` marks sent: the page waits to be opened, and is not. */
+async function assertAPageWaitsForACharge(ports, method, charge) {
+    const month = await aTenantPayingByCard(ports);
+    const sending = stoppedBefore(ports.collections, method);
     // Never answered while the page is asked for: the charge stays on its way.
     month.gateway.answers.push(new Error('the connection was reset'));
 
-    const paying = followed(month.payNowOver(charging.port));
-    await untilStopped(charging, paying);
+    const charging = followed(charge(month, sending.port));
+    await untilStopped(sending, charging);
     const page = followed(month.openPageOver());
     // Let through either way, or its transaction would stay open.
-    await assertWaits(page, 'the page').finally(charging.goOn);
+    await assertWaits(page, 'the page').finally(sending.goOn);
 
-    assert.ifError((await paying.outcome).error);
+    assert.ifError((await charging.outcome).error);
     assert.equal(month.gateway.collections.length, 1);
     assert.deepEqual(await page.outcome, { value: null });
 }
+
+const payNow = (month, collections) => month.payNowOver(collections);
+const run = (month, collections) => month.runOver(collections);
+
+export const assertPayingNowWaitsForAPageBeingOpened = (ports) =>
+    assertAChargeWaitsForAPageBeingOpened(ports, payNow, 'paying now');
+
+export const assertAPageWaitsForATenantPayingNow = (ports) =>
+    assertAPageWaitsForACharge(ports, 'submitPlanned', payNow);
+
+export const assertTheRunWaitsForAPageBeingOpened = (ports) =>
+    assertAChargeWaitsForAPageBeingOpened(ports, run, 'the run');
+
+export const assertAPageWaitsForTheRun = (ports) =>
+    assertAPageWaitsForACharge(ports, 'startAttempt', run);

@@ -25,9 +25,11 @@ import {
     assertAPagePaymentWaitsForACancellation,
     assertAPagePaymentWaitsForAWriteOff,
     assertAPageWaitsForATenantPayingNow,
+    assertAPageWaitsForTheRun,
     assertASecondReportOfAPaymentWaitsForTheFirst,
     assertAWriteOffWaitsForAPagePayment,
     assertPayingNowWaitsForAPageBeingOpened,
+    assertTheRunWaitsForAPageBeingOpened,
 } from '../../../nest/tests/helpers/a-page-payment-beside-another.js';
 import { openDisposableDatabase } from './support/disposable-database.mjs';
 
@@ -76,4 +78,10 @@ describe('a payment made on a page takes turns with what else writes the chain, 
 
     test('paying now first: the page waits, and finds the charge on its way', () =>
         assertAPageWaitsForATenantPayingNow(ports()));
+
+    test('a page being opened: the run waits, and collects nothing beside it', () =>
+        assertTheRunWaitsForAPageBeingOpened(ports()));
+
+    test('the run first: the page waits, and finds its first collection on its way', () =>
+        assertAPageWaitsForTheRun(ports()));
 });

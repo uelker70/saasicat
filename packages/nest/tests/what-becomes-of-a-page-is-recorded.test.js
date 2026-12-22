@@ -138,6 +138,51 @@ describe('a payment made on a page', () => {
         });
     }
 
+    test('that ran out is recorded, and leaves the page opened after it as it stands', async () => {
+        quietLog();
+        const installation = await anInvoiceWithAPage({ status: 'ENDED' });
+        const { reported, pageNow, pages, payments, invoice, page, subscriber } = installation;
+        const second = await aPageOf(installation, invoice);
+
+        await reported(paidInFull(invoice));
+
+        assert.equal(await payments.owedBy(invoice.id), 0);
+        assert.equal((await pageNow()).status, 'PAID');
+        assert.equal((await pages.findPageByKey(second.attemptKey)).status, 'OPEN');
+
+        await reported(paidInFull(invoice, 'pi_second'), second.attemptKey);
+
+        assert.deepEqual(
+            payments.payments.map((each) => [each.paymentPageId, each.gatewayRef]),
+            [
+                [page.id, 'pi_page'],
+                [second.id, 'pi_second'],
+            ],
+        );
+        const [credit] = await payments.listCredits(subscriber.id);
+        assert.equal(credit.open, invoice.totalGross);
+    });
+
+    test('with a second card after one was refused is recorded, the page open all the while', async () => {
+        quietLog();
+        const { deliver, reported, pageNow, payments, invoice } = await anInvoiceWithAPage();
+
+        const refused = await deliver({
+            kind: 'unhandled',
+            eventId: 'evt_refused',
+            occurredAt: FIRST_RUN.toISOString(),
+        });
+
+        assert.equal(refused, 'unhandled');
+        assert.equal((await pageNow()).status, 'OPEN');
+        assert.equal(await payments.owedBy(invoice.id), invoice.totalGross);
+
+        await reported(paidInFull(invoice));
+
+        assert.equal((await pageNow()).status, 'PAID');
+        assert.equal(await payments.owedBy(invoice.id), 0);
+    });
+
     test('reported twice at the same moment is recorded once', async () => {
         quietLog();
         const { reported, payments, invoice } = await anInvoiceWithAPage();
@@ -209,6 +254,25 @@ describe('the reversal period of a payment made on a page', () => {
             assert.deepEqual(payments.payments[0].reversibleUntil, reversibleFor(days));
         });
     }
+
+    test('begins when a direct debit arrives, not when it was made', async () => {
+        quietLog();
+        const { reported, pageNow, payments, invoice } = await anInvoiceWithAPage();
+        const debit = { paymentRef: 'pi_page', paymentMethodType: 'sepa_debit' };
+        await reported({ status: 'pending', ...debit });
+        assert.equal((await pageNow()).status, 'PENDING');
+        assert.equal(await payments.owedBy(invoice.id), invoice.totalGross);
+        clockAt(after(FIRST_RUN, { days: 5 }));
+
+        await reported({ ...paidInFull(invoice), ...debit });
+
+        assert.equal((await pageNow()).status, 'PAID');
+        assert.equal(await payments.owedBy(invoice.id), 0);
+        assert.deepEqual(
+            payments.payments.map((each) => each.reversibleUntil),
+            [reversibleFor(REVERSAL_DAYS.sepa_debit)],
+        );
+    });
 
     test('is the longest there is where SaaSiCat does not know what was paid with, and the log says so', async () => {
         const log = recordedLog();

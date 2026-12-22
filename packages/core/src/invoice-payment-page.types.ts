@@ -141,11 +141,22 @@ export const PAYMENT_PAGE_OPENING_LEASE_MS = 5 * 60_000;
 export const PAYMENT_PAGE_OPEN_TIMEOUT_MS = 20_000;
 
 /**
- * How often the gateway is asked what became of one page. Every use of a link
+ * How often somebody who waits for the answer — by a link, or by paying now —
+ * has the gateway asked what became of one page; the run asks as often as it
+ * asks about a collection (`INVOICE_COLLECTION_ASK_EVERY_MS`). Every use of a link
  * would ask otherwise, and one link followed over and over would use up what
  * the account may ask of its provider, which every collection there needs too.
  */
 export const PAYMENT_PAGE_ASK_INTERVAL_MS = 60_000;
+
+/**
+ * How long past the end of its time a page nobody can find out about counts as
+ * open: after it the page is taken to have ended, as every gateway's page has
+ * by then, so an account whose gateway no longer knows the page does not keep
+ * its invoice from being paid any other way. Longer than a gateway goes on
+ * delivering a report, and a payment reported later still is recorded.
+ */
+export const PAYMENT_PAGE_GIVEN_UP_AFTER_MS = 7 * 24 * 60 * 60_000;
 
 /** How long after a page the gateway did not open the next one is asked for. */
 export const PAYMENT_PAGE_RETRY_AFTER_MS = 60_000;

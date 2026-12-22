@@ -226,7 +226,7 @@ export interface CollectInvoiceInput {
      */
     attemptKey: string;
     invoiceId: string;
-    /** The invoice's number, which the subscriber's statement names. */
+    /** The invoice's number, which the gateway's record of the payment names. */
     invoiceNumber: string;
     /** The invoice's gross amount in cents, of `currency`. */
     amountCents: number;
@@ -335,7 +335,7 @@ export interface OpenInvoicePaymentPageInput {
      */
     readonly attemptKey: string;
     readonly invoiceId: string;
-    /** The invoice's number, which the page and the payer's statement name. */
+    /** The invoice's number, which the page and the gateway's record of the payment name. */
     readonly invoiceNumber: string;
     /** What the page asks for in cents, of `currency`. */
     readonly amountCents: number;

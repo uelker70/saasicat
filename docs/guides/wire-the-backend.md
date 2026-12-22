@@ -933,6 +933,12 @@ in mind if you ever write a down-migration: a backfill that sets `gatewayAccount
 right for the first run, where every row came from the one account, and wrong for every run after
 it — it turns `main` into `dev`.
 
+**One name stands for one account at the gateway**, for good. Another account there — the live one
+after the test one — gets a name of its own, and the old one stays listed until what was sent to it
+has settled. Keys of another account under the same name start without a complaint, and that account
+knows none of the payments, payment methods and pages kept under the name: what became of a payment
+on its way there can no longer be found out.
+
 Bind one gateway adapter per account, built with that account's keys from the environment. The
 file refuses a variable named like a credential, which is why the keys are bound here and not
 written there. `DevPaymentGateway` from `@saasicat/nest/payments` confirms every payment method on
@@ -2709,11 +2715,13 @@ two, adds them to a database that has the payments; `SaaSiCatModule` takes
 - **While an invoice can be paid on a page**, or a payment there is on its way, neither the run nor
   paying now collects it, nor an invoice that replaced it, and what would follow a failure or a
   reversal of it waits: collected beside the page, it would be paid twice. The run asks the gateway
-  about each page whose time is over and each payment on its way, at most once a minute, and takes
-  the invoice up again in the same run where the page ended unpaid — a direct debit announced for a
-  day in between is then collected later than announced. A gateway that does not answer keeps the
-  invoice waiting, is named in the log, and is asked again by the next run. The start refuses an
-  account that holds such a page and is no longer in `config/saas.yaml`.
+  about each page whose time is over and each payment on its way, once an hour, and takes the invoice
+  up again in the same run where the page ended unpaid — a direct debit announced for a day in
+  between is then collected later than announced. A gateway that does not answer keeps the invoice
+  waiting, is named in the log, and is asked again. A page nobody could find out about for seven days
+  past its time counts as ended, with a warning in the log; a payment on it reported later is
+  recorded all the same. A payment on its way stays so until the gateway says what became of it. The
+  start refuses an account that holds such a page and is no longer in `config/saas.yaml`.
 - **What matched nothing** stands on the administration's reconciliation page and on the tenant's
   page beside its invoices with what each still owes; the operator closes each case with a note,
   behind the second factor (`reconciliation.read`, `reconciliation.close`, `payments.read`,

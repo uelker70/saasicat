@@ -303,6 +303,7 @@ export {
 export {
     InvoicePaymentService,
     type RecordedCollectionOutcome,
+    type SettledPageOutcome,
 } from './invoices/invoice-payment.service.js';
 export { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
 export {

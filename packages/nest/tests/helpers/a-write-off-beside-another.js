@@ -45,7 +45,7 @@ export const CONTACT = { ...ADDRESS, invoiceEmail: 'billing@example.com' };
  * document archived, over `ports`. `former` unlinks the tenant afterwards,
  * so the invoice is a former customer's and may be written off.
  */
-export async function anInvoicedMonth(ports, { former = true } = {}) {
+export async function anInvoicedMonth(ports, { former = true, paymentMethods = null } = {}) {
     const { transactions, ledger, contracts, invoices } = ports;
     const taxes = new TaxTreatments(SETTINGS, invoicingAdapter());
     const subscribers = new SubscriberService(ports.subscribers, SETTINGS, taxes);
@@ -72,7 +72,7 @@ export async function anInvoicedMonth(ports, { former = true } = {}) {
         null,
         null,
         null,
-        null,
+        paymentMethods,
         new FakeInstallationMarkRepository(),
     );
     await issuing.issueDue(APRIL);

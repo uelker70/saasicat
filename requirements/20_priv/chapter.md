@@ -443,6 +443,7 @@ _Tested by:_
 - `packages/nest/tests/what-becomes-of-a-page-is-recorded.test.js`
     - the reversal period of a payment made on a page
         - is that of what was paid with (${type}), not of the payment method in use
+        - begins when a direct debit arrives, not when it was made
         - is the longest there is where SaaSiCat does not know what was paid with, and the log says
           so
         - of a collection stays that of the payment method it was collected with

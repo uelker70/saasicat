@@ -59,7 +59,7 @@ const failed = (seq, resolvedAt) => page(seq, { status: 'FAILED', resolvedAt, ..
 /** What was read of an invoice that owes 59.00 € and that nothing collects. */
 const reading = ({ invoice, ...rest } = {}) => ({
     linkUsableUntil: USABLE_UNTIL,
-    invoice: { cancelled: false, owed: 59, ...invoice },
+    invoice: { id: 'invoice-1', cancelled: false, owed: 59, ...invoice },
     writeOffs: [],
     deletionUnderWay: false,
     tenantLive: false,
@@ -178,6 +178,108 @@ describe('a page the gateway did not open', () => {
     });
 });
 
+describe('a link to an invoice whose subscriber came back, or whose tenant is being deleted', () => {
+    const states = {
+        'a live tenant': { tenantLive: true },
+        'a deletion': { deletionUnderWay: true },
+    };
+
+    for (const [what, state] of Object.entries(states)) {
+        test(`beside ${what} leads to the page that is open already, by which alone it can be paid`, () => {
+            const toThePage = { kind: 'redirect', pageId: 'page-1' };
+            assert.deepEqual(verdictOn({ ...state, pages: [open(1)] }), toThePage);
+            const over = [open(1, { payableUntil: NOW, askedAt: NOW })];
+            assert.deepEqual(verdictOn({ ...state, pages: over }), says('unavailable'));
+            assert.deepEqual(verdictOn({ ...state, pages: over, foundOpen: 'page-1' }), toThePage);
+        });
+
+        test(`beside ${what} waits for the one being opened, and asks about one whose time is over`, () => {
+            assert.deepEqual(verdictOn({ ...state, pages: [opening(1, at(-1000))] }), {
+                kind: 'wait',
+                pageId: 'page-1',
+            });
+            assert.deepEqual(verdictOn({ ...state, pages: [open(1, { payableUntil: NOW })] }), {
+                kind: 'ask',
+                pageId: 'page-1',
+            });
+        });
+    }
+});
+
+// The invoice of the link replaces `invoice-0`, cancelled since, whose pages
+// a payment can still come from: that payment settles the replacement.
+describe('a link to an invoice beside the pages of another of its chain', () => {
+    const NONE = 'no page';
+    const OVER = 'OPEN, its time over';
+    const ASKED = 'OPEN, its time over, asked about a moment ago';
+    const LEFT = 'OPENING, given up';
+    const pagesBy = {
+        [NONE]: () => [],
+        OPENING: () => [opening(1, at(-1000))],
+        [LEFT]: () => [opening(1, at(-DAY))],
+        OPEN: () => [open(1)],
+        [OVER]: () => [open(1, { payableUntil: NOW })],
+        [ASKED]: () => [open(1, { payableUntil: NOW, askedAt: NOW })],
+        PENDING: () => [pending(1)],
+        PAID: () => [paid(1)],
+        ENDED: () => [ended(1)],
+        FAILED: () => [failed(1, at(-1))],
+    };
+    const ofAnother = (standing) =>
+        pagesBy[standing]().map((each) => ({ ...each, id: 'other-1', invoiceId: 'invoice-0' }));
+
+    const own = (kind) => ({ kind, pageId: 'page-1' });
+    const other = { kind: 'ask', pageId: 'other-1' };
+    /** Where the invoice's own page leads whatever the other's is, but for a payment on its way. */
+    const byItsOwn = {
+        OPENING: own('wait'),
+        OPEN: own('redirect'),
+        [OVER]: own('ask'),
+        [ASKED]: says('unavailable'),
+        PENDING: says('pending'),
+    };
+    /** Where a live page of the other invoice leads, where the link's own has none. */
+    const byTheOther = {
+        OPENING: says('unavailable'),
+        OPEN: says('unavailable'),
+        [OVER]: other,
+        [ASKED]: says('unavailable'),
+    };
+    /** Where the link leads with no live page in the chain. */
+    const byNeither = {
+        [NONE]: opens(59),
+        [LEFT]: opens(59, 'page-1'),
+        PAID: opens(59),
+        ENDED: opens(59),
+        FAILED: says('unavailable'),
+    };
+
+    for (const mine of Object.keys(pagesBy)) {
+        for (const theirs of Object.keys(pagesBy)) {
+            test(`its own ${mine}, the other’s ${theirs}`, () => {
+                const expected =
+                    theirs === 'PENDING'
+                        ? says('pending')
+                        : (byItsOwn[mine] ?? byTheOther[theirs] ?? byNeither[mine]);
+                const pages = [...ofAnother(theirs), ...pagesBy[mine]()];
+                assert.deepEqual(verdictOn({ pages }), expected);
+            });
+        }
+    }
+
+    test('never leads to the other’s page, found open past its time or not', () => {
+        const pages = ofAnother(ASKED);
+        assert.deepEqual(verdictOn({ pages, foundOpen: 'other-1' }), says('unavailable'));
+    });
+
+    test('says so to a subscriber that came back, whom no new page is opened for', () => {
+        assert.deepEqual(
+            verdictOn({ tenantLive: true, pages: ofAnother('OPEN') }),
+            says('not-payable'),
+        );
+    });
+});
+
 describe('a link to an invoice that cannot be paid by it', () => {
     const refused = says('not-payable');
 
@@ -196,8 +298,10 @@ describe('a link to an invoice that cannot be paid by it', () => {
 
     test('says so once the subscriber has a tenant again, or a deletion has begun', () => {
         assert.deepEqual(verdictOn({ tenantLive: true }), refused);
-        assert.deepEqual(verdictOn({ tenantLive: true, pages: [open(1)] }), refused);
         assert.deepEqual(verdictOn({ deletionUnderWay: true }), refused);
+        for (const settled of [ended(1), failed(1, at(-1)), opening(1, at(-DAY))]) {
+            assert.deepEqual(verdictOn({ tenantLive: true, pages: [settled] }), refused);
+        }
     });
 
     test('says so from the moment the link ends, and not the moment before', () => {

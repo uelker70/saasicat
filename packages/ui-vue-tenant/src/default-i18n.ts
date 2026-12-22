@@ -1169,7 +1169,7 @@ export const DEFAULT_I18N_DE: TenantPlanSectionI18n = {
         'Mit Ihrem Zahlungsmittel kann noch nicht abgebucht werden. Bitte prüfen oder ersetzen Sie es.',
     accountPayOnItsWay: 'Eine Zahlung ist bereits unterwegs.',
     accountPayPageOpen:
-        'Für eine offene Rechnung ist noch eine Zahlungsseite geöffnet, auf der sie bezahlt werden kann. Damit nichts doppelt bezahlt wird, versuchen Sie es bitte morgen noch einmal.',
+        'Für eine offene Rechnung ist noch eine Zahlungsseite geöffnet. Der Zahlungslink aus der E-Mail führt dorthin, und Sie können die Rechnung auf dieser Seite bezahlen. Damit nichts doppelt bezahlt wird, geht das hier erst wieder, wenn die Seite geschlossen ist. Versuchen Sie es dann bitte morgen noch einmal.',
     accountPayNotSentYet:
         'Ihre neueste Rechnung ist noch auf dem Weg zu Ihnen. Sobald sie angekommen ist, wird sie eingezogen, wie sie es angibt.',
     invoicesColumnNumber: 'Nummer',
@@ -1683,7 +1683,7 @@ export const DEFAULT_I18N_EN: TenantPlanSectionI18n = {
     accountPayWaiting: 'Your payment method cannot be charged yet. Please check or replace it.',
     accountPayOnItsWay: 'A payment is on its way already.',
     accountPayPageOpen:
-        'A payment page for an open invoice is still open, and the invoice can be paid there. So that nothing is paid twice, please try again tomorrow.',
+        'A payment page for an open invoice is still open. The payment link in the email leads to it, and you can pay the invoice on that page. So that nothing is paid twice, you can pay it here again only once the page is closed. In that case, please try again tomorrow.',
     accountPayNotSentYet:
         'Your latest invoice is still on its way to you. Once it has arrived, it is collected as it says.',
     invoicesColumnNumber: 'Number',

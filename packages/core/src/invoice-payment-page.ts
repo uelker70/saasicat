@@ -16,7 +16,9 @@ import {
 export interface InvoicePaymentPageState {
     /** The first moment the link can no longer be used. */
     linkUsableUntil: Date;
+    /** The invoice the link is for. */
     invoice: {
+        id: string;
         /** Whether it was cancelled, or is the invoice that cancels another. */
         cancelled: boolean;
         /** What it owes after its settlements (`owedByInvoice`). */
@@ -30,7 +32,10 @@ export interface InvoicePaymentPageState {
     tenantLive: boolean;
     /** Whether a collection of it, or of an invoice of its chain it replaced, is on its way. */
     collectionUnderWay: boolean;
-    /** Every page opened for it. */
+    /**
+     * Every page opened for it, or for another invoice of its chain: a payment
+     * on the page of an invoice it replaced settles it.
+     */
     pages: readonly InvoicePaymentPageRecord[];
     /**
      * The page the gateway was asked about for this use of the link and
@@ -58,27 +63,31 @@ export type InvoicePaymentPageVerdict =
     | { kind: 'open'; amount: number; abandoned: string | null }
     /** Somebody else is opening this page, which is waited for. */
     | { kind: 'wait'; pageId: string }
-    /** This page's time is over; the gateway is asked what became of it, and this asked again. */
+    /**
+     * This page's time is over, of the invoice or of another of its chain; the
+     * gateway is asked what became of it, and this asked again.
+     */
     | { kind: 'ask'; pageId: string }
     | { kind: 'state'; state: PaymentLinkReturnState };
 
 /**
- * The page of an invoice that is live, of which there is at most one: being
- * opened, open, or with a payment on its way. One whose opening was not
- * answered within `PAYMENT_PAGE_OPENING_LEASE_MS` is not live; one that was
- * open is, until the gateway said what became of it.
+ * The first of `pages` that is live: being opened, open, or with a payment on
+ * its way. An invoice has at most one, and a chain may have one per invoice.
+ * One whose opening was not answered within `PAYMENT_PAGE_OPENING_LEASE_MS` is
+ * not live; one that was open is, until the gateway said what became of it.
  */
 export function livePageOf(
     pages: readonly InvoicePaymentPageRecord[],
     now: Date,
 ): InvoicePaymentPageRecord | null {
+    return pages.find((page) => isLivePage(page, now)) ?? null;
+}
+
+function isLivePage(page: InvoicePaymentPageRecord, now: Date): boolean {
     return (
-        pages.find(
-            (page) =>
-                page.status === 'OPEN' ||
-                page.status === 'PENDING' ||
-                (page.status === 'OPENING' && !isAbandonedPage(page, now)),
-        ) ?? null
+        page.status === 'OPEN' ||
+        page.status === 'PENDING' ||
+        (page.status === 'OPENING' && !isAbandonedPage(page, now))
     );
 }
 
@@ -100,8 +109,15 @@ export function mayAskAboutPage(
  * the first that holds is the answer. A link past its end says only that it
  * does not pay, whatever became of the invoice, so it tells nobody that it once
  * existed. Money comes before who may be asked for it: a person whose payment
- * arrived or is on its way is told so even where the subscriber has a tenant
- * again, rather than that the invoice cannot be paid.
+ * arrived or is on its way, on whichever invoice of the chain, is told so even
+ * where the subscriber has a tenant again, rather than that the invoice cannot
+ * be paid.
+ *
+ * The invoice's own live page comes before that too: it can be paid on whoever
+ * asks, and nothing else collects the invoice meanwhile, so a subscriber that
+ * returned has no other way to pay it. A new page is opened neither for such a
+ * subscriber nor beside the live page of another invoice of the chain. Nobody is
+ * led to that one: it asks for the amount of the invoice it was opened for.
  */
 export function pageVerdict(state: InvoicePaymentPageState, now: Date): InvoicePaymentPageVerdict {
     const { invoice, pages } = state;
@@ -109,21 +125,47 @@ export function pageVerdict(state: InvoicePaymentPageState, now: Date): InvoiceP
     if (invoice.owed <= 0) return leadsTo('paid');
     const amount = stillPursuedOf(invoice.owed, state.writeOffs);
     if (amount <= 0) return leadsTo('not-payable');
-    const live = livePageOf(pages, now);
-    if (state.collectionUnderWay || live?.status === 'PENDING') return leadsTo('pending');
-    if (state.tenantLive || state.deletionUnderWay) return leadsTo('not-payable');
-    if (live?.status === 'OPENING') return { kind: 'wait', pageId: live.id };
-    if (live) {
-        if (isPayablePage(live, now) || state.foundOpen === live.id) {
-            return { kind: 'redirect', pageId: live.id };
-        }
-        return mayAskAboutPage(live, now)
-            ? { kind: 'ask', pageId: live.id }
-            : leadsTo('unavailable');
+    if (state.collectionUnderWay || pages.some((page) => page.status === 'PENDING')) {
+        return leadsTo('pending');
     }
-    if (wasJustRefused(pages, now)) return leadsTo('unavailable');
-    const abandoned = pages.find((page) => isAbandonedPage(page, now));
+    const own = pages.filter((page) => page.invoiceId === invoice.id);
+    const live = livePageOf(own, now);
+    if (live) return ownPageVerdict(live, state.foundOpen, now);
+    if (state.tenantLive || state.deletionUnderWay) return leadsTo('not-payable');
+    const beside = pages.filter((page) => page.invoiceId !== invoice.id && isLivePage(page, now));
+    if (beside.length > 0) return besideVerdict(beside, now);
+    if (wasJustRefused(own, now)) return leadsTo('unavailable');
+    const abandoned = own.find((page) => isAbandonedPage(page, now));
     return { kind: 'open', amount, abandoned: abandoned?.id ?? null };
+}
+
+/** Where the live page of the link's own invoice leads: to it, as long as it can be paid on. */
+function ownPageVerdict(
+    live: InvoicePaymentPageRecord,
+    foundOpen: string | null,
+    now: Date,
+): InvoicePaymentPageVerdict {
+    if (live.status === 'OPENING') return { kind: 'wait', pageId: live.id };
+    if (isPayablePage(live, now) || foundOpen === live.id) {
+        return { kind: 'redirect', pageId: live.id };
+    }
+    return mayAskAboutPage(live, now) ? { kind: 'ask', pageId: live.id } : leadsTo('unavailable');
+}
+
+/**
+ * What the live pages of the chain's other invoices leave: the gateway is asked
+ * about one whose time is over, unless another can be paid on all the same. One
+ * it was just asked about, and that is still live, is not asked about again.
+ */
+function besideVerdict(
+    beside: readonly InvoicePaymentPageRecord[],
+    now: Date,
+): InvoicePaymentPageVerdict {
+    const inTheWay = beside.some(
+        (page) =>
+            page.status === 'OPENING' || isPayablePage(page, now) || !mayAskAboutPage(page, now),
+    );
+    return inTheWay ? leadsTo('unavailable') : { kind: 'ask', pageId: beside[0].id };
 }
 
 function leadsTo(state: PaymentLinkReturnState): InvoicePaymentPageVerdict {
