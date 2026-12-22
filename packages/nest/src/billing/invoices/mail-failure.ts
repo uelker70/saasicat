@@ -2,12 +2,16 @@
 // what must not be kept: the recipient's address, and the token of a payment
 // link. A mail server often answers with the recipient in it, and a mail client
 // with the message, so what it says is cleaned before it is logged or recorded.
+// The address of a page at the gateway is left out of a failed write likewise.
 
 /** Stands in the text for the recipient's address. */
 const ADDRESS_LEFT_OUT = '[invoice email]';
 
 /** Stands in the text for the token of a payment link, or a part of it. */
 const TOKEN_LEFT_OUT = '[payment link token]';
+
+/** Stands in the text for the address of a page at the gateway. */
+const PAGE_LEFT_OUT = '[payment page]';
 
 /**
  * From how many characters on a run of a token counts as part of it: a message
@@ -55,6 +59,18 @@ export function withoutMailSecrets(error: unknown, secrets: MailSecrets): Error 
 /** `error` as `withoutMailSecrets` cleans it, of the token of a payment link alone. */
 export function withoutPaymentLinkToken(error: unknown, token: string): Error {
     return withoutMailSecrets(error, { token, address: '' });
+}
+
+/**
+ * `error` as a write of the page at `url` can fail with: a new error with the
+ * message and the stack of `error` and of its causes, without the address, which
+ * a driver names among the values of the statement that failed. Whoever has it
+ * can open the page.
+ */
+export function withoutPageAddress(error: unknown, url: string): Error {
+    const kept = new Error(messageOf(error).replaceAll(url, PAGE_LEFT_OUT));
+    kept.stack = stackWithCauses(error).replaceAll(url, PAGE_LEFT_OUT);
+    return kept;
 }
 
 function messageOf(error: unknown): string {

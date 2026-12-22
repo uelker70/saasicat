@@ -911,6 +911,28 @@ describe('the token of a payment link followed', () => {
     });
 });
 
+describe('a page at the gateway that could not be written down', () => {
+    clockFrom(SENT_AT);
+
+    test('is logged with what went wrong and without its address, which anybody could open', async () => {
+        const logged = anyLineLogged();
+        const at = await aLinkMailed();
+        // A driver names the values of the statement that failed.
+        mock.method(at.pages, 'recordOpened', async (_id, { url }) => {
+            throw new Error(`Failed query: update pages, params: OPEN,${url}`, {
+                cause: new Error(`the connection ended while writing ${url}`),
+            });
+        });
+
+        assert.equal(await at.follow(), returnedWith('unavailable'));
+
+        const said = JSON.stringify(logged);
+        assert.match(said, /Failed query: update pages/);
+        assert.match(said, /the connection ended while writing/);
+        assert.ok(!said.includes(PAGE(1)), 'the address of the page is in the log');
+    });
+});
+
 const LINKS_THAT_ANSWER_NOTHING = { listPages: async () => [] };
 
 // @requirement SC-SEC-022 — What crosses the tenant policy is named; a tenant's reach only its subscriber and itself

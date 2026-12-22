@@ -73,7 +73,7 @@ import {
 } from './invoice-collection.tokens.js';
 import { inTurnOfTheInvoice, type InvoiceInTurn } from './invoice-in-turn.js';
 import { InvoicePaymentPageInquiry } from './invoice-payment-page-inquiry.js';
-import { withoutPaymentLinkToken } from './mail-failure.js';
+import { withoutPageAddress, withoutPaymentLinkToken } from './mail-failure.js';
 import { isPaymentLinkToken, paymentLinkDigestOf } from './payment-link-token.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
 
@@ -334,7 +334,12 @@ export class InvoicePaymentLinkUseService {
             await this.across(() => this.links.recordFailed(page.id, new Date()));
             return true;
         }
-        if (await this.across(() => this.links.recordOpened(page.id, opened))) return true;
+        const isRecorded = await this.across(() => this.links.recordOpened(page.id, opened)).catch(
+            (error: unknown) => {
+                throw withoutPageAddress(error, opened.url);
+            },
+        );
+        if (isRecorded) return true;
         this.logger.warn(
             `The gateway of '${page.gatewayAccount}' opened payment page ${page.attemptKey} after ` +
                 'its opening was given up or a payment on it was reported. Nobody is sent there; ' +
