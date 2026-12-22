@@ -415,6 +415,12 @@ export const ERROR_MESSAGES_EN: Record<PlatformErrorCode, string> = {
         'The deletion of a tenant of the subscriber of invoice {number} has begun and is not complete. Continue the deletion to its end, then write the invoice off.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
         'A collection of invoice {number}, or of an invoice it replaced, is on its way. Write it off once the gateway has answered.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY:
+        'A payment made by a payment link for invoice {number}, or for an invoice it replaced, is on its way. Write it off only if the gateway answers that the payment failed.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE:
+        'A payment link of invoice {number} can be used to the end of {through}. Write the invoice off after that day.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN:
+        'The payment page of invoice {number}, or of an invoice it replaced, can still be paid on through {through}. Write the invoice off once the page has ended.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED:
         'Invoice {number} owes {owed} now, not what was shown. Look at it again before writing it off.',
     SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE:

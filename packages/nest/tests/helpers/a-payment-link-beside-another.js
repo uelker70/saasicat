@@ -1,7 +1,8 @@
 // The mailing of a payment link, beside what else holds the subscriber's
 // account or the invoice's chain at the same moment (`SC-ADM-069`): the join of
-// a returning customer, a payment the gateway reports, and a second link. Each
-// waits for the turn the other holds and decides on what the other wrote. Run
+// a returning customer, a payment the gateway reports, a second link, and the
+// operator's write-off. Each waits for the turn the other holds and decides on
+// what the other wrote. Run
 // over both shipped adapters against PostgreSQL, since only a database shows
 // that they wait — and that the link, whose row refers to an invoice the
 // sending holds, is written on the transaction that holds it.
@@ -33,7 +34,8 @@ const OPERATOR = 'anna';
 
 /**
  * A month invoiced, `sendOver(over)`, which mails a link for it over the ports
- * `over` names instead of the adapter's, and `mailed`, whom each was mailed to.
+ * `over` names instead of the adapter's — `over.handedOn` is what the mail waits
+ * for —, and `mailed`, whom each was mailed to.
  */
 export async function aMonthToMailALinkFor(ports, { former = true } = {}) {
     const month = await anInvoicedMonth(ports, { former });
@@ -50,7 +52,12 @@ export async function aMonthToMailALinkFor(ports, { former = true } = {}) {
                 ports.collections,
                 over.links ?? ports.links,
                 ports.notices,
-                { tell: async ({ to }) => mailed.push(to) },
+                {
+                    tell: async ({ to }) => {
+                        await over.handedOn;
+                        mailed.push(to);
+                    },
+                },
                 {
                     ...SETTINGS,
                     payments: { ...SETTINGS.payments, invoicePaymentLink: PAYMENT_LINK },
@@ -198,4 +205,61 @@ export async function assertASecondPaymentLinkWaitsForTheFirst(ports) {
         links.map(([, delivered]) => delivered),
         [true, true],
     );
+}
+
+/**
+ * The sending holds the turns, its link not written yet: the write-off waits,
+ * and finds a link nobody was mailed yet, which does not hold it up.
+ */
+export async function assertAWriteOffWaitsForAPaymentLink(ports) {
+    const month = await aMonthToMailALinkFor(ports);
+    const writing = stoppedBefore(ports.links, 'recordLink');
+    const mail = Promise.withResolvers();
+
+    const sending = followed(month.sendOver({ links: writing.port, handedOn: mail.promise }));
+    await untilStopped(writing, sending);
+    const writeOff = followed(month.writeOffOver());
+    // Let through either way, or its transaction would stay open.
+    await assertWaits(writeOff, 'the write-off').finally(writing.goOn);
+
+    // Handed on either way, or the sending would wait for it for good.
+    const { error } = await writeOff.outcome.finally(mail.resolve);
+    assert.ifError(error);
+    assert.ifError((await sending.outcome).error);
+    assert.deepEqual(await month.entries(), [['WRITE_OFF', month.invoice.totalGross]]);
+}
+
+/** The write-off holds the turns: the sending waits, and is refused for an invoice written off. */
+export async function assertAPaymentLinkWaitsForAWriteOff(ports) {
+    const month = await aMonthToMailALinkFor(ports);
+    const writing = stoppedBefore(ports.payments, 'recordWriteOffEntry');
+
+    const writeOff = followed(month.writeOffOver({ payments: writing.port }));
+    await untilStopped(writing, writeOff);
+    const sending = followed(month.sendOver());
+    // Let through either way, or its transaction would stay open.
+    await assertWaits(sending, 'the sending').finally(writing.goOn);
+
+    assert.ifError((await writeOff.outcome).error);
+    assert.deepEqual(refusalOf(await sending.outcome), [
+        409,
+        INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_OWES_NOTHING,
+        { number: month.invoice.number },
+    ]);
+    assert.deepEqual([await month.links(), month.mailed], [[], []]);
+}
+
+/** A link that was mailed, as the adapter keeps it and its notice, keeps the invoice from being written off. */
+export async function assertAMailedPaymentLinkHoldsUpAWriteOff(ports) {
+    const month = await aMonthToMailALinkFor(ports);
+    const { usableThrough } = await month.sendOver();
+
+    const writeOff = followed(month.writeOffOver());
+
+    assert.deepEqual(refusalOf(await writeOff.outcome), [
+        409,
+        INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE,
+        { number: month.invoice.number, through: usableThrough },
+    ]);
+    assert.deepEqual(await month.entries(), []);
 }

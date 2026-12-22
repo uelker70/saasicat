@@ -170,6 +170,7 @@ import { InvoicePaymentPageInquiry } from './invoices/invoice-payment-page-inqui
 import { InvoicePaymentService } from './invoices/invoice-payment.service.js';
 import { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
 import { SubscriberCreditService } from './invoices/subscriber-credit.service.js';
+import { InvoiceWaysToPay } from './invoices/invoice-ways-to-pay.js';
 import { InvoiceWriteOffService } from './invoices/invoice-write-off.service.js';
 import { SubscriberReconciliationService } from './invoices/subscriber-reconciliation.service.js';
 import { OpenItemsService } from './invoices/open-items.service.js';
@@ -1114,6 +1115,7 @@ export class TenantBillingModule {
                     ? [
                           asProvider(INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN, invoices.paymentLinks),
                           InvoicePaymentPageInquiry,
+                          InvoiceWaysToPay,
                       ]
                     : []),
                 ...(sendsPaymentLinks(options)

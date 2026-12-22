@@ -1,7 +1,7 @@
 // The use of a payment link, beside what else holds the subscriber's account or
 // the invoice's chain at the same moment (`SC-ADM-069`): another use of it in
-// another process, the mailing of a second link, a payment the gateway reports
-// and the join of a returning customer. Each waits for the turn the other holds
+// another process, the mailing of a second link, a payment the gateway reports,
+// the join of a returning customer and the operator's write-off. Each waits for the turn the other holds
 // and decides on what the other wrote. Run over both shipped adapters against
 // PostgreSQL, since only a database shows that they wait — and that a page is
 // open once although two processes were asked for it.
@@ -12,6 +12,8 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 
+import { INVOICE_ERROR_CODES } from '@saasicat/core';
+
 import { InvoicePaymentLinkUseService } from '../../dist/billing/index.js';
 import { PaymentGatewayRegistry } from '../../dist/payments/index.js';
 import { aMonthToMailALinkFor } from './a-payment-link-beside-another.js';
@@ -21,6 +23,7 @@ import {
     aReturningSubscriber,
     joinOver,
     moneyOf,
+    refusalOf,
 } from './a-write-off-beside-another.js';
 import { PAYMENT_LINK, digestOf, returnedWith } from './invoice-payment-links.js';
 import { MAIN_ACCOUNT, ScriptedGateway } from './payments.js';
@@ -186,4 +189,42 @@ export async function assertAUseOfALinkWaitsForTheMailingOfAnother(ports) {
     assert.ifError((await sending.outcome).error);
     assert.deepEqual(await use.outcome, { value: PAGE });
     assert.deepEqual(await month.pages(), ['OPEN']);
+}
+
+/**
+ * The use holds the turns, its page not written yet: the write-off waits, and is
+ * refused for the page somebody is about to pay on.
+ */
+export async function assertAWriteOffWaitsForAUseOfALink(ports) {
+    const month = await aMonthALinkWasMailedFor(ports);
+    const writing = stoppedBefore(ports.links, 'openPage');
+
+    const use = followed(month.followOver({ links: writing.port }));
+    await untilStopped(writing, use);
+    const writeOff = followed(month.writeOffOver());
+    // Let through either way, or its transaction would stay open.
+    await assertWaits(writeOff, 'the write-off').finally(writing.goOn);
+
+    assert.deepEqual(await use.outcome, { value: PAGE });
+    const [status, code] = refusalOf(await writeOff.outcome);
+    assert.deepEqual(
+        [status, code],
+        [409, INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN],
+    );
+    assert.deepEqual([await month.entries(), await month.pages()], [[], ['OPEN']]);
+}
+
+/** The write-off holds the turns: the use waits, and leads to no page of an invoice written off. */
+export async function assertAUseOfALinkWaitsForAWriteOff(ports) {
+    const month = await aMonthALinkWasMailedFor(ports);
+    const writing = stoppedBefore(ports.payments, 'recordWriteOffEntry');
+
+    const writeOff = followed(month.writeOffOver({ payments: writing.port }));
+    await untilStopped(writing, writeOff);
+    const use = followed(month.followOver());
+    // Let through either way, or its transaction would stay open.
+    await assertWaits(use, 'the use').finally(writing.goOn);
+
+    assert.ifError((await writeOff.outcome).error);
+    await assertLedToNoPage(month, use, returnedWith('not-payable'));
 }

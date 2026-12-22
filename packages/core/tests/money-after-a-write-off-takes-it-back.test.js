@@ -134,6 +134,7 @@ describe('money after a write-off takes the write-off back', () => {
                         deletionUnderWay: false,
                         tenantLive: false,
                         collectionUnderWay: false,
+                        stillPayable: null,
                     },
                     0,
                 );

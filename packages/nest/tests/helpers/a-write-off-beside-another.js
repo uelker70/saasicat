@@ -9,8 +9,9 @@
 //
 // `ports` is what each adapter hands in, as an application binds them:
 // `transactions`, `ledger`, `contracts`, `subscribers`, `invoices`,
-// `payments`, `collections`, `joins`, `shrinks` and `deletions`. The
-// subscription the invoice was charged under stays in memory.
+// `payments`, `collections`, `joins`, `shrinks` and `deletions` — and, where
+// the installation mails payment links, `links` and `notices`. The subscription
+// the invoice was charged under stays in memory.
 
 import assert from 'node:assert/strict';
 
@@ -19,6 +20,7 @@ import { INVOICE_ERROR_CODES, contractPartiesOf, toCents } from '@saasicat/core'
 import {
     InvoiceCancellationService,
     InvoicePaymentService,
+    InvoiceWaysToPay,
     InvoiceWriteOffService,
     SubscriptionInvoiceService,
     TaxTreatments,
@@ -39,6 +41,11 @@ export const AT = on('04-22');
 const REASON = 'Insolvency proceedings closed without assets';
 const OPERATOR = 'anna';
 export const CONTACT = { ...ADDRESS, invoiceEmail: 'billing@example.com' };
+
+/** The inquiry of a write-off that has no page to ask about. */
+const NOTHING_TO_ASK_ABOUT = {
+    ask: () => assert.fail('the gateway was asked about a page'),
+};
 
 /**
  * April charged at 49 to the subscriber of `tenantId`, invoiced and its
@@ -87,7 +94,8 @@ export async function anInvoicedMonth(ports, { former = true, paymentMethods = n
         account,
         /**
          * The write-off of the invoice, over the ports `over` names instead of
-         * the adapter's, confirmed against `shownOwed`.
+         * the adapter's, confirmed against `shownOwed`; `over.inquiry` asks the
+         * gateway about its pages.
          */
         writeOffOver: (over = {}, shownOwed = invoice.totalGross) =>
             new InvoiceWriteOffService(
@@ -100,6 +108,14 @@ export async function anInvoicedMonth(ports, { former = true, paymentMethods = n
                 transactions,
                 ports.deletions,
                 null,
+                ports.links
+                    ? new InvoiceWaysToPay(
+                          ports.links,
+                          over.inquiry ?? NOTHING_TO_ASK_ABOUT,
+                          SETTINGS,
+                          ports.notices,
+                      )
+                    : null,
             ).writeOff(invoice.id, { reason: REASON, shownOwed }, OPERATOR, AT),
         /**
          * Its cancellation in full, over a ledger of the test's and the

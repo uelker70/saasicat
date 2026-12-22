@@ -272,6 +272,7 @@ function state(over = {}) {
         deletionUnderWay: false,
         tenantLive: false,
         collectionUnderWay: false,
+        stillPayable: null,
         ...over,
     };
 }

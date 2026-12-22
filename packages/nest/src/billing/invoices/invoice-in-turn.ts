@@ -45,8 +45,11 @@ export interface InvoiceInTurn {
     readonly invoice: SubscriptionInvoiceRecord;
     readonly chain: SubscriptionInvoiceChain;
     readonly subscriber: SubscriberRecord;
-    /** What it owes and what stands in the way of settling it another way. */
-    readonly standing: InvoiceWriteOffState;
+    /**
+     * What it owes and what stands in the way of settling it another way, but
+     * for its payment links: each decision reads what it needs of them itself.
+     */
+    readonly standing: Omit<InvoiceWriteOffState, 'stillPayable'>;
     /**
      * Every attempt of every invoice of the chain: the money of one on its way
      * for an invoice the chain replaced settles the invoice that stands.

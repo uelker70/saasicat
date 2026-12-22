@@ -2054,7 +2054,7 @@ _Tested by:_
 - `packages/adapter-drizzle/tests/integration/a-page-payment-beside-another.integration.test.js`
     - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
         - the payment first: a write-off waits, and is refused for what the payment settled
-        - a write-off first: the payment waits, and takes the entry back
+        - a write-off once the page ended: a payment there waits, and takes the entry back
 - `packages/adapter-drizzle/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -2079,7 +2079,7 @@ _Tested by:_
 - `packages/adapter-prisma/tests/integration/a-page-payment-beside-another.integration.test.js`
     - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
         - the payment first: a write-off waits, and is refused for what the payment settled
-        - a write-off first: the payment waits, and takes the entry back
+        - a write-off once the page ended: a payment there waits, and takes the entry back
 - `packages/adapter-prisma/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -2931,7 +2931,8 @@ _Tested by:_
     - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
         - a second report of the payment waits for the first, and records nothing
         - the payment first: a write-off waits, and is refused for what the payment settled
-        - a write-off first: the payment waits, and takes the entry back
+        - a write-off once the page ended: a payment there waits, and takes the entry back
+        - a payment nobody reported: a write-off has it recorded first, and is refused for it
         - the payment first: a cancellation waits, and what was paid is a credit
         - a cancellation first: the payment waits, and is a credit
         - a page being opened: paying now waits, and charges nothing beside it
@@ -2942,7 +2943,8 @@ _Tested by:_
     - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
         - a second report of the payment waits for the first, and records nothing
         - the payment first: a write-off waits, and is refused for what the payment settled
-        - a write-off first: the payment waits, and takes the entry back
+        - a write-off once the page ended: a payment there waits, and takes the entry back
+        - a payment nobody reported: a write-off has it recorded first, and is refused for it
         - the payment first: a cancellation waits, and what was paid is a credit
         - a cancellation first: the payment waits, and is a credit
         - a page being opened: paying now waits, and charges nothing beside it

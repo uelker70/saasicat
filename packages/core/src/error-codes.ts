@@ -1023,6 +1023,26 @@ export const INVOICE_ERROR_CODES = {
     SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
         'SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY',
     /**
+     * A payment made on a gateway page for the invoice (`number`), or for one it
+     * replaced, is on its way, and its money would settle the invoice; it is
+     * written off only where the gateway answers that the payment failed.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY',
+    /**
+     * A payment link mailed for the invoice (`number`) can still be used,
+     * `through` being the last day any of its links can (`SC-ADM-069`).
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE: 'SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE',
+    /**
+     * A gateway page for the invoice (`number`), or for one it replaced, can
+     * still be paid on: `through` the day named, `until` the moment on it, ISO
+     * 8601, from which it is worth trying again. Where the page's time has
+     * passed and the gateway takes a payment on it all the same, that is when the
+     * gateway may be asked again.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN: 'SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN',
+    /**
      * What the invoice (`number`) owes moved since the operator was shown it —
      * a payment, a reversal or a cancellation came in between —, so nothing is
      * written off; `owed` is what it owes now.

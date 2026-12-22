@@ -278,6 +278,7 @@ export {
     InvoiceSubscriberCorrectionsDto,
     type InvoiceCancellationModuleOptions,
 } from './invoices/invoice-cancellation.module.js';
+export { InvoiceWaysToPay, type WaysToPay } from './invoices/invoice-ways-to-pay.js';
 export {
     INVOICE_WRITTEN_OFF_AUDIT_ACTION,
     InvoiceWriteOffService,

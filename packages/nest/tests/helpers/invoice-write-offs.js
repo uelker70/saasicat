@@ -2,7 +2,7 @@
 // in memory whose invoices, attempts and payments are kept as the persistence
 // contract holds both adapters to keep them (`SC-PRIC-125`, `SC-ADM-064`).
 
-import { InvoiceWriteOffService } from '../../dist/billing/index.js';
+import { InvoiceWaysToPay, InvoiceWriteOffService } from '../../dist/billing/index.js';
 import { COLLECTING_SETTINGS, anInvoiceToCollect } from './invoice-collection.js';
 import { RollbackRunner } from './payments.js';
 
@@ -16,11 +16,23 @@ export const OPERATOR = 'operator:anna';
 /**
  * The write-off over `installation`: its invoices, the journal's turn of the
  * account, its subscribers, payments and attempts, and `deletions` as the
- * records of each tenant's deletion.
+ * records of each tenant's deletion. Where the installation keeps pages, the
+ * links and pages an invoice can still be paid by are read as well, over what
+ * else a test names; `waysToPay` replaces all of it.
  */
 export function writeOffsOver(
     installation,
-    { deletions = [], ledger = installation.ledger, invoices = installation.store } = {},
+    {
+        deletions = [],
+        ledger = installation.ledger,
+        invoices = installation.store,
+        links = installation.pages,
+        inquiry = installation.inquiry,
+        notices = installation.notices,
+        waysToPay = links && new InvoiceWaysToPay(links, inquiry, COLLECTING_SETTINGS, notices),
+        transactions = new RollbackRunner([installation.payments]),
+        rlsBypass = null,
+    } = {},
 ) {
     const service = new InvoiceWriteOffService(
         invoices,
@@ -29,11 +41,13 @@ export function writeOffsOver(
         installation.payments,
         installation.collections,
         COLLECTING_SETTINGS,
-        new RollbackRunner([installation.payments]),
+        transactions,
         {
             findForSubscriber: async (subscriberId) =>
                 structuredClone(deletions.filter((each) => each.subscriberId === subscriberId)),
         },
+        rlsBypass,
+        waysToPay,
     );
     service.onModuleInit();
     return service;

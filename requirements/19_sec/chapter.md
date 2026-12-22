@@ -746,6 +746,9 @@ _Tested by:_
 - `packages/nest/tests/an-invoice-payable-on-a-page-is-not-collected-beside-it.test.js`
     - a page whose time is over and of which nothing was reported
         - is asked about past the policy that keeps tenants apart, whoever asks
+- `packages/nest/tests/an-invoice-still-payable-is-not-written-off.test.js`
+    - what an installation keeps says how an invoice can still be paid
+        - past the policy that keeps tenants apart
 - `packages/nest/tests/an-operator-counts-past-the-tenant-policy.test.js`
     - a plan version subscribers are on, behind a tenant policy
         - stays locked against editing

@@ -1205,6 +1205,15 @@ paths:
                         (`SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE`); a
                         collection of it or of an invoice it replaced is on its
                         way (`SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY`);
+                        a payment made on a gateway page for it or for an invoice
+                        it replaced is on its way
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY`);
+                        a payment link mailed for it can still be used, `through`
+                        naming the last day any can
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE`); a gateway
+                        page for it or for an invoice it replaced can still be paid
+                        on, `through` naming the day and `until` the moment to try
+                        again from (`SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN`);
                         or it owes another amount than `shownOwed`, which the
                         refusal names as `owed`
                         (`SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED`). Asked in
@@ -1216,6 +1225,12 @@ paths:
                         `max`). Judged by the platform whether or not the
                         application installs a `ValidationPipe`; nothing is
                         written.
+                '502':
+                    description: >-
+                        Only a gateway page whose time is over stands in the way,
+                        and the gateway does not say whether it was paid on
+                        (`PAYMENT_GATEWAY_FAILED`). Nothing is written off; try
+                        again in a few minutes.
 
     /invoices/{invoiceId}/payment-link:
         parameters:

@@ -3,7 +3,7 @@
 // of a link leads is `pageVerdict`'s.
 
 import { INVOICE_ERROR_CODES, type PlatformErrorCode } from './error-codes.js';
-import { isPaymentUnderWay } from './invoice-payment-page.js';
+import { isPaymentUnderWay, isUsablePaymentLink } from './invoice-payment-page.js';
 import type { InvoicePaymentPageRecord } from './invoice-payment-page.types.js';
 import {
     PAYMENT_LINK_USABLE_DAYS,
@@ -26,6 +26,30 @@ export interface PaymentLinkPeriod {
 export function paymentLinkPeriodOf(sentAt: Date, timeZone: string): PaymentLinkPeriod {
     const { lastDay, until } = daysCountedFrom(sentAt, PAYMENT_LINK_USABLE_DAYS, timeZone);
     return { usableThrough: lastDay, usableUntil: until };
+}
+
+/** The last day `link` can be used, in `timeZone`. */
+function lastUsableDayOf(
+    { sentAt, usableUntil }: Pick<InvoicePaymentLinkRecord, 'sentAt' | 'usableUntil'>,
+    timeZone: string,
+): CalendarDay {
+    return lastDayInZone({ from: sentAt, until: usableUntil }, timeZone);
+}
+
+/**
+ * The last day any of `links` can still be used, in `timeZone`; `null` where
+ * none can at `now`. The one that can be used longest names it, which need not be
+ * the last one sent: the installation's zone may have changed between two.
+ */
+export function linksUsableThrough(
+    links: readonly Pick<InvoicePaymentLinkRecord, 'sentAt' | 'usableUntil'>[],
+    now: Date,
+    timeZone: string,
+): CalendarDay | null {
+    const [longest] = links
+        .filter((link) => isUsablePaymentLink(link.usableUntil, now))
+        .sort((a, b) => b.usableUntil.getTime() - a.usableUntil.getTime());
+    return longest ? lastUsableDayOf(longest, timeZone) : null;
 }
 
 /** What the sending of a payment link is decided on, read in the turn of the invoice's chain. */
@@ -114,14 +138,14 @@ export function paymentLinkSendRefusal(state: PaymentLinkSendState): PaymentLink
  * its last day is read in `timeZone`. Nothing of its token goes with it.
  */
 export function adminInvoicePaymentLinkOf(
-    { id, sentAt, usableUntil }: InvoicePaymentLinkRecord,
+    link: InvoicePaymentLinkRecord,
     delivered: boolean,
     timeZone: string,
 ): AdminInvoicePaymentLink {
     return {
-        id,
-        sentAt: sentAt.toISOString(),
-        usableThrough: lastDayInZone({ from: sentAt, until: usableUntil }, timeZone),
+        id: link.id,
+        sentAt: link.sentAt.toISOString(),
+        usableThrough: lastUsableDayOf(link, timeZone),
         delivered,
     };
 }

@@ -23,17 +23,22 @@ import {
 } from '../../dist/index.js';
 import {
     assertAJoinWaitsForAPaymentLink,
+    assertAMailedPaymentLinkHoldsUpAWriteOff,
     assertAPaymentLinkTakesTheTurnOfTheAccountAJoinMovedTheInvoiceTo,
     assertAPaymentLinkWaitsForAJoin,
     assertAPaymentLinkWaitsForAPayment,
+    assertAPaymentLinkWaitsForAWriteOff,
     assertASecondPaymentLinkWaitsForTheFirst,
+    assertAWriteOffWaitsForAPaymentLink,
 } from '../../../nest/tests/helpers/a-payment-link-beside-another.js';
 import {
     assertAPaymentLinkWaitsForTheUseOfAnother,
     assertASecondUseOfALinkWaitsForTheFirst,
     assertAUseOfALinkWaitsForAJoin,
     assertAUseOfALinkWaitsForAPayment,
+    assertAUseOfALinkWaitsForAWriteOff,
     assertAUseOfALinkWaitsForTheMailingOfAnother,
+    assertAWriteOffWaitsForAUseOfALink,
     assertManyUsesOfALinkOpenOnePage,
 } from '../../../nest/tests/helpers/a-payment-link-followed-beside-another.js';
 import { generatedPrismaClient, rebuildFromReferenceSchema, testDatabaseUrl } from './database.js';
@@ -93,4 +98,19 @@ describe('a payment link takes turns with what else writes the account or the ch
 
     test('the sending of another link first: the use waits, and leads to its page', () =>
         assertAUseOfALinkWaitsForTheMailingOfAnother(ports()));
+
+    test('the sending first: a write-off waits, and is written while the link is still being mailed', () =>
+        assertAWriteOffWaitsForAPaymentLink(ports()));
+
+    test('a write-off first: the sending waits, and is refused for an invoice written off', () =>
+        assertAPaymentLinkWaitsForAWriteOff(ports()));
+
+    test('a link mailed: a write-off is refused, naming its last day', () =>
+        assertAMailedPaymentLinkHoldsUpAWriteOff(ports()));
+
+    test('the use first: a write-off waits, and is refused for the page that is opened', () =>
+        assertAWriteOffWaitsForAUseOfALink(ports()));
+
+    test('a write-off first: the use waits, and leads to no page', () =>
+        assertAUseOfALinkWaitsForAWriteOff(ports()));
 });

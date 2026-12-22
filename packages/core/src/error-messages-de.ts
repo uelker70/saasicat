@@ -421,6 +421,12 @@ export const ERROR_MESSAGES_DE: Record<PlatformErrorCode, string> = {
         'Die Löschung eines Mandanten des Vertragspartners der Rechnung {number} hat begonnen und ist nicht abgeschlossen. Führen Sie die Löschung zu Ende, dann buchen Sie die Rechnung aus.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
         'Ein Einzug der Rechnung {number} oder einer Rechnung, die sie ersetzt hat, ist unterwegs. Buchen Sie sie aus, sobald das Gateway geantwortet hat.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY:
+        'Eine Zahlung über einen Zahlungslink für die Rechnung {number} oder für eine Rechnung, die sie ersetzt hat, ist unterwegs. Buchen Sie sie nur aus, wenn das Gateway meldet, dass die Zahlung gescheitert ist.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE:
+        'Ein Zahlungslink der Rechnung {number} ist bis einschließlich {through} nutzbar. Buchen Sie die Rechnung nach diesem Tag aus.',
+    SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN:
+        'Auf der Zahlungsseite der Rechnung {number} oder einer Rechnung, die sie ersetzt hat, kann noch bis einschließlich {through} gezahlt werden. Buchen Sie die Rechnung aus, sobald die Seite abgelaufen ist.',
     SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED:
         'Die Rechnung {number} schuldet jetzt {owed}, nicht den angezeigten Betrag. Prüfen Sie sie erneut, bevor Sie sie ausbuchen.',
     SUBSCRIPTION_INVOICE_PAYMENT_LINK_TENANT_LIVE:

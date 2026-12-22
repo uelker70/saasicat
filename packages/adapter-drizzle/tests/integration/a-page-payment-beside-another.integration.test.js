@@ -31,6 +31,7 @@ import {
     assertAReversalAndItsNoticeStandOrFallTogether,
     assertASecondReportOfAPaymentWaitsForTheFirst,
     assertASecondReversalWaitsAndIsToldOnce,
+    assertAWriteOffRecordsAPaymentNobodyReportedFirst,
     assertAWriteOffWaitsForAPagePayment,
     assertPayingNowWaitsForAPageBeingOpened,
     assertTheRunWaitsForAPageBeingOpened,
@@ -71,8 +72,12 @@ describe('a payment made on a page takes turns with what else writes the chain, 
         assertAWriteOffWaitsForAPagePayment(ports()));
 
     // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
-    test('a write-off first: the payment waits, and takes the entry back', () =>
+    test('a write-off once the page ended: a payment there waits, and takes the entry back', () =>
         assertAPagePaymentWaitsForAWriteOff(ports()));
+
+    // @requirement SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
+    test('a payment nobody reported: a write-off has it recorded first, and is refused for it', () =>
+        assertAWriteOffRecordsAPaymentNobodyReportedFirst(ports()));
 
     test('the payment first: a cancellation waits, and what was paid is a credit', () =>
         assertACancellationWaitsForAPagePayment(ports()));

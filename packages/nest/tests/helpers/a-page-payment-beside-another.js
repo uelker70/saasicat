@@ -9,8 +9,8 @@
 // they wait. Only a database shows either that what the subscriber is told of a
 // payment taken back is written with the reversal, or not at all.
 //
-// `ports` is what `a-write-off-beside-another.js` takes, and `links`; where a
-// payment is taken back, `notices` as well.
+// `ports` is what `a-write-off-beside-another.js` takes, `links` and `notices`
+// included.
 
 import assert from 'node:assert/strict';
 
@@ -46,11 +46,11 @@ const paidOn = (month) => ({
     paymentMethodType: 'card',
 });
 
-const opened = (ports, page) =>
+const opened = (ports, page, payableUntil) =>
     ports.links.recordOpened(page.id, {
         pageRef: 'cs_1',
         url: 'https://gateway.example/pay/cs_1',
-        payableUntil: new Date(Date.now() + DAY_MS),
+        payableUntil,
     });
 
 const newPageOf = (month) => ({
@@ -82,14 +82,17 @@ const gatewaysOf = (gateway = new ScriptedGateway('stripe')) =>
     new PaymentGatewayRegistry(SETTINGS, { [MAIN_ACCOUNT]: gateway });
 
 /**
- * A month invoiced to a former customer, a page of it open, and
- * `reportOver(links)`, which records the payment made on it: what the
+ * A month invoiced to a former customer, a page of it open until
+ * `payableUntil`, and `reportOver(links)`, which records the payment made on it: what the
  * gateway's callback runs, in a transaction of its own.
  */
-async function aMonthPaidOnAPage(ports, { former = true } = {}) {
+async function aMonthPaidOnAPage(
+    ports,
+    { former = true, payableUntil = new Date(Date.now() + DAY_MS) } = {},
+) {
     const month = await anInvoicedMonth(ports, { former });
     const page = await ports.transactions.run((tx) => ports.links.openPage(newPageOf(month), tx));
-    assert.equal(await opened(ports, page), true);
+    assert.equal(await opened(ports, page, payableUntil), true);
     return {
         ...month,
         page,
@@ -154,9 +157,15 @@ export async function assertAWriteOffWaitsForAPagePayment(ports) {
     assert.equal(await month.pageStatus(), 'PAID');
 }
 
-/** The write-off holds the turns: the payment waits, and takes back what was written off. */
+/**
+ * The gateway said that nobody paid on the page, and the write-off holds the
+ * turns: a payment made there after all waits, and takes back what was written
+ * off.
+ */
 export async function assertAPagePaymentWaitsForAWriteOff(ports) {
     const month = await aMonthPaidOnAPage(ports);
+    const nobodyPaid = { status: 'ENDED', paymentRef: null };
+    assert.equal(await ports.links.resolvePage(month.page.id, nobodyPaid, LEFT), true);
     const writing = stoppedBefore(ports.payments, 'recordWriteOffEntry');
 
     const writeOff = followed(month.writeOffOver({ payments: writing.port }));
@@ -171,6 +180,38 @@ export async function assertAPagePaymentWaitsForAWriteOff(ports) {
         ['WRITE_OFF', month.invoice.totalGross],
         ['TAKEN_BACK', month.invoice.totalGross],
     ]);
+    assert.deepEqual(await moneyOf(ports, month), { owed: 0, paid: [month.invoice.totalGross] });
+    assert.equal(await month.pageStatus(), 'PAID');
+}
+
+/**
+ * The time of the page is over and nobody reported the payment made on it: the
+ * write-off has the gateway asked before it takes the turns — the payment that
+ * is recorded then takes them too, and would wait for the write-off for good —
+ * and is refused for an invoice paid.
+ */
+export async function assertAWriteOffRecordsAPaymentNobodyReportedFirst(ports) {
+    const month = await aMonthPaidOnAPage(ports, { payableUntil: LEFT });
+    const gateway = new ScriptedGateway('stripe');
+    gateway.pageAnswers.set('cs_1', paidOn(month));
+    const gateways = gatewaysOf(gateway);
+    const inquiry = new InvoicePaymentPageInquiry(
+        ports.links,
+        moneyServiceOver(ports, ports.links, gateways),
+        gateways,
+        ports.transactions,
+        null,
+    );
+
+    const writeOff = followed(month.writeOffOver({ inquiry }));
+
+    assert.deepEqual(refusalOf(await writeOff.outcome), [
+        409,
+        INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_OWES_NOTHING,
+        { number: month.invoice.number },
+    ]);
+    assert.equal(gateway.askedPages.length, 1);
+    assert.deepEqual(await month.entries(), []);
     assert.deepEqual(await moneyOf(ports, month), { owed: 0, paid: [month.invoice.totalGross] });
     assert.equal(await month.pageStatus(), 'PAID');
 }

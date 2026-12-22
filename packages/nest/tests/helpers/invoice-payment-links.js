@@ -152,6 +152,19 @@ export async function tokenMailed(installation, invoice = installation.invoice) 
     return tokenIn(installation.mail.told.at(-1));
 }
 
+/**
+ * The mail of every link mailed so far was not handed on, as the application
+ * said: such a link does not keep its invoice from being written off, and leads
+ * whoever got it all the same to what became of the invoice.
+ */
+export function noMailHandedOn({ notices }) {
+    for (const row of notices.rows.values()) {
+        if (row.kind === 'invoice-payment-link') {
+            Object.assign(row, { claimedAt: null, deliveredAt: null, delivery: null });
+        }
+    }
+}
+
 /** The return page, told `state`. */
 export const returnedWith = (state) => `${PAYMENT_LINK.returnUrl}?state=${state}`;
 

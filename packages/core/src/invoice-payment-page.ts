@@ -11,6 +11,7 @@ import {
     PAYMENT_PAGE_RETRY_AFTER_MS,
     type InvoicePaymentPageRecord,
 } from './invoice-payment-page.types.js';
+import { dayInZone, type CalendarDay } from './zoned-day.js';
 
 /** What the use of a payment link is decided on. */
 export interface InvoicePaymentPageState {
@@ -89,7 +90,51 @@ export function isUsablePaymentLink(usableUntil: Date, now: Date): boolean {
 export function isPaymentUnderWay(
     state: Pick<InvoicePaymentPageState, 'collectionUnderWay' | 'pages'>,
 ): boolean {
-    return state.collectionUnderWay || state.pages.some((page) => page.status === 'PENDING');
+    return state.collectionUnderWay || isPagePaymentUnderWay(state.pages);
+}
+
+/** Whether a payment made on one of `pages` is on its way. */
+export function isPagePaymentUnderWay(pages: readonly InvoicePaymentPageRecord[]): boolean {
+    return pages.some((page) => page.status === 'PENDING');
+}
+
+/** Until when a page of an invoice is in the way of whoever waits for it to be over. */
+export interface OpenPagePeriod {
+    /**
+     * The first moment it is worth looking again: when the page's time is over;
+     * once that has passed, when the gateway may next be asked what became of
+     * it; and for one still being opened, when its opening counts as given up.
+     */
+    until: Date;
+    /** The day the last moment before `until` falls on, in the installation's zone. */
+    through: CalendarDay;
+}
+
+/**
+ * Until when one of `pages` can still be paid on, as far as is known at `now`:
+ * of several, the one that is open longest. `null` where none is open or being
+ * opened. A page whose time has passed counts until the gateway said what became
+ * of it; one with a payment on its way is `isPagePaymentUnderWay`'s.
+ */
+export function openPagePeriodOf(
+    pages: readonly InvoicePaymentPageRecord[],
+    now: Date,
+    timeZone: string,
+): OpenPagePeriod | null {
+    const ends = pages
+        .filter((page) => page.status !== 'PENDING' && isLivePage(page, now))
+        .map((page) => openUntil(page, now));
+    if (ends.length === 0) return null;
+    const until = new Date(Math.max(...ends));
+    return { until, through: dayInZone(new Date(until.getTime() - 1), timeZone) };
+}
+
+function openUntil(page: InvoicePaymentPageRecord, now: Date): number {
+    if (page.payableUntil === null) {
+        return page.openedAt.getTime() + PAYMENT_PAGE_OPENING_LEASE_MS;
+    }
+    if (page.askedAt === null || isPayablePage(page, now)) return page.payableUntil.getTime();
+    return page.askedAt.getTime() + PAYMENT_PAGE_ASK_INTERVAL_MS;
 }
 
 /**

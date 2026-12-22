@@ -29,6 +29,7 @@ import {
     USABLE_UNTIL,
     anInvoiceLeftOpen,
     linkUsesOver,
+    noMailHandedOn,
     returnedWith,
     tokenMailed,
 } from './helpers/invoice-payment-links.js';
@@ -144,13 +145,15 @@ for (const platform of PLATFORMS) {
                 ],
                 [
                     'an invoice written off',
-                    (at) =>
-                        writeOffsOver(at).writeOff(
+                    (at) => {
+                        noMailHandedOn(at);
+                        return writeOffsOver(at).writeOff(
                             at.invoice.id,
                             { reason: REASON, shownOwed: at.invoice.totalGross },
                             OPERATOR,
                             SENT_AT,
-                        ),
+                        );
+                    },
                 ],
                 [
                     'a subscriber with a live tenant',

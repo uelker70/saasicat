@@ -14964,7 +14964,7 @@ _Tested by:_
 - `packages/adapter-drizzle/tests/integration/a-page-payment-beside-another.integration.test.js`
     - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
         - the payment first: a write-off waits, and is refused for what the payment settled
-        - a write-off first: the payment waits, and takes the entry back
+        - a write-off once the page ended: a payment there waits, and takes the entry back
 - `packages/adapter-drizzle/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -14989,7 +14989,7 @@ _Tested by:_
 - `packages/adapter-prisma/tests/integration/a-page-payment-beside-another.integration.test.js`
     - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
         - the payment first: a write-off waits, and is refused for what the payment settled
-        - a write-off first: the payment waits, and takes the entry back
+        - a write-off once the page ended: a payment there waits, and takes the entry back
 - `packages/adapter-prisma/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -15841,7 +15841,8 @@ _Tested by:_
     - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
         - a second report of the payment waits for the first, and records nothing
         - the payment first: a write-off waits, and is refused for what the payment settled
-        - a write-off first: the payment waits, and takes the entry back
+        - a write-off once the page ended: a payment there waits, and takes the entry back
+        - a payment nobody reported: a write-off has it recorded first, and is refused for it
         - the payment first: a cancellation waits, and what was paid is a credit
         - a cancellation first: the payment waits, and is a credit
         - a page being opened: paying now waits, and charges nothing beside it
@@ -15852,7 +15853,8 @@ _Tested by:_
     - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
         - a second report of the payment waits for the first, and records nothing
         - the payment first: a write-off waits, and is refused for what the payment settled
-        - a write-off first: the payment waits, and takes the entry back
+        - a write-off once the page ended: a payment there waits, and takes the entry back
+        - a payment nobody reported: a write-off has it recorded first, and is refused for it
         - the payment first: a cancellation waits, and what was paid is a credit
         - a cancellation first: the payment waits, and is a credit
         - a page being opened: paying now waits, and charges nothing beside it
@@ -27163,6 +27165,9 @@ _Source:_ #339 (decided 2026-11-24)
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
+        - a payment nobody reported: a write-off has it recorded first, and is refused for it
 - `packages/adapter-drizzle/tests/integration/a-payment-link-beside-another.integration.test.js`
     - a payment link takes turns with what else writes the account or the chain, against PostgreSQL
         - a join first: the sending waits, and is refused for the tenant the join gave
@@ -27176,6 +27181,14 @@ _Tested by:_
         - a join first: the use waits, and leads to no page
         - the use first: the sending of another link waits, and is mailed
         - the sending of another link first: the use waits, and leads to its page
+        - the sending first: a write-off waits, and is written while the link is still being mailed
+        - a write-off first: the sending waits, and is refused for an invoice written off
+        - a link mailed: a write-off is refused, naming its last day
+        - the use first: a write-off waits, and is refused for the page that is opened
+        - a write-off first: the use waits, and leads to no page
+- `packages/adapter-prisma/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
+        - a payment nobody reported: a write-off has it recorded first, and is refused for it
 - `packages/adapter-prisma/tests/integration/a-payment-link-beside-another.integration.test.js`
     - a payment link takes turns with what else writes the account or the chain, against PostgreSQL
         - a join first: the sending waits, and is refused for the tenant the join gave
@@ -27189,6 +27202,11 @@ _Tested by:_
         - a join first: the use waits, and leads to no page
         - the use first: the sending of another link waits, and is mailed
         - the sending of another link first: the use waits, and leads to its page
+        - the sending first: a write-off waits, and is written while the link is still being mailed
+        - a write-off first: the sending waits, and is refused for an invoice written off
+        - a link mailed: a write-off is refused, naming its last day
+        - the use first: a write-off waits, and is refused for the page that is opened
+        - a write-off first: the use waits, and leads to no page
 - `packages/core/tests/a-payment-link-is-mailed.test.js`
     - a payment link can be used
         - ${what}: through ${usableThrough}
@@ -27204,6 +27222,30 @@ _Tested by:_
         - where neither a cancellation nor the record names an address
         - for an invoice in a currency the gateway accounts do not take, naming both
         - for the first reason in a fixed order, where more than one holds
+- `packages/core/tests/an-invoice-still-payable-is-not-written-off.test.js`
+    - the last day a payment link of an invoice can be used
+        - is that of its one link
+        - is that of the link usable longest, in whatever order they are read
+        - is not that of the last one sent where an earlier one is usable longer
+        - is named to the last moment before its end, and is none at it
+        - is none where no link was mailed
+    - until when a page of an invoice is open
+        - is the end of its time, and the day of the last moment before it
+        - ${what}, is through ${through}
+        - of several in the chain, is that of the one open longest
+        - its time over and the gateway asked about it, is when it may be asked again
+        - its time over, is not over before the gateway said what became of it
+        - being opened, is when its opening counts as given up, and none from then on
+        - is none for one that is ${status}
+    - a payment made on a page is on its way
+        - while a page of the invoice, or of another of its chain, is pending
+        - on none that is open, being opened or settled
+    - an invoice that can still be paid by a link is not written off
+        - while a link can be used, naming the last day
+        - while a page is open, naming the day and the moment
+        - while a payment made on a page is on its way
+        - ${what}, it is
+        - for more than one reason, it names the first: ${what}
 - `packages/nest/tests/a-payment-link-is-followed.test.js`
     - a payment link followed
         - has the gateway open a page for what is owed, and leads there
@@ -27251,6 +27293,38 @@ _Tested by:_
         - leads to a page of its own once the gateway said that the other’s is over
         - leads to neither where the gateway still takes a payment on the other’s
         - leads to its own page while one of the other is open beside it
+- `packages/nest/tests/an-invoice-still-payable-is-not-written-off.test.js`
+    - an invoice whose payment link can still be used is not written off
+        - and the refusal names the last day, as a day a page writes its own way
+        - to the last moment of that day, and is from the next one on
+        - to the last day of the link usable longest, where several were mailed
+        - whatever is mailed for the invoice of another subscriber
+        - while the link of an invoice it replaced, which leads nowhere, does not count
+    - a payment link nobody was mailed keeps no invoice from being written off
+        - its mail having failed
+        - its mail still on its way, and does once it went out
+        - beside an earlier one that was, whose last day is named
+    - an invoice somebody has a payment page of is not written off
+        - while it can be paid on, naming the day and the moment, and asking nobody
+        - while a payment made on it is on its way
+        - while it is being opened, and is once its opening is given up
+        - though it is a page of the invoice it replaced
+        - and is where the page is ${status}
+    - the gateway is asked about a page whose time is over before the invoice is written off
+        - which is written off once it said that nobody paid
+        - which owes nothing where it knows of a payment nobody reported
+        - which is written off over no more than what is left after such a payment
+        - which stays while it still takes a payment there, until it can be asked again
+        - which stays with a refusal of its own where it does not say
+        - which is written off where it has not said for seven days
+        - and not where something else keeps it from being written off
+        - outside every transaction, and what it said is read in the turn that writes
+    - what an installation keeps says how an invoice can still be paid
+        - nothing where it keeps no payment links: it is written off as ever
+        - every link as mailed where it keeps no record of its mails
+        - on the transaction of the invoice’s turn, whether a link was mailed included
+        - past the policy that keeps tenants apart
+        - to the write-off the platform composes, wherever a repository of links is wired
 - `packages/nest/tests/an-operator-mails-a-payment-link-over-the-route.test.js`
     - the route a payment link is mailed by
         - ${behind}, answers the link with its last day, and records it under the operator
@@ -33321,6 +33395,9 @@ _Tested by:_
 - `packages/nest/tests/an-invoice-payable-on-a-page-is-not-collected-beside-it.test.js`
     - a page whose time is over and of which nothing was reported
         - is asked about past the policy that keeps tenants apart, whoever asks
+- `packages/nest/tests/an-invoice-still-payable-is-not-written-off.test.js`
+    - what an installation keeps says how an invoice can still be paid
+        - past the policy that keeps tenants apart
 - `packages/nest/tests/an-operator-counts-past-the-tenant-policy.test.js`
     - a plan version subscribers are on, behind a tenant policy
         - stays locked against editing

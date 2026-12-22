@@ -8,7 +8,9 @@
 // Decided and written in one transaction, in the invoice's turn
 // (`inTurnOfTheInvoice`). The write-off is confirmed against the amount the
 // operator was shown, and refused with the amount owed now where it moved
-// meanwhile.
+// meanwhile. Where nothing but a page whose time is over stands in its way, the
+// gateway is asked what became of the page, outside the transaction, and the
+// write-off is decided again on what it said.
 //
 // Platform-wide: the invoice is a former customer's, read and written inside
 // `RlsBypassPort`.
@@ -32,9 +34,12 @@ import {
     writtenReasonProblem,
     type InvoiceCollectionRecord,
     type InvoiceCollectionRepository,
+    type InvoicePaymentPageRecord,
     type InvoiceWriteOffRecord,
+    type InvoiceWriteOffRefusal,
     type InvoiceWriteOffRequest,
     type PlanCatalogSettings,
+    type PlatformErrorBody,
     type RlsBypassPort,
     type SubscriberLedgerRepository,
     type SubscriberPaymentRepository,
@@ -58,6 +63,7 @@ import {
     SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN,
 } from './invoice-collection.tokens.js';
 import { inTurnOfTheInvoice, type InvoiceInTurn } from './invoice-in-turn.js';
+import { InvoiceWaysToPay } from './invoice-ways-to-pay.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
 
 /** The audit action a write-off is recorded under (`SC-ADM-064`). */
@@ -101,6 +107,17 @@ export function invoiceWriteOffAudit(written: WrittenOffInvoice): {
     };
 }
 
+/** The answer `refusal` is given with, its days named as days. */
+function answerTo({
+    code,
+    params,
+    moneyParams,
+    dayParams,
+}: InvoiceWriteOffRefusal): PlatformErrorBody {
+    const body = codedError(code, params, moneyParams);
+    return dayParams ? { ...body, dayParams } : body;
+}
+
 /** What a write-off wrote. */
 export interface WrittenOffInvoice {
     /** The invoice as it was issued, which the write-off leaves as it is. */
@@ -109,6 +126,15 @@ export interface WrittenOffInvoice {
     /** The collections of the invoice's chain that were planned and are not made. */
     withdrawnCollections: number;
 }
+
+/**
+ * What one turn came to: the write-off written, or nothing written and why —
+ * with the pages the gateway is to be asked about first, where it is only those
+ * that stand in the way.
+ */
+type Decision =
+    | { written: WrittenOffInvoice }
+    | { refusal: InvoiceWriteOffRefusal; toAskAbout: readonly InvoicePaymentPageRecord[] };
 
 @Injectable()
 export class InvoiceWriteOffService implements OnModuleInit {
@@ -147,6 +173,11 @@ export class InvoiceWriteOffService implements OnModuleInit {
         @Optional()
         @Inject(RLS_BYPASS_PORT_TOKEN)
         private readonly rlsBypass: RlsBypassPort | null = null,
+        // Absent where the installation keeps no payment links, and so nobody
+        // was mailed one and no page is open.
+        @Optional()
+        @Inject(InvoiceWaysToPay)
+        private readonly waysToPay: Pick<InvoiceWaysToPay, 'read' | 'findOutAbout'> | null = null,
     ) {}
 
     /**
@@ -171,15 +202,33 @@ export class InvoiceWriteOffService implements OnModuleInit {
      * is not one line of text within its bound, and with `409` as
      * `invoiceWriteOffRefusal` decides: an invoice that owes nothing, a
      * deletion of one of its subscriber's tenants under way, a live tenant, a
-     * collection of its chain on its way, and an amount shown that is not what
-     * it owes now. Nothing is written then.
+     * collection of its chain on its way, a payment link or a page it can still
+     * be paid by, and an amount shown that is not what it owes now. With
+     * `PAYMENT_GATEWAY_FAILED` (502) where the gateway does not say what became
+     * of a page whose time is over. Nothing is written off then.
      */
-    writeOff(
+    async writeOff(
         invoiceId: string,
         request: InvoiceWriteOffRequest,
         writtenBy: string,
         now: Date = new Date(),
     ): Promise<WrittenOffInvoice> {
+        let decision = await this.inTurn(invoiceId, request, writtenBy, now);
+        if ('refusal' in decision && decision.toAskAbout.length > 0) {
+            await this.waysToPay?.findOutAbout(decision.toAskAbout);
+            decision = await this.inTurn(invoiceId, request, writtenBy, now);
+        }
+        if ('refusal' in decision) throw new ConflictException(answerTo(decision.refusal));
+        return decision.written;
+    }
+
+    /** One turn of the invoice, decided and, where nothing refuses it, written. */
+    private inTurn(
+        invoiceId: string,
+        request: InvoiceWriteOffRequest,
+        writtenBy: string,
+        now: Date,
+    ): Promise<Decision> {
         return readAcrossTenants(this.rlsBypass, () =>
             inTurnOfTheInvoice(
                 {
@@ -200,11 +249,12 @@ export class InvoiceWriteOffService implements OnModuleInit {
 
     /** Decides and writes the write-off of the invoice in `turn`, on the turn's transaction. */
     private async decide(
-        { invoice, standing, attempts, tx }: InvoiceInTurn,
+        turn: InvoiceInTurn,
         request: InvoiceWriteOffRequest,
         writtenBy: string,
         now: Date,
-    ): Promise<WrittenOffInvoice> {
+    ): Promise<Decision> {
+        const { invoice, standing, attempts, tx } = turn;
         const reason = writtenReasonOf(request.reason);
         if (writtenReasonProblem(reason) !== null) {
             throw new UnprocessableEntityException(
@@ -214,11 +264,15 @@ export class InvoiceWriteOffService implements OnModuleInit {
                 }),
             );
         }
-        const refusal = invoiceWriteOffRefusal(standing, request.shownOwed);
+        const ways = await this.waysToPay?.read(turn, now);
+        const refusal = invoiceWriteOffRefusal(
+            { ...standing, stillPayable: ways?.stillPayable ?? null },
+            request.shownOwed,
+        );
         if (refusal) {
-            throw new ConflictException(
-                codedError(refusal.code, refusal.params, refusal.moneyParams),
-            );
+            const isForAPage =
+                refusal.code === INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN;
+            return { refusal, toAskAbout: isForAPage && ways ? ways.toAskAbout : [] };
         }
         const withdrawnCollections = await this.withdrawPlanned(attempts, now, tx);
         const entry = await this.payments.recordWriteOffEntry(
@@ -240,7 +294,7 @@ export class InvoiceWriteOffService implements OnModuleInit {
         if (entry?.kind !== 'WRITE_OFF') {
             throw new Error(`The write-off of ${invoice.number} was not written.`);
         }
-        return { invoice, entry, withdrawnCollections };
+        return { written: { invoice, entry, withdrawnCollections } };
     }
 
     /** Withdraws the attempts among `attempts` only planned, so none of them is made. */

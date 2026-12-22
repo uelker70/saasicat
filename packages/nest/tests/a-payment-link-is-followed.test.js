@@ -38,6 +38,7 @@ import {
     anInvoiceLeftOpen,
     digestOf,
     linkUsesOver,
+    noMailHandedOn,
     replaced,
     returnedWith,
     tokenMailed,
@@ -81,14 +82,16 @@ const twentyPaid = async (at) => {
     await at.collect(new Date());
 };
 
-/** What is still pursued of the invoice written off. */
-const writtenOff = async (at) =>
-    writeOffsOver(at).writeOff(
+/** What is still pursued of the invoice written off, its link not handed on as far as is known. */
+const writtenOff = async (at) => {
+    noMailHandedOn(at);
+    return writeOffsOver(at).writeOff(
         at.invoice.id,
         { reason: REASON, shownOwed: await at.payments.owedBy(at.invoice.id) },
         OPERATOR,
         new Date(),
     );
+};
 
 const cancelled = ({ cancellation, invoice }) =>
     cancellation.cancel(invoice.id, { reason: REASON }, OPERATOR, new Date());
