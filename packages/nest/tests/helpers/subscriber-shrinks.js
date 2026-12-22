@@ -24,6 +24,7 @@ import {
     clockAt,
     paymentMethodOf,
 } from './invoice-collection.js';
+import { succeeded } from './money-events.js';
 import { MAIN_ACCOUNT } from './payments.js';
 import { aQuietLogger } from './tenant-deletion.js';
 
@@ -76,6 +77,7 @@ function aGateway(asked, name, answer = async () => {}) {
  * with its recipients — and the run over its stores, in a database marked as
  * this installation's unless `marked` says otherwise. `answers` are what the
  * gateways answer, by account; `accounts` the accounts the installation names.
+ * `brings` is what the payment brings where it is not all the invoice owes.
  */
 export async function aFormerCustomer({
     marked = true,
@@ -83,12 +85,14 @@ export async function aFormerCustomer({
     accounts = [MAIN_ACCOUNT, OLD_ACCOUNT],
     audits = [],
     paid = true,
+    brings = null,
 } = {}) {
     const installation = aCollectingInstallation();
     const { subscriber } = await installation.aPayingSubscriber('t1', 'card');
     const invoice = await installation.anInvoiceMailed(subscriber.id, ISSUED);
     if (paid) {
         clockAt(FIRST_RUN);
+        if (brings !== null) installation.gateway.answers.push(succeeded(invoice, 'pi_1', brings));
         await installation.collect(FIRST_RUN);
         await installation.collect(clockAt(after(FIRST_RUN, { minutes: 15 })));
     }

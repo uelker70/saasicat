@@ -4,10 +4,10 @@
 //
 // Keyed by the subscriber's id rather than by a tenant's slug, because the
 // record outlives the tenant: a subscriber whose tenant was deleted still has
-// invoices to cancel and credits to pay out (`SC-ADM-021`). An invoice and a
-// contract are reached by their own ids, as their files already were. Each
-// operation is served where the manifest announces its capability; elsewhere
-// the route answers 404.
+// invoices to cancel or write off and credits to pay out (`SC-ADM-021`). An
+// invoice and a contract are reached by their own ids, as their files already
+// were. Each operation is served where the manifest announces its capability;
+// elsewhere the route answers 404.
 
 import type {
     AdminCancelledInvoice,
@@ -27,7 +27,10 @@ import type {
     AdminSubscriberPayments,
     AdminSubscriberPayout,
     AdminSubscriberRecord,
+    AdminWrittenOffInvoice,
     InvoiceCancellationRequest,
+    InvoiceWriteOffRequest,
+    SubscriberJoinKeep,
 } from '@saasicat/core';
 
 import { mfaHeader } from '../mfa-header.js';
@@ -40,6 +43,11 @@ export interface SubscriberJoinInput {
     reason: string;
     /** The digest of the preview the operator was shown; the join is refused where it changed. */
     previewDigest: string;
+    /**
+     * The invoices of the earlier subscriber that stay written off, each with
+     * a reason; every other one with something written off is taken back.
+     */
+    keepWrittenOff: SubscriberJoinKeep[];
 }
 
 /**
@@ -380,6 +388,25 @@ export const subscribersResource = defineResource('subscribers', {
             http,
             `${invoiceUrl(ctx, invoiceId)}/cancellation`,
             'The cancellation returned no body',
+            { method: 'POST', body: request, headers: mfaHeader(mfaCode) },
+        ),
+
+    /**
+     * Writes off what the invoice still owes, confirmed against the amount the
+     * record showed. Requires the second factor; served where the manifest
+     * announces `invoices.write-off`.
+     */
+    writeOffInvoice: (
+        http,
+        ctx,
+        invoiceId: string,
+        request: InvoiceWriteOffRequest,
+        mfaCode?: string,
+    ): Promise<AdminWrittenOffInvoice> =>
+        requestJsonBody<AdminWrittenOffInvoice>(
+            http,
+            `${invoiceUrl(ctx, invoiceId)}/write-off`,
+            'The write-off returned no body',
             { method: 'POST', body: request, headers: mfaHeader(mfaCode) },
         ),
 });

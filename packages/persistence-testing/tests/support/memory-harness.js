@@ -29,6 +29,9 @@ import {
     readCustomLimits,
     subscriberJoinMovedOtherwise,
     subscriberTablesOf,
+    subscriberJoinTakingBack,
+    toSubscriberJoinRecord,
+    subscriberJoinWrittenOffOf,
     tenantLinksInOrder,
     refuseForeignPaymentMethodReference,
     scheduledChangeAfterWrite,
@@ -73,6 +76,9 @@ import {
     openOfCredit,
     isOwnCreditOf,
     owedByInvoice,
+    invoiceWriteOffColumns,
+    stillPursuedOf,
+    toInvoiceWriteOffRecord,
     paymentSharesOf,
     reversibleCreditsOf,
     settledAmountOf,
@@ -202,6 +208,7 @@ export function createMemoryHarness() {
         invoiceCollections: [],
         payments: [],
         settlements: [],
+        writeOffs: [],
         credits: [],
         creditEntries: [],
         refunds: [],
@@ -261,6 +268,25 @@ export function createMemoryHarness() {
         if (held.by.length === 0 || !known) {
             throw new Error(`${table}: a hold is a moment with at least one of the platform's own`);
         }
+    }
+
+    /**
+     * `row` read back as the table keeps it, refusing what the table's checks
+     * or its keys refuse: the reader of an entry holds the shape the checks
+     * hold, and the invoice and the settlement it names have to be there.
+     */
+    function writeOffAsTheTableKeepsIt(row) {
+        const written = toInvoiceWriteOffRecord(structuredClone(row));
+        if (!state.invoices.some((invoice) => invoice.id === row.invoiceId)) {
+            throw new Error(`subscription_invoice_write_offs: no invoice ${row.invoiceId}`);
+        }
+        if (
+            row.settlementId !== null &&
+            !state.settlements.some((settlement) => settlement.id === row.settlementId)
+        ) {
+            throw new Error(`subscription_invoice_write_offs: no settlement ${row.settlementId}`);
+        }
+        return written;
     }
 
     /** Refuses a reason the checks of a deletion's record refuse. */
@@ -1590,7 +1616,30 @@ export function createMemoryHarness() {
             for (const table of subscriberTablesOf()) {
                 moving[table] = ownedRowsOf(table, fromSubscriberId).length;
             }
-            return { from, into, moving };
+            const pair = [fromSubscriberId, intoSubscriberId];
+            const invoices = state.invoices.filter(
+                (invoice) =>
+                    pair.includes(invoice.subscriberId) &&
+                    state.writeOffs.some((row) => row.invoiceId === invoice.id),
+            );
+            const reading = {
+                invoices,
+                owed: invoices.map((invoice) => ({
+                    invoiceId: invoice.id,
+                    owed: owedOnInvoice(invoice),
+                })),
+                entries: state.writeOffs
+                    .filter((row) => invoices.some((invoice) => invoice.id === row.invoiceId))
+                    .map((row) => toInvoiceWriteOffRecord(structuredClone(row))),
+                keepings: state.subscriberJoins.map((join) => structuredClone(join)),
+            };
+            return {
+                from,
+                into,
+                moving,
+                writtenOff: subscriberJoinWrittenOffOf(reading, intoSubscriberId),
+                writtenOffMoving: subscriberJoinWrittenOffOf(reading, fromSubscriberId),
+            };
         },
         async join(write) {
             const { plan, joinedAt, joinedBy, reason } = write;
@@ -1671,9 +1720,15 @@ export function createMemoryHarness() {
                 joinedAt,
                 digest: write.digest,
                 moved: structuredClone(plan.moving),
+                keptWriteOffs: structuredClone(plan.keptWrittenOff),
             };
             state.subscriberJoins.push(join);
-            return structuredClone(join);
+            for (const entry of subscriberJoinTakingBack(write, join.id)) {
+                const row = { id: nextId('write-off'), ...invoiceWriteOffColumns(entry) };
+                writeOffAsTheTableKeepsIt(row);
+                state.writeOffs.push(row);
+            }
+            return toSubscriberJoinRecord(structuredClone(join));
         },
         async listFor(subscriberIds) {
             return state.subscriberJoins
@@ -1682,7 +1737,7 @@ export function createMemoryHarness() {
                         subscriberIds.includes(join.fromSubscriberId) ||
                         subscriberIds.includes(join.intoSubscriberId),
                 )
-                .map((join) => structuredClone(join));
+                .map((join) => toSubscriberJoinRecord(structuredClone(join)));
         },
         async protectionProblem() {
             return null;
@@ -3701,15 +3756,25 @@ export function createMemoryHarness() {
     /** The attempts what follows is decided for: a failure, and a reversal. */
     const followedUp = new Set(FOLLOWED_UP_COLLECTION_STATUSES);
     /**
-     * Whether the invoice still owes something after what is settled against
-     * it, and is neither cancelled nor a cancellation invoice.
+     * What is still pursued of the invoice: what it owes after what is settled
+     * against it — nothing where it is cancelled or a cancellation invoice —,
+     * less what stands written off of it.
      */
-    const stillOwes = (invoice) =>
-        owedByInvoice(
-            Number(invoice.totalGross),
-            state.settlements.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
-            correctedStateOf(invoice.id),
-        ) > 0;
+    const pursuedOf = (invoice) =>
+        stillPursuedOf(
+            owedByInvoice(
+                Number(invoice.totalGross),
+                state.settlements
+                    .filter((row) => row.invoiceId === invoice.id)
+                    .map(settledAmountOf),
+                correctedStateOf(invoice.id),
+            ),
+            state.writeOffs
+                .filter((row) => row.invoiceId === invoice.id)
+                .map((row) => toInvoiceWriteOffRecord(structuredClone(row))),
+        );
+    /** Whether something of the invoice is still pursued. */
+    const stillOwes = (invoice) => pursuedOf(invoice) > 0;
     /**
      * Whether another invoice of `invoiceId`'s chain holds an attempt with
      * `paymentMethodId` back: one of its attempts is on its way, or a reversal
@@ -3730,11 +3795,7 @@ export function createMemoryHarness() {
         if (!invoice) {
             throw new Error(`invoice '${invoiceId}' does not exist`);
         }
-        const owed = owedByInvoice(
-            Number(invoice.totalGross),
-            state.settlements.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
-            correctedStateOf(invoice.id),
-        );
+        const owed = pursuedOf(invoice);
         if (owed <= 0) return null;
         const earlier = state.invoiceCollections.filter((row) => row.invoiceId === invoiceId);
         if (refuses(earlier)) return null;
@@ -3763,14 +3824,13 @@ export function createMemoryHarness() {
             const due = state.invoices.filter((invoice) => {
                 const document = state.invoiceDocuments.find((row) => row.invoiceId === invoice.id);
                 const chain = chainInvoiceIdsOf(invoice.id);
-                const entered =
-                    state.paymentMethods.some(
-                        (method) =>
-                            method.subscriberId === invoice.subscriberId &&
-                            method.status === 'ACTIVE',
-                    ) && stillOwes(invoice);
+                const entered = state.paymentMethods.some(
+                    (method) =>
+                        method.subscriberId === invoice.subscriberId && method.status === 'ACTIVE',
+                );
                 return (
                     (invoice.payment !== null || entered) &&
+                    stillOwes(invoice) &&
                     document?.deliveredAt &&
                     (invoice.collectionDate === null || invoice.collectionDate <= today) &&
                     !state.invoiceCollections.some((row) => row.invoiceId === invoice.id) &&
@@ -4368,8 +4428,8 @@ export function createMemoryHarness() {
         if (!withdrawal && !reinstatement) return { outcome: 'unchanged', reversal };
         return { outcome: 'recorded', reversal, withdrawal, reinstatement };
     };
-    /** The invoice rows that still owe something, as `owedByInvoice` reads them. */
-    const owingRows = () => state.invoices.filter((row) => owedOnInvoice(row) > 0);
+    /** The invoice rows something of which is still pursued, as `pursuedOf` reads them. */
+    const owingRows = () => state.invoices.filter((row) => pursuedOf(row) > 0);
     /** By due date, then by number within its year. */
     const byDueOrder = (a, b) =>
         (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0) ||
@@ -4578,6 +4638,9 @@ export function createMemoryHarness() {
                 .flat()
                 .filter((each) => each.credit.id === payout.creditId);
             if (!standing) return { outcome: 'unknown-credit' };
+            if (standing.credit.subscriberId !== payout.subscriberId) {
+                return { outcome: 'another-subscriber' };
+            }
             if (centsOf(payout.amount) > centsOf(standing.open)) {
                 return { outcome: 'exceeds-open', open: standing.open };
             }
@@ -4629,6 +4692,26 @@ export function createMemoryHarness() {
             const invoice = state.invoices.find((row) => row.id === invoiceId);
             return invoice ? owedOnInvoice(invoice) : null;
         },
+        async recordWriteOffEntry(entry) {
+            const row = { id: nextId('write-off'), ...invoiceWriteOffColumns(entry) };
+            const written = writeOffAsTheTableKeepsIt(row);
+            const takenBackAlready = state.writeOffs.some(
+                (each) =>
+                    (row.joinId !== null &&
+                        each.invoiceId === row.invoiceId &&
+                        each.joinId === row.joinId) ||
+                    (row.settlementId !== null && each.settlementId === row.settlementId),
+            );
+            if (takenBackAlready) return null;
+            state.writeOffs.push(row);
+            return written;
+        },
+        async listWriteOffs(invoiceIds) {
+            return state.writeOffs
+                .filter((row) => invoiceIds.includes(row.invoiceId))
+                .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1))
+                .map((row) => toInvoiceWriteOffRecord(structuredClone(row)));
+        },
         async listSettlements(invoiceIds) {
             // Not every write here names what a store's column holds as null.
             const rows = state.settlements
@@ -4655,7 +4738,7 @@ export function createMemoryHarness() {
             return {
                 invoices: following
                     .slice(0, limit)
-                    .map((row) => ({ invoiceId: row.id, owed: owedOnInvoice(row) })),
+                    .map((row) => ({ invoiceId: row.id, owed: pursuedOf(row) })),
                 hasMore: following.length > limit,
             };
         },
@@ -4674,7 +4757,7 @@ export function createMemoryHarness() {
             const sums = new Map();
             for (const row of owingRows()) {
                 const sum = sums.get(row.currency) ?? { owed: 0, overdue: 0 };
-                const owed = centsOf(owedOnInvoice(row));
+                const owed = centsOf(pursuedOf(row));
                 sum.owed += owed;
                 if (row.dueDate < today) sum.overdue += owed;
                 sums.set(row.currency, sum);

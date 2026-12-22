@@ -7700,6 +7700,168 @@ do, unless your application concludes checkout offers for tenants that come back
 - **Requirement identifiers** you wrote down: `SC-PRIC-120`, `SC-PRIC-121`, `SC-PRIC-123` and
   `SC-PRIC-124` are new, and `SC-PRIC-122` supersedes `SC-PRIC-111`.
 
+### An invoice nobody will pay is written off
+
+A tenant was deleted with an invoice of 59.00 unpaid. Its subscriber kept its invoice email, its
+address and its card for as long as the invoice stood open, the invoice stood among the open items,
+and the only way to close it was to cancel it, which says the invoice was wrong. Now the operator
+writes off what such an invoice still owes, once the subscriber has no live tenant: an entry of its
+own with the day, the amount and the reason, the invoice left as it was issued (`SC-PRIC-125`,
+`SC-ADM-064`). What stands written off is no longer collected, offered for payment, counted among
+the open items or held against the subscriber's data, and an invoice of which something stands
+written off is not cancelled. Money that comes for the invoice after all takes back as much of the
+write-off as it brings beyond what is still pursued. Where you join returning customers, the join
+takes the write-offs of the earlier subscriber back, unless the operator keeps one with a reason
+(`SC-ADM-065`), and the invoice is owed and collected again. The export for the tax advisor lists
+every entry (`SC-ADM-068`). How it works:
+[Writing off an invoice](wire-the-backend.md#writing-off-an-invoice).
+
+| before                                                                                                      | after                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prisma-fragments/24-subscriber-payments.prisma`                                                            | `+ SubscriptionInvoiceWriteOff`, with its relations on `SubscriptionInvoice` (`20-subscription-invoice.prisma`) and `SubscriptionInvoiceSettlement`                                                                                                                                                                                                                                                                                       |
+| `prisma-fragments/27-subscriber-join.prisma`                                                                | `SubscriberJoin` `+ keptWriteOffs`, a JSON column, `[]` by default                                                                                                                                                                                                                                                                                                                                                                        |
+| `SubscriberPaymentRepository`                                                                               | `+ recordWriteOffEntry(entry, tx)`, `+ listWriteOffs(invoiceIds, tx?)`, both required; `listOpenInvoices` and `openItemTotals` read what is still pursued; `owedBy` and `owedByInvoices` still read what money can settle                                                                                                                                                                                                                 |
+| `SubscriberPaymentMethodRepository`                                                                         | `completeSetup` holds the subscriber `FOR UPDATE` before it writes the setup                                                                                                                                                                                                                                                                                                                                                              |
+| `recordPayout` of `SubscriberPaymentRepository`, `NewSubscriberPayout` (`@saasicat/core`)                   | `+ subscriberId`, required: the subscriber whose record the payout is recorded from; `+ { outcome: 'another-subscriber' }`, nothing written, where the credit is another's once held                                                                                                                                                                                                                                                      |
+| `POST admin/subscribers/:id/credits/:creditId/payouts`                                                      | `409 SUBSCRIBER_JOINED` where the subscriber was joined into another, before its record was read or while the payout waited for the credit                                                                                                                                                                                                                                                                                                |
+| `TenantBillingModule.forRoot`                                                                               | `+ subscriberJoinRepository`, optional; `SaaSiCatModule` passes it where `subscriberJoins` is on                                                                                                                                                                                                                                                                                                                                          |
+| the exports of `SaaSiCatModule`                                                                             | `+ SubscriberJoinService`, where `subscriberJoins` is on: a command line that imports the module can register `subscribers join`                                                                                                                                                                                                                                                                                                          |
+| `SubscriberJoinRepository`                                                                                  | `hold` takes its locks in the order step 2 names and answers `writtenOff` and `writtenOffMoving`, both required; `join` takes back `plan.takenBack` by an entry each, on `SubscriberJoinWrite.joinedOn`, and keeps `plan.keptWrittenOff`                                                                                                                                                                                                  |
+| `POST admin/subscribers/:id/join`                                                                           | `+ keepWrittenOff: { invoiceId, reason }[]`, judged by the join; `422 SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE`, `…_KEEP_INVOICE_TWICE`, `…_KEEP_REASON_INVALID`                                                                                                                                                                                                                                                                              |
+| `409 SUBSCRIBER_JOIN_PREVIEW_CHANGED` of `POST admin/subscribers/:id/join`                                  | the preview as it stands now is `preview` beside `code`, as every refusal of a changed preview carries it (`AdminSubscriberJoinPreviewChanged` in `@saasicat/core`); it was `params.preview`                                                                                                                                                                                                                                              |
+| `AdminSubscriberJoinPreview` (`@saasicat/core`), `POST admin/subscribers/:id/join/preview`                  | `+ writtenOff`, `+ writtenOffMoving`: `AdminSubscriberJoinWrittenOff[]`, required                                                                                                                                                                                                                                                                                                                                                         |
+| `<app> subscribers join` (`@saasicat/cli`)                                                                  | `+ --keep-written-off <number>="<reason>"`, repeated for several; the preview names each invoice written off and whether the join takes it back or keeps it                                                                                                                                                                                                                                                                               |
+| `SubscriberJoinInput` (`@saasicat/ui-vue`), `subscribersResource.join`                                      | `+ keepWrittenOff: SubscriberJoinKeep[]`, required: `[]` keeps nothing written off                                                                                                                                                                                                                                                                                                                                                        |
+| `SubscriberJoin.join` (`useSubscriberJoin`, `@saasicat/ui-vue`)                                             | `+ shown?: (preview) => void`, handed the preview `SUBSCRIBER_JOIN_PREVIEW_CHANGED` carries; it rejects saying so                                                                                                                                                                                                                                                                                                                         |
+| `SaMessages` (`@saasicat/ui-vue`)                                                                           | `+ subscribers.join.writtenOff`, `+ subscribers.join.previewChanged`, and in `subscribers.payments` `+ paymentWrittenOff`, `entryWrittenOff`, `entryTakenBack`, `writeOffEntries`, `occasion`, `writeOff`, `writeOffInvoice`, `mfaWriteOff`, `writtenOff`, `writeOffDialog`, all required                                                                                                                                                 |
+| `SubscriberJoinOutcome` (`@saasicat/nest`)                                                                  | `+ joinedOn`, the installation's day of the join                                                                                                                                                                                                                                                                                                                                                                                          |
+| `InvoiceCollectionRepository`                                                                               | `listDue`, `listCollectableAgain` and the amount `startAttempt` and `plan` read are what is still pursued                                                                                                                                                                                                                                                                                                                                 |
+| `POST admin/invoices/:invoiceId/write-off`                                                                  | new, with the second factor; announced as `invoices.write-off`                                                                                                                                                                                                                                                                                                                                                                            |
+| `GET admin/subscribers/:id/payments`                                                                        | `owed` is what is still pursued; `+ writeOffs` on every invoice                                                                                                                                                                                                                                                                                                                                                                           |
+| `AdminSubscriberInvoice` (`@saasicat/core`)                                                                 | `+ writeOffs: AdminInvoiceWriteOff[]`, required                                                                                                                                                                                                                                                                                                                                                                                           |
+| `GET admin/invoices`, `AdminInvoiceRegisterRow` (`@saasicat/core`)                                          | `+ writeOffs: AdminInvoiceWriteOff[]`, required, as the record lists them                                                                                                                                                                                                                                                                                                                                                                 |
+| `InvoicePaymentStanding` (`@saasicat/core`)                                                                 | `+ { kind: 'written-off'; on; amount }`, in the operator's record                                                                                                                                                                                                                                                                                                                                                                         |
+| `TenantInvoice.payment` (`@saasicat/core`), `GET billing/invoices`                                          | `TenantInvoicePaymentStanding`: as above, but `{ kind: 'nothing-to-pay' }` where the record reads `written-off`                                                                                                                                                                                                                                                                                                                           |
+| `InvoiceStandingSource` (`@saasicat/core`)                                                                  | `+ writeOffs`, required                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `GET admin/invoice-export`, `<app> invoices export`                                                         | the archive `+ write-offs.csv`, after `settlements.csv`: a row per entry written off or taken back, its header alone where there is none                                                                                                                                                                                                                                                                                                  |
+| `InvoiceExport` (`@saasicat/core`), `invoice-export.schema.json` (`@saasicat/spec`)                         | `+ writeOffs: InvoiceExportWriteOffRow[]`, required; `formatVersion` stays `1`                                                                                                                                                                                                                                                                                                                                                            |
+| `InvoiceExportManifest` (`@saasicat/core`), `manifest.json`                                                 | `counts` `+ writeOffs`, required                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `InvoiceExportSource` (`@saasicat/core`)                                                                    | `+ writeOffs: InvoiceWriteOffRecord[]`, required                                                                                                                                                                                                                                                                                                                                                                                          |
+| a cancellation of an invoice something stands written off of                                                | `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF` with the amount and the day                                                                                                                                                                                                                                                                                                                                                                     |
+| a cancellation whose invoice moved twice under it                                                           | `409 SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`                                                                                                                                                                                                                                                                                                                                                                                  |
+| `PlatformErrorCode`                                                                                         | `+ SUBSCRIPTION_INVOICE_OWES_NOTHING`, `SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID`, `…_TENANT_LIVE`, `…_DELETION_UNDER_WAY`, `…_COLLECTION_UNDER_WAY`, `…_AMOUNT_MOVED`, `SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`, `SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`, `SUBSCRIBER_JOIN_KEEP_REASON_INVALID`, `SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE`, `SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE`, with their sentences in German and English |
+| the audit log                                                                                               | `+ SUBSCRIPTION_INVOICE_WRITTEN_OFF`, `+ SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` (occasion `PAID` or `JOINED`); `SUBSCRIBER_JOINED` `+ keptWrittenOff`; `SUBSCRIPTION_INVOICES_EXPORTED` `+ writeOffs`, the entries the export holds                                                                                                                                                                                                   |
+| `InvoicePaymentMessages` (`@saasicat/ui-vue`)                                                               | `+ paymentWrittenOff`, required                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                                         | `+ invoicePaymentNothingToPay`, required                                                                                                                                                                                                                                                                                                                                                                                                  |
+| a refusal that names an amount (`PlatformErrorBody`)                                                        | `+ moneyParams`, the names of its amounts, and `params.currency`; its `message` names each amount as `19.00 EUR`                                                                                                                                                                                                                                                                                                                          |
+| `SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT`                                                                          | `params.open` is a number, `5`, instead of the text `'5.00'`                                                                                                                                                                                                                                                                                                                                                                              |
+| `refusalMessage`, `hookFailureMessage` (`refusal-of.js`), `returnRefused` (`tenant-access/return-terms.js`) | `+ formatCurrency(amount, currency)`, required: the fourth argument, and a field beside `formatDate` for `returnRefused`                                                                                                                                                                                                                                                                                                                  |
+
+1. **Adopt the changed fragments** `prisma-fragments/20-subscription-invoice.prisma` and
+   `24-subscriber-payments.prisma` — the model `SubscriptionInvoiceWriteOff` and its relations — and,
+   where you join subscribers, `27-subscriber-join.prisma` — the column `keptWriteOffs`. Then run the
+   two migrations in this order, before `db push` where you use one: the first after
+   `1.0-a-payment-is-recorded`, the second after `1.0-a-subscriber-is-joined`.
+
+    ```bash
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-an-invoice-is-written-off.postgres.sql
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-a-subscriber-join-keeps-what-is-written-off.postgres.sql
+    ```
+
+    The first adds the table, empty, with its keys and checks; the second adds the column, empty for
+    every join made before. Each runs in one transaction and is safe to run twice; the first skips
+    with a notice where invoices are not collected, the second where subscribers are not joined. Run
+    both **before** this release goes onto any server: the release reads the table whenever it asks
+    what an invoice still owes, and writes the column with every join. `saasicat schema check` names
+    what your schema lacks: the model as not adopted, the column as a missing field. Where your
+    invoice tables carry row-level policies, give the new table the policy
+    `subscription_invoice_settlements` has: a row names neither a tenant nor a subscriber and is
+    reached through its invoice, `invoiceId`.
+
+2. **Where you implement `SubscriberPaymentRepository` or `InvoiceCollectionRepository`
+   yourself**, add `recordWriteOffEntry` and `listWriteOffs` as their doc comments in
+   `@saasicat/core` say, and let the reads above ask what is still pursued: the invoice's total less
+   its settlements less what stands written off, a `TAKEN_BACK` entry counting against a
+   `WRITE_OFF`. An invoice is due, listed and summed only where that is above nothing. `owedBy`
+   stays what money can still settle. Where you implement `SubscriberPaymentMethodRepository`,
+   let `completeSetup` hold the subscriber `FOR UPDATE` before it writes the setup, on `tx`: a join
+   holds the subscriber first, and a setup written first deadlocks with it. `recordPayout` compares
+   the credit's subscriber with `payout.subscriberId` once it holds the credit, and answers
+   `another-subscriber`, writing nothing, where they differ. Where you implement
+   `SubscriberJoinRepository`, let `hold` take its locks in this order, by id within each, since a
+   payment, a refund or a change of contract that runs beside a join deadlocks with any other: both
+   subscribers `FOR NO KEY UPDATE`; the chains of the invoices of the subscriber joined and of the
+   earlier one's with something written off; the credits and the contracts of the subscriber joined;
+   and both subscribers again, `FOR UPDATE`. Let it read what stands written off only then, and
+   answer that of the earlier subscriber in `writtenOff` and what the subscriber joined brings in
+   `writtenOffMoving`, both as `subscriberJoinWrittenOffOf` from `@saasicat/core` reads them out of
+   the entries and the joins before; let `join` write a `TAKEN_BACK` entry for each invoice in
+   `plan.takenBack` and keep `plan.keptWrittenOff` in `keptWriteOffs`, in the same transaction. A
+   class that extends a shipped adapter has all of it.
+3. **Where code of yours switches over `payment.kind`** of an invoice's standing, add the new kind;
+   a `switch` the compiler checks for exhaustiveness names it. In the operator's record it is
+   `written-off`: nothing of the invoice is pursued, and `amount` stood written off on `on`. In the
+   tenant's list it is `nothing-to-pay`, with no amount, no day and no reason: the claim stands in
+   law and the operator only stopped pursuing it, so the customer is told that nothing is to be
+   paid, not that anything was waived — the answer holds nothing a page could say more with.
+4. **Where code of yours builds an `AdminSubscriberInvoice`, an `AdminInvoiceRegisterRow` or an
+   `InvoiceStandingSource`**, give it `writeOffs`, `[]` where there are none.
+5. **Where you write one of the catalogues above whole**, add the new keys; the compiler names
+   them.
+6. **Where code of yours joins subscribers** outside the shipped routes and command, pass the
+   operator's `keepWrittenOff` on to `SubscriberJoinService.join` and write the entries
+   `subscriberJoinAuditsOf(outcome)` answers once the join resolved; where it builds or reads an
+   `AdminSubscriberJoinPreview`, add `writtenOff` and `writtenOffMoving`, `[]` where there are none.
+   Where it reads the new preview out of a `409 SUBSCRIBER_JOIN_PREVIEW_CHANGED`, read `preview` of
+   the body, where it read `params.preview`.
+   A dialog of yours offers to keep each invoice of `writtenOff` written off, preselected where
+   `keptBefore` names an earlier join's reason; the shipped dialog does, and code of yours that
+   calls `subscribersResource.join` gives `keepWrittenOff`, `[]` to keep nothing. A script that
+   runs `<app> subscribers join --apply` takes every invoice written off back unless it adds
+   `--keep-written-off <number>="<reason>"` for each one to keep.
+7. **Where code of yours cancels invoices** outside the shipped administration, handle
+   `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF` — cancel a wrong invoice before writing it off — and
+   `409 SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`, which asks to try again.
+8. **Where code of yours words a refusal itself**, write each value `moneyParams` names as you write
+   money, in `params.currency` — `writeMoneyParams` from `@saasicat/core` does it — as you write the
+   days `dayParams` names (`SC-UI-033`). The codes that name an amount are
+   `SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`, `SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED`,
+   `SUBSCRIPTION_INVOICE_LINE_OWED_INVALID`, `SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT`,
+   `SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT`, `FEATURE_WITHDRAWAL_REDUCTION_EXCEEDS_PRICE`,
+   `SUBSCRIPTION_CONTRACT_LINES_DO_NOT_ADD_UP` and `SUBSCRIPTION_CONTRACT_DISCOUNT_NEGATIVE`. Where
+   you read `params.open` of `SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT`, read a number. Where you call
+   `refusalMessage`, `hookFailureMessage` or `returnRefused` yourself, hand them your
+   `formatCurrency`; one that takes no currency writes the installation's, which is the one an
+   installation sells in.
+9. **Where code of yours reads the export for the tax advisor**, read `write-offs.csv` beside
+   `settlements.csv` — a row per entry, `WRITE_OFF` with the operator's reason, `TAKEN_BACK` with
+   its occasion, `PAID` and the settlement or `JOINED` and the join — and `counts.writeOffs` in the
+   manifest; find a file by its name in `manifest.files`, not by its place in the archive. Validate
+   `export.json` against the `invoiceExportSchema` of the release that wrote it: `formatVersion` stays
+   `1`, because no column changed what it means, so a schema of an earlier release refuses the new
+   key. Where you call `invoiceExportOf` yourself, give its source `writeOffs`, as
+   `SubscriberPaymentRepository.listWriteOffs` reads them for the invoices of the months; it keeps
+   those recorded by the moment the export is as of, as it keeps the settlements.
+
+- **An older version does not read the table**: it collects an invoice written off, lists it as open
+  and keeps its subscriber's data for it. Write nothing off until every instance runs this version,
+  and do not go back to an older one once anything is written off.
+- **Where you do not join subscribers**, a customer who signs up again is a new subscriber, and what
+  the earlier one had written off stays so; only money brought for the invoice takes it back.
+- **An export goes by the months its invoices were issued in**: an invoice of 2026 written off in
+  December 2027 is in an export of 2026 taken as of a moment after that, not in one of 2027. A tax
+  advisor who already holds the year needs it anew.
+- **The persistence contract** (`@saasicat/persistence-testing`) checks 2: each entry written, read
+  back and refused as the table refuses it, the reads above leaving out what stands written off, a
+  payout from the record of a subscriber the credit no longer belongs to, and what a join reads,
+  takes back and keeps. The races of a write-off against what else holds its account or chain run
+  against PostgreSQL in the shipped adapters' own suites, not in the contract.
+- **Requirement identifiers** you wrote down: `SC-PRIC-125`, `SC-ADM-064`, `SC-ADM-065` and
+  `SC-UI-033` are new; `SC-PRIC-126` supersedes `SC-PRIC-118`, `SC-ADM-066` supersedes `SC-ADM-044`,
+  `SC-ADM-067` supersedes `SC-ADM-051`, `SC-ADM-068` supersedes `SC-ADM-047`, and `SC-PRIV-032`
+  supersedes `SC-PRIV-028`.
+- **No codemod step**: the migration, your stores and your own pages are yours to change.
+
 ### A cancellation lands in the period it finds
 
 A tenant cancelled on 10 June, the last day of its period, in the second your job renewed the period

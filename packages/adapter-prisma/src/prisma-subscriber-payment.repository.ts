@@ -7,7 +7,9 @@ import type {
     CreditPart,
     InvoicePaymentShare,
     InvoiceSettlementRecord,
+    InvoiceWriteOffRecord,
     MovedPaymentPart,
+    NewInvoiceWriteOff,
     NewSubscriberPayment,
     NewSubscriberPayout,
     OpenItemTotals,
@@ -32,12 +34,11 @@ import type {
 import {
     CASE_CLOSED_REFUND_ENDED,
     GIVING_BACK_CREDIT_ENTRY_KINDS,
-    REOPENING_SETTLEMENT_KINDS,
     columnAmountOf,
     invoiceSettlementsOf,
+    invoiceWriteOffColumns,
     isEndedRefund,
     openOfCredit,
-    owedByInvoice,
     paymentSettlement,
     paymentSharesOf,
     payoutEntryColumns,
@@ -48,6 +49,7 @@ import {
     subscriberRefundColumns,
     toCents,
     toDecimalString,
+    toInvoiceWriteOffRecord,
     toSubscriberCreditEntryRecord,
     toSubscriberCreditRecord,
     toSubscriberPaymentRecord,
@@ -57,6 +59,7 @@ import {
 } from '@saasicat/core';
 import { PRISMA_CLIENT_TOKEN } from './prisma-client-token.js';
 import { correctedStateOf, standingInvoiceIdOf } from './prisma-invoice-chain.js';
+import { NOT_CANCELLED, PURSUED } from './prisma-open-sums.js';
 import { closeCaseIn, closeCasesOf, listCasesIn, openCase } from './prisma-reconciliation-cases.js';
 import {
     createCredit,
@@ -64,12 +67,14 @@ import {
     holdCredits,
     lockInvoice,
     openOf,
+    owedByInvoicesIn,
     owedOf,
     readInvoice,
     type PaymentPrisma,
 } from './prisma-subscriber-payment-rows.js';
 import { recordReversalIn } from './prisma-subscriber-reversal.js';
 import { columnOf, idsOf, textsOf } from './raw-ids.js';
+import { queryOn } from './sql-piece.js';
 
 /** The root client's interactive transaction. */
 interface PaymentRepositoryClient {
@@ -78,9 +83,6 @@ interface PaymentRepositoryClient {
 
 /** The credit entry kinds that give back, as a parameter of the sum below. */
 const GIVING_BACK = [...GIVING_BACK_CREDIT_ENTRY_KINDS];
-
-/** The settlement kinds that add back to what an invoice owes, as a parameter of the sums below. */
-const REOPENING = [...REOPENING_SETTLEMENT_KINDS];
 
 /**
  * The amounts a raw query selected as text, row by row, each checked as a
@@ -101,7 +103,7 @@ function amountsOf(rows: unknown, column: string, table: string, key: string): n
 }
 
 /**
- * `SubscriberPaymentRepository` against the seven tables of fragment 24.
+ * `SubscriberPaymentRepository` against the eight tables of fragment 24.
  *
  * A payment is written in the turn of its invoice's chain — the row of the
  * chain's first invoice, locked for the transaction — and a refund or a payout holds the credits it reads, so
@@ -119,7 +121,7 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
 
     private db(tx?: TransactionContext): PaymentPrisma {
         // SAFETY: the root client and every transaction client it hands out
-        // carry the seven delegates of fragment 24 wherever it is adopted, and
+        // carry the eight delegates of fragment 24 wherever it is adopted, and
         // `$queryRaw`; the generated-client test compiles this adapter against
         // a client generated from the fragments.
         return (tx ?? this.prisma) as PaymentPrisma;
@@ -418,6 +420,10 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
                     SELECT "id" FROM "subscriber_credits" WHERE "id" = ${payout.creditId} FOR UPDATE`,
             );
             if (locked.length === 0) return { outcome: 'unknown-credit' };
+            const held = await db.subscriberCredit.findUnique({ where: { id: payout.creditId } });
+            if (held?.subscriberId !== payout.subscriberId) {
+                return { outcome: 'another-subscriber' };
+            }
             const open = await openOf(db, payout.creditId);
             if (toCents(payout.amount) > toCents(open)) return { outcome: 'exceeds-open', open };
             const { paidOn, ...written } = payoutEntryColumns(payout);
@@ -530,49 +536,11 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
         return invoice ? owedOf(db, invoice) : null;
     }
 
-    async owedByInvoices(
+    owedByInvoices(
         invoiceIds: readonly string[],
         tx?: TransactionContext,
     ): Promise<{ invoiceId: string; owed: number }[]> {
-        if (invoiceIds.length === 0) return [];
-        const db = this.db(tx);
-        const invoices = await db.subscriptionInvoice.findMany({
-            where: { id: { in: [...invoiceIds] } },
-            select: {
-                id: true,
-                subscriberId: true,
-                tenantId: true,
-                totalGross: true,
-                currency: true,
-                chainId: true,
-            },
-        });
-        const settled = await db.subscriptionInvoiceSettlement.findMany({
-            where: { invoiceId: { in: [...invoiceIds] } },
-            select: { id: true, invoiceId: true, kind: true, amount: true },
-        });
-        const corrections = await db.subscriptionInvoiceCancellation.findMany({
-            where: {
-                OR: [
-                    { cancelledInvoiceId: { in: [...invoiceIds] } },
-                    { cancellationInvoiceId: { in: [...invoiceIds] } },
-                ],
-            },
-            select: { cancelledInvoiceId: true, cancellationInvoiceId: true },
-        });
-        const cancelled = new Set(corrections.map((row) => row.cancelledInvoiceId));
-        const cancellations = new Set(corrections.map((row) => row.cancellationInvoiceId));
-        return invoices.map((invoice) => ({
-            invoiceId: invoice.id,
-            owed: owedByInvoice(
-                grossOf(invoice),
-                settled.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
-                {
-                    cancelled: cancelled.has(invoice.id),
-                    isCancellation: cancellations.has(invoice.id),
-                },
-            ),
-        }));
+        return owedByInvoicesIn(this.db(tx), invoiceIds);
     }
 
     async listSettlements(
@@ -600,6 +568,30 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
         return invoiceSettlementsOf(rows, payments, reversals);
     }
 
+    async recordWriteOffEntry(
+        entry: NewInvoiceWriteOff,
+        tx: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord | null> {
+        const { day, ...columns } = invoiceWriteOffColumns(entry);
+        const [row] = await this.db(tx).subscriptionInvoiceWriteOff.createManyAndReturn({
+            data: [{ id: randomUUID(), ...columns, day: utcMidnightOf(day) }],
+            skipDuplicates: true,
+        });
+        return row ? toInvoiceWriteOffRecord(row) : null;
+    }
+
+    async listWriteOffs(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord[]> {
+        if (invoiceIds.length === 0) return [];
+        const rows = await this.db(tx).subscriptionInvoiceWriteOff.findMany({
+            where: { invoiceId: { in: [...invoiceIds] } },
+            orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+        });
+        return rows.map(toInvoiceWriteOffRecord);
+    }
+
     recordReversal(
         reversal: ReportedSubscriberReversal,
         tx?: TransactionContext,
@@ -623,30 +615,23 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
     }
 
     // The open items below read what an invoice owes and what a credit holds
-    // as the signed sums `owedByInvoice` and `openOfCredit` compute, in SQL:
-    // the gross less its settlements, a cancelled invoice and a cancellation
-    // invoice left out, and the amount less what was paid out of it. Each
-    // query states its sum once, in a CTE; the signs are the parameters.
+    // as the signed sums `stillPursuedOf` and `openOfCredit` compute, in SQL:
+    // the gross less its settlements and what stands written off of it
+    // (`PURSUED`), a cancelled invoice and a cancellation invoice left out,
+    // and the amount less what was paid out of it. Each query states its sum
+    // once, in a CTE; the signs are the parameters.
 
     async listOpenInvoices(page: {
         limit: number;
         after?: string;
         overdueOn?: CalendarDay;
     }): Promise<OwingInvoicePage> {
-        const rows = await this.db().$queryRaw`
+        const rows = await queryOn(this.db())`
             WITH owing AS (
                 SELECT i."id", i."dueDate", i."numberYear", i."numberSequence",
-                       i."totalGross" - COALESCE((
-                           SELECT SUM(CASE WHEN s."kind" = ANY(${REOPENING}) THEN -s."amount"
-                                           ELSE s."amount" END)
-                             FROM "subscription_invoice_settlements" s
-                            WHERE s."invoiceId" = i."id"
-                       ), 0) AS "owed"
+                       ${PURSUED} AS "owed"
                   FROM "subscription_invoices" i
-                 WHERE NOT EXISTS (
-                           SELECT 1 FROM "subscription_invoice_cancellations" x
-                            WHERE x."cancelledInvoiceId" = i."id" OR x."cancellationInvoiceId" = i."id"
-                       )
+                 WHERE ${NOT_CANCELLED}
             ), after_it AS (
                 SELECT "dueDate", "numberYear", "numberSequence"
                   FROM "subscription_invoices" WHERE "id" = ${page.after ?? null}
@@ -717,20 +702,11 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
 
     async openItemTotals(today: CalendarDay): Promise<OpenItemTotals> {
         const db = this.db();
-        const invoiceRows = await db.$queryRaw`
+        const invoiceRows = await queryOn(db)`
             WITH owing AS (
-                SELECT i."currency", i."dueDate",
-                       i."totalGross" - COALESCE((
-                           SELECT SUM(CASE WHEN s."kind" = ANY(${REOPENING}) THEN -s."amount"
-                                           ELSE s."amount" END)
-                             FROM "subscription_invoice_settlements" s
-                            WHERE s."invoiceId" = i."id"
-                       ), 0) AS "owed"
+                SELECT i."currency", i."dueDate", ${PURSUED} AS "owed"
                   FROM "subscription_invoices" i
-                 WHERE NOT EXISTS (
-                           SELECT 1 FROM "subscription_invoice_cancellations" x
-                            WHERE x."cancelledInvoiceId" = i."id" OR x."cancellationInvoiceId" = i."id"
-                       )
+                 WHERE ${NOT_CANCELLED}
             )
             SELECT "currency",
                    SUM("owed")::text AS "owed",

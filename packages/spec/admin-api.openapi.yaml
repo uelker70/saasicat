@@ -517,7 +517,9 @@ paths:
                 '409':
                     description: >-
                         More than the credit still owes, which it names
-                        (`SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT`); nothing is recorded
+                        (`SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT`), or the subscriber
+                        was joined into another, which holds its credits since
+                        (`SUBSCRIBER_JOINED`); nothing is recorded
 
     /subscribers/{id}/payments:
         parameters:
@@ -529,8 +531,9 @@ paths:
                 Served where the credits are; the manifest announces it as
                 `payments.read`. The invoices come the latest first, each with
                 what it still owes after every payment, reversal and give-back
-                against it; the cases still open to reconcile come the oldest
-                first, at most a page of them.
+                against it and less what stands written off of it, and every
+                entry that wrote off part of it; the cases still open to
+                reconcile come the oldest first, at most a page of them.
             responses:
                 '200':
                     description: The invoices and the open cases
@@ -638,10 +641,11 @@ paths:
             description: >-
                 Served where the subscribers' credits and the cases to reconcile are; the manifest
                 announces the page as `payments.read`. Every invoice of the installation whose gross
-                less the signed sum of its settlements is above zero, a cancelled invoice and a
-                cancellation invoice not among them, whichever tenant it was for — by due date, then
-                number —, each with how many days it is overdue in the installation's time zone, how
-                it is paid and its latest collection attempt (`SC-ADM-044`).
+                less the signed sum of its settlements and less what stands written off of it is
+                above zero, a cancelled invoice and a cancellation invoice not among them, whichever
+                tenant it was for — by due date, then number —, each with how many days it is overdue
+                in the installation's time zone, how it is paid and its latest collection attempt
+                (`SC-ADM-066`).
             parameters:
                 - name: overdue
                   in: query
@@ -670,7 +674,7 @@ paths:
                 Served and announced as `/open-items` is. Every credit whose amount less the signed
                 sum of what was paid out of it is above zero, each with its subscriber as its record
                 names it now; a payout is recorded at
-                `/subscribers/{id}/credits/{creditId}/payouts`, as from the record (`SC-ADM-044`).
+                `/subscribers/{id}/credits/{creditId}/payouts`, as from the record (`SC-ADM-066`).
             parameters:
                 - name: after
                   in: query
@@ -692,7 +696,7 @@ paths:
             summary: What the open invoices and credits add up to per currency
             description: >-
                 Served and announced as `/open-items` is: per currency what the open invoices owe and
-                of it what was due before today, and what the open credits hold (`SC-ADM-044`).
+                of it what was due before today, and what the open credits hold (`SC-ADM-066`).
             responses:
                 '200':
                     description: The totals of the open items
@@ -894,10 +898,12 @@ paths:
             description: >-
                 Served and announced as `/invoices` is, for the same months: the
                 invoices issued in them by the moment asked for, their lines with
-                tax treatment and rate, and the settlements recorded against each
-                by then — after the months ended too —, as one ZIP (`SC-ADM-043`).
-                It holds `invoices.csv`, `lines.csv`, `settlements.csv`,
-                `export.json` and, last, `manifest.json`, which names every
+                tax treatment and rate, and the settlements and the entries of
+                what was written off or taken back (`SC-PRIC-125`) recorded
+                against each by then — after the months ended too —, as one ZIP
+                (`SC-ADM-043`). It holds `invoices.csv`, `lines.csv`,
+                `settlements.csv`, `write-offs.csv`, `export.json` and, last,
+                `manifest.json`, which names every
                 file's size and SHA-256; `export.json` and the manifest follow
                 `invoice-export.schema.json` in `@saasicat/spec`. The files are
                 stored, not compressed, and dated the moment the export is as of,
@@ -1152,6 +1158,64 @@ paths:
                         Nothing is written, and no number is drawn.
                 '422':
                     description: As the preview. Nothing is written, and no number is drawn.
+
+    /invoices/{invoiceId}/write-off:
+        parameters:
+            - name: invoiceId
+              in: path
+              required: true
+              description: The invoice's id
+              schema: { type: string }
+        post:
+            tags: [subscriptions]
+            summary: Write off what an invoice of a former customer still owes
+            description: >-
+                Served where the platform shows tenants and records what the
+                collections bring; the manifest announces it as
+                `invoices.write-off`. Writes, in one transaction and in the turn
+                of the subscriber's account and then of the invoice's chain, an
+                entry for what the invoice still owes, with the day in the
+                installation's zone and the reason, and withdraws a collection
+                of its chain only planned. The invoice itself stays as it was
+                issued. Confirmed against `shownOwed`, the amount the record
+                showed (`owed` of `GET subscribers/{id}/payments`). The audit
+                log records the operator, the amount and the reason
+                (`SUBSCRIPTION_INVOICE_WRITTEN_OFF`).
+            x-mfa-required: true
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/AdminInvoiceWriteOffRequest' }
+            responses:
+                '200':
+                    description: What the write-off wrote
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/AdminWrittenOffInvoice' }
+                '404':
+                    description: No invoice under this id (`SUBSCRIPTION_INVOICE_NOT_FOUND`)
+                '409':
+                    description: >-
+                        The invoice owes nothing that is still pursued
+                        (`SUBSCRIPTION_INVOICE_OWES_NOTHING`); the deletion of a
+                        tenant of its subscriber has begun and is not complete
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY`); its
+                        subscriber has a live tenant
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE`); a
+                        collection of it or of an invoice it replaced is on its
+                        way (`SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY`);
+                        or it owes another amount than `shownOwed`, which the
+                        refusal names as `owed`
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED`). Asked in
+                        that order; nothing is written.
+                '422':
+                    description: >-
+                        No reason, or one that is not one line within its bound
+                        (`SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID`, naming
+                        `max`). Judged by the platform whether or not the
+                        application installs a `ValidationPipe`; nothing is
+                        written.
 
     /tenants/{slug}/subscriber:
         parameters:
@@ -1452,6 +1516,21 @@ paths:
                                 kind: { type: string, enum: [same-entity, takeover] }
                                 reason: { type: string, maxLength: 500 }
                                 previewDigest: { type: string, pattern: '^[0-9a-f]{64}$' }
+                                keepWrittenOff:
+                                    type: array
+                                    description: >-
+                                        The invoices of the earlier subscriber that
+                                        stay written off, each with a reason of one
+                                        line, at most 500 characters once trimmed;
+                                        every other one with something written off
+                                        is taken back. Judged by the join, also
+                                        without a validation pipe (`SC-ADM-065`).
+                                    items:
+                                        type: object
+                                        required: [invoiceId, reason]
+                                        properties:
+                                            invoiceId: { type: string }
+                                            reason: { type: string }
             responses:
                 '200':
                     description: The subscriber everything moved to
@@ -1465,18 +1544,26 @@ paths:
                         Either was joined already, a deletion of either's tenant
                         is under way, the subscriber has no live tenant, the
                         earlier one still has one, or what the join would do
-                        changed since the preview — with the preview as it now
-                        stands (`SUBSCRIBER_JOIN_ALREADY_JOINED`,
+                        changed since the preview `previewDigest` names
+                        (`SUBSCRIBER_JOIN_ALREADY_JOINED`,
                         `SUBSCRIBER_JOIN_DELETION_UNDER_WAY`,
                         `SUBSCRIBER_JOIN_WITHOUT_LIVE_TENANT`,
                         `SUBSCRIBER_JOIN_INTO_HAS_LIVE_TENANT`,
-                        `SUBSCRIBER_JOIN_PREVIEW_CHANGED`)
+                        `SUBSCRIBER_JOIN_PREVIEW_CHANGED`). The last carries the
+                        preview as it now stands beside its code, under
+                        `preview`, and is answered before what
+                        `keepWrittenOff` names is judged
                 '422':
                     description: >-
-                        No reason, another legal entity declared, or into itself
+                        No reason, another legal entity declared, into itself, or
+                        an invoice kept written off that has nothing written off,
+                        is named twice or has no reason of one line
                         (`SUBSCRIBER_JOIN_REASON_REQUIRED`,
                         `SUBSCRIBER_TAKEOVER_IS_A_TRANSFER`,
-                        `SUBSCRIBER_JOIN_SAME_SUBSCRIBER`)
+                        `SUBSCRIBER_JOIN_SAME_SUBSCRIBER`,
+                        `SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE`,
+                        `SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE`,
+                        `SUBSCRIBER_JOIN_KEEP_REASON_INVALID`)
 
     /subscribers/{id}/business-status:
         parameters:
@@ -5486,6 +5573,7 @@ components:
                     totalGross,
                     currency,
                     owed,
+                    writeOffs,
                     correction,
                     cancelledBy,
                     documentArchived,
@@ -5501,8 +5589,17 @@ components:
                     type: number
                     description: >-
                         What it still owes after every payment, reversal and
-                        give-back against it; negative where the subscriber is
-                        owed.
+                        give-back against it, less what stands written off of
+                        it: what is still pursued, and what a write-off of it is
+                        confirmed against as `shownOwed`. Negative where the
+                        subscriber is owed.
+                writeOffs:
+                    type: array
+                    description: >-
+                        Each entry that wrote off part of what it owes or took
+                        part of that back, the earliest first; empty where
+                        nothing was ever written off.
+                    items: { $ref: '#/components/schemas/AdminInvoiceWriteOff' }
                 correction:
                     type: object
                     nullable: true
@@ -5533,6 +5630,66 @@ components:
                     description: >-
                         Whether its document is archived, and can be downloaded
                         at `GET admin/invoices/:id/document`.
+
+        AdminInvoiceWriteOffRequest:
+            type: object
+            required: [reason, shownOwed]
+            properties:
+                reason:
+                    type: string
+                    description: >-
+                        Why the invoice is no longer pursued: one line, trimmed,
+                        at most `INVOICE_WRITE_OFF_REASON_MAX_LENGTH` characters.
+                        The entry and the audit log keep it.
+                shownOwed:
+                    type: number
+                    description: >-
+                        What the invoice owed as the record showed it, in its
+                        currency; anything but that amount to the cent is
+                        refused with what it owes now.
+
+        AdminWrittenOffInvoice:
+            type: object
+            required: [invoiceId, number, entry, withdrawnCollections]
+            properties:
+                invoiceId: { type: string }
+                number: { type: string }
+                entry: { $ref: '#/components/schemas/AdminInvoiceWriteOff' }
+                withdrawnCollections:
+                    type: integer
+                    minimum: 0
+                    description: The collections of the invoice's chain only planned, withdrawn with it.
+
+        AdminInvoiceWriteOff:
+            type: object
+            required: [id, kind, amount, day, reason, occasion]
+            properties:
+                id: { type: string }
+                kind:
+                    type: string
+                    enum: [WRITE_OFF, TAKEN_BACK]
+                    description: >-
+                        `WRITE_OFF` stops pursuing part of what the invoice owes;
+                        `TAKEN_BACK` pursues part of what was written off again.
+                amount:
+                    type: number
+                    description: Above nothing, in the invoice's currency.
+                day:
+                    type: string
+                    format: date
+                    description: The installation's day it was written on.
+                reason:
+                    type: string
+                    nullable: true
+                    description: The operator's reason of a write-off; `null` on a taking back.
+                occasion:
+                    type: string
+                    nullable: true
+                    enum: [JOINED, PAID, null]
+                    description: >-
+                        Why a write-off was taken back: a join gave the
+                        subscriber a live tenant again, or money came for the
+                        invoice beyond what it still owed; `null` on a write-off.
 
         AdminSubscriberPayments:
             type: object
@@ -6093,6 +6250,7 @@ components:
                     totalGross,
                     documentArchived,
                     cancelledBy,
+                    writeOffs,
                 ]
             properties:
                 id: { type: string }
@@ -6140,6 +6298,15 @@ components:
                     properties:
                         invoiceId: { type: string }
                         number: { type: string }
+                writeOffs:
+                    type: array
+                    description: >-
+                        Each entry that wrote off part of what it owes or took
+                        part of that back, the earliest first, as the
+                        subscriber's record lists them; empty where nothing was
+                        ever written off. One of which something stands written
+                        off is not cancelled.
+                    items: { $ref: '#/components/schemas/AdminInvoiceWriteOff' }
 
         AdminInvoiceRegisterPage:
             type: object
@@ -6236,6 +6403,8 @@ components:
                     vatIdCheck,
                     paymentMethodsOutOfUse,
                     paymentMethodsTakenOver,
+                    writtenOff,
+                    writtenOffMoving,
                     digest,
                 ]
             properties:
@@ -6264,8 +6433,8 @@ components:
                                         invoiceEmail,
                                         business,
                                     ]
-                            previous: { nullable: true }
-                            next: { nullable: true }
+                            previous: { type: [string, boolean, 'null'] }
+                            next: { type: [string, boolean, 'null'] }
                 corrected:
                     type: object
                     nullable: true
@@ -6280,7 +6449,57 @@ components:
                     type: integer
                     minimum: 0
                     description: The payment methods in use at the subscriber joined, which stay in use at the earlier one.
+                writtenOff:
+                    type: array
+                    description: >-
+                        Each invoice of the earlier subscriber with something
+                        written off, by its number: taken back with the join and
+                        owed again, unless the join keeps it written off with a
+                        reason (`SC-ADM-065`, `SC-PRIC-125`).
+                    items: { $ref: '#/components/schemas/AdminSubscriberJoinWrittenOff' }
+                writtenOffMoving:
+                    type: array
+                    description: >-
+                        Each invoice of the subscriber joined that an earlier join
+                        kept written off: it moves with the rest and stays written
+                        off.
+                    items: { $ref: '#/components/schemas/AdminSubscriberJoinWrittenOff' }
                 digest: { type: string, pattern: '^[0-9a-f]{64}$' }
+
+        AdminSubscriberJoinWrittenOff:
+            type: object
+            required: [invoiceId, number, currency, amount, on, stillOwed, keptBefore]
+            properties:
+                invoiceId: { type: string }
+                number: { type: string }
+                currency: { type: string, description: 'ISO 4217, of every amount here.' }
+                amount:
+                    type: number
+                    minimum: 0
+                    description: What stands written off of it.
+                on:
+                    type: string
+                    format: date
+                    description: The day the last of it was written off, in the installation's zone.
+                stillOwed:
+                    type: number
+                    minimum: 0
+                    description: >-
+                        What of it is pursued beside what stands written off —
+                        what a reversal opened again after the write-off —, owed
+                        whether or not it is kept written off.
+                keptBefore:
+                    type: object
+                    nullable: true
+                    description: >-
+                        Where an earlier join kept it written off and it was not
+                        taken back in full since, the reason given then and when;
+                        a dialog offers keeping it so again, preselected, and the
+                        operator decides anew.
+                    required: [reason, joinedAt]
+                    properties:
+                        reason: { type: string }
+                        joinedAt: { type: string, format: date-time }
 
         AdminSubscriberJoinNote:
             type: object

@@ -367,6 +367,7 @@ _Tested by:_
         - each rhythm pays its tax on its own net, and the total is what the charges come to
         - a monthly line does not take a share of the yearly line before it
         - the door holds such a contract to the weighted total, not to the lines counted once
+        - names what the lines add up to and what the contract states as amounts of its currency
 - `packages/nest/tests/subscription-contract-freeze-service.test.js`
     - a yearly contract holding a monthly add-on
         - counts the add-on as often as it falls due
@@ -568,6 +569,7 @@ _Tested by:_
         - each rhythm pays its tax on its own net, and the total is what the charges come to
         - a monthly line does not take a share of the yearly line before it
         - the door holds such a contract to the weighted total, not to the lines counted once
+        - names what the lines add up to and what the contract states as amounts of its currency
     - an offer and the contract concluded from it
         - the reproduction: lines that came to −0.01 under totals of 0 come to 0
         - over price pairs, with and without a code, the offer and its contract add up
@@ -604,6 +606,7 @@ _Tested by:_
     - nothing a contract takes off is negative
         - ${what} resolved below zero is refused, and nothing is stored
         - a discount line that adds money is refused, even where the totals follow it
+        - a discount that adds money is named as an amount of the contract’s currency
         - a discount of exactly zero goes through
         - a promotion stated above 100 % takes the plan and nothing of the add-on, and a code after
           it takes nothing
@@ -1697,62 +1700,122 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 
-🟡 _(Decided, not yet delivered.)_ 💰 An invoice is cancelled only once its document is archived
-(`SC-PRIC-033`), so a cancellation never corrects a document the subscriber could not have received.
-The cancellation invoice cancels the whole invoice, names it and the reason given for it
-(`SC-ADM-020`), and carries the issuer and the subscriber of that invoice rather than whatever
+🔵 _(Superseded on 2026-12-21 by `SC-PRIC-126`.)_ 💰 An invoice is cancelled only once its document
+is archived (`SC-PRIC-033`), so a cancellation never corrects a document the subscriber could not
+have received. The cancellation invoice cancels the whole invoice, names it and the reason given for
+it (`SC-ADM-020`), and carries the issuer and the subscriber of that invoice rather than whatever
 `config/saas.yaml` or the subscriber's record names by then, so an invoice stays correctable after
 either has changed. The operator may say which lines of the cancelled invoice are not owed, or owed
-at a lower amount: a line whose charge asks for something — not a discount, a credit or a
-correction —, owed at least nothing and below what it stands at, its charge with every correction
-of it written along the chain, so the corrections of one charge never take it below nothing. Each
-such line moves to what is owed of it by a counter-entry that names the charge, the cancelled
-invoice and the reason (`SC-PRIC-020`), and each discount that reduced it follows — a held add-on
-price, and a feature withdrawal's reduction of a booking, with that booking's charges of its period,
-every other discount with the plan's —, so no discount stays standing on what is no longer asked. A
-discount moves in the share its charges fell, to the cent, the remainder its own. A feature
-withdrawal's reduction is an amount named for the days without the feature (`SC-PRIC-073`), not a
-share of the price: it keeps that amount and falls only as far as its charges, after the other
-discounts on them, no longer cover it. A month at 49 reduced by 10 and owed at 29 keeps the 10 and
-asks for 19; owed at nothing, the reduction falls to nothing. A reduction credited on an invoice of
-its own stands on no line the cancellation corrects: the account's next run takes back what of it
-the period, as it is owed now, no longer covers. Where something is still owed, a
-replacement invoice follows under a new number and names the invoice it replaces: every charge
-still owed in any part, a counter-entry that lowers it after its line, each line naming the line it
-replaces and each counter-entry's line the line on the replacement whose charge it corrects
-(`SC-AUD-013`); a charge owed no more, and its counter-entries, stand on no invoice that stands.
-Where nothing is owed any more there is no replacement, and a replacement that would ask for less
-than nothing is refused. The replacement names the parties of the invoice it replaces, the legal
-entity it named as the issuer and the subscriber, rather than whichever entity `config/saas.yaml` or
-whatever the subscriber's record names by then: the charges are owed between the parties of their
-contract, and the subscriber's record may have kept only what its documents need (`SC-PRIV-028`).
-It is a business letter of its own issue date, though: while `config/saas.yaml` names that same
-entity, the replacement carries the address, the contact details and the footer lines the file
-names for it on that day (`SC-PRIC-092`, `SC-PRIC-093`), so the account to pay into and the
-managing directors are those of the day it is sent; the cancellation invoice keeps everything of
-the invoice it cancels. Where a party detail on the cancelled invoice was wrong, such as the billing
-address, the name or a tax identifier, the operator records the corrected detail with the
-cancellation and its reason, and the replacement carries it; a correction of the issuer declared in
-`config/saas.yaml` (`SC-PRIC-092`) or of the subscriber's legal identity (`SC-SUB-017`) applies as
-well. The charges on the replacement are then invoiced there, so what was paid settles them like
-the others, and the cancelled invoice no longer counts for them (`SC-PRIC-097`). What a payment for
-the cancelled invoice settles moves with the charges, whether it was paid before the cancellation
-or confirmed by the gateway after it: it is applied to the replacement as a new entry rather than
-collected again, and where there is no replacement, or the payment exceeds it, the rest is a credit
-on the subscriber's account for the operator to refund (`SC-PRIC-083`). A collection for the
-cancelled invoice not yet submitted to the gateway is not submitted, and no invoice of its chain is
-collected while one already submitted for any of them is unresolved (`SC-PRIC-036`). Where several
-payments settled the cancelled invoice, they settle the replacement in the order they were
-confirmed, the oldest first, and what remains of the most recent ones becomes the credit; each
-payment's share is recorded, so a later reversal takes back exactly that payment's part
-(`SC-PRIC-084`). The cancellation invoice, its replacement, its counter-entries and the movement of
-what was paid onto the replacement or into a credit are written in one transaction, so an
-interruption leaves all of them or none, and it takes its turn with everything else that changes the
-invoice (`SC-PRIC-036`), so an invoice is cancelled once and a payment event that commits after the
-cancellation settles the replacement or the credit rather than the cancelled invoice; archiving
-each invoice then follows `SC-PRIC-033`.
+at a lower amount: a line whose charge asks for something — not a discount, a credit or a correction
+—, owed at least nothing and below what it stands at, its charge with every correction of it written
+along the chain, so the corrections of one charge never take it below nothing. Each such line moves
+to what is owed of it by a counter-entry that names the charge, the cancelled invoice and the reason
+(`SC-PRIC-020`), and each discount that reduced it follows — a held add-on price, and a feature
+withdrawal's reduction of a booking, with that booking's charges of its period, every other discount
+with the plan's —, so no discount stays standing on what is no longer asked. A discount moves in the
+share its charges fell, to the cent, the remainder its own. A feature withdrawal's reduction is an
+amount named for the days without the feature (`SC-PRIC-073`), not a share of the price: it keeps
+that amount and falls only as far as its charges, after the other discounts on them, no longer cover
+it. A month at 49 reduced by 10 and owed at 29 keeps the 10 and asks for 19; owed at nothing, the
+reduction falls to nothing. A reduction credited on an invoice of its own stands on no line the
+cancellation corrects: the account's next run takes back what of it the period, as it is owed now,
+no longer covers. Where something is still owed, a replacement invoice follows under a new number
+and names the invoice it replaces: every charge still owed in any part, a counter-entry that lowers
+it after its line, each line naming the line it replaces and each counter-entry's line the line on
+the replacement whose charge it corrects (`SC-AUD-013`); a charge owed no more, and its
+counter-entries, stand on no invoice that stands. Where nothing is owed any more there is no
+replacement, and a replacement that would ask for less than nothing is refused. The replacement
+names the parties of the invoice it replaces, the legal entity it named as the issuer and the
+subscriber, rather than whichever entity `config/saas.yaml` or whatever the subscriber's record
+names by then: the charges are owed between the parties of their contract, and the subscriber's
+record may have kept only what its documents need (`SC-PRIV-032`). It is a business letter of its
+own issue date, though: while `config/saas.yaml` names that same entity, the replacement carries the
+address, the contact details and the footer lines the file names for it on that day (`SC-PRIC-092`,
+`SC-PRIC-093`), so the account to pay into and the managing directors are those of the day it is
+sent; the cancellation invoice keeps everything of the invoice it cancels. Where a party detail on
+the cancelled invoice was wrong, such as the billing address, the name or a tax identifier, the
+operator records the corrected detail with the cancellation and its reason, and the replacement
+carries it; a correction of the issuer declared in `config/saas.yaml` (`SC-PRIC-092`) or of the
+subscriber's legal identity (`SC-SUB-017`) applies as well. The charges on the replacement are then
+invoiced there, so what was paid settles them like the others, and the cancelled invoice no longer
+counts for them (`SC-PRIC-097`). What a payment for the cancelled invoice settles moves with the
+charges, whether it was paid before the cancellation or confirmed by the gateway after it: it is
+applied to the replacement as a new entry rather than collected again, and where there is no
+replacement, or the payment exceeds it, the rest is a credit on the subscriber's account for the
+operator to refund (`SC-PRIC-083`). A collection for the cancelled invoice not yet submitted to the
+gateway is not submitted, and no invoice of its chain is collected while one already submitted for
+any of them is unresolved (`SC-PRIC-036`). Where several payments settled the cancelled invoice,
+they settle the replacement in the order they were confirmed, the oldest first, and what remains of
+the most recent ones becomes the credit; each payment's share is recorded, so a later reversal takes
+back exactly that payment's part (`SC-PRIC-084`). The cancellation invoice, its replacement, its
+counter-entries and the movement of what was paid onto the replacement or into a credit are written
+in one transaction, so an interruption leaves all of them or none, and it takes its turn with
+everything else that changes the invoice (`SC-PRIC-036`), so an invoice is cancelled once and a
+payment event that commits after the cancellation settles the replacement or the credit rather than
+the cancelled invoice; archiving each invoice then follows `SC-PRIC-033`.
 
 _Source:_ #572 (decided 2026-12-15) · #276 · #334 ·
+
+`docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+
+🟢 💰 An invoice is cancelled only once its document is archived (`SC-PRIC-033`), so a cancellation
+never corrects a document the subscriber could not have received. The cancellation invoice cancels
+the whole invoice, names it and the reason given for it (`SC-ADM-020`), and carries the issuer and
+the subscriber of that invoice rather than whatever `config/saas.yaml` or the subscriber's record
+names by then, so an invoice stays correctable after either has changed. The operator may say which
+lines of the cancelled invoice are not owed, or owed at a lower amount: a line whose charge asks for
+something — not a discount, a credit or a correction —, owed at least nothing and below what it
+stands at, its charge with every correction of it written along the chain, so the corrections of one
+charge never take it below nothing. Each such line moves to what is owed of it by a counter-entry
+that names the charge, the cancelled invoice and the reason (`SC-PRIC-020`), and each discount that
+reduced it follows — a held add-on price, and a feature withdrawal's reduction of a booking, with
+that booking's charges of its period, every other discount with the plan's —, so no discount stays
+standing on what is no longer asked. A discount moves in the share its charges fell, to the cent,
+the remainder its own. A feature withdrawal's reduction is an amount named for the days without the
+feature (`SC-PRIC-073`), not a share of the price: it keeps that amount and falls only as far as its
+charges, after the other discounts on them, no longer cover it. A month at 49 reduced by 10 and owed
+at 29 keeps the 10 and asks for 19; owed at nothing, the reduction falls to nothing. A reduction
+credited on an invoice of its own stands on no line the cancellation corrects: the cancellation
+takes back, in its own transaction, what of it the period, as it is owed now, no longer covers, by
+what the account's next run would take back, and the next invoice run issues it (`SC-PRIC-119`).
+Where something is still owed, a replacement invoice follows under a new number and names the
+invoice it replaces: every charge still owed in any part, a counter-entry that lowers it after its
+line, each line naming the line it replaces and each counter-entry's line the line on the
+replacement whose charge it corrects (`SC-AUD-013`); a charge owed no more, and its counter-entries,
+stand on no invoice that stands. Where nothing is owed any more there is no replacement, and a
+replacement that would ask for less than nothing is refused. The replacement names the parties of
+the invoice it replaces, the legal entity it named as the issuer and the subscriber, rather than
+whichever entity `config/saas.yaml` or whatever the subscriber's record names by then: the charges
+are owed between the parties of their contract, and the subscriber's record may have kept only what
+its documents need (`SC-PRIV-032`). It is a business letter of its own issue date, though: while
+`config/saas.yaml` names that same entity, the replacement carries the address, the contact details
+and the footer lines the file names for it on that day (`SC-PRIC-092`, `SC-PRIC-093`), so the
+account to pay into and the managing directors are those of the day it is sent; the cancellation
+invoice keeps everything of the invoice it cancels. Where a party detail on the cancelled invoice
+was wrong, such as the billing address, the name or a tax identifier, the operator records the
+corrected detail with the cancellation and its reason, and the replacement carries it; a correction
+of the issuer declared in `config/saas.yaml` (`SC-PRIC-092`) or of the subscriber's legal identity
+(`SC-SUB-017`) applies as well. The charges on the replacement are then invoiced there, so what was
+paid settles them like the others, and the cancelled invoice no longer counts for them
+(`SC-PRIC-097`). What a payment for the cancelled invoice settles moves with the charges, whether it
+was paid before the cancellation or confirmed by the gateway after it: it is applied to the
+replacement as a new entry rather than collected again, and where there is no replacement, or the
+payment exceeds it, the rest is a credit on the subscriber's account for the operator to refund
+(`SC-PRIC-083`). A collection for the cancelled invoice not yet submitted to the gateway is not
+submitted, and no invoice of its chain is collected while one already submitted for any of them is
+unresolved (`SC-PRIC-036`). Where several payments settled the cancelled invoice, they settle the
+replacement in the order they were confirmed, the oldest first, and what remains of the most recent
+ones becomes the credit; each payment's share is recorded, so a later reversal takes back exactly
+that payment's part (`SC-PRIC-084`). The cancellation invoice, its replacement, its counter-entries
+and the movement of what was paid onto the replacement or into a credit are written in one
+transaction, so an interruption leaves all of them or none, and it takes its turn with everything
+else that changes the invoice (`SC-PRIC-036`), so an invoice is cancelled once and a payment event
+that commits after the cancellation settles the replacement or the credit rather than the cancelled
+invoice; archiving each invoice then follows `SC-PRIC-033`.
+
+_Source:_ #572 (decided 2026-12-15) · #575 · #276 · #334 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 <!-- BEGIN proof -->
 
@@ -1861,6 +1924,14 @@ _Tested by:_
         - counts a number the record held and no longer holds as not validated, however its check
           went
         - counts the record’s own number as not validated where its check found it invalid
+- `packages/nest/tests/a-replacement-names-the-issuer-of-its-own-day.test.js`
+    - a replacement names the issuer as the file names it on the day it is issued
+        - the same entity moved: the new address and footer on the replacement, the old ones on the
+          cancellation invoice
+        - a correction of the entity declared since: the corrected name on the replacement, the old
+          one on the cancellation invoice
+        - another entity, connected by nothing recorded: the replacement keeps the cancelled
+          invoice’s issuer, and no footer lines
 - `packages/nest/tests/a-withdrawn-feature-is-charged-less.test.js`
     - a reduction on an invoice cancelled in part keeps the amount named for its days
         - reduced by 10 and owed at 29: the 10 stays, April asks 19, and no run moves it
@@ -1925,12 +1996,15 @@ _Tested by:_
         - is written as its preview showed it, held to the digest of that preview
         - is refused where it ${what}, and nothing is written
         - names the line where it ${what}
+        - names what a line stands at and what was said of it as amounts of the invoice’s currency
+        - names what was said as it was said where it is no amount
         - lowers a held add-on price with its booking, read off its contract line, and leaves the
           plan’s discount
         - keeps a feature withdrawal’s reduction at its amount, read off its contract line, while
           the code shrinks
         - owed for a cent less than all of it, is written
         - is refused where what is left asks for less than nothing, and nothing is written
+        - names what the replacement would ask for as an amount of the invoice’s currency
 - `packages/tax-de/tests/an-invoice-document-is-the-file-german-law-asks-for.test.js`
     - a replacement
         - that took over what was paid for the invoice it replaces › stating it as paid, and the
@@ -1939,7 +2013,313 @@ _Tested by:_
 
 <!-- END proof -->
 
-`docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+### SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+
+🟢 💰 A cancellation says an invoice was wrong (`SC-PRIC-126`); an invoice its subscriber will not pay
+is right and cannot be collected. Once the subscriber has no live tenant, the operator writes off
+what such an invoice still owes, as an entry of its own — the day in the installation's zone, the
+amount and the reason (`SC-ADM-064`) — and the invoice stays as it was issued: the claim stands in
+law, and the operator only stops pursuing it. What is written off is no longer collected or offered
+for payment, counted among the open items (`SC-ADM-066`) or held against a tenant as unpaid
+(`SC-PRIC-104`), and keeps no claim on the subscriber's data (`SC-PRIV-032`); while any of it stands
+written off, the invoice is not cancelled. An entry is never changed or removed; what changes a
+write-off is another entry, and each is written in the invoice's turn (`SC-PRIC-036`). A reversal
+that opens the invoice again (`SC-PRIC-084`) leaves the write-off as it stands: what it opened is
+owed, collected and, where it is not paid either, written off by an entry of its own. A write-off is
+taken back by an entry with the day, the amount and why: in full once the subscriber has a live
+tenant again by a join (`SC-ADM-027`), whose preview names each such invoice, unless the operator
+keeps one written off there with a written reason (`SC-ADM-065`), such as a discharge the debtor was
+granted; the invoice is then collected with the payment method in use (`SC-PRIC-099`) and holds the
+tenant back as any unpaid invoice does (`SC-PRIC-104`). And as far as money the gateway brings for
+the invoice afterwards — a dispute won (`SC-PRIC-086`), a payment reported late — goes beyond what
+the invoice still owed, that money settles what was written off rather than becoming a credit. The
+export for the tax advisor carries every entry beside the invoice's settlements (`SC-ADM-043`);
+whether and when the tax is corrected is the bookkeeping's to decide.
+
+_Source:_ #339 (decided 2026-12-15) · #276
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/adapter-drizzle/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes what stands written off, against PostgreSQL
+        - a late payment of what stands written off first: the join waits for the chain, and takes
+          nothing back
+        - the join first: the late payment waits, and settles what the join took back
+        - a second write-off between its turns: the join waits at the account, and takes both
+          entries back
+        - a late payment after a join that kept the invoice written off settles it, taken back by
+          the payment
+- `packages/adapter-drizzle/tests/integration/a-write-off-beside-another.integration.test.js`
+    - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
+        - a second write-off waits, and is refused for an invoice that owes nothing
+        - a payment first: the write-off waits, and is refused for what the payment settled
+        - the write-off first: the payment waits, and its money counts once
+        - a join first: the write-off waits, and is refused for the tenant the join gave
+        - the write-off first: the join waits, and takes the entry back
+        - a join moving the invoice: the write-off takes the turn of the account it moved to
+        - a cancellation first: the write-off waits, and is refused for an invoice cancelled
+        - the write-off between its turns: a cancellation waits, and neither is aborted
+        - the write-off first: a reduction waits to begin, and begins after it
+        - a deletion begun after the deletions were read lets no write-off through
+- `packages/adapter-prisma/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes what stands written off, against PostgreSQL
+        - a late payment of what stands written off first: the join waits for the chain, and takes
+          nothing back
+        - the join first: the late payment waits, and settles what the join took back
+        - a second write-off between its turns: the join waits at the account, and takes both
+          entries back
+        - a late payment after a join that kept the invoice written off settles it, taken back by
+          the payment
+- `packages/adapter-prisma/tests/integration/a-write-off-beside-another.integration.test.js`
+    - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
+        - a second write-off waits, and is refused for an invoice that owes nothing
+        - a payment first: the write-off waits, and is refused for what the payment settled
+        - the write-off first: the payment waits, and its money counts once
+        - a join first: the write-off waits, and is refused for the tenant the join gave
+        - the write-off first: the join waits, and takes the entry back
+        - a join moving the invoice: the write-off takes the turn of the account it moved to
+        - a cancellation first: the write-off waits, and is refused for an invoice cancelled
+        - the write-off between its turns: a cancellation waits, and neither is aborted
+        - the write-off first: a reduction waits to begin, and begins after it
+        - a deletion begun after the deletions were read lets no write-off through
+- `packages/core/tests/a-join-reads-what-stands-written-off.test.js`
+    - what a join reads as written off of a subscriber’s invoices
+        - nothing where no invoice of it holds an entry
+        - each invoice by its number, what stands and what is pursued beside it
+        - one invoice alone, where only it holds an entry
+        - only the invoices of the subscriber asked for
+        - what stands after a taking back in part, and none of an invoice taken back in full
+        - the day of the latest write-off where it was written off twice
+        - in the order of their numbers whatever a store reads, by code points
+        - refuses to name one whose debt it did not read
+    - whether a join reads what stands written off
+        - where the schema keeps the invoices, what settles and corrects them, and the entries
+        - not where it leaves out ${model}
+- `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
+    - a join takes back what stands written off of the earlier subscriber
+        - all of an invoice written off in full
+        - what was written off of an invoice paid in part, and no more
+        - what was written off of an invoice a reversal opened again, the reopened part left owed
+        - each such invoice, in the order the join read them
+        - nothing where nothing stands written off
+    - what the subscriber joined brings written off
+        - moves with it and stays written off: the join takes nothing of it back
+        - is not the operator’s to keep: naming it refuses the join
+- `packages/core/tests/an-export-is-what-was-recorded-by-its-moment.test.js`
+    - the schema an export is published under
+        - names the kinds and occasions of the entries core writes, no more, and never who wrote one
+    - what an export holds of what was written off
+        - as of a moment before an entry is what an export taken then held, row for row and byte for
+          byte
+        - holds an entry recorded ${when}: ${held ? 'yes' : 'no'}
+        - writes each kind and occasion with what it names, and never who wrote it
+        - names the day an entry was written on, as it was recorded, not the day its moment falls on
+          now
+        - holds the entries of the invoices of the months, written after the months ended too, and
+          none of an invoice outside them
+        - holds no entry of an invoice of the months issued after the moment
+        - lists the entries by invoice, then by when each was recorded, then by id, however the
+          store handed them
+        - in ${locale}, with nothing written off, is a table of its header alone
+        - write a reason as every text cell: a formula defused, a separator and a quote quoted
+        - are counted in the manifest
+- `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
+    - an invoice written off
+        - for all it owes stands written off on the day, for its total
+        - after a payment in part stands written off for the rest
+        - is open again by what a reversal opened, and only that is owed
+        - a second time for what a reversal opened stands written off in full, on the day of the
+          later write-off
+        - whose reversal the gateway gave back owes nothing again, and the write-off stands
+        - in full after a reversal, then given back, stands written off for what money did not
+          settle
+        - and paid in part late stands written off for what the payment did not settle
+        - and paid late in full is paid on the day the money arrived
+        - after a reversal, and paid late beyond what was open, stands written off for what is left
+        - paid late in full and reversed then is owed in full again
+        - does not move another invoice of the subscriber
+    - what of an invoice is pursued, at the cent
+        - of ${owed} with ${writeOff} written off
+        - adds in cents what binary fractions would not
+        - counts a taking back against what stands written off
+    - an invoice written off keeps nothing of its subscriber
+        - and its account owes only what a reversal opened
+    - an entry read back
+        - of a write-off, as Drizzle reads it
+        - of a write-off, as Prisma reads it: a Decimal and a day at midnight UTC
+        - of a taking back by a join, naming the join
+        - of a taking back by money, naming the settlement
+        - stops the read, naming its row, ${what}
+    - an entry as a store writes it
+        - reads back as the entry it was, ${what}
+- `packages/core/tests/money-after-a-write-off-takes-it-back.test.js`
+    - money after a write-off takes the write-off back
+        - what › takes back ${takesBack}, what the money brought beyond what was pursued
+        - what › is pursued for nothing once taken back, and takes nothing back again
+        - what › stands as what is left written off, or paid where nothing is
+        - what › counts in the account as neither owed nor a credit
+        - what › keeps no claim on the subscriber
+        - what › is written off no further, as an invoice that owes nothing
+    - what a payment takes back of a write-off, at the cent
+        - of ${gross} with ${written} written off, a payment of ${money} takes back ${expected}
+        - takes back no more than stands written off, where the invoice owes less than nothing
+        - takes back only what still stands written off after an earlier taking back
+        - adds in cents what binary fractions would not
+        - takes nothing back of an invoice whose total is negative and that nothing is written off
+          of
+- `packages/nest/tests/a-reversal-after-the-reduction-opens-what-was-paid.test.js`
+    - a payment taken back after its subscriber was reduced
+        - opens what it settled alone, writes to nobody and collects nothing
+        - is written off by the operator as an entry of its own beside the earlier one
+- `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
+    - an invoice of which something stands written off
+        - is not cancelled, nor previewed, naming the amount and the day; nothing is written
+        - names the amount written off to the cent, with its currency, in the server’s sentence
+        - is not cancelled while what a reversal opened again is owed beside it
+- `packages/nest/tests/an-operator-exports-the-invoice-register.test.js`
+    - what an export holds of what was written off
+        - holds each entry recorded by the moment, by its invoice and when it was recorded, and
+          never who wrote it
+        - is the same archive, byte for byte, asked for as of a moment before an entry recorded
+          since
+        - holds an entry recorded ${when} five minutes before the request, where no moment is asked
+          for: ${held ? 'yes' : 'no'}
+- `packages/nest/tests/an-operator-joins-a-returning-customer.test.js`
+    - a join takes a write-off back on a day
+        - the installation’s, whatever the server’s, at the moment it is made
+- `packages/nest/tests/an-operator-reads-the-invoice-register.test.js`
+    - a page of the register
+        - names what was written off of each invoice, read outside the tenants’ row-level policy
+- `packages/nest/tests/an-operator-writes-off-what-an-invoice-owes.test.js`
+    - the operator writes off what an invoice still owes
+        - as an entry of its own with the day, the amount and the reason, the invoice as it was
+          issued
+        - on the day the installation’s zone has begun, not the day of UTC
+        - partly paid, exactly what is still owed, the payment left standing
+        - withdraws a collection of it only planned
+        - of one subscriber leaves another subscriber’s invoice, live tenant and deletion alone
+        - takes the turn of the subscriber’s account before the turn of the invoice’s chain, on one
+          transaction
+- `packages/nest/tests/money-after-a-write-off-takes-it-back.test.js`
+    - a payment reported after a write-off
+        - of part of it takes back as much, naming its settlement, on the day it arrived
+        - of all of it takes back all of it, and the invoice is paid
+        - beyond all of it takes back all of it, and only the rest is a credit
+        - is audited once its transaction committed, with the invoice, the amount and the settlement
+        - whose transaction fails after the taking back is not audited
+        - reported twice takes back once, and is audited once
+        - takes back nothing of an invoice nothing is written off of
+        - for an invoice cancelled since takes back of the replacement it settles
+        - whose taking back cannot be written leaves the payment unrecorded, so the gateway reports
+          it again
+    - a reversal the gateway gives back after a write-off
+        - takes nothing back where what it opened is still owed
+        - takes back what it brings where that was written off too, naming its settlement
+        - beyond what is still pursued takes back only what goes beyond it
+        - in two parts takes back each part once, each naming its own settlement
+        - in a part given back after another names its own settlement, not the earlier one
+        - reported twice takes back once
+    - a payment that took a write-off back, reversed in turn
+        - opens the invoice again for all of it, which is written off anew
+    - a credit of another invoice beside a write-off
+        - is paid out by the operator, and the write-off stands as it was made
+        - is refunded in the gateway, more than it was, and the write-off stands as it was made
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - the tenant’s list of an invoice written off
+        - says nothing is to pay for it, names neither amount nor day nor the write-off, and counts
+          it among nothing owed
+    - money given back after a write-off, beyond what is still pursued
+        - is read by the record as written off for what it did not bring, owing nothing, and offers
+          nothing to write off
+        - holds no claim on the subscriber, and the tenant reads it as nothing owed
+- `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
+    - an invoice a join took back
+        - is collected by card in the next run with the payment method the customer brought, though
+          entered before the reversal was decided
+        - is announced as a direct debit and collected on the day the announcement names
+        - holds the tenant back from the next run until it is paid, and lets it go once it is
+        - is collected where it was issued without a payment method and the one the customer brought
+          is older than the invoice
+        - is not collected of its own where the reversal was decided at the moment of the join or
+          after it
+        - is not written off again while the tenant is live
+        - is cancelled as any open invoice is
+    - an invoice a join took back whose direct debit failed before it was written off
+        - is announced by the next run and collected on the day the announcement names
+        - is announced at once where the tenant pays now
+        - waits for the failure no run followed up yet, and is announced after the subscriber heard
+          of it
+        - waits for the notice of the failure that is recorded and not delivered yet
+    - an old invoice of the earlier subscriber, never written off
+        - is not collected of its own with the payment method the customer brought, entered before
+          the reversal was decided
+    - an invoice a join kept written off
+        - asks nothing of the tenant: no run collects it, paying now starts nothing, and nothing
+          holds the tenant back
+        - is not cancelled
+        - reaches the tenant as one with nothing to pay, and no answer to it names the amount, the
+          day or why
+    - what a reversal opens beside what a join kept written off
+        - is owed and holds the tenant back, is not written off while it is live, and is collected
+          with a payment method entered after
+- `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
+    - what stands written off of an invoice
+        - is left out of what a reversal tells the subscriber is owed again
+        - in full leaves a failure of its collection to nobody, and plans no other attempt
+        - in full is nothing the tenant paying now waits for
+        - in all but a cent leaves the cent for the tenant paying now to wait for
+        - in full lifts the reason its invoice holds the tenant back for
+        - in part lifts nothing: what is still pursued holds the tenant back
+    - a former customer’s invoice the operator wrote off
+        - is owed only for the part its payment’s reversal opened ${when} the due date, which no run
+          collects with the reversed card
+        - still sends the notice of a failure recorded before the write-off, once
+- `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
+    - what of an invoice is written off is recorded as entries
+        - a database from before ends up with the schema the fragments declare, twice
+        - a table ${ground} gains what it lacks, twice
+        - a table without its checks that holds an entry the platform does not write is refused,
+          with a sentence
+        - a write-off, a second one of the same invoice and each taking back go in ${ground}
+        - ${what} is refused ${ground}
+        - an installation whose invoices are not collected is left without the table, and runs
+          through
+- `packages/ui-vue/tests/an-operator-cancels-an-invoice.test.js`
+    - a cancellation beside what is written off
+        - ${what}: ${offered ? 'offered' : 'not offered'}
+- `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
+    - the payment cell of an invoice in the record
+        - lists each entry, the earliest first: a write-off with its reason, a taking back with what
+          caused it
+        - lists none beside an invoice nothing of which was ever written off
+        - says an invoice written off by its one entry once, with the reason
+        - says an invoice written off by two entries as it stands, and each entry beside it
+- `packages/ui-vue/tests/component/an-operator-reads-the-invoice-register.test.ts`
+    - the register of invoices
+        - offers no cancelling of an invoice of which something stands written off
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - the invoices in the record of a former customer
+        - list beside each what was written off and why, and offer a write-off only where something
+          is owed
+        - list each entry beside an invoice written off by more than one
+        - offer no cancellation of an invoice of which something stands written off
+        - offer no write-off while a tenant of the subscriber lives
+        - offer no write-off where the platform does not serve it
+- `examples/notesapp/tests/integration/a-returning-customer-is-asked-for-what-was-written-off.integration.test.mjs`
+    - a customer of the notes app comes back after its invoice was written off, on PostgreSQL
+        - joined as it stands, the invoice is owed again and collected with the card it brought
+        - joined with the invoice kept written off, nothing is asked of it, and it is not told why
+- `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
+    - an invoice of a former notes app customer written off on PostgreSQL
+        - keeps the subscriber while the invoice is owed
+        - is written off with its reason on the installation’s day, and the invoice stays as it was
+          issued
+        - is refused a second time, as an invoice that owes nothing
+        - lets the next run reduce the subscriber, which keeps the entry and its reason
+
+<!-- END proof -->
 
 ### SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
 
@@ -1955,7 +2335,7 @@ year at 990 replaced that month on 16 April, the year was charged 965.50: with t
 in full, it asks the 24.50 as well.
 
 What a withdrawal's reductions took off the period moves in the same step and by the amounts the
-account's next run would move it by (`SC-PRIC-118`). A period that set off less costs more, so what
+account's next run would move it by (`SC-PRIC-126`). A period that set off less costs more, so what
 was credited or set off of its own rest grows with it. The operator sees all of it before confirming
 (`SC-UI-017`), the audit log names it, and the invoice run issues it, everything under one contract
 on one invoice.
@@ -2138,7 +2518,7 @@ to, with a declared correction of that entity applied; its address and contact d
 contract's copy otherwise. The subscriber's details are copied from its record. A cancellation
 invoice keeps both parties of the invoice it cancels; a replacement names the legal entity and the
 subscriber of the invoice it replaces, and takes the issuer's address and contact details as an
-invoice issued on its day does (`SC-PRIC-118`). Either way a later change leaves the invoice as it
+invoice issued on its day does (`SC-PRIC-126`). Either way a later change leaves the invoice as it
 was, and a new contract takes its issuer from `config/saas.yaml`. An installation that names a
 different identity while contracts with the previous one still run does not start, and names those
 contracts: moving a contract to another legal entity is a transfer, not an edit of a setting, and an
@@ -2214,6 +2594,10 @@ _Tested by:_
         - a block whose name reads as nothing is refused however well it is declared
         - a declaration left in the file after its correction landed changes nothing
         - and it does not license the next change
+- `packages/nest/tests/a-replacement-names-the-issuer-of-its-own-day.test.js`
+    - a replacement names the issuer as the file names it on the day it is issued
+        - a correction of the entity declared since: the corrected name on the replacement, the old
+          one on the cancellation invoice
 - `packages/nest/tests/an-invoice-is-issued.test.js`
     - the parties an invoice names
         - are the subscriber as its record stands and the issuer the file names
@@ -2279,7 +2663,7 @@ named in `config/saas.yaml` as lines of text, so that it fits any legal form. An
 those lines on its issue date, as it does the issuer's address (`SC-PRIC-092`), and its document
 shows them; a later change leaves the invoices issued before as they were. A cancellation invoice
 keeps the lines of the invoice it cancels, and a replacement, a letter of its own issue date,
-carries the lines the file names on that day (`SC-PRIC-118`). The lines are those of the entity the
+carries the lines the file names on that day (`SC-PRIC-126`). The lines are those of the entity the
 file names, so an invoice that names the contract's copy of another entity carries none rather than
 another company's register or account.
 
@@ -2367,7 +2751,7 @@ mandate reference, and it reaches the subscriber at least the lead time named in
 `config/saas.yaml` before the collection. A collection whose date or mandate differs from what the
 invoice announced, such as after the payment method was replaced or a collection is retried, is
 announced again with its own date and mandate reference, the same lead time before it; that notice
-stands on its own and leaves the invoice as it was issued (`SC-PRIC-118`).
+stands on its own and leaves the invoice as it was issued (`SC-PRIC-126`).
 
 _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
@@ -2716,6 +3100,16 @@ _Source:_ #333 (decided 2026-10-14) · `docs/explanation/adr/0012-the-subscriber
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes the rows it moves, against PostgreSQL
+        - a payout first: the join waits for the credit
+        - the join first: the payout waits, is refused for the subscriber joined, and is recorded
+          from the earlier one
+- `packages/adapter-prisma/tests/integration/a-join-beside-another.integration.test.js`
+    - a join takes turns with what else writes the rows it moves, against PostgreSQL
+        - a payout first: the join waits for the credit
+        - the join first: the payout waits, is refused for the subscriber joined, and is recorded
+          from the earlier one
 - `packages/core/tests/a-payment-settles-its-invoice-and-a-credit-is-paid-out.test.js`
     - what an invoice still owes
         - is its total less what is settled against it, to the cent
@@ -2772,8 +3166,13 @@ _Tested by:_
         - a refund paid out of a credit is shown with its reference at the gateway
     - a payout the operator records
         - is written against the credit, with its reference and who recorded it, up to what is open
+        - beyond what the credit still owes names what is open as an amount of its currency
         - beyond what the credit still owes is refused, naming what is open, and nothing is written
         - of another subscriber's credit is refused as one that does not exist
+        - of a credit a join moved while the payout waited for it is refused for the subscriber
+          joined, and nothing is written
+        - from the record of a subscriber joined before it was read is refused as every change of
+          one is, and nothing is written
         - on a day still to come in the installation’s zone is refused, and today is not
 - `packages/payment-stripe/tests/a-payment-and-a-refund-are-reported.test.js`
     - a refund made in the Dashboard
@@ -3077,7 +3476,7 @@ reversed itself, the cover is lifted before anything else, and the later reversa
 as its own. The earlier one then takes what the credit covered as it would have without that
 credit, as everything stands when the cover is lifted (`SC-PRIC-084`): the credits its own payment
 left first — its share of a cancelled invoice that the replacement did not take among them
-(`SC-PRIC-118`) —, then the open credits other payments left for its invoice, and only then the
+(`SC-PRIC-126`) —, then the open credits other payments left for its invoice, and only then the
 invoice of its chain that payment still settles — the replacement, where its invoice was cancelled
 —, which it opens again by no more than that. What goes beyond all of them, such as a credit of its
 payment already paid out, is a case to reconcile. Two reversals of one invoice's payments therefore
@@ -3458,6 +3857,13 @@ _Tested by:_
         - is the lead time the installation sets after its own today
         - is fourteen days after today where the installation sets no lead time
         - is answered for a tenant without a subscriber as well
+- `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
+    - an invoice a join took back whose direct debit failed before it was written off
+        - is announced by the next run and collected on the day the announcement names
+        - is announced at once where the tenant pays now
+        - waits for the failure no run followed up yet, and is announced after the subscriber heard
+          of it
+        - waits for the notice of the failure that is recorded and not delivered yet
 - `packages/ui-vue/tests/a-tenant-reads-its-account.test.js`
     - the day a direct debit paid now is collected on
         - is carried as the server says it
@@ -3639,7 +4045,7 @@ _Tested by:_
         - holds back the direct debit the subscriber starts after it until it is told, and the audit
           log says why
         - a debit held behind each of two failures is audited for each
-        - never announces a debit after a failure nobody was told of, even one marked followed up
+        - never announces a debit before a failure another run follows up while the debit is weighed
         - holds back the direct debit the subscriber starts while the run that learned the failure
           stopped before recording it
     - runs side by side
@@ -3652,6 +4058,9 @@ _Tested by:_
     - the payment methods invoices are collected with
         - refuse the start where the invoices are collected and nothing records what the subscriber
           is told
+- `packages/nest/tests/what-is-written-off-is-collected-no-further.test.js`
+    - a former customer’s invoice the operator wrote off
+        - still sends the notice of a failure recorded before the write-off, once
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - an invoice is collected through its payment gateway
         - a table without the columns of a planned attempt is brought to the shape the fragments
@@ -3707,6 +4116,8 @@ _Tested by:_
     - the collections of a cancelled invoice’s chain
         - a failure of the cancelled invoice’s attempt is recorded and told to nobody, and the
           replacement is collected once it is resolved
+        - a failure told to nobody, its replacement paid late by then, holds no direct debit back
+          once that payment is reversed
         - a reversal is told only once no attempt of any invoice of the chain is on its way, about
           the invoice that stands
         - a reversal of a payment that moved tells the subscriber the replacement is open again
@@ -3973,7 +4384,7 @@ _Tested by:_
 
 ### SC-PRIC-036 — What an invoice owes and how it is paid changes one step at a time
 
-🟢 💰 Cancelling an invoice (`SC-PRIC-118`), recording a payment event (`SC-PRIC-029`) or a reversal
+🟢 💰 Cancelling an invoice (`SC-PRIC-126`), recording a payment event (`SC-PRIC-029`) or a reversal
 (`SC-PRIC-084`) against it, and marking a collection for it as submitted to the gateway
 (`SC-PRIC-034`) take turns, and the turn belongs to the invoice's chain: the invoice and every
 replacement that follows it, however many cancellations deep, share one. Each reads the chain's
@@ -4039,6 +4450,8 @@ _Tested by:_
     - the collections of a cancelled invoice’s chain
         - a failure of the cancelled invoice’s attempt is recorded and told to nobody, and the
           replacement is collected once it is resolved
+        - a failure told to nobody, its replacement paid late by then, holds no direct debit back
+          once that payment is reversed
         - a reversal is told only once no attempt of any invoice of the chain is on its way, about
           the invoice that stands
         - a reversal of a payment that moved tells the subscriber the replacement is open again
@@ -4046,6 +4459,11 @@ _Tested by:_
           entered before: the subscriber is asked to pay it
         - a reversal is followed up in its chain’s turn: read, told and marked on the transaction
           that holds the chain
+- `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
+    - a cancellation whose invoice a join moved before its turn
+        - takes the turn of the subscriber it was moved to, once, and cancels it there
+        - previews it in the turn of the subscriber it was moved to
+        - moved again before the second turn, is refused, and nothing is written
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - an invoice is corrected by a cancellation invoice
         - a database from before ends up with the schema the fragments declare, twice
@@ -4080,7 +4498,7 @@ _Source:_ #276 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 🟡 _(Decided, not yet delivered.)_ 💰 The treatment, the rate, the note and the adapter's name and
 version are written with the contract when it is concluded and with each invoice when it is issued,
 so a document still says why it carries the tax it does after the adapter is updated or replaced. An
-update never changes a document already issued (`SC-PRIC-118`).
+update never changes a document already issued (`SC-PRIC-126`).
 
 _Source:_ #276 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 
@@ -4430,7 +4848,7 @@ _Tested by:_
 
 🟡 _(Decided, not yet delivered.)_ 💰 The change is recorded with its date, and a new tax identifier
 is validated first (`SC-PRIC-040`). An invoice already issued keeps its treatment; one issued under
-a detail that was wrong is corrected by cancelling it (`SC-PRIC-118`).
+a detail that was wrong is corrected by cancelling it (`SC-PRIC-126`).
 
 _Source:_ #276 · `docs/explanation/adr/0013-tax-law-is-an-adapter.md`
 
@@ -4593,7 +5011,7 @@ record once the document is archived (`SC-PRIC-033`), so a subscriber who never 
 whose tenant is gone, still receives it. A link in the message leads to the tenant's sign-in
 rather than to an address anyone holding it could open. The operator may give an address to
 deliver to when cancelling an invoice, and has to where the subscriber's record no longer holds
-an invoice email, as `SC-PRIV-028` allows once no claim is left. Where one is given, the
+an invoice email, as `SC-PRIV-032` allows once no claim is left. Where one is given, the
 cancellation invoice, its replacement and what the subscriber is told about collecting the
 replacement (`SC-PRIC-028`, `SC-PRIC-101`) go there, one address for all of it; the address is
 kept with the cancellation and its reason rather than written back onto the subscriber's record.
@@ -5829,14 +6247,14 @@ mid-period (`SC-BUN-003`) or the difference of an immediate upgrade (`SC-CHG-020
 its own rather than added to one already issued. A counter-entry is the exception: the cancellation
 that wrote it invoices it, on that invoice's replacement where the charge it corrects is still owed
 in part, and on no invoice where that charge is owed no more, as the charge then stands on none
-either (`SC-PRIC-118`); the invoice run never invoices one. A billing period whose charges are all
+either (`SC-PRIC-126`); the invoice run never invoices one. A billing period whose charges are all
 zero is the other: it issues no invoice (`SC-PRIC-048`). Once means on one invoice that stands: a
-cancelled invoice and the replacement that follows it (`SC-PRIC-118`) are not two. Each charge
+cancelled invoice and the replacement that follows it (`SC-PRIC-126`) are not two. Each charge
 carries its period (`SC-AUD-011`). An invoice holds only the charges of the tenant it was issued
 for; a tenant's users see the invoices of their subscriber, an earlier tenant's joined into it
 included (`SC-ADM-027`, `SC-SEC-020`).
 
-_Source:_ #276 · #334 · #336 (decided 2026-11-01) ·
+_Source:_ #276 · #334 · #336 (decided 2026-11-01) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 <!-- BEGIN proof -->
 
@@ -5867,5 +6285,3 @@ _Tested by:_
         - a failure of one invoice holds up none of the others, and the next run issues it
 
 <!-- END proof -->
-
-`docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`

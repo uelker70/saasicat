@@ -214,21 +214,32 @@ export class DrizzleSubscriberPaymentMethodRepository implements SubscriberPayme
         completedAt: Date,
         tx?: TransactionContext,
     ): Promise<boolean> {
-        // One conditional write: of two confirmations for one setup, the second
-        // finds `completedAt` set and changes nothing.
-        const completed = await resolveDb(this.db, tx)
-            .update(subscriberPaymentMethodSetups)
-            .set({ completedAt })
-            .where(
-                and(
-                    eq(subscriberPaymentMethodSetups.gatewayAccount, match.gatewayAccount),
-                    eq(subscriberPaymentMethodSetups.sessionRef, match.sessionRef),
-                    eq(subscriberPaymentMethodSetups.subscriberId, match.subscriberId),
-                    isNull(subscriberPaymentMethodSetups.completedAt),
-                ),
-            )
-            .returning({ id: subscriberPaymentMethodSetups.id });
-        return completed.length === 1;
+        return resolveDb(this.db, tx).transaction(async (transaction) => {
+            const db = resolveDb(this.db, transaction);
+            // The subscriber before its setup, as `recordConfirmed` after this
+            // and a join hold them: a join that holds the subscriber is waited
+            // for here, and moves the setup before this one looks for it.
+            await db
+                .select({ id: subscribers.id })
+                .from(subscribers)
+                .where(eq(subscribers.id, match.subscriberId))
+                .for('update');
+            // One conditional write: of two confirmations for one setup, the
+            // second finds `completedAt` set and changes nothing.
+            const completed = await db
+                .update(subscriberPaymentMethodSetups)
+                .set({ completedAt })
+                .where(
+                    and(
+                        eq(subscriberPaymentMethodSetups.gatewayAccount, match.gatewayAccount),
+                        eq(subscriberPaymentMethodSetups.sessionRef, match.sessionRef),
+                        eq(subscriberPaymentMethodSetups.subscriberId, match.subscriberId),
+                        isNull(subscriberPaymentMethodSetups.completedAt),
+                    ),
+                )
+                .returning({ id: subscriberPaymentMethodSetups.id });
+            return completed.length === 1;
+        });
     }
 
     private activeOf(subscriberId: string) {

@@ -15,13 +15,14 @@ import assert from 'node:assert/strict';
 
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
+import { dayInZone } from '@saasicat/core';
 
 import {
     SubscriberJoinModule,
     SubscriberJoinService,
     SubscriberService,
 } from '../dist/subscriber/index.js';
-import { FakeSubscriberRepository } from '../dist/testing/index.js';
+import { FakeSubscriberJoinRepository, FakeSubscriberRepository } from '../dist/testing/index.js';
 import { RECORD_ROUTE, LIST_ROUTE, aPlatform } from './helpers/operator-subscriber-platform.js';
 import { THIS_INSTALLATION } from './helpers/installation-mark.js';
 import { DAY, ENDED_AT, aDatabase, ended, setUp } from './helpers/tenant-deletion.js';
@@ -311,7 +312,7 @@ describe('a join whose preview changed', () => {
         await assert.rejects(joining, (error) => {
             refusedWith('SUBSCRIBER_JOIN_PREVIEW_CHANGED')(error);
             assert.equal(error.getStatus(), 409);
-            assert.notEqual(error.getResponse().params.preview.digest, 'shown-before');
+            assert.notEqual(error.getResponse().preview.digest, 'shown-before');
             return true;
         });
         assert.deepEqual(shown, [{ open: false, method: 'listTenantLinks', bypassed: true }]);
@@ -401,6 +402,31 @@ describe('a join is refused', () => {
         );
     });
 
+    // @requirement SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
+    test('as invalid where it keeps written off an invoice of which nothing is, and nothing moves', async () => {
+        const admin = await anAdministration();
+        const service = admin.moduleRef.get(SubscriberJoinService, { strict: false });
+
+        await assert.rejects(
+            service.join(
+                admin.idOf('wien'),
+                admin.idOf('fabrikam'),
+                {
+                    kind: 'same-entity',
+                    reason: REASON,
+                    keepWrittenOff: [{ invoiceId: 'inv-9', reason: 'Discharged' }],
+                },
+                ANNA,
+            ),
+            (error) => {
+                refusedWith('SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE', { invoiceId: 'inv-9' })(error);
+                assert.equal(error.getStatus(), 422);
+                return true;
+            },
+        );
+        assert.deepEqual(await admin.joinRepo.listFor([admin.idOf('wien')]), []);
+    });
+
     test('for a subscriber nobody keeps', async () => {
         const admin = await anAdministration();
 
@@ -423,7 +449,7 @@ describe('a join is refused', () => {
             admin.join('wien', 'fabrikam', { previewDigest: shown.digest }),
             (error) => {
                 refusedWith('SUBSCRIBER_JOIN_PREVIEW_CHANGED')(error);
-                const { preview } = error.getResponse().params;
+                const { preview } = error.getResponse();
                 assert.notEqual(preview.digest, shown.digest);
                 assert.deepEqual(
                     preview.replaced.find((each) => each.field === 'invoiceEmail')?.next,
@@ -878,5 +904,53 @@ describe('joining subscribers', () => {
                 .then((moduleRef) => moduleRef.init()),
             /Joining subscribers cannot start:\n- subscriber_payments lacks its trigger/,
         );
+    });
+});
+
+/**
+ * What a join of a returning customer hands its store, on the installation
+ * whose zone is `timeZone`: two subscribers of Muster GmbH, the earlier one's
+ * tenant gone.
+ */
+async function aWriteIn(timeZone) {
+    const subscribers = new FakeSubscriberRepository();
+    const earlier = await subscribers.createForTenant({
+        tenantId: 't-old',
+        legalName: 'Muster GmbH',
+    });
+    const returning = await subscribers.createForTenant({
+        tenantId: 't-new',
+        legalName: 'Muster GmbH',
+    });
+    subscribers.closeTenantLink(earlier.id, new Date('2026-03-31T00:00:00.000Z'));
+    const joins = new FakeSubscriberJoinRepository(subscribers);
+    const writes = [];
+    const join = joins.join.bind(joins);
+    joins.join = (write, tx) => {
+        writes.push(write);
+        return join(write, tx);
+    };
+    const service = new SubscriberJoinService(
+        joins,
+        { run: (work) => work(undefined) },
+        subscribers,
+        null,
+        { timeZone },
+    );
+    await service.join(returning.id, earlier.id, { kind: 'same-entity', reason: REASON }, ANNA);
+    assert.equal(writes.length, 1, 'the join wrote nothing');
+    return writes[0];
+}
+
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('a join takes a write-off back on a day', () => {
+    test('the installation’s, whatever the server’s, at the moment it is made', async () => {
+        // A day apart at every moment: fourteen hours ahead of UTC, and twelve behind.
+        const ahead = await aWriteIn('Etc/GMT-14');
+        const behind = await aWriteIn('Etc/GMT+12');
+
+        assert.equal(ahead.joinedOn, dayInZone(ahead.joinedAt, 'Etc/GMT-14'));
+        assert.equal(behind.joinedOn, dayInZone(behind.joinedAt, 'Etc/GMT+12'));
+        assert.notEqual(ahead.joinedOn, behind.joinedOn);
     });
 });

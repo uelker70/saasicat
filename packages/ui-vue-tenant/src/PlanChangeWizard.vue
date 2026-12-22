@@ -762,7 +762,12 @@ async function loadPreview(): Promise<void> {
     } catch (err) {
         if (request !== latestPreviewRequest) return;
         preview.value = null;
-        previewError.value = hookFailureMessage(err, props.i18n, props.formatDate);
+        previewError.value = hookFailureMessage(
+            err,
+            props.i18n,
+            props.formatDate,
+            props.formatCurrency,
+        );
     } finally {
         if (request === latestPreviewRequest) previewLoading.value = false;
     }
@@ -815,7 +820,12 @@ async function submit() {
             void loadPreview();
             return;
         }
-        submitError.value = hookFailureMessage(err, props.i18n, props.formatDate);
+        submitError.value = hookFailureMessage(
+            err,
+            props.i18n,
+            props.formatDate,
+            props.formatCurrency,
+        );
         submitBlockers.value = refusalBlockersOf(err);
     } finally {
         submitting.value = false;

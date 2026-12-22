@@ -1,6 +1,7 @@
 // What the operator does to join a returning customer's subscriber into the one
 // it had (`SC-ADM-027`): find the earlier subscriber, read the preview, and
-// join them behind the second factor.
+// join them behind the second factor, keeping what the operator keeps written
+// off (`SC-ADM-065`).
 //
 // A composable rather than page script, so the sequence — second factor, join,
 // announce, go to the earlier subscriber — can be checked with `node --test`
@@ -16,8 +17,10 @@ import {
     type AdminSubscriberRow,
 } from '@saasicat/core';
 
+import { attachCause } from '../client/attach-cause.js';
 import { formatMessage } from '../client/i18n/format.js';
 import type { Bound } from '../client/resources/define-resource.js';
+import { changedJoinPreviewOf } from '../client/subscriber-join-written-off.js';
 import type {
     SubscriberJoinInput,
     subscribersResource,
@@ -50,8 +53,16 @@ export interface SubscriberJoin {
     candidates(query: string): Promise<AdminSubscriberRow[]>;
     /** What joining the subscriber on screen into `intoSubscriberId` would do. */
     preview(intoSubscriberId: string): Promise<AdminSubscriberJoinPreview>;
-    /** For a form dialog's `submit`: rejects on a failure, `null` where the second factor was not given. */
-    join(input: SubscriberJoinInput): Promise<AdminSubscriberJoined | null>;
+    /**
+     * For a form dialog's `submit`: rejects on a failure, `null` where the
+     * second factor was not given. Where what the join would do changed since
+     * the preview, `shown` is handed the preview as it stands now, and it
+     * rejects saying so.
+     */
+    join(
+        input: SubscriberJoinInput,
+        shown?: (preview: AdminSubscriberJoinPreview) => void,
+    ): Promise<AdminSubscriberJoined | null>;
 }
 
 export function useSubscriberJoin(
@@ -76,16 +87,26 @@ export function useSubscriberJoin(
         },
         preview: (intoSubscriberId) =>
             subscribers.previewJoin(subscriberId.value, intoSubscriberId),
-        async join(input) {
+        async join(input, shown) {
             // The subscriber is taken before the prompt opens: the page may
             // move to another one while it is open, and what the operator
             // confirmed belongs to the one they confirmed it on.
             const subscriber = subscriberId.value;
-            const outcome = await ports.mfa.run(
-                msg.value.join.mfa,
-                shell.value.mfa.invalidCode,
-                (code) => subscribers.join(subscriber, input, code),
-            );
+            let outcome;
+            try {
+                outcome = await ports.mfa.run(
+                    msg.value.join.mfa,
+                    shell.value.mfa.invalidCode,
+                    (code) => subscribers.join(subscriber, input, code),
+                );
+            } catch (err) {
+                const changed = changedJoinPreviewOf(err);
+                if (!changed) throw err;
+                // What the join does now is shown in place of what it would
+                // have done, so the operator confirms what is true.
+                shown?.(changed);
+                throw attachCause(new Error(msg.value.join.previewChanged), err);
+            }
             if (!outcome.done) return null;
             const joined = outcome.value;
             // The announcement cannot fail what it announces: the join stands.

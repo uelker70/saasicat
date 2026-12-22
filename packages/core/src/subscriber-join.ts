@@ -3,6 +3,7 @@
 // and a repository writes what was decided.
 
 import { SUBSCRIBER_ERROR_CODES, type PlatformErrorCode } from './error-codes.js';
+import { INVOICE_WRITE_OFF_REASON_MAX_LENGTH } from './invoice-write-off.types.js';
 import type {
     SubscriberIdentityValues,
     SubscriberRecord,
@@ -12,13 +13,16 @@ import { taxOriginWrite } from './tax-origin.js';
 import { identityCorrectionDelta } from './subscriber-mapping.js';
 import {
     SUBSCRIBER_OWNED_TABLES,
+    type SubscriberJoinKeep,
     type SubscriberJoinPlan,
     type SubscriberJoinReplacement,
     type SubscriberJoinRequest,
     type SubscriberJoinSide,
     type SubscriberJoinState,
+    type SubscriberJoinWrittenOff,
     type SubscriberOwnedTable,
 } from './subscriber-join.types.js';
+import { writtenReasonOf, writtenReasonProblem } from './written-reason.js';
 
 /** The address a subscriber's invoices name: it replaces as a whole, never field by field. */
 const ADDRESS_FIELDS = ['addressLine1', 'addressLine2', 'postalCode', 'city', 'country'] as const;
@@ -32,6 +36,23 @@ export function subscriberTablesOf(notAdopted: readonly string[] = []): Subscrib
     return SUBSCRIBER_OWNED_TABLES.filter((owned) => !notAdopted.includes(owned.model)).map(
         (owned) => owned.table,
     );
+}
+
+/**
+ * The models a join reads what stands written off with: the invoices, what
+ * settles and corrects them, and the entries. A schema that leaves one out
+ * keeps no write-off for a join to take back or keep.
+ */
+const WRITE_OFF_MODELS = [
+    'SubscriptionInvoice',
+    'SubscriptionInvoiceSettlement',
+    'SubscriptionInvoiceCancellation',
+    'SubscriptionInvoiceWriteOff',
+] as const;
+
+/** Whether a join reads what stands written off of the subscribers' invoices, given what `notAdopted` leaves out. */
+export function subscriberJoinReadsWriteOffs(notAdopted: readonly string[] = []): boolean {
+    return WRITE_OFF_MODELS.every((model) => !notAdopted.includes(model));
 }
 
 /** The trigger `1.0-a-subscriber-is-joined.postgres.sql` guards `table` with. */
@@ -121,7 +142,7 @@ export function subscriberJoinSchemaProblem(missing: readonly string[]): string 
 /** A join refused, with its code and the values a screen names it by. */
 export interface SubscriberJoinRefusal {
     code: PlatformErrorCode;
-    params: Record<string, string>;
+    params: Record<string, string | number>;
 }
 
 const liveLinkOf = (side: SubscriberJoinSide) =>
@@ -129,20 +150,23 @@ const liveLinkOf = (side: SubscriberJoinSide) =>
 
 /**
  * Why this join cannot be made, or `null` where it can. Asked in a fixed
- * order — what the operator gave, then what the subscribers are — and the
- * first that holds is the answer. Without a request only the subscribers are
- * asked about: a preview is shown before a reason is given.
+ * order — what the operator declared, then what the subscribers are, then
+ * each invoice the operator keeps written off, which is judged against what
+ * stands written off at the subscriber joined into — and the first that holds
+ * is the answer. Without a request only the subscribers are asked about: a
+ * preview is shown before a reason is given.
  */
 export function subscriberJoinRefusal(
     state: SubscriberJoinState,
-    request?: Pick<SubscriberJoinRequest, 'kind' | 'reason'>,
+    request?: Pick<SubscriberJoinRequest, 'kind' | 'reason' | 'keepWrittenOff'>,
 ): SubscriberJoinRefusal | null {
     const { from, into } = state;
     const refused = (
         code: SubscriberJoinRefusal['code'],
-        params: Record<string, string> = {},
+        params: SubscriberJoinRefusal['params'] = {},
     ): SubscriberJoinRefusal => ({ code, params });
-    if (request && request.reason.trim() === '') {
+    // A request arrives as any JSON value: a reason that is no text is none.
+    if (request && writtenReasonOf(request.reason) === '') {
         return refused(SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_REASON_REQUIRED);
     }
     if (request && request.kind !== 'same-entity') {
@@ -182,7 +206,55 @@ export function subscriberJoinRefusal(
             tenantId: intoLive.tenantId,
         });
     }
+    return keepRefusal(state.writtenOff, request?.keepWrittenOff);
+}
+
+/**
+ * Why the operator cannot keep `keep` written off, the first in its order
+ * that does not hold: an invoice of which nothing stands written off, one
+ * named before, or one without a reason of one line (`SC-ADM-065`). `keep`
+ * is judged as whatever JSON value arrives, since the platform cannot assume
+ * a pipe that would: nothing, or `null`, keeps nothing; anything that is not a
+ * list — a single keeping, however well-formed, included — and any entry that
+ * is no object names no invoice the join knows, and is refused as such: read
+ * as keeping nothing, it would take back what the operator meant to keep.
+ */
+function keepRefusal(
+    writtenOff: readonly SubscriberJoinWrittenOff[],
+    keep: unknown,
+): SubscriberJoinRefusal | null {
+    if (keep === undefined || keep === null) return null;
+    const unknown = (given: unknown): SubscriberJoinRefusal => ({
+        code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE,
+        params: { invoiceId: String(isKeepShaped(given) ? given.invoiceId : given) },
+    });
+    if (!Array.isArray(keep)) return unknown(keep);
+    const entries: readonly unknown[] = keep;
+    const named = new Set<string>();
+    for (const entry of entries) {
+        const given = isKeepShaped(entry) ? entry : null;
+        const invoice = given && writtenOff.find((each) => each.invoiceId === given.invoiceId);
+        if (!given || !invoice) return unknown(entry);
+        if (named.has(invoice.invoiceId)) {
+            return {
+                code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE,
+                params: { number: invoice.number },
+            };
+        }
+        named.add(invoice.invoiceId);
+        if (writtenReasonProblem(writtenReasonOf(given.reason)) !== null) {
+            return {
+                code: SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOIN_KEEP_REASON_INVALID,
+                params: { number: invoice.number, max: INVOICE_WRITE_OFF_REASON_MAX_LENGTH },
+            };
+        }
+    }
     return null;
+}
+
+/** Whether `value` is an object, read as a keeping whose fields are judged one by one. */
+function isKeepShaped(value: unknown): value is { invoiceId: unknown; reason: unknown } {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -195,11 +267,17 @@ export function subscriberJoinRefusal(
  * that moves is one change, both with the join's reason. The check that counts
  * for the subscriber joined counts for the number taken over. Every payment
  * method in use at the earlier subscriber goes out of use: the one entered at
- * sign-up is the one the customer gave for now.
+ * sign-up is the one the customer gave for now. Each invoice with something
+ * written off is taken back for all that stands written off of it, unless
+ * `keep` names it (`SC-PRIC-125`, `SC-ADM-065`).
  *
- * Asks nothing of `subscriberJoinRefusal`: call that first.
+ * Asks nothing of `subscriberJoinRefusal`: call that first, with the same
+ * `keep`.
  */
-export function planSubscriberJoin(state: SubscriberJoinState): SubscriberJoinPlan {
+export function planSubscriberJoin(
+    state: SubscriberJoinState,
+    keep: readonly SubscriberJoinKeep[] = [],
+): SubscriberJoinPlan {
     const from = state.from.subscriber;
     const into = state.into.subscriber;
     const contact: SubscriberJoinPlan['contact'] = {};
@@ -259,6 +337,13 @@ export function planSubscriberJoin(state: SubscriberJoinState): SubscriberJoinPl
         // without being given again, and the tenant gives one in its billing
         // area.
         paymentMethodsOutOfUse: state.into.paymentMethodsInUse,
+        takenBack: state.writtenOff
+            .filter(({ invoiceId }) => !keep.some((kept) => kept.invoiceId === invoiceId))
+            .map(({ invoiceId, amount }) => ({ invoiceId, amount })),
+        keptWrittenOff: keep.map(({ invoiceId, reason }) => ({
+            invoiceId,
+            reason: writtenReasonOf(reason),
+        })),
     };
 }
 
@@ -274,7 +359,10 @@ function valuesGiven(from: SubscriberRecord): SubscriberIdentityValues {
  * What a join's digest is taken over: everything the decision depends on and
  * the preview shows, in a fixed shape, dates as ISO text. The same state gives
  * the same input; a write to either subscriber, a link, a check, a payment
- * method or one more row to move changes it.
+ * method, one more row to move or a write-off of either subscriber's
+ * invoices — what stands, what is owed beside it, an earlier keeping —
+ * changes it. Write-offs are taken in the order of their invoices' ids, which
+ * no store's reading order moves.
  */
 export function subscriberJoinDigestInput(state: SubscriberJoinState): unknown {
     const side = (each: SubscriberJoinSide) => ({
@@ -292,5 +380,22 @@ export function subscriberJoinDigestInput(state: SubscriberJoinState): unknown {
         countingVatIdCheckId: each.countingVatIdCheck?.id ?? null,
         paymentMethodsInUse: each.paymentMethodsInUse,
     });
-    return { from: side(state.from), into: side(state.into), moving: state.moving };
+    const writeOffs = (each: readonly SubscriberJoinWrittenOff[]) =>
+        [...each]
+            // By code points, which no server's locale reorders.
+            .sort((a, b) => (a.invoiceId < b.invoiceId ? -1 : 1))
+            .map((invoice) => ({
+                ...invoice,
+                keptBefore: invoice.keptBefore && {
+                    reason: invoice.keptBefore.reason,
+                    joinedAt: invoice.keptBefore.joinedAt.toISOString(),
+                },
+            }));
+    return {
+        from: side(state.from),
+        into: side(state.into),
+        moving: state.moving,
+        writtenOff: writeOffs(state.writtenOff),
+        writtenOffMoving: writeOffs(state.writtenOffMoving),
+    };
 }

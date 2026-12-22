@@ -732,6 +732,13 @@ _Tested by:_
         - stores a file by one insert, and compares one stored before by its checksum
         - reads a file back as it was archived, and nothing where none is
         - says what would let a kept confirmation change, from the enabled triggers
+- `packages/adapter-drizzle/tests/a-join-takes-its-locks-in-turn.test.js`
+    - a join holds
+        - both subscribers, the chains, the credits and the contracts, then both subscribers again,
+          before it reads
+        - no chain of a written-off invoice and no write-off where the schema keeps none
+        - no lock on a table the schema leaves out
+        - reads the write-offs of the invoices of both subscribers
 - `packages/adapter-drizzle/tests/a-reduction-is-written-in-statements.test.js`
     - a beginning
         - locks the subscriber, asks for a linked tenant, then writes past a reduction already open
@@ -800,6 +807,13 @@ _Tested by:_
     - the invoices whose document is archived
         - are read by one statement over the ids asked for, the archived ones only
         - of no invoice asks nothing
+- `packages/adapter-prisma/tests/a-join-takes-its-locks-in-turn.test.js`
+    - a join holds
+        - both subscribers, the chains, the credits and the contracts, then both subscribers again,
+          before it reads
+        - no chain of a written-off invoice and no write-off where the schema keeps none
+        - no lock on a table the schema leaves out
+        - reads the earlier subscriber’s write-offs and those the subscriber joined brings
 - `packages/adapter-prisma/tests/a-reversal-is-written-in-its-payments-turn.test.js`
     - a reversal
         - takes the turn of every invoice its payment settles, in one order, then the credits, then
@@ -1635,6 +1649,10 @@ _Tested by:_
     - the vite config reads the ports from the file, not from the shell
     - ${variable}: the config fallback equals the compose default
     - .env.example documents the same defaults it tells people to override
+- `examples/notesapp/tests/integration/a-returning-customer-is-asked-for-what-was-written-off.integration.test.mjs`
+    - a customer of the notes app comes back after its invoice was written off, on PostgreSQL
+        - joined as it stands, the invoice is owed again and collected with the card it brought
+        - joined with the invoice kept written off, nothing is asked of it, and it is not told why
 - `examples/notesapp/tests/integration/a-subscriber-is-reduced-once-nothing-is-left.integration.test.mjs`
     - a former customer of the notes app on PostgreSQL
         - keeps everything to the last moment its payment can be reversed, and the record names the
@@ -1652,6 +1670,13 @@ _Tested by:_
         - takes the tenant's own rows and leaves the subscriber's commercial record whole, and what
           the platform keeps of the tenant
         - erasing the tenant again is done, and changes nothing
+- `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
+    - an invoice of a former notes app customer written off on PostgreSQL
+        - keeps the subscriber while the invoice is owed
+        - is written off with its reason on the installation’s day, and the invoice stays as it was
+          issued
+        - is refused a second time, as an invoice that owes nothing
+        - lets the next run reduce the subscriber, which keeps the entry and its reason
 - `examples/notesapp/tests/integration/an-operator-deletes-a-tenant-from-the-command-line.integration.test.mjs`
     - the operator of the notes app at its command line, on PostgreSQL
         - deletes a tenant before its day: shown first, then with the code, and never without it
@@ -1672,7 +1697,9 @@ _Tested by:_
         - refuses a booking the catalogue names no price for, rather than writing 0
 - `examples/notesapp/tests/the-notes-app-cli-marks-its-installation.test.mjs`
     - the notes app's command line
-        - offers the installation, the deletion of a tenant and the doctor — and no other command
+        - offers the installation, the deletion of a tenant, the join of subscribers and the doctor
+          — and no other command
+        - joins subscribers keeping an invoice written off, as often as the option is given
         - says it is an operator command line, which the application does not
         - runs the platform's checks in the doctor, the installation's mark among them
     - the notes app's operators

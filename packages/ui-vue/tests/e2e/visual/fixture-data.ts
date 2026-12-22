@@ -16,6 +16,7 @@ import type {
     AdminSubscriberDeletions,
     AdminSubscriberShrink,
     AdminSubscriberInvoice,
+    AdminSubscriberJoinPreview,
     AdminTenantDeletion,
     AdminTenantDeletionPreview,
     BundleRow,
@@ -1562,6 +1563,66 @@ const SUBSCRIBER_RECORD = {
     ],
 };
 
+/**
+ * The join of the record's subscriber into the earlier one, with each kind of
+ * invoice written off: one owed again, one an earlier join kept — with what it
+ * owes beside it, so both lines render —, and one this subscriber brings.
+ */
+const SUBSCRIBER_JOIN_PREVIEW = {
+    from: { subscriber: SUBSCRIBER_DETAILS, tenants: SUBSCRIBER_RECORD.tenants.slice(0, 1) },
+    into: {
+        subscriber: {
+            ...SUBSCRIBER_DETAILS,
+            id: 's-0002',
+            customerNumber: 'K-10002',
+            legalName: 'Muster GmbH',
+            city: 'Bremen',
+        },
+        tenants: SUBSCRIBER_RECORD.tenants.slice(1),
+    },
+    moving: { subscriber_tenants: 1, subscription_invoices: 2 },
+    replaced: [{ field: 'city', previous: 'Bremen', next: 'Hamburg' }],
+    corrected: null,
+    vatIdCheck: 'kept',
+    paymentMethodsOutOfUse: 1,
+    paymentMethodsTakenOver: 1,
+    writtenOff: [
+        {
+            invoiceId: 'inv-412',
+            number: 'AHP-2026-000412',
+            currency: 'EUR',
+            amount: 59,
+            on: '2026-12-10',
+            stillOwed: 0,
+            keptBefore: null,
+        },
+        {
+            invoiceId: 'inv-413',
+            number: 'AHP-2026-000413',
+            currency: 'EUR',
+            amount: 39,
+            on: '2026-11-02',
+            stillOwed: 20,
+            keptBefore: {
+                reason: 'Discharge granted, AG Köln',
+                joinedAt: '2026-09-01T10:00:00.000Z',
+            },
+        },
+    ],
+    writtenOffMoving: [
+        {
+            invoiceId: 'inv-300',
+            number: 'AHP-2025-000300',
+            currency: 'EUR',
+            amount: 12,
+            on: '2025-05-01',
+            stillOwed: 0,
+            keptBefore: { reason: 'Waived as goodwill', joinedAt: '2026-06-01T08:00:00.000Z' },
+        },
+    ],
+    digest: 'c'.repeat(64),
+} satisfies AdminSubscriberJoinPreview;
+
 /** The record of a subscriber whose only tenant is deleted, as a former customer's reads. */
 const FORMER_CUSTOMER_RECORD = {
     ...SUBSCRIBER_RECORD,
@@ -2015,6 +2076,7 @@ const tenantInvoice = (number: string, overrides: Partial<AdminSubscriberInvoice
     totalGross: 117.81,
     currency: 'EUR',
     owed: 0,
+    writeOffs: [],
     correction: null,
     cancelledBy: null,
     documentArchived: true,
@@ -2268,6 +2330,7 @@ const INVOICE_REGISTER_ROW = {
     documentArchived: true,
     correction: null,
     cancelledBy: null,
+    writeOffs: [],
 };
 const CANCELLED_IN_THE_REGISTER = {
     invoiceId: 'inv-124',
@@ -2828,6 +2891,8 @@ const ROUTES: ReadonlyArray<readonly [string, unknown]> = [
     ['/api/admin/subscribers/s-0001/contracts/c-0003', SUBSCRIBER_CONTRACT_DOSSIER],
     ['/api/admin/subscribers/s-0001/deletions', SUBSCRIBER_DELETIONS],
     ['/api/admin/subscribers/s-0001/shrink', SUBSCRIBER_SHRINK_LIVE],
+    // A POST, answered as any request to its path is: the preview of a join.
+    ['/api/admin/subscribers/s-0001/join/preview', SUBSCRIBER_JOIN_PREVIEW],
     // The record of a subscriber whose deletions were moved by hand: an id of
     // its own, so the case above keeps rendering deletions only runs began.
     ['/api/admin/subscribers/s-0004', SUBSCRIBER_RECORD],

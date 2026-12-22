@@ -1,6 +1,7 @@
 // The invoice register's export for a tax advisor (`SC-ADM-043`): the invoices
-// of the months asked for as of a stated moment, their lines and the
-// settlements against them, written as `@saasicat/core` writes them, in one ZIP
+// of the months asked for as of a stated moment, their lines, the settlements
+// against them and the entries of what was written off of them or taken back
+// (`SC-PRIC-125`), written as `@saasicat/core` writes them, in one ZIP
 // with a manifest naming every file's SHA-256. The same months as of the same
 // moment in the same language give the same archive, byte for byte, so two
 // hand-overs compare by the archive's SHA-256 — which the audit log records,
@@ -142,6 +143,7 @@ export function invoiceExportAudit(archive: InvoiceExportArchive): {
         invoices: number;
         lines: number;
         settlements: number;
+        writeOffs: number;
     };
 } {
     const { manifest } = archive;
@@ -213,6 +215,7 @@ export class InvoiceExportService {
             cancellations: [],
             settlements: [],
             documents: [],
+            writeOffs: [],
         };
         let after: string | undefined;
         do {
@@ -227,6 +230,7 @@ export class InvoiceExportService {
             source.cancellations.push(...(await this.invoices.listCancellations(ids)));
             source.documents.push(...(await this.invoices.findDocuments(ids)));
             source.settlements.push(...(await this.payments!.listSettlements(ids)));
+            source.writeOffs.push(...(await this.payments!.listWriteOffs(ids)));
             after = page.hasMore ? page.invoices.at(-1)?.invoice.id : undefined;
         } while (after !== undefined);
         return source;

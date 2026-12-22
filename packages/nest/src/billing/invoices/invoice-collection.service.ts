@@ -591,8 +591,17 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         if (!invoice.payment) {
             // Only with one the subscriber entered since the invoice was last
             // opened: issued without one, or settled on issue and opened again
-            // by a reversal, whose follow-up decided what is collected then.
-            if (method.confirmedAt <= (await this.openedAt(invoice, new Date()))) return;
+            // by a reversal, whose follow-up decided what is collected then. A
+            // join that took back what stood written off of it since brought
+            // the payment method in use with the returning customer, which
+            // counts as entered then however long ago it was confirmed.
+            const opened = await this.openedAt(invoice, new Date());
+            if (
+                method.confirmedAt <= opened &&
+                !(await this.recording().payments.takenBackByAJoinAfter(invoice.id, opened))
+            ) {
+                return;
+            }
             await this.planWith(invoice, 0, method, today, 'payment-method-entered', run);
             return;
         }
@@ -890,8 +899,12 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * attempt was made with: after a plan was withdrawn for it, and after a
      * failure or a reversal that was followed up — where the subscriber
      * entered it since, which starts the payment again, or where it reaches
-     * the account by the due date (`SC-PRIC-101`). The payment method in use
-     * is read again, since it may have changed since the invoice was listed.
+     * the account by the due date (`SC-PRIC-101`). A join that took back what
+     * stood written off of the invoice after that follow-up counts as the
+     * payment method entered then: the returning customer brought it, though
+     * it may have been confirmed before (`SC-PRIC-125`). The payment method in
+     * use is read again, since it may have changed since the invoice was
+     * listed.
      */
     private async planAgain(
         invoiceId: string,
@@ -913,10 +926,23 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         if (!method || method.id === last.paymentMethodId || reversedOn(attempts).has(method.id)) {
             return;
         }
-        if (!enteredAfter(method, last) && !this.reachesByTheDueDate(method, invoice, today)) {
+        if (
+            !enteredAfter(method, last) &&
+            !(await this.joinedBackAfter(invoice, last)) &&
+            !this.reachesByTheDueDate(method, invoice, today)
+        ) {
             return;
         }
         await this.planWith(invoice, last.attempt, method, today, 'payment-method-replaced', run);
+    }
+
+    /** Whether a join took back what stood written off of `invoice` after `last` was followed up. */
+    private async joinedBackAfter(
+        invoice: SubscriptionInvoiceRecord,
+        last: InvoiceCollectionRecord,
+    ): Promise<boolean> {
+        if (last.followedUpAt === null) return false;
+        return this.recording().payments.takenBackByAJoinAfter(invoice.id, last.followedUpAt);
     }
 
     /** Whether `method`, planned from today, reaches the account on or before the invoice's due date. */
@@ -1564,15 +1590,16 @@ const TOLD_BY_THE_RUN = [
 ] as const;
 
 /**
- * The first of the invoice's `attempts` the subscriber has not been told of: a
- * failure whose notice is not delivered, or not recorded at all, and a
- * reversal whose notice is recorded and not delivered — one that opened
- * nothing that still owes is told nothing, and holds nothing. A failure on a
- * payment method a payment of the invoice was reversed on, and one followed up
- * before a reversal of the invoice, is the reversal's to tell, and holds what
- * the reversal holds. A direct debit announced again waits for it, so the
- * subscriber hears of the failure or the reversal before of the debit that
- * follows it.
+ * The first of the invoice's `attempts` the subscriber is still to be told of:
+ * a failure not followed up yet, and a failure or a reversal whose notice is
+ * recorded and not delivered. One followed up without a notice — nothing of
+ * the invoice was pursued then, as while it stood written off — is told to
+ * nobody, and holds nothing: following it up records the notice before it
+ * marks the attempt. A failure on a payment method a payment of the invoice
+ * was reversed on, and one followed up before a reversal of the invoice, is
+ * the reversal's to tell, and holds what the reversal holds. A direct debit
+ * announced again waits for it, so the subscriber hears of the failure or the
+ * reversal before of the debit that follows it.
  */
 function untoldFailure(
     attempts: readonly InvoiceCollectionRecord[],
@@ -1586,6 +1613,7 @@ function untoldFailure(
                 )
                 .map((record) => record.subject),
         );
+    const failedRecorded = of('collection-failed', false);
     const failedTold = of('collection-failed', true);
     const reversedRecorded = of('collection-reversed', false);
     const reversedTold = of('collection-reversed', true);
@@ -1603,6 +1631,7 @@ function untoldFailure(
         attempts.find(
             (each) =>
                 (each.status === 'FAILED' &&
+                    (each.followedUpAt === null || failedRecorded.has(each.attemptKey)) &&
                     !failedTold.has(each.attemptKey) &&
                     !theReversalsToTell(each)) ||
                 (each.status === 'REVERSED' &&

@@ -7,7 +7,11 @@
 // @requirement SC-ADM-027 — An operator joins a returning customer's new tenant to the subscriber it had
 
 import { afterEach, describe, expect, test } from 'vitest';
-import type { AdminSubscriberJoinPreview, AdminSubscriberRecord } from '@saasicat/core';
+import type {
+    AdminSubscriberJoinPreview,
+    AdminSubscriberJoinPreviewChanged,
+    AdminSubscriberRecord,
+} from '@saasicat/core';
 
 import { AdminError } from '../../src/client/admin-error.js';
 import type { SubscriberJoinInput } from '../../src/client/resources/subscribers.resource.js';
@@ -60,6 +64,8 @@ const PREVIEW: AdminSubscriberJoinPreview = {
     vatIdCheck: 'adopted',
     paymentMethodsOutOfUse: 1,
     paymentMethodsTakenOver: 1,
+    writtenOff: [],
+    writtenOffMoving: [],
     digest: 'a'.repeat(64),
 };
 
@@ -72,6 +78,7 @@ async function mountJoinable(
     record: AdminSubscriberRecord = RECORD,
     capabilities: Record<string, boolean> = JOINS,
     preview: AdminSubscriberJoinPreview | AdminError = PREVIEW,
+    joinRefusals: AdminError[] = [],
 ) {
     const calls: unknown[][] = [];
     const mounted = await mountRecord({
@@ -97,6 +104,8 @@ async function mountJoinable(
             },
             join: async (from: string, input: SubscriberJoinInput, code?: string) => {
                 calls.push(['join', from, input, code]);
+                const refused = joinRefusals.shift();
+                if (refused) throw refused;
                 return {
                     joinedInto: {
                         subscriberId: 's-old',
@@ -195,6 +204,7 @@ describe("joining a returning customer's subscriber into the one it had", () => 
                 intoSubscriberId: 's-old',
                 reason: 'Returning customer, confirmed by phone',
                 previewDigest: PREVIEW.digest,
+                keepWrittenOff: [],
             },
             CODE,
         ]);
@@ -300,5 +310,257 @@ describe("joining a returning customer's subscriber into the one it had", () => 
             'K-10234 · Northwind GmbH on 11/03/2026, by web:anna@ops.example:admin: Returning customer',
         );
         expect(wrapper.find('a[href="/admin/subscribers/s-new"]').exists()).toBe(true);
+    });
+});
+
+/** Written off in full, never kept. */
+const R412 = {
+    invoiceId: 'inv-412',
+    number: 'R-2026-00412',
+    currency: 'EUR',
+    amount: 59,
+    on: '2026-12-10',
+    stillOwed: 0,
+    keptBefore: null,
+};
+/** 39 written off beside 20 still owed, kept at an earlier join. */
+const R413 = {
+    invoiceId: 'inv-413',
+    number: 'R-2026-00413',
+    currency: 'EUR',
+    amount: 39,
+    on: '2026-11-02',
+    stillOwed: 20,
+    keptBefore: { reason: 'Discharge granted, AG Köln', joinedAt: '2026-09-01T10:00:00.000Z' },
+};
+/** Brought by this subscriber, kept at the join before. */
+const R300 = {
+    invoiceId: 'inv-300',
+    number: 'R-2025-00300',
+    currency: 'EUR',
+    amount: 12,
+    on: '2025-05-01',
+    stillOwed: 0,
+    keptBefore: { reason: 'Waived as goodwill', joinedAt: '2026-06-01T08:00:00.000Z' },
+};
+
+/** The record with the join's preview open on the earlier subscriber. */
+async function previewOpen(preview: AdminSubscriberJoinPreview, joinRefusals: AdminError[] = []) {
+    const mounted = await mountJoinable(RECORD, JOINS, preview, joinRefusals);
+    await actionOf(mounted.wrapper)!.trigger('click');
+    await settle();
+    await typeInto('Earlier subscriber', 'Northwind');
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await settle();
+    buttonInDialog('K-10045 · Northwind Handel GmbH').click();
+    await settle();
+    return mounted;
+}
+
+/** The group of the invoice numbered `number`, as a screen reader finds it. */
+function invoiceGroup(number: string): HTMLFieldSetElement {
+    const group = [...(dialog().node?.querySelectorAll('fieldset') ?? [])].find((each) =>
+        each.querySelector('legend')?.textContent?.includes(number),
+    );
+    expect(group, `no group of invoice ${number}`).toBeTruthy();
+    return group!;
+}
+
+/** The radio of `group` labelled `label`. */
+function radioOf(group: HTMLElement, label: string): HTMLElement {
+    const radio = [...group.querySelectorAll<HTMLElement>('[role="radio"]')].find((each) =>
+        each.textContent?.includes(label),
+    );
+    expect(radio, `no "${label}" in the group`).toBeTruthy();
+    return radio!;
+}
+
+/** Types `value` into the reason field of `group`. */
+async function reasonInto(group: HTMLElement, value: string): Promise<void> {
+    const input = group.querySelector<HTMLInputElement>('.sa-field input');
+    expect(input, 'the group asks for no reason').toBeTruthy();
+    input!.value = value;
+    input!.dispatchEvent(new Event('input'));
+    await settle();
+}
+
+/** The join's own reason and declaration, as the operator gives them. */
+async function giveReasonAndDeclare(): Promise<void> {
+    const fields = [...(dialog().node?.querySelectorAll<HTMLElement>('.sa-field') ?? [])];
+    const own = fields.filter((field) => !field.closest('fieldset')).at(-1);
+    const input = own?.querySelector<HTMLTextAreaElement>('textarea');
+    expect(input, "no field for the join's reason").toBeTruthy();
+    input!.value = 'Returning customer, confirmed by phone';
+    input!.dispatchEvent(new Event('input'));
+    dialog().node?.querySelector<HTMLElement>('.sa-dialog .q-checkbox:not(fieldset *)')?.click();
+    await settle();
+}
+
+const sentInput = (calls: unknown[][]) =>
+    // SAFETY: the stand-in records a join as ['join', subscriber, input, code].
+    calls.at(-1)?.[2] as SubscriberJoinInput;
+
+// @requirement SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
+describe('a join names what was written off, and the operator may keep an invoice written off', () => {
+    test('names no invoice written off where there is none', async () => {
+        await previewOpen(PREVIEW);
+
+        expect(dialog().node?.textContent).not.toContain('Invoices written off');
+        expect(dialog().node?.querySelector('fieldset')).toBeNull();
+    });
+
+    test('one invoice is owed again by default, named with its amount and day, and the join keeps nothing', async () => {
+        const { calls } = await previewOpen({ ...PREVIEW, writtenOff: [R412] });
+
+        const group = invoiceGroup('R-2026-00412');
+        expect(group.querySelector('legend')?.textContent?.trim()).toBe(
+            'Invoice R-2026-00412: €59 written off on 12/10/2026',
+        );
+        expect(dialog().node?.textContent).toContain(
+            'With the join, each of these invoices is owed again',
+        );
+        expect(radioOf(group, 'Is owed again').getAttribute('aria-checked')).toBe('true');
+        expect(radioOf(group, 'Keep written off').getAttribute('aria-checked')).toBe('false');
+        expect(group.querySelector('.sa-field input')).toBeNull();
+
+        await giveReasonAndDeclare();
+        dialog().submit?.click();
+        await enterTheCode(CODE);
+
+        expect(sentInput(calls).keepWrittenOff).toEqual([]);
+    });
+
+    test('keeping one written off asks for its reason at the field, and sends it', async () => {
+        const { calls } = await previewOpen({ ...PREVIEW, writtenOff: [R412, R413] });
+        await giveReasonAndDeclare();
+        // An invoice kept at an earlier join comes kept, with its reason: the
+        // form can be sent as it is.
+        expect(dialog().submit?.disabled).toBe(false);
+
+        const group = invoiceGroup('R-2026-00412');
+        radioOf(group, 'Keep written off').click();
+        await settle();
+
+        const input = group.querySelector<HTMLInputElement>('.sa-field input');
+        const error = group.querySelector('[role="alert"]');
+        expect(error?.textContent).toBe('Give a reason to keep the invoice written off.');
+        expect(input?.getAttribute('aria-describedby')).toBe(error?.id);
+        expect(input?.getAttribute('aria-invalid')).toBe('true');
+        expect(dialog().submit?.disabled).toBe(true);
+
+        await reasonInto(group, '  Settled in court  ');
+        expect(group.querySelector('[role="alert"]')).toBeNull();
+        expect(dialog().submit?.disabled).toBe(false);
+
+        dialog().submit?.click();
+        await enterTheCode(CODE);
+
+        expect(sentInput(calls).keepWrittenOff).toEqual([
+            { invoiceId: 'inv-412', reason: 'Settled in court' },
+            { invoiceId: 'inv-413', reason: 'Discharge granted, AG Köln' },
+        ]);
+    });
+
+    test('one an earlier join kept comes kept, with the reason and the day of then, and what it owes beside it', async () => {
+        const { calls } = await previewOpen({ ...PREVIEW, writtenOff: [R413] });
+
+        const group = invoiceGroup('R-2026-00413');
+        expect(group.textContent).toContain('Owed beside it, in any case: €20');
+        expect(group.textContent).toContain(
+            'Kept written off at the join on 09/01/2026: Discharge granted, AG Köln',
+        );
+        expect(radioOf(group, 'Keep written off').getAttribute('aria-checked')).toBe('true');
+        expect(group.querySelector<HTMLInputElement>('.sa-field input')?.value).toBe(
+            'Discharge granted, AG Köln',
+        );
+
+        // The operator decides anew: owed again after all.
+        radioOf(group, 'Is owed again').click();
+        await settle();
+        await giveReasonAndDeclare();
+        dialog().submit?.click();
+        await enterTheCode(CODE);
+
+        expect(sentInput(calls).keepWrittenOff).toEqual([]);
+    });
+
+    test('what this subscriber brings kept written off is only named', async () => {
+        await previewOpen({ ...PREVIEW, writtenOffMoving: [R300] });
+
+        const text = dialog().node?.textContent ?? '';
+        expect(text).toContain('Staying written off, and moving with the rest');
+        expect(text).toContain('Invoice R-2025-00300: €12 written off on 05/01/2025');
+        expect(text).toContain('Kept written off at the join on 06/01/2026: Waived as goodwill');
+        expect(text).not.toContain('Invoices written off');
+        expect(dialog().node?.querySelector('fieldset')).toBeNull();
+    });
+
+    test('each invoice is a group of its own, named for a screen reader', async () => {
+        await previewOpen({ ...PREVIEW, writtenOff: [R412, R413] });
+
+        const groups = [...(dialog().node?.querySelectorAll('[role="radiogroup"]') ?? [])];
+        expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
+            'What happens to invoice R-2026-00412',
+            'What happens to invoice R-2026-00413',
+        ]);
+        const section = dialog().node?.querySelector('section[aria-labelledby]:has(fieldset)');
+        const heading =
+            section && document.getElementById(section.getAttribute('aria-labelledby')!);
+        expect(heading?.textContent).toBe('Invoices written off');
+    });
+
+    test('a preview that changed before the join is shown anew, keeping what was chosen, and the join goes with its digest and is made', async () => {
+        const changed = {
+            ...PREVIEW,
+            writtenOff: [R412, { ...R412, invoiceId: 'inv-414', number: 'R-2026-00414' }],
+            digest: 'b'.repeat(64),
+        };
+        const body: AdminSubscriberJoinPreviewChanged = {
+            code: 'SUBSCRIBER_JOIN_PREVIEW_CHANGED',
+            message: 'What the join would do changed since it was shown.',
+            preview: changed,
+        };
+        // R-2026-00413 was paid since, and R-2026-00414 written off.
+        const { calls, router } = await previewOpen({ ...PREVIEW, writtenOff: [R412, R413] }, [
+            new AdminError({
+                status: 409,
+                code: body.code,
+                body,
+                url: '/api/v1/admin/subscribers/s-1/join',
+                method: 'POST',
+            }),
+        ]);
+        const first = invoiceGroup('R-2026-00412');
+        radioOf(first, 'Keep written off').click();
+        await settle();
+        await reasonInto(first, 'Settled in court');
+        await giveReasonAndDeclare();
+
+        dialog().submit?.click();
+        await enterTheCode(CODE);
+
+        const text = dialog().node?.textContent ?? '';
+        expect(text).toContain(
+            'Something changed since the preview, such as an invoice written off.',
+        );
+        expect(text).not.toContain('SUBSCRIBER_JOIN_PREVIEW_CHANGED');
+        expect(text).not.toContain('R-2026-00413');
+        const kept = invoiceGroup('R-2026-00412');
+        expect(radioOf(kept, 'Keep written off').getAttribute('aria-checked')).toBe('true');
+        expect(kept.querySelector<HTMLInputElement>('.sa-field input')?.value).toBe(
+            'Settled in court',
+        );
+        expect(
+            radioOf(invoiceGroup('R-2026-00414'), 'Is owed again').getAttribute('aria-checked'),
+        ).toBe('true');
+
+        dialog().submit?.click();
+        await enterTheCode(CODE);
+
+        expect(sentInput(calls)).toMatchObject({
+            previewDigest: changed.digest,
+            keepWrittenOff: [{ invoiceId: 'inv-412', reason: 'Settled in court' }],
+        });
+        expect(router.currentRoute.value.path).toBe('/admin/subscribers/s-old');
     });
 });

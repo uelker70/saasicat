@@ -1,8 +1,9 @@
 // The open items of the installation: the invoices that still owe something,
-// and the credits the operator still owes a subscriber (`SC-ADM-044`). What
-// either owes is derived from its rows by the rule in
-// `subscriber-payment-rules.ts`; a store reads both by that rule, nothing is
-// stored beside the rows.
+// and the credits the operator still owes a subscriber (`SC-ADM-066`). What
+// either owes is derived from its rows by the rules in
+// `subscriber-payment-rules.ts` and, for what stands written off of an
+// invoice, `invoice-write-off.ts`; a store reads both by those rules, nothing
+// is stored beside the rows.
 
 import type { CollectionFailureReason, PaymentMethodType } from './payment-gateway.types.js';
 import type { InvoiceCollectionStatus } from './invoice-collection.types.js';

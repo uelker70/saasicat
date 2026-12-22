@@ -1,5 +1,5 @@
 // When an open invoice is overdue, and by how much, read in the installation's
-// zone (`SC-ADM-044`). The due date is the last day to pay, so an invoice is
+// zone (`SC-ADM-066`). The due date is the last day to pay, so an invoice is
 // overdue from the day after it.
 
 import type { InvoiceCollectionRecord } from './invoice-collection.types.js';

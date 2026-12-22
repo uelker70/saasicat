@@ -969,8 +969,28 @@ describe('announcing a withdrawal', () => {
         );
         assert.deepEqual(await refusedWith([plan({ amountNet: 49.01 })]), [
             'FEATURE_WITHDRAWAL_REDUCTION_EXCEEDS_PRICE',
-            { key: 'PRO', billingCycle: 'MONTHLY', price: 49 },
+            { key: 'PRO', billingCycle: 'MONTHLY', price: 49, currency: 'EUR' },
         ]);
+    });
+
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('names the lowest price a reduction exceeds as an amount of the installation’s currency', async () => {
+        const harness = withdrawing();
+        const reductions = [
+            { kind: 'plan', key: 'PRO', billingCycle: 'MONTHLY', amountNet: 49.01 },
+        ];
+        const refusal = await refusalOf(
+            harness.service.announce(
+                await announcement(harness.service, { reductions }),
+                ACTOR,
+                NOW,
+            ),
+        );
+        assert.deepEqual(refusal.moneyParams, ['price']);
+        assert.ok(
+            refusal.message.endsWith('the lowest price it reduces, 49.00 EUR.'),
+            refusal.message,
+        );
     });
 
     test('takes a reduction of the whole lowest price', async () => {

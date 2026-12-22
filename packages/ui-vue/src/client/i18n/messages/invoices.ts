@@ -37,7 +37,7 @@ export const invoicesMessages = defineMessages(
         export: 'Exportieren',
         exportTitle: 'Rechnungen für die Steuerberatung exportieren',
         exportSubtitle:
-            'Die Rechnungen von {from} bis {until} mit ihren Positionen und Zahlungen, so wie sie zum gewählten Stand erfasst waren – als ZIP mit Prüfsummen. Derselbe Stand ergibt dieselbe Datei.',
+            'Die Rechnungen von {from} bis {until} mit ihren Positionen, Zahlungen und Ausbuchungen, so wie sie zum gewählten Stand erfasst waren – als ZIP mit Prüfsummen. Derselbe Stand ergibt dieselbe Datei.',
         exportAsOf: 'Stand (Tag und Uhrzeit)',
         exportAsOfHint:
             'Auf der Uhr der Installation. Leer gelassen: vor fünf Minuten. Später als vor fünf Minuten geht nicht, weil noch laufende Buchungen fehlen könnten.',
@@ -80,7 +80,7 @@ export const invoicesMessages = defineMessages(
         export: 'Export',
         exportTitle: 'Export the invoices for a tax advisor',
         exportSubtitle:
-            'The invoices of {from} to {until} with their lines and payments, as recorded by the moment picked — as a ZIP with checksums. The same moment gives the same file.',
+            'The invoices of {from} to {until} with their lines, payments and write-offs, as recorded by the moment picked — as a ZIP with checksums. The same moment gives the same file.',
         exportAsOf: 'As of (day and time)',
         exportAsOfHint:
             'On the installation’s clock. Left empty: five minutes ago. A later moment is refused, because postings still under way could be missing.',

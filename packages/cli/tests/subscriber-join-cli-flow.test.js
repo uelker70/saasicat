@@ -39,6 +39,18 @@ const DECISION = {
             paymentMethodsInUse: 1,
         },
         moving: {},
+        writtenOff: [
+            {
+                invoiceId: 'invoice-412',
+                number: 'R-2026-00412',
+                currency: 'EUR',
+                amount: 59,
+                on: '2026-12-10',
+                stillOwed: 0,
+                keptBefore: null,
+            },
+        ],
+        writtenOffMoving: [],
     },
     plan: {
         moving: {
@@ -50,6 +62,8 @@ const DECISION = {
         identity: { previous: { vatId: null }, corrected: { vatId: 'DE123456789' } },
         vatIdCheck: 'adopted',
         paymentMethodsOutOfUse: 1,
+        takenBack: [{ invoiceId: 'invoice-412', amount: 59 }],
+        keptWrittenOff: [],
     },
     digest: 'f'.repeat(64),
 };
@@ -77,7 +91,7 @@ function setUp({ refusal = null } = {}) {
         async join(fromId, intoId, request, joinedBy) {
             calls.push(['join', fromId, intoId, request, joinedBy]);
             if (refusal) throw refusal;
-            return { ...DECISION, join: JOIN };
+            return { ...DECISION, join: JOIN, joinedOn: '2027-03-01' };
         },
     };
     const ctx = recordingContext();
@@ -106,6 +120,10 @@ describe('the preview is the command, and the join the second one', () => {
                 'Corrected as the same legal entity: vatId — → DE123456789',
                 'VAT id: the check made for the subscriber joined counts for the number taken over.',
                 'The payment method in use at 10045 goes out of use; the one of 10234 is used from now on.',
+                'Written off at 10045:',
+                '  R-2026-00412: 59.00 EUR written off on 2026-12-10',
+                '    taken back: owed again, collected with the payment method in use, and holds the tenant back until it is paid',
+                'Without --keep-written-off every invoice written off is taken back; keep one with --keep-written-off <number>="<reason>".',
                 'Joining declares that both are one legal entity, and is not undone.',
                 'Run again with --apply to join them.',
             ].join('\n'),
@@ -125,12 +143,13 @@ describe('the preview is the command, and the join the second one', () => {
             'second factor of user-ops',
             'confirmed with --yes',
             'audit',
+            'audit',
         ]);
         assert.deepEqual(calls.at(-1), [
             'join',
             'subscriber-new',
             'subscriber-old',
-            { kind: 'same-entity', reason: OPTIONS.reason },
+            { kind: 'same-entity', reason: OPTIONS.reason, keepWrittenOff: [] },
             'cli:ops@example.com:deploy-host',
         ]);
         assert.deepEqual(
@@ -150,6 +169,20 @@ describe('the preview is the command, and the join the second one', () => {
                         intoSubscriberId: 'subscriber-old',
                         reason: OPTIONS.reason,
                         moved: DECISION.plan.moving,
+                        keptWrittenOff: [],
+                    },
+                },
+                {
+                    entity: 'SubscriptionInvoice',
+                    entityId: 'invoice-412',
+                    action: 'SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK',
+                    changes: {
+                        number: 'R-2026-00412',
+                        amount: 59,
+                        currency: 'EUR',
+                        day: '2027-03-01',
+                        occasion: 'JOINED',
+                        joinId: 'join-1',
                     },
                 },
             ],
@@ -162,6 +195,9 @@ describe('the preview is the command, and the join the second one', () => {
                 'Corrected as the same legal entity: vatId — → DE123456789',
                 'VAT id: the check made for the subscriber joined counts for the number taken over.',
                 'The payment method in use at 10045 goes out of use; the one of 10234 is used from now on.',
+                'Written off at 10045:',
+                '  R-2026-00412: 59.00 EUR written off on 2026-12-10',
+                '    taken back: owed again, collected with the payment method in use, and holds the tenant back until it is paid',
                 'The record of 10234 names 10045 from now on, and takes no change.',
             ].join('\n'),
         );

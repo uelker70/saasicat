@@ -63,7 +63,11 @@ export class SubscriberClaimsReadingService {
         @Inject(SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN)
         private readonly payments: Pick<
             SubscriberPaymentRepository,
-            'listSettlements' | 'listCredits' | 'listBySubscriber' | 'listRefundsByPayments'
+            | 'listSettlements'
+            | 'listCredits'
+            | 'listWriteOffs'
+            | 'listBySubscriber'
+            | 'listRefundsByPayments'
         > | null = null,
         @Optional()
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)

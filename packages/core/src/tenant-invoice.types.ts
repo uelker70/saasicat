@@ -11,6 +11,19 @@ import type { CalendarDay } from './zoned-day.js';
 /** How many invoices one page of a tenant's list holds. */
 export const TENANT_INVOICE_PAGE_SIZE = 50;
 
+/**
+ * Where an invoice's payment stands, as its tenant reads it: as the operator's
+ * record reads it (`InvoicePaymentStanding`), but that an invoice of which
+ * nothing else is pursued because it is written off is one for which there is
+ * `nothing-to-pay` — no amount, no day, no reason. The claim stands in law; the
+ * Systemhaus explains no waiver, so a page an integrator builds from this
+ * answer cannot name one either (`SC-PRIC-125`). An invoice written off in part
+ * names in `owed` what its tenant is still asked to pay. That this is less than
+ * the unpaid rest can be read from the total beside it, and is not explained.
+ */
+export type TenantInvoicePaymentStanding =
+    Exclude<InvoicePaymentStanding, { kind: 'written-off' }> | { kind: 'nothing-to-pay' };
+
 /** One invoice of the tenant's subscription, as its list shows it. */
 export interface TenantInvoice {
     id: string;
@@ -28,7 +41,7 @@ export interface TenantInvoice {
     cancelledBy: InvoiceReference | null;
     replacedBy: InvoiceReference | null;
     /** Where its payment stands; `null` for an invoice cancelled, a cancellation invoice and one of nothing. */
-    payment: InvoicePaymentStanding | null;
+    payment: TenantInvoicePaymentStanding | null;
     /**
      * Whether it was issued in a test operation, and is no invoice for VAT
      * purposes; its list names it a test (`SC-UI-029`).

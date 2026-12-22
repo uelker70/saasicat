@@ -21,7 +21,7 @@ const FORGOTTEN = {
 
 const statusOf = (status) => adminSubscriberShrinkOf(status, [], BERLIN).status;
 
-// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+// @requirement SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('a claim, as the operator reads it', () => {
     const claimOf = (claim) => statusOf({ kind: 'held', claims: [claim] }).claims[0];
 
@@ -111,7 +111,7 @@ describe('a claim, as the operator reads it', () => {
     });
 });
 
-// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+// @requirement SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('where a reduction stands, as the operator reads it', () => {
     test('is the status as decided, for a status that says nothing more', () => {
         for (const kind of ['live', 'nothing-held', 'due']) {
@@ -161,7 +161,7 @@ describe('where a reduction stands, as the operator reads it', () => {
     });
 });
 
-// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+// @requirement SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('the reductions of a subscriber, as the operator reads them', () => {
     const RECORD = {
         id: 'shrink-1',

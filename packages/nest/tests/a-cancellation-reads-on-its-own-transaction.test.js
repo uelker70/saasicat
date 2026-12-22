@@ -78,7 +78,7 @@ describe('an invoice cancelled where a query beside its transaction is refused',
         assert.equal(found?.id, invoice.id);
     });
 
-    // @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+    // @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
     test("is previewed with every read on the preview's transaction", async () => {
         const { transactions, cancellation, invoice } = await aCancellationHeldToItsTransaction();
 
@@ -88,7 +88,7 @@ describe('an invoice cancelled where a query beside its transaction is refused',
         assert.ok(preview.replacement, 'the premise: something is still owed, so it is replaced');
     });
 
-    // @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+    // @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
     test('is cancelled with every read and write on its transaction', async () => {
         const { transactions, cancellation, invoice } = await aCancellationHeldToItsTransaction();
 

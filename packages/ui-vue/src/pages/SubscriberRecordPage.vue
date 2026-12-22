@@ -105,6 +105,7 @@
                     :retry="payments.reload"
                     :format-date="formatDate"
                     :cancellation="cancellation"
+                    :write-off="writeOff"
                     :record="record.data.value.subscriber"
                     :documents="downloads.invoices.value"
                 />
@@ -167,6 +168,7 @@ import { contractAnchorOf, useContractDossier } from '../vue/use-contract-dossie
 import { useCopyText } from '../vue/use-copy-text.js';
 import { useStandardPageRoute } from '../vue/standard-page-routes.js';
 import { useInvoiceCancellation } from '../vue/use-invoice-cancellation.js';
+import { useInvoiceWriteOff } from '../vue/use-invoice-write-off.js';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import { useSubscriberAccount } from '../vue/use-subscriber-account.js';
 import { useSubscriberContracts } from '../vue/use-subscriber-contracts.js';
@@ -187,7 +189,8 @@ import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js
 // to, its charges, credits and invoices, and its contracts with their
 // confirmations. Reached by the subscriber's id, so it stays where it is once
 // the tenant is gone: a credit is paid out and an invoice cancelled from here
-// whether the tenant lives or not.
+// whether the tenant lives or not, and what an invoice still owes is written
+// off once no tenant of the subscriber lives.
 
 const props = defineProps<{
     /** Override the resource for this page only; see AP3 §3.2. */
@@ -277,6 +280,15 @@ const cancellation = useInvoiceCancellation(servedBy, subscribers, {
     mfa,
     onCancelled: () => Promise.all([payments.reload(), credits.reload()]),
 });
+// What is written off keeps no claim on the subscriber's data, so what it
+// still keeps is read again with the invoices.
+const writeOff = useInvoiceWriteOff(servedBy, subscribers, {
+    notify,
+    mfa,
+    liveTenant: () => hasLiveTenant.value,
+    credits: () => credits.data.value,
+    onWrittenOff: () => Promise.all([payments.reload(), shrink.reload()]),
+});
 
 const { intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();
@@ -297,17 +309,22 @@ const joinedInto = computed(() => {
 });
 
 /**
+ * Whether the subscriber on screen is linked to a tenant that lives; taken as
+ * so while its record is not read, so nothing is offered that a live tenant
+ * refuses.
+ */
+const hasLiveTenant = computed(
+    () => record.data.value?.tenants.some((tenant) => tenant.unlinkedAt === null) ?? true,
+);
+
+/**
  * Whether the subscriber on screen can be joined into an earlier one: joins are
  * served and it has a live tenant — one joined into another has none, its link
  * moved with the rest.
  */
-const canJoin = computed(() => {
-    const shown = record.data.value;
-    return (
-        join.available.value &&
-        (shown?.tenants.some((tenant) => tenant.unlinkedAt === null) ?? false)
-    );
-});
+const canJoin = computed(
+    () => join.available.value && Boolean(record.data.value) && hasLiveTenant.value,
+);
 
 const heading = computed(() => {
     const subscriber = record.data.value?.subscriber;

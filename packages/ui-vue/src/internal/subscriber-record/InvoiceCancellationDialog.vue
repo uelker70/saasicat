@@ -81,7 +81,7 @@
 
         <template v-else>
             <q-btn flat dense no-caps icon="arrow_back" :label="dialog.back" @click="flow.back()" />
-            <dl class="sa-invoice-cancel__figures">
+            <dl class="sa-figure-list">
                 <dt>{{ dialog.cancellationInvoice }}</dt>
                 <dd>{{ money(plan.cancellation.totalGross) }}</dd>
                 <dt>{{ dialog.replacement }}</dt>
@@ -119,7 +119,7 @@
             </dl>
             <section v-if="movedLines.length > 0" class="q-mt-md" :aria-label="dialog.movedLines">
                 <div class="text-subtitle2">{{ dialog.movedLines }}</div>
-                <dl class="sa-invoice-cancel__figures">
+                <dl class="sa-figure-list">
                     <template v-for="line in movedLines" :key="line.position">
                         <dt>{{ line.label }}</dt>
                         <dd>
@@ -135,7 +135,7 @@
             </section>
             <section v-if="plan.replacement" class="q-mt-md" :aria-label="dialog.replacementLines">
                 <div class="text-subtitle2">{{ dialog.replacementLines }}</div>
-                <dl class="sa-invoice-cancel__figures">
+                <dl class="sa-figure-list">
                     <template v-for="line in plan.replacement.lines" :key="line.position">
                         <dt>{{ line.position }}. {{ line.title }}</dt>
                         <dd>{{ replacementLineText(line) }}</dd>
@@ -149,7 +149,7 @@
             >
                 <div class="text-subtitle2">{{ dialog.accountMoves }}</div>
                 <div class="text-caption">{{ dialog.accountMovesCaption }}</div>
-                <dl class="sa-invoice-cancel__figures">
+                <dl class="sa-figure-list">
                     <template v-for="(move, index) in plan.accountMoves" :key="index">
                         <dt>{{ move.title }}</dt>
                         <dd>{{ accountMoveText(move) }}</dd>
@@ -158,7 +158,7 @@
             </section>
             <section v-if="plan.replacement" class="q-mt-md" :aria-label="dialog.party">
                 <div class="text-subtitle2">{{ dialog.party }}</div>
-                <dl class="sa-invoice-cancel__figures">
+                <dl class="sa-figure-list">
                     <template v-for="line in partyLines" :key="line.detail">
                         <dt>{{ line.label }}</dt>
                         <dd>{{ line.text }}</dd>
@@ -335,16 +335,3 @@ const partyLines = computed(() => {
     });
 });
 </script>
-
-<style scoped>
-.sa-invoice-cancel__figures {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: var(--sa-space-1) var(--sa-space-3);
-    margin: var(--sa-space-2) 0 0;
-}
-
-.sa-invoice-cancel__figures dd {
-    margin: 0;
-}
-</style>

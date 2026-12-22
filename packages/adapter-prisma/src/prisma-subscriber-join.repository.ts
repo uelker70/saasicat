@@ -1,17 +1,25 @@
+import { randomUUID } from 'node:crypto';
 import {
     SUBSCRIBER_JOIN_TABLE,
     contactHeldBy,
+    invoiceWriteOffColumns,
     subscriberJoinGuardsOf,
     subscriberJoinMovedOtherwise,
     subscriberJoinProtectionProblem,
+    subscriberJoinReadsWriteOffs,
     subscriberJoinSchemaProblem,
+    subscriberJoinTakingBack,
+    subscriberJoinWrittenOffOf,
     subscriberTablesOf,
     tenantLinksInOrder,
+    toInvoiceWriteOffRecord,
     toSubscriberJoinRecord,
     toSubscriberRecord,
     toSubscriberVatIdCheckRecord,
+    utcMidnightOf,
 } from '@saasicat/core';
 import type {
+    CanonicalInvoiceWriteOffRow,
     CanonicalSubscriberJoinRow,
     CanonicalSubscriberRow,
     CanonicalSubscriberVatIdCheckRow,
@@ -23,10 +31,18 @@ import type {
     SubscriberContactChange,
     SubscriberIdentityValues,
     SubscriberJoinWrite,
+    SubscriberJoinWriteOffReading,
+    SubscriberJoinWrittenOff,
     SubscriberOwnedTable,
     TransactionContext,
 } from '@saasicat/core';
 import type { PrismaModelDelegateLike } from './prisma-client-token.js';
+import {
+    owedByInvoicesIn,
+    type LockedInvoice,
+    type OwedPrisma,
+} from './prisma-subscriber-payment-rows.js';
+import { sql, queryOn } from './sql-piece.js';
 
 /** A subscriber row with every link it has and had. */
 type SubscriberJoinDbRow = CanonicalSubscriberRow & {
@@ -69,12 +85,23 @@ type OwnedDelegates = {
     ]: PrismaModelDelegateLike<unknown>;
 };
 
-/** Narrow view of a transaction client: the delegates a join reads and writes. */
-interface JoinPrisma extends OwnedDelegates {
+/**
+ * Narrow view of a transaction client: the delegates a join reads and writes,
+ * and those what stands written off is read with where the schema keeps it.
+ */
+interface JoinPrisma
+    extends Omit<OwnedDelegates, 'subscriptionInvoice'>, Omit<OwedPrisma, 'subscriptionInvoice'> {
+    subscriptionInvoice: PrismaModelDelegateLike<WrittenOffInvoiceRow>;
     subscriber: PrismaModelDelegateLike<SubscriberJoinDbRow>;
     subscriberVatIdCheck: PrismaModelDelegateLike<CanonicalSubscriberVatIdCheckRow>;
     subscriberJoin: PrismaModelDelegateLike<CanonicalSubscriberJoinRow>;
+    subscriptionInvoiceWriteOff: PrismaModelDelegateLike<CanonicalInvoiceWriteOffRow>;
     $queryRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<unknown>;
+}
+
+/** An invoice as a join names it beside what stands written off of it. */
+interface WrittenOffInvoiceRow extends LockedInvoice {
+    number: string;
 }
 
 /**
@@ -96,12 +123,14 @@ interface SubscriberJoinClient {
  */
 export class PrismaSubscriberJoinRepository implements SubscriberJoinRepository {
     private readonly tables: SubscriberOwnedTable[];
+    private readonly readsWriteOffs: boolean;
 
     constructor(
         private readonly prisma: SubscriberJoinClient,
         notAdopted: readonly string[] = [],
     ) {
         this.tables = subscriberTablesOf(notAdopted);
+        this.readsWriteOffs = subscriberJoinReadsWriteOffs(notAdopted);
     }
 
     private db(tx?: TransactionContext): JoinPrisma {
@@ -118,12 +147,7 @@ export class PrismaSubscriberJoinRepository implements SubscriberJoinRepository 
         tx: TransactionContext,
     ): Promise<SubscriberJoinState | null> {
         const db = this.db(tx);
-        // The lower id first, so two joins of the same pair cannot each hold
-        // one row and wait for the other.
-        await db.$queryRaw`
-            SELECT "id" FROM "subscribers"
-             WHERE "id" IN (${fromSubscriberId}, ${intoSubscriberId})
-             ORDER BY "id" FOR UPDATE`;
+        await this.lockInTurn(db, fromSubscriberId, intoSubscriberId);
         const from = await this.sideOf(db, fromSubscriberId);
         const into = await this.sideOf(db, intoSubscriberId);
         if (!from || !into) return null;
@@ -133,7 +157,110 @@ export class PrismaSubscriberJoinRepository implements SubscriberJoinRepository 
                 where: { subscriberId: fromSubscriberId },
             });
         }
-        return { from, into, moving };
+        const reading = await this.writeOffReadingOf(db, [fromSubscriberId, intoSubscriberId]);
+        const writtenOffOf = (subscriberId: string): SubscriberJoinWrittenOff[] =>
+            reading ? subscriberJoinWrittenOffOf(reading, subscriberId) : [];
+        return {
+            from,
+            into,
+            moving,
+            writtenOff: writtenOffOf(intoSubscriberId),
+            writtenOffMoving: writtenOffOf(fromSubscriberId),
+        };
+    }
+
+    /**
+     * Takes the locks a join holds, in the one order every other writer of
+     * the rows it moves can wait in: both subscribers first by their ids,
+     * `FOR NO KEY UPDATE`, which turns away a write-off, a cancellation and a
+     * correction while a payment, an invoice run and every foreign key still
+     * pass; then the turns of the chains of `from`'s invoices and of `into`'s
+     * with something written off, by id; `from`'s credits and contracts,
+     * which a refund and a change of contract lock before they name the
+     * subscriber; and last both subscribers `FOR UPDATE`, which waits for
+     * every write that named one of them and turns away the next.
+     */
+    private async lockInTurn(db: JoinPrisma, from: string, into: string): Promise<void> {
+        await db.$queryRaw`
+            SELECT "id" FROM "subscribers"
+             WHERE "id" IN (${from}, ${into})
+             ORDER BY "id" FOR NO KEY UPDATE`;
+        if (this.tables.includes('subscription_invoices')) {
+            const intoWrittenOff = this.readsWriteOffs
+                ? sql`OR "id" IN (
+                      SELECT i."chainId" FROM "subscription_invoices" i
+                       WHERE i."subscriberId" = ${into}
+                         AND EXISTS (
+                             SELECT 1 FROM "subscription_invoice_write_offs" w
+                              WHERE w."invoiceId" = i."id"))`
+                : sql``;
+            await queryOn(db)`
+                SELECT "id" FROM "subscription_invoices"
+                 WHERE "id" IN (
+                       SELECT "chainId" FROM "subscription_invoices"
+                        WHERE "subscriberId" = ${from})
+                       ${intoWrittenOff}
+                 ORDER BY "id" FOR UPDATE`;
+        }
+        if (this.tables.includes('subscriber_credits')) {
+            await db.$queryRaw`
+                SELECT "id" FROM "subscriber_credits"
+                 WHERE "subscriberId" = ${from}
+                 ORDER BY "id" FOR NO KEY UPDATE`;
+        }
+        if (this.tables.includes('subscription_contracts')) {
+            await db.$queryRaw`
+                SELECT "id" FROM "subscription_contracts"
+                 WHERE "subscriberId" = ${from}
+                 ORDER BY "id" FOR NO KEY UPDATE`;
+        }
+        await db.$queryRaw`
+            SELECT "id" FROM "subscribers"
+             WHERE "id" IN (${from}, ${into})
+             ORDER BY "id" FOR UPDATE`;
+    }
+
+    /**
+     * What stands written off of the invoices of `subscriberIds`, as core
+     * reads it: each invoice with an entry, what it owes, its entries and the
+     * joins that kept one of them written off. `null` where the schema keeps
+     * no write-offs.
+     */
+    private async writeOffReadingOf(
+        db: JoinPrisma,
+        subscriberIds: readonly string[],
+    ): Promise<SubscriberJoinWriteOffReading | null> {
+        if (!this.readsWriteOffs) return null;
+        const entries = (
+            await db.subscriptionInvoiceWriteOff.findMany({
+                where: { invoice: { subscriberId: { in: [...subscriberIds] } } },
+            })
+        ).map(toInvoiceWriteOffRecord);
+        const invoiceIds = [...new Set(entries.map((entry) => entry.invoiceId))];
+        if (invoiceIds.length === 0) return { invoices: [], owed: [], entries: [], keepings: [] };
+        const invoices = await db.subscriptionInvoice.findMany({
+            where: { id: { in: invoiceIds } },
+            select: {
+                id: true,
+                subscriberId: true,
+                tenantId: true,
+                number: true,
+                totalGross: true,
+                currency: true,
+                chainId: true,
+            },
+        });
+        const keepings: unknown = await db.$queryRaw`
+            SELECT "id", "joinedAt", "keptWriteOffs" FROM "subscriber_joins"
+             WHERE EXISTS (
+                   SELECT 1 FROM jsonb_array_elements("keptWriteOffs") AS kept
+                    WHERE kept ->> 'invoiceId' = ANY(${invoiceIds}::text[]))`;
+        return {
+            invoices,
+            owed: await owedByInvoicesIn(db, invoiceIds),
+            entries,
+            keepings: Array.isArray(keepings) ? keepings.filter(isKeepingRow) : [],
+        };
     }
 
     private async sideOf(db: JoinPrisma, subscriberId: string): Promise<SubscriberJoinSide | null> {
@@ -256,8 +383,19 @@ export class PrismaSubscriberJoinRepository implements SubscriberJoinRepository 
                 joinedAt,
                 digest: write.digest,
                 moved: plan.moving,
+                keptWriteOffs: plan.keptWrittenOff,
             },
         });
+        // After the join's row, which each entry names as its cause.
+        const takingBack = subscriberJoinTakingBack(write, row.id);
+        if (takingBack.length > 0) {
+            await db.subscriptionInvoiceWriteOff.createMany({
+                data: takingBack.map((entry) => {
+                    const { day, ...columns } = invoiceWriteOffColumns(entry);
+                    return { id: randomUUID(), ...columns, day: utcMidnightOf(day) };
+                }),
+            });
+        }
         return toSubscriberJoinRecord(row);
     }
 
@@ -316,6 +454,16 @@ function hasDelegate(client: unknown, name: keyof OwnedDelegates | 'subscriberJo
     // the index reads; what it is, the line after asks.
     const delegate: unknown = (client as Partial<JoinPrisma>)[name];
     return typeof delegate === 'object' && delegate !== null && 'count' in delegate;
+}
+
+function isKeepingRow(row: unknown): row is { id: string; joinedAt: Date; keptWriteOffs: unknown } {
+    return (
+        typeof row === 'object' &&
+        row !== null &&
+        typeof Object.getOwnPropertyDescriptor(row, 'id')?.value === 'string' &&
+        Object.getOwnPropertyDescriptor(row, 'joinedAt')?.value instanceof Date &&
+        Object.getOwnPropertyDescriptor(row, 'keptWriteOffs') !== undefined
+    );
 }
 
 function isTableRow(row: unknown): row is { table: string } {

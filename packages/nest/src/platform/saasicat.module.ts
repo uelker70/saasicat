@@ -71,6 +71,7 @@ import { servesSubscriberAccounts } from './compose/subscriber-account.js';
 import {
     servesContractConfirmations,
     servesInvoiceDocuments,
+    servesInvoiceWriteOffs,
 } from './compose/invoice-documents.js';
 import { servesSubscriberCredits } from './compose/subscriber-credits.js';
 import { servesSubscriberAdmin } from './compose/subscriber-admin.js';
@@ -233,6 +234,7 @@ export class SaaSiCatModule {
             const subscriberAccounts = servesSubscriberAccounts(options);
             const tenantDeletions = servesTenantDeletions(options);
             const invoiceDocuments = servesInvoiceDocuments(options);
+            const invoiceWriteOffs = servesInvoiceWriteOffs(options);
             const contractConfirmations = servesContractConfirmations(options);
             const subscriberCredits = servesSubscriberCredits(options);
             const subscriberStanding = servesSubscriberAdmin(composition);
@@ -256,6 +258,7 @@ export class SaaSiCatModule {
                         {
                             subscriberAccounts,
                             invoiceDocuments,
+                            invoiceWriteOffs,
                             contractConfirmations,
                             subscriberCredits,
                             subscriberStanding,

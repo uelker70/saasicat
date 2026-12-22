@@ -238,7 +238,8 @@ provideWithdrawnFeatures(() => props.featureRegistry, formatDate);
 
 /** Why one of the application's hooks failed: its own words, or a sentence of the catalogue. */
 const tenantI18n = useTenantI18n();
-const failureText = (err: unknown): string => hookFailureMessage(err, tenantI18n.value, formatDate);
+const failureText = (err: unknown): string =>
+    hookFailureMessage(err, tenantI18n.value, formatDate, props.formatCurrency);
 
 const subscriptionBundleOptions = computed(() => props.availableBundles ?? []);
 

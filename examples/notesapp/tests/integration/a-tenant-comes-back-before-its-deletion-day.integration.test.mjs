@@ -7,9 +7,8 @@
 // constraints holds, and no stand-in for the client knows that index.
 //
 // The database is the notes app's own, built and seeded as its entrypoint does
-// (`helpers/the-notes-apps-database.mjs`). The platform is then started from the
-// same options the seed starts it with (`SeedModule`): without HTTP and without
-// the scheduler, so the test decides each moment itself.
+// (`helpers/the-notes-apps-database.mjs`), and the platform is then started on it
+// (`helpers/the-notes-apps-platform.mjs`).
 //
 // Requires SAASICAT_TEST_DATABASE_URL pointing at a DISPOSABLE database: it
 // drops the `public` schema. Run after `pnpm --filter notesapp-example build`.
@@ -21,12 +20,8 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-import {
-    ENVIRONMENT,
-    NOTESAPP_ROOT,
-    buildAndSeed,
-    databaseUrl,
-} from './helpers/the-notes-apps-database.mjs';
+import { buildAndSeed, databaseUrl } from './helpers/the-notes-apps-database.mjs';
+import { startThePlatform } from './helpers/the-notes-apps-platform.mjs';
 
 const require = createRequire(import.meta.url);
 const { PrismaClient } = require('@prisma/client');
@@ -39,50 +34,25 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 describe('a tenant of the notes app comes back before its deletion day, on PostgreSQL', () => {
     const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
-    const saved = {};
     let app;
     let platform;
 
     before(async () => {
-        for (const [key, value] of Object.entries(ENVIRONMENT)) {
-            saved[key] = process.env[key];
-            process.env[key] = value;
-        }
         await buildAndSeed(prisma);
 
-        // The app is compiled to CommonJS, so its module and the platform's
-        // services are the classes its `require` loads; the ES module of the
-        // same entry is another class.
-        const { NestFactory } = require('@nestjs/core');
-        const { SeedModule } = require('../../dist/seed.module.js');
         const billing = require('@saasicat/nest/billing');
-        const previousDirectory = process.cwd();
-        // The options read `config/saas.yaml` relative to the directory the
-        // application starts in.
-        process.chdir(NOTESAPP_ROOT);
-        try {
-            app = await NestFactory.createApplicationContext(SeedModule, {
-                logger: ['error'],
-            });
-        } finally {
-            process.chdir(previousDirectory);
-        }
-        const get = (type) => app.get(type, { strict: false });
+        app = await startThePlatform();
         platform = {
-            trialEnds: get(billing.TrialEndService),
-            returns: get(billing.SubscriptionReturnService),
-            cancellations: get(billing.SubscriptionCancellationService),
-            ends: get(billing.SubscriptionEndService),
+            trialEnds: app.get(billing.TrialEndService),
+            returns: app.get(billing.SubscriptionReturnService),
+            cancellations: app.get(billing.SubscriptionCancellationService),
+            ends: app.get(billing.SubscriptionEndService),
         };
     });
 
     after(async () => {
         await app?.close();
         await prisma.$disconnect();
-        for (const [key, value] of Object.entries(saved)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
     });
 
     // @requirement SC-CANC-039 — An ended tenant can come back until its deletion day, and a held pilot after it too

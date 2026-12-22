@@ -17,6 +17,8 @@ import {
     INVOICE_EXPORT_LOCALES,
     INVOICE_EXPORT_SETTLE_MS,
     INVOICE_SETTLEMENT_KINDS,
+    INVOICE_WRITE_OFF_KINDS,
+    INVOICE_WRITE_OFF_OCCASIONS,
     INSTALLATION_OPERATIONS,
     TAX_TREATMENT_KINDS,
     invoiceExportAsOfOf,
@@ -121,10 +123,49 @@ const documentOf = (invoiceId, archivedAt) => ({
     deliveredTo: null,
 });
 
-const exportOf = (source, asOf = '2026-10-27T12:00:00.000Z') =>
-    invoiceExportOf({ span: SPAN, asOf: at(asOf), timeZone: BERLIN, source });
+/** An entry against `invoiceId` of what is no longer pursued of it, or pursued again. */
+const writeOffOf = (id, invoiceId, amount, recordedAt, cause = {}) => ({
+    id,
+    invoiceId,
+    kind: 'WRITE_OFF',
+    reason: 'Insolvency opened, AG Köln, 12 IN 345/27',
+    occasion: null,
+    joinId: null,
+    settlementId: null,
+    amount,
+    day: recordedAt.slice(0, 10),
+    recordedBy: 'operator:op-1',
+    recordedAt: at(recordedAt),
+    ...cause,
+});
+const PAID = { kind: 'TAKEN_BACK', reason: null, occasion: 'PAID', settlementId: 'st-late' };
+const JOINED = { kind: 'TAKEN_BACK', reason: null, occasion: 'JOINED', joinId: 'join-1' };
+/** The columns of `write-offs.csv` and the fields of each entry in `export.json`, in that order. */
+const WRITE_OFF_COLUMNS = [
+    'entryId',
+    'invoiceId',
+    'invoiceNumber',
+    'kind',
+    'amount',
+    'currency',
+    'day',
+    'recordedAt',
+    'reason',
+    'occasion',
+    'settlementId',
+    'joinId',
+];
 
-// @requirement SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
+// A source names no write-offs unless a test is about them.
+const exportOf = (source, asOf = '2026-10-27T12:00:00.000Z') =>
+    invoiceExportOf({
+        span: SPAN,
+        asOf: at(asOf),
+        timeZone: BERLIN,
+        source: { writeOffs: [], ...source },
+    });
+
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 describe('the moment an export is as of', () => {
     const now = at('2026-10-27T13:00:00.700Z');
 
@@ -230,7 +271,7 @@ describe('the moment an export is as of', () => {
 // The types are generated from the schema, so a kind the schema lacks fails the
 // build; one it has beyond what core writes would pass it and let a reader's
 // validation accept a value no export holds.
-// @requirement SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 describe('the schema an export is published under', () => {
     const schema = JSON.parse(
         readFileSync(
@@ -254,6 +295,22 @@ describe('the schema an export is published under', () => {
             ...INSTALLATION_OPERATIONS,
         ]);
         assert.ok(schema.$defs.InvoiceExportInvoiceRow.required.includes('operation'));
+    });
+
+    // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+    test('names the kinds and occasions of the entries core writes, no more, and never who wrote one', () => {
+        const row = schema.$defs.InvoiceExportWriteOffRow;
+
+        assert.deepEqual(schema.$defs.InvoiceExportWriteOffKind.enum, [...INVOICE_WRITE_OFF_KINDS]);
+        assert.deepEqual(schema.$defs.InvoiceExportWriteOffOccasion.enum, [
+            ...INVOICE_WRITE_OFF_OCCASIONS,
+        ]);
+        assert.deepEqual(row.required, WRITE_OFF_COLUMNS);
+        assert.deepEqual(Object.keys(row.properties), WRITE_OFF_COLUMNS);
+        assert.ok(!('recordedBy' in row.properties));
+        assert.equal(row.additionalProperties, false);
+        assert.ok(schema.required.includes('writeOffs'));
+        assert.ok(manifest.properties.counts.required.includes('writeOffs'));
     });
 
     test('names the format version core writes, in the export and in its manifest', () => {
@@ -691,7 +748,7 @@ describe('the settlements a store reads for an export', () => {
     });
 });
 
-// @requirement SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 describe('the files an export is written to', () => {
     const awkward = invoiceOf('i-1', 'AHP-2026-000001', '2026-07-01T05:00:00.000Z', {
         net: 1234.5,
@@ -716,10 +773,10 @@ describe('the files an export is written to', () => {
     });
     const named = (files, name) => files.find((file) => file.name === name).content;
 
-    test('are the three tables and export.json, in that order', () => {
+    test('are the four tables and export.json, in that order', () => {
         assert.deepEqual(
             invoiceExportFilesOf(exported, 'de').map(({ name }) => name),
-            ['invoices.csv', 'lines.csv', 'settlements.csv', 'export.json'],
+            ['invoices.csv', 'lines.csv', 'settlements.csv', 'write-offs.csv', 'export.json'],
         );
     });
 
@@ -841,7 +898,7 @@ describe('the files an export is written to', () => {
                 encoding: 'UTF-8, with a byte order mark',
                 lineEnding: 'CRLF',
             },
-            counts: { invoices: 1, lines: 1, settlements: 1 },
+            counts: { invoices: 1, lines: 1, settlements: 1, writeOffs: 0 },
             files,
         });
     });
@@ -854,5 +911,252 @@ describe('the files an export is written to', () => {
                 'invoices-2026-07-2026-09-as-of-2026-10-27T13-00-00-en.zip',
             ],
         );
+    });
+});
+
+// An export as of a moment before an entry does not hold it, and holds what it
+// held when it was taken at that moment.
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('what an export holds of what was written off', () => {
+    const july = invoiceOf('i-1', 'AHP-2026-000001', '2026-07-01T05:00:00.000Z');
+    const august = invoiceOf('i-2', 'AHP-2026-000002', '2026-08-01T05:00:00.000Z');
+    const issued = (...invoices) => invoices.map((invoice) => ({ invoice, cancelledBy: null }));
+    const sourceOf = (writeOffs, invoices = issued(july)) => ({
+        invoices,
+        cancellations: [],
+        settlements: [],
+        documents: [],
+        writeOffs,
+    });
+    const files = (exported, locale) =>
+        Object.fromEntries(
+            invoiceExportFilesOf(exported, locale).map(({ name, content }) => [name, content]),
+        );
+
+    test('as of a moment before an entry is what an export taken then held, row for row and byte for byte', () => {
+        const before = '2026-12-10T08:59:59.000Z';
+        const written = writeOffOf('wo-1', 'i-1', 119, '2026-12-10T09:00:00.000Z');
+        const then = exportOf(sourceOf([]), before);
+
+        const now = exportOf(sourceOf([written]), before);
+
+        assert.deepEqual(now, then);
+        assert.deepEqual(now.writeOffs, []);
+        for (const locale of ['de', 'en'])
+            assert.deepEqual(files(now, locale), files(then, locale));
+        assert.equal(exportOf(sourceOf([written]), '2026-12-10T09:00:00.000Z').writeOffs.length, 1);
+    });
+
+    for (const [when, offset, held] of [
+        ['a second before the moment', -1000, true],
+        ['at the moment itself', 0, true],
+        ['a second after the moment', 1000, false],
+    ]) {
+        test(`holds an entry recorded ${when}: ${held ? 'yes' : 'no'}`, () => {
+            const asOf = at('2026-12-10T09:00:00.000Z');
+            const recordedAt = new Date(asOf.getTime() + offset).toISOString();
+
+            const exported = exportOf(
+                sourceOf([writeOffOf('wo-1', 'i-1', 119, recordedAt)]),
+                asOf.toISOString(),
+            );
+
+            assert.deepEqual(
+                exported.writeOffs.map(({ entryId }) => entryId),
+                held ? ['wo-1'] : [],
+            );
+        });
+    }
+
+    test('writes each kind and occasion with what it names, and never who wrote it', () => {
+        const exported = exportOf(
+            sourceOf([
+                writeOffOf('wo-1', 'i-1', 119, '2026-12-10T09:00:00.000Z'),
+                writeOffOf('wo-2', 'i-1', 20, '2026-12-20T09:00:00.000Z', PAID),
+                writeOffOf('wo-3', 'i-1', 99, '2027-03-01T09:00:00.000Z', JOINED),
+            ]),
+            '2027-03-02T00:00:00.000Z',
+        );
+
+        assert.deepEqual(exported.writeOffs, [
+            {
+                entryId: 'wo-1',
+                invoiceId: 'i-1',
+                invoiceNumber: 'AHP-2026-000001',
+                kind: 'WRITE_OFF',
+                amount: 119,
+                currency: 'EUR',
+                day: '2026-12-10',
+                recordedAt: '2026-12-10T09:00:00.000Z',
+                reason: 'Insolvency opened, AG Köln, 12 IN 345/27',
+                occasion: null,
+                settlementId: null,
+                joinId: null,
+            },
+            {
+                entryId: 'wo-2',
+                invoiceId: 'i-1',
+                invoiceNumber: 'AHP-2026-000001',
+                kind: 'TAKEN_BACK',
+                amount: 20,
+                currency: 'EUR',
+                day: '2026-12-20',
+                recordedAt: '2026-12-20T09:00:00.000Z',
+                reason: null,
+                occasion: 'PAID',
+                settlementId: 'st-late',
+                joinId: null,
+            },
+            {
+                entryId: 'wo-3',
+                invoiceId: 'i-1',
+                invoiceNumber: 'AHP-2026-000001',
+                kind: 'TAKEN_BACK',
+                amount: 99,
+                currency: 'EUR',
+                day: '2027-03-01',
+                recordedAt: '2027-03-01T09:00:00.000Z',
+                reason: null,
+                occasion: 'JOINED',
+                settlementId: null,
+                joinId: 'join-1',
+            },
+        ]);
+        for (const locale of ['de', 'en']) {
+            for (const [name, content] of Object.entries(files(exported, locale))) {
+                assert.ok(!content.includes('operator:op-1'), `${locale} ${name}`);
+            }
+        }
+    });
+
+    test('names the day an entry was written on, as it was recorded, not the day its moment falls on now', () => {
+        // 23:30 UTC on the 9th is the 10th in Berlin; the entry keeps the day it was written on.
+        const exported = exportOf(
+            sourceOf([
+                {
+                    ...writeOffOf('wo-1', 'i-1', 119, '2026-12-09T23:30:00.000Z'),
+                    day: '2026-12-10',
+                },
+            ]),
+            '2026-12-11T00:00:00.000Z',
+        );
+
+        assert.deepEqual(
+            exported.writeOffs.map(({ day, recordedAt }) => [day, recordedAt]),
+            [['2026-12-10', '2026-12-09T23:30:00.000Z']],
+        );
+    });
+
+    test('holds the entries of the invoices of the months, written after the months ended too, and none of an invoice outside them', () => {
+        // The store reads the entries of the invoices it read for the months;
+        // one it hands for another invoice is not one of the export's.
+        const exported = exportOf(
+            sourceOf([
+                writeOffOf('wo-1', 'i-1', 119, '2026-12-10T09:00:00.000Z'),
+                writeOffOf('wo-x', 'i-elsewhere', 50, '2026-08-15T09:00:00.000Z'),
+            ]),
+            '2026-12-11T00:00:00.000Z',
+        );
+
+        assert.deepEqual(
+            exported.writeOffs.map(({ entryId }) => entryId),
+            ['wo-1'],
+        );
+    });
+
+    test('holds no entry of an invoice of the months issued after the moment', () => {
+        const late = invoiceOf('i-3', 'AHP-2026-000003', '2026-09-30T05:00:00.000Z');
+
+        const exported = exportOf(
+            sourceOf(
+                [writeOffOf('wo-3', 'i-3', 119, '2026-09-30T04:00:00.000Z')],
+                issued(july, late),
+            ),
+            '2026-09-30T04:59:59.000Z',
+        );
+
+        assert.deepEqual(exported.writeOffs, []);
+    });
+
+    test('lists the entries by invoice, then by when each was recorded, then by id, however the store handed them', () => {
+        const entries = [
+            writeOffOf('wo-1', 'i-2', 50, '2026-08-02T08:00:00.000Z'),
+            writeOffOf('wo-2', 'i-1', 50, '2026-09-03T08:00:00.000Z'),
+            writeOffOf('wo-4', 'i-1', 50, '2026-07-02T08:00:00.000Z'),
+            writeOffOf('wo-3', 'i-1', 50, '2026-07-02T08:00:00.000Z'),
+        ];
+        const invoices = issued(july, august);
+
+        // By when alone it would be 3, 4, 1, 2; by invoice and id alone 2, 3, 4, 1.
+        assert.deepEqual(
+            exportOf(sourceOf(entries, invoices)).writeOffs.map(({ entryId }) => entryId),
+            ['wo-3', 'wo-4', 'wo-2', 'wo-1'],
+        );
+        assert.deepEqual(
+            exportOf(sourceOf([...entries].reverse(), invoices)),
+            exportOf(sourceOf(entries, invoices)),
+        );
+    });
+
+    for (const [locale, delimiter] of [
+        ['de', ';'],
+        ['en', ','],
+    ]) {
+        test(`in ${locale}, with nothing written off, is a table of its header alone`, () => {
+            const csv = files(exportOf(sourceOf([])), locale)['write-offs.csv'];
+
+            assert.equal(csv, `\uFEFF${WRITE_OFF_COLUMNS.join(delimiter)}\r\n`);
+        });
+    }
+
+    test('write a reason as every text cell: a formula defused, a separator and a quote quoted', () => {
+        const reason = '=HYPERLINK("x"); Müller, "GmbH"';
+        const exported = exportOf(
+            sourceOf([{ ...writeOffOf('wo-1', 'i-1', 39, '2026-12-10T09:00:00.000Z'), reason }]),
+            '2026-12-11T00:00:00.000Z',
+        );
+
+        assert.equal(exported.writeOffs[0].reason, reason, 'export.json keeps it as written');
+        for (const [locale, delimiter, amount] of [
+            ['de', ';', '39,00'],
+            ['en', ',', '39.00'],
+        ]) {
+            const [, row] = files(exported, locale)['write-offs.csv'].slice(1).split('\r\n');
+            assert.equal(
+                row,
+                [
+                    'wo-1',
+                    'i-1',
+                    'AHP-2026-000001',
+                    'WRITE_OFF',
+                    amount,
+                    'EUR',
+                    '2026-12-10',
+                    '2026-12-10T09:00:00.000Z',
+                    `"'=HYPERLINK(""x""); Müller, ""GmbH"""`,
+                    '',
+                    '',
+                    '',
+                ].join(delimiter),
+            );
+        }
+    });
+
+    test('are counted in the manifest', () => {
+        const exported = exportOf(
+            sourceOf([
+                writeOffOf('wo-1', 'i-1', 119, '2026-12-10T09:00:00.000Z'),
+                writeOffOf('wo-2', 'i-1', 20, '2026-12-20T09:00:00.000Z', PAID),
+            ]),
+            '2027-01-01T00:00:00.000Z',
+        );
+
+        assert.deepEqual(invoiceExportManifestOf(exported, 'en', []).counts, {
+            invoices: 1,
+            lines: 1,
+            settlements: 0,
+            writeOffs: 2,
+        });
     });
 });

@@ -28,7 +28,7 @@
             <template v-if="preview">
                 <section class="q-mt-md" :aria-label="replacement">
                     <div class="text-subtitle2">{{ replacement }}</div>
-                    <dl class="sa-retire__prices">
+                    <dl class="sa-figure-list">
                         <template v-for="row in priceRows" :key="row.label">
                             <dt>{{ row.label }}</dt>
                             <dd>{{ row.text }}</dd>
@@ -239,17 +239,6 @@ const canAnnounce = computed(
 </script>
 
 <style scoped>
-.sa-retire__prices {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: var(--sa-space-1) var(--sa-space-3);
-    margin: var(--sa-space-2) 0 0;
-}
-
-.sa-retire__prices dd {
-    margin: 0;
-}
-
 .sa-retire__list {
     margin: var(--sa-space-2) 0 0;
     padding-left: var(--sa-space-4);

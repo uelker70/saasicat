@@ -221,7 +221,7 @@ describe('each cancellation takes back what it moves', () => {
 });
 
 // @requirement SC-PRIC-119 — A cancellation takes back what it leaves a rest credited or set off too high
-// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('the reductions of the month move with the cancellation, and need no later run', () => {
     const cases = [
         {

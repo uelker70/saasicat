@@ -695,7 +695,7 @@ _Tested by:_
 🟢 💰 Each line of a subscriber's address — street, second line, postal code, city — holds at most
 the number of characters `SUBSCRIBER_ADDRESS_MAX_LENGTHS` from `@saasicat/core` names for it, once
 trimmed, wherever it arrives: sign-up, a subscriber an application creates, a change of the contact
-details, and the operator's correction of the subscriber an invoice names (`SC-PRIC-118`), which
+details, and the operator's correction of the subscriber an invoice names (`SC-PRIC-126`), which
 holds the legal name and the tax identifiers to a bound of their own. The platform refuses a longer
 line itself with `SUBSCRIBER_DETAIL_INVALID`, naming the field, so the bound holds whether or not
 the application installs a `ValidationPipe`, and a route that declares a bound to that pipe declares
@@ -750,7 +750,7 @@ line of the address is counted (`SC-SUB-049`); a VAT number is measured as it wa
 its spaces, dots and hyphens are dropped. The country is upper-cased and held to its two letters.
 Each holds wherever it arrives — sign-up, a subscriber an application creates, a correction of the
 legal identity (`SC-SUB-017`), and the operator's correction of the subscriber an invoice names
-(`SC-PRIC-118`) — whether or not the application installs a `ValidationPipe`. The platform refuses a
+(`SC-PRIC-126`) — whether or not the application installs a `ValidationPipe`. The platform refuses a
 value out of its bound or its form itself with `SUBSCRIBER_DETAIL_INVALID`, naming the field, and no
 route declares a bound or a form of its own for that pipe, so sign-up takes `de` as `DE` as every
 other way in does. A sign-up's tenant name, which becomes the legal name at step 4, holds between
@@ -2102,6 +2102,7 @@ _Tested by:_
         - tells a line no reduction was named for that none applies
         - refuses what is blocked, and keeps nothing
         - refuses a reduction for nothing it reaches, one named twice, or one above the lowest price
+        - names the lowest price a reduction exceeds as an amount of the installation’s currency
         - takes a reduction of the whole lowest price
         - refuses when the subscriptions it reaches are not the ones shown
         - lands once where another announcement got there first, and keeps nothing of its own

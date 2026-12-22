@@ -687,6 +687,11 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names an amount
+        - writes the amount as the interface writes money, in the currency the refusal names
+        - in the currency the refusal names, not the interface’s
+        - and only the values it names as amounts
+        - and leaves an amount as it came where the refusal names no currency
     - a transport failure is declared by the client, not read off the class
         - a null dereference is not a connection problem
         - a real fetch failure still says "check your connection"

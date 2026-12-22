@@ -4,7 +4,8 @@
 // same rows and the same bytes every time; the archive and the checksums are
 // the caller's, which has the runtime for them.
 //
-// As of a moment means: the invoices issued by then, the settlements and the
+// As of a moment means: the invoices issued by then, the settlements, the
+// entries of what was written off or taken back (`SC-PRIC-125`) and the
 // cancellations recorded by then — after the period ended too — and a
 // document's checksum where the archive had confirmed it by then. Nothing a
 // store records later changes a row of an earlier moment; a later moment shows
@@ -21,6 +22,7 @@ import type {
     InvoiceExportManifest,
     InvoiceExportSettlementRow,
     InvoiceExportSource,
+    InvoiceExportWriteOffRow,
 } from './invoice-export.types.js';
 import { INVOICE_EXPORT_FORMAT_VERSION, INVOICE_EXPORT_SETTLE_MS } from './invoice-export.types.js';
 import type { InvoiceRegisterSpan } from './invoice-register.js';
@@ -82,9 +84,10 @@ const byOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
  * The export of the invoices `source` holds for `span`, as of `asOf`: those
  * issued by then, each with the cancellation that cancelled it by then, its
  * document's checksum where archived by then, its lines, and the settlements
- * recorded against it by then. The invoices by issue date and number, as the
- * store hands them, each one's lines by position, the settlements by invoice,
- * then by when each was recorded.
+ * and the entries of what was written off or taken back recorded against it by
+ * then. The invoices by issue date and number, as the store hands them, each
+ * one's lines by position, the settlements and the entries each by invoice,
+ * then by when each was recorded, then by id.
  */
 export function invoiceExportOf(input: {
     span: Pick<InvoiceRegisterSpan, 'from' | 'until'>;
@@ -212,6 +215,31 @@ export function invoiceExportOf(input: {
             };
         });
 
+    // Who wrote an entry is the audit log's: the tax advisor reads what was
+    // written off and why, not which of the installation's staff did it.
+    const writeOffRows = source.writeOffs
+        .filter((each) => listed.has(each.invoiceId) && each.recordedAt.getTime() <= by)
+        .sort(
+            (a, b) =>
+                (order.get(a.invoiceId) ?? 0) - (order.get(b.invoiceId) ?? 0) ||
+                a.recordedAt.getTime() - b.recordedAt.getTime() ||
+                byOrder(a.id, b.id),
+        )
+        .map((each): InvoiceExportWriteOffRow => ({
+            entryId: each.id,
+            invoiceId: each.invoiceId,
+            invoiceNumber: numberOf.get(each.invoiceId) ?? each.invoiceId,
+            kind: each.kind,
+            amount: each.amount,
+            currency: currencyOf.get(each.invoiceId) ?? '',
+            day: each.day,
+            recordedAt: each.recordedAt.toISOString(),
+            reason: each.reason,
+            occasion: each.occasion,
+            settlementId: each.settlementId,
+            joinId: each.joinId,
+        }));
+
     return {
         formatVersion: INVOICE_EXPORT_FORMAT_VERSION,
         period: { from: span.from, until: span.until },
@@ -221,6 +249,7 @@ export function invoiceExportOf(input: {
         invoices: invoiceRows,
         lines: lineRows,
         settlements: settlementRows,
+        writeOffs: writeOffRows,
     };
 }
 
@@ -297,6 +326,21 @@ const SETTLEMENT_COLUMNS: Columns<InvoiceExportSettlementRow> = [
     ['cancellationOf', 'text'],
 ];
 
+const WRITE_OFF_COLUMNS: Columns<InvoiceExportWriteOffRow> = [
+    ['entryId', 'text'],
+    ['invoiceId', 'text'],
+    ['invoiceNumber', 'text'],
+    ['kind', 'text'],
+    ['amount', 'amount'],
+    ['currency', 'text'],
+    ['day', 'text'],
+    ['recordedAt', 'text'],
+    ['reason', 'text'],
+    ['occasion', 'text'],
+    ['settlementId', 'text'],
+    ['joinId', 'text'],
+];
+
 /** The separators each language writes its CSV with. */
 const NOTATION: Readonly<
     Record<InvoiceExportLocale, { delimiter: string; decimalSeparator: string }>
@@ -362,6 +406,7 @@ export function invoiceExportFilesOf(
             name: 'settlements.csv',
             content: csvOf(exported.settlements, SETTLEMENT_COLUMNS, locale),
         },
+        { name: 'write-offs.csv', content: csvOf(exported.writeOffs, WRITE_OFF_COLUMNS, locale) },
         { name: 'export.json', content: `${JSON.stringify(exported, null, 2)}\n` },
     ];
 }
@@ -388,6 +433,7 @@ export function invoiceExportManifestOf(
             invoices: exported.invoices.length,
             lines: exported.lines.length,
             settlements: exported.settlements.length,
+            writeOffs: exported.writeOffs.length,
         },
         files: files.map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 })),
     };

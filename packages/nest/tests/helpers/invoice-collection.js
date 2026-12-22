@@ -28,6 +28,7 @@ import {
     InvoiceCollectionService,
     InvoicePaymentService,
     OverdueInvoiceService,
+    WriteOffTakingBackService,
 } from '../../dist/billing/index.js';
 import { PaymentCallbackService, PaymentGatewayRegistry } from '../../dist/payments/index.js';
 import { FakeTransactionRunner } from '../../dist/testing/index.js';
@@ -109,9 +110,10 @@ export const COLLECTING_SETTINGS = {
 /**
  * The attempts in memory, beside the invoices and documents of `store` and
  * the subscribers' payment methods. `owes` says whether an invoice still owes
- * something; one that owes nothing is collected no further. `owedOf` is what
- * it owes, which an attempt is written for in its turn — its total unless a
- * test says otherwise.
+ * something — what is still pursued of it, its write-offs counted —; one that
+ * owes nothing is neither due nor collected further. `owedOf` is what it owes,
+ * which an attempt is written for in its turn — its total unless a test says
+ * otherwise.
  */
 export function collectionStore(
     store,
@@ -190,13 +192,12 @@ export function collectionStore(
             const due = store.invoices.filter((invoice) => {
                 const document = store.documents.get(invoice.id);
                 const chain = chainOf(invoice.id);
-                const entered =
-                    paymentMethods.rows.some(
-                        (row) =>
-                            row.subscriberId === invoice.subscriberId && row.status === 'ACTIVE',
-                    ) && owes(invoice.id);
+                const entered = paymentMethods.rows.some(
+                    (row) => row.subscriberId === invoice.subscriberId && row.status === 'ACTIVE',
+                );
                 return (
                     (invoice.payment !== null || entered) &&
+                    owes(invoice.id) &&
                     document?.deliveredAt &&
                     (invoice.collectionDate === null || invoice.collectionDate <= today) &&
                     !attempts.some((attempt) => attempt.invoiceId === invoice.id) &&
@@ -410,9 +411,12 @@ export function collectionStore(
  * settles it lifts it. `paymentMethodChanges` is where a confirmed payment
  * method is told to, as `SubscriberPaymentMethodService` tells it. `marks` is
  * where the installation's mark is kept, unmarked unless a test names one.
+ * `appliedSettings` is the record of the starts, where a test declares a
+ * correction of the issuer.
  */
 export function aCollectingInstallation({
     settings = COLLECTING_SETTINGS,
+    appliedSettings = null,
     failingAuditWrites = 0,
     mail = aMailbox(),
     holds = null,
@@ -420,7 +424,13 @@ export function aCollectingInstallation({
     marks,
 } = {}) {
     const paymentMethods = new MemoryPaymentMethods();
-    const installation = anInvoicingInstallation({ settings, paymentMethods, mail, marks });
+    const installation = anInvoicingInstallation({
+        settings,
+        appliedSettings,
+        paymentMethods,
+        mail,
+        marks,
+    });
     const payments = new MemorySubscriberPayments(
         installation.store.invoices,
         installation.store.cancellations,
@@ -429,7 +439,7 @@ export function aCollectingInstallation({
         installation.store,
         paymentMethods,
         (invoiceId) => payments.stillOwes(invoiceId),
-        (invoiceId) => payments.owedBy(invoiceId),
+        (invoiceId) => payments.pursuedBy(invoiceId),
     );
     const notices = noticeRecord();
     const gateway = new ScriptedGateway('stripe');
@@ -447,9 +457,11 @@ export function aCollectingInstallation({
         null,
         holds,
     );
+    const takingBack = new WriteOffTakingBackService(installation.store, payments, settings);
     const money = new InvoicePaymentService(
         collections,
         payments,
+        takingBack,
         gateways,
         callbacks,
         null,
@@ -528,6 +540,7 @@ export function aCollectingInstallation({
         eventLog,
         callbacks,
         money,
+        takingBack,
         overdue,
         collections,
         notices,

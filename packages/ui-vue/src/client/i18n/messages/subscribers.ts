@@ -257,6 +257,15 @@ export const subscribersMessages = defineMessages(
             paymentToBeRefunded: 'Wird erstattet',
             paymentToBeRefundedPart: 'Wird erstattet: {open} von {total}',
             paymentRefunded: 'Erstattet am {day}',
+            paymentWrittenOff: '{amount} ausgebucht am {day}',
+            entryWrittenOff: '{amount} ausgebucht am {day}: {reason}',
+            entryTakenBack: '{amount} wieder eingebucht am {day}, {occasion}',
+            writeOffEntries: 'Einträge zu Rechnung {number}',
+            occasion: { JOINED: 'Rückkehr', PAID: 'Zahlung' },
+            writeOff: 'Ausbuchen',
+            writeOffInvoice: 'Rechnung {number} ausbuchen',
+            mfaWriteOff: 'Rechnung {number} ausbuchen. TOTP-Code eingeben.',
+            writtenOff: '{amount} von Rechnung {number} ausgebucht.',
             cancel: 'Stornieren',
             cancelInvoice: 'Rechnung {number} stornieren',
             download: 'Herunterladen',
@@ -330,6 +339,23 @@ export const subscribersMessages = defineMessages(
                 submit: 'Stornieren',
                 previewChanged:
                     'Seit der Vorschau hat sich etwas geändert, etwa ist eine Zahlung eingegangen. Die Vorschau zeigt jetzt, was die Stornierung schreibt – bitte erneut prüfen.',
+            },
+            writeOffDialog: {
+                subtitle:
+                    'Die Rechnung bleibt, wie sie ausgestellt wurde; rechtlich besteht die Forderung weiter. Ausgebucht wird, was sie noch schuldet, als eigener Eintrag mit Tag, Betrag und Grund.',
+                amount: 'Wird ausgebucht',
+                after: 'Danach',
+                afterText:
+                    'Der Betrag wird nicht mehr eingezogen, steht nicht unter den offenen Posten und hält die Daten des Kunden nicht mehr fest; ein nur geplanter Einzug wird zurückgezogen. Der Kunde erhält keine Nachricht. Was eine Rückbuchung später wieder öffnet, ist offen und wird mit eigenem Eintrag ausgebucht.',
+                openCredit: 'Offenes Guthaben',
+                openCreditText:
+                    '{amount}. Das Ausbuchen verrechnet es nicht; ob es ausgezahlt wird, entscheiden Sie.',
+                wrongInvoice:
+                    'Stimmt die Rechnung nicht, stornieren Sie sie, statt sie auszubuchen: Eine ausgebuchte Rechnung wird nicht storniert.',
+                reason: 'Grund',
+                reasonHint:
+                    'Eine Zeile. Er bleibt als Beleg bei der Rechnung, auch wenn die Daten des Kunden gelöscht werden; schreiben Sie keine Personendaten über das Nötige hinaus.',
+                submit: 'Ausbuchen',
             },
         },
         contracts: {
@@ -554,6 +580,29 @@ export const subscribersMessages = defineMessages(
             },
             sameEntity:
                 'Beide sind dieselbe Rechtsperson. Mir ist bewusst, dass die Zusammenführung nicht rückgängig gemacht werden kann.',
+            writtenOff: {
+                heading: 'Ausgebuchte Rechnungen',
+                intro: 'Mit der Zusammenführung lebt jede dieser Rechnungen wieder auf: Sie wird wieder geschuldet und mit dem Zahlungsmittel in Gebrauch eingezogen, und bis zur Zahlung kann der Mandant nur lesen. Eine Rechnung, die nicht mehr verfolgt werden soll, lassen Sie mit Grund ausgebucht.',
+                invoice: 'Rechnung {number}: {amount} ausgebucht am {day}',
+                stillOwed: 'Daneben offen und in jedem Fall geschuldet: {amount}',
+                keptBefore: 'Bei der Zusammenführung am {day} ausgebucht gelassen: {reason}',
+                choice: 'Was mit Rechnung {number} geschieht',
+                takeBack: 'Lebt wieder auf',
+                keep: 'Ausgebucht lassen',
+                reason: 'Grund für das Ausgebucht-Lassen',
+                reasonHint:
+                    'Eine Zeile. Der Datensatz der Zusammenführung und das Audit-Protokoll behalten ihn; schreiben Sie keine Personendaten über das Nötige hinaus.',
+                reasonProblem: {
+                    missing: 'Geben Sie einen Grund an, damit die Rechnung ausgebucht bleibt.',
+                    'too-long': 'Der Grund hat höchstens {max} Zeichen.',
+                    'not-one-line': 'Der Grund steht in einer Zeile, ohne Tabulator.',
+                },
+                moving: 'Bleibt ausgebucht und geht mit über',
+                movingIntro:
+                    'Diese Rechnungen dieses Vertragspartners wurden bei einer früheren Zusammenführung ausgebucht gelassen; sie gehen unverändert mit über.',
+            },
+            previewChanged:
+                'Seit der Vorschau hat sich etwas geändert, etwa wurde eine Rechnung ausgebucht. Die Vorschau zeigt jetzt, was die Zusammenführung bewirkt – bitte erneut prüfen.',
             submit: 'Zusammenführen',
             mfa: 'Vertragspartner zusammenführen. TOTP-Code eingeben.',
             joined: 'Zusammengeführt in {customerNumber}.',
@@ -826,6 +875,15 @@ export const subscribersMessages = defineMessages(
             paymentToBeRefunded: 'To be refunded',
             paymentToBeRefundedPart: 'To be refunded: {open} of {total}',
             paymentRefunded: 'Refunded on {day}',
+            paymentWrittenOff: '{amount} written off on {day}',
+            entryWrittenOff: '{amount} written off on {day}: {reason}',
+            entryTakenBack: '{amount} taken back on {day}, {occasion}',
+            writeOffEntries: 'Entries of invoice {number}',
+            occasion: { JOINED: 'by a return', PAID: 'by a payment' },
+            writeOff: 'Write off',
+            writeOffInvoice: 'Write off invoice {number}',
+            mfaWriteOff: 'Write off invoice {number}. Enter the TOTP code.',
+            writtenOff: '{amount} of invoice {number} written off.',
             cancel: 'Cancel',
             cancelInvoice: 'Cancel invoice {number}',
             download: 'Download',
@@ -899,6 +957,23 @@ export const subscribersMessages = defineMessages(
                 submit: 'Cancel invoice',
                 previewChanged:
                     'Something changed since the preview — a payment came in, for instance. The preview now shows what the cancellation writes; check it again.',
+            },
+            writeOffDialog: {
+                subtitle:
+                    'The invoice stays as it was issued; the claim stands in law. What it still owes is written off, as an entry of its own with its day, amount and reason.',
+                amount: 'To write off',
+                after: 'Afterwards',
+                afterText:
+                    "The amount is no longer collected, counted among the open items or held against the customer's data; a collection only planned is withdrawn. The customer is told nothing. What a reversal opens again later is owed, and written off by an entry of its own.",
+                openCredit: 'Open credit',
+                openCreditText:
+                    '{amount}. Writing off does not offset it; whether it is paid out is your decision.',
+                wrongInvoice:
+                    'If the invoice is wrong, cancel it instead of writing it off: an invoice written off is not cancelled.',
+                reason: 'Reason',
+                reasonHint:
+                    "One line. It stays with the invoice as a record, also once the customer's data is deleted; write no personal data beyond what is needed.",
+                submit: 'Write off',
             },
         },
         contracts: {
@@ -1122,6 +1197,29 @@ export const subscribersMessages = defineMessages(
             },
             sameEntity:
                 'Both are one legal entity. I understand that joining them cannot be undone.',
+            writtenOff: {
+                heading: 'Invoices written off',
+                intro: 'With the join, each of these invoices is owed again: it is collected with the payment method in use, and the tenant can only read until it is paid. Keep an invoice that is no longer to be pursued written off, with a reason.',
+                invoice: 'Invoice {number}: {amount} written off on {day}',
+                stillOwed: 'Owed beside it, in any case: {amount}',
+                keptBefore: 'Kept written off at the join on {day}: {reason}',
+                choice: 'What happens to invoice {number}',
+                takeBack: 'Is owed again',
+                keep: 'Keep written off',
+                reason: 'Reason to keep it written off',
+                reasonHint:
+                    "One line. The join's record and the audit log keep it; write no personal data beyond what is needed.",
+                reasonProblem: {
+                    missing: 'Give a reason to keep the invoice written off.',
+                    'too-long': 'The reason has at most {max} characters.',
+                    'not-one-line': 'The reason is one line, without a tab.',
+                },
+                moving: 'Staying written off, and moving with the rest',
+                movingIntro:
+                    'These invoices of this subscriber were kept written off at an earlier join; they move as they are.',
+            },
+            previewChanged:
+                'Something changed since the preview, such as an invoice written off. The preview now shows what the join does — please check it again.',
             submit: 'Join',
             mfa: 'Join the subscribers. Enter the TOTP code.',
             joined: 'Joined into {customerNumber}.',

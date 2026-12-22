@@ -1,5 +1,9 @@
 import type { Component } from 'vue';
-import { TENANT_DELETE_NOW_CAPABILITY, TENANT_DELETION_CAPABILITY } from '@saasicat/core';
+import {
+    SUBSCRIBER_JOIN_CAPABILITY,
+    TENANT_DELETE_NOW_CAPABILITY,
+    TENANT_DELETION_CAPABILITY,
+} from '@saasicat/core';
 
 import type { HttpClient } from '../../../src/client/types.js';
 import type {
@@ -477,6 +481,22 @@ export const VISUAL_CASES: readonly VisualCase[] = [
             'button[aria-label="Cancel invoice AHP-2026-000124"]',
             '.sa-dialog .sa-invoice-cancel__lines > li:nth-child(2) .q-btn-toggle button:nth-child(3)',
             '.sa-dialog .sa-accordion__trigger',
+        ],
+    }),
+    // The join opened on the earlier subscriber, with an invoice owed again
+    // turned to "keep written off" so its reason field and the field's error
+    // render: the dialog, the search's candidates, the preview and the field
+    // only exist once each is opened.
+    visualCase({
+        id: 'subscriber-record-join',
+        load: () => import('../../../src/pages/SubscriberRecordPage.vue'),
+        props: () => ({ subscriberId: 's-0001' }),
+        capabilities: { [SUBSCRIBER_JOIN_CAPABILITY]: true },
+        revealBy: [
+            'button:has-text("Belongs to an earlier subscriber")',
+            { fill: '.sa-dialog .sa-field input', with: 'Muster' },
+            '.sa-dialog button:has-text("K-10002 · Muster GmbH")',
+            '.sa-dialog fieldset:first-of-type [role="radio"]:has-text("Keep written off")',
         ],
     }),
     // A contract opened, and its plan's line: the dossier, its lines and the

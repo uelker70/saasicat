@@ -15,7 +15,11 @@
 //
 // The preview and the cancellation take the same steps, so what the operator
 // confirms is what is written (`SC-UI-017`): the preview stops before the first
-// write and leaves nothing behind.
+// write and leaves nothing behind. Both take the turn of the account the
+// invoice stands in, read before their transaction; where a join moved the
+// invoice to another subscriber meanwhile, they take that one's turn instead,
+// once. An invoice of which something stands written off is not cancelled
+// (`SC-PRIC-125`).
 //
 // The replacement names the cancelled invoice's issuer, with a correction of it
 // declared in `config/saas.yaml` since (`SC-PRIC-092`), and its subscriber, with
@@ -57,6 +61,9 @@ import {
     paidByShares,
     subscriberCorrectedSince,
     sumToCents,
+    whatStandsWrittenOff,
+    writtenReasonOf,
+    writtenReasonProblem,
     writtenReplacementOf,
     type AdminCancelledInvoice,
     type AdminCorrectedInvoiceLine,
@@ -97,7 +104,6 @@ import { codedError } from '../../errors/coded-error.js';
 import { answeringRefusals } from '../../errors/answering-refusals.js';
 import { SUBSCRIBER_PAYMENT_METHOD_REPOSITORY_TOKEN } from '../../payments/payments.tokens.js';
 import {
-    holdsAsSubscriberDetail,
     isDeliverableAddress,
     settleInvoiceCorrections,
 } from '../../subscriber/subscriber-details.js';
@@ -209,6 +215,17 @@ export interface CancelledInvoice extends AdminCancelledInvoice {
     withdrawnCollections: number;
 }
 
+/**
+ * Thrown in a turn whose invoice a join moved to another subscriber after it
+ * was read, so the account whose turn was taken is not the one it stands in.
+ * `inItsTurn` takes the turn again; it never leaves the service.
+ */
+class MovedBeforeItsTurn extends Error {
+    constructor(readonly number: string) {
+        super(`Invoice ${number} was moved to another subscriber before its turn.`);
+    }
+}
+
 /** What the preview and the cancellation read before their transaction (`readBeside`). */
 interface ReadBeside {
     readonly issuerOf: IssuerNaming;
@@ -302,10 +319,11 @@ export class InvoiceCancellationService implements OnModuleInit {
         request: InvoiceCancellationRequest,
         now: Date = new Date(),
     ): Promise<InvoiceCancellationPlan> {
-        return readAcrossTenants(this.rlsBypass, async () => {
-            const beside = await this.readBeside(invoiceId, now);
-            return this.runner().run((tx) => this.planIn(invoiceId, request, now, beside, tx));
-        });
+        return readAcrossTenants(this.rlsBypass, () =>
+            this.inItsTurn(invoiceId, now, (beside) =>
+                this.runner().run((tx) => this.planIn(invoiceId, request, now, beside, tx)),
+            ),
+        );
     }
 
     /**
@@ -371,8 +389,11 @@ export class InvoiceCancellationService implements OnModuleInit {
      * tenant it was for — one deleted since included. Refused with
      * `SUBSCRIPTION_INVOICE_NOT_FOUND` (404) for no such invoice,
      * `SUBSCRIPTION_INVOICE_ALREADY_CANCELLED`
-     * (409) for one cancelled already, `SUBSCRIPTION_INVOICE_NOT_YET_ARCHIVED`
-     * (409) while its document is not archived, and with `422` for a reason
+     * (409) for one cancelled already, `SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`
+     * (409) for one of which something stands written off,
+     * `SUBSCRIPTION_INVOICE_NOT_YET_ARCHIVED` (409) while its document is not
+     * archived, `SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED` (409)
+     * where joins moved it twice while it was cancelled, and with `422` for a reason
      * that is blank, longer than one line allows or too long, a correction the
      * subscriber's record would not hold, an address that is no email address,
      * a cancellation invoice, an invoice that states a credit, a subscriber
@@ -388,17 +409,58 @@ export class InvoiceCancellationService implements OnModuleInit {
         now: Date = new Date(),
     ): Promise<CancelledInvoice> {
         return readAcrossTenants(this.rlsBypass, () =>
-            this.cancelIn(invoiceId, request, cancelledBy, now),
+            this.inItsTurn(invoiceId, now, (beside) =>
+                this.cancelIn(invoiceId, request, cancelledBy, now, beside),
+            ),
         );
     }
 
-    private async cancelIn(
+    /**
+     * `attempt` from what was read beside invoice `invoiceId`, read again and
+     * tried once more where a join moved the invoice to another subscriber
+     * between the read and the turn of its account. Moved again meanwhile, it
+     * is refused with `SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED`
+     * (409), nothing written: a join moves an invoice once, into the
+     * subscriber it gives a live tenant, and a second move is a second join.
+     */
+    private async inItsTurn<T>(
+        invoiceId: string,
+        now: Date,
+        attempt: (beside: ReadBeside) => Promise<T>,
+    ): Promise<T> {
+        const first = await this.turnOf(invoiceId, now, attempt);
+        if ('done' in first) return first.done;
+        const second = await this.turnOf(invoiceId, now, attempt);
+        if ('done' in second) return second.done;
+        throw new ConflictException(
+            codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED, {
+                number: second.moved,
+            }),
+        );
+    }
+
+    /** One turn of `attempt`, or the number of the invoice a join moved before it. */
+    private async turnOf<T>(
+        invoiceId: string,
+        now: Date,
+        attempt: (beside: ReadBeside) => Promise<T>,
+    ): Promise<{ done: T } | { moved: string }> {
+        const beside = await this.readBeside(invoiceId, now);
+        try {
+            return { done: await attempt(beside) };
+        } catch (error) {
+            if (error instanceof MovedBeforeItsTurn) return { moved: error.number };
+            throw error;
+        }
+    }
+
+    private cancelIn(
         invoiceId: string,
         request: InvoiceCancellationRequest,
         cancelledBy: string,
         now: Date,
+        beside: ReadBeside,
     ): Promise<CancelledInvoice> {
-        const beside = await this.readBeside(invoiceId, now);
         return this.runner().run(async (tx) => {
             const plan = await this.planIn(invoiceId, request, now, beside, tx);
             refuseChangedSincePreview(plan, request.previewDigest);
@@ -532,6 +594,10 @@ export class InvoiceCancellationService implements OnModuleInit {
                 codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_NOT_FOUND, { invoiceId }),
             );
         }
+        // The turn taken was of the account it stood in when it was read.
+        if (cancelled.subscriberId !== beside.subscriberId) {
+            throw new MovedBeforeItsTurn(cancelled.number);
+        }
         const given = settledRequestOf(request, cancelled.number);
         await this.refuseUncancellable(cancelled, chain.cancellations, given.deliverTo, tx);
         const journal = await this.ledger.listBySubscription(cancelled.subscriptionId, tx);
@@ -629,7 +695,11 @@ export class InvoiceCancellationService implements OnModuleInit {
         return { ...plan, digest: previewDigestOf(plan) };
     }
 
-    /** Refuses an invoice a cancellation does not correct (`SC-PRIC-095`, `SC-PRIC-036`). */
+    /**
+     * Refuses an invoice a cancellation does not correct (`SC-PRIC-095`,
+     * `SC-PRIC-036`), and one of which something stands written off
+     * (`SC-PRIC-125`).
+     */
     private async refuseUncancellable(
         invoice: SubscriptionInvoiceRecord,
         cancellations: readonly SubscriptionInvoiceCancellationRecord[],
@@ -652,6 +722,24 @@ export class InvoiceCancellationService implements OnModuleInit {
             throw new UnprocessableEntityException(
                 codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_STATES_A_CREDIT, params),
             );
+        }
+        const writtenOff = this.payments
+            ? whatStandsWrittenOff(await this.payments.listWriteOffs([invoice.id], tx))
+            : null;
+        if (writtenOff) {
+            throw new ConflictException({
+                ...codedError(
+                    INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF,
+                    {
+                        ...params,
+                        amount: writtenOff.amount,
+                        currency: invoice.currency,
+                        day: writtenOff.on,
+                    },
+                    ['amount'],
+                ),
+                dayParams: ['day'],
+            });
         }
         const document = await this.invoices.findDocument(invoice.id, tx);
         if (!document?.archivedAt) {
@@ -684,10 +772,15 @@ export class InvoiceCancellationService implements OnModuleInit {
     ): void {
         if (replacement.totalGross < 0) {
             throw new UnprocessableEntityException(
-                codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT, {
-                    number: cancelled.number,
-                    totalGross: replacement.totalGross,
-                }),
+                codedError(
+                    INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT,
+                    {
+                        number: cancelled.number,
+                        totalGross: replacement.totalGross,
+                        currency: cancelled.currency,
+                    },
+                    ['totalGross'],
+                ),
             );
         }
         const owed = sumToCents(replacement.totalGross, -replacement.paidOnIssue);
@@ -878,9 +971,14 @@ function settledLinesOf(
     const refused = (
         code: keyof typeof INVOICE_ERROR_CODES,
         params: Record<string, number | string>,
+        moneyParams?: readonly string[],
     ) =>
         new UnprocessableEntityException(
-            codedError(INVOICE_ERROR_CODES[code], { number: invoice.number, ...params }),
+            codedError(
+                INVOICE_ERROR_CODES[code],
+                { number: invoice.number, ...params },
+                moneyParams,
+            ),
         );
     const standings = lineStandingsOf(invoice, journal);
     const seen = new Set<number>();
@@ -903,11 +1001,16 @@ function settledLinesOf(
             Math.round(cents) < 0 ||
             Math.round(cents) >= standsAt
         ) {
-            throw refused('SUBSCRIPTION_INVOICE_LINE_OWED_INVALID', {
-                position,
-                owed: asGiven(owed),
-                standsAt: standsAt / 100,
-            });
+            throw refused(
+                'SUBSCRIPTION_INVOICE_LINE_OWED_INVALID',
+                {
+                    position,
+                    owed: asGiven(owed),
+                    standsAt: standsAt / 100,
+                    currency: invoice.currency,
+                },
+                ['owed', 'standsAt'],
+            );
         }
         return { position, owed: Math.round(cents) / 100 };
     });
@@ -930,8 +1033,9 @@ function asGiven(value: unknown): number | string {
 
 /**
  * The operator's request with each part settled, or refused with `422`: a
- * reason of one line, a correction that holds as the subscriber's detail does,
- * an address shaped like an email address (`SC-ADM-020`, `SC-PRIC-094`).
+ * reason of one line (`writtenReasonProblem`), a correction that holds as the
+ * subscriber's detail does, an address shaped like an email address
+ * (`SC-ADM-020`, `SC-PRIC-094`).
  * Settled here alone, whatever the route's pipe passed on: the request DTO
  * declares these parts without judging them (`SC-ADM-059`), so a reason or an
  * address arrives as any JSON value, and anything but text is refused.
@@ -944,12 +1048,8 @@ function settledRequestOf(
     corrections: Partial<Record<InvoiceSubscriberDetail, string | null>>;
     deliverTo: string | null;
 } {
-    const reason = typeof request.reason === 'string' ? request.reason.trim() : '';
-    if (
-        reason === '' ||
-        reason.length > INVOICE_CANCELLATION_REASON_MAX_LENGTH ||
-        !holdsAsSubscriberDetail(reason)
-    ) {
+    const reason = writtenReasonOf(request.reason);
+    if (writtenReasonProblem(reason) !== null) {
         throw new UnprocessableEntityException(
             codedError(INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CANCELLATION_REASON_INVALID, {
                 number,

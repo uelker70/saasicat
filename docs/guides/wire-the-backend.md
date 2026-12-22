@@ -1369,16 +1369,29 @@ The operator joins in the subscriber's record, announced as `subscribers.join`: 
 admin/subscribers/:id/join/preview` with `intoSubscriberId` shows both side by side, what moves and
 what the earlier record takes, and `POST admin/subscribers/:id/join` with `kind: 'same-entity'`, a
 `reason` and the preview's `previewDigest` joins them, behind the second factor — refused with
-`SUBSCRIBER_JOIN_PREVIEW_CHANGED` and the new preview where anything changed since. The audit log
-records `SUBSCRIBER_JOINED`. Each other refusal has its code in the
-[error codes](../reference/error-codes.md): no reason, another legal entity declared, the same
-subscriber, either joined already, either with a tenant whose deletion has begun and not closed, a
-subscriber without a live tenant to join, an earlier one that still has one. The deletion of a
-tenant closes its subscriber's link, as above — an earlier subscriber whose link is still open
-cannot be joined into. From the command line,
+`SUBSCRIBER_JOIN_PREVIEW_CHANGED` and the new `preview` where anything changed since. The preview
+names each invoice of the earlier subscriber with something written off in `writtenOff` — its
+number, the amount, the day, what is owed beside it, and the reason an earlier join kept it so —
+and each one the subscriber joined brings kept written off in `writtenOffMoving`, which moves as it
+is. The join takes every one in `writtenOff` back, owed again, unless `keepWrittenOff` names it with
+a reason of one line (`SC-ADM-065`, `SC-PRIC-125`). One taken back is collected with the payment
+method the customer brought, by card in the next run and by direct debit after its announcement,
+even one entered before what last opened the invoice was decided, and holds the tenant back until it
+is paid. Of one kept, what stands written off is not asked of the tenant, whose list shows an
+invoice written off for all it owes as one with nothing to pay; what is owed beside it, `stillOwed`
+in the preview, is owed, collected and holds the tenant back either way. The audit log records
+`SUBSCRIBER_JOINED`, with each invoice kept and its reason, and
+`SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` for each one taken back. Each other refusal has its code
+in the [error codes](../reference/error-codes.md): no reason, another legal entity declared, the
+same subscriber, either joined already, either with a tenant whose deletion has begun and not
+closed, a subscriber without a live tenant to join, an earlier one that still has one, an invoice
+kept written off without such a reason, named twice or of which nothing stands written off. The
+deletion of a tenant closes its subscriber's link, as above — an earlier subscriber whose link is
+still open cannot be joined into. From the command line,
 `<app> subscribers join --from <customer number> --into <customer number> --reason "…"` does the
-same ([Extend your CLI](extend-your-cli.md)); it runs where your persistence keeps joins, also
-without `adminResources`.
+same, `--keep-written-off <number>="<reason>"` keeping an invoice written off, repeated for several
+([Extend your CLI](extend-your-cli.md)); it runs where your persistence keeps joins, also without
+`adminResources`.
 
 The join moves the rows of the canonical tables, inside `RlsBypassPort`; a row-level policy that
 hides a row from the platform there makes the join refuse rather than move fewer. A table of your
@@ -1922,7 +1935,7 @@ another add-on.
 The charges of the journal, issued as invoices: one invoice for the charges booked together under a
 contract — the charges a billing period opens with, or one that arises later in the period — numbered
 without gaps in one range per year (`SC-PRIC-072`). Invoicing ships switched off. An issued invoice
-is never edited: a wrong one is corrected by [cancelling it](#cancelling-an-invoice) (`SC-PRIC-118`).
+is never edited: a wrong one is corrected by [cancelling it](#cancelling-an-invoice) (`SC-PRIC-126`).
 Each invoice is issued, rendered into the file its tax law requires — by
 `@saasicat/invoice-zugferd`, or a renderer of your own — archived and mailed.
 
@@ -2060,7 +2073,9 @@ what each needs of tenant billing, and the manifest announces it only there:
   contracts and the contract register** (`contracts.read`), where its `confirmations` are wired too;
 - **a subscriber's account** (`charges.read`), where the charge journal is kept;
 - **its credits and their payout, the open items and the cases to reconcile** (`credits.read`,
-  `payments.read`, `reconciliation.read`), where invoices are collected and their payments recorded;
+  `payments.read`, `reconciliation.read`), where invoices are collected and their payments recorded,
+  and **the write-off of what an invoice still owes** (`invoices.write-off`) where invoices are
+  issued there too;
 - **the subscribers page and each subscriber's record** (`subscribers.read`), where subscribers are
   kept.
 
@@ -2160,7 +2175,7 @@ tenant billing module it built.
 `?after=` the last of the page before — every invoice of the subscriber its tenant belongs to, an
 earlier tenant's joined into it included (`SC-PRIC-097`), each with its number, issue date, service
 period, due date, total, issuer, the invoices it is linked to by a cancellation and where its
-payment stands (`SC-ADM-051`'s rule), whether it was issued in a test operation (`testOperation`),
+payment stands (`SC-ADM-067`'s rule), whether it was issued in a test operation (`testOperation`),
 and whether its document is archived; an invoice is listed
 before its document is, and its download is offered once it is. It downloads one at `GET
 /billing/invoices/:id/document`, the archived file as the operator's route hands it out. Its
@@ -2282,7 +2297,9 @@ and over the whole span, a cancellation invoice counting with its own sign in th
 issued: the figures a tax advisor asks for, without opening one record after another.
 
 - **The page**, `GET admin/invoices?from=YYYY-MM&until=YYYY-MM`, answers fifty invoices and `next`,
-  the invoice the following page continues after (`after=`).
+  the invoice the following page continues after (`after=`). Each invoice carries its `writeOffs`
+  as the subscriber's record lists them, so the page offers no cancellation of one of which
+  something stands written off ([Writing off an invoice](#writing-off-an-invoice)).
 - **The sums**, `GET admin/invoice-totals?from=YYYY-MM&until=YYYY-MM`, answer each month and the
   span, per currency, treatment and rate. Months reversed or more than twelve are refused with
   `422` and `SUBSCRIPTION_INVOICE_REGISTER_RANGE_REVERSED` or
@@ -2291,15 +2308,16 @@ issued: the figures a tax advisor asks for, without opening one record after ano
 Both are served and announced as the invoices' documents are, under `invoices.read`, and read past
 the tenants' row-level policy like every operator route. They read the invoice repository's
 `listIssued` and `listIssuedAmounts`, which the shipped adapters implement and the persistence
-contract holds.
+contract holds, and the page `listWriteOffs` of the payment repository where payments are recorded.
 
 ### The export for a tax advisor
 
 The same months are handed to a tax advisor as one ZIP, as of a moment (`SC-ADM-043`,
-`SC-ADM-047`): the invoices issued by then, their lines with tax treatment and rate, and the
-settlements recorded against each by then, after the months ended too, each with the moment it was
-recorded. A later moment shows what was recorded since beside it — a payment confirmed or an invoice
-cancelled after the months ended —, and the same moment shows the same rows every time.
+`SC-ADM-068`): the invoices issued by then, their lines with tax treatment and rate, and the
+settlements and the entries of what was written off or taken back (`SC-PRIC-125`) recorded against
+each by then, after the months ended too, each with the moment it was recorded. A later moment shows
+what was recorded since beside it — a payment confirmed, an invoice written off or cancelled after
+the months ended —, and the same moment shows the same rows every time.
 
 - **From the invoices page**, the "Export" button asks for the moment, a day and time on the
   installation's clock, and the language of the tables, and downloads the archive.
@@ -2316,36 +2334,47 @@ refused as the register refuses them. A time the clock shows twice, the night it
 first showing — the moment asked for and the latest one alike, so the moment the manifest names, asked
 for again, is the same instant; a time the clock skips is the moment it jumps to.
 
-The archive holds `invoices.csv`, `lines.csv` and `settlements.csv`, `export.json` with the same
-rows, and last `manifest.json`, which names the months, the moment, the time zone, the language and
-the size and SHA-256 of every file before it. `export.json` and the manifest follow
-`invoice-export.schema.json` in `@saasicat/spec`; each invoice names the operation it was issued
-in, `test` or `live`, in the column after its kind, so that a tax advisor can tell a test invoice,
-which is no invoice for VAT purposes, from a real one. The CSV is UTF-8 with a byte order mark and
-CRLF line endings; `de` separates by `;` with a decimal comma, `en` by `,` with a decimal point, and
-a text cell a spreadsheet would read as a formula is prefixed with `'`. The files are stored, not
-compressed, and dated the moment the export is as of, so the same months as of the same moment in
-the same language are the same bytes: two hand-overs are compared by the archive's SHA-256. The
-audit log records each export under the operator with the months, the moment and that SHA-256
-(`SUBSCRIPTION_INVOICES_EXPORTED`) before the archive is handed over, and where the log cannot
-record it the route answers with that failure instead of the archive. It is a read, so it asks for
-no second factor.
+The archive holds `invoices.csv`, `lines.csv`, `settlements.csv` and `write-offs.csv`, `export.json`
+with the same rows, and last `manifest.json`, which names the months, the moment, the time zone, the
+language, how many rows each table holds and the size and SHA-256 of every file before it.
+`export.json` and the manifest follow `invoice-export.schema.json` in `@saasicat/spec`; each invoice
+names the operation it was issued in, `test` or `live`, in the column after its kind, so that a tax
+advisor can tell a test invoice, which is no invoice for VAT purposes, from a real one. The CSV is
+UTF-8 with a byte order mark and CRLF line endings; `de` separates by `;` with a decimal comma, `en`
+by `,` with a decimal point, and a text cell a spreadsheet would read as a formula is prefixed with
+`'`. The files are stored, not compressed, and dated the moment the export is as of, so the same
+months as of the same moment in the same language are the same bytes: two hand-overs are compared by
+the archive's SHA-256. The audit log records each export under the operator with the months, the
+moment and that SHA-256 (`SUBSCRIPTION_INVOICES_EXPORTED`) before the archive is handed over, and
+where the log cannot record it the route answers with that failure instead of the archive. It is a
+read, so it asks for no second factor.
+
+`write-offs.csv` holds its header and a row per entry, and only its header where nothing was written
+off: `entryId`; the invoice, by `invoiceId` and `invoiceNumber`; `kind`, where `WRITE_OFF` stops
+pursuing `amount` of the invoice and `TAKEN_BACK` pursues it again; `amount` in the invoice's
+`currency`; the installation's `day` it was written on and `recordedAt`; the operator's `reason` for
+a write-off; and for a taking back its `occasion`, `PAID` with the `settlementId` of the money that
+went beyond what the invoice still owed, as `settlements.csv` names it, or `JOINED` with the
+`joinId` of the join that gave the subscriber a live tenant again. Who wrote an entry is the audit
+log's, not the export's. The invoice itself stays as it was issued: whether and when its tax is
+corrected is the bookkeeping's to decide, and the occasion tells it whether money came in (`PAID`)
+or the customer only returned (`JOINED`).
 
 It is served and announced as the register is, and reads past the tenants' row-level policy. It
 reads the invoice repository's `listIssued`, `listCancellations` and `findDocuments` and the payment
-repository's `listSettlements`, which the shipped adapters implement and the persistence contract
-holds.
+repository's `listSettlements` and `listWriteOffs`, a read each per page of invoices, which the
+shipped adapters implement and the persistence contract holds.
 
 ### The open items
 
 Wherever the payments of collected invoices are recorded and `adminResources` is on, the
 administration's standard page
 `openItems` lists what subscribers still owe and what they are still owed, across every tenant,
-deleted ones included (`SC-ADM-044`): the invoices whose gross less what is settled against them is
-above zero, the oldest due date first, each with the days it is overdue, how it is paid and how its
-latest collection attempt ended; the credits the operator still owes, each paid out from its row
-with the second factor, as from the subscriber's record; and per currency what is owed, of it what
-is overdue, and what the credits hold.
+deleted ones included (`SC-ADM-066`): the invoices whose gross less what is settled against them and
+less what stands written off of them is above zero, the oldest due date first, each with the days it
+is overdue, how it is paid and how its latest collection attempt ended; the credits the operator
+still owes, each paid out from its row with the second factor, as from the subscriber's record; and
+per currency what is owed, of it what is overdue, and what the credits hold.
 
 - **The invoices**, `GET admin/open-items?overdue=true&after=…`, answer fifty and `next`;
   `overdue=true` keeps those due before today, in the installation's time zone.
@@ -2379,7 +2408,7 @@ that each standing lists exactly the contracts their days put there.
 
 ### Cancelling an invoice
 
-An issued invoice is never edited (`SC-PRIC-118`): the operator cancels it, and the platform writes
+An issued invoice is never edited (`SC-PRIC-126`): the operator cancels it, and the platform writes
 a cancellation invoice that reverses it and asks for nothing, and a replacement for its charges under
 a new number, with what was paid for it moved onto the replacement or, where the replacement does
 not take it, credited for the operator to refund. The next run archives and mails both like any
@@ -2407,7 +2436,7 @@ invoice.
   `422 SUBSCRIPTION_INVOICE_DELIVERY_ADDRESS_INVALID` (`SC-ADM-059`). Each line named is
   lowered by a counter-entry with the reason, each discount that reduced it follows in the share it
   fell — a feature withdrawal's reduction keeps its amount as far as what is left covers it
-  (`SC-PRIC-118`) —, and the preview's `lines` say what each charge line stands at and becomes, in
+  (`SC-PRIC-126`) —, and the preview's `lines` say what each charge line stands at and becomes, in
   the invoice's currency. Both invoices and the
   replacement's collection notices go there, one address for all of it; nothing is written back
   onto the record (`SC-PRIC-094`). The manifest announces both routes as `invoices.cancel`, and
@@ -2466,6 +2495,94 @@ invoice, and collects that invoice like any other. An invoice that takes a rest 
 like any other too, line by line: say there that the amount is not owed, and it stays waived. The
 credit itself stays the operator's to pay out and is never set off against that invoice
 (`SC-PRIC-083`).
+
+### Writing off an invoice
+
+A cancellation says an invoice was wrong; an invoice its subscriber will not pay is right and cannot
+be collected. Once the subscriber has no live tenant, the operator writes off what such an invoice
+still owes (`SC-PRIC-125`, `SC-ADM-064`). The invoice stays as it was issued — the claim stands in
+law, the operator only stops pursuing it —, and the write-off is an entry of its own in
+`subscription_invoice_write_offs`, with the installation's day, the amount and the reason. An entry
+is never changed or removed; what takes a write-off back is an entry too.
+
+An invoice R-2026-00412 over 59.00, of which 20.00 was paid by direct debit:
+
+| what happens                                     | owed after settlements | written off | still pursued |
+| ------------------------------------------------ | ---------------------- | ----------- | ------------- |
+| the operator writes it off                       | 39.00                  | 39.00       | 0.00          |
+| the bank takes the 20.00 back                    | 59.00                  | 39.00       | 20.00         |
+| the operator writes off what the reversal opened | 59.00                  | 59.00       | 0.00          |
+| the gateway gives the 20.00 back                 | 39.00                  | 39.00       | 0.00          |
+| the customer returns and is joined               | 39.00                  | 0.00        | 39.00         |
+
+What is still pursued is what every list reads that asks what an invoice owes: it is not collected,
+not offered for payment, not among the open items (`SC-ADM-066`), not overdue, and keeps no claim
+on the subscriber's data (`SC-PRIV-032`), so the next quarter-hourly run may reduce the subscriber
+([What the subscriber keeps afterwards](#what-the-subscriber-keeps-afterwards)). A reversal of a
+payment made before the write-off opens again what it took back, and that is owed, collected and,
+where it is not paid either, written off by an entry of its own.
+
+Two things take a write-off back, each by an entry `TAKEN_BACK` with its day and its `occasion`:
+
+- **Money the gateway brings for the invoice** (`PAID`): a late payment, a reversal it gives back.
+  It settles the invoice as far as the invoice owes, and what it brings beyond what is still pursued
+  takes that much of the write-off back, never more than stands written off; only what goes beyond
+  what the invoice owes becomes a credit. The audit log records
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` with the settlement.
+- **The customer's return** (`JOINED`): the join of its new subscriber into the one it had takes back
+  all that stands written off, unless the operator keeps it so
+  ([Joining a returning customer's subscriber](#joining-a-returning-customers-subscriber)). Where
+  joins are off, the returning customer is a new subscriber and nothing is taken back.
+
+No route takes a write-off back by hand.
+
+- **The record**, `GET admin/subscribers/:id/payments`, answers each invoice's `owed` as what is
+  still pursued — the amount a write-off is confirmed against — and its `writeOffs`, each entry
+  with `kind`, `amount`, `day`, `reason` and `occasion`, the earliest first. Its `payment` reads
+  `{ kind: 'written-off', on, amount }` where nothing else of it is still owed.
+- **The tenant's list**, `GET billing/invoices`, reads the same invoice as
+  `{ kind: 'nothing-to-pay' }`, with no amount, no day and no reason, and nowhere the words
+  "written off": the claim stands in law, and an operator who stops pursuing it explains no waiver
+  to the customer. The shipped list says "There is nothing to pay for this invoice"; a page of your
+  own built from the answer cannot say more, because the answer holds no more.
+- **The write-off**, `POST admin/invoices/:invoiceId/write-off`, asks for the second factor
+  (`x-mfa-code`) and takes `reason` — one line of at most `INVOICE_WRITE_OFF_REASON_MAX_LENGTH`
+  characters, judged as a cancellation's is — and `shownOwed`, what the record
+  showed the invoice owes. It judges both itself, behind a pipe as without one; `WriteOffInvoiceDto`
+  declares both fields, so a `ValidationPipe` with `whitelist` keeps them. It takes the turn of the
+  subscriber's account and of the invoice's chain, as a cancellation does, and withdraws a
+  collection of the chain that was only planned. The answer names the invoice, the entry and how
+  many planned collections were withdrawn; the audit log records `SUBSCRIPTION_INVOICE_WRITTEN_OFF`
+  with the number, the amount, the day, the reason and that count. The manifest announces the route
+  as `invoices.write-off`, where invoices are issued and their payments recorded.
+- **What refuses it**, each with a sentence in the [error codes](../reference/error-codes.md):
+  `422 SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID`; and with `409`, in this order,
+  `SUBSCRIPTION_INVOICE_OWES_NOTHING` for an invoice paid, cancelled, a cancellation invoice, one
+  that states a credit or one written off for all it owes,
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY` while the deletion of one of the subscriber's
+  tenants has begun or is held, `SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE` while a tenant of the
+  subscriber lives, `SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY` while a collection of the
+  invoice, or of one it replaced, is on its way at the gateway, and
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED` with `params.owed`, an amount of `params.currency`
+  (`moneyParams`, `SC-UI-033`), where a payment, a reversal or a cancellation moved what it owes
+  since it was shown. Nothing is written then.
+- **A cancellation** of an invoice of which something stands written off is refused with
+  `409 SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF`, naming the amount and the day: whether its tax was
+  corrected is the bookkeeping's, and a cancellation would correct it a second time. Cancel a wrong
+  invoice before writing it off.
+- **In the subscriber's record** of the shipped administration, each invoice lists its entries
+  beside its payment, and one that still owes something offers the write-off while no tenant of
+  the subscriber lives. The dialog names the amount, what holds afterwards and any credit the
+  subscriber still holds open — a write-off does not offset it, and paying it out stays the
+  operator's —, and asks for the reason and then the second factor. Where the amount moved, it
+  shows what the invoice owes now and is confirmed against that. Nothing to wire beyond the route.
+  There is no command for it: a write-off follows a deletion, one invoice at a time, from the
+  record.
+
+An application that wires `TenantBillingModule` itself mounts the route with
+`InvoiceWriteOffModule.forRoot({ guards, imports })` from `@saasicat/nest/billing`, as it mounts the
+cancellation's; `InvoiceWriteOffService` needs the transaction runner the contracts are written on
+and refuses to start without it.
 
 ### Collecting an invoice
 
@@ -3816,8 +3933,9 @@ halted over the commercial record is resumed on the command line alone,
 
 The deletion of a tenant leaves its subscriber's commercial record whole, and with it the
 subscriber's invoice email, its address and its payment methods — for as long as something is still
-left between the subscriber and you, and no longer (`SC-PRIV-028`). A claim is left while a charge
-is not yet on an invoice, while an invoice is open or still to be refunded, while a credit is still
+left between the subscriber and you, and no longer (`SC-PRIV-032`). A claim is left while a charge
+is not yet on an invoice, while an invoice still owes something that is not
+[written off](#writing-off-an-invoice) or is still to be refunded, while a credit is still
 to be paid out or a refund of it is not yet settled at the gateway, and while a payment can still be
 reversed: each payment holds until the end of its own period, counted from the day it was recorded
 by `payments.reversalDays` as the setting stood that day, so an older direct debit holds after a
@@ -4433,7 +4551,7 @@ A reduction stays with the line it reached — across a move to another version 
 add-on that still grants the feature, not past a change of plan or rhythm the subscriber makes.
 Where the days without it turn out fewer, the journal takes the difference back under the origin
 `reductionTakenBack` (`SC-PRIC-074`); where a cancellation leaves the period costing less than the
-reduction holds, it takes back the rest in the same step (`SC-PRIC-118`, `SC-PRIC-119`). A
+reduction holds, it takes back the rest in the same step (`SC-PRIC-126`, `SC-PRIC-119`). A
 reduction that moves more than once from the same day writes each further move under its key
 followed by `#` and a number (`<key>#1` and on), so a reader of the journal's `sourceRef` matches
 that prefix. Ending at once credits the unused rest of what was charged (`SC-PRIC-075`); the credit

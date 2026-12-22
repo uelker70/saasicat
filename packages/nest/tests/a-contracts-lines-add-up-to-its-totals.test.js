@@ -231,6 +231,30 @@ describe('a contract mixing rhythms', () => {
             }),
         );
     });
+
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('names what the lines add up to and what the contract states as amounts of its currency', async () => {
+        const { service } = await contractService();
+        const contract = contractOf([line('plan', 30), line('bundle', 20)]);
+        await assert.rejects(
+            () =>
+                service.create({
+                    ...contract,
+                    priceSnapshot: { ...contract.priceSnapshot, subtotalNet: 1 },
+                }),
+            (error) => {
+                const { params, moneyParams, message } = error.getResponse();
+                assert.deepEqual([params.currency, moneyParams], ['EUR', ['lines', 'stated']]);
+                assert.ok(
+                    message.includes(
+                        'add up to 50.00 EUR for priceSnapshot.subtotalNet, but the contract states 1.00 EUR.',
+                    ),
+                    message,
+                );
+                return true;
+            },
+        );
+    });
 });
 
 // The catalogue of the reproduction in #311: a plan and an add-on at 10.02,
@@ -528,6 +552,23 @@ describe('nothing a contract takes off is negative', () => {
                 field: 'priceSnapshot.discountNet',
                 amount: -0.01,
             }),
+        );
+    });
+
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('a discount that adds money is named as an amount of the contract’s currency', async () => {
+        const { service } = await contractService();
+        await assert.rejects(
+            () => service.create(contractOf([...LINES, line('discount', 0.01)])),
+            (error) => {
+                const { params, moneyParams, message } = error.getResponse();
+                assert.deepEqual([params.currency, moneyParams], ['EUR', ['amount']]);
+                assert.ok(
+                    message.includes('a discount of -0.01 EUR at priceSnapshot.discountNet;'),
+                    message,
+                );
+                return true;
+            },
         );
     });
 

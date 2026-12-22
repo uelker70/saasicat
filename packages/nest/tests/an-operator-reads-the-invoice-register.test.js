@@ -23,6 +23,7 @@ import {
     throughThePipe,
 } from './helpers/invoice-register.js';
 import { marked } from './helpers/installation-marks.js';
+import { MemorySubscriberPayments } from './helpers/subscriber-payments.js';
 import { invoicingPlatform } from './helpers/invoicing-platform.js';
 import { controllersIn, handlersOf } from './helpers/operator-routes.js';
 
@@ -78,7 +79,65 @@ describe('a page of the register', () => {
             testOperation: false,
             documentArchived: false,
             cancelledBy: null,
+            writeOffs: [],
         });
+        await platform.moduleRef.close();
+    });
+
+    // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+    test('names what was written off of each invoice, read outside the tenants’ row-level policy', async () => {
+        const installation = anInstallation();
+        const { store } = installation;
+        const payments = new MemorySubscriberPayments(store.invoices, store.cancellations);
+        const written = await installation.issue('2026-02-10');
+        const other = await installation.issue('2026-02-11');
+        await payments.recordWriteOffEntry({
+            kind: 'WRITE_OFF',
+            invoiceId: written.id,
+            amount: 119,
+            day: '2026-12-10',
+            reason: 'Insolvency proceedings opened.',
+            occasion: null,
+            joinId: null,
+            settlementId: null,
+            recordedBy: 'operator-1',
+            recordedAt: new Date('2026-12-10T09:00:00.000Z'),
+        });
+        const platform = await aRegisterPlatform(installation, {
+            payments,
+            reads: ['listWriteOffs'],
+        });
+
+        const page = await platform.call(PAGE_ROUTE)({ from: '2026-02' });
+
+        assert.deepEqual(
+            page.invoices.map((row) => [
+                row.number,
+                row.writeOffs.map(({ kind, amount, day, reason, occasion }) => ({
+                    kind,
+                    amount,
+                    day,
+                    reason,
+                    occasion,
+                })),
+            ]),
+            [
+                [
+                    written.number,
+                    [
+                        {
+                            kind: 'WRITE_OFF',
+                            amount: 119,
+                            day: '2026-12-10',
+                            reason: 'Insolvency proceedings opened.',
+                            occasion: null,
+                        },
+                    ],
+                ],
+                [other.number, []],
+            ],
+        );
+        assert.deepEqual(platform.reads, [{ name: 'listWriteOffs', bypassed: true }]);
         await platform.moduleRef.close();
     });
 

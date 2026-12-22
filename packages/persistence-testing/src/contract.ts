@@ -39,8 +39,11 @@ import type {
     SubscriptionEndPort,
     CreateSubscriberData,
     SubscriberSearch,
+    SubscriberJoinKeep,
+    SubscriberJoinRepository,
     SubscriberJoinState,
     SubscriberJoinWrite,
+    SubscriberJoinWrittenOff,
     ImmediatePlanChangeInput,
     PlanChangeColumns,
     NewContractLineItemData,
@@ -64,6 +67,8 @@ import type {
     InvoiceRegisterRange,
     IssuedInvoiceAmounts,
     OwingInvoicePage,
+    InvoiceWriteOffRecord,
+    NewInvoiceWriteOff,
     NewSubscriberPayment,
     NewSubscriberPayout,
     PlannedInvoiceCollection,
@@ -115,6 +120,7 @@ import {
     paidByShares,
     pendingAgreementColumns,
     planSubscriberJoin,
+    stillPursuedOf,
     subscriberSearchTermsOf,
     subscriptionAsChanged,
     sumToCents,
@@ -137,6 +143,9 @@ const NO_SUCH_VERSION = '00000000-0000-4000-8000-000000000000';
 
 /** An id no booking carries. */
 const NO_SUCH_BOOKING = '00000000-0000-4000-8000-000000000001';
+
+/** A subscriber other than the one a credit belongs to, as a payout names it. */
+const ANOTHER_SUBSCRIBER = '00000000-0000-4000-8000-000000000002';
 
 /**
  * The installation's zone a write is made in, where a scenario is not about
@@ -891,7 +900,8 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         });
         // Whatever a scenario wrote, the open items the store lists are the
         // ones the rule in `@saasicat/core` finds: a section that writes
-        // settlements or credit entries checks the SQL sums without knowing.
+        // settlements, write-offs or credit entries checks the SQL sums
+        // without knowing.
         afterEach(async () => {
             await theOpenItemsAreWhatTheRuleFinds();
         });
@@ -7796,7 +7806,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(first?.replacedAt?.toISOString(), '2026-09-02T10:00:00.000Z');
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('payment methods are read for many ids at once, a replaced one included, the ones that exist', async (t) => {
             const methods = harness.adapter.subscriberPaymentMethodRepository;
             const createSubscriber = harness.seed.createSubscriber?.bind(harness.seed);
@@ -11876,7 +11886,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-PRIV-028
+        // @requirement SC-PRIV-032
         test('the refunds of payments are listed whatever their status, the first first, and none of a payment not asked for', async (t) => {
             const account = await withTwoCredits(t, 'tenant-refund-listed');
             if (!account) return;
@@ -12028,6 +12038,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { payments, subscriberId, older } = account;
             const payout = (amount: number, creditId = older.id): NewSubscriberPayout => ({
                 creditId,
+                subscriberId,
                 amount,
                 reference: 'TRF-2026-0042',
                 paidOn: '2026-03-03',
@@ -12072,6 +12083,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { payments, older } = account;
             const payout = (reference: string): NewSubscriberPayout => ({
                 creditId: older.id,
+                subscriberId: older.subscriberId,
                 amount: 40,
                 reference,
                 paidOn: '2026-03-03',
@@ -12089,6 +12101,44 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 'exceeds-open',
                 'recorded',
             ]);
+        });
+
+        // @requirement SC-PRIC-083
+        // @requirement SC-ADM-050
+        test('a payout from the record of a subscriber the credit no longer belongs to writes nothing', async (t) => {
+            const account = await withTwoCredits(t, 'tenant-payout-moved');
+            if (!account) return;
+            const { payments, subscriberId, older } = account;
+            // What a join leaves the record of the subscriber joined: a credit
+            // read there before is the other subscriber's once it is held.
+            const fromAnotherRecord = (
+                amount: number,
+                creditId = older.id,
+            ): NewSubscriberPayout => ({
+                creditId,
+                subscriberId: ANOTHER_SUBSCRIBER,
+                amount,
+                reference: 'TRF-2026-0043',
+                paidOn: '2026-03-03',
+                note: null,
+                recordedBy: 'operator-1',
+                at: new Date('2026-03-03T10:00:00.000Z'),
+            });
+
+            assert.deepEqual(await payments.recordPayout(fromAnotherRecord(40)), {
+                outcome: 'another-subscriber',
+            });
+            assert.deepEqual(
+                await payments.recordPayout(fromAnotherRecord(40.01)),
+                { outcome: 'another-subscriber' },
+                'what the credit still owes was answered to another subscriber',
+            );
+            assert.deepEqual(await payments.recordPayout(fromAnotherRecord(1, NO_SUCH_VERSION)), {
+                outcome: 'unknown-credit',
+            });
+            const [standing] = await payments.listCredits(subscriberId);
+            assert.equal(standing?.open, 40);
+            assert.deepEqual(standing?.entries, []);
         });
 
         // @requirement SC-PRIC-029
@@ -12326,6 +12376,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const { payments, subscriberId, brought, invoiceId, recorded } = account;
             await payments.recordPayout({
                 creditId: recorded.credit!.id,
+                subscriberId,
                 amount: 5,
                 reference: 'TRF-1',
                 paidOn: '2026-02-20',
@@ -12979,6 +13030,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             await payments.recordPayout({
                 creditId: recorded.credit!.id,
+                subscriberId: recorded.credit!.subscriberId,
                 amount: 20,
                 reference: 'TRF-1',
                 paidOn: '2026-02-20',
@@ -13029,6 +13081,238 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
 
             assert.equal(planned?.amount, sumToCents(grosses[0]!, -10));
         });
+
+        // -------------------------------------------------------------
+        // Write-offs — entries against an invoice, only ever added
+        // -------------------------------------------------------------
+
+        const WRITTEN_OFF_AT = new Date('2026-12-10T10:00:00.000Z');
+        /** `minutes` after the first entry is recorded. */
+        const writtenOffAfter = (minutes: number) =>
+            new Date(WRITTEN_OFF_AT.getTime() + minutes * 60_000);
+        const WRITE_OFF = {
+            kind: 'WRITE_OFF',
+            reason: 'Insolvency proceedings opened, AG Köln, 12 IN 345/27',
+            occasion: null,
+            joinId: null,
+            settlementId: null,
+        } as const;
+        const BY_A_JOIN = {
+            kind: 'TAKEN_BACK',
+            reason: null,
+            occasion: 'JOINED',
+            joinId: 'join-1',
+            settlementId: null,
+        } as const;
+
+        /**
+         * A subscriber's invoices to write off, a payment of 20.00 on the first
+         * whose settlement a taking back by money names, and the entries'
+         * writer, which takes a transaction of its own as the caller's turn.
+         */
+        async function writable(t: TestContext, tenantId: string, count = 1) {
+            const account = await payable(t, tenantId, count);
+            if (!account) return null;
+            const { payments, attempts, paymentOf, ids } = account;
+            await payments.recordPayment(paymentOf(attempts[0]!, `pi_${tenantId}`, 20));
+            const [settlement] = await payments.listSettlements([ids[0]!]);
+            assert.ok(settlement, 'the payment settled nothing');
+            const byMoney = {
+                kind: 'TAKEN_BACK',
+                reason: null,
+                occasion: 'PAID',
+                joinId: null,
+                settlementId: settlement.id,
+            } as const;
+            /** An entry against the first invoice of `cause`, the rest as `over` says. */
+            const entryOf = (
+                cause: typeof WRITE_OFF | typeof BY_A_JOIN | typeof byMoney,
+                over: Partial<Pick<NewInvoiceWriteOff, 'invoiceId' | 'amount' | 'recordedAt'>> = {},
+            ): NewInvoiceWriteOff => ({
+                invoiceId: ids[0]!,
+                amount: 39,
+                day: '2026-12-10',
+                recordedBy: 'operator-1',
+                recordedAt: WRITTEN_OFF_AT,
+                ...cause,
+                ...over,
+            });
+            const write = (entry: NewInvoiceWriteOff) =>
+                harness.adapter.transactionRunner.run((tx) =>
+                    payments.recordWriteOffEntry(entry, tx),
+                );
+            return { ...account, byMoney, entryOf, write };
+        }
+
+        /** `entry` as a store reads it back under `id`. */
+        const asRead = (entry: NewInvoiceWriteOff, id: string | undefined) => ({ id, ...entry });
+
+        // @requirement SC-PRIC-125
+        test('an entry of each kind is written against its invoice and read back as it was written', async (t) => {
+            const account = await writable(t, 'tenant-write-off-kinds');
+            if (!account) return;
+            const { payments, byMoney, entryOf, write, ids } = account;
+            const entries = [
+                entryOf(WRITE_OFF, { amount: 39.5 }),
+                entryOf(BY_A_JOIN, { amount: 19.5, recordedAt: writtenOffAfter(1) }),
+                entryOf(byMoney, { amount: 0.01, recordedAt: writtenOffAfter(2) }),
+            ];
+
+            const written: (InvoiceWriteOffRecord | null)[] = [];
+            for (const entry of entries) written.push(await write(entry));
+
+            assert.deepEqual(
+                written,
+                entries.map((entry, i) => asRead(entry, written[i]?.id)),
+            );
+            assert.equal(
+                new Set(written.map((each) => each?.id)).size,
+                3,
+                'two entries share an id',
+            );
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!]), written);
+        });
+
+        // @requirement SC-PRIC-125
+        test('the entries of the invoices asked for are listed, the earliest recorded first, an entry unchanged by those after it', async (t) => {
+            const account = await writable(t, 'tenant-write-off-listed', 2);
+            if (!account) return;
+            const other = await writable(t, 'tenant-write-off-listed-other');
+            if (!other) return;
+            const { payments, entryOf, write, ids } = account;
+            const at = writtenOffAfter;
+
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!, ids[1]!]), []);
+            assert.deepEqual(await payments.listWriteOffs([]), []);
+
+            // Recorded out of order: the latest first. Two at the same moment
+            // come by their ids.
+            const latest = await write(entryOf(WRITE_OFF, { amount: 5, recordedAt: at(2) }));
+            const earliest = await write(entryOf(WRITE_OFF, { amount: 20, recordedAt: at(0) }));
+            const sameMoment = [
+                await write(entryOf(WRITE_OFF, { invoiceId: ids[1]!, recordedAt: at(1) })),
+                await write(entryOf(BY_A_JOIN, { invoiceId: ids[1]!, recordedAt: at(1) })),
+            ].sort((a, b) => (a!.id < b!.id ? -1 : 1));
+            await other.write(other.entryOf(WRITE_OFF));
+
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!]), [earliest, latest]);
+            assert.deepEqual(await payments.listWriteOffs([ids[1]!, ids[0]!, NO_SUCH_VERSION]), [
+                earliest,
+                ...sameMoment,
+                latest,
+            ]);
+        });
+
+        // @requirement SC-PRIC-125
+        test('a join takes an invoice back once and a settlement its money once, and a second write-off is an entry of its own', async (t) => {
+            const account = await writable(t, 'tenant-write-off-once', 2);
+            if (!account) return;
+            const { payments, byMoney, entryOf, write, ids } = account;
+
+            const first = await write(entryOf(WRITE_OFF));
+            const second = await write(
+                entryOf(WRITE_OFF, { amount: 20, recordedAt: writtenOffAfter(1) }),
+            );
+            const joined = await write(entryOf(BY_A_JOIN, { recordedAt: writtenOffAfter(2) }));
+            const paid = await write(
+                entryOf(byMoney, { amount: 10, recordedAt: writtenOffAfter(3) }),
+            );
+
+            assert.ok(first && second && joined && paid, 'an entry was not written');
+            assert.equal(await write(entryOf(BY_A_JOIN, { amount: 20 })), null);
+            assert.equal(await write(entryOf(byMoney, { amount: 5 })), null);
+            assert.equal(
+                await write(entryOf(byMoney, { invoiceId: ids[1]!, amount: 5 })),
+                null,
+                "a settlement's money was taken back on a second invoice",
+            );
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!]), [
+                first,
+                second,
+                joined,
+                paid,
+            ]);
+            // The same join takes back another invoice of it.
+            const elsewhere = await write(entryOf(BY_A_JOIN, { invoiceId: ids[1]! }));
+            assert.ok(elsewhere, 'a join took back only one of its invoices');
+            assert.deepEqual(await payments.listWriteOffs([ids[1]!]), [elsewhere]);
+        });
+
+        // @requirement SC-PRIC-125
+        test('an entry written on a transaction that rolls back is not there', async (t) => {
+            const account = await writable(t, 'tenant-write-off-rolled-back');
+            if (!account) return;
+            const { payments, entryOf, ids } = account;
+
+            await rolledBack((tx) => payments.recordWriteOffEntry(entryOf(WRITE_OFF), tx));
+
+            assert.deepEqual(await payments.listWriteOffs([ids[0]!]), []);
+        });
+
+        /** The columns of an entry, each free to hold what its type rules out. */
+        type EntryShape = { [Column in keyof NewInvoiceWriteOff]?: string | number | Date | null };
+        /** An entry of a shape the type rules out, as a store written past it would be given. */
+        const misshapen = (entry: EntryShape): NewInvoiceWriteOff =>
+            // SAFETY: deliberately not an entry; the store is asked to refuse it.
+            entry as NewInvoiceWriteOff;
+        const REFUSED_ENTRIES: [string, (cause: { byMoney: EntryShape }) => EntryShape][] = [
+            ['an entry of no amount', () => ({ ...WRITE_OFF, amount: 0 })],
+            ['an entry of less than nothing', () => ({ ...WRITE_OFF, amount: -1 })],
+            ['an entry of less than a cent', () => ({ ...WRITE_OFF, amount: 0.004 })],
+            ['an entry of a kind no release writes', () => ({ ...WRITE_OFF, kind: 'FORGIVEN' })],
+            ['a write-off without a reason', () => ({ ...WRITE_OFF, reason: null })],
+            ['a write-off with an empty reason', () => ({ ...WRITE_OFF, reason: '' })],
+            ['a write-off with an occasion', () => ({ ...WRITE_OFF, occasion: 'JOINED' })],
+            ['a write-off naming a join', () => ({ ...WRITE_OFF, joinId: 'join-1' })],
+            [
+                'a write-off naming a settlement',
+                ({ byMoney }) => ({ ...WRITE_OFF, settlementId: byMoney['settlementId'] }),
+            ],
+            [
+                'a taking back with a reason',
+                ({ byMoney }) => ({ ...byMoney, reason: 'Paid after all' }),
+            ],
+            ['a taking back without an occasion', () => ({ ...BY_A_JOIN, occasion: null })],
+            [
+                'a taking back of an unknown occasion',
+                () => ({ ...BY_A_JOIN, occasion: 'FORGOTTEN' }),
+            ],
+            ['a taking back by a join naming none', () => ({ ...BY_A_JOIN, joinId: null })],
+            [
+                'a taking back by a join naming a settlement too',
+                ({ byMoney }) => ({ ...BY_A_JOIN, settlementId: byMoney['settlementId'] }),
+            ],
+            [
+                'a taking back by money naming none',
+                ({ byMoney }) => ({ ...byMoney, settlementId: null }),
+            ],
+            [
+                'a taking back by money naming a join too',
+                ({ byMoney }) => ({ ...byMoney, joinId: 'join-1' }),
+            ],
+            [
+                'a taking back by a settlement there is none of',
+                ({ byMoney }) => ({ ...byMoney, settlementId: NO_SUCH_VERSION }),
+            ],
+            [
+                'an entry of an invoice there is none of',
+                () => ({ ...WRITE_OFF, invoiceId: NO_SUCH_VERSION }),
+            ],
+        ];
+        for (const [what, shape] of REFUSED_ENTRIES) {
+            // @requirement SC-PRIC-125
+            test(`${what} is refused, and nothing is written`, async (t) => {
+                const account = await writable(t, 'tenant-write-off-refused');
+                if (!account) return;
+                const { payments, byMoney, entryOf, write, ids } = account;
+
+                await assert.rejects(
+                    write(misshapen({ ...entryOf(WRITE_OFF), ...shape({ byMoney }) })),
+                );
+
+                assert.deepEqual(await payments.listWriteOffs([ids[0]!, NO_SUCH_VERSION]), []);
+            });
+        }
 
         // -------------------------------------------------------------
         // Cancellations — an invoice corrected by a cancellation invoice
@@ -13401,7 +13685,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-PRIC-118
+        // @requirement SC-PRIC-126
         test('an invoice is cancelled by a cancellation invoice and a replacement that follow it in its chain, each naming it', async (t) => {
             const account = await payable(t, 'tenant-cancel-once');
             if (!account) return;
@@ -13589,7 +13873,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-PRIC-118
+        // @requirement SC-PRIC-126
         test('what was paid for a cancelled invoice moves onto the replacement, the oldest payment first, and what it does not take is a credit of the payment and the cancellation', async (t) => {
             const account = await payable(t, 'tenant-cancel-paid');
             if (!account) return;
@@ -13644,7 +13928,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-118
+        // @requirement SC-PRIC-126
         // @requirement SC-PRIC-036
         test('a payment confirmed after the cancellation settles the replacement, and is a credit where the cancellation left none', async (t) => {
             const account = await payable(t, 'tenant-cancel-then-paid', 2);
@@ -13677,7 +13961,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-118
+        // @requirement SC-PRIC-126
         // @requirement SC-PRIC-084
         test('a reversal of a payment whose share moved takes the credit the cancellation left first, then opens the replacement', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-reversed');
@@ -13710,7 +13994,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             ]);
         });
 
-        // @requirement SC-PRIC-118
+        // @requirement SC-PRIC-126
         // @requirement SC-PRIC-086
         test('a reversal given back after its invoice was cancelled settles the replacement, part by part, and leaves no credit', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-given-back');
@@ -13794,7 +14078,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         }
 
-        // @requirement SC-PRIC-118
+        // @requirement SC-PRIC-126
         // @requirement SC-PRIC-090
         test("a cover lifted after its invoice was cancelled takes the credit the cancellation left first, and opens the replacement by no more than its payment's share", async (t) => {
             const account = await coveredThenCancelled(t, 'tenant-cancel-lift');
@@ -13919,7 +14203,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.equal(await payments.owedBy(replacement.id), sumToCents(net, -5));
         });
 
-        // @requirement SC-PRIC-118
+        // @requirement SC-PRIC-126
         test('a cancellation interrupted before it ends leaves none of it, and hands its numbers back', async (t) => {
             const account = await paidOnce(t, 'tenant-cancel-interrupted');
             if (!account) return;
@@ -14314,8 +14598,9 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
         /**
          * The open invoices and credits as the store lists them, and as the
          * rule finds them from every invoice and credit there is: each by id
-         * with what it owes or holds, and their totals per currency. The
-         * invariant `afterEach` holds every scenario to.
+         * with what is still pursued of it (`stillPursuedOf`) or what it
+         * holds, and their totals per currency. The invariant `afterEach`
+         * holds every scenario to.
          */
         async function theOpenItemsAreWhatTheRuleFinds() {
             const payments = harness.adapter.subscriberPaymentRepository;
@@ -14342,9 +14627,16 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 more = page.hasMore;
             }
             const byId = (a: [string, number], b: [string, number]) => (a[0] < b[0] ? -1 : 1);
+            const entries = await payments.listWriteOffs([...currencyOf.keys()]);
             const owing = (await payments.owedByInvoices([...currencyOf.keys()]))
-                .filter(({ owed }) => owed > 0)
-                .map(({ invoiceId, owed }): [string, number] => [invoiceId, owed])
+                .map(({ invoiceId, owed }): [string, number] => [
+                    invoiceId,
+                    stillPursuedOf(
+                        owed,
+                        entries.filter((entry) => entry.invoiceId === invoiceId),
+                    ),
+                ])
+                .filter(([, pursued]) => pursued > 0)
                 .sort(byId);
             const listedInvoices: [string, number][] = [];
             for (let after: string | undefined, more = true; more;) {
@@ -14463,7 +14755,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             return { ...account, payments, issued, attempts, pay };
         }
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('the open invoices are those that still owe, by due date and then number; one paid in full, a cancelled one and its cancellation invoice are not among them', async (t) => {
             const account = await dueOn(t, 'tenant-open-invoices', [
                 '2026-02-20',
@@ -14492,7 +14784,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.ok(!page.invoices.some(({ invoiceId }) => invoiceId === cancellationInvoice.id));
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('overdue only, the open invoices are those due before the day asked, that day not among them', async (t) => {
             const account = await dueOn(t, 'tenant-open-overdue', [
                 '2026-02-11',
@@ -14513,7 +14805,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('a page of open invoices holds at most its limit and goes on after the invoice it names; one it does not know continues after nothing', async (t) => {
             const account = await dueOn(t, 'tenant-open-pages', [
                 '2026-02-03',
@@ -14538,7 +14830,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(ids(unknown), ids(whole));
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('the open credits are those that still hold something, the oldest first; one paid out in full is not among them', async (t) => {
             const account = await dueOn(t, 'tenant-open-credits', [
                 '2026-02-10',
@@ -14559,6 +14851,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             const payout = (creditId: string, amount: number) =>
                 payments.recordPayout({
                     creditId,
+                    subscriberId: credits[0]!.subscriberId,
                     amount,
                     reference: 'TRANSFER-1',
                     paidOn: '2026-02-20',
@@ -14586,7 +14879,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('the totals of the open items add up what is owed per currency, what was due before the day apart, and what credits hold', async (t) => {
             const account = await dueOn(t, 'tenant-open-totals', ['2026-02-10', '2026-02-20']);
             if (!account) return;
@@ -14686,7 +14979,7 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             );
         });
 
-        // @requirement SC-ADM-044
+        // @requirement SC-ADM-066
         test('invoices, subscribers and collection attempts are read for many ids at once, the ones that exist', async (t) => {
             const account = await dueOn(t, 'tenant-open-batch', ['2026-02-10', '2026-02-11']);
             if (!account) return;
@@ -14719,6 +15012,258 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 sorted(attempts.map((each) => each.id)),
             );
             assert.deepEqual(await collections.listByInvoices([]), []);
+        });
+
+        // -------------------------------------------------------------
+        // What is written off — no longer pursued, in every list that asks
+        // what an invoice still owes
+        // -------------------------------------------------------------
+
+        /**
+         * Writes `amount` off `invoiceId` in a turn of its own, or — with
+         * `BY_A_JOIN` — takes it back, as a join does: what each list below
+         * reads is the invoice's total less its settlements and less what
+         * stands written off of it.
+         */
+        const writeOffEntry = async (
+            invoiceId: string,
+            amount: number,
+            cause: typeof WRITE_OFF | typeof BY_A_JOIN = WRITE_OFF,
+        ) => {
+            const payments = harness.adapter.subscriberPaymentRepository!;
+            const written = await harness.adapter.transactionRunner.run((tx) =>
+                payments.recordWriteOffEntry(
+                    {
+                        invoiceId,
+                        amount,
+                        day: '2026-12-10',
+                        recordedBy: 'operator-1',
+                        recordedAt: WRITTEN_OFF_AT,
+                        ...cause,
+                    },
+                    tx,
+                ),
+            );
+            assert.ok(written, `nothing was written against ${invoiceId}`);
+        };
+
+        /** What each of `ids` totals, by id. */
+        const grossesOf = async (ids: readonly string[]) => {
+            const invoices = harness.adapter.subscriptionInvoiceRepository!;
+            const grosses = new Map<string, number>();
+            for (const id of ids) grosses.set(id, (await invoices.findById(id))!.totalGross);
+            return grosses;
+        };
+
+        // @requirement SC-PRIC-125
+        test('an invoice written off for all it owes is not due, whichever way it would be; one that still owes a cent is', async (t) => {
+            const account = await collectable(t, 'tenant-pursued-due', [
+                {},
+                {},
+                {},
+                {},
+                {},
+                { payment: null },
+                { payment: null },
+            ]);
+            if (!account) return;
+            const methods = harness.adapter.subscriberPaymentMethodRepository;
+            if (!methods || !harness.adapter.subscriberPaymentRepository) {
+                missing(t, 'subscriberPayments');
+                return;
+            }
+            const { collections, ids, subscriberId } = account;
+            const [open, wholly, aCentLeft, takenBack, cancelled, enteredWholly, enteredCentLeft] =
+                ids;
+            const gross = await grossesOf(ids);
+            await methods.recordConfirmed(
+                paymentMethodFor(subscriberId, 'pm_entered', '2026-02-02T10:00:00.000Z'),
+            );
+            await writeOffEntry(wholly!, gross.get(wholly!)!);
+            await writeOffEntry(aCentLeft!, sumToCents(gross.get(aCentLeft!)!, -0.01));
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!);
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!, BY_A_JOIN);
+            await cancelInvoice(cancelled!, { replace: false });
+            await writeOffEntry(enteredWholly!, gross.get(enteredWholly!)!);
+            await writeOffEntry(enteredCentLeft!, sumToCents(gross.get(enteredCentLeft!)!, -0.01));
+
+            const due = (await collections.listDue('2026-02-15', { limit: 50 })).filter((id) =>
+                ids.includes(id),
+            );
+
+            assert.deepEqual(due, [open!, aCentLeft!, takenBack!, enteredCentLeft!].sort());
+        });
+
+        // @requirement SC-PRIC-125
+        test('an attempt is started and planned for what is still pursued of an invoice, and none where nothing is', async (t) => {
+            const account = await collectable(t, 'tenant-pursued-attempts', [{}, {}, {}, {}, {}]);
+            if (!account) return;
+            if (!harness.adapter.subscriberPaymentRepository) {
+                missing(t, 'subscriberPayments');
+                return;
+            }
+            const { collections, ids } = account;
+            const [inPart, wholly, takenBack, aCentLeft, plannedFirst] = ids;
+            const gross = await grossesOf(ids);
+            await writeOffEntry(inPart!, 10);
+            await writeOffEntry(wholly!, gross.get(wholly!)!);
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!);
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!, BY_A_JOIN);
+            await writeOffEntry(aCentLeft!, sumToCents(gross.get(aCentLeft!)!, -0.01));
+            const planned = await collections.plan(planOf(plannedFirst!));
+            assert.equal(planned?.amount, gross.get(plannedFirst!), 'planned before the write-off');
+            await writeOffEntry(plannedFirst!, gross.get(plannedFirst!)!);
+
+            const started: (InvoiceCollectionRecord | null)[] = [];
+            for (const id of [inPart!, wholly!, takenBack!]) {
+                started.push(await collections.startAttempt(attemptOf(id)));
+            }
+            const plannedAfter = await collections.plan(planOf(aCentLeft!));
+
+            assert.deepEqual(
+                started.map((attempt) => attempt?.amount ?? null),
+                [sumToCents(gross.get(inPart!)!, -10), null, gross.get(takenBack!)],
+            );
+            assert.equal(plannedAfter?.amount, 0.01);
+            assert.equal(
+                await collections.submitPlanned(planned!.id, STARTED_AT),
+                null,
+                'a planned attempt was sent for an invoice written off',
+            );
+        });
+
+        // @requirement SC-PRIC-125
+        test('another payment method collects what a reversal opened again after a write-off, and nothing of an invoice written off', async (t) => {
+            const account = await payable(t, 'tenant-pursued-again', 7);
+            if (!account) return;
+            const methods = harness.adapter.subscriberPaymentMethodRepository;
+            if (!methods) return;
+            const { collections, payments, attempts, grosses, paymentOf, ids, subscriberId } =
+                account;
+            const [open, paidRestWrittenOff, wholly, aCentLeft, takenBack, reopened, cancelled] =
+                ids;
+            const gross = new Map(ids.map((id, index) => [id, grosses[index]!]));
+            await methods.recordConfirmed(
+                paymentMethodFor(subscriberId, 'pm_in_use', '2026-02-02T10:00:00.000Z'),
+            );
+            // 20.00 paid and the rest written off; of the second, the 20.00
+            // then reversed, which opens it again by them alone.
+            for (const [index, id] of [paidRestWrittenOff!, reopened!].entries()) {
+                const attempt = attempts[ids.indexOf(id)]!;
+                await payments.recordPayment(paymentOf(attempt, `pi_again_${index}`, 20));
+                await writeOffEntry(id, sumToCents(gross.get(id)!, -20));
+            }
+            for (const attempt of attempts) {
+                await collections.recordOutcome(attempt.id, FAILURE, STARTED_AT);
+            }
+            await payments.recordReversal(reversalOf('du_again', 'pi_again_1', 20));
+            const reversed = attempts[ids.indexOf(reopened!)]!;
+            assert.equal(await collections.markReversed(reversed.id, REVERSED_AT), true);
+            for (const attempt of attempts) {
+                await collections.markFollowedUp(attempt.id, REVERSED_AT);
+            }
+            await writeOffEntry(wholly!, gross.get(wholly!)!);
+            await writeOffEntry(aCentLeft!, sumToCents(gross.get(aCentLeft!)!, -0.01));
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!);
+            await writeOffEntry(takenBack!, gross.get(takenBack!)!, BY_A_JOIN);
+            await cancelInvoice(cancelled!, { replace: false });
+
+            const again = (await collections.listCollectableAgain({ limit: 50 })).filter((id) =>
+                ids.includes(id),
+            );
+            const planned = await collections.plan(planOf(reopened!, { after: 1 }));
+
+            assert.deepEqual(again, [open!, aCentLeft!, takenBack!, reopened!].sort());
+            assert.equal(planned?.amount, 20, 'planned for what the reversal opened again');
+        });
+
+        // @requirement SC-ADM-066
+        test('the open invoices hold what is still pursued of each, of every tenant; one written off for all it owes, or brought money beyond it, is not among them', async (t) => {
+            const account = await dueOn(t, 'tenant-pursued-open', [
+                '2026-02-10',
+                '2026-02-11',
+                '2026-02-12',
+                '2026-02-13',
+                '2026-02-14',
+                '2026-02-15',
+                '2026-02-16',
+                '2026-02-17',
+                '2026-02-18',
+            ]);
+            if (!account) return;
+            const other = await dueOn(t, 'tenant-pursued-open-other', ['2026-02-19', '2026-02-20']);
+            if (!other) return;
+            const { payments, issued, pay } = account;
+            const [
+                open,
+                inPart,
+                paidRestWrittenOff,
+                wholly,
+                aCentLeft,
+                takenBack,
+                reopened,
+                cancelled,
+                paidLate,
+            ] = issued;
+            await pay(1, 10);
+            for (const [index, invoice] of [
+                [2, paidRestWrittenOff!],
+                [6, reopened!],
+            ] as const) {
+                await pay(index, 20);
+                await writeOffEntry(invoice.id, sumToCents(invoice.totalGross, -20));
+            }
+            await payments.recordReversal(reversalOf('du_open', 'py_open_6', 20));
+            await writeOffEntry(wholly!.id, wholly!.totalGross);
+            await writeOffEntry(aCentLeft!.id, sumToCents(aCentLeft!.totalGross, -0.01));
+            await writeOffEntry(takenBack!.id, takenBack!.totalGross);
+            await writeOffEntry(takenBack!.id, takenBack!.totalGross, BY_A_JOIN);
+            await cancelInvoice(cancelled!.id, { replace: false });
+            // Money after the write-off settles the invoice as far as it owes:
+            // what is pursued of it is then below nothing, and counts for none.
+            await writeOffEntry(paidLate!.id, paidLate!.totalGross);
+            await pay(8, 20);
+            await writeOffEntry(other.issued[1]!.id, other.issued[1]!.totalGross);
+
+            const page = await payments.listOpenInvoices({ limit: 50 });
+
+            assert.deepEqual(
+                page.invoices.map(({ invoiceId, owed }) => [invoiceId, owed]),
+                [
+                    [open!.id, open!.totalGross],
+                    [inPart!.id, sumToCents(inPart!.totalGross, -10)],
+                    [aCentLeft!.id, 0.01],
+                    [takenBack!.id, takenBack!.totalGross],
+                    [reopened!.id, 20],
+                    [other.issued[0]!.id, other.issued[0]!.totalGross],
+                ],
+            );
+        });
+
+        // @requirement SC-ADM-066
+        test('the totals of the open items add up what is still pursued, and an invoice brought money beyond it takes nothing off them', async (t) => {
+            const account = await dueOn(t, 'tenant-pursued-totals', [
+                '2026-02-10',
+                '2026-02-11',
+                '2026-02-12',
+                '2026-02-20',
+            ]);
+            if (!account) return;
+            const { payments, issued, pay } = account;
+            const [inPart, wholly, paidLate, aCentLeft] = issued;
+            await writeOffEntry(inPart!.id, 10);
+            await writeOffEntry(wholly!.id, wholly!.totalGross);
+            await writeOffEntry(paidLate!.id, paidLate!.totalGross);
+            await pay(2, 20);
+            await writeOffEntry(aCentLeft!.id, sumToCents(aCentLeft!.totalGross, -0.01));
+
+            // The last is due on the day asked about, so not overdue yet.
+            const totals = await payments.openItemTotals('2026-02-20');
+
+            const owedFirst = sumToCents(inPart!.totalGross, -10);
+            assert.deepEqual(totals.invoices, [
+                { currency: 'EUR', owed: sumToCents(owedFirst, 0.01), overdue: owedFirst },
+            ]);
         });
 
         // -------------------------------------------------------------
@@ -22584,12 +23129,22 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
                 account.paymentOf(account.attempts[0]!, `pi_${key}`, account.grosses[0]!),
             );
             assert.ok(paid, 'the payment was not recorded');
-            /** The join `planSubscriberJoin` decides from `state`, as the platform writes it. */
-            const writeOf = (state: SubscriberJoinState): SubscriberJoinWrite => ({
-                plan: planSubscriberJoin(state),
+            /**
+             * The join `planSubscriberJoin` decides from `state`, keeping `keep`
+             * written off, as the platform writes it at `joinedAt`, the day in
+             * the installation's zone being `joinedOn`.
+             */
+            const writeOf = (
+                state: SubscriberJoinState,
+                keep: readonly SubscriberJoinKeep[] = [],
+                joinedAt = new Date('2026-11-03T09:00:00.000Z'),
+                joinedOn = joinedAt.toISOString().slice(0, 10),
+            ): SubscriberJoinWrite => ({
+                plan: planSubscriberJoin(state, keep),
                 reason: 'Returning customer, confirmed by phone',
                 joinedBy: 'web:operator@example.com:admin',
-                joinedAt: new Date('2026-11-03T09:00:00.000Z'),
+                joinedAt,
+                joinedOn,
                 digest: 'f'.repeat(64),
             });
             return { joins, subscribers, methods, earlier, returning, account, writeOf };
@@ -23099,7 +23654,331 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await shrinks.listFor(returning.id), []);
         });
 
-        // @requirement SC-PRIV-028
+        // -------------------------------------------------------------
+        // A join and what stands written off of the subscribers' invoices
+        // -------------------------------------------------------------
+
+        const DISCHARGE = 'Restschuldbefreiung, AG Köln, 12 IN 345/27';
+
+        /**
+         * A returning customer whose earlier subscriber has four invoices of its
+         * own with entries, one for each way a write-off can stand: the first
+         * written off in full in two entries, the second of a later day; the
+         * second paid 5.00 and its rest written off; the third written off for
+         * 5.00, its rest still owed; the fourth written off and taken back in full
+         * since. Null where the adapter lacks a member a join or this fixture
+         * needs.
+         */
+        async function aReturningDebtor(t: TestContext, key: string) {
+            const customer = await aReturningCustomer(t, key);
+            if (!customer) return null;
+            const old = await payable(t, `${key}-old`, 4, { subscriberId: customer.earlier.id });
+            if (!old) return null;
+            const { payments, attempts, paymentOf, grosses, ids } = old;
+            await payments.recordPayment(paymentOf(attempts[1]!, `pi_${key}_old`, 5));
+            const entryOf = (
+                invoiceId: string,
+                amount: number,
+                over: Partial<Pick<NewInvoiceWriteOff, 'day' | 'recordedAt'>> = {},
+                cause: typeof WRITE_OFF | typeof BY_A_JOIN = WRITE_OFF,
+            ): NewInvoiceWriteOff => ({
+                invoiceId,
+                amount,
+                day: '2026-12-10',
+                recordedBy: 'operator-1',
+                recordedAt: WRITTEN_OFF_AT,
+                ...over,
+                ...cause,
+            });
+            for (const entry of [
+                entryOf(ids[0]!, 10),
+                entryOf(ids[0]!, sumToCents(grosses[0]!, -10), {
+                    day: '2027-01-05',
+                    recordedAt: writtenOffAfter(1),
+                }),
+                entryOf(ids[1]!, sumToCents(grosses[1]!, -5)),
+                entryOf(ids[2]!, 5),
+                entryOf(ids[3]!, grosses[3]!),
+                entryOf(
+                    ids[3]!,
+                    grosses[3]!,
+                    { day: '2026-12-20', recordedAt: writtenOffAfter(2) },
+                    BY_A_JOIN,
+                ),
+            ]) {
+                const written = await harness.adapter.transactionRunner.run((tx) =>
+                    payments.recordWriteOffEntry(entry, tx),
+                );
+                assert.ok(written, 'an entry was not written');
+            }
+            const numbers: string[] = [];
+            for (const id of ids) {
+                const invoice = await old.invoices.findById(id);
+                assert.ok(invoice, 'an invoice was not issued');
+                numbers.push(invoice.number);
+            }
+            /** What the join reads of the `index`th invoice, as it stands. */
+            const standing = (
+                index: number,
+                amount: number,
+                over: Partial<SubscriberJoinWrittenOff> = {},
+            ): SubscriberJoinWrittenOff => ({
+                invoiceId: ids[index]!,
+                number: numbers[index]!,
+                currency: 'EUR',
+                amount,
+                on: '2026-12-10',
+                stillOwed: 0,
+                keptBefore: null,
+                ...over,
+            });
+            return { ...customer, old, standing, entryOf };
+        }
+
+        /**
+         * What becomes of `debtor` over the years: a join of a subscriber into
+         * its earlier one, keeping `keep` written off, and its tenant gone again
+         * and its next sign-up.
+         */
+        function returnsOf(debtor: NonNullable<Awaited<ReturnType<typeof aReturningDebtor>>>) {
+            const { joins, subscribers, earlier, writeOf } = debtor;
+            const closeTenantLink = harness.seed.closeTenantLink!.bind(harness.seed);
+            return {
+                joined: (from: string, keep: SubscriberJoinKeep[], at: Date) =>
+                    harness.adapter.transactionRunner.run(async (tx) => {
+                        const state = await joins.hold(from, earlier.id, tx);
+                        assert.ok(state);
+                        return joins.join(writeOf(state, keep, at), tx);
+                    }),
+                returnsAgain: async (tenantId: string, gone: Date) => {
+                    await closeTenantLink(earlier.id, gone);
+                    const next = await subscribers.createForTenant(
+                        subscriberFor(tenantId, 'Muster GmbH'),
+                    );
+                    assert.ok(next, 'a subscriber was not created');
+                    return next;
+                },
+            };
+        }
+
+        /** The state a join of `from` into `into` holds, read on a transaction of its own. */
+        const heldState = async (
+            joins: SubscriberJoinRepository,
+            from: string,
+            into: string,
+        ): Promise<SubscriberJoinState> => {
+            const state = await harness.adapter.transactionRunner.run((tx) =>
+                joins.hold(from, into, tx),
+            );
+            assert.ok(state, 'a join did not find both subscribers');
+            return state;
+        };
+
+        /**
+         * The entries `joinId` wrote, as a store reads them back, all but their
+         * ids, in the order of `invoiceIds`: written in one moment, a store
+         * lists them by their ids.
+         */
+        const takenBackBy = async (
+            payments: SubscriberPaymentRepository,
+            invoiceIds: readonly string[],
+            joinId: string,
+        ) =>
+            (await payments.listWriteOffs(invoiceIds))
+                .filter((entry) => entry.joinId === joinId)
+                .sort((a, b) => invoiceIds.indexOf(a.invoiceId) - invoiceIds.indexOf(b.invoiceId))
+                .map(({ id: _id, ...entry }) => entry);
+
+        // @requirement SC-PRIC-125
+        test('a join reads nothing written off where no invoice of either subscriber holds an entry', async (t) => {
+            const customer = await aReturningCustomer(t, 'tenant-join-nothing-written-off');
+            if (!customer) return;
+            const { joins, earlier, returning } = customer;
+
+            const state = await heldState(joins, returning.id, earlier.id);
+
+            assert.deepEqual([state.writtenOff, state.writtenOffMoving], [[], []]);
+        });
+
+        // @requirement SC-PRIC-125
+        test('a join reads each invoice of the earlier subscriber with something written off: what stands, its latest day, what is pursued beside it', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-reads-written-off');
+            if (!debtor) return;
+            const { joins, earlier, returning, old, standing } = debtor;
+
+            const state = await heldState(joins, returning.id, earlier.id);
+
+            assert.deepEqual(state.writtenOff, [
+                standing(0, old.grosses[0]!, { on: '2027-01-05' }),
+                standing(1, sumToCents(old.grosses[1]!, -5)),
+                standing(2, 5, { stillOwed: sumToCents(old.grosses[2]!, -5) }),
+            ]);
+            assert.deepEqual(state.writtenOffMoving, [], 'the subscriber joined brings nothing');
+        });
+
+        // @requirement SC-PRIC-125
+        test('a join takes back what stands written off by an entry of each invoice naming it, on its day and by its operator', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-takes-back');
+            if (!debtor) return;
+            const { joins, earlier, returning, old, writeOf } = debtor;
+            // Half past midnight in Berlin: the installation's day is the next one.
+            const at = new Date('2027-03-02T23:30:00.000Z');
+
+            const join = await harness.adapter.transactionRunner.run(async (tx) => {
+                const state = await joins.hold(returning.id, earlier.id, tx);
+                assert.ok(state);
+                return joins.join(writeOf(state, [], at, '2027-03-03'), tx);
+            });
+
+            const byTheJoin = {
+                kind: 'TAKEN_BACK',
+                reason: null,
+                occasion: 'JOINED',
+                joinId: join.id,
+                settlementId: null,
+                day: '2027-03-03',
+                recordedBy: 'web:operator@example.com:admin',
+                recordedAt: at,
+            } as const;
+            assert.deepEqual(await takenBackBy(old.payments, old.ids, join.id), [
+                { ...byTheJoin, invoiceId: old.ids[0], amount: old.grosses[0] },
+                { ...byTheJoin, invoiceId: old.ids[1], amount: sumToCents(old.grosses[1]!, -5) },
+                { ...byTheJoin, invoiceId: old.ids[2], amount: 5 },
+            ]);
+            // Nothing stands written off of them any more: a join after it reads none.
+            assert.deepEqual((await heldState(joins, returning.id, earlier.id)).writtenOff, []);
+        });
+
+        // @requirement SC-ADM-065
+        test('a join keeps written off what the operator keeps, records why, and a later join of the customer reads the latest reason', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-keeps');
+            if (!debtor) return;
+            const { joins, earlier, returning, old, standing } = debtor;
+            const { joined, returnsAgain } = returnsOf(debtor);
+            const firstAt = new Date('2027-03-02T10:00:00.000Z');
+            const secondAt = new Date('2027-09-01T10:00:00.000Z');
+
+            const first = await joined(
+                returning.id,
+                [{ invoiceId: old.ids[0]!, reason: DISCHARGE }],
+                firstAt,
+            );
+
+            assert.deepEqual(
+                (await takenBackBy(old.payments, old.ids, first.id)).map(
+                    ({ invoiceId }) => invoiceId,
+                ),
+                [old.ids[1], old.ids[2]],
+                'the join took back what the operator kept, or left one it did not',
+            );
+            const second = await returnsAgain('tenant-join-keeps-again', firstAt);
+            assert.deepEqual((await heldState(joins, second.id, earlier.id)).writtenOff, [
+                standing(0, old.grosses[0]!, {
+                    on: '2027-01-05',
+                    keptBefore: { reason: DISCHARGE, joinedAt: firstAt },
+                }),
+            ]);
+
+            // Kept a second time, for a reason of its own.
+            const again = await joined(
+                second.id,
+                [{ invoiceId: old.ids[0]!, reason: 'Still waived, by agreement' }],
+                secondAt,
+            );
+
+            assert.deepEqual(await takenBackBy(old.payments, old.ids, again.id), []);
+            const third = await returnsAgain('tenant-join-keeps-third', secondAt);
+            assert.deepEqual(
+                (await heldState(joins, third.id, earlier.id)).writtenOff.map(
+                    ({ keptBefore }) => keptBefore,
+                ),
+                [{ reason: 'Still waived, by agreement', joinedAt: secondAt }],
+            );
+        });
+
+        // @requirement SC-ADM-065
+        test('a join reads no earlier reason for an invoice taken back in full since and written off again', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-kept-no-more');
+            if (!debtor) return;
+            const { joins, earlier, returning, old, standing, entryOf } = debtor;
+            const { joined, returnsAgain } = returnsOf(debtor);
+            const [invoiceId, gross] = [old.ids[0]!, old.grosses[0]!];
+            await joined(
+                returning.id,
+                [{ invoiceId, reason: DISCHARGE }],
+                new Date('2027-03-02T10:00:00.000Z'),
+            );
+            const second = await returnsAgain(
+                'tenant-join-kept-no-more-again',
+                new Date('2027-08-01T10:00:00.000Z'),
+            );
+            // The second return takes it back, and the customer leaves for good.
+            await joined(second.id, [], new Date('2027-09-01T10:00:00.000Z'));
+            const third = await returnsAgain(
+                'tenant-join-kept-no-more-third',
+                new Date('2028-01-31T10:00:00.000Z'),
+            );
+            const again = entryOf(invoiceId, gross, {
+                day: '2028-02-10',
+                recordedAt: new Date('2028-02-10T10:00:00.000Z'),
+            });
+            assert.ok(
+                await harness.adapter.transactionRunner.run((tx) =>
+                    old.payments.recordWriteOffEntry(again, tx),
+                ),
+                'the entry was not written',
+            );
+
+            const state = await heldState(joins, third.id, earlier.id);
+
+            assert.deepEqual(state.writtenOff, [standing(0, gross, { on: '2028-02-10' })]);
+        });
+
+        // @requirement SC-PRIC-125
+        test('a join reads what the subscriber joined brings written off, moves it so, and its keeping is read where it went', async (t) => {
+            const debtor = await aReturningDebtor(t, 'tenant-join-brings-kept');
+            if (!debtor) return;
+            const { joins, subscribers, earlier, returning, old, standing, writeOf } = debtor;
+            const closeTenantLink = harness.seed.closeTenantLink!.bind(harness.seed);
+            const run = harness.adapter.transactionRunner;
+            const keptAt = new Date('2027-03-02T10:00:00.000Z');
+            const kept = standing(0, old.grosses[0]!, {
+                on: '2027-01-05',
+                keptBefore: { reason: DISCHARGE, joinedAt: keptAt },
+            });
+            await run.run(async (tx) => {
+                const state = await joins.hold(returning.id, earlier.id, tx);
+                assert.ok(state);
+                await joins.join(
+                    writeOf(state, [{ invoiceId: old.ids[0]!, reason: DISCHARGE }], keptAt),
+                    tx,
+                );
+            });
+            // An older record of the same customer, its tenant long gone.
+            const oldest = await subscribers.createForTenant(
+                subscriberFor('tenant-join-brings-kept-oldest', 'Muster GmbH'),
+            );
+            assert.ok(oldest, 'a subscriber was not created');
+            await closeTenantLink(oldest.id, new Date('2025-12-31T00:00:00.000Z'));
+
+            const state = await heldState(joins, earlier.id, oldest.id);
+
+            assert.deepEqual(state.writtenOffMoving, [kept]);
+            assert.deepEqual(state.writtenOff, []);
+
+            const join = await run.run((tx) => joins.join(writeOf(state), tx));
+
+            assert.deepEqual(await takenBackBy(old.payments, old.ids, join.id), []);
+            assert.equal((await old.invoices.findById(old.ids[0]!))?.subscriberId, oldest.id);
+            await closeTenantLink(oldest.id, new Date('2027-09-01T00:00:00.000Z'));
+            const next = await subscribers.createForTenant(
+                subscriberFor('tenant-join-brings-kept-next', 'Muster GmbH'),
+            );
+            assert.ok(next, 'a subscriber was not created');
+            assert.deepEqual((await heldState(joins, next.id, oldest.id)).writtenOff, [kept]);
+        });
+
+        // @requirement SC-PRIV-032
         describe("the record of a subscriber's reduction", () => {
             const BEGUN_AT = new Date('2027-03-08T02:15:00.000Z');
             const CLAIMED_AT = new Date('2027-03-08T02:15:01.000Z');

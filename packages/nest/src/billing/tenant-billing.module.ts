@@ -17,6 +17,7 @@ import type {
     PlanCatalogSettings,
     SubscriberContactField,
     SubscriberLedgerRepository,
+    SubscriberJoinRepository,
     SubscriberRepository,
     SubscriptionBundleRepository,
     SubscriptionContractRepository,
@@ -46,6 +47,7 @@ import type {
     VersionRetirementRepository,
 } from '@saasicat/core';
 import { subscriberProviders } from '../subscriber/subscriber.module.js';
+import { SUBSCRIBER_JOIN_REPOSITORY_TOKEN } from '../subscriber/subscriber.tokens.js';
 import { SubscriptionContractService } from '../subscription-contract/subscription-contract.service.js';
 import {
     CONTRACT_TRANSACTION_RUNNER_TOKEN,
@@ -162,7 +164,9 @@ import { InvoiceExportService } from './invoices/invoice-export.service.js';
 import { InvoiceRegisterService } from './invoices/invoice-register.service.js';
 import { InvoiceCollectionService } from './invoices/invoice-collection.service.js';
 import { InvoicePaymentService } from './invoices/invoice-payment.service.js';
+import { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
 import { SubscriberCreditService } from './invoices/subscriber-credit.service.js';
+import { InvoiceWriteOffService } from './invoices/invoice-write-off.service.js';
 import { SubscriberReconciliationService } from './invoices/subscriber-reconciliation.service.js';
 import { OpenItemsService } from './invoices/open-items.service.js';
 import { ContractRegisterService } from './confirmations/contract-register.service.js';
@@ -674,6 +678,17 @@ export interface TenantBillingModuleOptions {
     subscriptionContractRepository?: ProviderSpec<SubscriptionContractRepository>;
 
     /**
+     * Optional: the joins the installation keeps (`SC-ADM-027`), where it
+     * keeps any. A subscriber joined into another holds nothing any more and
+     * takes no change, and the module that keeps the joins is a sibling import
+     * whose exports never reach this module's providers: without this option
+     * a payout recorded from the record of a subscriber joined would be
+     * refused as one of a credit that does not exist, not as one of a
+     * subscriber joined.
+     */
+    subscriberJoinRepository?: ProviderSpec<SubscriberJoinRepository>;
+
+    /**
      * Optional adapter for the add-on catalogue, read beside the bookings.
      *
      * A plan change, and a retirement onto another plan, ask of every booking
@@ -954,6 +969,11 @@ export class TenantBillingModule {
                 ),
             );
         }
+        if (options.subscriberJoinRepository) {
+            providers.push(
+                asProvider(SUBSCRIBER_JOIN_REPOSITORY_TOKEN, options.subscriberJoinRepository),
+            );
+        }
         if (options.contractFreeze) {
             if (!options.contractFreeze.subscriberRepository) {
                 throw new Error(
@@ -1055,6 +1075,8 @@ export class TenantBillingModule {
                           SubscriberReconciliationService,
                           OpenItemsService,
                           OverdueInvoiceService,
+                          InvoiceWriteOffService,
+                          WriteOffTakingBackService,
                       ]
                     : []),
                 ...(invoices.includeCron === false ? [] : [SubscriptionInvoiceCron]),
@@ -1347,6 +1369,8 @@ export class TenantBillingModule {
                           SubscriberReconciliationService,
                           OpenItemsService,
                           OverdueInvoiceService,
+                          InvoiceWriteOffService,
+                          WriteOffTakingBackService,
                       ]
                     : []),
                 ...(versionNotices ? [VersionNoticeService] : []),

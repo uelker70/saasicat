@@ -985,7 +985,11 @@ describe('where the cancellation is served', () => {
         controllersIn(SaaSiCatModule.forRoot(options))
             .flatMap(handlersOf)
             .map((handler) => handler.route)
-            .filter((route) => route.includes('/invoices/:invoiceId'))
+            // The write-off is served beside it on a condition of its own,
+            // held by `an-operator-writes-off-an-invoice-over-the-route`.
+            .filter(
+                (route) => route.includes('/invoices/:invoiceId') && !route.endsWith('/write-off'),
+            )
             .sort();
 
     test('beside the invoices’ documents, announced as invoices.cancel with its audit action', async () => {

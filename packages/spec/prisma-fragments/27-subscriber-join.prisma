@@ -26,6 +26,10 @@ model SubscriberJoin {
     digest           String
     // How many rows of each kind moved, by table.
     moved            Json
+    // Each invoice the operator kept written off at the join, with the reason
+    // given (`SC-ADM-065`): `[{ "invoiceId", "reason" }]`. A later join of the
+    // same customer shows it again.
+    keptWriteOffs    Json     @default("[]")
 
     from Subscriber @relation("SubscriberJoinFrom", fields: [fromSubscriberId], references: [id], onDelete: Restrict)
     into Subscriber @relation("SubscriberJoinInto", fields: [intoSubscriberId], references: [id], onDelete: Restrict)

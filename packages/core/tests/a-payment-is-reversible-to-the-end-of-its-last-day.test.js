@@ -19,7 +19,7 @@ import {
 const BERLIN = 'Europe/Berlin';
 const at = (iso) => new Date(iso);
 
-// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+// @requirement SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('the end of a payment’s reversal period', () => {
     for (const [what, recordedAt, days, zone, lastDay, reversibleUntil] of [
         // Half past midnight on 2 July in Berlin, still 1 July in UTC.

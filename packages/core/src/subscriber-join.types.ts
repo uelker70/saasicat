@@ -10,6 +10,7 @@
 // earlier one in one transaction; from stays as an empty record that names the
 // subscriber it was joined into. A join is not undone.
 
+import type { PlatformErrorBody } from './error-codes.js';
 import type {
     AdminSubscriberDetails,
     AdminSubscriberTenant,
@@ -20,6 +21,7 @@ import type {
     SubscriberTenantLinkRecord,
     SubscriberVatIdCheckRecord,
 } from './subscriber.types.js';
+import type { CalendarDay } from './zoned-day.js';
 
 /**
  * Every table that names a subscriber, with the canonical model it holds. A
@@ -78,11 +80,60 @@ export interface SubscriberJoinSide {
     reductionUnderWay: boolean;
 }
 
+/**
+ * An invoice of the subscriber joined into of which something stands written
+ * off, as a join reads it in the turn of its chain (`SC-PRIC-125`).
+ */
+export interface SubscriberJoinWrittenOff {
+    invoiceId: string;
+    number: string;
+    /** ISO 4217, of every amount here. */
+    currency: string;
+    /** What stands written off of it, which the join takes back unless the operator keeps it. */
+    amount: number;
+    /** The day the last of it was written off, in the installation's zone. */
+    on: CalendarDay;
+    /**
+     * What of it is pursued beside what stands written off — what a reversal
+     * opened again after the write-off —, which stays owed either way.
+     */
+    stillOwed: number;
+    /**
+     * Where an earlier join kept it written off and it was not taken back in
+     * full since: the reason given then, and when.
+     */
+    keptBefore: { reason: string; joinedAt: Date } | null;
+}
+
 /** Everything a join is decided from: both sides, and what the subscriber joined holds. */
 export interface SubscriberJoinState {
     from: SubscriberJoinSide;
     into: SubscriberJoinSide;
     moving: SubscriberJoinMoves;
+    /**
+     * Each invoice of `into` of which something stands written off, by its
+     * number (`subscriberJoinWrittenOffOf`). Empty where the schema keeps no
+     * write-offs, and the join takes nothing back.
+     */
+    writtenOff: SubscriberJoinWrittenOff[];
+    /**
+     * Each invoice of `from` of which something stands written off, by its
+     * number: one an earlier join kept so, as only a subscriber without a live
+     * tenant has an invoice written off. It moves with the rest and stays
+     * written off; the join takes nothing of it back, and the preview names it.
+     */
+    writtenOffMoving: SubscriberJoinWrittenOff[];
+}
+
+/** An invoice the operator keeps written off at a join, and why (`SC-ADM-065`). */
+export interface SubscriberJoinKeep {
+    invoiceId: string;
+    /**
+     * Why it is not owed again, such as a discharge the debtor was granted.
+     * Judged as a cancellation's reason is (`writtenReasonProblem`), whatever
+     * JSON value arrives.
+     */
+    reason: string;
 }
 
 /** What the operator asks for, and what it declares. */
@@ -103,6 +154,12 @@ export interface SubscriberJoinRequest {
      * no earlier preview.
      */
     previewDigest?: string;
+    /**
+     * The invoices of the earlier subscriber that stay written off, each with
+     * a written reason; every other one with something written off is taken
+     * back by the join.
+     */
+    keepWrittenOff?: readonly SubscriberJoinKeep[];
 }
 
 /** How the check of the VAT id that counts is decided by a join, for the subscriber joined into. */
@@ -148,6 +205,13 @@ export interface SubscriberJoinPlan {
     adoptedVatIdCheckId: string | null;
     /** How many payment methods of the subscriber joined into go out of use: none or one. */
     paymentMethodsOutOfUse: number;
+    /**
+     * Each invoice whose write-off the join takes back, with all that stands
+     * written off of it, in the order the state names them (`SC-PRIC-125`).
+     */
+    takenBack: { invoiceId: string; amount: number }[];
+    /** Each invoice the operator keeps written off, with the reason as it is kept (`SC-ADM-065`). */
+    keptWrittenOff: { invoiceId: string; reason: string }[];
 }
 
 /**
@@ -161,6 +225,11 @@ export interface SubscriberJoinWrite {
     joinedBy: string;
     /** Taken while both rows are locked, by the platform's clock. */
     joinedAt: Date;
+    /**
+     * The installation's day `joinedAt` falls on: the day each entry that
+     * takes a write-off back carries.
+     */
+    joinedOn: CalendarDay;
     /** The digest of the state the plan was decided from. */
     digest: string;
 }
@@ -184,9 +253,25 @@ export interface AdminSubscriberJoinSide {
 }
 
 /**
+ * An invoice with something written off as a join's preview names it
+ * (`SC-ADM-065`): `SubscriberJoinWrittenOff` with its moment as ISO 8601.
+ */
+export interface AdminSubscriberJoinWrittenOff extends Omit<
+    SubscriberJoinWrittenOff,
+    'keptBefore'
+> {
+    /**
+     * Where an earlier join kept it written off and it was not taken back in
+     * full since: the reason given then, and when (ISO 8601). A dialog offers
+     * to keep it so again, preselected; the operator decides about it anew.
+     */
+    keptBefore: { reason: string; joinedAt: string } | null;
+}
+
+/**
  * What the operator is shown before joining: both subscribers side by side,
- * what moves, what is replaced and corrected, and the digest a join names to
- * be held to it (`SC-ADM-027`).
+ * what moves, what is replaced and corrected, what stands written off, and
+ * the digest a join names to be held to it (`SC-ADM-027`).
  */
 export interface AdminSubscriberJoinPreview {
     from: AdminSubscriberJoinSide;
@@ -198,7 +283,30 @@ export interface AdminSubscriberJoinPreview {
     paymentMethodsOutOfUse: number;
     /** The payment methods in use at the subscriber joined, which stay in use at the earlier one. */
     paymentMethodsTakenOver: number;
+    /**
+     * Each invoice of the earlier subscriber with something written off, by
+     * its number: taken back with the join and owed again, unless the
+     * operator keeps it written off with a reason (`SC-PRIC-125`).
+     */
+    writtenOff: AdminSubscriberJoinWrittenOff[];
+    /**
+     * Each invoice of the subscriber joined that an earlier join kept written
+     * off: it moves with the rest and stays written off, and nothing is asked
+     * about it.
+     */
+    writtenOffMoving: AdminSubscriberJoinWrittenOff[];
     digest: string;
+}
+
+/**
+ * The body a join is refused with where what it would do changed since the
+ * preview it names (`409 SUBSCRIBER_JOIN_PREVIEW_CHANGED`): the preview as it
+ * stands now, beside the code as every refusal of a changed preview carries it.
+ */
+export interface AdminSubscriberJoinPreviewChanged<
+    Preview = AdminSubscriberJoinPreview,
+> extends PlatformErrorBody {
+    preview: Preview;
 }
 
 /** A join as a record names it: the other subscriber, and who joined them, when and why. */

@@ -19,7 +19,8 @@ export interface InvoiceStandingMessages {
 
 /**
  * The sentences a payment's standing is worded from: `{day}` is a day,
- * `{owed}`, `{open}` and `{total}` are amounts, each as the page writes them.
+ * `{owed}`, `{open}`, `{total}` and `{amount}` are amounts, each as the page
+ * writes them.
  */
 export interface InvoicePaymentMessages {
     paymentOpen: string;
@@ -28,6 +29,7 @@ export interface InvoicePaymentMessages {
     paymentOverduePart: string;
     paymentReversed: string;
     paymentPaid: string;
+    paymentWrittenOff: string;
     paymentToBeRefunded: string;
     paymentToBeRefundedPart: string;
     paymentRefunded: string;
@@ -88,6 +90,11 @@ export function invoicePaymentOf(
             return formatMessage(messages.paymentPaid, { day: write.day(payment.on) });
         case 'refunded':
             return formatMessage(messages.paymentRefunded, { day: write.day(payment.on) });
+        case 'written-off':
+            return formatMessage(messages.paymentWrittenOff, {
+                amount: write.money(payment.amount),
+                day: write.day(payment.on),
+            });
         case 'to-be-refunded':
             return payment.open < -totalGross
                 ? formatMessage(messages.paymentToBeRefundedPart, {

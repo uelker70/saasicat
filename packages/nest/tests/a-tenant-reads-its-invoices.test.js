@@ -124,6 +124,7 @@ function billingArea({
         listSettlements: async () => [],
         listCredits: async (subscriberId) =>
             credits.filter(({ credit }) => credit.subscriberId === subscriberId),
+        listWriteOffs: async () => [],
     };
     const service = new TenantInvoiceService(
         subscribers,

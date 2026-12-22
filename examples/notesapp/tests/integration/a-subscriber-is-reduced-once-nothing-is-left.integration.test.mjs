@@ -13,7 +13,7 @@
 // drops the `public` schema.
 
 // @requirement SC-COMP-014 — The example application is kept in step with the platform
-// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+// @requirement SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 
 import 'reflect-metadata';
 import { after, before, describe, mock, test } from 'node:test';

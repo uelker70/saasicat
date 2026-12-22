@@ -4,7 +4,7 @@
 // the standing; these only word it, with the page's own way of writing a day
 // and an amount.
 
-// @requirement SC-ADM-051 — An invoice in the record names its replacement and says where its payment stands
+// @requirement SC-ADM-067 — An invoice in the record names its replacement and says where its payment stands
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';

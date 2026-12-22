@@ -111,8 +111,8 @@ export class InvoiceLineOwedDto implements InvoiceLineOwed {
 }
 
 /**
- * `POST admin/tenants/:slug/invoices/:invoiceId/cancellation` and its
- * `…/preview` — what the operator gives a cancellation (`SC-ADM-020`).
+ * `POST admin/invoices/:invoiceId/cancellation` and its `…/preview` — what
+ * the operator gives a cancellation (`SC-ADM-020`).
  */
 export class CancelInvoiceDto implements InvoiceCancellationRequest {
     /**

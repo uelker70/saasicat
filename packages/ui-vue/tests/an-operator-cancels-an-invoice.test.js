@@ -43,10 +43,21 @@ const invoiceOf = (overrides = {}) => ({
     totalGross: 119,
     currency: 'EUR',
     owed: 0,
+    writeOffs: [],
     correction: null,
     cancelledBy: null,
     documentArchived: true,
     ...overrides,
+});
+
+/** An entry of an invoice's write-offs, of 59.00 on 10 December. */
+const entry = (kind) => ({
+    id: `entry-${kind}`,
+    kind,
+    amount: 59,
+    day: '2026-12-10',
+    reason: kind === 'WRITE_OFF' ? 'Insolvency.' : null,
+    occasion: kind === 'WRITE_OFF' ? null : 'PAID',
 });
 
 const OF = { invoiceId: 'invoice-123', number: 'AHP-2026-000123', issueDate: '2026-02-01' };
@@ -122,6 +133,22 @@ describe('the invoices a cancellation is offered at', () => {
     ]) {
         test(`${what}: ${offered ? 'offered' : 'not offered'}`, () => {
             assert.equal(isCancellable(invoiceOf(overrides)), offered);
+        });
+    }
+});
+
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+describe('a cancellation beside what is written off', () => {
+    for (const [what, writeOffs, offered] of [
+        ['an invoice of which something stands written off', [entry('WRITE_OFF')], false],
+        [
+            'an invoice whose write-off was taken back in full',
+            [entry('WRITE_OFF'), entry('TAKEN_BACK')],
+            true,
+        ],
+    ]) {
+        test(`${what}: ${offered ? 'offered' : 'not offered'}`, () => {
+            assert.equal(isCancellable(invoiceOf({ writeOffs })), offered);
         });
     }
 });

@@ -11,9 +11,11 @@ import {
     Inject,
     Injectable,
     NotFoundException,
+    Optional,
 } from '@nestjs/common';
 import {
     INVOICE_ERROR_CODES,
+    SUBSCRIBER_ERROR_CODES,
     dayInZone,
     type AdminSubscriberCredit,
     type AdminSubscriberCreditEntry,
@@ -27,7 +29,7 @@ import {
 } from '@saasicat/core';
 
 import { codedError } from '../../errors/coded-error.js';
-import { subscriberNotFound } from '../../subscriber/subscriber.service.js';
+import { SubscriberService, subscriberNotFound } from '../../subscriber/subscriber.service.js';
 import { SUBSCRIBER_REPOSITORY_TOKEN } from '../../subscriber/subscriber.tokens.js';
 import { PLAN_CATALOG_SETTINGS_TOKEN } from '../plan-catalog.module.js';
 import { SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN } from './invoice-collection.tokens.js';
@@ -52,6 +54,11 @@ export class SubscriberCreditService {
         private readonly subscribers: SubscriberRepository,
         @Inject(PLAN_CATALOG_SETTINGS_TOKEN)
         private readonly settings: PlanCatalogSettings,
+        // Where the installation keeps joins, the subscriber a record belongs
+        // to now; without it no subscriber was ever joined.
+        @Optional()
+        @Inject(SubscriberService)
+        private readonly joined: Pick<SubscriberService, 'currentIdOf'> | null = null,
     ) {}
 
     /** The subscriber's credits, the oldest first; refused where there is no such subscriber. */
@@ -66,7 +73,12 @@ export class SubscriberCreditService {
      * subscriber. Refused where the credit is another subscriber's — the
      * record reaches only its own —, where the day it left is still to come in
      * the installation's zone, and where it exceeds what the credit still
-     * owes; nothing is written then.
+     * owes; nothing is written then. Where the subscriber was joined into
+     * another — before the record was read, or while the payout waited for
+     * the credit —, the credit is the other one's by then, and the payout is
+     * refused as every change of a subscriber joined is (`SUBSCRIBER_JOINED`):
+     * the operator records it from the record of the subscriber the customer
+     * now stands under.
      */
     async payOut(
         subscriberId: string,
@@ -78,7 +90,12 @@ export class SubscriberCreditService {
         const subscriber = await this.subscribers.findById(subscriberId);
         if (!subscriber) throw creditNotFound(creditId);
         const own = await this.payments.listCredits(subscriber.id);
-        if (!own.some(({ credit }) => credit.id === creditId)) throw creditNotFound(creditId);
+        const credit = own.find((standing) => standing.credit.id === creditId)?.credit;
+        if (!credit) {
+            // A join moves every credit, so a subscriber joined holds none.
+            if (await this.wasJoined(subscriber.id)) throw subscriberJoined(subscriber);
+            throw creditNotFound(creditId);
+        }
         const today = dayInZone(now, this.zone());
         if (payout.paidOn > today) {
             throw new BadRequestException(
@@ -90,6 +107,7 @@ export class SubscriberCreditService {
         }
         const recorded = await this.payments.recordPayout({
             creditId,
+            subscriberId: subscriber.id,
             amount: payout.amount,
             reference: payout.reference.trim(),
             paidOn: payout.paidOn,
@@ -98,12 +116,16 @@ export class SubscriberCreditService {
             at: now,
         });
         if (recorded.outcome === 'unknown-credit') throw creditNotFound(creditId);
+        // The credit was this subscriber's when it was read above, and only a
+        // join gives a credit to another subscriber.
+        if (recorded.outcome === 'another-subscriber') throw subscriberJoined(subscriber);
         if (recorded.outcome === 'exceeds-open') {
             throw new ConflictException(
-                codedError(INVOICE_ERROR_CODES.SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT, {
-                    creditId,
-                    open: recorded.open.toFixed(2),
-                }),
+                codedError(
+                    INVOICE_ERROR_CODES.SUBSCRIBER_PAYOUT_EXCEEDS_CREDIT,
+                    { creditId, open: recorded.open, currency: credit.currency },
+                    ['open'],
+                ),
             );
         }
         return {
@@ -111,6 +133,12 @@ export class SubscriberCreditService {
             credits: await this.viewOf(await this.payments.listCredits(subscriber.id)),
             tenantId: subscriber.tenantId,
         };
+    }
+
+    /** Whether the subscriber was joined into another (`SC-ADM-027`). */
+    private async wasJoined(subscriberId: string): Promise<boolean> {
+        if (!this.joined) return false;
+        return (await this.joined.currentIdOf(subscriberId)) !== subscriberId;
     }
 
     /** The credits with where each comes from named as the operator knows it: by invoice number. */
@@ -192,6 +220,15 @@ function entryViewOf(
         note: entry.note,
         recordedAt: entry.recordedAt.toISOString(),
     };
+}
+
+/** A payout refused as every change of a subscriber joined into another is. */
+function subscriberJoined(subscriber: { customerNumber: string }): ConflictException {
+    return new ConflictException(
+        codedError(SUBSCRIBER_ERROR_CODES.SUBSCRIBER_JOINED, {
+            customerNumber: subscriber.customerNumber,
+        }),
+    );
 }
 
 function creditNotFound(creditId: string): NotFoundException {

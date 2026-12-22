@@ -25,9 +25,11 @@ import { TenantAccessModule } from '../../tenant-access/tenant-access.module.js'
 import { servesTenantAccess } from './tenant-access.js';
 import { PromoCodesModule } from '../../promo/promo.module.js';
 import { SetupModule } from '../../setup/setup.module.js';
+import { SubscriberJoinModule } from '../../subscriber/subscriber-join.module.js';
 import { SubscriptionContractModule } from '../../subscription-contract/subscription-contract.module.js';
 
 import type { CompositionContext } from './context.js';
+import { servesSubscriberJoins } from './subscriber-join.js';
 
 /** Always exported — every configuration has them. */
 const ALWAYS = [
@@ -41,7 +43,8 @@ const ALWAYS = [
 ];
 
 /** Each optional module, paired with the option that mounts it. */
-function optionalExports({ options, requiresFullEntitlement }: CompositionContext) {
+function optionalExports(ctx: CompositionContext) {
+    const { options, requiresFullEntitlement } = ctx;
     return [
         [requiresFullEntitlement, EntitlementModule],
         [options.catalog, CatalogModule],
@@ -55,6 +58,8 @@ function optionalExports({ options, requiresFullEntitlement }: CompositionContex
         [options.subscriptionContract, SubscriptionContractModule],
         [options.maintenance, MaintenanceModule],
         [servesTenantAccess(options), TenantAccessModule],
+        // `SubscriberJoinService`, which the command line joins with.
+        [servesSubscriberJoins(ctx), SubscriberJoinModule],
     ] as const;
 }
 

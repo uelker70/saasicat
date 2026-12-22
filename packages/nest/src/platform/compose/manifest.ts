@@ -10,6 +10,7 @@
 import type { FactoryProvider } from '@nestjs/common';
 import {
     INVOICE_CANCEL_CAPABILITY,
+    INVOICE_WRITE_OFF_CAPABILITY,
     CONTRACT_CONFIRMATIONS_CAPABILITY,
     INVOICE_DOCUMENT_CAPABILITY,
     RECONCILIATION_CLOSE_CAPABILITY,
@@ -61,6 +62,8 @@ export function buildStandardManifestContribution(
     served: {
         subscriberAccounts: boolean;
         invoiceDocuments?: boolean;
+        /** The write-off of what an invoice still owes, beside its cancellation. */
+        invoiceWriteOffs?: boolean;
         contractConfirmations?: boolean;
         subscriberCredits?: boolean;
         subscriberStanding?: boolean;
@@ -118,6 +121,7 @@ export function buildStandardManifestContribution(
         capabilities[INVOICE_DOCUMENT_CAPABILITY] = true;
         capabilities[INVOICE_CANCEL_CAPABILITY] = true;
     }
+    if (served.invoiceWriteOffs) capabilities[INVOICE_WRITE_OFF_CAPABILITY] = true;
     // Beside them, the tenant's contracts with their confirmations.
     if (served.contractConfirmations) capabilities[CONTRACT_CONFIRMATIONS_CAPABILITY] = true;
     if (served.subscriberCredits) {

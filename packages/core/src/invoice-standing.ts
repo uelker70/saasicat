@@ -1,16 +1,19 @@
 // Where an invoice stands, decided once for the operator's record of a
 // subscriber and for the tenant's list alike: the invoices it is linked to by
 // a cancellation, and where its payment stands — open, overdue, paid on a day,
-// reversed on a day, to be refunded or refunded on a day. Every day is the
-// installation's (`SC-ADM-048`, `SC-UI-028`).
+// reversed on a day, written off on a day, to be refunded or refunded on a day.
+// Every day is the installation's (`SC-ADM-048`, `SC-UI-028`).
 
 import type { InvoiceSettlementRecord } from './invoice-export.types.js';
+import { stillPursuedOf, whatStandsWrittenOff, writeOffsByInvoice } from './invoice-write-off.js';
+import type { InvoiceWriteOffRecord } from './invoice-write-off.types.js';
 import { toCents } from './money.js';
 import { isOverdueOn } from './open-items.js';
 import { REOPENING_SETTLEMENT_KINDS } from './subscriber-payment-mapping.js';
 import { owedOn } from './subscriber-payment-rules.js';
 import type { SubscriberCreditStanding } from './subscriber-payment.types.js';
 import type { SubscriptionInvoiceRecord } from './subscription-invoice.types.js';
+import type { TenantInvoicePaymentStanding } from './tenant-invoice.types.js';
 import { dayInZone, type CalendarDay } from './zoned-day.js';
 
 /** Another invoice, by the number on its document. */
@@ -21,15 +24,18 @@ export interface InvoiceReference {
 
 /**
  * Where an invoice's payment stands. `owed` is what it still owes, of a total
- * the invoice carries; an invoice paid in part is open with less owed than its
- * total. `to-be-refunded` and `refunded` are an invoice whose total is
- * negative: the subscriber is owed its amount, which is paid out of the credit
- * it gave rise to.
+ * the invoice carries, less what stands written off of it; an invoice paid in
+ * part is open with less owed than its total. `written-off` is an invoice of
+ * which nothing else is pursued: `amount` stands written off, the last of it
+ * on the day `on`. `to-be-refunded` and `refunded` are an invoice whose total
+ * is negative: the subscriber is owed its amount, which is paid out of the
+ * credit it gave rise to.
  */
 export type InvoicePaymentStanding =
     | { kind: 'open'; owed: number; overdue: boolean }
     | { kind: 'reversed'; on: CalendarDay; owed: number; overdue: boolean }
     | { kind: 'paid'; on: CalendarDay }
+    | { kind: 'written-off'; on: CalendarDay; amount: number }
     | { kind: 'to-be-refunded'; open: number }
     | { kind: 'refunded'; on: CalendarDay };
 
@@ -71,7 +77,12 @@ export interface InvoiceStandingSource<I extends StandingInvoice = StandingInvoi
     >[];
     /** The subscriber's credits, of which an invoice whose total is negative gave rise to one. */
     credits: readonly SubscriberCreditStanding[];
+    /** Every entry that wrote off or took back part of what any of them owes, whenever written. */
+    writeOffs: readonly StandingWriteOff[];
 }
+
+/** What of an entry against an invoice its standing reads. */
+export type StandingWriteOff = Pick<InvoiceWriteOffRecord, 'invoiceId' | 'kind' | 'amount' | 'day'>;
 
 /** The day it is read on and the zone its days are the installation's in. */
 export interface InvoiceStandingClock {
@@ -87,6 +98,7 @@ export function invoiceStandingsOf<I extends StandingInvoice>(
     const corrections = correctionsByInvoice(source.invoices);
     const firstSettled = firstSettledMoments(source.settlements);
     const settlements = settlementsByInvoice(source.settlements, firstSettled);
+    const writeOffs = writeOffsByInvoice(source.writeOffs);
     return source.invoices.map((invoice) => {
         const corrected = corrections.get(invoice.id);
         const cancelledBy = corrected?.cancelledBy ?? null;
@@ -95,7 +107,10 @@ export function invoiceStandingsOf<I extends StandingInvoice>(
             ? null
             : paymentStandingOf(
                   invoice,
-                  settlements.get(invoice.id) ?? [],
+                  {
+                      settlements: settlements.get(invoice.id) ?? [],
+                      writeOffs: writeOffs.get(invoice.id) ?? [],
+                  },
                   { firstSettled, credits: source.credits },
                   clock,
               );
@@ -104,6 +119,13 @@ export function invoiceStandingsOf<I extends StandingInvoice>(
             standing: { cancelledBy, replacedBy: corrected?.replacedBy ?? null, payment },
         };
     });
+}
+
+/** Where an invoice's payment stands as its tenant reads it (`TenantInvoicePaymentStanding`). */
+export function tenantPaymentStandingOf(
+    payment: InvoicePaymentStanding | null,
+): TenantInvoicePaymentStanding | null {
+    return payment?.kind === 'written-off' ? { kind: 'nothing-to-pay' } : payment;
 }
 
 /** The cancellation invoice and the replacement each corrected invoice is named by. */
@@ -180,13 +202,19 @@ function signedAmountOf(settlement: Settlement): number {
 
 function paymentStandingOf(
     invoice: StandingInvoice,
-    settlements: readonly Settlement[],
+    entries: { settlements: readonly Settlement[]; writeOffs: readonly StandingWriteOff[] },
     context: { firstSettled: Map<string, Date>; credits: readonly SubscriberCreditStanding[] },
     clock: InvoiceStandingClock,
 ): InvoicePaymentStanding | null {
     if (invoice.totalGross < 0) return refundStandingOf(invoice, context.credits, clock);
     if (invoice.totalGross === 0) return null;
-    const owed = owedOn(invoice.totalGross, settlements.map(signedAmountOf));
+    const { settlements, writeOffs } = entries;
+    const owedBySettlements = owedOn(invoice.totalGross, settlements.map(signedAmountOf));
+    const owed = stillPursuedOf(owedBySettlements, writeOffs);
+    const writtenOff = whatStandsWrittenOff(writeOffs);
+    // Decided before a reversal is: a reversal opened again what a later
+    // write-off took off once more, and nothing of it is pursued.
+    if (owed <= 0 && writtenOff) return { kind: 'written-off', ...writtenOff };
     // An invoice owes its total before anything settles, so one that owes
     // nothing was brought there by a settlement.
     const paidBy = owed <= 0 ? lastSettling(invoice.totalGross, settlements) : null;

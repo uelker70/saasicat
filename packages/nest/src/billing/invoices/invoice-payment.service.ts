@@ -12,6 +12,10 @@
 // the gateway's reference; the database holds that, so of two reports at the
 // same moment one records it and the other finds it recorded.
 //
+// Money beyond what an invoice is still pursued for, after part of it was
+// written off, takes the write-off back on the same transaction
+// (`WriteOffTakingBackService`, `SC-PRIC-125`).
+//
 // What is written to the audit log follows once the transaction committed, and
 // only from the report that recorded it.
 //
@@ -26,25 +30,26 @@ import {
     type OnModuleInit,
     Optional,
 } from '@nestjs/common';
-import type {
-    CollectionFailureReason,
-    CollectionOutcome,
-    CreditPart,
-    InvoiceCollectionRecord,
-    InvoiceCollectionRepository,
-    InvoicePart,
-    LiftedCover,
-    ReconciliationCaseKind,
-    RecordedSubscriberPayment,
-    RecordedSubscriberRefund,
-    RecordedSubscriberReversal,
-    ReversalWithdrawal,
-    RlsBypassPort,
-    SubscriberCreditRecord,
-    SubscriberPaymentRepository,
-    SubscriberReconciliationCaseRecord,
-    SubscriberReversalRecord,
-    TransactionContext,
+import {
+    stillPursuedOf,
+    type CollectionFailureReason,
+    type CollectionOutcome,
+    type CreditPart,
+    type InvoiceCollectionRecord,
+    type InvoiceCollectionRepository,
+    type InvoicePart,
+    type LiftedCover,
+    type ReconciliationCaseKind,
+    type RecordedSubscriberPayment,
+    type RecordedSubscriberRefund,
+    type RecordedSubscriberReversal,
+    type ReversalWithdrawal,
+    type RlsBypassPort,
+    type SubscriberCreditRecord,
+    type SubscriberPaymentRepository,
+    type SubscriberReconciliationCaseRecord,
+    type SubscriberReversalRecord,
+    type TransactionContext,
 } from '@saasicat/core';
 
 import { RLS_BYPASS_PORT_TOKEN } from '../../admin/admin.tokens.js';
@@ -66,6 +71,10 @@ import {
     SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN,
 } from './invoice-collection.tokens.js';
 import { OverdueInvoiceService } from './overdue-invoice.service.js';
+import {
+    WriteOffTakingBackService,
+    type WriteOffTakenBackByMoney,
+} from './write-off-taking-back.service.js';
 
 const JOB = 'subscription-invoices';
 const GATEWAY = 'payment-gateway';
@@ -79,6 +88,8 @@ export interface RecordedCollectionOutcome {
     settled: boolean;
     /** The payment a success brought, where this report recorded it. */
     payment: RecordedSubscriberPayment | null;
+    /** What that payment took back of what stood written off of the invoice it settled. */
+    takenBack: WriteOffTakenBackByMoney[];
 }
 
 /** What an audit entry about money records. */
@@ -103,6 +114,17 @@ type MoneyAudit =
               amount: number;
               currency: string;
               settled: number;
+          };
+      }
+    | {
+          entity: 'SubscriptionInvoice';
+          action: 'SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK';
+          changes: {
+              number: string;
+              amount: number;
+              currency: string;
+              occasion: 'PAID';
+              settlementId: string;
           };
       }
     | {
@@ -201,6 +223,8 @@ export class InvoicePaymentService
         private readonly collections: InvoiceCollectionRepository,
         @Inject(SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN)
         private readonly payments: SubscriberPaymentRepository,
+        @Inject(WriteOffTakingBackService)
+        private readonly takingBack: WriteOffTakingBackService,
         // Both from `PaymentsModule`; required to start, and optional here
         // only so that the start can say what is missing: see `onModuleInit`.
         @Optional()
@@ -256,8 +280,9 @@ export class InvoicePaymentService
 
     /**
      * Records what became of `attempt` on `tx`: a success's payment first, in
-     * its invoice's turn, then the attempt. Returns what this report recorded;
-     * report it with `reportOutcome` once `tx` committed.
+     * its invoice's turn, with what it takes back of a write-off, then the
+     * attempt. Returns what this report recorded; report it with
+     * `reportOutcome` once `tx` committed.
      */
     async recordOutcome(
         attempt: InvoiceCollectionRecord,
@@ -282,8 +307,11 @@ export class InvoicePaymentService
                       tx,
                   )
                 : null;
+        const takenBack = payment
+            ? await this.takingBack.takeBackWhatAPaymentBrought(payment.payment, at, tx)
+            : [];
         const settled = await this.collections.recordOutcome(attempt.id, outcome, at, tx);
-        return { settled, payment };
+        return { settled, payment, takenBack };
     }
 
     /**
@@ -365,6 +393,7 @@ export class InvoicePaymentService
             },
         });
         if (payment.credit) await this.auditCredit(payment.credit);
+        await this.auditTakenBack(recorded.takenBack);
         // Where this fails, the event stays recorded, and the next run lifts
         // what the payment settled. Lifted as the actor the payment is audited
         // as, so the reason's record names what lifted it.
@@ -458,7 +487,9 @@ export class InvoicePaymentService
      * — or the gateway giving it back, recorded against the payment it takes
      * back. Where it opens the payment's invoice again, the attempt that
      * collected it is marked reversed in the same transaction, so the invoice
-     * is collected anew only with another payment method (`SC-PRIC-102`). A
+     * is collected anew only with another payment method (`SC-PRIC-102`); where
+     * the gateway gives it back, what that brings beyond what an invoice is
+     * still pursued for takes its write-off back, also in that transaction. A
      * payment of SaaSiCat's that is not recorded yet is answered with an
      * error, so the gateway delivers the reversal again once it is.
      */
@@ -502,7 +533,15 @@ export class InvoicePaymentService
         if (recorded.withdrawal) {
             await this.markWhatOpened(recorded.reversal, recorded.withdrawal, at, context.tx);
         }
-        context.afterCommit(() => this.reportReversal(recorded, reversal.paymentRef));
+        const takenBack = recorded.reinstatement
+            ? await this.takingBack.takeBackWhatAGivingBackBrought(
+                  recorded.reversal,
+                  recorded.reinstatement,
+                  at,
+                  context.tx,
+              )
+            : [];
+        context.afterCommit(() => this.reportReversal(recorded, reversal.paymentRef, takenBack));
         return 'took-effect';
     }
 
@@ -543,20 +582,48 @@ export class InvoicePaymentService
     }
 
     /**
-     * Whether the invoice still owes something after what is settled against
-     * it. One that owes nothing — a payment came for it, a late one included —
-     * is collected no further.
+     * Whether something of the invoice is still pursued: it owes something
+     * after what is settled against it and what stands written off of it
+     * (`stillPursuedOf`). One that owes nothing — a payment came for it, a late
+     * one included, or it is written off — is collected no further.
      */
     async owes(invoiceId: string): Promise<boolean> {
-        const owed = await this.payments.owedBy(invoiceId);
+        const owed = await this.pursuedOf(invoiceId);
         return owed === null || owed > 0;
     }
 
-    /** What the invoice still owes after what is settled against it; throws for one that does not exist. */
+    /**
+     * What is still pursued of the invoice, what the subscriber is told it
+     * owes: what it owes after what is settled against it, less what stands
+     * written off of it. Throws for one that does not exist.
+     */
     async owed(invoiceId: string, tx?: TransactionContext): Promise<number> {
-        const owed = await this.payments.owedBy(invoiceId, tx);
+        const owed = await this.pursuedOf(invoiceId, tx);
         if (owed === null) throw new Error(`Invoice ${invoiceId} does not exist.`);
         return owed;
+    }
+
+    /**
+     * Whether a join took back what stood written off of the invoice after
+     * `since`: the customer returned, and the payment method it brought counts
+     * as one entered at the join (`SC-PRIC-125`). A write-off taken back by
+     * money is not, since that money settled what it took back.
+     */
+    async takenBackByAJoinAfter(invoiceId: string, since: Date): Promise<boolean> {
+        const entries = await this.payments.listWriteOffs([invoiceId]);
+        return entries.some(
+            (entry) =>
+                entry.kind === 'TAKEN_BACK' &&
+                entry.occasion === 'JOINED' &&
+                entry.recordedAt > since,
+        );
+    }
+
+    /** What is still pursued of the invoice, `null` where it does not exist. */
+    private async pursuedOf(invoiceId: string, tx?: TransactionContext): Promise<number | null> {
+        const owed = await this.payments.owedBy(invoiceId, tx);
+        if (owed === null) return null;
+        return stillPursuedOf(owed, await this.payments.listWriteOffs([invoiceId], tx));
     }
 
     /**
@@ -625,10 +692,14 @@ export class InvoicePaymentService
         });
     }
 
-    /** Logs and audits what a reversal took back and what the gateway gave back of it. */
+    /**
+     * Logs and audits what a reversal took back, what the gateway gave back of
+     * it, and what that took back of a write-off.
+     */
     private async reportReversal(
         recorded: Extract<RecordedSubscriberReversal, { outcome: 'recorded' }>,
         paymentRef: string,
+        takenBack: readonly WriteOffTakenBackByMoney[],
     ): Promise<void> {
         const { reversal, withdrawal, reinstatement } = recorded;
         const about = { reversalRef: reversal.gatewayRef, paymentRef, currency: reversal.currency };
@@ -684,6 +755,7 @@ export class InvoicePaymentService
         });
         await this.auditClosedCases(reversal.subscriberId, reinstatement.closedCases);
         if (reinstatement.credit) await this.auditCredit(reinstatement.credit);
+        await this.auditTakenBack(takenBack);
     }
 
     /**
@@ -731,6 +803,27 @@ export class InvoicePaymentService
                     amount: each.amount,
                     currency: each.currency,
                     note: each.note,
+                },
+            });
+        }
+    }
+
+    /** Logs and audits each write-off money took back, once its transaction committed. */
+    private async auditTakenBack(takenBack: readonly WriteOffTakenBackByMoney[]): Promise<void> {
+        for (const { invoice, entry } of takenBack) {
+            this.logger.log(
+                `Of invoice ${invoice.number}, ${entry.amount.toFixed(2)} ${invoice.currency} ` +
+                    'written off was taken back: money the gateway brought settled it.',
+            );
+            await this.writeAudit(invoice.id, {
+                entity: 'SubscriptionInvoice',
+                action: 'SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK',
+                changes: {
+                    number: invoice.number,
+                    amount: entry.amount,
+                    currency: invoice.currency,
+                    occasion: entry.occasion,
+                    settlementId: entry.settlementId,
                 },
             });
         }

@@ -1,4 +1,4 @@
-// The open items of the installation as the operator reads them (`SC-ADM-044`):
+// The open items of the installation as the operator reads them (`SC-ADM-066`):
 // the invoices that still owe something, the oldest due date first, each with
 // how it is paid and its latest collection attempt, the credits the operator
 // still owes a subscriber, and what both add up to. What either owes is the

@@ -194,18 +194,19 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 ### SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
 
-🟢 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every contract and invoice carries its
-own copy of the subscriber's details (`SC-PRIC-092`, `SC-AUD-020`). A claim is left while a charge
-is still to be invoiced (`SC-PRIC-048`), while an invoice is open or still to be refunded, while a
-credit is still to be paid out, and until the latest end of the reversal period among all its
-payments (`SC-PRIC-084`); until then the invoice email, the address and the payment methods stay.
-Then the subscriber loses its invoice email, its address but the country, every payment method and
-every setup of one, and the recipients of the notices its tenants were sent. The gateway forgets it
-first: each of its payment methods is detached there and the customer deleted, and the platform's
-own side is forgotten only for a customer the gateway confirmed gone, so a run that stops halfway
-leaves nothing at a gateway that nobody remembers. It keeps its customer number, its legal name,
-its tax identifiers, the checks of its VAT id and its tax origin. What its documents carry stays
-with them, the address each was delivered to included.
+🔵 _(Superseded on 2026-12-21 by `SC-PRIV-032`.)_ 🔒 Its tenant was its only live one
+(`SC-SCOPE-012`), and every contract and invoice carries its own copy of the subscriber's details
+(`SC-PRIC-092`, `SC-AUD-020`). A claim is left while a charge is still to be invoiced
+(`SC-PRIC-048`), while an invoice is open or still to be refunded, while a credit is still to be
+paid out, and until the latest end of the reversal period among all its payments (`SC-PRIC-084`);
+until then the invoice email, the address and the payment methods stay. Then the subscriber loses
+its invoice email, its address but the country, every payment method and every setup of one, and the
+recipients of the notices its tenants were sent. The gateway forgets it first: each of its payment
+methods is detached there and the customer deleted, and the platform's own side is forgotten only
+for a customer the gateway confirmed gone, so a run that stops halfway leaves nothing at a gateway
+that nobody remembers. It keeps its customer number, its legal name, its tax identifiers, the checks
+of its VAT id and its tax origin. What its documents carry stays with them, the address each was
+delivered to included.
 
 How long a payment can be reversed depends on how it was made and is not something SaaSiCat can
 observe, so the installation names it for each payment method in `config/saas.yaml`
@@ -221,6 +222,37 @@ little longer rather than losing a claim; a reversal that arrives after the peri
 data and is the operator's to reconcile (`SC-ADM-039`).
 
 _Source:_ #339 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
+
+### SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
+
+🟢 🔒 Its tenant was its only live one (`SC-SCOPE-012`), and every
+contract and invoice carries its own copy of the subscriber's details (`SC-PRIC-092`, `SC-AUD-020`).
+A claim is left while a charge is still to be invoiced (`SC-PRIC-048`), while an invoice still owes
+something that is not written off (`SC-PRIC-125`) or is still to be refunded, while a credit is
+still to be paid out, and until the latest end of the reversal period among all its payments
+(`SC-PRIC-084`); until then the invoice email, the address and the payment methods stay. Then the
+subscriber loses its invoice email, its address but the country, every payment method and every
+setup of one, and the recipients of the notices its tenants were sent. The gateway forgets it first:
+each of its payment methods is detached there and each customer it has there deleted, and the
+platform's own side is forgotten only for a customer the gateway confirmed gone, so a run that stops
+halfway leaves nothing at a gateway that nobody remembers. It keeps its customer number, its legal
+name, its tax identifiers, the checks of its VAT id and its tax origin. What its documents carry
+stays with them, the address each was delivered to included.
+
+How long a payment can be reversed depends on how it was made and is not something SaaSiCat can
+observe, so the installation names it for each payment method in `config/saas.yaml` (`SC-CFG-039`),
+and each payment keeps the end of its period as the setting stood when it was recorded: shortening
+the period later never brings an earlier payment's end forward, and a newer payment with a shorter
+period never ends the claim an older one still holds. Nothing is forgotten in a database the
+installation did not mark as its own (`SC-PRIV-021`), and nothing while a customer is at a gateway
+account the file no longer names. A tenant linked or a claim arisen while a reduction is under way
+ends it, and what was not yet forgotten stays. Each reduction is recorded with the subscriber in
+numbers, and the subscriber's record shows what is still kept, which claim keeps it and what was
+forgotten when (`SC-ADM-021`). The reading errs towards keeping the data a little longer rather than
+losing a claim; a reversal that arrives after the period finds no contact data and is the operator's
+to reconcile (`SC-ADM-039`).
+
+_Source:_ #339 (decided 2026-12-15) · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-record.md`
 
 <!-- BEGIN proof -->
 
@@ -301,6 +333,9 @@ _Tested by:_
     - the reductions of a subscriber, as the operator reads them
         - are handed out in the order given, with their numbers and without a reference
         - say why an abandoned one was abandoned
+- `packages/core/tests/an-invoice-nobody-will-pay-is-written-off.test.js`
+    - an invoice written off keeps nothing of its subscriber
+        - and holds its data no longer, while what a reversal opened holds it
 - `packages/nest/tests/a-payment-keeps-the-end-of-its-reversal-period.test.js`
     - a payment recorded in an installation in Berlin
         - by card keeps midnight after the last of its 120 days there
@@ -316,6 +351,10 @@ _Tested by:_
         - keeps the longest period the installation names, and the log names the key
         - is never given a shorter period than another method’s
         - keeps the longest period known where the installation names none at all
+- `packages/nest/tests/a-reversal-after-the-reduction-opens-what-was-paid.test.js`
+    - a payment taken back after its subscriber was reduced
+        - opens what it settled alone, writes to nobody and collects nothing
+        - is written off by the operator as an entry of its own beside the earlier one
 - `packages/nest/tests/a-subscriber-is-reduced-once-no-claim-is-left.test.js`
     - a subscriber with whom nothing is left
         - is reduced by one run: at the gateway first, then its contact, its payment methods and the
@@ -397,6 +436,10 @@ _Tested by:_
         - of the first payment keeps it just as one of the payment that left the credit
         - that succeeded keeps nothing
         - that ${what} keeps the subscriber by the credit it opened again, and by nothing else
+- `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
+    - the claims of a former customer whose invoice is written off
+        - hold the subscriber no longer for what is written off
+        - hold it for what a reversal opened again after the write-off
 - `packages/payment-stripe/tests/a-customer-is-forgotten-at-stripe.test.js`
     - a customer is forgotten at Stripe
         - each payment method is detached, then the customer is deleted
@@ -446,6 +489,13 @@ _Tested by:_
           its payment method and the recipient of its notice
         - keeps its commercial record, and each document the address it was delivered to
         - says in its record what was forgotten, in numbers, and the next run finds nothing to do
+- `examples/notesapp/tests/integration/an-invoice-nobody-will-pay-is-written-off.integration.test.mjs`
+    - an invoice of a former notes app customer written off on PostgreSQL
+        - keeps the subscriber while the invoice is owed
+        - is written off with its reason on the installation’s day, and the invoice stays as it was
+          issued
+        - is refused a second time, as an invoice that owes nothing
+        - lets the next run reduce the subscriber, which keeps the entry and its reason
 
 <!-- END proof -->
 
@@ -1342,7 +1392,7 @@ once the tenant is gone (`SC-PRIV-029`). When the deletion closes, every reason 
 open — an unpaid invoice, a suspension, the end of its subscription — is lifted by the run, and only
 the deletion's own stays open, since nobody acts in a deleted tenant again. Nothing is recorded
 against the tenant afterwards while its subscriber still owes: the claim itself stays in the
-subscriber's ledger (`SC-PRIV-028`) and is settled without a tenant (`SC-ADM-062`).
+subscriber's ledger (`SC-PRIV-032`) and is settled without a tenant (`SC-ADM-062`).
 
 _Source:_ #338 (decided 2026-11-16)
 

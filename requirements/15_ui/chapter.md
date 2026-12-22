@@ -525,6 +525,11 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names an amount
+        - writes the amount as the interface writes money, in the currency the refusal names
+        - in the currency the refusal names, not the interface’s
+        - and only the values it names as amounts
+        - and leaves an amount as it came where the refusal names no currency
     - a transport failure is declared by the client, not read off the class
         - a null dereference is not a connection problem
         - a real fetch failure still says "check your connection"
@@ -638,6 +643,11 @@ _Tested by:_
         - writes the day the platform named as the interface writes days
         - and only the values it names as days
         - and leaves a refusal that names none as it came
+    - a refusal that names an amount
+        - writes the amount as the interface writes money, in the currency the refusal names
+        - in the currency the refusal names, not the interface’s
+        - and only the values it names as amounts
+        - and leaves an amount as it came where the refusal names no currency
     - a transport failure is declared by the client, not read off the class
         - a null dereference is not a connection problem
         - a real fetch failure still says "check your connection"
@@ -870,6 +880,15 @@ _Tested by:_
           invoices read again
         - goes back to what was entered, the preview discarded
         - refused because what it writes changed, shows the new preview to confirm again
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - an invoice written off from the subscriber’s record
+        - names the invoice, the amount, what holds afterwards and the credit held open, and asks
+          for a reason first
+        - gives its reason an accessible name and description
+        - is confirmed behind the second factor against the amount shown, announced, and the
+          invoices read again
+        - refused because the amount moved, says so, shows what it owes now and confirms against
+          that
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"
@@ -1594,6 +1613,11 @@ _Tested by:_
         - what the first opening showed is not there while the second asks
     - deleting the tenant
         - what changed since is shown in place of it, and the kind and the reason stay
+- `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
+    - writing off an invoice
+        - is confirmed behind the second factor against the amount shown, announced, and read again
+        - refused because the amount moved shows what the invoice owes now, and nothing else
+        - confirmed again after such a refusal, is confirmed against the new amount
 - `packages/ui-vue/tests/component/an-operator-cancels-an-invoice.test.ts`
     - an invoice cancelled from the subscriber’s record
         - names the invoice, and previews nothing before a reason is given
@@ -1614,6 +1638,12 @@ _Tested by:_
     - opened again
         - it is empty, and asks the server anew
         - another tenant under the same page has the dialog of neither
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - an invoice written off from the subscriber’s record
+        - is confirmed behind the second factor against the amount shown, announced, and the
+          invoices read again
+        - refused because the amount moved, says so, shows what it owes now and confirms against
+          that
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"
@@ -2149,6 +2179,10 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 _Tested by:_
 
+- `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
+    - an invoice a join kept written off
+        - reaches the tenant as one with nothing to pay, and no answer to it names the amount, the
+          day or why
 - `packages/ui-vue-tenant/tests/component/a-tenant-reads-its-invoices.test.ts`
     - the tenant's invoices
         - stand under their own heading, named by who issued them
@@ -2660,5 +2694,66 @@ _Tested by:_
     - the operator reads every price it keeps as net
         - every shipped language has its word for net
         - ${locale}: ${field} says it is net
+
+<!-- END proof -->
+
+### SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+
+🟢 💰 A refusal that names an amount — what an invoice still owes, what a credit still holds, what a
+line of a contract adds up to — carries the currency beside it and says which of its values are
+amounts, so the page that shows the refusal writes each of them as it writes every other amount, in
+that currency and in the reader's language, and a screen an application builds from the same answer
+can do the same. A count or a limit is a number too and is left as it came. The server's own
+sentence, which a log or a command line reads, names each amount to the cent with its currency
+after it.
+
+_Source:_ #339
+
+<!-- BEGIN proof -->
+
+_Tested by:_
+
+- `packages/core/tests/a-refusal-names-its-amounts.test.js`
+    - the amounts a refusal names
+        - are written by the page in the currency the refusal names, each one it names
+        - and nothing it does not name, though it is a number
+        - leave a named value that is ${what} as it is
+        - are none where the refusal names no currency
+        - are none where the refusal says ${what}
+        - leave the refusal they were read from as it was
+    - an amount as the server’s own sentence names it
+        - ${amount} is ${text}
+        - names the currency it is given
+- `packages/nest/tests/a-contracts-lines-add-up-to-its-totals.test.js`
+    - a contract mixing rhythms
+        - names what the lines add up to and what the contract states as amounts of its currency
+    - nothing a contract takes off is negative
+        - a discount that adds money is named as an amount of the contract’s currency
+- `packages/nest/tests/an-invoice-is-cancelled.test.js`
+    - a cancellation that says what was not owed
+        - names what a line stands at and what was said of it as amounts of the invoice’s currency
+        - names what was said as it was said where it is no amount
+        - names what the replacement would ask for as an amount of the invoice’s currency
+- `packages/nest/tests/an-invoice-written-off-is-not-cancelled.test.js`
+    - an invoice of which something stands written off
+        - names the amount written off to the cent, with its currency, in the server’s sentence
+- `packages/nest/tests/an-operator-reads-and-pays-out-a-credit.test.js`
+    - a payout the operator records
+        - beyond what the credit still owes names what is open as an amount of its currency
+- `packages/nest/tests/an-operator-withdraws-a-feature.test.js`
+    - announcing a withdrawal
+        - names the lowest price a reduction exceeds as an amount of the installation’s currency
+- `packages/ui-vue/tests/admin-error.test.js`
+    - a refusal that names an amount
+        - writes the amount as the interface writes money, in the currency the refusal names
+        - in the currency the refusal names, not the interface’s
+        - and only the values it names as amounts
+        - and leaves an amount as it came where the refusal names no currency
+- `packages/ui-vue-tenant/tests/component/a-refusal-amount-is-written-as-the-page-writes-money.test.ts`
+    - a refusal that names an amount
+        - writes it as the application writes money, in the currency the refusal names
+        - hands the application the currency the refusal names
+        - and only the values it names as amounts
+        - a hook that failed with such a refusal says it the same way
 
 <!-- END proof -->

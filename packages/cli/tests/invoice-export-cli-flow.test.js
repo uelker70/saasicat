@@ -7,7 +7,7 @@
 // for, so that a test can tell what the command asked for, what it passed on,
 // what it wrote and recorded, and what it printed.
 
-// @requirement SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +38,7 @@ const ARCHIVE = {
             encoding: 'UTF-8, with a byte order mark',
             lineEnding: 'CRLF',
         },
-        counts: { invoices: 120, lines: 130, settlements: 118 },
+        counts: { invoices: 120, lines: 130, settlements: 118, writeOffs: 3 },
         files: [],
     },
 };
@@ -124,6 +124,7 @@ describe('an export the command writes', () => {
                     invoices: 120,
                     lines: 130,
                     settlements: 118,
+                    writeOffs: 3,
                 },
             },
         ]);
@@ -223,7 +224,7 @@ describe('the command', () => {
             [
                 `Wrote ${join(out, FILE_NAME)}: the invoices of 2026-01 to 2026-12 as of ` +
                     '2027-01-15T10:00:00 (Europe/Berlin).',
-                'Invoices 120, lines 130, settlements 118; 11 bytes.',
+                'Invoices 120, lines 130, settlements 118, write-offs 3; 11 bytes.',
                 `SHA-256 ${'a'.repeat(64)}`,
                 '',
             ].join('\n'),

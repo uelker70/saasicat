@@ -934,7 +934,7 @@ const versionSwitchNote = ref<string | null>(null);
 
 /** A refusal in the reader's language, from its code. */
 function refusalText(err: unknown): string {
-    return refusalMessage(err, effectiveI18n.value, props.formatDate);
+    return refusalMessage(err, effectiveI18n.value, props.formatDate, props.formatCurrency);
 }
 
 /**

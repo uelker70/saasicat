@@ -872,7 +872,7 @@ async function creditedOnItsOwn() {
 }
 
 // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
-// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('a reduction on an invoice cancelled in part keeps the amount named for its days', () => {
     test('reduced by 10 and owed at 29: the 10 stays, April asks 19, and no run moves it', async () => {
         const { account } = await anApril({ by: 10 });
@@ -956,7 +956,7 @@ describe('a period cancelled in part before its reduction is credited', () => {
 });
 
 // @requirement SC-PRIC-073 — A line that loses a withdrawn feature is charged less for the time without it
-// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('a reduction credited on an invoice of its own, after the period’s invoice is cancelled', () => {
     test('owed at nothing: the next run takes the 5 back, and April asks nothing', async () => {
         const account = await creditedOnItsOwn();
@@ -1011,7 +1011,7 @@ describe('a reduction credited on an invoice of its own, after the period’s in
     });
 });
 
-// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('a reduction credited on an invoice of its own, the period’s invoice cancelled more than once', () => {
     test('owed at 8, then its replacement owed at nothing: 1 goes back, then the 4 left, each an entry of its own', async () => {
         const account = await creditedOnItsOwn();
@@ -1107,7 +1107,7 @@ describe('a reduction on an invoice cancelled in part, the feature back on the 1
 });
 
 // @requirement SC-PRIC-074 — A reduction for days the feature turned out not to miss is taken back
-// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('a reduction whose feature returns on 25 April, April’s invoice cancelled before that day', () => {
     // From 10 April the feature is missing: 15 of April's 30 days until the
     // return, 21 to the month's end. Reduced by the whole 49 a month.

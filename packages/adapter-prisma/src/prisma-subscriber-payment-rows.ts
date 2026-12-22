@@ -1,10 +1,11 @@
 // What the payment repository and its reversals and cases share: the narrow
-// view of the client over the seven tables of fragment 24, and the reads and
+// view of the client over the eight tables of fragment 24, and the reads and
 // writes each of them takes its turn with.
 
 import { randomUUID } from 'node:crypto';
 import type {
     CanonicalInvoiceSettlementRow,
+    CanonicalInvoiceWriteOffRow,
     CanonicalReconciliationCaseRow,
     CanonicalSubscriberCreditEntryRow,
     CanonicalSubscriberCreditRow,
@@ -43,6 +44,7 @@ export interface PaymentPrisma {
     subscriberRefund: PrismaModelDelegateLike<CanonicalSubscriberRefundRow>;
     subscriberReversal: PrismaModelDelegateLike<CanonicalSubscriberReversalRow>;
     subscriberReconciliationCase: PrismaModelDelegateLike<CanonicalReconciliationCaseRow>;
+    subscriptionInvoiceWriteOff: PrismaModelDelegateLike<CanonicalInvoiceWriteOffRow>;
     subscriptionInvoice: PrismaModelDelegateLike<LockedInvoice>;
     subscriptionInvoiceCancellation: ChainPrisma['subscriptionInvoiceCancellation'];
     $queryRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<unknown>;
@@ -105,6 +107,61 @@ export async function owedOf(db: PaymentPrisma, invoice: LockedInvoice): Promise
         settled.map(settledAmountOf),
         await correctedStateOf(db, invoice.id),
     );
+}
+
+/** The part of a client what several invoices owe is read with. */
+export type OwedPrisma = Pick<
+    PaymentPrisma,
+    'subscriptionInvoice' | 'subscriptionInvoiceSettlement' | 'subscriptionInvoiceCancellation'
+>;
+
+/**
+ * What each of `invoiceIds` owes after every settlement against it, in one
+ * read of each table: nothing where it is cancelled or is a cancellation
+ * invoice (`owedByInvoice`). An id that names no invoice is left out.
+ */
+export async function owedByInvoicesIn(
+    db: OwedPrisma,
+    invoiceIds: readonly string[],
+): Promise<{ invoiceId: string; owed: number }[]> {
+    if (invoiceIds.length === 0) return [];
+    const invoices = await db.subscriptionInvoice.findMany({
+        where: { id: { in: [...invoiceIds] } },
+        select: {
+            id: true,
+            subscriberId: true,
+            tenantId: true,
+            totalGross: true,
+            currency: true,
+            chainId: true,
+        },
+    });
+    const settled = await db.subscriptionInvoiceSettlement.findMany({
+        where: { invoiceId: { in: [...invoiceIds] } },
+        select: { id: true, invoiceId: true, kind: true, amount: true },
+    });
+    const corrections = await db.subscriptionInvoiceCancellation.findMany({
+        where: {
+            OR: [
+                { cancelledInvoiceId: { in: [...invoiceIds] } },
+                { cancellationInvoiceId: { in: [...invoiceIds] } },
+            ],
+        },
+        select: { cancelledInvoiceId: true, cancellationInvoiceId: true },
+    });
+    const cancelled = new Set(corrections.map((row) => row.cancelledInvoiceId));
+    const cancellations = new Set(corrections.map((row) => row.cancellationInvoiceId));
+    return invoices.map((invoice) => ({
+        invoiceId: invoice.id,
+        owed: owedByInvoice(
+            grossOf(invoice),
+            settled.filter((row) => row.invoiceId === invoice.id).map(settledAmountOf),
+            {
+                cancelled: cancelled.has(invoice.id),
+                isCancellation: cancellations.has(invoice.id),
+            },
+        ),
+    }));
 }
 
 /** Holds every credit of the subscriber, in one order, before anything of them is read. */

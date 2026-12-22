@@ -974,6 +974,60 @@ export const INVOICE_ERROR_CODES = {
     SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED:
         'SUBSCRIPTION_INVOICE_CANCELLATION_PREVIEW_CHANGED',
     /**
+     * A join moved the invoice (`number`) to another subscriber between the
+     * cancellation's read of it and the turn of its account, and once more
+     * after the cancellation had read it again, so the turn of the account it
+     * stands in was not taken. Nothing is written; asked again, the
+     * cancellation is decided for the subscriber it stands with then.
+     */
+    SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED:
+        'SUBSCRIPTION_INVOICE_CANCELLATION_SUBSCRIBER_MOVED',
+    /**
+     * The invoice (`number`) has something written off (`amount`, the last of
+     * it on `day`), and an invoice written off is not cancelled: whether its
+     * tax was corrected is the bookkeeping's, and a cancellation would correct
+     * it a second time. Nothing is written.
+     */
+    SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF: 'SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF',
+    /**
+     * The invoice (`number`) owes nothing that is still pursued — it is paid,
+     * cancelled, a cancellation invoice, states a credit or is written off for
+     * all it owes —, so nothing is written off.
+     */
+    SUBSCRIPTION_INVOICE_OWES_NOTHING: 'SUBSCRIPTION_INVOICE_OWES_NOTHING',
+    /**
+     * The write-off of the invoice (`number`) gives no reason, or one longer
+     * than `max` characters or holding what one line cannot, such as a line
+     * break (`SC-ADM-059`).
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID: 'SUBSCRIPTION_INVOICE_WRITE_OFF_REASON_INVALID',
+    /**
+     * The subscriber of the invoice (`number`) has a live tenant: an invoice is
+     * collected while its subscriber is a customer, and written off only once
+     * it is not.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE: 'SUBSCRIPTION_INVOICE_WRITE_OFF_TENANT_LIVE',
+    /**
+     * The deletion of a tenant of the invoice's (`number`) subscriber has begun,
+     * or is held, and is not complete; the invoice is written off once the
+     * deletion is continued to its end.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_WRITE_OFF_DELETION_UNDER_WAY',
+    /**
+     * A collection of the invoice (`number`), or of an invoice it replaced, is
+     * on its way at the gateway, and its money would settle the invoice; it is
+     * written off once the gateway has answered.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY:
+        'SUBSCRIPTION_INVOICE_WRITE_OFF_COLLECTION_UNDER_WAY',
+    /**
+     * What the invoice (`number`) owes moved since the operator was shown it —
+     * a payment, a reversal or a cancellation came in between —, so nothing is
+     * written off; `owed` is what it owes now.
+     */
+    SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED: 'SUBSCRIPTION_INVOICE_WRITE_OFF_AMOUNT_MOVED',
+    /**
      * The invoice lacks content the tax adapter requires of it — `missing`
      * names the fields, `adapter` the adapter. It draws no number and waits
      * until what is missing is supplied (`SC-PRIC-027`).
@@ -1163,9 +1217,26 @@ export const SUBSCRIBER_ERROR_CODES = {
     SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY: 'SUBSCRIBER_JOIN_REDUCTION_UNDER_WAY',
     /**
      * What the join would do changed since the preview the operator confirmed.
-     * Carries the new `preview`.
+     * Carries the new one beside the code, under `preview`
+     * (`AdminSubscriberJoinPreviewChanged`).
      */
     SUBSCRIBER_JOIN_PREVIEW_CHANGED: 'SUBSCRIBER_JOIN_PREVIEW_CHANGED',
+    /**
+     * A join keeps the invoice (`number`) written off and gives no reason, or
+     * one longer than `max` characters or holding what one line cannot, such
+     * as a line break (`SC-ADM-065`).
+     */
+    SUBSCRIBER_JOIN_KEEP_REASON_INVALID: 'SUBSCRIBER_JOIN_KEEP_REASON_INVALID',
+    /**
+     * A join keeps an invoice (`invoiceId`, as given) written off of which
+     * nothing stands written off at the subscriber joined into.
+     */
+    SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE: 'SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE',
+    /**
+     * A join names the invoice (`number`) twice to keep written off: each is
+     * kept once, with one reason.
+     */
+    SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE: 'SUBSCRIBER_JOIN_KEEP_INVOICE_TWICE',
     /**
      * The subscriber was joined into another: its record stays as it was and
      * takes no change. Carries `customerNumber`, the subscriber's own.
@@ -1697,4 +1768,10 @@ export interface PlatformErrorBody {
      * formatter (`writeDayParams`, `SC-UI-028`).
      */
     dayParams?: readonly string[];
+    /**
+     * The names in `params` whose values are amounts in the currency
+     * `params.currency` names, which a page writes as it writes money
+     * (`writeMoneyParams`, `SC-UI-033`).
+     */
+    moneyParams?: readonly string[];
 }

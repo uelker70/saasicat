@@ -60,7 +60,7 @@ async function runAt(installation, at) {
     return installation.collect(at);
 }
 
-// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('an invoice cancelled by the operator', () => {
     clockFrom(FIRST_RUN);
 
@@ -306,7 +306,7 @@ describe('an invoice cancelled by the operator', () => {
     });
 });
 
-// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 // @requirement SC-PRIC-036 — What an invoice owes and how it is paid changes one step at a time
 describe('a cancellation refused', () => {
     clockFrom(FIRST_RUN);
@@ -411,7 +411,7 @@ const correctionsIn = ({ journal }) =>
         .filter((entry) => entry.origin === 'correction')
         .map((entry) => [entry.correction.chargeId, entry.correction.invoiceId, entry.amountNet]);
 
-// @requirement SC-PRIC-118 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
+// @requirement SC-PRIC-126 — An issued invoice is never edited; a cancellation corrects it, keeping a reduction
 describe('a cancellation that says what was not owed', () => {
     clockFrom(FIRST_RUN);
 
@@ -633,6 +633,39 @@ describe('a cancellation that says what was not owed', () => {
         });
     }
 
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('names what a line stands at and what was said of it as amounts of the invoice’s currency', async () => {
+        const installation = await anInvoiceToCollect();
+
+        await assert.rejects(cancel(installation, [{ position: planLine, owed: 49 }]), (error) => {
+            const { params, moneyParams, message } = error.getResponse();
+            assert.deepEqual(
+                [params.owed, params.standsAt, params.currency, moneyParams],
+                [49, 49, 'EUR', ['owed', 'standsAt']],
+            );
+            assert.match(
+                message,
+                /below the 49\.00 EUR it stands at, in whole cents, not 49\.00 EUR\./,
+            );
+            return true;
+        });
+    });
+
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('names what was said as it was said where it is no amount', async () => {
+        const installation = await anInvoiceToCollect();
+
+        await assert.rejects(
+            cancel(installation, [{ position: planLine, owed: '24.5' }]),
+            (error) => {
+                const { params, message } = error.getResponse();
+                assert.equal(params.owed, '"24.5"');
+                assert.ok(message.includes('not "24.5".'), message);
+                return true;
+            },
+        );
+    });
+
     test('lowers a held add-on price with its booking, read off its contract line, and leaves the plan’s discount', async () => {
         const installation = aCollectingInstallation();
         const subscriber = await installation.aSubscriber('t1', {
@@ -770,6 +803,35 @@ describe('a cancellation that says what was not owed', () => {
             INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_CORRECTION_LEAVES_A_CREDIT,
         ]);
         assert.deepEqual([heldBy(installation), installation.journal.length], before);
+    });
+
+    // @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+    test('names what the replacement would ask for as an amount of the invoice’s currency', async () => {
+        const installation = await anInvoiceToCollect();
+        const { invoice } = installation;
+        invoice.lines.push({
+            ...invoice.lines[0],
+            id: 'line-credit',
+            position: 3,
+            chargeId: 'charge-credit',
+            origin: 'credit',
+            amountNet: -30,
+        });
+        installation.journal.push({
+            ...installation.journal.find((entry) => entry.id === invoice.lines[0].chargeId),
+            id: 'charge-credit',
+            origin: 'credit',
+            sourceRef: 'credit-1',
+            amountNet: -30,
+        });
+
+        await assert.rejects(cancel(installation, [{ position: planLine, owed: 5 }]), (error) => {
+            const { params, moneyParams, message } = error.getResponse();
+            assert.equal(typeof params.totalGross, 'number');
+            assert.deepEqual([params.currency, moneyParams], ['EUR', ['totalGross']]);
+            assert.match(message, /less than nothing \(-\d+\.\d\d EUR\)/);
+            return true;
+        });
     });
 });
 
@@ -973,6 +1035,64 @@ describe('the collections of a cancelled invoice’s chain', () => {
         assert.deepEqual(
             gateway.collections.map((each) => each.invoiceNumber),
             [invoice.number, replacement.number],
+        );
+    });
+
+    test('a failure told to nobody, its replacement paid late by then, holds no direct debit back once that payment is reversed', async () => {
+        quietLog();
+        const installation = await anInvoiceToCollect();
+        const { cancellation, invoice, gateway, collections, mail, subscriber, payments } =
+            installation;
+        const failed = (paymentRef) => ({
+            status: 'failed',
+            paymentRef,
+            reason: 'insufficient-funds',
+            gatewayCode: 'insufficient_funds',
+        });
+        gateway.answers.push(failed('pi_1'));
+        await runAt(installation, FIRST_RUN);
+        const { replacement } = await cancellation.cancel(
+            invoice.id,
+            REQUEST,
+            'operator:anna',
+            CANCELLED_AT,
+        );
+        mailed(installation, replacement.id);
+        gateway.answers.push({ status: 'pending', paymentRef: 'pi_2' });
+        const collectedOn = new Date(`${replacement.collectionDate ?? '2026-03-20'}T09:15:00.000Z`);
+        await runAt(installation, collectedOn);
+        const [first] = collections.attempts;
+        const second = collections.attempts.at(-1);
+        assert.equal(second.invoiceId, replacement.id, 'the premise: the replacement collected');
+        const deliver = delivering(installation);
+        await deliver(collectionReported('evt_f2', second.attemptKey, failed('pi_2')));
+        await deliver(collectionReported('evt_l1', first.attemptKey, succeeded(invoice, 'pi_1')));
+        assert.equal(await payments.owedBy(replacement.id), 0, 'the premise: paid late');
+        await runAt(installation, after(collectedOn, { minutes: 15 }));
+        assert.ok(collections.attempts.at(-1).followedUpAt, 'the premise: followed up');
+        await deliver(
+            reversalReported('evt_r1', first.attemptKey, {
+                reversalRef: 'du_1',
+                paymentRef: 'pi_1',
+                withdrawnCents: toCents(invoice.totalGross),
+            }),
+        );
+        await runAt(installation, after(collectedOn, { minutes: 30 }));
+        await installation.paymentMethods.recordConfirmed(
+            paymentMethodOf(subscriber.id, 'sepa_debit', {
+                confirmedAt: after(collectedOn, { minutes: 40 }),
+            }),
+        );
+
+        const started = await installation.collection.payNow(
+            't1',
+            clockAt(after(collectedOn, { minutes: 45 })),
+        );
+
+        assert.deepEqual([started.announced, started.waiting], [1, 0]);
+        assert.deepEqual(
+            mail.told.map((each) => each.notice.kind),
+            ['collection-failed', 'collection-reversed', 'collection-announced'],
         );
     });
 

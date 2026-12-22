@@ -458,6 +458,53 @@ describe('a refusal that names a day', () => {
     });
 });
 
+// @requirement SC-UI-033 — Every amount a refusal names is written in its currency, as the page writes money
+describe('a refusal that names an amount', () => {
+    const { de: DE, en: EN } = { de: SA_MESSAGES.de.errors, en: SA_MESSAGES.en.errors };
+    const WRITTEN_OFF = {
+        code: 'SUBSCRIPTION_INVOICE_IS_WRITTEN_OFF',
+        message:
+            'Of invoice R-2026-00412, 59.50 EUR is written off (2026-03-20). An invoice written off is not cancelled.',
+        params: { number: 'R-2026-00412', amount: 59.5, currency: 'EUR', day: '2026-03-20' },
+        dayParams: ['day'],
+        moneyParams: ['amount'],
+    };
+    const refusal = (body) =>
+        new AdminError({ status: 409, code: body.code, body, detail: body.message });
+    // `Intl` separates amount and sign by a no-break space.
+    const spaced = (text) => text.replace(/\u00a0/g, ' ');
+
+    test('writes the amount as the interface writes money, in the currency the refusal names', () => {
+        assert.equal(
+            spaced(adminErrorMessage(refusal(WRITTEN_OFF), DE, 'de-DE')),
+            'Von der Rechnung R-2026-00412 sind 59,50 € ausgebucht (20.03.2026). Eine ausgebuchte Rechnung wird nicht storniert.',
+        );
+        assert.match(
+            adminErrorMessage(refusal(WRITTEN_OFF), EN, 'en-GB'),
+            /^Of invoice R-2026-00412, €59\.50 is written off \(20\/03\/2026\)\./,
+        );
+    });
+
+    test('in the currency the refusal names, not the interface’s', () => {
+        const inFrancs = { ...WRITTEN_OFF, params: { ...WRITTEN_OFF.params, currency: 'CHF' } };
+        assert.match(
+            spaced(adminErrorMessage(refusal(inFrancs), DE, 'de-DE')),
+            /sind 59,50 CHF ausgebucht/,
+        );
+    });
+
+    test('and only the values it names as amounts', () => {
+        const unnamed = { ...WRITTEN_OFF, moneyParams: [] };
+        assert.match(adminErrorMessage(refusal(unnamed), DE, 'de-DE'), /sind 59\.5 ausgebucht/);
+    });
+
+    test('and leaves an amount as it came where the refusal names no currency', () => {
+        const { number, amount, day } = WRITTEN_OFF.params;
+        const older = { ...WRITTEN_OFF, params: { number, amount, day } };
+        assert.match(adminErrorMessage(refusal(older), DE, 'de-DE'), /sind 59\.5 ausgebucht/);
+    });
+});
+
 describe('a transport failure is declared by the client, not read off the class', () => {
     // `err instanceof TypeError` stood in for "the request failed in transit"
     // and was the third guess in this file to be wrong about a fact nothing in

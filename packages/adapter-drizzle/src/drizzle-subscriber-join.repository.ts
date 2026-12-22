@@ -8,23 +8,31 @@ import type {
     SubscriberJoinSide,
     SubscriberJoinState,
     SubscriberJoinWrite,
+    SubscriberJoinWriteOffReading,
+    SubscriberJoinWrittenOff,
     SubscriberOwnedTable,
     TransactionContext,
 } from '@saasicat/core';
 import {
     SUBSCRIBER_JOIN_TABLE,
     contactHeldBy,
+    invoiceWriteOffColumns,
     subscriberJoinGuardsOf,
     subscriberJoinMovedOtherwise,
     subscriberJoinProtectionProblem,
+    subscriberJoinReadsWriteOffs,
     subscriberJoinSchemaProblem,
+    subscriberJoinTakingBack,
+    subscriberJoinWrittenOffOf,
     subscriberTablesOf,
     tenantLinksInOrder,
+    toInvoiceWriteOffRecord,
     toSubscriberJoinRecord,
     toSubscriberRecord,
     toSubscriberVatIdCheckRecord,
 } from '@saasicat/core';
 import { resolveDb, type DrizzleClient } from './client.js';
+import { owedByInvoicesIn } from './drizzle-subscriber-payment-rows.js';
 import {
     subscriberCorrections,
     subscriberCredits,
@@ -43,6 +51,7 @@ import {
     subscriberVatIdChecks,
     subscribers,
     subscriptionContracts,
+    subscriptionInvoiceWriteOffs,
     subscriptionInvoices,
 } from './schema.js';
 import { triggerNamesOf } from './trigger-names.js';
@@ -75,12 +84,14 @@ const TABLE_OF = {
  */
 export class DrizzleSubscriberJoinRepository implements SubscriberJoinRepository {
     private readonly tables: SubscriberOwnedTable[];
+    private readonly readsWriteOffs: boolean;
 
     constructor(
         private readonly db: DrizzleClient,
         notAdopted: readonly string[] = [],
     ) {
         this.tables = subscriberTablesOf(notAdopted);
+        this.readsWriteOffs = subscriberJoinReadsWriteOffs(notAdopted);
     }
 
     async hold(
@@ -89,14 +100,7 @@ export class DrizzleSubscriberJoinRepository implements SubscriberJoinRepository
         tx: TransactionContext,
     ): Promise<SubscriberJoinState | null> {
         const db = resolveDb(this.db, tx);
-        // The lower id first, so two joins of the same pair cannot each hold
-        // one row and wait for the other.
-        await db
-            .select({ id: subscribers.id })
-            .from(subscribers)
-            .where(inArray(subscribers.id, [fromSubscriberId, intoSubscriberId]))
-            .orderBy(subscribers.id)
-            .for('update');
+        await this.lockInTurn(db, fromSubscriberId, intoSubscriberId);
         const deletions = this.tables.includes('subscriber_tenant_deletions');
         const adopted = { deletions, shrinks: this.tables.includes('subscriber_shrinks') };
         const from = await sideOf(db, fromSubscriberId, adopted);
@@ -111,7 +115,138 @@ export class DrizzleSubscriberJoinRepository implements SubscriberJoinRepository
                 .where(eq(owned.subscriberId, fromSubscriberId));
             moving[table] = row?.n ?? 0;
         }
-        return { from, into, moving };
+        const reading = await this.writeOffReadingOf(db, [fromSubscriberId, intoSubscriberId]);
+        const writtenOffOf = (subscriberId: string): SubscriberJoinWrittenOff[] =>
+            reading ? subscriberJoinWrittenOffOf(reading, subscriberId) : [];
+        return {
+            from,
+            into,
+            moving,
+            writtenOff: writtenOffOf(intoSubscriberId),
+            writtenOffMoving: writtenOffOf(fromSubscriberId),
+        };
+    }
+
+    /**
+     * Takes the locks a join holds, in the one order every other writer of
+     * the rows it moves can wait in: both subscribers first by their ids,
+     * `FOR NO KEY UPDATE`, which turns away a write-off, a cancellation and a
+     * correction while a payment, an invoice run and every foreign key still
+     * pass; then the turns of the chains of `from`'s invoices and of `into`'s
+     * with something written off, by id; `from`'s credits and contracts,
+     * which a refund and a change of contract lock before they name the
+     * subscriber; and last both subscribers `FOR UPDATE`, which waits for
+     * every write that named one of them and turns away the next.
+     */
+    private async lockInTurn(db: DrizzleClient, from: string, into: string): Promise<void> {
+        const both = inArray(subscribers.id, [from, into]);
+        await db
+            .select({ id: subscribers.id })
+            .from(subscribers)
+            .where(both)
+            .orderBy(subscribers.id)
+            .for('no key update');
+        if (this.tables.includes('subscription_invoices')) {
+            const chainsOfFrom = db
+                .select({ chainId: subscriptionInvoices.chainId })
+                .from(subscriptionInvoices)
+                .where(eq(subscriptionInvoices.subscriberId, from));
+            const chainsWrittenOffOfInto = db
+                .select({ chainId: subscriptionInvoices.chainId })
+                .from(subscriptionInvoices)
+                .innerJoin(
+                    subscriptionInvoiceWriteOffs,
+                    eq(subscriptionInvoiceWriteOffs.invoiceId, subscriptionInvoices.id),
+                )
+                .where(eq(subscriptionInvoices.subscriberId, into));
+            await db
+                .select({ id: subscriptionInvoices.id })
+                .from(subscriptionInvoices)
+                .where(
+                    or(
+                        inArray(subscriptionInvoices.id, chainsOfFrom),
+                        ...(this.readsWriteOffs
+                            ? [inArray(subscriptionInvoices.id, chainsWrittenOffOfInto)]
+                            : []),
+                    ),
+                )
+                .orderBy(subscriptionInvoices.id)
+                .for('update');
+        }
+        if (this.tables.includes('subscriber_credits')) {
+            await db
+                .select({ id: subscriberCredits.id })
+                .from(subscriberCredits)
+                .where(eq(subscriberCredits.subscriberId, from))
+                .orderBy(subscriberCredits.id)
+                .for('no key update');
+        }
+        if (this.tables.includes('subscription_contracts')) {
+            await db
+                .select({ id: subscriptionContracts.id })
+                .from(subscriptionContracts)
+                .where(eq(subscriptionContracts.subscriberId, from))
+                .orderBy(subscriptionContracts.id)
+                .for('no key update');
+        }
+        await db
+            .select({ id: subscribers.id })
+            .from(subscribers)
+            .where(both)
+            .orderBy(subscribers.id)
+            .for('update');
+    }
+
+    /**
+     * What stands written off of the invoices of `subscriberIds`, as core
+     * reads it: each invoice with an entry, what it owes, its entries and the
+     * joins that kept one of them written off. `null` where the schema keeps
+     * no write-offs.
+     */
+    private async writeOffReadingOf(
+        db: DrizzleClient,
+        subscriberIds: readonly string[],
+    ): Promise<SubscriberJoinWriteOffReading | null> {
+        if (!this.readsWriteOffs) return null;
+        const entries = (
+            await db
+                .select({ entry: subscriptionInvoiceWriteOffs })
+                .from(subscriptionInvoiceWriteOffs)
+                .innerJoin(
+                    subscriptionInvoices,
+                    eq(subscriptionInvoices.id, subscriptionInvoiceWriteOffs.invoiceId),
+                )
+                .where(inArray(subscriptionInvoices.subscriberId, [...subscriberIds]))
+        ).map(({ entry }) => toInvoiceWriteOffRecord(entry));
+        const invoiceIds = [...new Set(entries.map((entry) => entry.invoiceId))];
+        if (invoiceIds.length === 0) return { invoices: [], owed: [], entries: [], keepings: [] };
+        const invoices = await db
+            .select({
+                id: subscriptionInvoices.id,
+                subscriberId: subscriptionInvoices.subscriberId,
+                number: subscriptionInvoices.number,
+                currency: subscriptionInvoices.currency,
+            })
+            .from(subscriptionInvoices)
+            .where(inArray(subscriptionInvoices.id, invoiceIds));
+        const keepings = await db
+            .select({
+                id: subscriberJoins.id,
+                joinedAt: subscriberJoins.joinedAt,
+                keptWriteOffs: subscriberJoins.keptWriteOffs,
+            })
+            .from(subscriberJoins)
+            .where(
+                sql`EXISTS (
+                    SELECT 1 FROM jsonb_array_elements(${subscriberJoins.keptWriteOffs}) AS kept
+                     WHERE ${inArray(sql`kept ->> 'invoiceId'`, invoiceIds)})`,
+            );
+        return {
+            invoices,
+            owed: await owedByInvoicesIn(db, invoiceIds),
+            entries,
+            keepings,
+        };
     }
 
     async join(write: SubscriberJoinWrite, tx: TransactionContext): Promise<SubscriberJoinRecord> {
@@ -221,9 +356,20 @@ export class DrizzleSubscriberJoinRepository implements SubscriberJoinRepository
                 joinedAt,
                 digest: write.digest,
                 moved: plan.moving,
+                keptWriteOffs: plan.keptWrittenOff,
             })
             .returning();
         if (!row) throw new Error('Recording the join of two subscribers returned no row.');
+        // After the join's row, which each entry names as its cause.
+        const takingBack = subscriberJoinTakingBack(write, row.id);
+        if (takingBack.length > 0) {
+            await db.insert(subscriptionInvoiceWriteOffs).values(
+                takingBack.map((entry) => ({
+                    id: randomUUID(),
+                    ...invoiceWriteOffColumns(entry),
+                })),
+            );
+        }
         return toSubscriberJoinRecord(row);
     }
 

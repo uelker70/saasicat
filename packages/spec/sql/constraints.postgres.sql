@@ -397,3 +397,41 @@ ALTER TABLE subscriber_shrinks
 ALTER TABLE subscriber_shrinks
     ADD CONSTRAINT subscriber_shrinks_failure_is_a_code_and_a_moment
     CHECK (("lastFailureCode" IS NULL) = ("lastFailureAt" IS NULL));
+
+-- An entry against an invoice is a write-off or a taking back of one, of an
+-- amount above nothing. A write-off carries the operator's reason and names no
+-- occasion, join or settlement. A taking back carries no reason and names
+-- exactly what its occasion is about: the join that gave the subscriber a live
+-- tenant again, or the settlement whose money went beyond what the invoice
+-- still owed. A check holds unless it is false, so a column compared here
+-- that may be empty is compared so that empty answers rather than leaves the
+-- question open. Same two plain statements as above, for each check.
+ALTER TABLE subscription_invoice_write_offs
+    DROP CONSTRAINT IF EXISTS subscription_invoice_write_offs_amount_is_above_nothing;
+ALTER TABLE subscription_invoice_write_offs
+    ADD CONSTRAINT subscription_invoice_write_offs_amount_is_above_nothing CHECK ("amount" > 0);
+
+ALTER TABLE subscription_invoice_write_offs
+    DROP CONSTRAINT IF EXISTS subscription_invoice_write_offs_known_kind;
+ALTER TABLE subscription_invoice_write_offs
+    ADD CONSTRAINT subscription_invoice_write_offs_known_kind
+    CHECK ("kind" IN ('WRITE_OFF', 'TAKEN_BACK'));
+
+ALTER TABLE subscription_invoice_write_offs
+    DROP CONSTRAINT IF EXISTS subscription_invoice_write_offs_write_off_is_whole;
+ALTER TABLE subscription_invoice_write_offs
+    ADD CONSTRAINT subscription_invoice_write_offs_write_off_is_whole
+    CHECK ("kind" <> 'WRITE_OFF'
+        OR (COALESCE("reason", '') <> '' AND "occasion" IS NULL AND "joinId" IS NULL
+            AND "settlementId" IS NULL));
+
+ALTER TABLE subscription_invoice_write_offs
+    DROP CONSTRAINT IF EXISTS subscription_invoice_write_offs_taking_back_names_its_cause;
+ALTER TABLE subscription_invoice_write_offs
+    ADD CONSTRAINT subscription_invoice_write_offs_taking_back_names_its_cause
+    CHECK ("kind" <> 'TAKEN_BACK'
+        OR ("reason" IS NULL
+            AND (("occasion" IS NOT DISTINCT FROM 'JOINED'
+                    AND "joinId" IS NOT NULL AND "settlementId" IS NULL)
+                OR ("occasion" IS NOT DISTINCT FROM 'PAID'
+                    AND "settlementId" IS NOT NULL AND "joinId" IS NULL))));

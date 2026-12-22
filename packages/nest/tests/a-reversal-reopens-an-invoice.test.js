@@ -512,6 +512,7 @@ describe('two payments of one invoice, both no longer there', () => {
             payOutTheSecond: () =>
                 payments.recordPayout({
                     creditId: credit.id,
+                    subscriberId: credit.subscriberId,
                     amount: invoice.totalGross,
                     reference: 'TRF-1',
                     paidOn: '2026-02-10',
@@ -620,6 +621,7 @@ describe('two payments of one invoice, both no longer there', () => {
         });
         await payments.recordPayout({
             creditId: credit.id,
+            subscriberId: credit.subscriberId,
             amount: invoice.totalGross,
             reference: 'TRF-2',
             paidOn: '2026-02-11',
@@ -812,6 +814,7 @@ describe('the start', () => {
         const [credit] = await payments.listCredits(subscriber.id);
         await payments.recordPayout({
             creditId: credit.credit.id,
+            subscriberId: credit.credit.subscriberId,
             amount: 5,
             reference: 'TRF-1',
             paidOn: '2026-02-02',

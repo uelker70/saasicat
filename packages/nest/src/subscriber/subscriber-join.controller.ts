@@ -9,12 +9,22 @@ import {
     Req,
     type Type,
 } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { Type as Nested } from 'class-transformer';
+import {
+    IsArray,
+    IsIn,
+    IsOptional,
+    IsString,
+    Matches,
+    MaxLength,
+    ValidateNested,
+} from 'class-validator';
 import {
     SUBSCRIBER_REASON_MAX_LENGTH,
     type AdminSubscriberJoined,
     type AdminSubscriberJoinPreview,
     type RlsBypassPort,
+    type SubscriberJoinKeep,
 } from '@saasicat/core';
 
 import { RLS_BYPASS_PORT_TOKEN } from '../admin/admin.tokens.js';
@@ -23,7 +33,7 @@ import { UseRouteGuards } from '../admin/use-route-guards.decorator.js';
 import { WebAuditLogger } from '../core/web-audit.js';
 import { AllowDuringMaintenance } from '../maintenance/allow-during-maintenance.js';
 import { SUBSCRIBER_ID_MAX_LENGTH } from './subscriber-limits.js';
-import { SubscriberJoinService } from './subscriber-join.service.js';
+import { SubscriberJoinService, subscriberJoinAuditsOf } from './subscriber-join.service.js';
 import { SubscriberRecordService } from './subscriber-record.service.js';
 import { SubscriberService } from './subscriber.service.js';
 
@@ -41,9 +51,28 @@ export class PreviewSubscriberJoinDto {
 }
 
 /**
+ * An invoice the join keeps written off, and why (`SC-ADM-065`). Both fields
+ * are declared and not judged: the join settles them itself — an invoice of
+ * the earlier subscriber with something written off, named once, refused with
+ * `SUBSCRIBER_JOIN_KEEP_UNKNOWN_INVOICE` or `…_KEEP_INVOICE_TWICE`; the reason
+ * present, of one line, at most `INVOICE_WRITE_OFF_REASON_MAX_LENGTH` once
+ * trimmed, refused with `SUBSCRIBER_JOIN_KEEP_REASON_INVALID` — whether or not
+ * the application installs a `ValidationPipe`.
+ */
+export class KeepWrittenOffDto implements SubscriberJoinKeep {
+    @IsOptional()
+    invoiceId!: string;
+
+    @IsOptional()
+    reason!: string;
+}
+
+/**
  * `POST admin/subscribers/:id/join` — the join itself. `kind` is the operator's
  * declaration: `same-entity` for one legal entity; another one taking over is
  * a transfer, and refused. `previewDigest` holds the join to what was shown.
+ * `keepWrittenOff` names the invoices that stay written off; every other one
+ * with something written off is taken back.
  */
 export class JoinSubscriberDto extends PreviewSubscriberJoinDto {
     @IsIn(['same-entity', 'takeover'])
@@ -56,6 +85,12 @@ export class JoinSubscriberDto extends PreviewSubscriberJoinDto {
     @IsOptional()
     @Matches(DIGEST)
     previewDigest?: string;
+
+    @IsOptional()
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Nested(() => KeepWrittenOffDto)
+    keepWrittenOff?: KeepWrittenOffDto[];
 }
 
 /**
@@ -95,9 +130,10 @@ export function buildSubscriberJoinController(guards: Array<Type<CanActivate>>):
         }
 
         /**
-         * Joins them, with the second factor. The audit entry is written once
-         * the join stands: the join's own record is written with it, in its
-         * transaction, so a failed entry here leaves nothing unrecorded.
+         * Joins them, with the second factor. The audit entries are written
+         * once the join stands: the join's own record and each entry taking a
+         * write-off back are written with it, in its transaction, so a failed
+         * audit entry here leaves nothing unrecorded.
          */
         @Post('subscribers/:id/join')
         @HttpCode(200)
@@ -112,22 +148,24 @@ export function buildSubscriberJoinController(guards: Array<Type<CanActivate>>):
                 const outcome = await this.joins.join(
                     id,
                     body.intoSubscriberId,
-                    { kind: body.kind, reason: body.reason, previewDigest: body.previewDigest },
+                    {
+                        kind: body.kind,
+                        reason: body.reason,
+                        previewDigest: body.previewDigest,
+                        keepWrittenOff: body.keepWrittenOff,
+                    },
                     this.audit.actorTagFromRequest(request),
                     (decision) => this.records.previewOf(decision),
                 );
-                await this.audit.logFromRequest(
-                    request,
-                    'Subscriber',
-                    outcome.join.intoSubscriberId,
-                    'SUBSCRIBER_JOINED',
-                    {
-                        fromSubscriberId: outcome.join.fromSubscriberId,
-                        intoSubscriberId: outcome.join.intoSubscriberId,
-                        reason: outcome.join.reason,
-                        moved: outcome.join.moved,
-                    },
-                );
+                for (const entry of subscriberJoinAuditsOf(outcome)) {
+                    await this.audit.logFromRequest(
+                        request,
+                        entry.entity,
+                        entry.entityId,
+                        entry.action,
+                        entry.changes,
+                    );
+                }
                 return { joinedInto: await this.records.joinedIntoOf(outcome.join) };
             });
         }

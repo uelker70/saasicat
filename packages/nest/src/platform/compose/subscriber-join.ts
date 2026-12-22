@@ -47,6 +47,16 @@ export function servesSubscriberJoins(
 }
 
 /**
+ * The join repository where the installation keeps joins, for a module that
+ * reads whether a subscriber was joined without joining any.
+ */
+export function subscriberJoinRepositoryOf(
+    ctx: Pick<CompositionContext, 'options' | 'persistence' | 'adapters'>,
+): ProviderSpec<SubscriberJoinRepository> | undefined {
+    return subscriberJoinsOf(ctx)?.repository;
+}
+
+/**
  * `SubscriberJoinModule`, where joins are kept. Runs before `composePayments`
  * and `composeSubscriberAdmin`, which import the module it leaves in
  * `ctx.shared`: the confirmations of payment methods and the operator's routes.

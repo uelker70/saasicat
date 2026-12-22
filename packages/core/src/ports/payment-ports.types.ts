@@ -184,6 +184,12 @@ export interface SubscriberPaymentMethodRepository {
      * open setup matches all three: none was started, it was started for another
      * subscriber, or it is complete already. A single conditional write, so two
      * confirmations for one setup complete it once.
+     *
+     * Holds the subscriber the match names `FOR UPDATE` before it writes the
+     * setup, on `tx` for the rest of the transaction: the order
+     * `recordConfirmed` and a join take them in. A join holding the subscriber
+     * is waited for, and has moved the setup by then; a setup written first
+     * would be what that join waits for while this waits for the subscriber.
      */
     completeSetup(
         match: SubscriberPaymentMethodSetupMatch,

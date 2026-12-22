@@ -18,6 +18,7 @@ import {
     coversLifted,
     coversOf,
     inWithdrawalOrder,
+    invoiceWriteOffColumns,
     isEndedRefund,
     isOwnCreditOf,
     netByInvoice,
@@ -31,7 +32,9 @@ import {
     reopenedByStanding,
     reversalPeriodOf,
     reversibleCreditsOf,
+    stillPursuedOf,
     toCents,
+    toInvoiceWriteOffRecord,
     withdrawalParts,
 } from '@saasicat/core';
 
@@ -98,11 +101,13 @@ export class MemorySubscriberPayments {
         this.refunds = [];
         this.reversals = [];
         this.cases = [];
+        this.writeOffs = [];
         this.counter = 0;
     }
 
     snapshot() {
-        const { payments, settlements, credits, entries, refunds, reversals, cases } = this;
+        const { payments, settlements, credits, entries, refunds, reversals, cases, writeOffs } =
+            this;
         return structuredClone({
             payments,
             settlements,
@@ -111,6 +116,7 @@ export class MemorySubscriberPayments {
             refunds,
             reversals,
             cases,
+            writeOffs,
         });
     }
 
@@ -443,19 +449,24 @@ export class MemorySubscriberPayments {
     async recordPayout(payout) {
         const credit = this.credits.find((each) => each.id === payout.creditId);
         if (!credit) return { outcome: 'unknown-credit' };
+        if (credit.subscriberId !== payout.subscriberId) return { outcome: 'another-subscriber' };
         const owed = openOfCredit(
             credit.amount,
             this.entries.filter((each) => each.creditId === credit.id),
         );
         if (toCents(payout.amount) > toCents(owed)) return { outcome: 'exceeds-open', open: owed };
-        const { at, ...rest } = payout;
         const entry = {
             id: this.#id('entry'),
+            creditId: payout.creditId,
             kind: 'PAYOUT',
+            amount: payout.amount,
             refundId: null,
             reversalId: null,
-            ...rest,
-            recordedAt: at,
+            reference: payout.reference,
+            paidOn: payout.paidOn,
+            recordedBy: payout.recordedBy,
+            note: payout.note,
+            recordedAt: payout.at,
         };
         this.entries.push(entry);
         return {
@@ -491,6 +502,39 @@ export class MemorySubscriberPayments {
                     };
                 }),
         );
+    }
+
+    /**
+     * Writes an entry as the table keeps it: refused where its checks or its
+     * keys refuse it, nothing where its join or settlement took back already.
+     */
+    async recordWriteOffEntry(entry) {
+        const row = { id: this.#id('write-off'), ...invoiceWriteOffColumns(entry) };
+        const written = toInvoiceWriteOffRecord(row);
+        this.#invoice(row.invoiceId);
+        if (
+            row.settlementId !== null &&
+            !this.settlements.some((each) => each.id === row.settlementId)
+        ) {
+            throw new Error(`no settlement ${row.settlementId}`);
+        }
+        const takenBackAlready = this.writeOffs.some(
+            (each) =>
+                (row.joinId !== null &&
+                    each.invoiceId === row.invoiceId &&
+                    each.joinId === row.joinId) ||
+                (row.settlementId !== null && each.settlementId === row.settlementId),
+        );
+        if (takenBackAlready) return null;
+        this.writeOffs.push(row);
+        return structuredClone(written);
+    }
+
+    async listWriteOffs(invoiceIds) {
+        return this.writeOffs
+            .filter((each) => invoiceIds.includes(each.invoiceId))
+            .sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1))
+            .map((each) => toInvoiceWriteOffRecord(structuredClone(each)));
     }
 
     async findPaymentById(id) {
@@ -530,10 +574,26 @@ export class MemorySubscriberPayments {
         );
     }
 
-    /** Whether the invoice still owes something, as the attempts' turn reads it. */
+    /** What is still pursued of the invoice: what it owes less what stands written off of it. */
+    #pursued(invoice) {
+        return stillPursuedOf(
+            this.#owed(invoice),
+            this.writeOffs
+                .filter((each) => each.invoiceId === invoice.id)
+                .map((each) => toInvoiceWriteOffRecord(structuredClone(each))),
+        );
+    }
+
+    /** Whether something of the invoice is still pursued, as the attempts' turn reads it. */
     stillOwes(invoiceId) {
         const invoice = this.invoices.find((each) => each.id === invoiceId);
-        return invoice ? this.#owed(invoice) > 0 : true;
+        return invoice ? this.#pursued(invoice) > 0 : true;
+    }
+
+    /** What is still pursued of the invoice, which an attempt is written for in its turn. */
+    pursuedBy(invoiceId) {
+        const invoice = this.invoices.find((each) => each.id === invoiceId);
+        return invoice ? this.#pursued(invoice) : null;
     }
 
     async owedBy(invoiceId) {
@@ -557,14 +617,14 @@ export class MemorySubscriberPayments {
         const named =
             after === undefined ? undefined : this.invoices.find((each) => each.id === after);
         const following = this.invoices
-            .filter((invoice) => this.#owed(invoice) > 0)
+            .filter((invoice) => this.#pursued(invoice) > 0)
             .filter((invoice) => overdueOn === undefined || invoice.dueDate < overdueOn)
             .filter((invoice) => !named || byDue(invoice, named) > 0)
             .sort(byDue);
         return {
             invoices: following
                 .slice(0, limit)
-                .map((invoice) => ({ invoiceId: invoice.id, owed: this.#owed(invoice) })),
+                .map((invoice) => ({ invoiceId: invoice.id, owed: this.#pursued(invoice) })),
             hasMore: following.length > limit,
         };
     }
@@ -586,7 +646,7 @@ export class MemorySubscriberPayments {
     async openItemTotals(today) {
         const invoices = new Map();
         for (const invoice of this.invoices) {
-            const owed = toCents(this.#owed(invoice));
+            const owed = toCents(this.#pursued(invoice));
             if (owed <= 0) continue;
             const sum = invoices.get(invoice.currency) ?? { owed: 0, overdue: 0 };
             sum.owed += owed;

@@ -278,6 +278,17 @@ export {
     type InvoiceCancellationModuleOptions,
 } from './invoices/invoice-cancellation.module.js';
 export {
+    INVOICE_WRITTEN_OFF_AUDIT_ACTION,
+    InvoiceWriteOffService,
+    invoiceWriteOffAudit,
+    type WrittenOffInvoice,
+} from './invoices/invoice-write-off.service.js';
+export {
+    InvoiceWriteOffModule,
+    WriteOffInvoiceDto,
+    type InvoiceWriteOffModuleOptions,
+} from './invoices/invoice-write-off.module.js';
+export {
     INVOICES_EXPORTED_AUDIT_ACTION,
     InvoiceExportService,
     invoiceExportAudit,
@@ -288,6 +299,7 @@ export {
     InvoicePaymentService,
     type RecordedCollectionOutcome,
 } from './invoices/invoice-payment.service.js';
+export { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
 export {
     SubscriberCreditService,
     type RecordedPayout,

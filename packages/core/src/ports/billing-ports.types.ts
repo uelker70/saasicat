@@ -54,6 +54,7 @@ import type {
     ContractRegisterWindow,
 } from '../contract-register.types.js';
 import type { InvoiceSettlementRecord } from '../invoice-export.types.js';
+import type { InvoiceWriteOffRecord, NewInvoiceWriteOff } from '../invoice-write-off.types.js';
 import type { NewSubscriberCharge, SubscriberChargeRecord } from '../subscriber-ledger.types.js';
 import type {
     AbandonPaidOutcome,
@@ -901,13 +902,27 @@ export interface SubscriberRepository {
  */
 export interface SubscriberJoinRepository {
     /**
-     * Locks both subscribers' rows, the lower id first, and reads what a join
-     * is decided from: each with every link, the join that names it as joined,
-     * the check of its VAT id that counts and how many payment methods it has
-     * in use, and how many rows of each table the schema holds name the
-     * subscriber to join. `null` when either is not there. Inside the caller's
+     * Takes the locks a join holds and then reads what it is decided from:
+     * each subscriber with every link, the join that names it as joined, the
+     * check of its VAT id that counts and how many payment methods it has in
+     * use; how many rows of each table the schema holds name the subscriber to
+     * join; and what stands written off of either one's invoices
+     * (`subscriberJoinWrittenOffOf` from `@saasicat/core`) — `writtenOff` of
+     * the subscriber joined into, `writtenOffMoving` of the one to join, both
+     * `[]` where the schema keeps no write-offs. `null` when either subscriber
+     * is not there.
+     *
+     * The locks, by id within each step, since a payment, a refund or a change
+     * of contract beside a join deadlocks with any other order: both
+     * subscribers `FOR NO KEY UPDATE`; the turns of the chains (`holdChain`) of
+     * every invoice of the subscriber to join, and of each invoice of the other
+     * one with a write-off entry; the credits and then the contracts of the
+     * subscriber to join, `FOR NO KEY UPDATE`; and both subscribers again,
+     * `FOR UPDATE`. What is read is read after the last of them, so a payment
+     * or a write-off that finished before is counted. Inside the caller's
      * transaction only: the locks are held until it ends, and every write that
-     * names either subscriber waits for them (`1.0-a-subscriber-is-joined.postgres.sql`).
+     * names either subscriber waits for them
+     * (`1.0-a-subscriber-is-joined.postgres.sql`).
      */
     hold(
         fromSubscriberId: string,
@@ -925,8 +940,11 @@ export interface SubscriberJoinRepository {
      * the check of the VAT id that counts is the one `plan.vatIdCheck` says —
      * `adopted` takes the joined subscriber's check and the date it held its
      * number from, `ended` counts none and holds the number from `joinedAt`;
-     * the joined subscriber's own check no longer counts for it; and the join
-     * is recorded.
+     * the joined subscriber's own check no longer counts for it; the join is
+     * recorded, `plan.keptWrittenOff` with it as `keptWriteOffs`; and each
+     * invoice of `plan.takenBack` gets a `TAKEN_BACK` entry that names the
+     * join, on the day `joinedOn` (`subscriberJoinTakingBack` from
+     * `@saasicat/core`). An invoice kept written off gets no entry.
      */
     join(write: SubscriberJoinWrite, tx: TransactionContext): Promise<SubscriberJoinRecord>;
     /** Every join that names one of these subscribers, either way, in one read and in no order. */
@@ -1280,17 +1298,23 @@ export interface SubscriptionInvoiceRepository {
  * or takes on an attempt names the state it expects, so of two runs one wins
  * and the other is told.
  *
+ * What an invoice owes, wherever it is asked below, is what is still pursued
+ * of it: its total less what is settled against it and less what stands
+ * written off of it (`stillPursuedOf`, `SC-PRIC-125`), the signs taken from
+ * `REOPENING_SETTLEMENT_KINDS` and `RESTORING_WRITE_OFF_KINDS`; a cancelled
+ * invoice and a cancellation invoice owe nothing. An invoice written off for
+ * all it owes is therefore never collected, whichever way it would be.
+ *
  * Platform-wide: the run reads across tenants inside `RlsBypassPort`.
  */
 export interface InvoiceCollectionRepository {
     /**
      * The invoices to collect on `today`, by id, at most `limit`, after `after`
-     * where it is given: issued with a payment method to collect with — or
-     * without one, where the subscriber has a payment method in use now and
-     * the invoice still owes something, its total more than what is settled
-     * against it —, handed to the mail — so their announcement has reached
-     * the subscriber — with no collection date or one on or before `today`,
-     * and no attempt yet, planned or sent.
+     * where it is given: still owing something, issued with a payment method
+     * to collect with — or without one, where the subscriber has a payment
+     * method in use now —, handed to the mail — so their announcement has
+     * reached the subscriber — with no collection date or one on or before
+     * `today`, and no attempt yet, planned or sent.
      */
     listDue(
         today: CalendarDay,
@@ -1302,7 +1326,7 @@ export interface InvoiceCollectionRepository {
      * Starts the invoice's first attempt in its turn and returns it, written as
      * `SUBMITTED` before its request leaves; `null`, writing nothing, where the
      * invoice owes nothing — its total no more than what is settled against
-     * it in `subscription_invoice_settlements` — or has an attempt already —
+     * it and what stands written off of it — or has an attempt already —
      * every later one is planned (`plan`), so
      * a run that found the invoice due before another run's attempt failed
      * does not charge it again at once —, or where an attempt of another
@@ -1310,8 +1334,9 @@ export interface InvoiceCollectionRepository {
      * reversed on its payment method. The turn is the row of the chain's first
      * invoice, locked for the transaction, so a cancellation never meets an
      * attempt about to be sent without knowing it (`SC-PRIC-036`). The attempt
-     * is for what the invoice still owes, read in that turn, so a payment or a
-     * reversal recorded meanwhile is not collected past; it is numbered after
+     * is for what the invoice still owes, read in that turn, so a payment, a
+     * reversal or a write-off recorded meanwhile is not collected past; it is
+     * numbered after
      * the invoice's last, and its key is `collectionAttemptKey(invoiceId,
      * attempt)`.
      */
@@ -1350,7 +1375,7 @@ export interface InvoiceCollectionRepository {
      * in its invoice's turn, as `startAttempt` writes one, before its request
      * leaves, and returns it; `null`, writing nothing, where it is not planned
      * any more, so of two runs one sends it, or where its invoice owes nothing,
-     * a payment having come for it meanwhile.
+     * a payment having come for it meanwhile or a write-off.
      */
     submitPlanned(
         id: string,
@@ -1386,7 +1411,9 @@ export interface InvoiceCollectionRepository {
      * was followed up, every attempt of theirs that was reversed was followed
      * up, and their subscriber has a payment method in use other than the one
      * the last attempt was made with and than every one a reversed attempt was
-     * made with (`subscriber_payment_methods`), and they still owe something.
+     * made with (`subscriber_payment_methods`), and they still owe something:
+     * what a reversal opened again after a write-off is collected, what stands
+     * written off is not.
      * An invoice whose failed or reversed payment method is still in use, or
      * whose subscriber has none, is not read until that changes.
      */
@@ -1591,7 +1618,10 @@ export interface SubscriberPaymentRepository {
     /**
      * Records a payout the operator made outside the gateway against one
      * credit, holding the credit for the transaction; nothing is written where
-     * the credit does not exist or owes less than the payout.
+     * the credit does not exist, belongs to another subscriber than
+     * `payout.subscriberId` once it is held, or owes less than the payout. The
+     * owner is compared under the hold, because a join that held the credit
+     * while this waited for it has moved it to the subscriber joined into.
      */
     recordPayout(
         payout: NewSubscriberPayout,
@@ -1641,12 +1671,17 @@ export interface SubscriberPaymentRepository {
         tx?: TransactionContext,
     ): Promise<SubscriberRefundRecord[]>;
 
-    /** What an invoice still owes after what is settled against it; `null` where it does not exist. */
+    /**
+     * What an invoice still owes after what is settled against it, whatever
+     * stands written off of it — what money can still settle —; `null` where
+     * it does not exist. What is still pursued of it is that less its
+     * write-offs (`stillPursuedOf`).
+     */
     owedBy(invoiceId: string, tx?: TransactionContext): Promise<number | null>;
 
     /**
-     * What each of `invoiceIds` still owes, for every one that exists, in one
-     * read.
+     * What each of `invoiceIds` still owes, as `owedBy` reads it, for every
+     * one that exists, in one read.
      */
     owedByInvoices(
         invoiceIds: readonly string[],
@@ -1665,16 +1700,45 @@ export interface SubscriberPaymentRepository {
     ): Promise<InvoiceSettlementRecord[]>;
 
     /**
+     * Writes an entry against an invoice of what is no longer pursued of it,
+     * or of what is pursued again (`SC-PRIC-125`), in the turn of the
+     * invoice's chain, which the caller holds on `tx`: the turn is what keeps
+     * a taking back within what stands written off. An entry is never changed
+     * or removed. Returns it as written; `null`, writing nothing, where the
+     * join or the settlement it names took back of the invoice already — a
+     * join takes an invoice back once, and a settlement's money once. Throws
+     * for an invoice or a settlement that does not exist, and for an entry the
+     * table's checks refuse: an amount not above nothing, a write-off without
+     * a reason or naming an occasion, a join or a settlement, a taking back
+     * with a reason or not naming exactly what its occasion names.
+     */
+    recordWriteOffEntry(
+        entry: NewInvoiceWriteOff,
+        tx: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord | null>;
+
+    /**
+     * Every entry written against any of `invoiceIds`, in one read: the
+     * earliest recorded first, and of two recorded at the same moment the
+     * one with the lower id.
+     */
+    listWriteOffs(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoiceWriteOffRecord[]>;
+
+    /**
      * One page of the invoices that still owe something, whichever subscriber
-     * and tenant each was for (`SC-ADM-044`): those whose owed, as
-     * `owedByInvoice` reads it from their settlements, is above zero — a
+     * and tenant each was for (`SC-ADM-066`): those whose owed — what is still
+     * pursued of them, as `stillPursuedOf` reads it from what `owedByInvoice`
+     * reads of their settlements and from their write-offs — is above zero, a
      * cancelled invoice and a cancellation invoice never among them. By due
      * date, then by number within its year, the earliest first; of those due
      * before `overdueOn` only, where it is given. A page continues after the
      * invoice `after` names; one it does not know continues after nothing.
-     * Read as the same signed sum in SQL, the sign taken from
-     * `REOPENING_SETTLEMENT_KINDS`. Platform-wide: the platform wraps the call
-     * in `RlsBypassPort`.
+     * Read as the same signed sums in SQL, the signs taken from
+     * `REOPENING_SETTLEMENT_KINDS` and `RESTORING_WRITE_OFF_KINDS`.
+     * Platform-wide: the platform wraps the call in `RlsBypassPort`.
      */
     listOpenInvoices(page: {
         limit: number;
@@ -1685,7 +1749,7 @@ export interface SubscriberPaymentRepository {
     /**
      * One page of the credits that still hold something the subscriber is
      * owed, as `openOfCredit` reads it from their entries, whichever subscriber
-     * each is of (`SC-ADM-044`): the oldest first, a page continuing after the
+     * each is of (`SC-ADM-066`): the oldest first, a page continuing after the
      * credit `after` names as `listOpenInvoices` does. The sign of an entry is
      * taken from `GIVING_BACK_CREDIT_ENTRY_KINDS`. Platform-wide, as above.
      */
@@ -1694,7 +1758,9 @@ export interface SubscriberPaymentRepository {
     /**
      * What the open invoices and the open credits add up to per currency, and
      * of the invoices what was due before `today` — the same invoices and
-     * credits the two lists hold. Platform-wide, as above.
+     * credits the two lists hold, each for what is still pursued of it or
+     * open of it, so an invoice that money brought beyond what was pursued
+     * takes nothing off them. Platform-wide, as above.
      */
     openItemTotals(today: CalendarDay): Promise<OpenItemTotals>;
 

@@ -57,6 +57,7 @@ const rowOf = (
     testOperation: false,
     documentArchived: true,
     cancelledBy: null,
+    writeOffs: [],
     ...overrides,
 });
 
@@ -384,6 +385,27 @@ describe('the register of invoices', () => {
         expect(await offered(SERVED)).toEqual(['AHP-2026-000002']);
         expect(await offered({ 'invoices.read': true, 'payments.read': true })).toEqual([]);
     });
+
+    // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+    test('offers no cancelling of an invoice of which something stands written off', async () => {
+        const writeOff = {
+            id: 'wo-1',
+            kind: 'WRITE_OFF' as const,
+            amount: 119,
+            day: '2026-12-10',
+            reason: 'Insolvency proceedings opened.',
+            occasion: null,
+        };
+        const { wrapper } = await mountRegister({
+            rows: [rowOf('AHP-2026-000002'), rowOf('AHP-2026-000004', { writeOffs: [writeOff] })],
+        });
+
+        expect(
+            ['AHP-2026-000002', 'AHP-2026-000004'].map((number) =>
+                wrapper.find(`button[aria-label="Cancel invoice ${number}"]`).exists(),
+            ),
+        ).toEqual([true, false]);
+    });
 });
 
 // @requirement SC-ADM-019 — Early deletion, cancelling an invoice and joining a subscriber need a second factor
@@ -448,7 +470,7 @@ describe('an invoice cancelled from the register', () => {
     });
 });
 
-// @requirement SC-ADM-047 — The invoice register's export is one archive whose bytes repeat
+// @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 describe('the invoices exported for a tax advisor', () => {
     const saved: Array<{ name: string; type: string }> = [];
     beforeEach(() => {

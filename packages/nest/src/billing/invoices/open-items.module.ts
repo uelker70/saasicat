@@ -69,7 +69,7 @@ function buildOpenItemsController(guards: Array<Type<CanActivate>>): Type {
 
         /**
          * One page of the invoices that still owe something, the oldest due
-         * date first, overdue ones alone where asked (`SC-ADM-044`).
+         * date first, overdue ones alone where asked (`SC-ADM-066`).
          */
         @Get('open-items')
         invoices(@Query() query: OpenInvoicesQueryDto): Promise<AdminOpenInvoicePage> {
@@ -82,7 +82,7 @@ function buildOpenItemsController(guards: Array<Type<CanActivate>>): Type {
             );
         }
 
-        /** One page of the credits the operator still owes, the oldest first (`SC-ADM-044`). */
+        /** One page of the credits the operator still owes, the oldest first (`SC-ADM-066`). */
         @Get('open-credits')
         credits(@Query() query: OpenCreditsQueryDto): Promise<AdminOpenCreditPage> {
             return this.rlsBypass.runWithBypass(() =>
@@ -90,7 +90,7 @@ function buildOpenItemsController(guards: Array<Type<CanActivate>>): Type {
             );
         }
 
-        /** What the open invoices and credits add up to per currency (`SC-ADM-044`). */
+        /** What the open invoices and credits add up to per currency (`SC-ADM-066`). */
         @Get('open-item-totals')
         totals(): Promise<AdminOpenItemTotals> {
             return this.rlsBypass.runWithBypass(() => this.openItems.totals());

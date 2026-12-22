@@ -1,7 +1,8 @@
 // What the tenant's invoice list shows of each invoice, worded from the
 // catalogue and written with the application's formatters. The server decided
 // where each invoice stands and named every day (`SC-UI-028`); this only
-// words it. A link names the other invoice by its number and points at its
+// words it. One the operator wrote off reads as one for which there is
+// nothing to pay, and nothing more (`SC-PRIC-125`). A link names the other invoice by its number and points at its
 // row, so a cancelled invoice leads to its cancellation and its replacement,
 // and each of those back (`SC-UI-024`). One issued in a test operation says
 // so beside its number and in its download's name, in words, so that it is
@@ -80,10 +81,14 @@ export function invoiceRowsOf(
         total: formats.formatCurrency(invoice.totalGross, invoice.currency),
         issuer: severalIssuers ? invoice.issuer.legalName : null,
         links: linksOf(invoice, i18n),
-        payment: invoicePaymentOf(invoice, paymentMessagesOf(i18n), {
-            day,
-            money: (amount) => formats.formatCurrency(amount, invoice.currency),
-        }),
+        payment:
+            invoice.payment?.kind === 'nothing-to-pay'
+                ? i18n.invoicePaymentNothingToPay
+                : invoicePaymentOf(
+                      { payment: invoice.payment, totalGross: invoice.totalGross },
+                      paymentMessagesOf(i18n),
+                      { day, money: (amount) => formats.formatCurrency(amount, invoice.currency) },
+                  ),
         testOperation: invoice.testOperation ? i18n.invoiceTestOperation : null,
         documentArchived: invoice.documentArchived,
         downloadLabel: invoiceDownloadLabelOf(invoice, {
@@ -128,5 +133,8 @@ function paymentMessagesOf(i18n: TenantPlanSectionI18n) {
         paymentToBeRefunded: i18n.invoicePaymentToBeRefunded,
         paymentToBeRefundedPart: i18n.invoicePaymentToBeRefundedPart,
         paymentRefunded: i18n.invoicePaymentRefunded,
+        // A tenant's invoice is never `written-off`: it reads `nothing-to-pay`
+        // instead, which names nothing of the write-off.
+        paymentWrittenOff: i18n.invoicePaymentNothingToPay,
     };
 }

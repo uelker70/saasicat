@@ -3,7 +3,7 @@
 // an app mounts the page, against a stubbed registry; the day and the amounts
 // are compared with the record's own columns, which write them the same way.
 
-// @requirement SC-ADM-051 — An invoice in the record names its replacement and says where its payment stands
+// @requirement SC-ADM-067 — An invoice in the record names its replacement and says where its payment stands
 
 import { afterEach, describe, expect, test } from 'vitest';
 import type { AdminSubscriberInvoice } from '@saasicat/core';
@@ -29,6 +29,7 @@ const invoice = (
     totalGross: 49,
     currency: 'EUR',
     owed: 0,
+    writeOffs: [],
     correction: null,
     cancelledBy: null,
     replacedBy: null,

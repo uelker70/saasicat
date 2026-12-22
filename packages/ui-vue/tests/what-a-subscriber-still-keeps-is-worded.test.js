@@ -51,7 +51,7 @@ const NOTHING_FORGOTTEN = {
 const wordingOf = (status, messages = EN, labels = LABELS_EN) =>
     subscriberShrinkWording(status, messages, labels, WRITE);
 
-// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+// @requirement SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('where a subscriber’s reduction stands, in words', () => {
     test('says nothing of a subscriber with a live tenant', () => {
         assert.equal(wordingOf({ kind: 'live' }), null);
@@ -187,7 +187,7 @@ describe('where a subscriber’s reduction stands, in words', () => {
     });
 });
 
-// @requirement SC-PRIV-028 — A subscriber with no live tenant and no claim left keeps only what its documents need
+// @requirement SC-PRIV-032 — A subscriber with no live tenant and no claim left keeps only what its documents need
 describe('the reductions of a subscriber, in words', () => {
     const record = (overrides = {}) => ({
         startedAt: BEGUN,

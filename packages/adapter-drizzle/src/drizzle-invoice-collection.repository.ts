@@ -54,7 +54,6 @@ import { lockChainOf } from './drizzle-invoice-chain.js';
 import { owedOnInvoice, stillOwes } from './drizzle-open-sums.js';
 import {
     subscriberPaymentMethods,
-    subscriptionInvoiceCancellations,
     subscriptionInvoiceCollections,
     subscriptionInvoiceDocuments,
     subscriptionInvoices,
@@ -87,9 +86,9 @@ async function owes(db: ReturnType<typeof resolveDb>, invoiceId: string): Promis
 }
 
 /**
- * What invoice `invoiceId` still owes, read on `db`: its total less what is
- * settled against it, in the database's numeric arithmetic; nothing where it
- * owes nothing by `stillOwes`.
+ * What is still pursued of invoice `invoiceId`, read on `db`: its total less
+ * what is settled against it and what stands written off of it, in the
+ * database's numeric arithmetic; nothing where it owes nothing by `stillOwes`.
  */
 async function owedIn(db: ReturnType<typeof resolveDb>, invoiceId: string): Promise<number> {
     const [row] = await db
@@ -172,24 +171,22 @@ export class DrizzleInvoiceCollectionRepository implements InvoiceCollectionRepo
                     page.after === undefined ? undefined : gt(subscriptionInvoices.id, page.after),
                     or(
                         isNotNull(subscriptionInvoices.payment),
-                        and(
-                            exists(
-                                db
-                                    .select({ one: sql`1` })
-                                    .from(subscriberPaymentMethods)
-                                    .where(
-                                        and(
-                                            eq(
-                                                subscriberPaymentMethods.subscriberId,
-                                                subscriptionInvoices.subscriberId,
-                                            ),
-                                            eq(subscriberPaymentMethods.status, 'ACTIVE'),
+                        exists(
+                            db
+                                .select({ one: sql`1` })
+                                .from(subscriberPaymentMethods)
+                                .where(
+                                    and(
+                                        eq(
+                                            subscriberPaymentMethods.subscriberId,
+                                            subscriptionInvoices.subscriberId,
                                         ),
+                                        eq(subscriberPaymentMethods.status, 'ACTIVE'),
                                     ),
-                            ),
-                            stillOwes,
+                                ),
                         ),
                     ),
+                    stillOwes,
                     isNotNull(subscriptionInvoiceDocuments.deliveredAt),
                     or(
                         isNull(subscriptionInvoices.collectionDate),
@@ -202,17 +199,6 @@ export class DrizzleInvoiceCollectionRepository implements InvoiceCollectionRepo
                             .where(
                                 eq(
                                     subscriptionInvoiceCollections.invoiceId,
-                                    subscriptionInvoices.id,
-                                ),
-                            ),
-                    ),
-                    notExists(
-                        db
-                            .select({ one: sql`1` })
-                            .from(subscriptionInvoiceCancellations)
-                            .where(
-                                eq(
-                                    subscriptionInvoiceCancellations.cancelledInvoiceId,
                                     subscriptionInvoices.id,
                                 ),
                             ),
@@ -274,9 +260,10 @@ export class DrizzleInvoiceCollectionRepository implements InvoiceCollectionRepo
             // for it waits here, and then reads the attempt the first one wrote.
             const chainId = await lockChainOf(db, invoiceId);
             if (chainId === null) throw new Error(`Invoice ${invoiceId} does not exist.`);
-            // An invoice that owes nothing — a payment came for it, or it was
-            // cancelled — is collected no further; one that owes is collected
-            // for what it owes now, in the turn no payment or reversal moves it in.
+            // An invoice that owes nothing — a payment came for it, it was
+            // written off, or it was cancelled — is collected no further; one
+            // that owes is collected for what is pursued of it now, in the turn
+            // no payment, reversal or write-off moves it in.
             const owed = await owedIn(db, invoiceId);
             if (owed <= 0) return null;
             const earlier = await db
