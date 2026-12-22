@@ -428,6 +428,11 @@ _Tested by:_
         - ${what}: ${offer ?? 'not offered'}
         - it follows where the deletion stands
         - where it is not offered it does not open either
+- `packages/ui-vue/tests/an-operator-sends-a-payment-link.test.js`
+    - where the sending is offered
+        - ${what}: ${offered ? 'at an invoice that owes' : 'nowhere'}
+        - not while the subscriber has a live tenant
+        - not at an invoice that owes nothing still pursued
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
     - where writing off is offered
         - ${what}: ${offered ? 'at an invoice that owes' : 'nowhere'}
@@ -488,6 +493,9 @@ _Tested by:_
         - beside bookings the replacement cannot run for, says both apart
     - a deleted add-on
         - reads "Deleted", in its row and in the status filter
+- `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
+    - where the record offers to send a payment link
+        - at none where the platform does not serve it
 - `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
     - the invoices in the record of a former customer
         - offer no write-off where the platform does not serve it
@@ -4521,6 +4529,7 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+        - refused with ${code} says why and until when, and keeps the dialog and its reason
 
 <!-- END proof -->
 
@@ -4784,5 +4793,62 @@ _Tested by:_
         - lists each page opened for it, the earlier one that ended with it, and no address of one
         - names neither where none was mailed or opened, and where the installation keeps none
         - names each invoice its own, in as many queries for two invoices as for one
+- `packages/ui-vue/tests/an-operator-sends-a-payment-link.test.js`
+    - the invoices a payment link is offered at
+        - ${what}: ${offered ? 'offered' : 'not offered'}
+    - whom the mail is said to go to
+        - ${what}: ${said}
+    - what became of a page
+        - one ${what}: ${state}
+        - what waits for the operator is marked as such: a link not mailed, a page not opened
+    - the links and pages listed beside an invoice
+        - are none where none was sent and none opened
+        - say of each link when it was sent, its last day and whether its mail went out, the latest
+          first
+        - say of each page its day, its amount and what became of it, with the payment method where
+          one is known
+        - of ${sent} links and pages each, a row lists the latest ${listed}
+    - the subscribers descriptor
+        - sends a link with nothing but the invoice, which it escapes
+    - where the sending is offered
+        - not while the subscriber has a live tenant
+        - not at an invoice that owes nothing still pursued
+    - sending a payment link
+        - is announced with its last day, closes the dialog and has the record read again
+        - sends nothing while no dialog is open
+        - confirmed twice before the server answered, sends one link
+        - opened and confirmed again after an answer, sends another
+        - whose mail did not go out keeps the dialog open, says so, and has the record read again
+        - confirmed again after that, no longer says so while it is sent, and closes
+        - ${what} is no link left unsent: the dialog stays, and the record is read again
+        - answered after another invoice was opened, leaves that one open and unsaid
+        - the dialog shows the invoice as the record reads it now, and as it was opened where it
+          reads none
+        - closed and opened again, no longer says that a link was not sent
+        - a link not sent is told by its code alone
+- `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
+    - where the record offers to send a payment link
+        - at an invoice that owes, and at no other
+        - at none while a tenant of the subscriber lives, or its deletion is not complete
+        - at none where the platform does not serve it
+    - what the record lists beside an invoice
+        - is nothing where no link was sent and no page opened
+        - is each link with its day, its last day and whether its mail went out, the latest first
+        - says of a page ${what}: ${said}
+        - names the last day a page can be paid on, not the day it ends at midnight
+        - is only the latest of many, and all of them in a dialog that gives focus back
+    - a payment link sent from the subscriber’s record
+        - is not sent before the operator read what it asks for, whom it goes to and who can pay
+        - of a replacement goes to the address its cancellation gave, and the dialog says so
+        - is announced with its last day, listed, and focus is back at its button
+        - clicked twice is sent once
+        - whose mail did not go out: the dialog says that nothing tries again, and sends a new one
+        - refused with ${code} says why in the dialog, and the record is read again
+        - refused for a tenant that lives again is offered no more, and focus goes to the section
+        - shows what the invoice owes once the record is read again behind the dialog
+        - is asked for in a dialog named by its heading
+- `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
+    - an invoice written off from the subscriber’s record
+        - refused with ${code} says why and until when, and keeps the dialog and its reason
 
 <!-- END proof -->

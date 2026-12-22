@@ -1,5 +1,11 @@
 <template>
-    <AdminSection :title="msg.payments.title" :subtitle="msg.payments.subtitle" class="q-mb-md">
+    <AdminSection
+        ref="section"
+        :title="msg.payments.title"
+        :subtitle="msg.payments.subtitle"
+        class="q-mb-md"
+        tabindex="-1"
+    >
         <AdminErrorBanner :error="error" :title="msg.payments.loadFailed" :retry="retry" />
         <template v-if="!error">
             <div class="text-subtitle2 q-mb-xs">{{ msg.payments.invoicesTitle }}</div>
@@ -39,10 +45,38 @@
                                 {{ entry }}
                             </li>
                         </ul>
+                        <InvoicePaymentWays
+                            :number="cell.row.number"
+                            :ways="latestPaymentWaysOf(cell.row.ways)"
+                        />
+                        <q-btn
+                            v-if="cell.row.hasMoreWays"
+                            flat
+                            dense
+                            no-caps
+                            size="sm"
+                            :label="
+                                formatMessage(msg.payments.paymentWaysAll, {
+                                    count: cell.row.count,
+                                })
+                            "
+                            :aria-label="
+                                formatMessage(msg.payments.paymentWaysAllOf, {
+                                    count: cell.row.count,
+                                    number: cell.row.number,
+                                })
+                            "
+                            @click="allWaysOf = cell.row.id"
+                        />
                     </q-td>
                 </template>
                 <template
-                    v-if="documents || cancellation.available.value || writeOff.available.value"
+                    v-if="
+                        documents ||
+                        cancellation.available.value ||
+                        paymentLink.available.value ||
+                        writeOff.available.value
+                    "
                     #row-actions="{ row }"
                 >
                     <q-btn
@@ -68,6 +102,17 @@
                         @click="cancellation.open(row.invoice)"
                     />
                     <q-btn
+                        v-if="row.payableByLink"
+                        flat
+                        dense
+                        no-caps
+                        :label="msg.payments.paymentLink"
+                        :aria-label="
+                            formatMessage(msg.payments.paymentLinkInvoice, { number: row.number })
+                        "
+                        @click="paymentLink.open(row.invoice)"
+                    />
+                    <q-btn
                         v-if="row.writeOffable"
                         flat
                         dense
@@ -91,17 +136,28 @@
             />
         </template>
         <InvoiceCancellationDialog :flow="cancellation" :record="record" />
+        <InvoicePaymentLinkDialog
+            :flow="paymentLink"
+            :invoice-email="record?.invoiceEmail ?? null"
+            @hidden="returnFocus"
+        />
+        <InvoicePaymentWaysDialog :invoice="allWays" @close="allWaysOf = null" />
         <InvoiceWriteOffDialog :flow="writeOff" />
     </AdminSection>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, type ComponentPublicInstance } from 'vue';
 import type { QTableColumn } from 'quasar';
 import type { AdminSubscriberPayments, AdminSubscriberDetails } from '@saasicat/core';
 
 import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage } from '../../client/i18n/format.js';
+import {
+    latestPaymentWaysOf,
+    paymentWayCountOf,
+    paymentWaysOf,
+} from '../../client/invoice-payment-link.js';
 import { invoiceDownloadLabelOf, invoiceStandingOf } from '../../client/invoice-standing.js';
 import AdminStatusPill from '../../ui/data/AdminStatusPill.vue';
 import AdminTable from '../../ui/data/AdminTable.vue';
@@ -111,20 +167,26 @@ import { TEST_OPERATION_TONE } from '../../vue/status.js';
 import type { FileDownload } from '../../vue/use-file-download.js';
 import { invoicePaymentCellOf } from '../../client/invoice-write-off.js';
 import type { InvoiceCancellationFlow } from '../../vue/use-invoice-cancellation.js';
+import type { InvoicePaymentLinkFlow } from '../../vue/use-invoice-payment-link.js';
 import type { InvoiceWriteOffFlow } from '../../vue/use-invoice-write-off.js';
 import { useInstallationDays } from '../../vue/use-installation-days.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';
 import InvoiceCancellationDialog from './InvoiceCancellationDialog.vue';
+import InvoicePaymentLinkDialog from './InvoicePaymentLinkDialog.vue';
+import InvoicePaymentWays from './InvoicePaymentWays.vue';
+import InvoicePaymentWaysDialog from './InvoicePaymentWaysDialog.vue';
 import InvoiceWriteOffDialog from './InvoiceWriteOffDialog.vue';
 
 // The tenant's invoices, the latest first, each with what it still owes after
 // every payment, reversal and give-back, what it stands in relation to — a
 // cancellation invoice, a replacement, an invoice cancelled and replaced — and
 // where its payment stands, with each entry that wrote part of it off or took
-// that back; and its cases still open to reconcile: what the gateway reported
-// and no credit matched. An invoice that stands is cancelled here, and what
-// one still owes is written off once its subscriber has no live tenant; a
-// case is closed on the reconciliation page, with a note. Every
+// that back, and with the latest payment links sent for it and pages opened, a
+// dialog listing them all where there are more; and its cases still open to
+// reconcile: what the gateway reported and no credit matched. An invoice that
+// stands is cancelled here, and what one still owes is asked for by a payment
+// link or written off once its subscriber has no live tenant; a case is closed
+// on the reconciliation page, with a note. Every
 // invoice's archived document is downloaded beside it, where the platform
 // serves it. One issued in a test operation says so beside its number and in
 // its download's name (`SC-UI-029`).
@@ -137,6 +199,8 @@ const props = defineProps<{
     formatDate: (value: string | null | undefined) => string;
     /** Cancelling an invoice, as the page's composable runs it. */
     cancellation: InvoiceCancellationFlow;
+    /** Sending a link to pay an invoice by, as the page's composable runs it. */
+    paymentLink: InvoicePaymentLinkFlow;
     /** Writing off what an invoice still owes, as the page's composable runs it. */
     writeOff: InvoiceWriteOffFlow;
     /**
@@ -144,7 +208,10 @@ const props = defineProps<{
      * platform does not serve it (`invoices.read`).
      */
     documents: FileDownload | null;
-    /** The subscriber's record, whose values a cancellation's corrections offer. */
+    /**
+     * The subscriber's record, whose values a cancellation's corrections offer
+     * and whose invoice email a payment link is mailed to.
+     */
     record: AdminSubscriberDetails | null;
 }>();
 
@@ -154,15 +221,41 @@ const days = useInstallationDays();
 const kinds = useSaMessages('reconciliation');
 const { locale } = useSuperAdminI18n();
 
+const section = ref<ComponentPublicInstance | null>(null);
+
+/**
+ * The button that opened the dialog takes focus back by itself. Where it went
+ * with what the server answered, focus is nowhere, and the section takes it.
+ */
+function returnFocus(): void {
+    const element: unknown = section.value?.$el;
+    if (document.activeElement === document.body && element instanceof HTMLElement) element.focus();
+}
+
 const invoiceRows = computed(() =>
     (props.payments?.invoices ?? []).map((invoice) => {
         const write = {
             day: props.formatDate,
             money: (amount: number) => formatCurrency(amount, locale.value, invoice.currency),
         };
+        const ways = paymentWaysOf(
+            invoice,
+            msg.value.payments.paymentWays,
+            {
+                day: props.formatDate,
+                dayOf: (iso) => props.formatDate(days.ofMoment(iso)),
+                lastDayBefore: (iso) => props.formatDate(days.lastBefore(iso)),
+                money: (amount, currency) => formatCurrency(amount, locale.value, currency),
+            },
+            new Date(),
+        );
+        const count = paymentWayCountOf(ways);
         return {
             id: invoice.id,
             number: invoice.number,
+            ways,
+            count,
+            hasMoreWays: count > paymentWayCountOf(latestPaymentWaysOf(ways)),
             issued: props.formatDate(days.ofMoment(invoice.issuedAt)),
             due: props.formatDate(invoice.dueDate),
             total: formatCurrency(invoice.totalGross, locale.value, invoice.currency),
@@ -170,6 +263,7 @@ const invoiceRows = computed(() =>
             standing: invoiceStandingOf(invoice, msg.value.payments),
             ...invoicePaymentCellOf(invoice, msg.value.payments, write),
             cancellable: props.cancellation.canCancel(invoice),
+            payableByLink: props.paymentLink.canSend(invoice),
             writeOffable: props.writeOff.canWriteOff(invoice),
             testOperation: invoice.testOperation,
             documentArchived: invoice.documentArchived,
@@ -178,6 +272,10 @@ const invoiceRows = computed(() =>
         };
     }),
 );
+
+/** The invoice whose links and pages are listed in full, by its id; `null` for none. */
+const allWaysOf = ref<string | null>(null);
+const allWays = computed(() => invoiceRows.value.find((row) => row.id === allWaysOf.value) ?? null);
 
 const caseRows = computed(() =>
     (props.payments?.openCases ?? []).map((each) => ({

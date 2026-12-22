@@ -889,6 +889,7 @@ _Tested by:_
           invoices read again
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
+        - refused with ${code} says why and until when, and keeps the dialog and its reason
 - `packages/ui-vue/tests/component/ui-confirm-port.test.ts`
     - quasarConfirmOptions
         - carries the wording the page wrote, not a generic "are you sure"
@@ -1613,6 +1614,10 @@ _Tested by:_
         - what the first opening showed is not there while the second asks
     - deleting the tenant
         - what changed since is shown in place of it, and the kind and the reason stay
+- `packages/ui-vue/tests/an-operator-sends-a-payment-link.test.js`
+    - sending a payment link
+        - the dialog shows the invoice as the record reads it now, and as it was opened where it
+          reads none
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
     - writing off an invoice
         - is confirmed behind the second factor against the amount shown, announced, and read again
@@ -1638,6 +1643,10 @@ _Tested by:_
     - opened again
         - it is empty, and asks the server anew
         - another tenant under the same page has the dialog of neither
+- `packages/ui-vue/tests/component/an-operator-sends-a-payment-link.test.ts`
+    - a payment link sent from the subscriber’s record
+        - is not sent before the operator read what it asks for, whom it goes to and who can pay
+        - shows what the invoice owes once the record is read again behind the dialog
 - `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`
     - an invoice written off from the subscriber’s record
         - is confirmed behind the second factor against the amount shown, announced, and the

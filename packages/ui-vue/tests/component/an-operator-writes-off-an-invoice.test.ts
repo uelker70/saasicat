@@ -13,6 +13,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import {
     INVOICE_ERROR_CODES,
     INVOICE_WRITE_OFF_REASON_MAX_LENGTH,
+    PAYMENT_ERROR_CODES,
     type AdminSubscriberInvoice,
 } from '@saasicat/core';
 
@@ -358,4 +359,57 @@ describe('an invoice written off from the subscriber’s record', () => {
         ]);
         expect(document.querySelector('.sa-dialog')).toBeNull();
     });
+
+    for (const [code, status, params, said] of [
+        [
+            INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_LINK_USABLE,
+            409,
+            { through: '2027-01-01' },
+            'can be used to the end of 01/01/2027. Write the invoice off after that day.',
+        ],
+        [
+            INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_OPEN,
+            409,
+            { through: '2027-01-01', until: '2027-01-01T13:02:00.000Z' },
+            'can still be paid on through 01/01/2027. Write the invoice off once the page has ended.',
+        ],
+        [
+            INVOICE_ERROR_CODES.SUBSCRIPTION_INVOICE_WRITE_OFF_PAGE_PAYMENT_UNDER_WAY,
+            409,
+            {},
+            'is on its way. Write it off only if the gateway answers that the payment failed.',
+        ],
+        [
+            PAYMENT_ERROR_CODES.PAYMENT_GATEWAY_FAILED,
+            502,
+            {},
+            'The payment provider did not answer as expected. Please try again in a few minutes.',
+        ],
+    ] satisfies [string, number, Record<string, string>, string][]) {
+        // @requirement SC-ADM-069 — The operator mails a payment link for an invoice its deleted tenant left open
+        test(`refused with ${code} says why and until when, and keeps the dialog and its reason`, async () => {
+            const { wrapper } = await mountPage({
+                writeOffWith: () => {
+                    throw new AdminError({
+                        status,
+                        code,
+                        body: {
+                            code,
+                            params: { number: 'R-2026-00412', ...params },
+                            dayParams: ['through'],
+                        },
+                    });
+                },
+            });
+            await writeOffAt(wrapper, 'R-2026-00412').trigger('click');
+            await settle();
+            await typeInto('Reason', REASON);
+
+            confirmButton().click();
+            await enterTheCode(CODE);
+
+            expect(dialog().node?.textContent).toContain(said);
+            expect(fieldOf('Reason').value).toBe(REASON);
+        });
+    }
 });

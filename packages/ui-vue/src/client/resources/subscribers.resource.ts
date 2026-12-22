@@ -4,15 +4,16 @@
 //
 // Keyed by the subscriber's id rather than by a tenant's slug, because the
 // record outlives the tenant: a subscriber whose tenant was deleted still has
-// invoices to cancel or write off and credits to pay out (`SC-ADM-021`). An
-// invoice and a contract are reached by their own ids, as their files already
-// were. Each operation is served where the manifest announces its capability;
-// elsewhere the route answers 404.
+// invoices to cancel, to be paid by a link or to write off, and credits to pay
+// out (`SC-ADM-021`). An invoice and a contract are reached by their own ids,
+// as their files already were. Each operation is served where the manifest
+// announces its capability; elsewhere the route answers 404.
 
 import type {
     AdminCancelledInvoice,
     AdminInvoice,
     AdminInvoiceCancellationPlan,
+    AdminInvoicePaymentLink,
     AdminSubscriberAccount,
     AdminSubscriberContractDossier,
     AdminSubscriberContracts,
@@ -408,5 +409,18 @@ export const subscribersResource = defineResource('subscribers', {
             `${invoiceUrl(ctx, invoiceId)}/write-off`,
             'The write-off returned no body',
             { method: 'POST', body: request, headers: mfaHeader(mfaCode) },
+        ),
+
+    /**
+     * Mails the former customer a new link to pay the invoice by, and answers
+     * how long it can be used; every earlier link stays as it is. Served where
+     * the manifest announces `invoices.payment-link`.
+     */
+    sendInvoicePaymentLink: (http, ctx, invoiceId: string): Promise<AdminInvoicePaymentLink> =>
+        requestJsonBody<AdminInvoicePaymentLink>(
+            http,
+            `${invoiceUrl(ctx, invoiceId)}/payment-link`,
+            'The payment link returned no body',
+            { method: 'POST' },
         ),
 });

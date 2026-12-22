@@ -105,6 +105,7 @@
                     :retry="payments.reload"
                     :format-date="formatDate"
                     :cancellation="cancellation"
+                    :payment-link="paymentLink"
                     :write-off="writeOff"
                     :record="record.data.value.subscriber"
                     :documents="downloads.invoices.value"
@@ -168,6 +169,7 @@ import { contractAnchorOf, useContractDossier } from '../vue/use-contract-dossie
 import { useCopyText } from '../vue/use-copy-text.js';
 import { useStandardPageRoute } from '../vue/standard-page-routes.js';
 import { useInvoiceCancellation } from '../vue/use-invoice-cancellation.js';
+import { useInvoicePaymentLink } from '../vue/use-invoice-payment-link.js';
 import { useInvoiceWriteOff } from '../vue/use-invoice-write-off.js';
 import { useMfaPrompt } from '../vue/use-mfa-prompt.js';
 import { useSubscriberAccount } from '../vue/use-subscriber-account.js';
@@ -189,8 +191,8 @@ import { useSaMessages, useSuperAdminI18n } from '../vue/use-super-admin-i18n.js
 // to, its charges, credits and invoices, and its contracts with their
 // confirmations. Reached by the subscriber's id, so it stays where it is once
 // the tenant is gone: a credit is paid out and an invoice cancelled from here
-// whether the tenant lives or not, and what an invoice still owes is written
-// off once no tenant of the subscriber lives.
+// whether the tenant lives or not, and what an invoice still owes is asked for
+// by a payment link or written off once no tenant of the subscriber lives.
 
 const props = defineProps<{
     /** Override the resource for this page only; see AP3 §3.2. */
@@ -288,6 +290,17 @@ const writeOff = useInvoiceWriteOff(servedBy, subscribers, {
     liveTenant: () => hasLiveTenant.value,
     credits: () => credits.data.value,
     onWrittenOff: () => Promise.all([payments.reload(), shrink.reload()]),
+});
+
+// What stands in the way of a link is in one of these: a tenant, its deletion, a
+// payment or a page of the invoice; and what is paid no longer keeps the
+// subscriber's data.
+const paymentLink = useInvoicePaymentLink(servedBy, subscribers, {
+    notify,
+    liveTenant: () => hasLiveTenant.value,
+    invoice: (id) => payments.data.value?.invoices.find((invoice) => invoice.id === id),
+    onAnswered: () =>
+        Promise.all([record.reload(), deletions.reload(), payments.reload(), shrink.reload()]),
 });
 
 const { intlLocale } = useSuperAdminI18n();
