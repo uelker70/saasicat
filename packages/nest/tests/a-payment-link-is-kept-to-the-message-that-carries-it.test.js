@@ -273,10 +273,25 @@ describe('the token of a payment link', () => {
         }
     });
 
+    test('leaves no part of the recipient where a token left out before it draws the cut nearer', async () => {
+        for (let from = KEPT - 75; from <= KEPT - 15; from += 1) {
+            const { text } = await loggedOf(
+                (message) =>
+                    `x${tokenIn(message)}${'x'.repeat(from)}${message.to}${'x'.repeat(100)}`,
+            );
+
+            assert.ok(!text.includes('b'), `from ${from}: ${text.slice(from - 5)}`);
+        }
+    });
+
     test('is out of a text of megabytes, of which no more is read than is kept', async () => {
+        const started = performance.now();
         const { token, text } = await loggedOf(({ to, notice }) =>
             `x ${notice.url} <${to}> `.repeat(50_000),
         );
+
+        // Milliseconds where it is cut first; read whole, it holds the process for many seconds.
+        assert.ok(performance.now() - started < 5_000, 'the text was read whole');
 
         assert.equal(holds(text, token), false);
         assert.ok(!text.includes('billing@'), text.slice(-200));

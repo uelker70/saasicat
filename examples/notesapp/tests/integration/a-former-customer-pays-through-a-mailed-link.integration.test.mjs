@@ -87,6 +87,7 @@ describe('a former customer of the notes app pays through a mailed link, on Post
 
     const payOn = (pageRef) => request(`demo/payment-pages/${pageRef}/pay`, { method: 'POST' });
 
+    // @requirement SC-ADM-062 — A suspended tenant cannot act; a read-only one writes only to pay, leave or return
     // @requirement SC-SEC-021 — A payment link reveals nothing but where it leads
     test('is sent the link, pays on the page it leads to, and reads afterwards that it is paid', async () => {
         const sent = await request(`admin/invoices/${INVOICE}/payment-link`, {

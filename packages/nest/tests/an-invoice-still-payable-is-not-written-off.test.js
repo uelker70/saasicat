@@ -153,12 +153,14 @@ describe('an invoice whose payment link can still be used is not written off', (
         );
     });
 
-    test('while the link of an invoice it replaced, which leads nowhere, does not count', async () => {
-        const at = await anInvoiceLeftOpen();
-        await sent(at);
-        const { replacement } = await replacedNow(at);
+    test('while the link of an invoice it replaced, which leads nowhere, does not count, its mail on record or not', async () => {
+        for (const over of [{}, { notices: null }]) {
+            const at = await anInvoiceLeftOpen();
+            await sent(at);
+            const { replacement } = await replacedNow(at);
 
-        await assertWrittenOff(at, { invoice: replacement });
+            await assertWrittenOff(at, { invoice: replacement, over });
+        }
     });
 });
 

@@ -540,6 +540,20 @@ describe('sending a payment link', () => {
         assert.equal(flow.notSent.value, false);
     });
 
+    test('opened for another invoice without being closed, does not say that its link was not sent', async () => {
+        const { flow } = sendingOf({
+            answer: async () =>
+                Promise.reject(refusalOf(INVOICE_ERROR_CODES.PAYMENT_LINK_NOT_SENT, 502)),
+        });
+        flow.open(invoiceOf());
+        await assert.rejects(() => flow.send());
+        assert.equal(flow.notSent.value, true, 'the premise');
+
+        flow.open(invoiceOf({ id: 'invoice-413', number: 'R-2026-00413' }));
+
+        assert.equal(flow.notSent.value, false);
+    });
+
     test('a link not sent is told by its code alone', () => {
         assert.deepEqual(
             [
