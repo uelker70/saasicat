@@ -1377,16 +1377,17 @@ is. The join takes every one in `writtenOff` back, owed again, unless `keepWritt
 a reason of one line (`SC-ADM-065`, `SC-PRIC-125`). One taken back is collected with the payment
 method the customer brought, by card in the next run and by direct debit after its announcement,
 even one entered before what last opened the invoice was decided, and holds the tenant back until it
-is paid; one kept asks nothing of the tenant, whose list shows it as one with nothing to pay. The
-audit log records `SUBSCRIBER_JOINED`, with
-each invoice kept and its reason, and `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` for each one taken
-back. Each other refusal has its code in the [error codes](../reference/error-codes.md): no reason,
-another legal entity declared, the same subscriber, either joined already, either with a tenant
-whose deletion has begun and not closed, a subscriber without a live tenant to join, an earlier one
-that still has one, an invoice kept written off without such a reason, named twice or of which
-nothing stands written off. The deletion of a
-tenant closes its subscriber's link, as above — an earlier subscriber whose link is still open
-cannot be joined into. From the command line,
+is paid. Of one kept, what stands written off is not asked of the tenant, whose list shows an
+invoice written off for all it owes as one with nothing to pay; what is owed beside it, `stillOwed`
+in the preview, is owed, collected and holds the tenant back either way. The audit log records
+`SUBSCRIBER_JOINED`, with each invoice kept and its reason, and
+`SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` for each one taken back. Each other refusal has its code
+in the [error codes](../reference/error-codes.md): no reason, another legal entity declared, the
+same subscriber, either joined already, either with a tenant whose deletion has begun and not
+closed, a subscriber without a live tenant to join, an earlier one that still has one, an invoice
+kept written off without such a reason, named twice or of which nothing stands written off. The
+deletion of a tenant closes its subscriber's link, as above — an earlier subscriber whose link is
+still open cannot be joined into. From the command line,
 `<app> subscribers join --from <customer number> --into <customer number> --reason "…"` does the
 same, `--keep-written-off <number>="<reason>"` keeping an invoice written off, repeated for several
 ([Extend your CLI](extend-your-cli.md)); it runs where your persistence keeps joins, also without
@@ -2502,7 +2503,7 @@ be collected. Once the subscriber has no live tenant, the operator writes off wh
 still owes (`SC-PRIC-125`, `SC-ADM-064`). The invoice stays as it was issued — the claim stands in
 law, the operator only stops pursuing it —, and the write-off is an entry of its own in
 `subscription_invoice_write_offs`, with the installation's day, the amount and the reason. An entry
-is never changed or removed.
+is never changed or removed; what takes a write-off back is an entry too.
 
 An invoice R-2026-00412 over 59.00, of which 20.00 was paid by direct debit:
 
@@ -2511,6 +2512,8 @@ An invoice R-2026-00412 over 59.00, of which 20.00 was paid by direct debit:
 | the operator writes it off                       | 39.00                  | 39.00       | 0.00          |
 | the bank takes the 20.00 back                    | 59.00                  | 39.00       | 20.00         |
 | the operator writes off what the reversal opened | 59.00                  | 59.00       | 0.00          |
+| the gateway gives the 20.00 back                 | 39.00                  | 39.00       | 0.00          |
+| the customer returns and is joined               | 39.00                  | 0.00        | 39.00         |
 
 What is still pursued is what every list reads that asks what an invoice owes: it is not collected,
 not offered for payment, not among the open items (`SC-ADM-066`), not overdue, and keeps no claim
@@ -2518,6 +2521,20 @@ on the subscriber's data (`SC-PRIV-032`), so the next quarter-hourly run may red
 ([What the subscriber keeps afterwards](#what-the-subscriber-keeps-afterwards)). A reversal of a
 payment made before the write-off opens again what it took back, and that is owed, collected and,
 where it is not paid either, written off by an entry of its own.
+
+Two things take a write-off back, each by an entry `TAKEN_BACK` with its day and its `occasion`:
+
+- **Money the gateway brings for the invoice** (`PAID`): a late payment, a reversal it gives back.
+  It settles the invoice as far as the invoice owes, and what it brings beyond what is still pursued
+  takes that much of the write-off back, never more than stands written off; only what goes beyond
+  what the invoice owes becomes a credit. The audit log records
+  `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK` with the settlement.
+- **The customer's return** (`JOINED`): the join of its new subscriber into the one it had takes back
+  all that stands written off, unless the operator keeps it so
+  ([Joining a returning customer's subscriber](#joining-a-returning-customers-subscriber)). Where
+  joins are off, the returning customer is a new subscriber and nothing is taken back.
+
+No route takes a write-off back by hand.
 
 - **The record**, `GET admin/subscribers/:id/payments`, answers each invoice's `owed` as what is
   still pursued — the amount a write-off is confirmed against — and its `writeOffs`, each entry

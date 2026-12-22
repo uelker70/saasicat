@@ -146,6 +146,13 @@ a cancellation would correct it a second time. The audit log records
 record lists each entry beside the invoice, and the export for the tax advisor lists each entry, and
 each that takes one back, beside the invoice's settlements (section 5).
 
+A write-off is taken back by an entry of its own, never by changing the first. Money the gateway
+brings for the invoice afterwards takes back what it settles beyond what was still pursued. And when
+the customer returns and the operator joins its new subscriber into the one it had, all that stands
+written off is owed and collected again, unless the operator keeps an invoice written off with a
+written reason, which the join and the audit log keep (`SC-ADM-065`). The audit log records each
+taking back as `SUBSCRIPTION_INVOICE_WRITE_OFF_TAKEN_BACK`, with the settlement or the join behind it.
+
 Who may write off: the operators whom the manifest offers `invoices.write-off`, and who hold a
 second factor.
 
