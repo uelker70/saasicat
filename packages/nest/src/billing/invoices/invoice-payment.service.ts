@@ -1,16 +1,24 @@
-// What the gateway reports about money, recorded against the invoices: a
-// collection's outcome with the payment it brought, a refund the operator made
-// in the gateway, a reversal that takes a payment back and the gateway giving
-// it back, and the credit an invoice whose total is negative leaves
-// (`SC-PRIC-029`, `SC-PRIC-083`, `SC-PRIC-084`, `SC-PRIC-086`).
+// What the gateway reports about money, recorded against the invoices: the
+// outcome of a collection, or of a page somebody paid an invoice on, with the
+// payment it brought, a refund the operator made in the gateway, a reversal
+// that takes a payment back and the gateway giving it back, and the credit an
+// invoice whose total is negative leaves (`SC-PRIC-029`, `SC-PRIC-083`,
+// `SC-PRIC-084`, `SC-PRIC-086`).
 //
-// A collection's outcome arrives two ways — the gateway's callback, and the
-// run asking the gateway about an attempt — and both record it here, on one
-// transaction: the payment with what it settles, in the invoice's turn, and
-// the attempt settled with it (`SC-PRIC-036`). However often and in whatever
-// order a payment is reported, it is recorded once, by its gateway account and
-// the gateway's reference; the database holds that, so of two reports at the
-// same moment one records it and the other finds it recorded.
+// An outcome arrives two ways — the gateway's callback, and the platform
+// asking the gateway about an attempt or a page — and both record it here, on
+// one transaction: the payment with what it settles, in the invoice's turn,
+// and the attempt or the page settled with it (`SC-PRIC-036`). However often
+// and in whatever order a payment is reported, it is recorded once, by its
+// gateway account and the gateway's reference; the database holds that, so of
+// two reports at the same moment one records it and the other finds it
+// recorded. The invoice's turn comes first and the row of the attempt or the
+// page after it, everywhere, so none of them waits for the other in a circle.
+//
+// The key the gateway keeps with the money says which of the two brought it
+// (`isInvoicePaymentPageKey`). A payment that fails on a page, or is taken back
+// after it was made on one, is told to nobody: nothing was collected from the
+// subscriber, and what the operator does next is another link.
 //
 // Money beyond what an invoice is still pursued for, after part of it was
 // written off, takes the write-off back on the same transaction
@@ -31,6 +39,7 @@ import {
     Optional,
 } from '@nestjs/common';
 import {
+    isInvoicePaymentPageKey,
     stillPursuedOf,
     type CollectionFailureReason,
     type CollectionOutcome,
@@ -38,7 +47,12 @@ import {
     type InvoiceCollectionRecord,
     type InvoiceCollectionRepository,
     type InvoicePart,
+    type InvoicePaymentLinkRepository,
+    type InvoicePaymentPageOutcome,
+    type InvoicePaymentPageRecord,
+    type InvoicePaymentPageResolution,
     type LiftedCover,
+    type PaymentMethodType,
     type ReconciliationCaseKind,
     type RecordedSubscriberPayment,
     type RecordedSubscriberRefund,
@@ -49,6 +63,7 @@ import {
     type SubscriberPaymentRepository,
     type SubscriberReconciliationCaseRecord,
     type SubscriberReversalRecord,
+    type SubscriptionInvoiceRepository,
     type TransactionContext,
 } from '@saasicat/core';
 
@@ -68,9 +83,11 @@ import {
 import { PaymentGatewayRegistry } from '../../payments/payment-gateway-registry.js';
 import {
     INVOICE_COLLECTION_REPOSITORY_TOKEN,
+    INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN,
     SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN,
 } from './invoice-collection.tokens.js';
 import { OverdueInvoiceService } from './overdue-invoice.service.js';
+import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
 import {
     WriteOffTakingBackService,
     type WriteOffTakenBackByMoney,
@@ -82,9 +99,9 @@ const GATEWAY = 'payment-gateway';
 /** How many invoices one page of crediting reads. */
 const PAGE_SIZE = 100;
 
-/** What recording an attempt's outcome did, on the transaction it was recorded on. */
+/** What recording the outcome of an attempt or a page did, on the transaction it was recorded on. */
 export interface RecordedCollectionOutcome {
-    /** Whether this report settled the attempt, or moved it on its way; `false` where another did first. */
+    /** Whether this report settled the attempt or the page, or moved it on its way; `false` where another did first. */
     settled: boolean;
     /** The payment a success brought, where this report recorded it. */
     payment: RecordedSubscriberPayment | null;
@@ -92,14 +109,44 @@ export interface RecordedCollectionOutcome {
     takenBack: WriteOffTakenBackByMoney[];
 }
 
+/** What became of a page once nobody pays on it at the moment: every answer but that it is still open. */
+export type SettledPageOutcome = Exclude<InvoicePaymentPageOutcome, { status: 'open' }>;
+
+/** What brought money, as an audit entry about its invoice names it: an attempt or a page, by its number. */
+type BroughtBy = { attempt: number } | { page: number };
+
+/** An attempt or a page an outcome was reported for, as the log and the audit name it. */
+interface ReportedFor {
+    invoiceId: string;
+    invoiceNumber: string;
+    gatewayAccount: string;
+    /** In the log: `collection attempt …`, or `payment page 2`. */
+    name: string;
+    /** Where it stood before the report. */
+    status: string;
+    broughtBy: BroughtBy;
+}
+
+/** What a payment is recorded with beside what the gateway said of it. */
+type PaidFor = {
+    invoiceId: string;
+    gatewayAccount: string;
+    provider: string;
+    reversibleUntil: Date;
+} & ({ collectionId: string } | { paymentPageId: string });
+
+/** The attempt or the page of this installation's that a reported key names. */
+type Holder =
+    | { kind: 'attempt'; attempt: InvoiceCollectionRecord }
+    | { kind: 'page'; page: InvoicePaymentPageRecord };
+
 /** What an audit entry about money records. */
 type MoneyAudit =
     | {
           entity: 'SubscriptionInvoice';
           action: 'SUBSCRIPTION_INVOICE_COLLECTION_FAILED';
-          changes: {
+          changes: BroughtBy & {
               number: string;
-              attempt: number;
               reason: CollectionFailureReason;
               gatewayCode: string | null;
           };
@@ -107,9 +154,8 @@ type MoneyAudit =
     | {
           entity: 'SubscriptionInvoice';
           action: 'SUBSCRIPTION_INVOICE_PAYMENT_RECORDED';
-          changes: {
+          changes: BroughtBy & {
               number: string;
-              attempt: number;
               paymentRef: string;
               amount: number;
               currency: string;
@@ -244,6 +290,16 @@ export class InvoicePaymentService
         @Optional()
         @Inject(OverdueInvoiceService)
         private readonly overdue: OverdueInvoiceService | null = null,
+        // Without the pages none was ever opened here, and a key that names one
+        // is another installation's.
+        @Optional()
+        @Inject(INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN)
+        private readonly pages: InvoicePaymentLinkRepository | null = null,
+        // Read for the number of the invoice a page is for, which an attempt
+        // keeps itself.
+        @Optional()
+        @Inject(SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN)
+        private readonly invoices: Pick<SubscriptionInvoiceRepository, 'findById'> | null = null,
     ) {}
 
     /** Takes the gateway's events about money; refuses to start without the payments to take them from. */
@@ -290,49 +346,119 @@ export class InvoicePaymentService
         tx: TransactionContext,
     ): Promise<RecordedCollectionOutcome> {
         const at = new Date();
-        const payment =
+        const brought =
             outcome.status === 'succeeded'
-                ? await this.payments.recordPayment(
+                ? await this.recordPaid(
+                      outcome,
                       {
                           invoiceId: attempt.invoiceId,
                           collectionId: attempt.id,
                           gatewayAccount: attempt.gatewayAccount,
                           provider: this.providerOf(attempt.gatewayAccount),
-                          gatewayRef: outcome.paymentRef,
-                          amount: outcome.amountCents / 100,
-                          currency: outcome.currency,
-                          at,
-                          reversibleUntil: this.reversibleUntilOf(attempt, at),
+                          reversibleUntil: this.reversibleUntilOf(
+                              attempt.paymentMethodType,
+                              `attempt ${attempt.id}`,
+                              at,
+                          ),
                       },
+                      at,
                       tx,
                   )
-                : null;
-        const takenBack = payment
-            ? await this.takingBack.takeBackWhatAPaymentBrought(payment.payment, at, tx)
-            : [];
+                : NOTHING_BROUGHT;
         const settled = await this.collections.recordOutcome(attempt.id, outcome, at, tx);
-        return { settled, payment, takenBack };
+        return { settled, ...brought };
     }
 
     /**
-     * The first moment a payment `attempt` brings at `at` can no longer be
-     * reversed, by the period of the payment method the attempt collected
-     * with. The start refuses an installation whose methods in use lack their
-     * period, so a method without one here is an exception; its payment is
-     * given the longest period there is rather than none, and the log names
-     * the key to set.
+     * Records what became of `page` on `tx`, as `recordOutcome` records it of
+     * an attempt: a payment made on it first, in its invoice's turn, whatever
+     * the page stood at — it was paid while the page was open, however late it
+     * is reported —, then the page. Its reversal period is that of what the
+     * gateway says was paid with, since no payment method of the subscriber's
+     * was. Report it with `reportPageOutcome` once `tx` committed.
      */
-    private reversibleUntilOf(attempt: InvoiceCollectionRecord, at: Date): Date {
-        const { reversibleUntil, period } = this.gateways!.reversalPeriodEndOf(
-            attempt.paymentMethodType,
+    async recordPageOutcome(
+        page: InvoicePaymentPageRecord,
+        outcome: SettledPageOutcome,
+        tx: TransactionContext,
+    ): Promise<RecordedCollectionOutcome> {
+        const at = new Date();
+        const brought =
+            outcome.status === 'succeeded'
+                ? await this.recordPaid(
+                      outcome,
+                      {
+                          invoiceId: page.invoiceId,
+                          paymentPageId: page.id,
+                          gatewayAccount: page.gatewayAccount,
+                          provider: page.provider,
+                          reversibleUntil: this.reversibleUntilOf(
+                              outcome.paymentMethodType,
+                              `payment page ${page.id}`,
+                              at,
+                          ),
+                      },
+                      at,
+                      tx,
+                  )
+                : NOTHING_BROUGHT;
+        const settled = await this.pageRepository().resolvePage(
+            page.id,
+            pageResolutionOf(outcome),
             at,
+            tx,
         );
-        if (period.source !== 'configured') {
+        return { settled, ...brought };
+    }
+
+    /**
+     * Records the payment a success brought at `at`, once, with what it settles
+     * and what that takes back of a write-off: the one way money reaches an
+     * invoice, whatever brought it.
+     */
+    private async recordPaid(
+        outcome: Extract<CollectionOutcome, { status: 'succeeded' }>,
+        paidFor: PaidFor,
+        at: Date,
+        tx: TransactionContext,
+    ): Promise<Pick<RecordedCollectionOutcome, 'payment' | 'takenBack'>> {
+        const payment = await this.payments.recordPayment(
+            {
+                ...paidFor,
+                gatewayRef: outcome.paymentRef,
+                amount: outcome.amountCents / 100,
+                currency: outcome.currency,
+                at,
+            },
+            tx,
+        );
+        if (!payment) return NOTHING_BROUGHT;
+        return {
+            payment,
+            takenBack: await this.takingBack.takeBackWhatAPaymentBrought(payment.payment, at, tx),
+        };
+    }
+
+    /**
+     * The first moment a payment by `type`, recorded for `recordedFor` at
+     * `at`, can no longer be reversed. The start refuses an installation whose
+     * methods in use lack their period, so a method without one here is an
+     * exception, as is a kind of payment SaaSiCat does not know, which only a
+     * page can bring (`null`); such a payment is given the longest period there
+     * is rather than none, and the log says why.
+     */
+    private reversibleUntilOf(type: PaymentMethodType | null, recordedFor: string, at: Date): Date {
+        const { reversibleUntil, period } = this.gateways!.reversalPeriodEndOf(type, at);
+        if (type === null) {
             this.logger.warn(
-                `[${GATEWAY}] A payment by '${attempt.paymentMethodType}' was recorded for attempt ` +
-                    `${attempt.id}, and config/saas.yaml#payments.reversalDays.` +
-                    `${attempt.paymentMethodType} names no reversal period: it keeps the longest ` +
-                    `one, ${period.days} days.`,
+                `[${GATEWAY}] A payment by a method SaaSiCat does not know was recorded for ` +
+                    `${recordedFor}: it keeps the longest reversal period, ${period.days} days.`,
+            );
+        } else if (period.source !== 'configured') {
+            this.logger.warn(
+                `[${GATEWAY}] A payment by '${type}' was recorded for ${recordedFor}, and ` +
+                    `config/saas.yaml#payments.reversalDays.${type} names no reversal period: ` +
+                    `it keeps the longest one, ${period.days} days.`,
             );
         }
         return reversibleUntil;
@@ -349,17 +475,66 @@ export class InvoicePaymentService
         outcome: CollectionOutcome,
         recorded: RecordedCollectionOutcome,
     ): Promise<void> {
+        await this.report(
+            {
+                invoiceId: attempt.invoiceId,
+                invoiceNumber: attempt.invoiceNumber,
+                gatewayAccount: attempt.gatewayAccount,
+                name: `collection attempt ${attempt.attemptKey}`,
+                status: attempt.status,
+                broughtBy: { attempt: attempt.attempt },
+            },
+            outcome,
+            recorded,
+        );
+    }
+
+    /** `reportOutcome` for a page; one that is over without a payment is logged alone. */
+    async reportPageOutcome(
+        page: InvoicePaymentPageRecord,
+        outcome: SettledPageOutcome,
+        recorded: RecordedCollectionOutcome,
+    ): Promise<void> {
+        if (!recorded.settled && !recorded.payment) return;
+        const invoice = await this.invoices?.findById(page.invoiceId);
+        if (!invoice) throw new Error(`Invoice ${page.invoiceId} has a page and does not exist.`);
+        if (outcome.status === 'ended' || outcome.paymentRef === null) {
+            this.logger.log(
+                `Payment page ${page.seq} of invoice ${invoice.number} is over, and no payment on it arrived.`,
+            );
+            return;
+        }
+        await this.report(
+            {
+                invoiceId: page.invoiceId,
+                invoiceNumber: invoice.number,
+                gatewayAccount: page.gatewayAccount,
+                name: `payment page ${page.seq}`,
+                status: page.status,
+                broughtBy: { page: page.seq },
+            },
+            outcome,
+            recorded,
+        );
+    }
+
+    private async report(
+        about: ReportedFor,
+        outcome: CollectionOutcome,
+        recorded: RecordedCollectionOutcome,
+    ): Promise<void> {
+        const { invoiceId, invoiceNumber } = about;
         if (outcome.status === 'failed' && recorded.settled) {
             this.logger.warn(
-                `Invoice ${attempt.invoiceNumber} was not collected (${attempt.attemptKey}): ` +
+                `Invoice ${invoiceNumber} was not paid (${about.name}): ` +
                     `${outcome.reason}${outcome.gatewayCode ? ` (${outcome.gatewayCode})` : ''}.`,
             );
-            await this.writeAudit(attempt.invoiceId, {
+            await this.writeAudit(invoiceId, {
                 entity: 'SubscriptionInvoice',
                 action: 'SUBSCRIPTION_INVOICE_COLLECTION_FAILED',
                 changes: {
-                    number: attempt.invoiceNumber,
-                    attempt: attempt.attempt,
+                    number: invoiceNumber,
+                    ...about.broughtBy,
                     reason: outcome.reason,
                     gatewayCode: outcome.gatewayCode,
                 },
@@ -370,22 +545,19 @@ export class InvoicePaymentService
         if (outcome.status !== 'succeeded' || !payment) return;
         if (!recorded.settled) {
             this.logger.error(
-                `Payment ${outcome.paymentRef} at '${attempt.gatewayAccount}' was reported for ` +
-                    `collection attempt ${attempt.attemptKey}, which was settled before as ` +
-                    `${attempt.status}; the payment is recorded against invoice ` +
-                    `${attempt.invoiceNumber} all the same.`,
+                `Payment ${outcome.paymentRef} at '${about.gatewayAccount}' was reported for ` +
+                    `${about.name}, which was settled before as ${about.status}; the payment is ` +
+                    `recorded against invoice ${invoiceNumber} all the same.`,
             );
         } else {
-            this.logger.log(
-                `Invoice ${attempt.invoiceNumber} was collected (${attempt.attemptKey}).`,
-            );
+            this.logger.log(`Invoice ${invoiceNumber} was paid (${about.name}).`);
         }
-        await this.writeAudit(attempt.invoiceId, {
+        await this.writeAudit(invoiceId, {
             entity: 'SubscriptionInvoice',
             action: 'SUBSCRIPTION_INVOICE_PAYMENT_RECORDED',
             changes: {
-                number: attempt.invoiceNumber,
-                attempt: attempt.attempt,
+                number: invoiceNumber,
+                ...about.broughtBy,
                 paymentRef: payment.payment.gatewayRef,
                 amount: payment.payment.amount,
                 currency: payment.payment.currency,
@@ -399,7 +571,7 @@ export class InvoicePaymentService
         // as, so the reason's record names what lifted it.
         if (payment.settled > 0) {
             await this.overdue?.liftSettled(
-                attempt.invoiceId,
+                invoiceId,
                 new Date(),
                 actorTagOf(platformJobActor(JOB)),
             );
@@ -407,33 +579,66 @@ export class InvoicePaymentService
     }
 
     /**
-     * A collection's outcome as the gateway reported it on its own. An attempt
-     * this installation does not hold, or one another account sent, is not
-     * this callback's to settle.
+     * What became of a collection, or of a payment made on a page, as the
+     * gateway reported it on its own.
      */
     async collectionReported(
         event: CollectionReportedEvent,
         context: PaymentEventContext,
     ): Promise<PaymentEventEffect> {
-        const attempt = await this.collections.findByKey(event.attemptKey, context.tx);
-        if (!attempt || attempt.gatewayAccount !== context.gatewayAccount) {
-            this.logger.warn(
-                `Payment event ${event.eventId} at '${context.gatewayAccount}' reports collection ` +
-                    `attempt ${event.attemptKey}, which ${attempt ? 'was sent to another account' : 'this installation does not hold'}; nothing was recorded.`,
-            );
-            return 'nothing-to-do';
+        const { outcome } = event;
+        const holder = await this.holderOf(event, 'the outcome', context);
+        if (!holder) return 'nothing-to-do';
+        if (holder.kind === 'page') {
+            const { page } = holder;
+            const recorded = await this.recordPageOutcome(page, outcome, context.tx);
+            context.afterCommit(() => this.reportPageOutcome(page, outcome, recorded));
+            return tookEffect(recorded);
         }
-        if (attempt.paymentRef !== null && attempt.paymentRef !== event.outcome.paymentRef) {
+        const { attempt } = holder;
+        if (attempt.paymentRef !== null && attempt.paymentRef !== outcome.paymentRef) {
             this.logger.error(
-                `Payment event ${event.eventId} reports ${String(event.outcome.paymentRef)} for ` +
+                `Payment event ${event.eventId} reports ${String(outcome.paymentRef)} for ` +
                     `collection attempt ${attempt.attemptKey}, which ${attempt.paymentRef} ` +
                     'was recorded for; nothing was recorded.',
             );
             return 'nothing-to-do';
         }
-        const recorded = await this.recordOutcome(attempt, event.outcome, context.tx);
-        context.afterCommit(() => this.reportOutcome(attempt, event.outcome, recorded));
-        return recorded.settled || recorded.payment ? 'took-effect' : 'nothing-to-do';
+        const recorded = await this.recordOutcome(attempt, outcome, context.tx);
+        context.afterCommit(() => this.reportOutcome(attempt, outcome, recorded));
+        return tookEffect(recorded);
+    }
+
+    /**
+     * The attempt or the page `event` reports `what` of. One this installation
+     * does not hold — another at the same account sees its own events, and this
+     * one's too —, or one another account was asked for, is not this
+     * callback's to act on: it is said in the log and answered with `null`.
+     */
+    private async holderOf(
+        event: { eventId: string; attemptKey: string },
+        what: string,
+        context: PaymentEventContext,
+    ): Promise<Holder | null> {
+        const { attemptKey } = event;
+        const holder = await this.findHolder(attemptKey, context.tx);
+        const held = holder && (holder.kind === 'page' ? holder.page : holder.attempt);
+        if (held?.gatewayAccount === context.gatewayAccount) return holder;
+        this.logger.warn(
+            `Payment event ${event.eventId} at '${context.gatewayAccount}' reports ${what} of ` +
+                `${nameOf(attemptKey)}, which ` +
+                `${held ? 'was sent to another account' : 'this installation does not hold'}; nothing was recorded.`,
+        );
+        return null;
+    }
+
+    private async findHolder(attemptKey: string, tx: TransactionContext): Promise<Holder | null> {
+        if (isInvoicePaymentPageKey(attemptKey)) {
+            const page = (await this.pages?.findPageByKey(attemptKey, tx)) ?? null;
+            return page && { kind: 'page', page };
+        }
+        const attempt = await this.collections.findByKey(attemptKey, tx);
+        return attempt && { kind: 'attempt', attempt };
     }
 
     /**
@@ -447,17 +652,8 @@ export class InvoicePaymentService
         context: PaymentEventContext,
     ): Promise<PaymentEventEffect> {
         const { refund } = event;
-        // Only a refund of a payment this installation collected is its to
-        // record; another installation at the same account sees its own.
-        const attempt = await this.collections.findByKey(event.attemptKey, context.tx);
-        if (!attempt || attempt.gatewayAccount !== context.gatewayAccount) {
-            this.logger.warn(
-                `Payment event ${event.eventId} at '${context.gatewayAccount}' reports refund ` +
-                    `${refund.refundRef} of collection attempt ${event.attemptKey}, which ` +
-                    `${attempt ? 'was sent to another account' : 'this installation does not hold'}; nothing was recorded.`,
-            );
-            return 'nothing-to-do';
-        }
+        const holder = await this.holderOf(event, `refund ${refund.refundRef}`, context);
+        if (!holder) return 'nothing-to-do';
         const recorded = await this.payments.recordRefund(
             {
                 gatewayAccount: context.gatewayAccount,
@@ -473,7 +669,7 @@ export class InvoicePaymentService
         if (recorded.outcome === 'unknown-payment') {
             throw new Error(
                 `Refund ${refund.refundRef} at '${context.gatewayAccount}' pays back payment ` +
-                    `${refund.paymentRef} of collection attempt ${event.attemptKey}, which is not ` +
+                    `${refund.paymentRef} of ${nameOf(event.attemptKey)}, which is not ` +
                     'recorded yet; the gateway delivers the refund again.',
             );
         }
@@ -498,17 +694,8 @@ export class InvoicePaymentService
         context: PaymentEventContext,
     ): Promise<PaymentEventEffect> {
         const { reversal } = event;
-        // Only a reversal of a payment this installation collected is its to
-        // record; another installation at the same account sees its own.
-        const attempt = await this.collections.findByKey(event.attemptKey, context.tx);
-        if (!attempt || attempt.gatewayAccount !== context.gatewayAccount) {
-            this.logger.warn(
-                `Payment event ${event.eventId} at '${context.gatewayAccount}' reports reversal ` +
-                    `${reversal.reversalRef} of collection attempt ${event.attemptKey}, which ` +
-                    `${attempt ? 'was sent to another account' : 'this installation does not hold'}; nothing was recorded.`,
-            );
-            return 'nothing-to-do';
-        }
+        const holder = await this.holderOf(event, `reversal ${reversal.reversalRef}`, context);
+        if (!holder) return 'nothing-to-do';
         const at = new Date();
         const recorded = await this.payments.recordReversal(
             {
@@ -525,7 +712,7 @@ export class InvoicePaymentService
         if (recorded.outcome === 'unknown-payment') {
             throw new Error(
                 `Reversal ${reversal.reversalRef} at '${context.gatewayAccount}' takes back payment ` +
-                    `${reversal.paymentRef} of collection attempt ${event.attemptKey}, which is not ` +
+                    `${reversal.paymentRef} of ${nameOf(event.attemptKey)}, which is not ` +
                     'recorded yet; the gateway delivers the reversal again.',
             );
         }
@@ -619,6 +806,22 @@ export class InvoicePaymentService
                 entry.occasion === 'JOINED' &&
                 entry.recordedAt > since,
         );
+    }
+
+    /**
+     * When a payment made on a page was last taken back from one of
+     * `invoiceIds`, the invoices of one chain; `null` where none was. No attempt
+     * is reversed by it, so nothing else says that the subscriber has to act.
+     */
+    async pagePaymentTakenBackAt(invoiceIds: readonly string[]): Promise<Date | null> {
+        let last: Date | null = null;
+        for (const settlement of await this.payments.listSettlements(invoiceIds)) {
+            if (settlement.kind !== 'REVERSAL') continue;
+            if (last && settlement.recordedAt <= last) continue;
+            const payment = await this.payments.findPaymentById(settlement.payment.id);
+            if (payment?.paymentPageId) last = settlement.recordedAt;
+        }
+        return last;
     }
 
     /** What is still pursued of the invoice, `null` where it does not exist. */
@@ -844,6 +1047,11 @@ export class InvoicePaymentService
         });
     }
 
+    private pageRepository(): InvoicePaymentLinkRepository {
+        if (!this.pages) throw new Error('A payment page is read without what keeps them.');
+        return this.pages;
+    }
+
     private providerOf(account: string): string {
         const entry = this.gateways?.account(account);
         if (!entry) {
@@ -872,6 +1080,38 @@ export class InvoicePaymentService
             );
         }
     }
+}
+
+/** What an outcome brings that is no success, or that another report recorded first. */
+const NOTHING_BROUGHT: Pick<RecordedCollectionOutcome, 'payment' | 'takenBack'> = {
+    payment: null,
+    takenBack: [],
+};
+
+/** What `outcome` leaves its page as. */
+function pageResolutionOf(outcome: SettledPageOutcome): InvoicePaymentPageResolution {
+    switch (outcome.status) {
+        case 'succeeded':
+        case 'pending':
+            return {
+                status: outcome.status === 'succeeded' ? 'PAID' : 'PENDING',
+                paymentRef: outcome.paymentRef,
+                paymentMethodType: outcome.paymentMethodType,
+            };
+        case 'failed':
+            return { status: 'ENDED', paymentRef: outcome.paymentRef };
+        case 'ended':
+            return { status: 'ENDED', paymentRef: null };
+    }
+}
+
+function tookEffect(recorded: RecordedCollectionOutcome): PaymentEventEffect {
+    return recorded.settled || recorded.payment ? 'took-effect' : 'nothing-to-do';
+}
+
+/** What the key of an attempt or a page names, for the log. */
+function nameOf(attemptKey: string): string {
+    return `${isInvoicePaymentPageKey(attemptKey) ? 'payment page' : 'collection attempt'} ${attemptKey}`;
 }
 
 function refundStatusOf(

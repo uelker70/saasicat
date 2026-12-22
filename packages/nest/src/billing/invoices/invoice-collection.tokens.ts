@@ -10,3 +10,11 @@ export const INVOICE_COLLECTION_REPOSITORY_TOKEN = Symbol.for(
 export const SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN = Symbol.for(
     'saasicat/nest/SubscriberPaymentRepository',
 );
+
+/**
+ * Adapter token: where the pages at the payment gateway an invoice is paid on
+ * are kept (`chargeJournal.invoices.paymentLinks`).
+ */
+export const INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN = Symbol.for(
+    'saasicat/nest/InvoicePaymentLinkRepository',
+);

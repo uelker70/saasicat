@@ -101,7 +101,11 @@ export async function anInvoicedMonth(ports, { former = true } = {}) {
                 ports.deletions,
                 null,
             ).writeOff(invoice.id, { reason: REASON, shownOwed }, OPERATOR, AT),
-        /** Its cancellation in full, over a ledger of the test's and the invoices `over` names. */
+        /**
+         * Its cancellation in full, over a ledger of the test's and the
+         * invoices `over` names; what was paid moves where `over` names the
+         * payments and the attempts too.
+         */
         cancellationOver: (journal, over = {}) =>
             new InvoiceCancellationService(
                 over.invoices ?? invoices,
@@ -111,8 +115,8 @@ export async function anInvoicedMonth(ports, { former = true } = {}) {
                 taxes,
                 SETTINGS,
                 transactions,
-                null,
-                null,
+                over.payments ?? null,
+                over.collections ?? null,
                 null,
                 null,
                 contracts,

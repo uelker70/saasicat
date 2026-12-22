@@ -1,0 +1,189 @@
+// Finds out what became of the pages invoices are paid on, where no report
+// says it. A page nobody paid on is over without a word from every gateway, and
+// a payment's report can be lost; while such a page counts as live its invoice
+// is collected no other way, so somebody has to ask (`PaymentGateway`
+// `findInvoicePaymentPage`): the quarter-hourly run about every page whose time
+// is over and every one with a payment on its way, and whoever needs one page's
+// answer now.
+//
+// The gateway is asked outside every transaction, once per page and
+// `PAYMENT_PAGE_ASK_INTERVAL_MS`, whoever asks. What it answers is recorded as
+// its report would be (`InvoicePaymentService.recordPageOutcome`), so an answer
+// and a report of the same payment record it once.
+
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+    PAYMENT_PAGE_ASK_INTERVAL_MS,
+    PAYMENT_PAGE_OPENING_LEASE_MS,
+    PAYMENT_PAGE_OPEN_TIMEOUT_MS,
+    isAbandonedPage,
+    isPayablePage,
+    livePageOf,
+    mayAskAboutPage,
+    type InvoicePaymentLinkRepository,
+    type InvoicePaymentPageOutcome,
+    type InvoicePaymentPageRecord,
+    type RlsBypassPort,
+    type TransactionContext,
+    type TransactionRunner,
+} from '@saasicat/core';
+
+import { RLS_BYPASS_PORT_TOKEN } from '../../admin/admin.tokens.js';
+import { readAcrossTenants } from '../../admin/read-across-tenants.js';
+import { withTimeout } from '../../core/with-timeout.js';
+import { PaymentGatewayRegistry } from '../../payments/payment-gateway-registry.js';
+import { PAYMENT_TRANSACTION_RUNNER_TOKEN } from '../../payments/payments.tokens.js';
+import { INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN } from './invoice-collection.tokens.js';
+import { InvoicePaymentService } from './invoice-payment.service.js';
+
+/** What asking about a page came to. */
+export type PaymentPageInquiry =
+    /** It can still be paid on, whatever its time says. */
+    | { kind: 'open' }
+    /** What became of it is recorded; read it again. */
+    | { kind: 'recorded' }
+    /** Not asked: there is nothing to ask about it, or it was asked about a moment ago. */
+    | { kind: 'not-asked' }
+    /** The gateway did not say. */
+    | { kind: 'unanswered'; error: unknown };
+
+@Injectable()
+export class InvoicePaymentPageInquiry {
+    private readonly logger = new Logger(InvoicePaymentPageInquiry.name);
+
+    constructor(
+        @Inject(INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN)
+        private readonly pages: InvoicePaymentLinkRepository,
+        @Inject(InvoicePaymentService)
+        private readonly payments: InvoicePaymentService,
+        // Both from `PaymentsModule`; `InvoiceCollectionService`, which is
+        // provided wherever this is, refuses the start without them.
+        @Optional()
+        @Inject(PaymentGatewayRegistry)
+        private readonly gateways: PaymentGatewayRegistry | null = null,
+        @Optional()
+        @Inject(PAYMENT_TRANSACTION_RUNNER_TOKEN)
+        private readonly transactions: TransactionRunner | null = null,
+        // A page is of any tenant's invoice, and of one whose tenant is gone.
+        @Optional()
+        @Inject(RLS_BYPASS_PORT_TOKEN)
+        private readonly rlsBypass: RlsBypassPort | null = null,
+    ) {}
+
+    /** The gateway accounts a live page is held at. */
+    accountsInUse(): Promise<string[]> {
+        return this.pages.accountsInUse();
+    }
+
+    /** The pages a run asks about at this moment, by their key, a page of them at a time. */
+    listDue(page: { limit: number; after?: string }): Promise<string[]> {
+        const now = new Date();
+        const ago = (ms: number) => new Date(now.getTime() - ms);
+        return this.pages.listUnsettled(
+            {
+                now,
+                openedBefore: ago(PAYMENT_PAGE_OPENING_LEASE_MS),
+                askedBefore: ago(PAYMENT_PAGE_ASK_INTERVAL_MS),
+            },
+            page,
+        );
+    }
+
+    /** `ask` about the page `attemptKey` names. */
+    async askByKey(attemptKey: string): Promise<PaymentPageInquiry> {
+        const page = await readAcrossTenants(this.rlsBypass, () =>
+            this.pages.findPageByKey(attemptKey),
+        );
+        return page ? this.ask(page) : { kind: 'not-asked' };
+    }
+
+    /**
+     * Finds out what became of `page` and records it. A page whose opening
+     * nobody awaits any more is given up without asking: no answer named where
+     * it is, so nobody was sent there. A gateway that does not answer leaves
+     * the page as it is, for the next one to ask. Never called inside a
+     * transaction: the gateway is asked.
+     */
+    ask(page: InvoicePaymentPageRecord): Promise<PaymentPageInquiry> {
+        return readAcrossTenants(this.rlsBypass, async () => {
+            const now = new Date();
+            if (isAbandonedPage(page, now)) {
+                await this.pages.recordFailed(page.id, now);
+                return { kind: 'recorded' };
+            }
+            if (page.status !== 'OPEN' && page.status !== 'PENDING') return { kind: 'not-asked' };
+            if (!mayAskAboutPage(page, now)) return { kind: 'not-asked' };
+            if (!(await this.pages.recordAsked(page.id, page.askedAt, now))) {
+                return { kind: 'not-asked' };
+            }
+            let answer: InvoicePaymentPageOutcome;
+            try {
+                answer = await withTimeout(() => this.answerOf(page), PAYMENT_PAGE_OPEN_TIMEOUT_MS);
+            } catch (error) {
+                this.logger.error(
+                    `The gateway of '${page.gatewayAccount}' did not say what became of payment ` +
+                        `page ${page.attemptKey}; it is asked again.`,
+                    error instanceof Error ? error.stack : String(error),
+                );
+                return { kind: 'unanswered', error };
+            }
+            if (answer.status === 'open') return { kind: 'open' };
+            const outcome = answer;
+            const recorded = await this.runner().run((tx) =>
+                this.payments.recordPageOutcome(page, outcome, tx),
+            );
+            await this.payments.reportPageOutcome(page, outcome, recorded);
+            return { kind: 'recorded' };
+        });
+    }
+
+    /**
+     * The page one of `invoiceIds` can be paid on, or whose payment is on its
+     * way, once the gateway was asked about each whose time is over; `null`
+     * where there is none, and nothing would be paid twice by collecting. A
+     * page stays in the way until the gateway said that it is over: that its
+     * time has passed does not say that nobody paid.
+     */
+    async liveBeside(invoiceIds: readonly string[]): Promise<InvoicePaymentPageRecord | null> {
+        const now = new Date();
+        const pages = await this.pages.listPages(invoiceIds);
+        let asked = false;
+        for (const page of pages) {
+            const isOver = page.status === 'OPEN' && !isPayablePage(page, now);
+            if (!isOver && !isAbandonedPage(page, now)) continue;
+            asked = (await this.ask(page)).kind === 'recorded' || asked;
+        }
+        return livePageOf(asked ? await this.pages.listPages(invoiceIds) : pages, now);
+    }
+
+    /** `liveBeside` as it reads on `tx`, asking nobody: for whoever holds the invoices' turn. */
+    async isLiveBeside(invoiceIds: readonly string[], tx: TransactionContext): Promise<boolean> {
+        return livePageOf(await this.pages.listPages(invoiceIds, tx), new Date()) !== null;
+    }
+
+    private async answerOf(page: InvoicePaymentPageRecord): Promise<InvoicePaymentPageOutcome> {
+        const account = this.gateways?.account(page.gatewayAccount);
+        if (!account) {
+            throw new Error(
+                `The payment account '${page.gatewayAccount}' is not configured, and holds a payment page.`,
+            );
+        }
+        if (page.pageRef === null) {
+            throw new Error(
+                `Payment page ${page.attemptKey} was paid on before its opening was answered, and ` +
+                    'names no page to ask about; its report is awaited.',
+            );
+        }
+        return account.gateway.findInvoicePaymentPage({
+            pageRef: page.pageRef,
+            attemptKey: page.attemptKey,
+        });
+    }
+
+    private runner(): TransactionRunner {
+        if (!this.transactions) {
+            throw new Error('Asking about payment pages started without what records the answers.');
+        }
+        return this.transactions;
+    }
+}

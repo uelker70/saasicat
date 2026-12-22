@@ -198,6 +198,13 @@ describe('the days a payment by one payment method can be reversed', () => {
         });
     });
 
+    test('are the longest it names for a payment by a method SaaSiCat does not know', () => {
+        assert.deepEqual(reversalDaysOf(null, { card: 120, sepa_debit: 397 }), {
+            days: 397,
+            source: 'longest-configured',
+        });
+    });
+
     test('are the longest known where the installation names none at all', () => {
         assert.equal(LONGEST_KNOWN_REVERSAL_DAYS, 397);
         for (const named of [{}, undefined]) {

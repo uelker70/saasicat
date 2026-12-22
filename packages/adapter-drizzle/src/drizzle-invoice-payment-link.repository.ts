@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, ne, or } from 'drizzle-orm';
 import type {
     InvoicePaymentLinkRepository,
     InvoicePaymentPageRecord,
@@ -149,6 +149,34 @@ export class DrizzleInvoicePaymentLinkRepository implements InvoicePaymentLinkRe
             .from(pages)
             .where(eq(pages.attemptKey, attemptKey));
         return row ? toInvoicePaymentPageRecord(row) : null;
+    }
+
+    async listUnsettled(
+        due: { now: Date; openedBefore: Date; askedBefore: Date },
+        page: { limit: number; after?: string },
+        tx?: TransactionContext,
+    ): Promise<string[]> {
+        const notAskedSince = or(isNull(pages.askedAt), lte(pages.askedAt, due.askedBefore));
+        const rows = await resolveDb(this.db, tx)
+            .select({ attemptKey: pages.attemptKey })
+            .from(pages)
+            .where(
+                and(
+                    gt(pages.attemptKey, page.after ?? ''),
+                    or(
+                        and(eq(pages.status, 'OPENING'), lte(pages.openedAt, due.openedBefore)),
+                        and(
+                            eq(pages.status, 'OPEN'),
+                            lte(pages.payableUntil, due.now),
+                            notAskedSince,
+                        ),
+                        and(eq(pages.status, 'PENDING'), notAskedSince),
+                    ),
+                ),
+            )
+            .orderBy(asc(pages.attemptKey))
+            .limit(page.limit);
+        return rows.map((row) => row.attemptKey);
     }
 
     async listPages(

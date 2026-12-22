@@ -1614,6 +1614,21 @@ export interface InvoicePaymentLinkRepository {
         tx?: TransactionContext,
     ): Promise<InvoicePaymentPageRecord | null>;
 
+    /**
+     * The pages to find out about, by their attempt key, at most `limit`, after
+     * `after` where it is given: those written at or before `openedBefore` that
+     * are still `OPENING`, whose answer nobody awaits any more; and, unless the
+     * gateway was asked about them after `askedBefore`, those that are `OPEN`
+     * and could be paid on until `now` or earlier, and those that are
+     * `PENDING`. A page nobody paid on is over without a word from every
+     * gateway, and while it is live its invoice is collected no other way.
+     */
+    listUnsettled(
+        due: { now: Date; openedBefore: Date; askedBefore: Date },
+        page: { limit: number; after?: string },
+        tx?: TransactionContext,
+    ): Promise<string[]>;
+
     /** Every page of each of `invoiceIds`, by invoice id, and of one invoice the first first. */
     listPages(
         invoiceIds: readonly string[],

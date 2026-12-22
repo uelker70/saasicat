@@ -173,6 +173,7 @@ describe('the banner of a tenant held back', () => {
                         failed: 0,
                         announced: 1,
                         onTheirWay: 0,
+                        payableOnPage: 0,
                         refused: 0,
                         waiting: 0,
                         notSentYet: 0,

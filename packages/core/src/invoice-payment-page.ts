@@ -77,7 +77,7 @@ export function livePageOf(
             (page) =>
                 page.status === 'OPEN' ||
                 page.status === 'PENDING' ||
-                (page.status === 'OPENING' && !isAbandoned(page, now)),
+                (page.status === 'OPENING' && !isAbandonedPage(page, now)),
         ) ?? null
     );
 }
@@ -122,7 +122,7 @@ export function pageVerdict(state: InvoicePaymentPageState, now: Date): InvoiceP
             : leadsTo('unavailable');
     }
     if (wasJustRefused(pages, now)) return leadsTo('unavailable');
-    const abandoned = pages.find((page) => isAbandoned(page, now));
+    const abandoned = pages.find((page) => isAbandonedPage(page, now));
     return { kind: 'open', amount, abandoned: abandoned?.id ?? null };
 }
 
@@ -130,8 +130,8 @@ function leadsTo(state: PaymentLinkReturnState): InvoicePaymentPageVerdict {
     return { kind: 'state', state };
 }
 
-/** Whether the gateway's answer to opening the page is no longer awaited. */
-function isAbandoned(page: InvoicePaymentPageRecord, now: Date): boolean {
+/** Whether the gateway's answer to opening the page is no longer awaited at `now`. */
+export function isAbandonedPage(page: InvoicePaymentPageRecord, now: Date): boolean {
     return page.status === 'OPENING' && since(page.openedAt, now) >= PAYMENT_PAGE_OPENING_LEASE_MS;
 }
 

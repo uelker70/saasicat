@@ -2051,6 +2051,10 @@ _Tested by:_
           entries back
         - a late payment after a join that kept the invoice written off settles it, taken back by
           the payment
+- `packages/adapter-drizzle/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
+        - the payment first: a write-off waits, and is refused for what the payment settled
+        - a write-off first: the payment waits, and takes the entry back
 - `packages/adapter-drizzle/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -2072,6 +2076,10 @@ _Tested by:_
           entries back
         - a late payment after a join that kept the invoice written off settles it, taken back by
           the payment
+- `packages/adapter-prisma/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
+        - the payment first: a write-off waits, and is refused for what the payment settled
+        - a write-off first: the payment waits, and takes the entry back
 - `packages/adapter-prisma/tests/integration/a-write-off-beside-another.integration.test.js`
     - a write-off takes turns with what else writes the account or the chain, against PostgreSQL
         - a second write-off waits, and is refused for an invoice that owes nothing
@@ -2234,6 +2242,9 @@ _Tested by:_
         - is read by the record as written off for what it did not bring, owing nothing, and offers
           nothing to write off
         - holds no claim on the subscriber, and the tenant reads it as nothing owed
+- `packages/nest/tests/what-becomes-of-a-page-is-recorded.test.js`
+    - a payment made on a page
+        - takes back what was written off of the invoice, as a collected one does
 - `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
     - an invoice a join took back
         - is collected by card in the next run with the payment method the customer brought, though
@@ -2916,6 +2927,24 @@ _Source:_ #276 · `docs/explanation/adr/0012-the-subscriber-owns-the-commercial-
 
 _Tested by:_
 
+- `packages/adapter-drizzle/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
+        - a second report of the payment waits for the first, and records nothing
+        - the payment first: a write-off waits, and is refused for what the payment settled
+        - a write-off first: the payment waits, and takes the entry back
+        - the payment first: a cancellation waits, and what was paid is a credit
+        - a cancellation first: the payment waits, and is a credit
+        - a page being opened: paying now waits, and charges nothing beside it
+        - paying now first: the page waits, and finds the charge on its way
+- `packages/adapter-prisma/tests/integration/a-page-payment-beside-another.integration.test.js`
+    - a payment made on a page takes turns with what else writes the chain, against PostgreSQL
+        - a second report of the payment waits for the first, and records nothing
+        - the payment first: a write-off waits, and is refused for what the payment settled
+        - a write-off first: the payment waits, and takes the entry back
+        - the payment first: a cancellation waits, and what was paid is a credit
+        - a cancellation first: the payment waits, and is a credit
+        - a page being opened: paying now waits, and charges nothing beside it
+        - paying now first: the page waits, and finds the charge on its way
 - `packages/nest/tests/a-payment-is-recorded-and-a-credit-paid-out.test.js`
     - a payment the gateway confirmed
         - is recorded against its invoice by the run that collected it, settling what it owes, and
@@ -2940,6 +2969,14 @@ _Tested by:_
 - `packages/nest/tests/invoices-start-only-as-configured.test.js`
     - the payment methods invoices are collected with
         - refuse the start where the invoices are collected and nothing records what they brought
+- `packages/nest/tests/what-becomes-of-a-page-is-recorded.test.js`
+    - a payment made on a page
+        - settles its invoice, names the page and no attempt, and is audited once, without the
+          address of the page
+        - is recorded once where the page stood ${status}, and reported again changes nothing
+        - reported twice at the same moment is recorded once
+        - of more than the invoice still owes leaves the rest as a credit
+        - takes back what was written off of the invoice, as a collected one does
 - `packages/payment-stripe/tests/a-payment-and-a-refund-are-reported.test.js`
     - what became of a payment intent
         - a success is reported with what Stripe received, for the attempt its key names
@@ -3052,6 +3089,12 @@ _Tested by:_
     - collecting starts
         - not while an attempt not settled is held at an account the file no longer names, which it
           names
+- `packages/nest/tests/an-invoice-payable-on-a-page-is-not-collected-beside-it.test.js`
+    - collecting starts
+        - not while a page not settled is held at an account the file no longer names, which it
+          names
+        - with the pages the persistence bundle keeps, whose accounts it asks for
+        - and what the gateway reports of a page the bundle keeps reaches it
 - `packages/ui-vue-tenant/tests/component/a-payment-method-is-changed-in-the-providers-form.test.ts`
     - who sees the card
         - a user holding the billing permission sees the payment method in use
@@ -3191,6 +3234,9 @@ _Tested by:_
         - from the record of a subscriber joined before it was read is refused as every change of
           one is, and nothing is written
         - on a day still to come in the installation’s zone is refused, and today is not
+- `packages/nest/tests/what-becomes-of-a-page-is-recorded.test.js`
+    - money given back of a payment made on a page
+        - as a refund is taken from the credit it left
 - `packages/payment-stripe/tests/a-payment-and-a-refund-are-reported.test.js`
     - a refund made in the Dashboard
         - ${status} is reported as ${reported}, with the payment it pays back
@@ -3323,6 +3369,13 @@ _Tested by:_
         - of an attempt this installation does not hold records nothing
         - of a payment not recorded yet is refused, and recorded when the gateway delivers it again
         - that meets a credit already refunded opens a case, audited for the operator
+- `packages/nest/tests/what-becomes-of-a-page-is-recorded.test.js`
+    - money given back of a payment made on a page
+        - as a refund is taken from the credit it left
+        - as a reversal opens the invoice again, leaves the page as paid, and is told to nobody
+        - as a reversal opens what was paid of an invoice whose rest is written off, and leaves that
+          so
+        - of a payment not recorded yet is refused, and recorded when it is delivered again
 - `packages/payment-stripe/tests/a-payment-and-a-refund-are-reported.test.js`
     - a dispute of a payment
         - ${type} reports what Stripe withdrew and gave back so far, the fee left out
@@ -3410,6 +3463,9 @@ _Tested by:_
     - a reversal the gateway gives back
         - after the invoice was paid again leaves that payment as a credit, audited
         - closes the cases it opened, audited as closed because the money came back
+- `packages/nest/tests/what-becomes-of-a-page-is-recorded.test.js`
+    - a payment made on a page
+        - of more than the invoice still owes leaves the rest as a credit
 - `packages/spec/tests/integration/a-migration-survives-a-second-run.integration.test.js`
     - an invoice is corrected by a cancellation invoice
         - a reversal given back before records what of that covered its cases, once
@@ -3822,6 +3878,15 @@ _Tested by:_
     - the quarter-hourly run
         - issues, archives, mails and collects an invoice by card in one run
         - whose collection fails says so and leaves the next run to try again
+- `packages/nest/tests/an-invoice-payable-on-a-page-is-not-collected-beside-it.test.js`
+    - the run, beside a page the invoice can be paid on
+        - collects nothing while the page is ${status}
+        - collects the invoice once the page is ${status}
+        - sends a direct debit whose day has come only once the page is over
+        - decides and tells what follows a failure only once the page is over
+        - announces no direct debit planned before the page was opened, until the page is over
+        - collects no replacement of a cancelled invoice while a page of the cancelled one is open
+        - collects nothing where a page is opened after it looked and before it charged
 - `packages/nest/tests/invoices-start-only-as-configured.test.js`
     - the payment methods invoices are collected with
         - refuse the start where the file names payment accounts and nothing collects the invoices
@@ -3880,6 +3945,12 @@ _Tested by:_
         - is the lead time the installation sets after its own today
         - is fourteen days after today where the installation sets no lead time
         - is answered for a tenant without a subscriber as well
+- `packages/nest/tests/an-invoice-payable-on-a-page-is-not-collected-beside-it.test.js`
+    - a tenant that pays now, beside a page the invoice can be paid on
+        - is told that the page is still open, and nothing is collected
+        - is told that a payment there is on its way
+        - pays at once where the page turns out to be over
+        - starts nothing where the page turns out to be paid
 - `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
     - an invoice a join took back whose direct debit failed before it was written off
         - is announced by the next run and collected on the day the announcement names
@@ -4148,6 +4219,11 @@ _Tested by:_
           entered before: the subscriber is asked to pay it
         - a reversal is followed up in its chain’s turn: read, told and marked on the transaction
           that holds the chain
+- `packages/nest/tests/an-invoice-payable-on-a-page-is-not-collected-beside-it.test.js`
+    - an invoice whose payment on a page was taken back
+        - is not collected with a payment method that was in use before
+        - is collected with one the subscriber enters afterwards
+        - is paid by the subscriber now with the one in use
 
 <!-- END proof -->
 

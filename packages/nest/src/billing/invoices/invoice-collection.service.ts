@@ -5,7 +5,15 @@
 // It first takes on the attempts that are not settled: one whose answer was
 // lost is asked about at the gateway, and sent again as the same request under
 // the same key only where the gateway holds nothing under it; a direct debit
-// on its way is asked about once an hour (`SC-PRIC-034`).
+// on its way is asked about once an hour (`SC-PRIC-034`). So are the pages an
+// invoice is paid on by whoever follows its link, once their time is over or a
+// payment on them is on its way (`InvoicePaymentPageInquiry`).
+//
+// An invoice somebody can pay on such a page, or whose payment there is on its
+// way, is left alone by the run and by paying now, and so is what would follow
+// a failure or a reversal of it: collected beside the page, it would be paid
+// twice. Once the page is over without a payment the next run takes it up
+// where it stood, a planned collection whose day has come included.
 //
 // It collects the invoices that reached the subscriber and have no attempt
 // yet: by card at once, by direct debit from the day the invoice announced. One
@@ -85,6 +93,7 @@ import {
     type InvoiceCollectionRecord,
     type InvoiceCollectionRepository,
     type InvoiceMailPort,
+    type InvoicePaymentPageRecord,
     type PlannedInvoiceCollection,
     type PaymentMethodType,
     type PlanCatalogSettings,
@@ -132,6 +141,7 @@ import { AuditedOnce } from './audited-once.js';
 import { addressGivenFor } from './invoice-delivery-address.js';
 import { INVOICE_MAIL_PORT_TOKEN } from './invoice-document.tokens.js';
 import { INVOICE_COLLECTION_REPOSITORY_TOKEN } from './invoice-collection.tokens.js';
+import { InvoicePaymentPageInquiry } from './invoice-payment-page-inquiry.js';
 import { InvoicePaymentService } from './invoice-payment.service.js';
 import { OverdueInvoiceService } from './overdue-invoice.service.js';
 import { SUBSCRIPTION_INVOICE_REPOSITORY_TOKEN } from './subscription-invoice.tokens.js';
@@ -312,6 +322,11 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         @Optional()
         @Inject(OverdueInvoiceService)
         private readonly overdue: OverdueInvoiceService | null = null,
+        // Without the pages none was ever opened here, and nothing but an
+        // attempt can be on its way.
+        @Optional()
+        @Inject(InvoicePaymentPageInquiry)
+        private readonly pages: InvoicePaymentPageInquiry | null = null,
     ) {
         this.sender = notices
             ? new NoticeSender<InvoiceCollectionNotice>(notices, {
@@ -388,9 +403,10 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * Left alone: an invoice not handed to the subscriber yet, to the run that
      * mails it; one whose collection is on its way, or whose direct debit is
      * announced with the payment method in use, which keeps the day the
-     * subscriber was told; and one a payment was taken back on with this
-     * payment method, which is not collected with it again (`SC-PRIC-102`).
-     * Any other collection planned for a later day gives way.
+     * subscriber was told; one that somebody can pay on a page opened for it,
+     * or whose payment there is on its way; and one a payment was taken back on
+     * with this payment method, which is not collected with it again
+     * (`SC-PRIC-102`). Any other collection planned for a later day gives way.
      */
     private async collectOpenNow(
         subscriberId: string,
@@ -425,6 +441,12 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
                 const attempts = await this.collections.listByInvoice(invoice.id);
                 if (attempts.some((each) => UNSETTLED_COLLECTION_STATUSES.includes(each.status))) {
                     started.onTheirWay += 1;
+                    continue;
+                }
+                const page = await this.pageBeside(invoice);
+                if (page) {
+                    if (page.status === 'PENDING') started.onTheirWay += 1;
+                    else started.payableOnPage += 1;
                     continue;
                 }
                 if (reversedOn(attempts).has(method.id)) {
@@ -486,6 +508,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * account the configuration no longer names: only that account can say
      * what became of it, so it would stay open for good, and a direct debit
      * on its way can still be collected or returned there (`SC-PRIC-030`).
+     * So does a page somebody can pay on, or whose payment is on its way.
      * And where an attempt that is open collects by a payment method the
      * configuration names no reversal period for: it brings a payment by that
      * method, though the subscriber may have given another since, and the
@@ -496,6 +519,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         // One after the other: a bypass frame may hold a single connection.
         const open = await readAcrossTenants(this.rlsBypass, async () => ({
             accounts: await this.collections.accountsInUse(),
+            pageAccounts: (await this.pages?.accountsInUse()) ?? [],
             types: await this.collections.typesInUse(),
         }));
         const problems: string[] = [];
@@ -505,6 +529,14 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
                 `Collections not settled are held at ${unconfigured.map((name) => `'${name}'`).join(', ')}, ` +
                     'which config/saas.yaml#payments.accounts no longer names. List each account again, ' +
                     'with its gateway bound, until its collections have settled.',
+            );
+        }
+        const unasked = this.gateways!.unconfigured(open.pageAccounts);
+        if (unasked.length > 0) {
+            problems.push(
+                `Payment pages not settled are held at ${unasked.map((name) => `'${name}'`).join(', ')}, ` +
+                    'which config/saas.yaml#payments.accounts no longer names. List each account again, ' +
+                    'with its gateway bound, until its payment pages have settled.',
             );
         }
         for (const type of typesWithoutReversalPeriod(this.gateways!.reversalDays(), open.types)) {
@@ -535,6 +567,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
                 (page) => this.collections.listUnsettled(before, page),
                 (id) => this.settleOne(id, run),
             );
+            await this.askAboutPages();
             const today = dayInZone(now, this.timeZone());
             await this.eachPage(
                 (page) => this.collections.listDue(today, page),
@@ -564,6 +597,73 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         });
     }
 
+    /** Finds out what became of the pages whose time is over, and of the payments on their way there. */
+    private async askAboutPages(): Promise<void> {
+        const pages = this.pages;
+        if (!pages) return;
+        await this.eachPage(
+            (page) => pages.listDue(page),
+            async (attemptKey) => {
+                await pages.askByKey(attemptKey);
+            },
+        );
+    }
+
+    /**
+     * The page `invoice`, or another invoice of its chain, can be paid on, or
+     * whose payment there is on its way; `null` where nothing would be paid
+     * twice by collecting. Of the chain, since a payment on the page of an
+     * invoice cancelled since settles the replacement.
+     */
+    private async pageBeside(
+        invoice: SubscriptionInvoiceRecord,
+    ): Promise<InvoicePaymentPageRecord | null> {
+        if (!this.pages) return null;
+        return this.pages.liveBeside(idsOf(await this.chainOf(invoice)));
+    }
+
+    /**
+     * What `start` writes of an attempt about to be sent, unless a page of the
+     * invoice's chain came to be paid on since it was looked for: decided in
+     * the chain's turn, the one a page is opened in, so of the two exactly one
+     * goes ahead. `null`, writing nothing, where the page does.
+     */
+    private startUnlessPaidOnAPage<T>(
+        invoiceId: string,
+        start: (tx?: TransactionContext) => Promise<T | null>,
+    ): Promise<T | null> {
+        const pages = this.pages;
+        if (!pages) return start();
+        return this.recording().transactions.run(async (tx) => {
+            const chain = await this.invoices.holdChain(invoiceId, tx);
+            if (!chain) throw new Error(`Invoice ${invoiceId} does not exist.`);
+            return (await pages.isLiveBeside(idsOf(chain.invoices), tx)) ? null : start(tx);
+        });
+    }
+
+    /**
+     * Whether a payment made on a page of the invoice's chain was taken back
+     * and `method` was in use before: what was paid with is not known here, so
+     * nothing says that `method` is another, and the platform collects no
+     * reversed payment again of its own (`SC-PRIC-102`). The subscriber pays
+     * now, or enters a payment method, or the operator sends another link.
+     */
+    private async leftToTheSubscriber(
+        invoice: SubscriptionInvoiceRecord,
+        method: SubscriberPaymentMethodRecord,
+    ): Promise<boolean> {
+        if (!this.pages) return false;
+        const { payments } = this.recording();
+        const takenBackAt = await payments.pagePaymentTakenBackAt(
+            idsOf(await this.chainOf(invoice)),
+        );
+        return (
+            takenBackAt !== null &&
+            method.confirmedAt <= takenBackAt &&
+            !(await payments.takenBackByAJoinAfter(invoice.id, takenBackAt))
+        );
+    }
+
     /**
      * Collects an invoice that has no attempt yet, as it announced: with the
      * payment method it named, from the day it named. Where that is not how
@@ -579,6 +679,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         run: InvoiceCollectionRun,
     ): Promise<void> {
         const invoice = await this.invoiceOf(invoiceId);
+        if (await this.pageBeside(invoice)) return;
         const document = await this.invoices.findDocument(invoiceId);
         if (!document) {
             throw new Error(`Invoice ${invoiceId} is due for collection and has no mail.`);
@@ -588,6 +689,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
             await this.recordWaiting(invoice, noPaymentMethod(invoice), run);
             return;
         }
+        if (await this.leftToTheSubscriber(invoice, method)) return;
         if (!invoice.payment) {
             // Only with one the subscriber entered since the invoice was last
             // opened: issued without one, or settled on issue and opened again
@@ -615,17 +717,22 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         }
         // Stamped with the moment it is taken on, not the start of the run,
         // for the reason the mail's claim is.
-        const attempt = await this.collections.startAttempt({
-            invoiceId: invoice.id,
-            gatewayAccount: method.gatewayAccount,
-            paymentMethodId: method.id,
-            paymentMethodType: method.type,
-            customerRef: method.customerRef,
-            paymentMethodRef: method.paymentMethodRef,
-            invoiceNumber: invoice.number,
-            currency: invoice.currency,
-            at: new Date(),
-        });
+        const attempt = await this.startUnlessPaidOnAPage(invoice.id, (tx) =>
+            this.collections.startAttempt(
+                {
+                    invoiceId: invoice.id,
+                    gatewayAccount: method.gatewayAccount,
+                    paymentMethodId: method.id,
+                    paymentMethodType: method.type,
+                    customerRef: method.customerRef,
+                    paymentMethodRef: method.paymentMethodRef,
+                    invoiceNumber: invoice.number,
+                    currency: invoice.currency,
+                    at: new Date(),
+                },
+                tx,
+            ),
+        );
         // Another instance started it first, or one of its attempts is open.
         if (!attempt) return;
         await this.send(this.accountOf(method.gatewayAccount), sentCollectionOf(attempt), run);
@@ -739,6 +846,8 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         if (ofChain.some((each) => UNSETTLED_COLLECTION_STATUSES.includes(each.status))) {
             return null;
         }
+        // So may somebody who pays on a page opened for it.
+        if (await this.pages?.isLiveBeside(idsOf(chain.invoices), tx)) return null;
         const invoice = standing;
         const method = await this.paymentMethods!.findActive(invoice.subscriberId, tx);
         const usable = method !== null && canPayWith(method, ofChain);
@@ -821,6 +930,9 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
             return;
         }
         const invoice = await this.invoiceOf(failed.invoiceId);
+        // Somebody may still pay it on a page: what follows is decided, and
+        // told, once the page is over.
+        if (await this.pageBeside(invoice)) return;
         const next = await this.attemptAfter(invoice, failed, today, run);
         // Not settled yet: followed up again once the replacement is planned.
         if (next === undefined) return;
@@ -926,6 +1038,8 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
         if (!method || method.id === last.paymentMethodId || reversedOn(attempts).has(method.id)) {
             return;
         }
+        if (await this.pageBeside(invoice)) return;
+        if (await this.leftToTheSubscriber(invoice, method)) return;
         if (
             !enteredAfter(method, last) &&
             !(await this.joinedBackAfter(invoice, last)) &&
@@ -982,9 +1096,7 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
      * follows it is still to be decided —, or else when it was issued.
      */
     private async openedAt(invoice: SubscriptionInvoiceRecord, now: Date): Promise<Date> {
-        const chain = (await this.invoices.listBySubscriber(invoice.subscriberId)).filter(
-            (each) => each.chainId === invoice.chainId,
-        );
+        const chain = await this.chainOf(invoice);
         let opened = invoice.issuedAt;
         for (const each of chain) {
             for (const attempt of await this.collections.listByInvoice(each.id)) {
@@ -994,6 +1106,15 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
             }
         }
         return opened;
+    }
+
+    /** Every invoice of the chain of `invoice`, itself among them, outside its turn. */
+    private async chainOf(
+        invoice: SubscriptionInvoiceRecord,
+    ): Promise<SubscriptionInvoiceRecord[]> {
+        return (await this.invoices.listBySubscriber(invoice.subscriberId)).filter(
+            (each) => each.chainId === invoice.chainId,
+        );
     }
 
     /** Whether the subscriber can pay `invoice` now with the payment method in use (`SC-PRIC-100`). */
@@ -1110,7 +1231,8 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
     /**
      * Takes up a planned attempt: withdraws it where its payment method is no
      * longer in use, announces a direct debit not announced yet, and sends it
-     * on its day.
+     * on its day — or by the first run after it, where the invoice could be
+     * paid on a page until then.
      */
     private async takeUp(id: string, today: CalendarDay, run: CollectionPass): Promise<void> {
         const attempt = await this.collections.findById(id);
@@ -1135,12 +1257,15 @@ export class InvoiceCollectionService implements OnModuleInit, OnApplicationBoot
             );
             return;
         }
+        if (await this.pageBeside(invoice)) return;
         if (attempt.paymentMethodType === 'sepa_debit' && attempt.announcedAt === null) {
             await this.announce(attempt, invoice, method, today, run);
             return;
         }
         if (plannedDayOf(attempt) > today) return;
-        const submitted = await this.collections.submitPlanned(id, new Date());
+        const submitted = await this.startUnlessPaidOnAPage(invoice.id, (tx) =>
+            this.collections.submitPlanned(id, new Date(), tx),
+        );
         // Another run took it up first.
         if (!submitted) return;
         await this.send(this.accountOf(submitted.gatewayAccount), submitted, run);
@@ -1556,6 +1681,10 @@ function reversedOn(attempts: readonly InvoiceCollectionRecord[]): Set<string> {
     );
 }
 
+function idsOf(invoices: readonly SubscriptionInvoiceRecord[]): string[] {
+    return invoices.map((invoice) => invoice.id);
+}
+
 /** The request an attempt makes, the same however often it is sent. */
 function requestOf(attempt: InvoiceCollectionRecord): CollectInvoiceInput {
     return {
@@ -1810,6 +1939,7 @@ function nothingStarted(paymentMethod: boolean): TenantPaymentStarted {
         failed: 0,
         announced: 0,
         onTheirWay: 0,
+        payableOnPage: 0,
         refused: 0,
         waiting: 0,
         notSentYet: 0,

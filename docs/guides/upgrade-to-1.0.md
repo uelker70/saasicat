@@ -7862,6 +7862,71 @@ every entry (`SC-ADM-068`). How it works:
   supersedes `SC-PRIV-028`.
 - **No codemod step**: the migration, your stores and your own pages are yours to change.
 
+### An invoice is paid on a page at the gateway
+
+A tenant was deleted with an invoice unpaid, and nobody was left who could pay it: the billing area
+is gone with the tenant, and a direct debit or a card kept for the subscriber may be long out of
+use. The gateway can now open a page for one invoice, on which whoever is sent there pays it. The
+platform keeps each page beside the invoice's collections, records what is paid on it as it records
+what it collects (`SC-PRIC-029`), and collects nothing beside it. How it works: [What a collection
+brings](wire-the-backend.md#what-a-collection-brings-and-what-the-subscriber-is-owed).
+
+| before                                                                                           | after                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prisma-fragments/24-subscriber-payments.prisma`                                                 | `+ SubscriptionInvoicePaymentPage`, with its relation on `SubscriptionInvoice` (`20-subscription-invoice.prisma`); `SubscriberPayment.collectionId` may be empty, `+ paymentPageId` |
+| `PaymentGateway` (`@saasicat/core`)                                                              | `+ openInvoicePaymentPage(input)`, `+ findInvoicePaymentPage(input)`, both required                                                                                                 |
+| `CollectionOutcome` (`@saasicat/core`), of `collect`, `findCollection` and `collection-reported` | `succeeded` and `pending` `+ paymentMethodType: PaymentMethodType \| null`, required                                                                                                |
+| `NewSubscriberPayment`, `SubscriberPaymentRecord` (`@saasicat/core`)                             | a `type`, where they were an `interface`: `collectionId` or `paymentPageId`, exactly one of them; the record reads the other as `null`                                              |
+| `persistence.entitlement`                                                                        | `+ invoicePaymentLinkRepository`, optional; the shipped adapters bind it where the schema has the model                                                                             |
+| `tenantBilling.chargeJournal.invoices`                                                           | `+ paymentLinks`, optional; `SaaSiCatModule` takes the bundle's                                                                                                                     |
+| `INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN`, `InvoicePaymentPageInquiry` (`@saasicat/nest/billing`)  | new                                                                                                                                                                                 |
+| `TenantPaymentStarted` (`@saasicat/core`), `POST billing/account/pay`                            | `+ payableOnPage`, required: the invoices left to a page they can still be paid on                                                                                                  |
+| `TenantPlanSectionI18n` (`@saasicat/ui-vue-tenant`)                                              | `+ accountPayPageOpen`, required                                                                                                                                                    |
+| `reversalDaysOf` (`@saasicat/core`)                                                              | takes `null` for a method SaaSiCat does not know, and answers the longest period                                                                                                    |
+| the audit log                                                                                    | `SUBSCRIPTION_INVOICE_PAYMENT_RECORDED` and `SUBSCRIPTION_INVOICE_COLLECTION_FAILED` name `page` in place of `attempt` where the payment was made on a page                         |
+| the start, where a page is not settled and its account is no longer in `config/saas.yaml`        | refused, naming the account, as for a collection                                                                                                                                    |
+| `PersistenceContractHarness` (`@saasicat/persistence-testing`)                                   | `+ invoicePaymentLinkRepository`, or the gap `invoicePaymentLinks` declared                                                                                                         |
+
+1. **Adopt the changed fragments** `prisma-fragments/20-subscription-invoice.prisma` and
+   `24-subscriber-payments.prisma`, and run the migration before `db push` where you use one, after
+   `1.0-a-payment-is-recorded`:
+
+    ```bash
+    psql "$DATABASE_URL" -f node_modules/@saasicat/spec/sql/1.0-an-invoice-is-paid-on-a-page.postgres.sql
+    ```
+
+    It adds the table, empty, and the column, empty for every payment recorded so far, which keeps the
+    attempt it names. It is safe to run twice, and skips with a notice where invoices are not
+    collected. Run it **before** this release goes onto any server, whether or not you mean to have
+    an invoice paid this way: the release reads the column with every payment. What your schema lacks
+    is named by `saasicat schema check`. Where your invoice tables carry row-level policies, give the
+    new table the policy `subscription_invoice_settlements` has: a row names neither a tenant nor a
+    subscriber and is reached through its invoice, `invoiceId`.
+
+2. **Where you implement `PaymentGateway` yourself**, add the two methods and name
+   `paymentMethodType` in every `succeeded` and `pending` outcome, as
+   [A gateway of your own](wire-the-backend.md#what-a-collection-brings-and-what-the-subscriber-is-owed)
+   says; the compiler names each place. A payment on a page keeps the reversal period of what you
+   name there, and the longest one for `null`. A collected payment keeps that of the payment method
+   it was collected with, as before.
+3. **Where code of yours reads `collectionId`** of a payment, handle `null`: the payment was made on
+   the page `paymentPageId` names. An `interface` that extends `SubscriberPaymentRecord` or
+   `NewSubscriberPayment` becomes a `type` that intersects it.
+4. **Where you implement `SubscriberPaymentRepository` yourself**, write and read `paymentPageId`,
+   and mark no attempt as reversed where `collectionId` is `null`. To have invoices paid on a page,
+   implement `InvoicePaymentLinkRepository` as its doc comments in `@saasicat/core` say and pass it
+   as `chargeJournal.invoices.paymentLinks`; without it invoices are collected as before. Bind it to
+   the persistence contract, or declare the gap `invoicePaymentLinks` in the harness.
+5. **Where you write the tenant section's texts whole**, or build a `TenantPaymentStarted`, add the
+   new key; the compiler names each. A page of your own that says what paying now did tells the
+   tenant, where `payableOnPage` is above nothing, that the invoice can still be paid on the page
+   open for it, and here again once that page is over.
+
+- **An older version cannot read a payment made on a page**: it expects the attempt every payment
+  named. Every instance runs this version before the first page is opened, and there is no going
+  back to an older one once a payment was made on one.
+- **No codemod step**: the migration, your gateway and your stores are yours to change.
+
 ### A cancellation lands in the period it finds
 
 A tenant cancelled on 10 June, the last day of its period, in the second your job renewed the period

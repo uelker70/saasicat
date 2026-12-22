@@ -13754,6 +13754,59 @@ export function persistenceAdapterContract(options: PersistenceAdapterContractOp
             assert.deepEqual(await links.listPages([...wanted, NO_SUCH_VERSION]), expected);
         });
 
+        test('the pages to find out about are those whose opening was given up, whose time is over, and with a payment on its way', async (t) => {
+            const account = await pageable(t, 'tenant-page-unsettled', 5);
+            if (!account) return;
+            const { links, opening, ids } = account;
+            const keys: Record<string, string> = {};
+            for (const [index, status] of (
+                ['OPENING', 'OPEN', 'PENDING', 'PAID', 'FAILED'] as const
+            ).entries()) {
+                const page = await opening({ invoiceId: ids[index]! });
+                await INTO[status](account, page.id, `cs_${index}`);
+                keys[status] = page.attemptKey;
+            }
+            const { payableUntil } = addressOf('');
+            /** The moments that leave each page alone, and `over` in place of one of them. */
+            const listed = async (
+                over: Partial<Parameters<typeof links.listUnsettled>[0]>,
+                page: { limit: number; after?: string } = { limit: 10 },
+            ) => {
+                const due = {
+                    now: new Date(payableUntil.getTime() - 1),
+                    openedBefore: new Date(OPENED_AT.getTime() - 1),
+                    askedBefore: pageAfter(-60),
+                    ...over,
+                };
+                return links.listUnsettled(due, page);
+            };
+            const keysOf = (...statuses: string[]) => statuses.map((each) => keys[each]!).sort();
+
+            // One never asked about is asked about; the others are not due yet.
+            assert.deepEqual(await listed({}), keysOf('PENDING'));
+            assert.deepEqual(
+                await listed({ openedBefore: OPENED_AT }),
+                keysOf('OPENING', 'PENDING'),
+            );
+            assert.deepEqual(await listed({ now: payableUntil }), keysOf('OPEN', 'PENDING'));
+
+            const all = { now: payableUntil, openedBefore: OPENED_AT };
+            const [first, ...rest] = keysOf('OPENING', 'OPEN', 'PENDING');
+            assert.deepEqual(await listed(all, { limit: 1 }), [first]);
+            assert.deepEqual(await listed(all, { limit: 10, after: first }), rest);
+
+            const askedAt = pageAfter(24 * 60);
+            for (const page of await links.listPages([ids[1]!, ids[2]!])) {
+                assert.equal(await links.recordAsked(page.id, null, askedAt), true);
+            }
+            const justBefore = new Date(askedAt.getTime() - 1);
+            assert.deepEqual(await listed({ ...all, askedBefore: justBefore }), keysOf('OPENING'));
+            assert.deepEqual(
+                await listed({ ...all, askedBefore: askedAt }),
+                keysOf('OPENING', 'OPEN', 'PENDING'),
+            );
+        });
+
         // @requirement SC-PRIC-030
         test('the accounts live pages are held at are in use, each once, and no longer once the pages are settled', async (t) => {
             const account = await pageable(t, 'tenant-page-accounts', 4);

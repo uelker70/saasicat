@@ -261,6 +261,7 @@ export {
 } from './invoices/invoice-collection.service.js';
 export {
     INVOICE_COLLECTION_REPOSITORY_TOKEN,
+    INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN,
     SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN,
 } from './invoices/invoice-collection.tokens.js';
 export {
@@ -295,6 +296,10 @@ export {
     type InvoiceExportArchive,
     type InvoiceExportRequest,
 } from './invoices/invoice-export.service.js';
+export {
+    InvoicePaymentPageInquiry,
+    type PaymentPageInquiry,
+} from './invoices/invoice-payment-page-inquiry.js';
 export {
     InvoicePaymentService,
     type RecordedCollectionOutcome,

@@ -69,14 +69,14 @@ export class PaymentGatewayRegistry {
     }
 
     /**
-     * The end of the reversal period of a payment by `type` recorded at
-     * `recordedAt`: midnight after the last of the method's days, counted in
-     * the installation's zone, and where the number of days came from. A
-     * payment keeps that moment, so it is decided once, here, when it is
-     * recorded.
+     * The end of the reversal period of a payment by `type` — `null` for a
+     * method SaaSiCat does not know — recorded at `recordedAt`: midnight after
+     * the last of the method's days, counted in the installation's zone, and
+     * where the number of days came from. A payment keeps that moment, so it is
+     * decided once, here, when it is recorded.
      */
     reversalPeriodEndOf(
-        type: PaymentMethodType,
+        type: PaymentMethodType | null,
         recordedAt: Date,
     ): { reversibleUntil: Date; period: PaymentReversalDays } {
         const period = reversalDaysOf(type, this.reversalDays());

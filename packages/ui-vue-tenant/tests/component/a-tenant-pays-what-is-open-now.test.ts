@@ -47,6 +47,7 @@ const started = (counts: Partial<TenantPaymentStarted>): TenantPaymentStarted =>
     failed: 0,
     announced: 0,
     onTheirWay: 0,
+    payableOnPage: 0,
     refused: 0,
     waiting: 0,
     notSentYet: 0,
@@ -127,6 +128,16 @@ describe('paying now, on the account', () => {
         ['a payment method a payment was taken back on', { refused: 1 }, i18n.accountPayRefused],
         ['a mandate missing', { waiting: 1 }, i18n.accountPayWaiting],
         ['a payment already on its way', { onTheirWay: 1 }, i18n.accountPayOnItsWay],
+        [
+            'an invoice that can be paid on a page open for it',
+            { payableOnPage: 1 },
+            i18n.accountPayPageOpen,
+        ],
+        [
+            'a payment beside an invoice that can be paid on a page open for it',
+            { collected: 1, payableOnPage: 1 },
+            i18n.accountPayPageOpen,
+        ],
         ['an invoice not sent yet', { notSentYet: 1 }, i18n.accountPayNotSentYet],
         [
             'a payment beside an invoice not sent yet',

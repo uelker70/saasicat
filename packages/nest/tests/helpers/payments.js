@@ -93,6 +93,13 @@ export class ScriptedGateway {
         this.answers = [];
         /** What the gateway holds, by attempt key, which a question finds. */
         this.held = new Map();
+        /**
+         * What became of each page, by its reference: an outcome, `ended`,
+         * `open`, or an error to throw. One nothing is said of is still open.
+         */
+        this.pageAnswers = new Map();
+        /** Every question about a page, as it was asked. */
+        this.askedPages = [];
         /** The customers forgotten, and the answers the next calls to forget get, in turn. */
         this.forgotten = [];
         this.forgetAnswers = [];
@@ -124,6 +131,14 @@ export class ScriptedGateway {
     async findCollection(input) {
         this.asked.push(structuredClone(input));
         return this.held.get(input.attemptKey) ?? null;
+    }
+
+    async findInvoicePaymentPage(input) {
+        this.askedPages.push(structuredClone(input));
+        const answer = this.pageAnswers.get(input.pageRef) ?? { status: 'open' };
+        if (answer === hanging) return new Promise(() => {});
+        if (answer instanceof Error) throw answer;
+        return answer;
     }
 
     /**

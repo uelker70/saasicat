@@ -287,6 +287,7 @@ describe('paying now', () => {
             failed: 0,
             announced: 0,
             onTheirWay: 0,
+            payableOnPage: 0,
             refused: 0,
             waiting: 0,
             notSentYet: 0,

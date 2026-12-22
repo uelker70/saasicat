@@ -133,8 +133,10 @@ export type InvoicePaymentPageResolution =
 export const PAYMENT_PAGE_OPENING_LEASE_MS = 5 * 60_000;
 
 /**
- * How long somebody who follows a link waits for the gateway to open the page,
- * whether they asked for it or found it being opened.
+ * How long the gateway may take over a page before its answer counts as lost:
+ * somebody who follows a link waits this long for it to open the page, whether
+ * they asked for it or found it being opened, and for it to say what became of
+ * one.
  */
 export const PAYMENT_PAGE_OPEN_TIMEOUT_MS = 20_000;
 

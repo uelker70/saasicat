@@ -27,6 +27,7 @@ import type {
     InvoiceCollectionRepository,
     SubscriberPaymentRepository,
     InvoiceMailPort,
+    InvoicePaymentLinkRepository,
     InvoiceRenderer,
     ContractConfirmationArchivePort,
     ContractConfirmationRenderer,
@@ -163,6 +164,7 @@ import { TenantInvoicesController } from './invoices/tenant-invoices.controller.
 import { InvoiceExportService } from './invoices/invoice-export.service.js';
 import { InvoiceRegisterService } from './invoices/invoice-register.service.js';
 import { InvoiceCollectionService } from './invoices/invoice-collection.service.js';
+import { InvoicePaymentPageInquiry } from './invoices/invoice-payment-page-inquiry.js';
 import { InvoicePaymentService } from './invoices/invoice-payment.service.js';
 import { WriteOffTakingBackService } from './invoices/write-off-taking-back.service.js';
 import { SubscriberCreditService } from './invoices/subscriber-credit.service.js';
@@ -178,6 +180,7 @@ import {
 } from './confirmations/contract-confirmation.tokens.js';
 import {
     INVOICE_COLLECTION_REPOSITORY_TOKEN,
+    INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN,
     SUBSCRIBER_PAYMENT_REPOSITORY_TOKEN,
 } from './invoices/invoice-collection.tokens.js';
 import {
@@ -812,6 +815,16 @@ export interface TenantBillingModuleOptions {
              */
             payments?: ProviderSpec<SubscriberPaymentRepository>;
             /**
+             * Where the pages at the payment gateway an invoice is paid on are
+             * kept. With it a payment made on such a page is recorded like a
+             * collected one, and the run leaves an invoice alone while it can
+             * be paid there. Read with `collections` and `payments`;
+             * `SaaSiCatModule` takes
+             * `persistence.entitlement.invoicePaymentLinkRepository` unless
+             * this names another, and without either none is kept.
+             */
+            paymentLinks?: ProviderSpec<InvoicePaymentLinkRepository>;
+            /**
              * `false` leaves out the quarter-hourly run — for a CLI boot, or an
              * application that calls `SubscriptionInvoiceService.issueDue`, then
              * `InvoiceDocumentService.archiveDue` and `deliverDue`,
@@ -1077,6 +1090,12 @@ export class TenantBillingModule {
                           OverdueInvoiceService,
                           InvoiceWriteOffService,
                           WriteOffTakingBackService,
+                      ]
+                    : []),
+                ...(invoices.collections && invoices.payments && invoices.paymentLinks
+                    ? [
+                          asProvider(INVOICE_PAYMENT_LINK_REPOSITORY_TOKEN, invoices.paymentLinks),
+                          InvoicePaymentPageInquiry,
                       ]
                     : []),
                 ...(invoices.includeCron === false ? [] : [SubscriptionInvoiceCron]),

@@ -92,6 +92,21 @@ export class MemoryInvoicePaymentPages {
         return row ? toInvoicePaymentPageRecord(row) : null;
     }
 
+    async listUnsettled({ now, openedBefore, askedBefore }, { limit, after = '' }) {
+        const notAskedSince = (row) => row.askedAt === null || row.askedAt <= askedBefore;
+        return this.rows
+            .filter(
+                (row) =>
+                    (row.status === 'OPENING' && row.openedAt <= openedBefore) ||
+                    (row.status === 'OPEN' && row.payableUntil <= now && notAskedSince(row)) ||
+                    (row.status === 'PENDING' && notAskedSince(row)),
+            )
+            .map((row) => row.attemptKey)
+            .filter((key) => key > after)
+            .sort()
+            .slice(0, limit);
+    }
+
     async listPages(invoiceIds) {
         return this.rows
             .filter((row) => invoiceIds.includes(row.invoiceId))

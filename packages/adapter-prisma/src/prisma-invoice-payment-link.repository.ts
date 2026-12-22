@@ -154,6 +154,28 @@ export class PrismaInvoicePaymentLinkRepository implements InvoicePaymentLinkRep
         return row ? toInvoicePaymentPageRecord(row) : null;
     }
 
+    async listUnsettled(
+        due: { now: Date; openedBefore: Date; askedBefore: Date },
+        page: { limit: number; after?: string },
+        tx?: TransactionContext,
+    ): Promise<string[]> {
+        const notAskedSince = [{ askedAt: null }, { askedAt: { lte: due.askedBefore } }];
+        const rows = await this.db(tx).subscriptionInvoicePaymentPage.findMany({
+            where: {
+                attemptKey: { gt: page.after ?? '' },
+                OR: [
+                    { status: 'OPENING', openedAt: { lte: due.openedBefore } },
+                    { status: 'OPEN', payableUntil: { lte: due.now }, OR: notAskedSince },
+                    { status: 'PENDING', OR: notAskedSince },
+                ],
+            },
+            select: { attemptKey: true },
+            orderBy: { attemptKey: 'asc' },
+            take: page.limit,
+        });
+        return rows.map((row) => row.attemptKey);
+    }
+
     async listPages(
         invoiceIds: readonly string[],
         tx?: TransactionContext,

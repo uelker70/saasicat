@@ -106,6 +106,12 @@ export interface TenantPaymentStarted {
     announced: number;
     /** Already on their way, so not started twice. */
     onTheirWay: number;
+    /**
+     * Still to be paid on a page opened for it at the payment gateway, by
+     * whoever followed its payment link: not collected beside that page, so
+     * nothing is paid twice. It can be paid here again once the page is over.
+     */
+    payableOnPage: number;
     /** Not collected with the payment method in use, which a payment was taken back on. */
     refused: number;
     /** Not started yet, such as a direct debit whose mandate reference is missing. */

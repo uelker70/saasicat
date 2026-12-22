@@ -40,15 +40,16 @@ export interface PaymentReversalDays {
  * (`config/saas.yaml#payments.reversalDays`) names them. The start refuses an
  * installation whose payment methods in use or on offer lack their period, so
  * a payment of a method without one is an exception — an attempt that failed
- * and whose payment arrived after all —, and it is never given no period or a
+ * and whose payment arrived after all, or a page paid on by a method SaaSiCat
+ * does not know (`null`) —, and it is never given no period or a
  * shorter one than any the installation names: the subscriber's data would go
  * while the payment can still be taken back.
  */
 export function reversalDaysOf(
-    type: PaymentMethodType,
+    type: PaymentMethodType | null,
     reversalDays: Partial<Record<PaymentMethodType, number>> | undefined,
 ): PaymentReversalDays {
-    const own = reversalDays?.[type];
+    const own = type === null ? undefined : reversalDays?.[type];
     if (own !== undefined) return { days: own, source: 'configured' };
     const named = Object.values(reversalDays ?? {}).filter(
         (days): days is number => days !== undefined,

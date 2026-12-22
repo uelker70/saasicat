@@ -2204,10 +2204,12 @@ installation's zone, which is what paying now by direct debit waits for.
 **The tenant pays what is open now** at `POST /billing/account/pay`, behind the same guards
 (`SC-PRIC-100`): every invoice that still owes something and was handed to the subscriber is
 collected at once with the payment method in use — a card charged now, a direct debit announced and
-collected the lead time after. An invoice whose collection is on its way is left to it, a direct
-debit already announced with the payment method in use keeps the day the subscriber was told, and a
-payment method a payment was taken back on collects nothing again (`SC-PRIC-102`). The answer,
-`TenantPaymentStarted`, counts what was set going, so a page can say what follows. A payment method
+collected the lead time after. An invoice whose collection is on its way is left to it, one that can
+still be paid on a page opened for it at the gateway is left to that page, a direct debit already
+announced with the payment method in use keeps the day the subscriber was told, and a payment method
+a payment was taken back on collects nothing again (`SC-PRIC-102`). The answer,
+`TenantPaymentStarted`, counts what was set going and what was left alone — `payableOnPage`, the
+invoices with a page open —, so a page can say what follows. A payment method
 the subscriber confirms in the gateway's form collects what is open too, but as each invoice says:
 from the day it named, or at once where that day has passed (`SC-PRIC-099`).
 `InvoiceCollectionService` registers with `SubscriberPaymentMethodService` at the start, and is
@@ -2658,7 +2660,10 @@ names on `Subscriber`, `SubscriptionInvoice` and `SubscriptionInvoiceCollection`
 `sql/1.0-an-invoice-is-cancelled.postgres.sql` after that file, also before `db push`, which gives
 the payments the moves a cancellation makes —, and `SaaSiCatModule` takes
 `persistence.entitlement.subscriberPaymentRepository` for `chargeJournal.invoices.payments` unless
-you name another. The start refuses collections without it.
+you name another. The start refuses collections without it. The same fragment keeps the pages at the
+gateway an invoice is paid on, and `sql/1.0-an-invoice-is-paid-on-a-page.postgres.sql`, run after the
+two, adds them to a database that has the payments; `SaaSiCatModule` takes
+`persistence.entitlement.invoicePaymentLinkRepository` for `chargeJournal.invoices.paymentLinks`.
 
 - **A payment settles what its invoice owes**, and what it brought beyond that is a credit on the
   subscriber's account. So is an invoice whose total is negative, such as one carrying the unused
@@ -2692,6 +2697,23 @@ you name another. The start refuses collections without it.
   more either, even where its own payment was not reversed (`SC-PRIC-090`). A dispute
   won takes the reversal back part for part, and what the invoice no longer owes — the subscriber
   paid it meanwhile — becomes a credit (`SC-PRIC-086`).
+- **A payment made on a page** at the gateway is recorded as a collected one is, against the page
+  instead of an attempt: once, however late it is reported and whatever became of the page since,
+  with the credit it leaves and the write-off it takes back. Its reversal period is that of what the
+  payer paid with there; for a method SaaSiCat does not know it is the longest one
+  `payments.reversalDays` names, and the log says so. A refund and a reversal of it are recorded
+  alike. Where the payment comes to nothing or is taken back, the platform tells nobody and collects
+  nothing of its own with a payment method that was in use before: nothing was collected from the
+  subscriber. The audit entries name the page by its number, `page`, where a collection's name its
+  `attempt`.
+- **While an invoice can be paid on a page**, or a payment there is on its way, neither the run nor
+  paying now collects it, nor an invoice that replaced it, and what would follow a failure or a
+  reversal of it waits: collected beside the page, it would be paid twice. The run asks the gateway
+  about each page whose time is over and each payment on its way, at most once a minute, and takes
+  the invoice up again in the same run where the page ended unpaid — a direct debit announced for a
+  day in between is then collected later than announced. A gateway that does not answer keeps the
+  invoice waiting, is named in the log, and is asked again by the next run. The start refuses an
+  account that holds such a page and is no longer in `config/saas.yaml`.
 - **What matched nothing** stands on the administration's reconciliation page and on the tenant's
   page beside its invoices with what each still owes; the operator closes each case with a note,
   behind the second factor (`reconciliation.read`, `reconciliation.close`, `payments.read`,
@@ -2707,15 +2729,27 @@ you name another. The start refuses collections without it.
   reversal of a payment not recorded yet is answered with an error, so the gateway delivers it again
   once the payment is.
 
-**A gateway of your own** implements `collect(input)` and `findCollection(input)` of `PaymentGateway`:
-a refusal is a `failed` outcome with a reason of `CollectionFailureReason` and your provider's code,
-and only an answer that says nothing about a charge is thrown. A success names what the provider
-received, as `amountCents` of `currency`. The `attemptKey` is your provider's idempotency key, and
-kept with the payment so that `findCollection` finds it again — after the provider forgets the key,
-too. Its `readCallback` reports a collection's outcome as `collection-reported` with the attempt's
-key, a refund as `refund-reported`, and a reversal as `reversal-reported` with what it withdrew and
-what was given back, in total so far, each read as it stands when it is translated. `DevPaymentGateway`
-collects at once and keeps what it made in memory.
+**A gateway of your own** implements `collect(input)`, `findCollection(input)`,
+`openInvoicePaymentPage(input)` and `findInvoicePaymentPage(input)` of `PaymentGateway`: a refusal
+is a `failed` outcome with a reason of `CollectionFailureReason` and your provider's code, and only
+an answer that says nothing about a charge is thrown. A success names what the provider received, as
+`amountCents` of `currency`. The `attemptKey` is your provider's idempotency key, and kept with the
+payment so that `findCollection` finds it again — after the provider forgets the key, too. A success
+and a charge on its way name what was paid with as `paymentMethodType`, `null` where it is neither a
+card nor a direct debit. Its `readCallback` reports a collection's outcome as `collection-reported`
+with the attempt's or the page's key, a refund as `refund-reported`, and a reversal as
+`reversal-reported` with what it withdrew and what was given back, in total so far, each read as it
+stands when it is translated.
+
+`openInvoicePaymentPage(input)` opens a page on which whoever is sent there pays one invoice:
+without a customer, since a link can be forwarded, and the same page again for a repeated
+`attemptKey`, which the provider keeps with the payment as it does a collection's.
+`findInvoicePaymentPage(input)` answers what became of the page — `open` while somebody can still
+pay on it, whatever was refused there before, `ended` where it ran out unpaid, or the payment's
+outcome — and throws where the provider cannot be asked. A card refused on a page that stays open is
+no outcome: `failed` for a page's key says that nobody can pay on it any more, and a page reported
+so too early lets the invoice be collected beside it. `DevPaymentGateway` collects at once,
+leaves its page to be paid with `payPage`, and keeps what it made in memory.
 
 The runs read and write across tenants inside `RlsBypassPort`. If the invoice tables, the journal,
 your contracts or subscribers carry a row-level policy, your implementation of that port has to lift
