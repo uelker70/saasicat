@@ -146,10 +146,21 @@ overrides:
     # source-map section offsets. Reached through the Vue compiler, PostCSS and
     # Sass at build time.
     'source-map-js@^1.0.0': '^1.2.2'
-    # GHSA-rj75-hqrm-r3gf: quadratic time parsing a flat selector. Reached
-    # through stylelint and eslint-plugin-vue, which parse this repository's own
-    # styles and templates.
-    'postcss-selector-parser@^7.0.0': '^7.1.6'
+    # GHSA-rj75-hqrm-r3gf: quadratic time parsing a flat selector, fixed in
+    # 7.1.6. GHSA-67xj-gfww-g738: quadratic complexity in selector parsing, fixed
+    # in 7.1.8. Reached through stylelint and eslint-plugin-vue, which parse this
+    # repository's own styles and templates.
+    'postcss-selector-parser@^7.0.0': '^7.1.8'
+    # GHSA-wp8c-jm64-5g84: denial of service through incorrect low-surrogate
+    # pairing, fixed in 8.1.1. Reached only through jsdom, which the component
+    # tests render in; what it parses is this repository's own markup.
+    'parse5@^8.0.0': '^8.1.1'
+    # GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w and GHSA-pvqx-4ghw-x6gp: quadratic
+    # time on deeply nested documents, fixed only on the 4.x line, so this lifts
+    # it across a major. Reached only through htmlparser2 9, which postcss-html
+    # reads the styles of this repository's own `.vue` files with; its newest
+    # release still asks for that htmlparser2.
+    'domutils@^3.0.0': '^4.1.0'
     # GHSA-238p-pmpm-9mq7: prototype pollution elsewhere can bypass KaTeX's trust
     # restrictions, fixed in 0.18.2. Reached only through markdownlint's math
     # extension, whose newest release still asks for ^0.16.0, so this lifts it

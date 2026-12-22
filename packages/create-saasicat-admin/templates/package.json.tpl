@@ -11,7 +11,7 @@
     "dependencies": {
         "@saasicat/core": "__PLATFORM_VERSION__",
         "@saasicat/ui-vue": "__PLATFORM_VERSION__",
-        "axios": "^1.20.0",
+        "axios": "^1.21.0",
         "pinia": "^3.0.0",
         "vue": "^3.5.0",
         "vue-router": "^4.5.0"
