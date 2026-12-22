@@ -1,9 +1,9 @@
 // What a join reads of what stands written off of the subscribers' invoices,
 // from the rows a store hands it: each invoice with something still written
 // off, what is pursued beside it, and the reason the latest join that kept it
-// so gave. The invoices are those of the write-off's matrix, of 59.00 each:
-// R-1 written off in full, R-2 paid 20.00 and its rest written off, R-3 written
-// off and opened again by a reversal of 20.00.
+// so gave. The invoices are of 59.00 each: R-1 written off in full, R-2 paid
+// 20.00 and its rest written off, R-3 written off and opened again by a
+// reversal of 20.00.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,7 +78,7 @@ describe('what a join reads as written off of a subscriber’s invoices', () => 
         );
     });
 
-    test('rows 30 to 32: each invoice by its number, what stands and what is pursued beside it', () => {
+    test('each invoice by its number, what stands and what is pursued beside it', () => {
         assert.deepEqual(subscriberJoinWrittenOffOf(readingOf(), 'old'), [
             standing('inv-1', 'R-2026-00412', 59),
             standing('inv-2', 'R-2026-00413', 39),
@@ -137,7 +137,7 @@ describe('what a join reads as written off of a subscriber’s invoices', () => 
         ]);
     });
 
-    test('row 10: the day of the latest write-off where it was written off twice', () => {
+    test('the day of the latest write-off where it was written off twice', () => {
         const reading = readingOf({
             entries: [writeOff('inv-1', 39, '2026-12-10'), writeOff('inv-1', 20, '2027-01-05')],
         });
@@ -172,7 +172,7 @@ describe('what a join reads as written off of a subscriber’s invoices', () => 
 });
 
 // @requirement SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
-describe('row 44: what an earlier join kept written off', () => {
+describe('what an earlier join kept written off', () => {
     test('carries the reason and the moment of the join that kept it', () => {
         const reading = readingOf({
             keepings: [keeping('join-1', FIRST_JOIN, [{ invoiceId: 'inv-2', reason: DISCHARGE }])],

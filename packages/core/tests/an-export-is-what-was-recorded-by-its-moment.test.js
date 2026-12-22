@@ -914,8 +914,8 @@ describe('the files an export is written to', () => {
     });
 });
 
-// Row 26 of the plan's matrix: an export as of a moment before an entry does not
-// hold it, and holds what it held when it was taken at that moment.
+// An export as of a moment before an entry does not hold it, and holds what it
+// held when it was taken at that moment.
 // @requirement SC-ADM-068 — The invoice register's export is one archive whose bytes repeat
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 describe('what an export holds of what was written off', () => {

@@ -3849,7 +3849,7 @@ _Tested by:_
         - none where the earlier subscriber is being reduced: its reduction is abandoned for the
           tenant it gains
 - `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
-    - row 35: the digest a join is held to
+    - the digest a join is held to
         - moves with ${what}
         - stays whatever order a store reads the invoices in
         - moves with what the subscriber joined brings written off, and stays whatever its order
@@ -4049,7 +4049,7 @@ _Tested by:_
         - naming an invoice the earlier subscriber has nothing written off of, before the second
           factor
 - `packages/core/tests/a-join-reads-what-stands-written-off.test.js`
-    - row 44: what an earlier join kept written off
+    - what an earlier join kept written off
         - carries the reason and the moment of the join that kept it
         - kept twice: the reason of the later join, whatever order they are read in
         - none for an invoice a join did not keep, though it kept others
@@ -4058,10 +4058,10 @@ _Tested by:_
         - stops the read at ${what}, naming the join
 - `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
     - the operator keeps an invoice written off at a join
-        - row 33: with the reason given, trimmed; the others are taken back
-        - row 34: what a reversal opened beside it is not the keeping’s, and stays owed
-        - row 44: one kept at an earlier join is taken back unless it is kept again
-    - row 36: a join that keeps an invoice written off is refused
+        - with the reason given, trimmed; the others are taken back
+        - what a reversal opened beside it is not the keeping’s, and stays owed
+        - one kept at an earlier join is taken back unless it is kept again
+    - a join that keeps an invoice written off is refused
         - ${what}, naming the invoice and the longest reason
         - not for a reason of the longest length
         - for an invoice of which nothing stands written off, naming it as given

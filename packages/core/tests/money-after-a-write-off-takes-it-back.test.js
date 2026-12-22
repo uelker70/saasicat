@@ -7,8 +7,7 @@
 // record and the tenant's list show, the account, the claims that keep a
 // subscriber's data, the write-off's own rule.
 //
-// The invoice is R-1 over 59.00, due on 2026-12-01; every day is Berlin's. The
-// rows are those of the write-off's matrix where money arrives after it.
+// The invoice is R-1 over 59.00, due on 2026-12-01; every day is Berlin's.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,7 +47,6 @@ const LATE_DAY = '2026-12-28';
 
 const ROWS = [
     {
-        row: 13,
         what: 'a reversal given back after what it opened was written off as well',
         settlements: [PAID_20, REVERSED_20, settlement('REINSTATEMENT', 20, LATE)],
         writeOffs: [writtenOff(39, '2026-12-10'), writtenOff(20, '2026-12-21')],
@@ -56,7 +54,6 @@ const ROWS = [
         standing: { kind: 'written-off', on: '2026-12-21', amount: 39 },
     },
     {
-        row: 14,
         what: 'a payment of part of it after all of it was written off',
         settlements: [settlement('PAYMENT', 20, LATE)],
         writeOffs: [writtenOff(59, '2026-12-10')],
@@ -65,8 +62,7 @@ const ROWS = [
     },
     {
         // A payment of 70.00 settles the same 59.00 and leaves the rest a
-        // credit, which no settlement names: row 16 reads as this one.
-        row: 15,
+        // credit, which no settlement names: it reads as this one.
         what: 'a payment of all of it after all of it was written off',
         settlements: [settlement('PAYMENT', 59, LATE)],
         writeOffs: [writtenOff(59, '2026-12-10')],
@@ -74,7 +70,6 @@ const ROWS = [
         standing: { kind: 'paid', on: LATE_DAY },
     },
     {
-        row: 17,
         what: 'a payment beyond what a reversal opened, after the rest was written off',
         settlements: [PAID_20, REVERSED_20, settlement('PAYMENT', 30, LATE, 'pay-2')],
         writeOffs: [writtenOff(39, '2026-12-10')],
@@ -92,8 +87,8 @@ const owedAfter = (settlements) =>
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 describe('money after a write-off takes the write-off back', () => {
-    for (const { row, what, settlements, writeOffs, takesBack, standing } of ROWS) {
-        describe(`row ${row}: ${what}`, () => {
+    for (const { what, settlements, writeOffs, takesBack, standing } of ROWS) {
+        describe(what, () => {
             const owed = owedAfter(settlements);
             const entries = [...writeOffs, takenBack(takesBack, LATE_DAY)];
             const standings = invoiceStandingsOf(

@@ -2088,11 +2088,11 @@ _Tested by:_
 - `packages/core/tests/a-join-reads-what-stands-written-off.test.js`
     - what a join reads as written off of a subscriber’s invoices
         - nothing where no invoice of it holds an entry
-        - rows 30 to 32: each invoice by its number, what stands and what is pursued beside it
+        - each invoice by its number, what stands and what is pursued beside it
         - one invoice alone, where only it holds an entry
         - only the invoices of the subscriber asked for
         - what stands after a taking back in part, and none of an invoice taken back in full
-        - row 10: the day of the latest write-off where it was written off twice
+        - the day of the latest write-off where it was written off twice
         - in the order of their numbers whatever a store reads, by code points
         - refuses to name one whose debt it did not read
     - whether a join reads what stands written off
@@ -2100,13 +2100,12 @@ _Tested by:_
         - not where it leaves out ${model}
 - `packages/core/tests/a-join-takes-back-what-was-written-off.test.js`
     - a join takes back what stands written off of the earlier subscriber
-        - row 30: all of an invoice written off in full
-        - row 31: what was written off of an invoice paid in part, and no more
-        - row 32: what was written off of an invoice a reversal opened again, the reopened part left
-          owed
+        - all of an invoice written off in full
+        - what was written off of an invoice paid in part, and no more
+        - what was written off of an invoice a reversal opened again, the reopened part left owed
         - each such invoice, in the order the join read them
         - nothing where nothing stands written off
-    - row 45: what the subscriber joined brings written off
+    - what the subscriber joined brings written off
         - moves with it and stays written off: the join takes nothing of it back
         - is not the operator’s to keep: naming it refuses the join
 - `packages/core/tests/an-export-is-what-was-recorded-by-its-moment.test.js`
@@ -2158,13 +2157,12 @@ _Tested by:_
         - reads back as the entry it was, ${what}
 - `packages/core/tests/money-after-a-write-off-takes-it-back.test.js`
     - money after a write-off takes the write-off back
-        - row ${row}: ${what} › takes back ${takesBack}, what the money brought beyond what was
-          pursued
-        - row ${row}: ${what} › is pursued for nothing once taken back, and takes nothing back again
-        - row ${row}: ${what} › stands as what is left written off, or paid where nothing is
-        - row ${row}: ${what} › counts in the account as neither owed nor a credit
-        - row ${row}: ${what} › keeps no claim on the subscriber
-        - row ${row}: ${what} › is written off no further, as an invoice that owes nothing
+        - what › takes back ${takesBack}, what the money brought beyond what was pursued
+        - what › is pursued for nothing once taken back, and takes nothing back again
+        - what › stands as what is left written off, or paid where nothing is
+        - what › counts in the account as neither owed nor a credit
+        - what › keeps no claim on the subscriber
+        - what › is written off no further, as an invoice that owes nothing
     - what a payment takes back of a write-off, at the cent
         - of ${gross} with ${written} written off, a payment of ${money} takes back ${expected}
         - takes back no more than stands written off, where the invoice owes less than nothing
@@ -2203,9 +2201,9 @@ _Tested by:_
           transaction
 - `packages/nest/tests/money-after-a-write-off-takes-it-back.test.js`
     - a payment reported after a write-off
-        - row 14: of part of it takes back as much, naming its settlement, on the day it arrived
-        - row 15: of all of it takes back all of it, and the invoice is paid
-        - row 16: beyond all of it takes back all of it, and only the rest is a credit
+        - of part of it takes back as much, naming its settlement, on the day it arrived
+        - of all of it takes back all of it, and the invoice is paid
+        - beyond all of it takes back all of it, and only the rest is a credit
         - is audited once its transaction committed, with the invoice, the amount and the settlement
         - whose transaction fails after the taking back is not audited
         - reported twice takes back once, and is audited once
@@ -2214,13 +2212,13 @@ _Tested by:_
         - whose taking back cannot be written leaves the payment unrecorded, so the gateway reports
           it again
     - a reversal the gateway gives back after a write-off
-        - row 12: takes nothing back where what it opened is still owed
-        - row 13: takes back what it brings where that was written off too, naming its settlement
-        - row 17: beyond what is still pursued takes back only what goes beyond it
+        - takes nothing back where what it opened is still owed
+        - takes back what it brings where that was written off too, naming its settlement
+        - beyond what is still pursued takes back only what goes beyond it
         - in two parts takes back each part once, each naming its own settlement
         - in a part given back after another names its own settlement, not the earlier one
         - reported twice takes back once
-    - row 18: a payment that took a write-off back, reversed in turn
+    - a payment that took a write-off back, reversed in turn
         - opens the invoice again for all of it, which is written off anew
 - `packages/nest/tests/the-record-reads-what-is-written-off.test.js`
     - the tenant’s list of an invoice written off

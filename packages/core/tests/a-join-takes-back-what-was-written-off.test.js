@@ -2,10 +2,10 @@
 // invoices: it takes each back in full, unless the operator keeps one written
 // off with a reason of one line; what a reversal opened again beside it stays
 // owed either way. The digest the operator confirms covers each, so a
-// write-off moved after the preview refuses the join. The invoices are those of
-// the write-off's matrix: R-1 written off in full (59.00), R-2 paid in part and
-// its rest written off (39.00 of 59.00), R-3 written off and then opened again
-// by a reversal of 20.00 (39.00 written off, 20.00 owed).
+// write-off moved after the preview refuses the join. The invoices are
+// R-1 written off in full (59.00), R-2 paid in part and its rest written off
+// (39.00 of 59.00), and R-3 written off and then opened again by a reversal of
+// 20.00 (39.00 written off, 20.00 owed).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,18 +83,18 @@ const takenBackOf = (plan) => plan.takenBack.map(({ invoiceId, amount }) => [inv
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 describe('a join takes back what stands written off of the earlier subscriber', () => {
-    test('row 30: all of an invoice written off in full', () => {
+    test('all of an invoice written off in full', () => {
         const plan = planSubscriberJoin(stateOf([R1]));
 
         assert.deepEqual(takenBackOf(plan), [['inv-1', 59]]);
         assert.deepEqual(plan.keptWrittenOff, []);
     });
 
-    test('row 31: what was written off of an invoice paid in part, and no more', () => {
+    test('what was written off of an invoice paid in part, and no more', () => {
         assert.deepEqual(takenBackOf(planSubscriberJoin(stateOf([R2]))), [['inv-2', 39]]);
     });
 
-    test('row 32: what was written off of an invoice a reversal opened again, the reopened part left owed', () => {
+    test('what was written off of an invoice a reversal opened again, the reopened part left owed', () => {
         assert.deepEqual(takenBackOf(planSubscriberJoin(stateOf([R3]))), [['inv-3', 39]]);
     });
 
@@ -117,7 +117,7 @@ const KEPT_MOVING = writtenOffInvoice('inv-8', 'R-2026-00398', 59, {
 });
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
-describe('row 45: what the subscriber joined brings written off', () => {
+describe('what the subscriber joined brings written off', () => {
     test('moves with it and stays written off: the join takes nothing of it back', () => {
         const plan = planSubscriberJoin(stateOf([R1], { writtenOffMoving: [KEPT_MOVING] }));
 
@@ -143,7 +143,7 @@ describe('row 45: what the subscriber joined brings written off', () => {
 
 // @requirement SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
 describe('the operator keeps an invoice written off at a join', () => {
-    test('row 33: with the reason given, trimmed; the others are taken back', () => {
+    test('with the reason given, trimmed; the others are taken back', () => {
         const plan = planSubscriberJoin(stateOf([R1, R2]), [
             { invoiceId: 'inv-1', reason: `  ${DISCHARGE} ` },
         ]);
@@ -152,14 +152,14 @@ describe('the operator keeps an invoice written off at a join', () => {
         assert.deepEqual(takenBackOf(plan), [['inv-2', 39]]);
     });
 
-    test('row 34: what a reversal opened beside it is not the keeping’s, and stays owed', () => {
+    test('what a reversal opened beside it is not the keeping’s, and stays owed', () => {
         const plan = planSubscriberJoin(stateOf([R3]), [{ invoiceId: 'inv-3', reason: DISCHARGE }]);
 
         assert.deepEqual(plan.keptWrittenOff, [{ invoiceId: 'inv-3', reason: DISCHARGE }]);
         assert.deepEqual(plan.takenBack, []);
     });
 
-    test('row 44: one kept at an earlier join is taken back unless it is kept again', () => {
+    test('one kept at an earlier join is taken back unless it is kept again', () => {
         const kept = writtenOffInvoice('inv-1', 'R-2026-00412', 59, {
             keptBefore: { reason: DISCHARGE, joinedAt: new Date('2026-12-15T09:00:00Z') },
         });
@@ -183,7 +183,7 @@ const reasonInvalid = (number) => ({
 });
 
 // @requirement SC-ADM-065 — A join names what was written off, and the operator may keep an invoice written off
-describe('row 36: a join that keeps an invoice written off is refused', () => {
+describe('a join that keeps an invoice written off is refused', () => {
     for (const [what, reason] of [
         ['without a reason', undefined],
         ['with a blank one', '   '],
@@ -261,7 +261,7 @@ describe('row 36: a join that keeps an invoice written off is refused', () => {
 const digestOf = (state) => JSON.stringify(subscriberJoinDigestInput(state));
 
 // @requirement SC-ADM-049 — A join is shown before it is made, and held to what was shown
-describe('row 35: the digest a join is held to', () => {
+describe('the digest a join is held to', () => {
     const shown = digestOf(stateOf([R1, R2]));
 
     for (const [what, writtenOff] of [

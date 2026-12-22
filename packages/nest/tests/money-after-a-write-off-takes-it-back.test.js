@@ -3,8 +3,7 @@
 // owes, and what it brings beyond what is still pursued takes the write-off
 // back by an entry naming the settlement, up to what stands written off
 // (`SC-PRIC-125`). The entry is written on the money's own transaction, so the
-// two stand or fall together, and audited once that committed. The rows are
-// those of the write-off's matrix.
+// two stand or fall together, and audited once that committed.
 //
 // Over an installation in memory whose invoices, attempts and payments are kept
 // as the persistence contract holds both adapters to keep them; that the entry
@@ -115,7 +114,7 @@ async function aLateSuccess(installation, amount, eventId = 'evt_late') {
 /**
  * `t1`'s February invoice, 20 of it paid by card while `t1` was live, the rest
  * written off, the 20 taken back by the bank — and, with `writeOffAgain`,
- * what that opened written off as well (rows 9 and 10).
+ * what that opened written off as well.
  */
 async function paidReversedAndWrittenOff({ writeOffAgain }) {
     quietLog();
@@ -159,7 +158,7 @@ const theReversal = (installation, eventId, reinstatedCents, at = LATE) =>
 describe('a payment reported after a write-off', () => {
     clockFrom(FIRST_RUN);
 
-    test('row 14: of part of it takes back as much, naming its settlement, on the day it arrived', async () => {
+    test('of part of it takes back as much, naming its settlement, on the day it arrived', async () => {
         const installation = await declinedAndWrittenOff();
         const { invoice, payments } = installation;
 
@@ -181,7 +180,7 @@ describe('a payment reported after a write-off', () => {
         });
     });
 
-    test('row 15: of all of it takes back all of it, and the invoice is paid', async () => {
+    test('of all of it takes back all of it, and the invoice is paid', async () => {
         const installation = await declinedAndWrittenOff();
         const { invoice } = installation;
 
@@ -197,7 +196,7 @@ describe('a payment reported after a write-off', () => {
         });
     });
 
-    test('row 16: beyond all of it takes back all of it, and only the rest is a credit', async () => {
+    test('beyond all of it takes back all of it, and only the rest is a credit', async () => {
         const installation = await declinedAndWrittenOff();
         const { invoice, payments } = installation;
 
@@ -319,7 +318,7 @@ describe('a payment reported after a write-off', () => {
 describe('a reversal the gateway gives back after a write-off', () => {
     clockFrom(FIRST_RUN);
 
-    test('row 12: takes nothing back where what it opened is still owed', async () => {
+    test('takes nothing back where what it opened is still owed', async () => {
         const installation = await paidReversedAndWrittenOff({ writeOffAgain: false });
         const { invoice } = installation;
 
@@ -338,7 +337,7 @@ describe('a reversal the gateway gives back after a write-off', () => {
         });
     });
 
-    test('row 13: takes back what it brings where that was written off too, naming its settlement', async () => {
+    test('takes back what it brings where that was written off too, naming its settlement', async () => {
         const installation = await paidReversedAndWrittenOff({ writeOffAgain: true });
         const { invoice, payments } = installation;
 
@@ -362,7 +361,7 @@ describe('a reversal the gateway gives back after a write-off', () => {
         });
     });
 
-    test('row 17: beyond what is still pursued takes back only what goes beyond it', async () => {
+    test('beyond what is still pursued takes back only what goes beyond it', async () => {
         quietLog();
         const installation = await anInvoiceOfAFormerCustomer('card', async (at) => {
             at.gateway.answers.push(succeeded(at.invoice, 'pi_1', 30));
@@ -460,7 +459,7 @@ describe('a reversal the gateway gives back after a write-off', () => {
 });
 
 // @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
-describe('row 18: a payment that took a write-off back, reversed in turn', () => {
+describe('a payment that took a write-off back, reversed in turn', () => {
     clockFrom(FIRST_RUN);
 
     test('opens the invoice again for all of it, which is written off anew', async () => {
