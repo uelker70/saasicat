@@ -132,7 +132,7 @@ properties it has while doing it.
 | 23  | Compatibility and upgrading                  | `SC-COMP-…`  | 25      |
 | 24  | Being understandable to a stranger           | `SC-READ-…`  | 8       |
 
-Of 832 entries: 🟢 703 stand today, 🟡 17 decided but not yet delivered, ⚪ 0 drafts,
+Of 832 entries: 🟢 704 stand today, 🟡 16 decided but not yet delivered, ⚪ 0 drafts,
 🔵 104 superseded, 🔴 8 withdrawn.
 
 🟡 **Decided, not yet delivered** — [SC-SCOPE-012](#sc-scope-012--a-tenant-holds-the-applications-data-the-subscriber-is-the-party-to-the-contract),
@@ -140,7 +140,6 @@ Of 832 entries: 🟢 703 stand today, 🟡 17 decided but not yet delivered, ⚪
 [SC-SUB-017](#sc-sub-017--a-subscribers-legal-identity-can-be-corrected-not-replaced-under-a-running-contract),
 [SC-CANC-027](#sc-canc-027--an-ended-subscription-leaves-the-tenant-a-period-to-read-and-export-before-its-deletion),
 [SC-PRIC-021](#sc-pric-021--an-internal-account-reference-is-never-shown-to-a-customer-as-an-invoice-number),
-[SC-PRIC-125](#sc-pric-125--an-invoice-nobody-will-pay-is-written-off-and-taken-back-when-its-subscriber-returns),
 [SC-PRIC-027](#sc-pric-027--an-invoice-carries-what-the-tax-law-of-its-issuer-requires-of-it),
 [SC-PRIC-030](#sc-pric-030--a-payment-method-is-entered-in-the-gateways-own-form-and-saasicat-keeps-a-reference),
 [SC-PRIC-037](#sc-pric-037--the-tax-a-subscriber-is-charged-is-decided-by-a-tax-adapter-for-the-issuer),
@@ -14918,27 +14917,26 @@ _Tested by:_
 
 ### SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
 
-🟡 _(Decided, not yet delivered.)_ 💰 A cancellation says an invoice was wrong (`SC-PRIC-126`); an
-invoice its subscriber will not pay is right and cannot be collected. Once the subscriber has no
-live tenant, the operator writes off what such an invoice still owes, as an entry of its own — the
-day in the installation's zone, the amount and the reason (`SC-ADM-064`) — and the invoice stays as
-it was issued: the claim stands in law, and the operator only stops pursuing it. What is written off
-is no longer collected or offered for payment, counted among the open items (`SC-ADM-066`) or held
-against a tenant as unpaid (`SC-PRIC-104`), and keeps no claim on the subscriber's data
-(`SC-PRIV-032`); while any of it stands written off, the invoice is not cancelled. An entry is never
-changed or removed; what changes a write-off is another entry, and each is written in the invoice's
-turn (`SC-PRIC-036`). A reversal that opens the invoice again (`SC-PRIC-084`) leaves the write-off
-as it stands: what it opened is owed, collected and, where it is not paid either, written off by an
-entry of its own. A write-off is taken back by an entry with the day, the amount and why: in full
-once the subscriber has a live tenant again by a join (`SC-ADM-027`), whose preview names each such
-invoice, unless the operator keeps one written off there with a written reason (`SC-ADM-065`), such
-as a discharge the debtor was granted; the invoice is then collected with the payment method in use
-(`SC-PRIC-099`) and holds the tenant back as any unpaid invoice does (`SC-PRIC-104`). And as far as
-money the gateway brings for the invoice afterwards — a dispute won (`SC-PRIC-086`), a payment
-reported late — goes beyond what the invoice still owed, that money settles what was written off
-rather than becoming a credit. The export for the tax advisor carries every entry beside the
-invoice's settlements (`SC-ADM-043`); whether and when the tax is corrected is the bookkeeping's to
-decide.
+🟢 💰 A cancellation says an invoice was wrong (`SC-PRIC-126`); an invoice its subscriber will not pay
+is right and cannot be collected. Once the subscriber has no live tenant, the operator writes off
+what such an invoice still owes, as an entry of its own — the day in the installation's zone, the
+amount and the reason (`SC-ADM-064`) — and the invoice stays as it was issued: the claim stands in
+law, and the operator only stops pursuing it. What is written off is no longer collected or offered
+for payment, counted among the open items (`SC-ADM-066`) or held against a tenant as unpaid
+(`SC-PRIC-104`), and keeps no claim on the subscriber's data (`SC-PRIV-032`); while any of it stands
+written off, the invoice is not cancelled. An entry is never changed or removed; what changes a
+write-off is another entry, and each is written in the invoice's turn (`SC-PRIC-036`). A reversal
+that opens the invoice again (`SC-PRIC-084`) leaves the write-off as it stands: what it opened is
+owed, collected and, where it is not paid either, written off by an entry of its own. A write-off is
+taken back by an entry with the day, the amount and why: in full once the subscriber has a live
+tenant again by a join (`SC-ADM-027`), whose preview names each such invoice, unless the operator
+keeps one written off there with a written reason (`SC-ADM-065`), such as a discharge the debtor was
+granted; the invoice is then collected with the payment method in use (`SC-PRIC-099`) and holds the
+tenant back as any unpaid invoice does (`SC-PRIC-104`). And as far as money the gateway brings for
+the invoice afterwards — a dispute won (`SC-PRIC-086`), a payment reported late — goes beyond what
+the invoice still owed, that money settles what was written off rather than becoming a credit. The
+export for the tax advisor carries every entry beside the invoice's settlements (`SC-ADM-043`);
+whether and when the tax is corrected is the bookkeeping's to decide.
 
 _Source:_ #339 (decided 2026-12-15) · #276
 
