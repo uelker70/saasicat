@@ -15141,6 +15141,12 @@ _Tested by:_
           after it
         - is not written off again while the tenant is live
         - is cancelled as any open invoice is
+    - an invoice a join took back whose direct debit failed before it was written off
+        - is announced by the next run and collected on the day the announcement names
+        - is announced at once where the tenant pays now
+        - waits for the failure no run followed up yet, and is announced after the subscriber heard
+          of it
+        - waits for the notice of the failure that is recorded and not delivered yet
     - an old invoice of the earlier subscriber, never written off
         - is not collected of its own with the payment method the customer brought, entered before
           the reversal was decided
@@ -16742,6 +16748,13 @@ _Tested by:_
         - is the lead time the installation sets after its own today
         - is fourteen days after today where the installation sets no lead time
         - is answered for a tenant without a subscriber as well
+- `packages/nest/tests/what-follows-a-join-for-what-was-written-off.test.js`
+    - an invoice a join took back whose direct debit failed before it was written off
+        - is announced by the next run and collected on the day the announcement names
+        - is announced at once where the tenant pays now
+        - waits for the failure no run followed up yet, and is announced after the subscriber heard
+          of it
+        - waits for the notice of the failure that is recorded and not delivered yet
 - `packages/ui-vue/tests/a-tenant-reads-its-account.test.js`
     - the day a direct debit paid now is collected on
         - is carried as the server says it
@@ -16923,7 +16936,7 @@ _Tested by:_
         - holds back the direct debit the subscriber starts after it until it is told, and the audit
           log says why
         - a debit held behind each of two failures is audited for each
-        - never announces a debit after a failure nobody was told of, even one marked followed up
+        - never announces a debit before a failure another run follows up while the debit is weighed
         - holds back the direct debit the subscriber starts while the run that learned the failure
           stopped before recording it
     - runs side by side
@@ -16991,6 +17004,8 @@ _Tested by:_
     - the collections of a cancelled invoice’s chain
         - a failure of the cancelled invoice’s attempt is recorded and told to nobody, and the
           replacement is collected once it is resolved
+        - a failure told to nobody, its replacement paid late by then, holds no direct debit back
+          once that payment is reversed
         - a reversal is told only once no attempt of any invoice of the chain is on its way, about
           the invoice that stands
         - a reversal of a payment that moved tells the subscriber the replacement is open again
@@ -17323,6 +17338,8 @@ _Tested by:_
     - the collections of a cancelled invoice’s chain
         - a failure of the cancelled invoice’s attempt is recorded and told to nobody, and the
           replacement is collected once it is resolved
+        - a failure told to nobody, its replacement paid late by then, holds no direct debit back
+          once that payment is reversed
         - a reversal is told only once no attempt of any invoice of the chain is on its way, about
           the invoice that stands
         - a reversal of a payment that moved tells the subscriber the replacement is open again

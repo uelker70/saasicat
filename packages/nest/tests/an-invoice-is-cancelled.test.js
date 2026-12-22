@@ -1038,6 +1038,64 @@ describe('the collections of a cancelled invoice’s chain', () => {
         );
     });
 
+    test('a failure told to nobody, its replacement paid late by then, holds no direct debit back once that payment is reversed', async () => {
+        quietLog();
+        const installation = await anInvoiceToCollect();
+        const { cancellation, invoice, gateway, collections, mail, subscriber, payments } =
+            installation;
+        const failed = (paymentRef) => ({
+            status: 'failed',
+            paymentRef,
+            reason: 'insufficient-funds',
+            gatewayCode: 'insufficient_funds',
+        });
+        gateway.answers.push(failed('pi_1'));
+        await runAt(installation, FIRST_RUN);
+        const { replacement } = await cancellation.cancel(
+            invoice.id,
+            REQUEST,
+            'operator:anna',
+            CANCELLED_AT,
+        );
+        mailed(installation, replacement.id);
+        gateway.answers.push({ status: 'pending', paymentRef: 'pi_2' });
+        const collectedOn = new Date(`${replacement.collectionDate ?? '2026-03-20'}T09:15:00.000Z`);
+        await runAt(installation, collectedOn);
+        const [first] = collections.attempts;
+        const second = collections.attempts.at(-1);
+        assert.equal(second.invoiceId, replacement.id, 'the premise: the replacement collected');
+        const deliver = delivering(installation);
+        await deliver(collectionReported('evt_f2', second.attemptKey, failed('pi_2')));
+        await deliver(collectionReported('evt_l1', first.attemptKey, succeeded(invoice, 'pi_1')));
+        assert.equal(await payments.owedBy(replacement.id), 0, 'the premise: paid late');
+        await runAt(installation, after(collectedOn, { minutes: 15 }));
+        assert.ok(collections.attempts.at(-1).followedUpAt, 'the premise: followed up');
+        await deliver(
+            reversalReported('evt_r1', first.attemptKey, {
+                reversalRef: 'du_1',
+                paymentRef: 'pi_1',
+                withdrawnCents: toCents(invoice.totalGross),
+            }),
+        );
+        await runAt(installation, after(collectedOn, { minutes: 30 }));
+        await installation.paymentMethods.recordConfirmed(
+            paymentMethodOf(subscriber.id, 'sepa_debit', {
+                confirmedAt: after(collectedOn, { minutes: 40 }),
+            }),
+        );
+
+        const started = await installation.collection.payNow(
+            't1',
+            clockAt(after(collectedOn, { minutes: 45 })),
+        );
+
+        assert.deepEqual([started.announced, started.waiting], [1, 0]);
+        assert.deepEqual(
+            mail.told.map((each) => each.notice.kind),
+            ['collection-failed', 'collection-reversed', 'collection-announced'],
+        );
+    });
+
     test('a reversal is told only once no attempt of any invoice of the chain is on its way, about the invoice that stands', async () => {
         quietLog();
         const installation = await anInvoiceToCollect();

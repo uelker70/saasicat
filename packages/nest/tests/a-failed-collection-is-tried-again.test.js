@@ -829,23 +829,39 @@ describe('a failure the subscriber has not heard of yet', () => {
         );
     });
 
-    test('never announces a debit after a failure nobody was told of, even one marked followed up', async () => {
+    test('never announces a debit before a failure another run follows up while the debit is weighed', async () => {
         quietLog();
         const installation = await anInvoiceToCollect('sepa_debit', {
             mail: aMailbox({ tellFailures: 1, tellFailing: 'collection-failed' }),
         });
         const { collect, gateway, mail, collections, notices } = installation;
         gateway.answers.push(FUNDS_SHORT);
+        const record = notices.record;
+        notices.record = async () => {
+            notices.record = record;
+            throw new Error('database unreachable');
+        };
         await collect(COLLECTED);
-        assert.ok(collections.attempts[0].followedUpAt, 'the failure was not followed up');
-        // What a run reads where its snapshot of the notices predates the record.
-        notices.rows.clear();
+        assert.equal(collections.attempts[0].followedUpAt, null, 'the premise: not followed up');
+        // The other run records the notice and marks the failure once the
+        // notices were read, so what was read of them predates the record.
+        const list = notices.listForSubscription;
+        notices.listForSubscription = async (subscriptionId) => {
+            notices.listForSubscription = list;
+            const before = await notices.listForSubscription(subscriptionId);
+            await collect(clockAt(after(COLLECTED, { minutes: 5 })));
+            return before;
+        };
 
         await payNowAfter(installation, COLLECTED, 5);
-        await collect(clockAt(after(COLLECTED, { minutes: 15 })));
 
-        assert.deepEqual(toldOf(mail, 'collection-announced'), []);
-        assert.equal(collections.attempts[1].announcedAt, null);
+        assert.ok(collections.attempts[0].followedUpAt, 'the premise: followed up in between');
+        assert.deepEqual(mail.told, [], 'the debit was announced before its failure was told');
+        await collect(clockAt(after(COLLECTED, { minutes: 15 })));
+        assert.deepEqual(
+            mail.told.map((each) => each.notice.kind),
+            ['collection-failed', 'collection-announced'],
+        );
     });
 
     test('holds back the direct debit the subscriber starts while the run that learned the failure stopped before recording it', async () => {

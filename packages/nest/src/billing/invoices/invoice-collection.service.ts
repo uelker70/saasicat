@@ -1590,15 +1590,16 @@ const TOLD_BY_THE_RUN = [
 ] as const;
 
 /**
- * The first of the invoice's `attempts` the subscriber has not been told of: a
- * failure whose notice is not delivered, or not recorded at all, and a
- * reversal whose notice is recorded and not delivered — one that opened
- * nothing that still owes is told nothing, and holds nothing. A failure on a
- * payment method a payment of the invoice was reversed on, and one followed up
- * before a reversal of the invoice, is the reversal's to tell, and holds what
- * the reversal holds. A direct debit announced again waits for it, so the
- * subscriber hears of the failure or the reversal before of the debit that
- * follows it.
+ * The first of the invoice's `attempts` the subscriber is still to be told of:
+ * a failure not followed up yet, and a failure or a reversal whose notice is
+ * recorded and not delivered. One followed up without a notice — nothing of
+ * the invoice was pursued then, as while it stood written off — is told to
+ * nobody, and holds nothing: following it up records the notice before it
+ * marks the attempt. A failure on a payment method a payment of the invoice
+ * was reversed on, and one followed up before a reversal of the invoice, is
+ * the reversal's to tell, and holds what the reversal holds. A direct debit
+ * announced again waits for it, so the subscriber hears of the failure or the
+ * reversal before of the debit that follows it.
  */
 function untoldFailure(
     attempts: readonly InvoiceCollectionRecord[],
@@ -1612,6 +1613,7 @@ function untoldFailure(
                 )
                 .map((record) => record.subject),
         );
+    const failedRecorded = of('collection-failed', false);
     const failedTold = of('collection-failed', true);
     const reversedRecorded = of('collection-reversed', false);
     const reversedTold = of('collection-reversed', true);
@@ -1629,6 +1631,7 @@ function untoldFailure(
         attempts.find(
             (each) =>
                 (each.status === 'FAILED' &&
+                    (each.followedUpAt === null || failedRecorded.has(each.attemptKey)) &&
                     !failedTold.has(each.attemptKey) &&
                     !theReversalsToTell(each)) ||
                 (each.status === 'REVERSED' &&

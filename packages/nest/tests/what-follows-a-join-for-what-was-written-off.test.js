@@ -35,7 +35,8 @@ import {
     quietLog,
 } from './helpers/invoice-collection.js';
 import { OPERATOR, REASON, WRITTEN_OFF_AT, writeOffsOver } from './helpers/invoice-write-offs.js';
-import { reversalReported, succeeded } from './helpers/money-events.js';
+import { aMailbox } from './helpers/invoice-documents.js';
+import { collectionReported, reversalReported, succeeded } from './helpers/money-events.js';
 import { MAIN_ACCOUNT, signedCallback } from './helpers/payments.js';
 
 /** When `t1`'s tenant was deleted. */
@@ -300,6 +301,128 @@ describe('an invoice a join took back', () => {
         );
 
         assert.equal(cancelled.cancellationInvoice.subscriberId, installation.subscriber.id);
+    });
+});
+
+// A direct debit is announced only once the subscriber heard of a failure
+// before it. One followed up while its invoice stood written off is told to
+// nobody, and there is nothing to wait for once the join takes it back.
+// @requirement SC-PRIC-125 — An invoice nobody will pay is written off, and taken back when its subscriber returns
+// @requirement SC-PRIC-100 — A subscriber pays what is open now
+describe('an invoice a join took back whose direct debit failed before it was written off', () => {
+    /** The day the invoice announced, and the bank's answer once the tenant is gone. */
+    const COLLECTED = new Date('2026-02-15T05:00:00.000Z');
+    const FAILED_AT = new Date('2026-03-15T08:00:00.000Z');
+    clockFrom(COLLECTED);
+
+    /**
+     * `t1`'s February invoice collected by direct debit, its tenant deleted
+     * since and the debit returned unpaid after that; `mail` is what carries
+     * the notices.
+     */
+    async function aFailedDebitOfAFormerCustomer(mail = aMailbox()) {
+        quietLog();
+        const installation = await anInvoiceToCollect('sepa_debit', { mail });
+        installation.gateway.answers.push({ status: 'pending', paymentRef: 'pi_1' });
+        await installation.collect(COLLECTED);
+        await installation.subscriberRepository.unlinkTenant('t1', LEFT);
+        clockAt(FAILED_AT);
+        await installation.callbacks.handle(
+            MAIN_ACCOUNT,
+            signedCallback(
+                collectionReported('evt_f1', installation.collections.attempts[0].attemptKey, {
+                    status: 'failed',
+                    paymentRef: 'pi_1',
+                    reason: 'payment-method-unusable',
+                    gatewayCode: 'debit_not_authorized',
+                }),
+            ),
+        );
+        return installation;
+    }
+
+    /** All the invoice owes written off by the operator. */
+    async function writtenOff(installation) {
+        const { invoice } = installation;
+        clockAt(WRITTEN_OFF_AT);
+        await writeOffsOver(installation).writeOff(
+            invoice.id,
+            { reason: REASON, shownOwed: invoice.totalGross },
+            OPERATOR,
+            WRITTEN_OFF_AT,
+        );
+    }
+
+    const kindsTold = ({ mail }) => mail.told.map((each) => each.notice.kind);
+
+    /** That debit failed, its invoice written off, and the run after it, which tells nobody. */
+    async function followedUpWrittenOff() {
+        const installation = await aFailedDebitOfAFormerCustomer();
+        await writtenOff(installation);
+        await installation.collect(clockAt(after(WRITTEN_OFF_AT, { minutes: 15 })));
+        assert.notEqual(installation.collections.attempts[0].followedUpAt, null, 'the premise');
+        assert.deepEqual(kindsTold(installation), [], 'the premise');
+        return installation;
+    }
+
+    test('is announced by the next run and collected on the day the announcement names', async () => {
+        const installation = await followedUpWrittenOff();
+        await joined(installation, { type: 'sepa_debit' });
+
+        await installation.collect(clockAt(RUN_AFTER));
+        const told = kindsTold(installation);
+        await installation.collect(clockAt(new Date('2026-04-05T07:15:00.000Z')));
+
+        assert.deepEqual(told, ['collection-announced']);
+        assert.deepEqual(collectedWith(installation), [
+            `pm_sepa_debit_${installation.subscriber.id}`,
+            'pm_sepa_debit_returning',
+        ]);
+        assert.equal(installation.payments.stillOwes(installation.invoice.id), false);
+    });
+
+    test('is announced at once where the tenant pays now', async () => {
+        const installation = await followedUpWrittenOff();
+        await joined(installation, { type: 'sepa_debit' });
+
+        const started = await installation.collection.payNow('t2', clockAt(RUN_AFTER));
+
+        assert.deepEqual([started.announced, started.waiting], [1, 0]);
+        assert.deepEqual(kindsTold(installation), ['collection-announced']);
+    });
+
+    test('waits for the failure no run followed up yet, and is announced after the subscriber heard of it', async () => {
+        const installation = await aFailedDebitOfAFormerCustomer();
+        await writtenOff(installation);
+        await joined(installation, { type: 'sepa_debit' });
+
+        const started = await installation.collection.payNow('t2', clockAt(RUN_AFTER));
+        const toldBefore = kindsTold(installation);
+        await installation.collect(clockAt(after(RUN_AFTER, { minutes: 15 })));
+
+        assert.deepEqual([started.announced, started.waiting], [0, 1]);
+        assert.deepEqual(toldBefore, []);
+        assert.deepEqual(kindsTold(installation), ['collection-failed', 'collection-announced']);
+    });
+
+    test('waits for the notice of the failure that is recorded and not delivered yet', async () => {
+        let refuses = true;
+        const mail = aMailbox({
+            tellRefuses: (notice) => refuses && notice.kind === 'collection-failed',
+        });
+        const installation = await aFailedDebitOfAFormerCustomer(mail);
+        await installation.collect(clockAt(after(FAILED_AT, { minutes: 15 })));
+        assert.notEqual(installation.collections.attempts[0].followedUpAt, null, 'the premise');
+        await writtenOff(installation);
+        await joined(installation, { type: 'sepa_debit' });
+
+        await installation.collect(clockAt(RUN_AFTER));
+        const toldBefore = kindsTold(installation);
+        refuses = false;
+        await installation.collect(clockAt(after(RUN_AFTER, { minutes: 15 })));
+
+        assert.deepEqual(toldBefore, []);
+        assert.deepEqual(kindsTold(installation), ['collection-failed', 'collection-announced']);
     });
 });
 
