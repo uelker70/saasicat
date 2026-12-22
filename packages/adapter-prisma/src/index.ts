@@ -81,6 +81,7 @@ export { PrismaTermsArchive } from './prisma-terms-archive.js';
 export { PrismaContractConfirmationRepository } from './prisma-contract-confirmation.repository.js';
 export { PrismaContractConfirmationArchive } from './prisma-contract-confirmation-archive.js';
 export { PrismaInvoiceCollectionRepository } from './prisma-invoice-collection.repository.js';
+export { PrismaInvoicePaymentLinkRepository } from './prisma-invoice-payment-link.repository.js';
 export { PrismaSubscriberPaymentRepository } from './prisma-subscriber-payment.repository.js';
 export { PrismaSubscriberPaymentMethodRepository } from './prisma-subscriber-payment-method.repository.js';
 export { PrismaSubscriberRepository } from './prisma-subscriber.repository.js';

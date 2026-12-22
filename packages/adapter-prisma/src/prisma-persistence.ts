@@ -54,6 +54,7 @@ import { PrismaTermsArchive } from './prisma-terms-archive.js';
 import { PrismaContractConfirmationRepository } from './prisma-contract-confirmation.repository.js';
 import { PrismaContractConfirmationArchive } from './prisma-contract-confirmation-archive.js';
 import { PrismaInvoiceCollectionRepository } from './prisma-invoice-collection.repository.js';
+import { PrismaInvoicePaymentLinkRepository } from './prisma-invoice-payment-link.repository.js';
 import { PrismaSubscriberPaymentRepository } from './prisma-subscriber-payment.repository.js';
 import { PrismaSubscriberPaymentMethodRepository } from './prisma-subscriber-payment-method.repository.js';
 import { PrismaSubscriberRepository } from './prisma-subscriber.repository.js';
@@ -101,6 +102,7 @@ interface CanonicalPersistencePrisma extends PrismaLike {
     subscriberPaymentMethodSetup: unknown;
     subscriberLedgerEntry: unknown;
     subscriptionInvoice: unknown;
+    subscriptionInvoicePaymentPage: unknown;
     subscriptionNotice: unknown;
     contractConfirmation: unknown;
     contractConfirmationArchive: unknown;
@@ -339,6 +341,11 @@ export function prismaPersistence<M extends OptionalCanonicalModel = never>(
             subscriberPaymentRepository: unless(
                 'entitlement.subscriberPaymentRepository',
                 provide((prisma) => new PrismaSubscriberPaymentRepository(canonical(prisma))),
+            ),
+            // The gateway pages an invoice is paid on by whoever follows its link.
+            invoicePaymentLinkRepository: unless(
+                'entitlement.invoicePaymentLinkRepository',
+                provide((prisma) => new PrismaInvoicePaymentLinkRepository(canonical(prisma))),
             ),
             subscriptionBundleRepository: provide(
                 (prisma) => new PrismaSubscriptionBundleRepository(canonical(prisma)),

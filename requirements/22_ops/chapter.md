@@ -403,6 +403,14 @@ _Tested by:_
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, and runs
           through
+    - an invoice is paid on a page, which its payment names
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a payment recorded before keeps the attempt it names, and one made on a page goes in
+          beside it
+        - a database without the checks that holds ${what} is refused, with a sentence
+        - every shape a page takes goes in ${ground}, one of them live
+        - ${what} is refused ${ground}
+        - an installation whose invoices are not collected is left without the table, with a notice
 
 <!-- END proof -->
 
@@ -696,6 +704,14 @@ _Tested by:_
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, and runs
           through
+    - an invoice is paid on a page, which its payment names
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a payment recorded before keeps the attempt it names, and one made on a page goes in
+          beside it
+        - a database without the checks that holds ${what} is refused, with a sentence
+        - every shape a page takes goes in ${ground}, one of them live
+        - ${what} is refused ${ground}
+        - an installation whose invoices are not collected is left without the table, with a notice
 - `tests/build-stamp.test.js`
     - the build stamp
         - is stable across runs and changes with a source edit

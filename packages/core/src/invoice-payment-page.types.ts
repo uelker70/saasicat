@@ -41,55 +41,88 @@ interface InvoicePaymentPageBase {
     openedAt: Date;
     /** When the gateway was last asked what became of it; `null` until it was. */
     askedAt: Date | null;
-    /**
-     * The gateway's reference to the payment made on it; `null` until one was.
-     * Beside `ENDED` it says that this payment failed rather than that the page
-     * ran out.
-     */
-    paymentRef: string | null;
-    /** What that payment was made with; `null` until one was, and for a kind SaaSiCat does not know. */
+}
+
+/** Where a page is that the gateway opened. */
+interface PageAddress {
+    /** The gateway's reference to the page, unique within its account. */
+    pageRef: string;
+    /** The gateway's page, where the person is sent. */
+    url: string;
+    /** The first moment the gateway no longer takes a payment on it. */
+    payableUntil: Date;
+}
+
+/** A page the gateway did not open, or whose answer was not recorded. */
+interface NoPageAddress {
+    pageRef: null;
+    url: null;
+    payableUntil: null;
+}
+
+/** The payment made on a page: on its way, arrived or failed. */
+interface PagePayment {
+    /** The gateway's reference to it. */
+    paymentRef: string;
+    /** What it was made with; `null` for a kind SaaSiCat does not know. */
     paymentMethodType: PaymentMethodType | null;
+}
+
+interface NoPagePayment {
+    paymentRef: null;
+    paymentMethodType: null;
 }
 
 /**
  * A page as a store reads it back, in the one shape its status takes: an open
- * one always names where it is and until when it can be paid on, and one that
- * is settled names when it was.
+ * one always names where it is and until when it can be paid on, one with a
+ * payment names it, and one that is settled names when it was. An `ENDED` page
+ * that names a payment is one whose payment failed; one that names none ran out.
  */
 export type InvoicePaymentPageRecord = InvoicePaymentPageBase &
     (
-        | {
-              status: 'OPENING';
-              pageRef: null;
-              url: null;
-              payableUntil: null;
-              resolvedAt: null;
-          }
-        | {
-              status: 'OPEN';
-              /** The gateway's reference to the page, unique within its account. */
-              pageRef: string;
-              /** The gateway's page, where the person is sent. */
-              url: string;
-              /** The first moment the gateway no longer takes a payment on it. */
-              payableUntil: Date;
-              resolvedAt: null;
-          }
-        | {
-              status: 'PENDING';
-              pageRef: string | null;
-              url: string | null;
-              payableUntil: Date | null;
-              resolvedAt: null;
-          }
-        | {
-              status: 'PAID' | 'ENDED' | 'FAILED';
-              pageRef: string | null;
-              url: string | null;
-              payableUntil: Date | null;
-              resolvedAt: Date;
-          }
+        | ({ status: 'OPENING'; resolvedAt: null } & NoPageAddress & NoPagePayment)
+        | ({ status: 'OPEN'; resolvedAt: null } & PageAddress & NoPagePayment)
+        | ({ status: 'PENDING'; resolvedAt: null } & (PageAddress | NoPageAddress) & PagePayment)
+        | ({ status: 'PAID'; resolvedAt: Date } & (PageAddress | NoPageAddress) & PagePayment)
+        | ({ status: 'ENDED'; resolvedAt: Date } & (PageAddress | NoPageAddress) &
+              (PagePayment | NoPagePayment))
+        | ({ status: 'FAILED'; resolvedAt: Date } & NoPageAddress & NoPagePayment)
     );
+
+/**
+ * A page to write as `OPENING`, before the gateway is asked: at `gatewayAccount`,
+ * for `amount` of `currency`, at `at`. Its number and its key are the store's
+ * to give, in the invoice's turn.
+ */
+export interface NewInvoicePaymentPage {
+    invoiceId: string;
+    gatewayAccount: string;
+    provider: string;
+    /** What is still pursued of the invoice, above nothing. */
+    amount: number;
+    currency: string;
+    at: Date;
+}
+
+/** What became of a page, as the gateway said it. */
+export type InvoicePaymentPageResolution =
+    | {
+          /** A payment made on it is on its way, or arrived. */
+          status: 'PENDING' | 'PAID';
+          paymentRef: string;
+          /** `null` for a kind SaaSiCat does not know. */
+          paymentMethodType: PaymentMethodType | null;
+      }
+    | {
+          /** Nobody can pay on it any more. */
+          status: 'ENDED';
+          /**
+           * The payment that failed on it. `null` names none, and leaves the
+           * one the page was `PENDING` with: that is the payment that failed.
+           */
+          paymentRef: string | null;
+      };
 
 /**
  * How long a page may stay `OPENING`: after it the process that asked for it is

@@ -103,7 +103,7 @@ function amountsOf(rows: unknown, column: string, table: string, key: string): n
 }
 
 /**
- * `SubscriberPaymentRepository` against the eight tables of fragment 24.
+ * `SubscriberPaymentRepository` against the tables of fragment 24.
  *
  * A payment is written in the turn of its invoice's chain — the row of the
  * chain's first invoice, locked for the transaction — and a refund or a payout holds the credits it reads, so
@@ -121,7 +121,7 @@ export class PrismaSubscriberPaymentRepository implements SubscriberPaymentRepos
 
     private db(tx?: TransactionContext): PaymentPrisma {
         // SAFETY: the root client and every transaction client it hands out
-        // carry the eight delegates of fragment 24 wherever it is adopted, and
+        // carry the delegates of fragment 24 wherever it is adopted, and
         // `$queryRaw`; the generated-client test compiles this adapter against
         // a client generated from the fragments.
         return (tx ?? this.prisma) as PaymentPrisma;

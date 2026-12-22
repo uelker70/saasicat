@@ -205,6 +205,7 @@ export * from './invoice-write-off.types.js';
 export * from './invoice-write-off.js';
 export * from './invoice-payment-page.types.js';
 export * from './invoice-payment-page.js';
+export * from './invoice-payment-page-mapping.js';
 export * from './written-reason.js';
 export * from './tenant-invoice.types.js';
 export * from './tenant-account.js';

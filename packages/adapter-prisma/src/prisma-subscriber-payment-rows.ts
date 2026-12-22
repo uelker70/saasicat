@@ -1,5 +1,5 @@
 // What the payment repository and its reversals and cases share: the narrow
-// view of the client over the eight tables of fragment 24, and the reads and
+// view of the client over the tables of fragment 24, and the reads and
 // writes each of them takes its turn with.
 
 import { randomUUID } from 'node:crypto';

@@ -105,8 +105,7 @@ export interface CanonicalSubscriberPaymentRow {
     tenantId: string;
     invoiceId: string;
     collectionId: string | null;
-    /** Absent where the store holds no pages, and every payment names its attempt. */
-    paymentPageId?: string | null;
+    paymentPageId: string | null;
     gatewayAccount: string;
     provider: string;
     gatewayRef: string;
@@ -124,7 +123,7 @@ export function toSubscriberPaymentRecord(
         subscriberId: row.subscriberId,
         tenantId: row.tenantId,
         invoiceId: row.invoiceId,
-        ...broughtBy(row),
+        ...broughtBy(row, `${PAYMENTS} row '${row.id}'`),
         gatewayAccount: row.gatewayAccount,
         provider: row.provider,
         gatewayRef: row.gatewayRef,
@@ -136,43 +135,43 @@ export function toSubscriberPaymentRecord(
 }
 
 /**
- * What brought the payment a row holds: its attempt or its page. A row that
- * names both or neither is money nobody can say the origin of, and stops the
- * read.
+ * What brought a payment: its attempt or its page. One that names both or
+ * neither is money nobody can say the origin of, and is neither written nor
+ * read; `named` says which one it is.
  */
-function broughtBy(row: CanonicalSubscriberPaymentRow): SubscriberPaymentSource {
-    const { collectionId, paymentPageId = null } = row;
+function broughtBy(
+    source: { collectionId: string | null; paymentPageId: string | null },
+    named: string,
+): SubscriberPaymentSource {
+    const { collectionId, paymentPageId } = source;
     if (collectionId !== null && paymentPageId === null) return { collectionId, paymentPageId };
     if (collectionId === null && paymentPageId !== null) return { collectionId, paymentPageId };
+    const [both, and] = collectionId === null ? ['neither', 'nor'] : ['both', 'and'];
     throw new Error(
-        `${PAYMENTS} row '${row.id}' names ${collectionId === null ? 'neither' : 'both'} the ` +
-            'attempt that collected it and the page it was made on; a payment has one of them.',
+        `${named} names ${both} the attempt that collected it ${and} the page it was made on; ` +
+            'a payment has one of them.',
     );
 }
 
 /**
- * The columns a payment is written with, for the subscriber its invoice names.
- * Refuses a payment made on a page: the canonical schema has no column for the
- * page, and written without it the payment would name nothing that brought it.
+ * The columns a payment is written with, for the subscriber its invoice names;
+ * throws for one that names both an attempt and a page, or neither.
  */
 export function subscriberPaymentColumns(
     payment: NewSubscriberPayment,
     invoice: { subscriberId: string; tenantId: string },
-): Omit<CanonicalSubscriberPaymentRow, 'id' | 'amount' | 'collectionId' | 'paymentPageId'> & {
-    amount: string;
-    collectionId: string;
-} {
-    if (typeof payment.collectionId !== 'string') {
-        throw new Error(
-            `Payment ${payment.gatewayRef} at '${payment.gatewayAccount}' was made on page ` +
-                `${payment.paymentPageId}, which ${PAYMENTS} has no column for.`,
-        );
-    }
+): Omit<CanonicalSubscriberPaymentRow, 'id' | 'amount'> & { amount: string } {
     return {
         subscriberId: invoice.subscriberId,
         tenantId: invoice.tenantId,
         invoiceId: payment.invoiceId,
-        collectionId: payment.collectionId,
+        ...broughtBy(
+            {
+                collectionId: payment.collectionId ?? null,
+                paymentPageId: payment.paymentPageId ?? null,
+            },
+            `Payment ${payment.gatewayRef} at '${payment.gatewayAccount}'`,
+        ),
         gatewayAccount: payment.gatewayAccount,
         provider: payment.provider,
         gatewayRef: payment.gatewayRef,

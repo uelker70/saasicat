@@ -182,7 +182,6 @@ describe('what brought a payment', () => {
     test('reads back as the attempt or as the page', () => {
         const attempt = { collectionId: 'collection-1', paymentPageId: null };
         assert.deepEqual(sourceIn(attempt), attempt);
-        assert.deepEqual(sourceIn({ collectionId: 'collection-1' }), attempt);
         const page = { collectionId: null, paymentPageId: 'page-1' };
         assert.deepEqual(sourceIn(page), page);
     });
@@ -198,11 +197,31 @@ describe('what brought a payment', () => {
         );
     });
 
-    test('refuses to write a payment on a page as one that names nothing', () => {
-        assert.throws(
-            () => subscriberPaymentColumns({ ...payment, paymentPageId: 'page-1' }, invoice),
-            /was made on page page-1, which subscriber_payments has no column for/,
-        );
+    test('is written as the one of the two the payment names, the other empty', () => {
+        const writtenFrom = (source) => {
+            const { collectionId, paymentPageId } = subscriberPaymentColumns(
+                { ...payment, ...source },
+                invoice,
+            );
+            return { collectionId, paymentPageId };
+        };
+        assert.deepEqual(writtenFrom({ collectionId: 'collection-1' }), {
+            collectionId: 'collection-1',
+            paymentPageId: null,
+        });
+        assert.deepEqual(writtenFrom({ paymentPageId: 'page-1' }), {
+            collectionId: null,
+            paymentPageId: 'page-1',
+        });
+    });
+
+    test('is not written where it names both, or neither', () => {
+        for (const source of [{}, { collectionId: 'collection-1', paymentPageId: 'page-1' }]) {
+            assert.throws(
+                () => subscriberPaymentColumns({ ...payment, ...source }, invoice),
+                /Payment .* names (both the attempt .* and|neither the attempt .* nor) the page/,
+            );
+        }
     });
 });
 

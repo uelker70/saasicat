@@ -3145,7 +3145,8 @@ _Tested by:_
     - what brought a payment
         - reads back as the attempt or as the page
         - refuses a row that names both, or neither
-        - refuses to write a payment on a page as one that names nothing
+        - is written as the one of the two the payment names, the other empty
+        - is not written where it names both, or neither
     - a settlement row
         - a payment and a reinstatement take their amount off what the invoice owes
         - a reversal adds its amount back to what the invoice owes

@@ -45,7 +45,16 @@ export const OPTIONAL_CANONICAL_MODELS = {
         'entitlement.invoiceCollectionRepository',
         'entitlement.subscriberPaymentRepository',
     ],
+    // What is paid on a page is recorded as a payment, so without the payments
+    // no page is opened either.
     SubscriberPayment: [
+        'entitlement.subscriberPaymentRepository',
+        'entitlement.invoiceCollectionRepository',
+        'entitlement.invoicePaymentLinkRepository',
+    ],
+    // A payment names the page it was made on.
+    SubscriptionInvoicePaymentPage: [
+        'entitlement.invoicePaymentLinkRepository',
         'entitlement.subscriberPaymentRepository',
         'entitlement.invoiceCollectionRepository',
     ],

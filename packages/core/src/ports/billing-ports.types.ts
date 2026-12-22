@@ -63,7 +63,16 @@ import type {
     PlannedInvoiceCollection,
     SubmittedInvoiceCollection,
 } from '../invoice-collection.types.js';
-import type { CollectionOutcome, PaymentMethodType } from '../payment-gateway.types.js';
+import type {
+    InvoicePaymentPageRecord,
+    InvoicePaymentPageResolution,
+    NewInvoicePaymentPage,
+} from '../invoice-payment-page.types.js';
+import type {
+    CollectionOutcome,
+    OpenedInvoicePaymentPage,
+    PaymentMethodType,
+} from '../payment-gateway.types.js';
 import type {
     NewSubscriberPayment,
     NewSubscriberPayout,
@@ -1524,6 +1533,103 @@ export interface InvoiceCollectionRepository {
 }
 
 /**
+ * The pages at the payment gateway an invoice is paid on by whoever follows a
+ * payment link of it (`SC-ADM-069`). At most one of an invoice is live —
+ * `OPENING`, `OPEN` or `PENDING` —, which the database holds as well. A page
+ * names its invoice and no subscriber: a join that moves the invoice needs to
+ * move nothing here.
+ *
+ * Only `openPage` belongs to the turn of the invoice's chain. Every later write
+ * is one conditional `UPDATE` of the page's own row, naming the statuses it may
+ * leave (`PAYMENT_PAGE_STATUSES_BEFORE`), and takes no other lock: a payment is
+ * recorded holding the chain and writes the page after it, so a write that held
+ * the page and then asked for the chain would deadlock with it.
+ */
+export interface InvoicePaymentLinkRepository {
+    /**
+     * Writes the invoice's next page as `OPENING`, before the gateway is asked
+     * for it, numbered after its last under `invoicePaymentPageKeyOf`, in the
+     * turn of the invoice's chain, which the caller holds on `tx`. Returns it;
+     * `null`, writing nothing and leaving `tx` usable, where a page of the
+     * invoice is live. Throws for an invoice that does not exist and for an
+     * amount not above nothing.
+     */
+    openPage(
+        page: NewInvoicePaymentPage,
+        tx: TransactionContext,
+    ): Promise<InvoicePaymentPageRecord | null>;
+
+    /**
+     * Records where the gateway opened a page, which is `OPEN` from then on, and
+     * returns `true`; `false`, writing nothing, where it is not `OPENING` any
+     * more: its opening was given up meanwhile, or a payment on it was reported
+     * first. Nobody is sent to the page then. Throws, writing nothing and
+     * leaving `tx` usable, where the gateway's reference is that of another
+     * page of the same account.
+     */
+    recordOpened(
+        id: string,
+        opened: OpenedInvoicePaymentPage,
+        tx?: TransactionContext,
+    ): Promise<boolean>;
+
+    /**
+     * Records at `at` that the gateway did not open a page, or that its answer
+     * is no longer awaited, and returns `true`; `false`, writing nothing, where
+     * it is not `OPENING` any more. The invoice has room for another page then.
+     */
+    recordFailed(id: string, at: Date, tx?: TransactionContext): Promise<boolean>;
+
+    /**
+     * Takes on asking the gateway at `at` what became of a page last asked
+     * about at `lastAskedAt`, as the caller read it, and returns `true`;
+     * `false`, writing nothing, where another asked meanwhile or the page is
+     * neither `OPEN` nor `PENDING`. Of two that read the same moment one asks,
+     * so a link followed many times at once asks once.
+     */
+    recordAsked(
+        id: string,
+        lastAskedAt: Date | null,
+        at: Date,
+        tx?: TransactionContext,
+    ): Promise<boolean>;
+
+    /**
+     * Records at `at` what became of a page, and returns `true`; `false`,
+     * writing nothing, where that is no change: nothing takes a page back from
+     * `PAID`, while a payment turns every other status into it — the money
+     * arrived, though the page had run out or its opening had been given up.
+     * On `tx`, the transaction a payment made on the page is recorded in.
+     */
+    resolvePage(
+        id: string,
+        resolution: InvoicePaymentPageResolution,
+        at: Date,
+        tx: TransactionContext,
+    ): Promise<boolean>;
+
+    /** The page `attemptKey` names — the key the gateway keeps with a payment on it — or `null`. */
+    findPageByKey(
+        attemptKey: string,
+        tx?: TransactionContext,
+    ): Promise<InvoicePaymentPageRecord | null>;
+
+    /** Every page of each of `invoiceIds`, by invoice id, and of one invoice the first first. */
+    listPages(
+        invoiceIds: readonly string[],
+        tx?: TransactionContext,
+    ): Promise<InvoicePaymentPageRecord[]>;
+
+    /**
+     * Every gateway account a live page is held at, each once and in order: it
+     * has to stay configured until the page is settled, since only the account
+     * can say what was paid on it (`SC-PRIC-030`). Platform-wide: a start asks
+     * it before anything is served, through `RlsBypassPort`.
+     */
+    accountsInUse(tx?: TransactionContext): Promise<string[]>;
+}
+
+/**
  * What money moved between a subscriber and the operator: the payments the
  * gateway confirmed, what each settles of its invoice, the credits the
  * subscriber is owed, the refunds and payouts that pay them out, the reversals
@@ -1543,8 +1649,10 @@ export interface SubscriberPaymentRepository {
      * brought beyond that is a credit on the subscriber's account. Returns what
      * it did; `null`, writing nothing, where a payment is recorded under the
      * same gateway account and reference already, however it was reported
-     * then (`SC-PRIC-029`). Throws for an invoice that does not exist, and for
-     * a payment in another currency than its invoice's.
+     * then (`SC-PRIC-029`). It names what brought it: the attempt that
+     * collected it, or the page it was made on. Throws for an invoice that does
+     * not exist, for a payment in another currency than its invoice's, and for
+     * one that names both an attempt and a page, or neither.
      */
     recordPayment(
         payment: NewSubscriberPayment,

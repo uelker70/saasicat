@@ -16047,7 +16047,8 @@ _Tested by:_
     - what brought a payment
         - reads back as the attempt or as the page
         - refuses a row that names both, or neither
-        - refuses to write a payment on a page as one that names nothing
+        - is written as the one of the two the payment names, the other empty
+        - is not written where it names both, or neither
     - a settlement row
         - a payment and a reinstatement take their amount off what the invoice owes
         - a reversal adds its amount back to what the invoice owes
@@ -36018,6 +36019,14 @@ _Tested by:_
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, and runs
           through
+    - an invoice is paid on a page, which its payment names
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a payment recorded before keeps the attempt it names, and one made on a page goes in
+          beside it
+        - a database without the checks that holds ${what} is refused, with a sentence
+        - every shape a page takes goes in ${ground}, one of them live
+        - ${what} is refused ${ground}
+        - an installation whose invoices are not collected is left without the table, with a notice
 
 <!-- END proof -->
 
@@ -36311,6 +36320,14 @@ _Tested by:_
         - ${what} is refused ${ground}
         - an installation whose invoices are not collected is left without the table, and runs
           through
+    - an invoice is paid on a page, which its payment names
+        - a database ${ground} ends up with the schema the fragments declare, twice
+        - a payment recorded before keeps the attempt it names, and one made on a page goes in
+          beside it
+        - a database without the checks that holds ${what} is refused, with a sentence
+        - every shape a page takes goes in ${ground}, one of them live
+        - ${what} is refused ${ground}
+        - an installation whose invoices are not collected is left without the table, with a notice
 - `tests/build-stamp.test.js`
     - the build stamp
         - is stable across runs and changes with a source edit
