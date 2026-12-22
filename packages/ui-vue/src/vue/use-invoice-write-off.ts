@@ -21,7 +21,7 @@
 // else that refuses a write-off — a collection on its way, a deletion under
 // way — is the server's to say, and it does with a sentence of its own.
 
-import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import {
     INVOICE_WRITE_OFF_CAPABILITY,
     SUBSCRIBER_PAYMENTS_CAPABILITY,
@@ -32,6 +32,7 @@ import {
     type AdminWrittenOffInvoice,
 } from '@saasicat/core';
 
+import type { AdminError } from '../client/admin-error.js';
 import { formatCurrency } from '../client/i18n/currency.js';
 import { formatMessage } from '../client/i18n/format.js';
 import {
@@ -71,8 +72,10 @@ export interface InvoiceWriteOffPorts {
     credits: () => AdminSubscriberCredits | null;
     /** The invoice as the record reads it now; `undefined` where it reads none of that id. */
     invoice: (id: string) => WriteOffableInvoice | undefined;
-    /** Reads the record again, once after an answer of any kind. */
-    onAnswered: () => unknown;
+    /** Reads the record again: once after an answer of any kind, and where the operator asks for it. */
+    readAgain: () => unknown;
+    /** Why what the dialog shows could not be read again; `null` while it is as last read. */
+    readError: () => AdminError | null;
 }
 
 export interface InvoiceWriteOffFlow {
@@ -84,7 +87,8 @@ export interface InvoiceWriteOffFlow {
     readonly target: Ref<WriteOffableInvoice | null>;
     /**
      * What the write-off is confirmed against: what the invoice owed as the
-     * record showed it, or, after a refusal, what it owes since.
+     * record showed it, or, after a refusal, what it owes since. It follows the
+     * record whenever that is read again; what a refusal names holds until then.
      */
     readonly shownOwed: Ref<number | null>;
     /**
@@ -92,6 +96,10 @@ export interface InvoiceWriteOffFlow {
      * to write off, or the subscriber has a live tenant again.
      */
     readonly confirmable: ComputedRef<boolean>;
+    /** Why what the dialog shows could not be read again; `null` where nothing failed. */
+    readonly readError: ComputedRef<AdminError | null>;
+    /** Reads the record again, which the dialog offers beside `readError`. */
+    readAgain: () => Promise<void>;
     /** What the subscriber's credits hold open in the invoice's currency; nothing while closed. */
     readonly openCredit: ComputedRef<number>;
     /** `amount` written in the invoice's currency, as the dialog writes it. */
@@ -126,14 +134,23 @@ export function useInvoiceWriteOff(
     const openCredit = computed(() =>
         target.value ? openCreditOf(ports.credits(), target.value.currency) : 0,
     );
+    // The record is read again behind an open dialog, and what the dialog shows is
+    // what is sent. A reading that failed is no new one, and changes nothing.
+    watch(
+        () => target.value && ports.invoice(target.value.id),
+        (read) => {
+            if (read) shownOwed.value = read.owed;
+        },
+        { flush: 'sync' },
+    );
     const confirmable = computed(
         () => shownOwed.value !== null && toCents(shownOwed.value) > 0 && !ports.liveTenant(),
     );
     const money = (amount: number) => formatCurrency(amount, locale.value, target.value?.currency);
 
     function open(invoice: WriteOffableInvoice): void {
-        target.value = invoice;
         shownOwed.value = invoice.owed;
+        target.value = invoice;
     }
 
     function close(): void {
@@ -156,13 +173,10 @@ export function useInvoiceWriteOff(
                 (code) => invoices.writeOffInvoice(written.id, request, code),
             );
         } catch (err) {
-            await ports.onAnswered();
+            const owedNow = movedOwedOf(err);
             // Only while the dialog is still on the invoice it was refused for.
-            // What the refusal says it owes holds where the record could not be
-            // read again.
-            if (target.value === written) {
-                shownOwed.value = ports.invoice(written.id)?.owed ?? movedOwedOf(err) ?? shown;
-            }
+            if (owedNow !== null && target.value === written) shownOwed.value = owedNow;
+            await ports.readAgain();
             throw err;
         }
         if (!outcome.done) return null;
@@ -177,7 +191,7 @@ export function useInvoiceWriteOff(
             ),
         );
         if (target.value === written) close();
-        await ports.onAnswered();
+        await ports.readAgain();
         return outcome.value;
     }
 
@@ -187,6 +201,10 @@ export function useInvoiceWriteOff(
         target,
         shownOwed,
         confirmable,
+        readError: computed(ports.readError),
+        readAgain: async () => {
+            await ports.readAgain();
+        },
         openCredit,
         money,
         open,

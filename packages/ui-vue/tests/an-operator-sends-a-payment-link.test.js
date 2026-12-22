@@ -346,6 +346,7 @@ function sendingOf({
 } = {}) {
     const calls = [];
     const notices = [];
+    const readError = ref(null);
     const flow = useInvoicePaymentLink(
         ref(manifest),
         {
@@ -358,12 +359,13 @@ function sendingOf({
             notify: (kind, message) => notices.push([kind, message]),
             liveTenant: () => liveTenant,
             invoice: (id) => records.get(id),
-            onAnswered: async () => {
+            readError: () => readError.value,
+            readAgain: async () => {
                 calls.push(['read again']);
             },
         },
     );
-    return { flow, calls, notices };
+    return { flow, calls, notices, readError };
 }
 
 // @requirement SC-ADM-015 — The administration only offers what the application actually has
@@ -510,6 +512,18 @@ describe('sending a payment link', () => {
         assert.equal(flow.target.value?.owed, 39);
         records.value = new Map();
         assert.equal(flow.target.value?.owed, 59);
+    });
+
+    test('says why the record could not be read again, and reads it where the operator asks for it', async () => {
+        const { flow, calls, readError } = sendingOf();
+        flow.open(invoiceOf());
+        assert.equal(flow.readError.value, null);
+
+        readError.value = new AdminError({ status: 503 });
+        await flow.readAgain();
+
+        assert.equal(flow.readError.value?.status, 503);
+        assert.deepEqual(calls, [['read again']]);
     });
 
     test('closed and opened again, no longer says that a link was not sent', async () => {

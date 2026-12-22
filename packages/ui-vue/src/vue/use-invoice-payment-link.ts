@@ -25,6 +25,7 @@ import {
     type AdminSubscriberInvoice,
 } from '@saasicat/core';
 
+import type { AdminError } from '../client/admin-error.js';
 import { formatDay, formatMessage } from '../client/i18n/format.js';
 import {
     isPayableByLink,
@@ -73,8 +74,10 @@ export interface InvoicePaymentLinkPorts {
     liveTenant: () => boolean;
     /** The invoice as the record reads it now; `undefined` where it reads none of that id. */
     invoice: (id: string) => InvoicePayableByLink | undefined;
-    /** Reads the record again, after an answer of any kind. */
-    onAnswered: () => unknown;
+    /** Reads the record again: once after an answer of any kind, and where the operator asks for it. */
+    readAgain: () => unknown;
+    /** Why what the dialog shows could not be read again; `null` while it is as last read. */
+    readError: () => AdminError | null;
 }
 
 export interface InvoicePaymentLinkFlow {
@@ -86,6 +89,10 @@ export interface InvoicePaymentLinkFlow {
     readonly target: ComputedRef<InvoicePayableByLink | null>;
     /** Whether the last link confirmed in this dialog was written and its mail did not go out. */
     readonly notSent: Ref<boolean>;
+    /** Why what the dialog shows could not be read again; `null` where nothing failed. */
+    readonly readError: ComputedRef<AdminError | null>;
+    /** Reads the record again, which the dialog offers beside `readError`. */
+    readAgain: () => Promise<void>;
     open: (invoice: InvoicePayableByLink) => void;
     close: () => void;
     /**
@@ -145,7 +152,7 @@ export function useInvoicePaymentLink(
             if (opened.value?.id === id) notSent.value = isPaymentLinkNotSent(err);
             throw err;
         } finally {
-            await ports.onAnswered();
+            await ports.readAgain();
         }
     }
 
@@ -167,6 +174,10 @@ export function useInvoicePaymentLink(
         canSend: (invoice) => available.value && isPayableByLink(invoice) && !ports.liveTenant(),
         target,
         notSent,
+        readError: computed(ports.readError),
+        readAgain: async () => {
+            await ports.readAgain();
+        },
         open,
         close,
         send,

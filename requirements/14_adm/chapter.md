@@ -4516,6 +4516,12 @@ _Tested by:_
         - confirmed again after such a refusal, is confirmed against the new amount
         - refused ${what}, has the record read again once and is confirmed against what it reads
         - refused for an invoice that ${what}, can be confirmed no more, and asks nothing
+        - refused with an amount the record could not be read after, follows the record once it is
+          read
+        - refused with an amount newer than what the record still holds, shows the newer one
+        - sends the amount that stood in the dialog when it was confirmed, though the record is read
+          meanwhile
+        - reads the record again where the operator asks for it, and asks nothing else
         - refused otherwise rejects with the refusal, and keeps the amount shown
         - for the invoice it was confirmed on, though another is opened during the second factor,
           which stays open
@@ -4533,6 +4539,13 @@ _Tested by:_
         - refused because the amount moved, says so, shows what it owes now and confirms against
           that
         - refused ${what}: the record shows the payment, and the dialog offers nothing to confirm
+        - without an answer, and the record out of reach too: the dialog keeps its sentence, its
+          reason and the last amount, and follows once it is read
+        - refused, and only the ${unread} not read again: the dialog says so, and still names the
+          open credit
+        - is no longer asked for once another subscriber is on screen, and nothing of the one before
+          is shown
+        - is closed with the subscriber it was opened on, and does not open again on the next
         - refused with ${code} says why and until when, and keeps the dialog and its reason
 
 <!-- END proof -->
@@ -4828,6 +4841,7 @@ _Tested by:_
         - answered after another invoice was opened, leaves that one open and unsaid
         - the dialog shows the invoice as the record reads it now, and as it was opened where it
           reads none
+        - says why the record could not be read again, and reads it where the operator asks for it
         - closed and opened again, no longer says that a link was not sent
         - a link not sent is told by its code alone
 - `packages/ui-vue/tests/an-operator-writes-off-an-invoice.test.js`
@@ -4852,6 +4866,8 @@ _Tested by:_
         - whose mail did not go out: the dialog says that nothing tries again, and sends a new one
         - refused with ${code} says why in the dialog, and the record is read again
         - refused for a tenant that lives again is offered no more, and focus goes to the section
+        - whose mail did not go out, and the record out of reach: the dialog stays with what was
+          read last, and follows once it is read
         - shows what the invoice owes once the record is read again behind the dialog
         - is asked for in a dialog named by its heading
 - `packages/ui-vue/tests/component/an-operator-writes-off-an-invoice.test.ts`

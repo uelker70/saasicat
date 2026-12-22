@@ -9,6 +9,12 @@
         @update:model-value="(open: boolean) => !open && flow.close()"
         @hide="emit('hidden')"
     >
+        <AdminErrorBanner
+            :error="flow.readError.value"
+            :title="msg.record.readAgainFailed"
+            :retry="flow.readAgain"
+            class="q-mb-md"
+        />
         <dl v-if="invoice" class="sa-figure-list">
             <dt>{{ dialog.amount }}</dt>
             <dd>{{ formatMessage(dialog.amountText, { amount: owed }) }}</dd>
@@ -41,6 +47,7 @@ import { formatCurrency } from '../../client/i18n/currency.js';
 import { formatMessage } from '../../client/i18n/format.js';
 import { paymentLinkRecipientOf } from '../../client/invoice-payment-link.js';
 import AdminBanner from '../../ui/feedback/AdminBanner.vue';
+import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
 import AdminConfirmDialog from '../../ui/overlay/AdminConfirmDialog.vue';
 import type { InvoicePaymentLinkFlow } from '../../vue/use-invoice-payment-link.js';
 import { useSaMessages, useSuperAdminI18n } from '../../vue/use-super-admin-i18n.js';

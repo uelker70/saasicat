@@ -62,12 +62,14 @@ New, and nothing to do for it: the routes
 `POST admin/invoices/:invoiceId/payment-link`, announced as
 `invoices.payment-link`, and `GET public/payment-links/:token`; the audit action
 `SUBSCRIPTION_INVOICE_PAYMENT_LINK_SENT`; `PaymentReturnState`;
-`useInvoicePaymentLink`; `InvoicePaymentLinkModule` for an application that
-wires tenant billing by hand; and `DevPaymentGateway.payPage`, which pays a page
-in development. `@saasicat/payment-stripe` opens the pages as Stripe Checkout
-sessions and needs no further permission or event than collecting does. Once a
-page was opened, keep its gateway account in `config/saas.yaml` until the page
-is settled: the start is refused without it, as for a collection.
+`useInvoicePaymentLink`; `refresh` on what `useAsyncData` returns, which loads
+again and keeps what was loaded where that fails; `InvoicePaymentLinkModule` for
+an application that wires tenant billing by hand; and
+`DevPaymentGateway.payPage`, which pays a page in development.
+`@saasicat/payment-stripe` opens the pages as Stripe Checkout sessions and needs
+no further permission or event than collecting does. Once a page was opened,
+keep its gateway account in `config/saas.yaml` until the page is settled: the
+start is refused without it, as for a collection.
 
 Breaking; the numbers are the steps of "A former customer pays an invoice
 through a mailed link" in the upgrade guide:

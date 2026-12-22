@@ -30,6 +30,8 @@ export const subscribersMessages = defineMessages(
             heading: '{customerNumber} · {legalName}',
             backToList: 'Vertragspartner-Liste',
             loadFailed: 'Die Vertragspartnerakte konnte nicht geladen werden.',
+            readAgainFailed:
+                'Die Akte konnte nicht vollständig neu gelesen werden. Sie sehen den zuletzt gelesenen Stand.',
             open: 'Vertragspartnerakte öffnen',
             masterData: 'Stammdaten',
             tenants: {
@@ -411,7 +413,7 @@ export const subscribersMessages = defineMessages(
                 reasonHint:
                     'Eine Zeile. Er bleibt als Beleg bei der Rechnung, auch wenn die Daten des Kunden gelöscht werden; schreiben Sie keine Personendaten über das Nötige hinaus.',
                 submit: 'Ausbuchen',
-                notNow: 'Diese Rechnung lässt sich jetzt nicht ausbuchen. Die Akte wurde neu gelesen und zeigt den aktuellen Stand.',
+                notNow: 'Nach dem zuletzt gelesenen Stand lässt sich diese Rechnung jetzt nicht ausbuchen.',
             },
         },
         contracts: {
@@ -713,6 +715,8 @@ export const subscribersMessages = defineMessages(
             heading: '{customerNumber} · {legalName}',
             backToList: 'Subscriber list',
             loadFailed: 'The subscriber record could not be loaded.',
+            readAgainFailed:
+                'The record could not be read again in full. You see what was read last.',
             open: 'Open the subscriber record',
             masterData: 'Master data',
             tenants: {
@@ -1084,7 +1088,7 @@ export const subscribersMessages = defineMessages(
                 reasonHint:
                     "One line. It stays with the invoice as a record, also once the customer's data is deleted; write no personal data beyond what is needed.",
                 submit: 'Write off',
-                notNow: 'This invoice cannot be written off now. The record was read again and shows where it stands.',
+                notNow: 'This invoice cannot be written off now, as the record was last read.',
             },
         },
         contracts: {

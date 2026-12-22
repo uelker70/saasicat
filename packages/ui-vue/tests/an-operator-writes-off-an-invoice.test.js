@@ -312,7 +312,7 @@ const BOTH = serving({ 'payments.read': true, 'invoices.write-off': true });
  * `WRITTEN` or throws what `failWith` hands it in turn, and the second factor
  * is answered as `code` after `whilePrompted` has run. `readsAgain` is the
  * invoice as the record reads it after an answer, and `tenantReturns` whether
- * it then reads a live tenant.
+ * it then reads a live tenant. The record can be read anew by hand: `read`.
  */
 function writeOffOf({
     manifest = BOTH,
@@ -330,6 +330,7 @@ function writeOffOf({
     const failures = [...failWith];
     const live = ref(liveTenant);
     const read = ref(undefined);
+    const readError = ref(null);
     const invoices = {
         writeOffInvoice: async (invoiceId, request, mfaCode) => {
             calls.push(['write-off', invoiceId, request, mfaCode]);
@@ -352,14 +353,16 @@ function writeOffOf({
         liveTenant: () => live.value,
         credits: () => credits,
         invoice: (id) => (read.value?.id === id ? read.value : undefined),
-        onAnswered: async () => {
+        readError: () => readError.value,
+        readAgain: async () => {
             await Promise.resolve();
             reloads.push('reloaded');
-            read.value = readsAgain;
+            // A reading that failed leaves the last one in place.
+            if (readsAgain) read.value = readsAgain;
             live.value = liveTenant || tenantReturns;
         },
     });
-    return { flow, calls, notices, reloads };
+    return { flow, calls, notices, reloads, read, readError };
 }
 
 const DRAFT = { reason: `  ${REASON} ` };
@@ -551,6 +554,61 @@ describe('writing off an invoice', () => {
             );
         });
     }
+
+    // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
+    test('refused with an amount the record could not be read after, follows the record once it is read', async () => {
+        const { flow, calls, read, readError } = writeOffOf({
+            failWith: [amountMoved({ number: 'R-2026-00412', owed: 19 })],
+        });
+        flow.open(invoiceOf());
+        readError.value = new AdminError({ status: 503 });
+        await assert.rejects(() => flow.writeOff(DRAFT));
+        assert.deepEqual([flow.shownOwed.value, flow.readError.value?.status], [19, 503]);
+
+        read.value = invoiceOf({ owed: 9 });
+        readError.value = null;
+
+        assert.deepEqual([flow.shownOwed.value, flow.readError.value], [9, null]);
+        await flow.writeOff(DRAFT);
+        assert.equal(calls.at(-1)[2].shownOwed, 9);
+    });
+
+    test('refused with an amount newer than what the record still holds, shows the newer one', async () => {
+        const { flow, read } = writeOffOf({
+            failWith: [amountMoved({ number: 'R-2026-00412', owed: 19 })],
+        });
+        read.value = invoiceOf({ owed: 39 });
+        const stillHeld = read.value;
+        flow.open(invoiceOf());
+
+        await assert.rejects(() => flow.writeOff(DRAFT));
+
+        assert.equal(read.value, stillHeld, 'the record holds the older reading');
+        assert.equal(flow.shownOwed.value, 19);
+    });
+
+    // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked
+    test('sends the amount that stood in the dialog when it was confirmed, though the record is read meanwhile', async () => {
+        const setup = writeOffOf({
+            whilePrompted: () => {
+                setup.read.value = invoiceOf({ owed: 9 });
+            },
+        });
+        setup.flow.open(invoiceOf());
+
+        await setup.flow.writeOff(DRAFT);
+
+        assert.equal(setup.calls.at(-1)[2].shownOwed, 39);
+    });
+
+    test('reads the record again where the operator asks for it, and asks nothing else', async () => {
+        const { flow, calls, reloads } = writeOffOf({ readsAgain: invoiceOf({ owed: 9 }) });
+        flow.open(invoiceOf());
+
+        await flow.readAgain();
+
+        assert.deepEqual([calls, reloads, flow.shownOwed.value], [[], ['reloaded'], 9]);
+    });
 
     test('refused otherwise rejects with the refusal, and keeps the amount shown', async () => {
         const refusal = new AdminError({

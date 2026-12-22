@@ -106,11 +106,14 @@ async function mountPage({
     records = [FORMER_CUSTOMER],
     invoices = [[invoice(NUMBER)]],
     answer = () => SENT,
+    failsToRead = () => false,
 }: {
     capabilities?: Record<string, boolean>;
     records?: (typeof RECORD | typeof FORMER_CUSTOMER)[];
     invoices?: AdminSubscriberInvoice[][];
     answer?: () => unknown;
+    /** Whether reading `what` fails, at its `time`th time. */
+    failsToRead?: (what: string, time: number) => boolean;
 } = {}) {
     const calls: unknown[][] = [];
     const notices: Array<[string, string]> = [];
@@ -119,6 +122,7 @@ async function mountPage({
         async () => {
             const at = calls.filter(([called]) => called === what).length;
             calls.push([what]);
+            if (failsToRead(what, at + 1)) throw new AdminError({ status: 503 });
             return answers[Math.min(at, answers.length - 1)];
         };
     const { wrapper } = await mountRecord({
@@ -570,6 +574,37 @@ describe('a payment link sent from the subscriber’s record', () => {
         await dialogGone();
 
         expect(document.activeElement).toBe(wrapper.get('#sa-subscriber-invoices').element);
+    });
+
+    // @requirement SC-UI-007 — Loading, empty and error are handled deliberately on every screen
+    test('whose mail did not go out, and the record out of reach: the dialog stays with what was read last, and follows once it is read', async () => {
+        const notReadAgain = 'The record could not be read again in full.';
+        const { open, wrapper } = await mountPage({
+            invoices: [[invoice(NUMBER)], [invoice(NUMBER, { owed: 39 })]],
+            failsToRead: (_what, time) => time === 2,
+            answer: throwing(refusal(INVOICE_ERROR_CODES.PAYMENT_LINK_NOT_SENT, 502)),
+        });
+        await open();
+
+        await confirm();
+
+        for (const text of [
+            notReadAgain,
+            'Nothing is tried again by itself.',
+            'To pay€59.',
+            'Goes toinvoices@northwind.example',
+        ]) {
+            expect(shownInTheDialog()).toContain(text);
+        }
+        expect(wrapper.find('h1').text()).toContain('Northwind GmbH');
+
+        [...(dialog().node?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+            .find((button) => button.textContent?.trim() === 'Retry')
+            ?.click();
+        await settle();
+
+        expect(shownInTheDialog()).not.toContain(notReadAgain);
+        expect(shownInTheDialog()).toContain('To pay€39.');
     });
 
     // @requirement SC-UI-017 — A confirmation shows the answer to the question actually being asked

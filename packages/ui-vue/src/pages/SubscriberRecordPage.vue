@@ -19,8 +19,8 @@
         >
             <AdminErrorBanner
                 :error="record.error.value"
-                :title="msg.record.loadFailed"
-                :retry="record.reload"
+                :title="record.data.value ? msg.record.readAgainFailed : msg.record.loadFailed"
+                :retry="record.refresh"
             />
             <template v-if="record.data.value">
                 <AdminBanner v-if="joinedInto" tone="info" :title="joinedInto.text" class="q-mb-md">
@@ -286,17 +286,25 @@ const cancellation = useInvoiceCancellation(servedBy, subscribers, {
 // with news of the invoice: a payment the platform recorded on asking the
 // gateway, and with it a credit; a tenant or a deletion that stands in the way;
 // and a claim that no longer keeps the subscriber's data.
+//
+// What the open dialog speaks from — the tenants and the invoice email, the
+// amount, the open credit — keeps what was last read where reading it again
+// fails, and the dialog says so: without it the dialog would be gone with its
+// refusal and what was typed, or leave out a credit that is still open. The
+// deletions and what is still kept are no part of a dialog, and their cards say
+// themselves that they could not be read.
 const invoicePorts = {
     liveTenant: () => hasLiveTenant.value,
     invoice: (id: string) => payments.data.value?.invoices.find((invoice) => invoice.id === id),
-    onAnswered: () =>
+    readAgain: () =>
         Promise.all([
-            record.reload(),
+            record.refresh(),
+            payments.refresh(),
+            credits.refresh(),
             deletions.reload(),
-            payments.reload(),
-            credits.reload(),
             shrink.reload(),
         ]),
+    readError: () => record.error.value ?? payments.error.value ?? credits.error.value,
 };
 const writeOff = useInvoiceWriteOff(servedBy, subscribers, {
     ...invoicePorts,
@@ -305,6 +313,12 @@ const writeOff = useInvoiceWriteOff(servedBy, subscribers, {
     credits: () => credits.data.value,
 });
 const paymentLink = useInvoicePaymentLink(servedBy, subscribers, { ...invoicePorts, notify });
+// A dialog open on one subscriber's invoice does not outlast the subscriber.
+watch(subscriberId, () => {
+    cancellation.close();
+    writeOff.close();
+    paymentLink.close();
+});
 
 const { intlLocale } = useSuperAdminI18n();
 const days = useInstallationDays();

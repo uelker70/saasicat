@@ -9,6 +9,12 @@
         @update:model-value="(open: boolean) => !open && flow.close()"
         @hide="emit('hidden')"
     >
+        <AdminErrorBanner
+            :error="flow.readError.value"
+            :title="msg.record.readAgainFailed"
+            :retry="flow.readAgain"
+            class="q-mb-md"
+        />
         <AdminBanner v-if="isLeftWithNothing" tone="warning" dense class="q-mb-md">
             {{ dialog.notNow }}
         </AdminBanner>
@@ -59,6 +65,7 @@ import { INVOICE_WRITE_OFF_REASON_MAX_LENGTH } from '@saasicat/core';
 import { formatMessage } from '../../client/i18n/format.js';
 import { emptyWriteOffDraft, isWriteOffAskable } from '../../client/invoice-write-off.js';
 import AdminBanner from '../../ui/feedback/AdminBanner.vue';
+import AdminErrorBanner from '../../ui/feedback/AdminErrorBanner.vue';
 import AdminFormDialog from '../../ui/overlay/AdminFormDialog.vue';
 import AdminField from '../../ui/page/AdminField.vue';
 import type { InvoiceWriteOffFlow } from '../../vue/use-invoice-write-off.js';
